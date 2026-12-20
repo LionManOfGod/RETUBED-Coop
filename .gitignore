@@ -1,0 +1,17 @@
+bin/
+obj/
+build/
+.vs/
+.idea/
+*.dll
+*.exe
+*.pdb
+*.log
+*.user
+.env*
+*.hdog
+*.unity3d
+*.gz
+recompdata/
+SaveData/
+Recovered/
