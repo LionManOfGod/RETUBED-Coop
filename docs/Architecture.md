@@ -54,8 +54,26 @@ session, room, recipient, value and revision before calling Player.SetHealth.
 Host health state persists across tracking stalls for the same stream ID.
 There is no cross-session identity, armor, healing reconciliation or revive yet.
 
+## Enemy replication
+
+Combat mode sends up to 32 non-friendly Sosigs from the host's active AI
+registry. The host publishes self-contained 256-byte snapshots at 20 Hz and
+on native gunshots. Type 3 reuses the common header with an enemy ID in
+place of a player ID. Offsets 32 through 52 contain six uint32 fields for
+sequence, body ID, held weapon ID, cumulative shots, severed joints and hidden
+links. Offset 56 holds eight uint32 outfit IDs. The four link poses begin
+at 88, weapon pose at 200 and last muzzle pose at 228. Body, weapon and
+outfit references are stable hashes of the installed content reference IDs.
+
+The guest accepts enemy updates only from the host. A render-only skeleton
+uses local bind poses, materials and meshes. Link motion is smoothed, with
+an immediate weapon correction on firing. Each new shot count triggers a
+short positional light and requests local spatial audio. Multiple missed
+shots can coalesce into one visual event. Disappearing enemies expire after
+three seconds. Local asset handles are released when views expire.
+
 The trial offsets the desktop guest pose to avoid overlapping the host.
-The guard only exists on the host. Headset play uses real tracked positions.
+Headset play uses real tracked positions.
 A scene transition stops tracking. There is no reliable control channel yet.
 
 ## Remaining gates
@@ -63,7 +81,7 @@ A scene transition stops tracking. There is no reliable control channel yet.
 1. Verify two headsets, hand alignment, shared origin and end-to-end latency.
 2. Add explicit join negotiation, authenticated identities, reliable events,
    host admission, clock synchronization and buffered interpolation.
-3. Replicate enemies to guests and validate alarms, pursuit and damage in facilities.
+3. Validate alarms, pursuit, multiple weapon types and damage in facilities.
 4. Prototype shared item ownership, ammunition and authoritative shots.
 5. Compare generated rooms and mods before facility entry.
 6. Add online rooms and relay after provider eligibility and SDK checks.

@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using Footlong;
+using Footlong.Content;
+using HarmonyLib;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace RetubedCoop
+{
+    // Use only local rendering data. No prefab behaviour, colliders or AI are instantiated.
+    internal sealed class EnemyView : IDisposable
+    {
+        private readonly Dictionary<uint, ItemDef> items;
+        private readonly GameObject root = new GameObject("Co-op enemy");
+        private readonly Transform[] bones = new Transform[EnemySnapshot.LinkCount];
+        private readonly List<Renderer> skins = new List<Renderer>();
+        private readonly MaterialPropertyBlock matrices = new MaterialPropertyBlock();
+        private readonly List<IDisposable> handles = new List<IDisposable>();
+        private readonly uint[] outfit = new uint[EnemySnapshot.OutfitSlots];
+        private readonly List<GameObject> clothing = new List<GameObject>();
+        private SosigSkeleton skeleton;
+        private ObjectHandle<GameObject> weaponHandle;
+        private Transform weapon;
+        private SosigGun gun;
+        private uint weaponId;
+        private Light flash;
+        private float flashEnd;
+        private uint shots;
+        private Vector3 initialHead;
+        private bool moved;
+        private bool fired;
+        private int weaponMeshes;
+        private uint severed;
+        private int bodyMeshes;
+        private readonly List<SosigSkinnedMesh> meshes = new List<SosigSkinnedMesh>();
+
+        public bool Verified => moved && fired && weaponMeshes > 0 && bodyMeshes > 0 &&
+            skins[0].enabled && skins[0].gameObject.activeInHierarchy && skins[0].bounds.size.sqrMagnitude > 0;
+
+        public EnemyView(Dictionary<uint, ItemDef> items)
+        {
+            this.items = items;
+            root.SetActive(false);
+            for (int i = 0; i < bones.Length; i++)
+                bones[i] = Child(root.transform, "Link " + i);
+            flash = Child(root.transform, "Muzzle flash").gameObject.AddComponent<Light>();
+            flash.color = new Color(1f, .65f, .23f);
+            flash.range = 2.5f;
+            flash.intensity = 4;
+            flash.enabled = false;
+        }
+
+        private static Transform Child(Transform parent, string label)
+        {
+            var t = new GameObject(label).transform;
+            t.SetParent(parent, false);
+            return t;
+        }
+
+        private void CreateBody(EnemySnapshot state)
+        {
+            var handle = items[state.Body].Prefab.GetHandle();
+            handles.Add(handle);
+            var template = handle.Object.GetComponent<Sosig>().body.skeleton;
+            skeleton = root.AddComponent<SosigSkeleton>();
+            for (int i = 0; i < bones.Length; i++)
+            {
+                var field = AccessTools.Field(typeof(SosigSkeleton), "bone" + i);
+                var source = (SosigSkeleton.Bone)field.GetValue(template);
+                field.SetValue(skeleton, new SosigSkeleton.Bone { transform = bones[i], bindPose = source.bindPose });
+            }
+            AddSkins(handle.Object, false);
+            bodyMeshes = skins.Count;
+            if (bodyMeshes == 0) throw new InvalidOperationException("Missing enemy body mesh.");
+            shots = state.Shots;
+            root.SetActive(true);
+            Debug.Log($"[CoopTrial] Guest enemy body {items[state.Body].name}, meshes={bodyMeshes}");
+        }
+
+        private void AddSkins(GameObject prefab, bool wearable)
+        {
+            foreach (var source in prefab.GetComponentsInChildren<SosigSkinner>(true))
+            {
+                if (!source.Mesh || !source.TryGetComponent<MeshRenderer>(out var renderer)) continue;
+                var skin = Child(root.transform, source.name).gameObject;
+                if (wearable) clothing.Add(skin);
+                skin.AddComponent<MeshFilter>().sharedMesh = source.Mesh.GetMesh(false, false, false);
+                var visual = skin.AddComponent<MeshRenderer>();
+                visual.sharedMaterials = renderer.sharedMaterials;
+                skins.Add(visual);
+                meshes.Add(source.Mesh);
+            }
+        }
+
+        private static int AddRigidMeshes(Transform template, Transform parent)
+        {
+            int count = 0;
+            foreach (var renderer in template.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (!renderer.enabled || renderer.GetComponent<SosigSkinner>() ||
+                    !renderer.TryGetComponent<MeshFilter>(out var mesh) || !mesh.sharedMesh) continue;
+                var child = Child(parent, renderer.name);
+                var matrix = template.worldToLocalMatrix * renderer.transform.localToWorldMatrix;
+                child.localPosition = matrix.GetColumn(3);
+                child.localRotation = matrix.rotation;
+                child.localScale = matrix.lossyScale;
+                child.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
+                child.gameObject.AddComponent<MeshRenderer>().sharedMaterials = renderer.sharedMaterials;
+                count++;
+            }
+            return count;
+        }
+
+        private void UpdateOutfit(EnemySnapshot state)
+        {
+            bool changed = false;
+            for (int i = 0; i < outfit.Length; i++) changed |= outfit[i] != state.Outfit[i];
+            if (!changed) return;
+            foreach (var part in clothing) Object.Destroy(part);
+            clothing.Clear();
+            skins.RemoveRange(bodyMeshes, skins.Count - bodyMeshes);
+            meshes.RemoveRange(bodyMeshes, meshes.Count - bodyMeshes);
+            while (handles.Count > 1)
+            {
+                handles[handles.Count - 1].Dispose();
+                handles.RemoveAt(handles.Count - 1);
+            }
+            Array.Copy(state.Outfit, outfit, outfit.Length);
+            foreach (uint id in outfit)
+            {
+                if (id == 0 || !items.TryGetValue(id, out var item)) continue;
+                var handle = item.Prefab.GetHandle();
+                handles.Add(handle);
+                AddSkins(handle.Object, true);
+                var wearable = handle.Object.GetComponent<SosigWearable>();
+                if (!wearable || wearable.hardAttaches == null) continue;
+                foreach (var part in wearable.hardAttaches)
+                {
+                    if (!part.attachObject) continue;
+                    var mount = Child(bones[(int)part.link], item.name);
+                    clothing.Add(mount.gameObject);
+                    AddRigidMeshes(part.attachObject.transform, mount);
+                }
+            }
+            severed = uint.MaxValue;
+            Debug.Log($"[CoopTrial] Guest outfit parts={clothing.Count}");
+        }
+
+        private void ChangeWeapon(uint id)
+        {
+            if (weapon) Object.Destroy(weapon.gameObject);
+            weaponHandle?.Release();
+            weaponHandle = null;
+            weapon = null;
+            weaponId = id;
+            weaponMeshes = 0;
+            gun = null;
+            if (id == 0 || !items.TryGetValue(id, out var item)) return;
+            weaponHandle = item.Prefab.GetHandle();
+            weapon = Child(root.transform, "Held weapon");
+            gun = weaponHandle.Object.GetComponent<SosigGun>();
+            weaponMeshes = AddRigidMeshes(weaponHandle.Object.transform, weapon);
+            Debug.Log($"[CoopTrial] Guest weapon {item.name}, meshes={weaponMeshes}");
+        }
+
+        public void Apply(EnemySnapshot state)
+        {
+            bool initial = !skeleton;
+            if (initial) CreateBody(state);
+            float blend = initial ? 1 : 1 - Mathf.Exp(-Time.unscaledDeltaTime * 25);
+            for (int i = 0; i < bones.Length; i++)
+            {
+                PresencePlugin.Move(bones[i], state.Links[i], blend);
+                bones[i].gameObject.SetActive((state.Hidden & (1u << i)) == 0);
+            }
+            if (initial) initialHead = bones[3].position;
+            if ((bones[3].position - initialHead).sqrMagnitude > .0001f) moved = true;
+            UpdateOutfit(state);
+            var bounds = skeleton.GetBounds();
+            bounds.Expand(.6f);
+            skeleton.ApplyToPropertyBlock(matrices);
+            for (int i = 0; i < skins.Count; i++)
+            {
+                if (state.Severed != severed)
+                    skins[i].GetComponent<MeshFilter>().sharedMesh = meshes[i].GetMesh(
+                        (state.Severed & 1) != 0, (state.Severed & 2) != 0, (state.Severed & 4) != 0);
+                skins[i].bounds = bounds;
+                skins[i].SetPropertyBlock(matrices);
+            }
+            severed = state.Severed;
+            bool snapWeapon = state.Weapon != weaponId || state.Shots != shots;
+            if (state.Weapon != weaponId) ChangeWeapon(state.Weapon);
+            if (weapon) PresencePlugin.Move(weapon, state.WeaponPose, snapWeapon ? 1 : blend);
+            if (state.Shots != shots)
+            {
+                shots = state.Shots;
+                PresencePlugin.Move(flash.transform, state.Muzzle, 1);
+                flashEnd = Time.unscaledTime + .065f;
+                if (gun && Singleton<global::Audio>.I)
+                    Singleton<global::Audio>.I.PlaySound(gun.ShotSound,
+                        new SoundParamsGunshot { Transform = flash.transform, OcclusionGroup = AudioOcclusionGroup.Far });
+                fired = true;
+            }
+            flash.enabled = Time.unscaledTime < flashEnd;
+        }
+
+        // Only the isolated desktop pair test creates this off-screen camera.
+        public void CaptureTrialView(Vector3 eye, string path)
+        {
+            var camera = new GameObject("Co-op trial view").AddComponent<Camera>();
+            camera.enabled = false;
+            var texture = RenderTexture.GetTemporary(800, 600, 24);
+            var previous = RenderTexture.active;
+            var frame = new Texture2D(800, 600, TextureFormat.RGB24, false);
+            try
+            {
+                camera.nearClipPlane = .05f;
+                camera.farClipPlane = 60;
+                camera.fieldOfView = 68;
+                camera.targetTexture = texture;
+                Vector3 center = (bones[1].position + bones[3].position) * .5f;
+                Debug.Log($"[CoopTrial] Remote eye={eye}, center={center}, muzzle={flash.transform.position}, weapon={weapon.position}");
+                foreach (var renderer in weapon.GetComponentsInChildren<MeshRenderer>())
+                    Debug.Log($"[CoopTrial] Weapon mesh {renderer.name} bounds={renderer.bounds} shader={renderer.sharedMaterial.shader.name}");
+                void Capture(Vector3 position, string output)
+                {
+                    camera.transform.position = position;
+                    camera.transform.LookAt(center);
+                    camera.Render();
+                    RenderTexture.active = texture;
+                    frame.ReadPixels(new Rect(0, 0, 800, 600), 0, 0);
+                    frame.Apply();
+                    System.IO.File.WriteAllBytes(output, frame.EncodeToPNG());
+                }
+                Capture(eye, path);
+                Capture(eye + camera.transform.right * .85f, System.IO.Path.ChangeExtension(path, "side.png"));
+            }
+            finally
+            {
+                camera.targetTexture = null;
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(texture);
+                Object.Destroy(frame);
+                Object.Destroy(camera.gameObject);
+            }
+        }
+
+        public void Dispose()
+        {
+            root.SetActive(false);
+            Object.Destroy(root);
+            weaponHandle?.Release();
+            foreach (var handle in handles) handle.Dispose();
+        }
+    }
+}

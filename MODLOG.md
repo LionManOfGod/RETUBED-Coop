@@ -37,3 +37,18 @@ in both game logs. Two hits reduced the guest from 100 to 82.46253 and
 then 51.5744247. Host and guest agreed exactly, with zero game exceptions
 on that run. This verifies damage in a desktop Hub with offset guest poses.
 The guest still needs a replicated enemy representation and weapon effects.
+
+## Host enemy rendering on guests
+
+The host streams four body poses, joint state, equipment references and
+gunshot state. The guest uses a rendering-only skeleton and local content
+handles. The first camera capture showed the outfit but barely showed the
+weapon. The sender now samples the held pose at firing time and the view
+snaps the weapon on a shot. An off-axis camera confirmed the weapon
+alongside the torso.
+
+The two-process combat test loaded one body mesh, four clothing parts and
+two APC9K meshes. The guest's two health revisions ended at 53.249157,
+matching the host. Both game summaries reported zero exceptions in this
+run. An earlier run logged two VirtualJoint errors at host teardown.
+Desktop runs are silent. VR, audio and guest return fire remain unverified.

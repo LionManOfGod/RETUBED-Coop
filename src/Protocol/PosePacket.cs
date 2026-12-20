@@ -48,7 +48,7 @@ namespace RetubedCoop
             return new Bits { Word = Read(buffer, offset) }.Float;
         }
 
-        private static void WritePose(byte[] buffer, int offset, TrackedPose pose)
+        internal static void WritePose(byte[] buffer, int offset, TrackedPose pose)
         {
             WriteFloat(buffer, offset, pose.X);
             WriteFloat(buffer, offset + 4, pose.Y);
@@ -59,7 +59,7 @@ namespace RetubedCoop
             WriteFloat(buffer, offset + 24, pose.Qw);
         }
 
-        private static TrackedPose ReadPose(byte[] buffer, int offset)
+        internal static TrackedPose ReadPose(byte[] buffer, int offset)
         {
             return new TrackedPose(ReadFloat(buffer, offset), ReadFloat(buffer, offset + 4),
                 ReadFloat(buffer, offset + 8), ReadFloat(buffer, offset + 12),

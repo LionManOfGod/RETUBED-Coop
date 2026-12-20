@@ -3,8 +3,8 @@
 An experimental, unofficial two-player VR co-op mod for [RETUBED](https://github.com/TimBuckrue/RETUBED).
 
 **Hub prototype.** The isolated lab exchanges head and hand poses over UDP and
-supports experimental host-to-guest projectile damage. Campaign play, weapon
-replication, enemy rendering on guests, voice, persistence and internet matchmaking are pending.
+supports host-to-guest projectile damage and enemy rendering. Campaign play,
+player weapon replication, voice, persistence and internet matchmaking are pending.
 
 ## Run the lab
 
@@ -36,7 +36,10 @@ Threat mode spawns one hostile guard in a disposable desktop Hub. The guard
 must visibly acquire the remote target and land multiple native projectile
 hits. Pair mode offsets the guest's transmitted pose so the two desktop
 players occupy distinct positions. It checks the guest's actual player health
-against the host's final value after the burst. A single-process run uses a
+against the host's final value after the burst. It also checks the guest's
+rendered body, moving links, gun and flash. Look for `guest-view.png` and
+`guest-view.side.png` under the latest `build/lab/PairGuest/profiles` directory.
+Desktop tests run without sound. A single-process run uses a
 simulated guest and checks its received health snapshot.
 
 ## Two-PC headset check
@@ -62,7 +65,8 @@ against the same fixed landmark, then turn, crouch, teleport and move each
 hand independently. Check that closing a guest removes its markers within
 three seconds and rejoining restores them. Exit and relaunch for a new room.
 For projectile tests add `-Combat` on both PCs. This enables unarmored
-head and torso hitboxes on the host and applies health to guests. Guest
+head and torso hitboxes on the host and applies health to guests. Host-side
+enemies appear as visual proxies on guests, using the guest's local game assets. Guest
 weapons, revives and synchronized deaths remain pending. The headset path
 does not spawn a guard.
 Only share source or the plugin DLL. The ignored lab contains local runtime

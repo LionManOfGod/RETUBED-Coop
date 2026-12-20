@@ -138,6 +138,7 @@ static class Program
         Check(a.LocalHealth?.Health == 70 && a.Rejected >= 3 && !b.LocalHealth.HasValue,
             "health recipient, revision and host validation");
         Console.WriteLine("PASS host-only targeted health and duplicate suppression");
+        EnemyPackets(host, a, b, c, id, spoof);
         host.Pump(4000);
         Check(host.Tracks.Count == 0, "timeout cleanup");
         extra.Publish(Frame(14, 462));
@@ -153,6 +154,54 @@ static class Program
         host.Pump(4060);
         Check(host.Tracks.ContainsKey(a.LocalId), "resume after network stall");
         Console.WriteLine("PASS four UDP sockets, host relay, capacity, sender checks and reconnect");
+    }
+
+    static void EnemyPackets(PoseSession host, PoseSession a, PoseSession b, PoseSession c,
+                             Guid session, UdpClient spoof)
+    {
+        var state = new EnemySnapshot
+        {
+            Id = 999, Body = 101, Weapon = 102, Sequence = uint.MaxValue, Shots = 9,
+            WeaponPose = Frame(1, 0).Head, Muzzle = Frame(2, 0).Head, Hidden = 4, Severed = 3
+        };
+        state.Outfit[7] = 27;
+        for (int i = 0; i < state.Links.Length; i++) state.Links[i] = Frame((uint)i, 0).Head;
+        Check(!a.PublishEnemy(state), "guest attempted enemy replication");
+        Check(host.PublishEnemy(state), "initial enemy state");
+        state.Sequence = 0;
+        state.Shots++;
+        state.Links[3] = Frame(100, 0).Head;
+        Check(host.PublishEnemy(state), "moving enemy");
+        host.PublishEnemy(state);
+        state.Sequence++;
+        state.Shots--;
+        host.PublishEnemy(state);
+        var buffer = new byte[EnemySnapshot.Size];
+        state.Id++;
+        Check(state.Encode(buffer, session.ToByteArray(), 1), "enemy encoding");
+        spoof.Send(buffer, buffer.Length, a.LocalEndpoint);
+        spoof.Send(buffer, buffer.Length, host.LocalEndpoint);
+        var parsed = new EnemySnapshot();
+        Check(!parsed.Decode(buffer, buffer.Length - 1, session.ToByteArray(), 1), "truncated enemy");
+        Check(!parsed.Decode(buffer, buffer.Length, session.ToByteArray(), 2), "wrong enemy room");
+        PosePacket.WriteFloat(buffer, 228, float.NaN);
+        Check(!parsed.Decode(buffer, buffer.Length, session.ToByteArray(), 1), "invalid muzzle");
+        Thread.Sleep(20);
+        host.Pump(700);
+        Check(host.Enemies.Count == 0, "host accepted foreign enemy");
+        foreach (var guest in new[] { a, b, c })
+        {
+            guest.Pump(700);
+            Check(guest.Enemies.Count == 1, "enemy count");
+            var snapshot = guest.Enemies[999].Latest;
+            Check(snapshot.Sequence == 0 && snapshot.Shots == 10 && snapshot.Links[3].X == 1 &&
+                snapshot.Outfit[7] == 27 && snapshot.Severed == 3 && snapshot.Hidden == 4 &&
+                snapshot.WeaponPose.Equals(state.WeaponPose) && snapshot.Muzzle.Equals(state.Muzzle),
+                "enemy snapshot corruption or rollback");
+            guest.Pump(3700);
+            Check(guest.Enemies.Count == 0, "enemy expiry");
+        }
+        Console.WriteLine("PASS enemy broadcast, motion, shot ordering, spoof rejection and expiry");
     }
 
     static void Main()

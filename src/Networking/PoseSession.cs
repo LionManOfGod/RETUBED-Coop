@@ -13,7 +13,12 @@ namespace RetubedCoop
         private readonly IPEndPoint host;
         private readonly byte[] session;
         private readonly uint room;
-        private readonly byte[] incoming = new byte[PosePacket.Size + 1];
+        private readonly byte[] incoming = new byte[EnemySnapshot.Size + 1];
+        private readonly byte[] enemyBuffer = new byte[EnemySnapshot.Size];
+        private readonly Dictionary<ulong, EnemyTrack> enemies = new Dictionary<ulong, EnemyTrack>();
+        private EnemySnapshot scratch = new EnemySnapshot();
+        public const int MaxEnemies = 32;
+        public IReadOnlyDictionary<ulong, EnemyTrack> Enemies => enemies;
         private readonly byte[] healthBuffer = new byte[HealthSnapshot.Size];
         public HealthSnapshot? LocalHealth { get; private set; }
         private readonly byte[] outgoing = new byte[PosePacket.Size];
@@ -61,21 +66,28 @@ namespace RetubedCoop
         {
             if (host != null || !routes.TryGetValue(player, out var destination) ||
                 !state.Encode(healthBuffer, session, room, player)) return false;
-            Send(healthBuffer, destination);
+            Send(healthBuffer, destination, HealthSnapshot.Size);
             return true;
         }
 
-        private void Broadcast(byte[] buffer, ulong except)
+        public bool PublishEnemy(EnemySnapshot state)
         {
-            foreach (var route in routes)
-                if (route.Key != except) Send(buffer, route.Value);
+            if (host != null || !state.Encode(enemyBuffer, session, room)) return false;
+            Broadcast(enemyBuffer, 0, EnemySnapshot.Size);
+            return true;
         }
 
-        private void Send(byte[] buffer, IPEndPoint target)
+        private void Broadcast(byte[] buffer, ulong except, int length = PosePacket.Size)
+        {
+            foreach (var route in routes)
+                if (route.Key != except) Send(buffer, route.Value, length);
+        }
+
+        private void Send(byte[] buffer, IPEndPoint target, int length = PosePacket.Size)
         {
             try
             {
-                socket.SendTo(buffer, buffer == incoming ? PosePacket.Size : buffer.Length, SocketFlags.None, target);
+                socket.SendTo(buffer, length, SocketFlags.None, target);
             }
             catch (SocketException error) when (error.SocketErrorCode == SocketError.WouldBlock ||
                                                 error.SocketErrorCode == SocketError.NoBufferSpaceAvailable ||
@@ -96,6 +108,11 @@ namespace RetubedCoop
                 tracks.Remove(id);
                 routes.Remove(id);
             }
+
+            expired.Clear();
+            foreach (var enemy in enemies)
+                if (now - enemy.Value.ReceivedAt >= RemoteTrack.TimeoutMs) expired.Add(enemy.Key);
+            foreach (ulong id in expired) enemies.Remove(id);
 
             for (int i = 0; i < 64 && socket.Poll(0, SelectMode.SelectRead); i++)
             {
@@ -119,6 +136,17 @@ namespace RetubedCoop
         private bool Process(IPEndPoint source, int length, long now)
         {
             if (host != null && !host.Equals(source)) return false;
+            if (host != null && length == EnemySnapshot.Size)
+            {
+                if (!scratch.Decode(incoming, length, session, room)) return false;
+                if (!enemies.TryGetValue(scratch.Id, out var enemy))
+                {
+                    if (enemies.Count >= MaxEnemies) return false;
+                    enemy = new EnemyTrack();
+                    enemies.Add(scratch.Id, enemy);
+                }
+                return enemy.Accept(ref scratch, now);
+            }
             if (host != null && length == HealthSnapshot.Size)
             {
                 if (!HealthSnapshot.TryDecode(incoming, length, session, room, LocalId, out var health))
