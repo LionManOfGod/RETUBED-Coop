@@ -38,9 +38,24 @@ Use a fresh session GUID for each new run.
 
 ## Test boundaries
 
-Smoke and Pair create an unarmed remote AI entity and check the native
-writer and team filter. The real headset path is visual only. Markers are
-non-colliding and follow the latest accepted pose with exponential smoothing.
+Each guest gets one unarmed AI entity on the host. Its native writer follows
+the remote head. Tracking expiry disposes that player's entity and markers.
+Combat mode adds separate head and torso colliders, configured from native
+PlayerHitbox layers, materials and multipliers. Native IGetHit callbacks use
+the game's unarmored damage calculation. The desktop threat test requires
+the hostile guard's visible MainThreat and the projectile source to match
+the tracked target and guard respectively.
+
+Health snapshots are 40 bytes. They share the first 32 header bytes with poses
+except type 2 denotes health and the stream ID is the recipient. Offsets 32 and
+36 hold a uint32 revision and binary32 absolute health. Only the host sends
+these, on change and every 150 ms afterwards. A guest checks endpoint,
+session, room, recipient, value and revision before calling Player.SetHealth.
+Host health state persists across tracking stalls for the same stream ID.
+There is no cross-session identity, armor, healing reconciliation or revive yet.
+
+The trial offsets the desktop guest pose to avoid overlapping the host.
+The guard only exists on the host. Headset play uses real tracked positions.
 A scene transition stops tracking. There is no reliable control channel yet.
 
 ## Remaining gates
@@ -48,7 +63,7 @@ A scene transition stops tracking. There is no reliable control channel yet.
 1. Verify two headsets, hand alignment, shared origin and end-to-end latency.
 2. Add explicit join negotiation, authenticated identities, reliable events,
    host admission, clock synchronization and buffered interpolation.
-3. Validate enemy sight, threat selection, alarm, firing and damage on host.
+3. Replicate enemies to guests and validate alarms, pursuit and damage in facilities.
 4. Prototype shared item ownership, ammunition and authoritative shots.
 5. Compare generated rooms and mods before facility entry.
 6. Add online rooms and relay after provider eligibility and SDK checks.

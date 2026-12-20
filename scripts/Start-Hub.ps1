@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
     [switch]$Smoke,
+    [switch]$Threat,
+    [switch]$Combat,
     [switch]$Pair,
     [ipaddress]$BindAddress = '127.0.0.1',
     [ipaddress]$HostAddress,
@@ -13,6 +15,7 @@ if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
 $Root = (Resolve-Path -LiteralPath $Root).Path
 $active = Get-Process -Name RETUBED -ErrorAction SilentlyContinue | Where-Object { $_.Path -ne "$Root\RETUBED.exe" }
 if ($active -and !($Pair -and $HostAddress)) { throw 'Close the game before starting the lab.' }
+if ($Threat) { $Smoke = $true }
 if ($Pair) {
     $Smoke = $true
     if ($HostAddress -and !$HostAddress.Equals([ipaddress]::Loopback)) { throw 'Pair mode is loopback only.' }
@@ -43,6 +46,8 @@ $variables = @{
     RETUBED_COOP_HOST = "$HostAddress"
     RETUBED_COOP_DATA = $profile
     RETUBED_COOP_SMOKE = [int]$Smoke.IsPresent
+    RETUBED_COOP_COMBAT = [int]$Combat.IsPresent
+    RETUBED_COOP_THREAT = [int]$Threat.IsPresent
     RETUBED_COOP_PAIR = [int]$Pair.IsPresent
     RETUBED_LOGS = $logs
     RECOMPLAUNCHER_DATA = $lab
@@ -66,11 +71,11 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install)
+            param($script, $id, $install, $withThreat)
             # Stagger both Unity asset loads to limit peak disk and memory pressure.
             Start-Sleep -Seconds 12
-            & $script -Pair -HostAddress '127.0.0.1' -Session $id -Root $install
-        } -ArgumentList $PSCommandPath, "$Session", $Root
+            & $script -Pair -Threat:$withThreat -HostAddress '127.0.0.1' -Session $id -Root $install
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent
     }
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
@@ -82,6 +87,23 @@ try {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if (!$log -or $log.LastWriteTime -lt $started -or !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS Hub capture' -Quiet)) {
             throw 'Missing Hub smoke-test confirmation. Inspect the lab logs.'
+        }
+        $proof = if ($HostAddress) { 'PASS native guest health' } else { 'PASS live Sosig' }
+        if ($Threat -and !(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) {
+            throw "Missing combat confirmation $proof"
+        }
+        if ($Threat -and $Pair -and !$HostAddress) {
+            $guestLog = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            $expected = Select-String -LiteralPath $log.FullName -Pattern 'Final host target health=(\S+)' |
+                Select-Object -Last 1
+            $actual = Select-String -LiteralPath $guestLog.FullName -Pattern 'Final guest target health=(\S+)' |
+                Select-Object -Last 1
+            if (!$expected -or !$actual -or $guestLog.LastWriteTime -lt $started -or
+                $expected.Matches[0].Groups[1].Value -ne $actual.Matches[0].Groups[1].Value) {
+                throw 'Host and guest final health did not converge.'
+            }
+            Write-Host "PASS matching final health $($actual.Matches[0].Groups[1].Value)"
         }
         if (Select-String -LiteralPath $log.FullName -Pattern 'InternalErrorShader.*Co-op .*anchor' -Quiet) {
             throw 'Hub marker failed shader validation.'

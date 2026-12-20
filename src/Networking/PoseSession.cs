@@ -14,6 +14,8 @@ namespace RetubedCoop
         private readonly byte[] session;
         private readonly uint room;
         private readonly byte[] incoming = new byte[PosePacket.Size + 1];
+        private readonly byte[] healthBuffer = new byte[HealthSnapshot.Size];
+        public HealthSnapshot? LocalHealth { get; private set; }
         private readonly byte[] outgoing = new byte[PosePacket.Size];
         private readonly Dictionary<ulong, RemoteTrack> tracks = new Dictionary<ulong, RemoteTrack>();
         private readonly Dictionary<ulong, IPEndPoint> routes = new Dictionary<ulong, IPEndPoint>();
@@ -55,6 +57,14 @@ namespace RetubedCoop
             else Broadcast(outgoing, LocalId);
         }
 
+        public bool PublishHealth(ulong player, HealthSnapshot state)
+        {
+            if (host != null || !routes.TryGetValue(player, out var destination) ||
+                !state.Encode(healthBuffer, session, room, player)) return false;
+            Send(healthBuffer, destination);
+            return true;
+        }
+
         private void Broadcast(byte[] buffer, ulong except)
         {
             foreach (var route in routes)
@@ -65,7 +75,7 @@ namespace RetubedCoop
         {
             try
             {
-                socket.SendTo(buffer, PosePacket.Size, SocketFlags.None, target);
+                socket.SendTo(buffer, buffer == incoming ? PosePacket.Size : buffer.Length, SocketFlags.None, target);
             }
             catch (SocketException error) when (error.SocketErrorCode == SocketError.WouldBlock ||
                                                 error.SocketErrorCode == SocketError.NoBufferSpaceAvailable ||
@@ -109,6 +119,15 @@ namespace RetubedCoop
         private bool Process(IPEndPoint source, int length, long now)
         {
             if (host != null && !host.Equals(source)) return false;
+            if (host != null && length == HealthSnapshot.Size)
+            {
+                if (!HealthSnapshot.TryDecode(incoming, length, session, room, LocalId, out var health))
+                    return false;
+                if (LocalHealth.HasValue && unchecked((int)(health.Revision - LocalHealth.Value.Revision)) <= 0)
+                    return false;
+                LocalHealth = health;
+                return true;
+            }
             if (!PosePacket.TryDecode(incoming, length, session, room, out var packet)) return false;
             ulong id = packet.Player;
             if (id == LocalId) return false;

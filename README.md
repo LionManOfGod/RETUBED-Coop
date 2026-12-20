@@ -2,8 +2,9 @@
 
 An experimental, unofficial two-player VR co-op mod for [RETUBED](https://github.com/TimBuckrue/RETUBED).
 
-**Tracking prototype.** The isolated Hub lab exchanges head and hand transforms over UDP.
-Campaign play, weapons, damage, voice, persistence and internet matchmaking are pending.
+**Hub prototype.** The isolated lab exchanges head and hand poses over UDP and
+supports experimental host-to-guest projectile damage. Campaign play, weapon
+replication, enemy rendering on guests, voice, persistence and internet matchmaking are pending.
 
 ## Run the lab
 
@@ -21,8 +22,22 @@ dotnet run --project tests -c Release
 Close the game before each launch. Smoke runs one desktop game and a simulated
 peer. Pair runs two desktop games with independent profiles, loader directories
 and logs. Both tests interrupt tracking and check recovery. Desktop probes
-exercise native AI registration and team filtering. They do not spawn enemies.
+exercise native AI registration and team filtering on the host.
 Inspect the BepInEx logs and game summaries under `build/lab` for exceptions.
+
+## Live enemy trial
+
+```powershell
+./scripts/Start-Hub.ps1 -Threat
+./scripts/Start-Hub.ps1 -Pair -Threat
+```
+
+Threat mode spawns one hostile guard in a disposable desktop Hub. The guard
+must visibly acquire the remote target and land multiple native projectile
+hits. Pair mode offsets the guest's transmitted pose so the two desktop
+players occupy distinct positions. It checks the guest's actual player health
+against the host's final value after the burst. A single-process run uses a
+simulated guest and checks its received health snapshot.
 
 ## Two-PC headset check
 
@@ -46,6 +61,10 @@ Both players enter the Hub with fresh lab profiles. Check marker positions
 against the same fixed landmark, then turn, crouch, teleport and move each
 hand independently. Check that closing a guest removes its markers within
 three seconds and rejoining restores them. Exit and relaunch for a new room.
+For projectile tests add `-Combat` on both PCs. This enables unarmored
+head and torso hitboxes on the host and applies health to guests. Guest
+weapons, revives and synchronized deaths remain pending. The headset path
+does not spawn a guard.
 Only share source or the plugin DLL. The ignored lab contains local runtime
 libraries, test saves and logs.
 

@@ -124,6 +124,20 @@ static class Program
         Thread.Sleep(20);
         host.Pump(500);
         Check(host.Rejected >= 5 && host.Tracks[a.LocalId].Latest.Sequence == 11, "invalid senders");
+        Check(!a.PublishHealth(host.LocalId, new HealthSnapshot(1, 0)), "guest cannot publish health");
+        Check(!host.PublishHealth(a.LocalId, new HealthSnapshot(1, float.NaN)), "nonfinite health");
+        Check(host.PublishHealth(a.LocalId, new HealthSnapshot(5, 70)), "host damage");
+        host.PublishHealth(a.LocalId, new HealthSnapshot(4, 80));
+        host.PublishHealth(a.LocalId, new HealthSnapshot(5, 60));
+        var spoofHealth = new byte[HealthSnapshot.Size];
+        new HealthSnapshot(6, 0).Encode(spoofHealth, id.ToByteArray(), 1, a.LocalId);
+        spoof.Send(spoofHealth, spoofHealth.Length, a.LocalEndpoint);
+        Thread.Sleep(20);
+        a.Pump(600);
+        b.Pump(600);
+        Check(a.LocalHealth?.Health == 70 && a.Rejected >= 3 && !b.LocalHealth.HasValue,
+            "health recipient, revision and host validation");
+        Console.WriteLine("PASS host-only targeted health and duplicate suppression");
         host.Pump(4000);
         Check(host.Tracks.Count == 0, "timeout cleanup");
         extra.Publish(Frame(14, 462));

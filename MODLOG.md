@@ -23,3 +23,17 @@ Default primitives used an error shader, so markers now find the bundled
 URP Unlit shader among loaded assets. Simultaneous startup once timed out.
 With staggered startup the final pair exited with zero reported exceptions
 and both Hub checks passed. Headset testing is pending.
+
+## Native guard and guest damage
+
+The desktop Threat trial uses the native AI manager to place a hostile
+Operator Guard near the Hub player. The native AI writer and filter ran on
+the host. A real guard selected the remote entity and landed projectile hits.
+One early run reported VirtualJoint.ResetToLockedPose at teardown.
+
+The first independent guest exited after one damage update. The revised
+Pair + Threat test stops the guard after a burst and compares final values
+in both game logs. Two hits reduced the guest from 100 to 82.46253 and
+then 51.5744247. Host and guest agreed exactly, with zero game exceptions
+on that run. This verifies damage in a desktop Hub with offset guest poses.
+The guest still needs a replicated enemy representation and weapon effects.

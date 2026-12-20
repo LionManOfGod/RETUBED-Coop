@@ -24,13 +24,13 @@ namespace RetubedCoop
             [FieldOffset(0)] public uint Word;
         }
 
-        private static void Write(byte[] buffer, int offset, uint value)
+        internal static void Write(byte[] buffer, int offset, uint value)
         {
             for (int i = 0; i < 4; i++)
                 buffer[offset + i] = (byte)(value >> (8 * i));
         }
 
-        private static uint Read(byte[] buffer, int offset)
+        internal static uint Read(byte[] buffer, int offset)
         {
             uint value = 0;
             for (int i = 0; i < 4; i++)
@@ -38,12 +38,12 @@ namespace RetubedCoop
             return value;
         }
 
-        private static void WriteFloat(byte[] buffer, int offset, float value)
+        internal static void WriteFloat(byte[] buffer, int offset, float value)
         {
             Write(buffer, offset, new Bits { Float = value }.Word);
         }
 
-        private static float ReadFloat(byte[] buffer, int offset)
+        internal static float ReadFloat(byte[] buffer, int offset)
         {
             return new Bits { Word = Read(buffer, offset) }.Float;
         }
@@ -72,14 +72,7 @@ namespace RetubedCoop
             if (buffer == null || buffer.Length < Size || session == null ||
                 session.Length != 16 || Player == 0 || !Frame.IsValid) return false;
 
-            buffer[0] = (byte)'R';
-            buffer[1] = (byte)'C';
-            buffer[2] = Version;
-            buffer[3] = 1; // Pose
-            Buffer.BlockCopy(session, 0, buffer, 4, 16);
-            Write(buffer, 20, room);
-            Write(buffer, 24, (uint)Player);
-            Write(buffer, 28, (uint)(Player >> 32));
+            WriteHeader(buffer, session, room, 1, Player);
             Write(buffer, 32, Frame.Sequence);
             Write(buffer, 36, Frame.TimeMilliseconds);
             WritePose(buffer, 40, Frame.Head);
@@ -88,21 +81,41 @@ namespace RetubedCoop
             return true;
         }
 
+        internal static void WriteHeader(byte[] buffer, byte[] session, uint room, byte type, ulong player)
+        {
+            buffer[0] = (byte)'R';
+            buffer[1] = (byte)'C';
+            buffer[2] = Version;
+            buffer[3] = type;
+            Buffer.BlockCopy(session, 0, buffer, 4, 16);
+            Write(buffer, 20, room);
+            Write(buffer, 24, (uint)player);
+            Write(buffer, 28, (uint)(player >> 32));
+        }
+
+        internal static bool ReadHeader(byte[] buffer, int length, byte[] session, uint room,
+            byte type, int expectedSize, out ulong player)
+        {
+            player = 0;
+            if (length != expectedSize || buffer == null || buffer.Length < expectedSize ||
+                session == null || session.Length != 16 ||
+                buffer[0] != 'R' || buffer[1] != 'C' || buffer[2] != Version ||
+                buffer[3] != type || Read(buffer, 20) != room) return false;
+            for (int i = 0; i < 16; i++)
+                if (session[i] != buffer[i + 4]) return false;
+
+            player = Read(buffer, 24) | ((ulong)Read(buffer, 28) << 32);
+            return player != 0;
+        }
+
         public static bool TryDecode(byte[] buffer, int length, byte[] session, uint room,
                                      out PosePacket packet)
         {
             packet = default;
-            if (length != Size || buffer == null || buffer.Length < Size ||
-                session == null || session.Length != 16 ||
-                buffer[0] != 'R' || buffer[1] != 'C' || buffer[2] != Version ||
-                buffer[3] != 1 || Read(buffer, 20) != room) return false;
-            for (int i = 0; i < 16; i++)
-                if (session[i] != buffer[i + 4]) return false;
-
-            ulong player = Read(buffer, 24) | ((ulong)Read(buffer, 28) << 32);
+            if (!ReadHeader(buffer, length, session, room, 1, Size, out var player)) return false;
             var frame = new PoseFrame(Read(buffer, 32), Read(buffer, 36),
                 ReadPose(buffer, 40), ReadPose(buffer, 68), ReadPose(buffer, 96));
-            if (player == 0 || !frame.IsValid) return false;
+            if (!frame.IsValid) return false;
             packet = new PosePacket(player, frame);
             return true;
         }

@@ -1,21 +1,54 @@
 using System;
+using Footlong;
 using Footlong.AI;
+using HarmonyLib;
 using Unity.Entities;
 using UnityEngine;
 
 namespace RetubedCoop
 {
-    // The Hub probe exercises registration and perception filtering only.
+    // One native AI entity and damage receiver per tracked participant.
     internal sealed class RemoteTarget : IAIWrite, IDisposable
     {
         private readonly AISystem system;
         private readonly Transform head;
         private readonly Entity entity;
         private bool disposed;
+        public Entity Id => entity;
+        public bool Active => !disposed && head && Health > 0;
+        public float Health { get; private set; }
+        public Entity LastAttacker { get; private set; }
+        public int HitCount { get; private set; }
+
+        public void RestoreHealth(float value)
+        {
+            Health = Mathf.Clamp(value, 0, Health);
+            if (Health == 0) system.MarkDestroy(entity);
+        }
+
+        public void AttachHitboxes(Player player)
+        {
+            var headBox = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxHead").GetValue(player);
+            var torsoBox = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxTorso").GetValue(player);
+            RemoteHitbox.Attach(this, head, headBox, false);
+            RemoteHitbox.Attach(this, head, torsoBox, true);
+        }
+
+        public void RecordHit(Entity attacker, float damage)
+        {
+            if (!Active || !(damage > 0) || float.IsInfinity(damage)) return;
+            Health = Mathf.Max(0, Health - damage);
+            LastAttacker = attacker;
+            HitCount++;
+            Debug.Log($"[CoopTrial] Remote ballistic hit from {attacker}, damage={damage}, health={Health}");
+            if (Health == 0) system.MarkDestroy(entity);
+        }
         public int Writes { get; private set; }
 
-        public RemoteTarget(Entity nativePlayer, Transform head)
+        public RemoteTarget(Player player, Transform head)
         {
+            Health = player.MaxHealth;
+            Entity nativePlayer = player.AIEntity;
             system = AISystem.Instance;
             this.head = head;
             EntityManager manager = system.EntityManager;

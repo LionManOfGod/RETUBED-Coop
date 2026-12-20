@@ -29,7 +29,15 @@ namespace RetubedCoop
         private long resumedPackets;
         private bool sawDisconnect;
         private bool guest;
-        private RemoteTarget probe;
+        private readonly Dictionary<ulong, RemoteTarget> targets = new Dictionary<ulong, RemoteTarget>();
+        private ThreatTrial trial;
+        private bool combat;
+        private bool combatTest;
+        private uint? appliedRevision;
+        private long lastHealthSend;
+        private long confirmedHitAt;
+        private long lastAppliedAt;
+        private readonly Dictionary<ulong, HealthSnapshot> health = new Dictionary<ulong, HealthSnapshot>();
         private Player player;
         private Material markerMaterial;
 
@@ -60,6 +68,10 @@ namespace RetubedCoop
                 session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host);
                 if (smoke && !pair && host == null && IPAddress.IsLoopback(local))
                     simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
+                combatTest = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_THREAT") == "1";
+                combat = combatTest || Environment.GetEnvironmentVariable("RETUBED_COOP_COMBAT") == "1";
+                if (combatTest && !guest)
+                    trial = new ThreatTrial();
                 clock.Start();
                 Logger.LogInfo("Co-op ready with isolated data. Waiting for the Hub.");
             }
@@ -113,6 +125,11 @@ namespace RetubedCoop
                     {
                         var frame = new PoseFrame(sequence++, (uint)now, Capture(player.Head),
                             Capture(left), Capture(right));
+                        if (combatTest && guest)
+                        {
+                            frame = new PoseFrame(frame.Sequence, frame.TimeMilliseconds,
+                                Offset(frame.Head), Offset(frame.LeftHand), Offset(frame.RightHand));
+                        }
                         if (!pair || !guest || !Paused(now)) session.Publish(frame);
                         if (simulated != null && !Paused(now))
                         {
@@ -123,9 +140,13 @@ namespace RetubedCoop
                     }
                 }
                 Render();
-                if (smoke && probe != null && probe.Writes >= 3 && avatars.Count == 1 && session.Accepted >= 20 &&
+                if (combat) SyncHealth(now);
+                if (smoke && avatars.Count == 1 && session.Accepted >= 20 &&
                     (pair || (simulated != null && simulated.Accepted >= 20)))
                 {
+                    RemoteTarget probe = null;
+                    foreach (var target in targets.Values) probe = target;
+                    if (!guest && (probe == null || probe.Writes < 3)) return;
                     if (pauseAt == 0)
                     {
                         pauseAt = now + 1000;
@@ -133,9 +154,33 @@ namespace RetubedCoop
                     }
                     if (now < resumeAt + (guest ? 2500 : 1000)) return;
                     if (!guest && (!sawDisconnect || session.Accepted < resumedPackets + 10)) return;
+                    if (trial != null)
+                    {
+                        if (confirmedHitAt == 0)
+                        {
+                            if (!trial.Update(player, probe, now)) return;
+                            confirmedHitAt = now;
+                            Logger.LogInfo("PASS live Sosig selected visible remote player");
+                        }
+                        if (now - confirmedHitAt < 850) return;
+                        Logger.LogInfo($"Final host target health={probe.Health:R}");
+                        if (simulated != null && (!simulated.LocalHealth.HasValue ||
+                            simulated.LocalHealth.Value.Health != probe.Health)) return;
+                    }
+                    if (combatTest && guest)
+                    {
+                        if (appliedRevision.GetValueOrDefault() < 2 || now - lastAppliedAt < 1400) return;
+                        if (player.CurrentHealth != session.LocalHealth.Value.Health || player.CurrentHealth >= player.MaxHealth)
+                            throw new InvalidOperationException("Native health diverged from the host.");
+                        Logger.LogInfo($"Final guest target health={player.CurrentHealth:R}");
+                        Logger.LogInfo($"PASS native guest health updated to {player.CurrentHealth}");
+                    }
                     if (!guest) Logger.LogInfo("PASS avatar expiry and recovery after interrupted tracking");
-                    probe.VerifyFilter(player.AIEntity);
-                    Logger.LogInfo("PASS native AI writer and opposing-team threat filter for both targets");
+                    if (!guest)
+                    {
+                        probe.VerifyFilter(player.AIEntity);
+                        Logger.LogInfo("PASS native AI writer and opposing-team threat filter for both targets");
+                    }
                     Logger.LogInfo(pair ? "PASS Hub capture with independent desktop peer" :
                         "PASS Hub capture, two-way loopback and avatar creation");
                     StopSession();
@@ -148,10 +193,41 @@ namespace RetubedCoop
             }
         }
 
+        private void SyncHealth(long now)
+        {
+            if (guest)
+            {
+                var state = session.LocalHealth;
+                if (!state.HasValue || state.Value.Revision == appliedRevision) return;
+                appliedRevision = state.Value.Revision;
+                lastAppliedAt = now;
+                player.SetHealth(state.Value.Health);
+                Logger.LogInfo($"Applied host health revision {appliedRevision}: {player.CurrentHealth:R}");
+                return;
+            }
+
+            foreach (var entry in targets)
+            {
+                var target = entry.Value;
+                if (target.HitCount == 0 && !health.ContainsKey(entry.Key)) continue;
+                bool changed = !health.TryGetValue(entry.Key, out var previous) ||
+                               previous.Health != target.Health;
+                if (changed)
+                    health[entry.Key] = new HealthSnapshot(unchecked(previous.Revision + 1), target.Health);
+                if (changed || now - lastHealthSend >= 150)
+                    session.PublishHealth(entry.Key, health[entry.Key]);
+            }
+            if (now - lastHealthSend >= 150) lastHealthSend = now;
+        }
+
         private bool Paused(long now) => pauseAt != 0 && now >= pauseAt && now < resumeAt;
 
-        private static TrackedPose Offset(TrackedPose pose) =>
-            new TrackedPose(pose.X + 1, pose.Y, pose.Z, pose.Qx, pose.Qy, pose.Qz, pose.Qw);
+        private TrackedPose Offset(TrackedPose pose)
+        {
+            var delta = combatTest && guest ? new Vector3(-1.41f, 0, -1.24f) :
+                trial?.Displacement ?? Vector3.right;
+            return new TrackedPose(pose.X + delta.x, pose.Y, pose.Z + delta.z, pose.Qx, pose.Qy, pose.Qz, pose.Qw);
+        }
 
         private static TrackedPose Capture(Transform source)
         {
@@ -209,7 +285,16 @@ namespace RetubedCoop
                 {
                     markers = new[] { Marker("head", .2f), Marker("left", .09f), Marker("right", .09f) };
                     avatars.Add(entry.Key, markers);
-                    if (smoke) probe = new RemoteTarget(player.AIEntity, markers[0]);
+                    if (!guest)
+                    {
+                        var target = new RemoteTarget(player, markers[0]);
+                        targets.Add(entry.Key, target);
+                        if (combat)
+                        {
+                            if (health.TryGetValue(entry.Key, out var saved)) target.RestoreHealth(saved.Health);
+                            target.AttachHitboxes(player);
+                        }
+                    }
                     blend = 1;
                     Logger.LogInfo("Remote tracking connected.");
                 }
@@ -222,8 +307,11 @@ namespace RetubedCoop
 
         private void RemoveAvatar(ulong id)
         {
-            probe?.Dispose();
-            probe = null;
+            if (targets.TryGetValue(id, out var target))
+            {
+                target.Dispose();
+                targets.Remove(id);
+            }
             foreach (var marker in avatars[id]) if (marker) Destroy(marker.gameObject);
             avatars.Remove(id);
             Logger.LogInfo("Remote tracking removed.");
