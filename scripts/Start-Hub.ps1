@@ -1,0 +1,100 @@
+[CmdletBinding()]
+param(
+    [switch]$Smoke,
+    [switch]$Pair,
+    [ipaddress]$BindAddress = '127.0.0.1',
+    [ipaddress]$HostAddress,
+    [guid]$Session = [guid]::Empty,
+    [string]$Root = $env:RETUBED_ROOT
+)
+$ErrorActionPreference = 'Stop'
+$project = Split-Path -Parent $PSScriptRoot
+if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
+$Root = (Resolve-Path -LiteralPath $Root).Path
+$active = Get-Process -Name RETUBED -ErrorAction SilentlyContinue | Where-Object { $_.Path -ne "$Root\RETUBED.exe" }
+if ($active -and !($Pair -and $HostAddress)) { throw 'Close the game before starting the lab.' }
+if ($Pair) {
+    $Smoke = $true
+    if ($HostAddress -and !$HostAddress.Equals([ipaddress]::Loopback)) { throw 'Pair mode is loopback only.' }
+}
+if ($Smoke -and (($HostAddress -and !$Pair) -or !$BindAddress.Equals([ipaddress]::Loopback))) {
+    throw 'Smoke mode is loopback only.'
+}
+if ($HostAddress -and $Session -eq [guid]::Empty) { throw 'Join with the session ID from the host.' }
+if ($Session -eq [guid]::Empty) { $Session = [guid]::NewGuid() }
+$game = Join-Path $Root 'recompdata\game'
+$python = Join-Path $Root 'app\python\python.exe'
+$lab = Join-Path $project 'build\lab'
+if ($Pair) {
+    $role = if ($HostAddress) { 'Guest' } else { 'Host' }
+    $lab = Join-Path $lab "Pair$role"
+}
+$loader = Join-Path $lab 'BepInEx'
+$profile = Join-Path $lab "profiles\$Session"
+$logs = Join-Path $lab 'logs'
+if (!(Test-Path -LiteralPath "$game\winhttp.dll")) { throw 'Enable the local BepInEx loader first.' }
+if (!(Test-Path -LiteralPath "$project\build\RetubedCoop.dll")) { throw 'Run Build.ps1 first.' }
+New-Item -ItemType Directory -Force -Path "$loader\core","$loader\plugins",$logs,$profile | Out-Null
+Copy-Item "$Root\recompdata\mods\BepInEx\core\*.dll" "$loader\core" -Force
+Copy-Item "$project\build\RetubedCoop.dll" "$loader\plugins" -Force
+$variables = @{
+    RETUBED_COOP_SESSION = "$Session"
+    RETUBED_COOP_BIND = "$BindAddress"
+    RETUBED_COOP_HOST = "$HostAddress"
+    RETUBED_COOP_DATA = $profile
+    RETUBED_COOP_SMOKE = [int]$Smoke.IsPresent
+    RETUBED_COOP_PAIR = [int]$Pair.IsPresent
+    RETUBED_LOGS = $logs
+    RECOMPLAUNCHER_DATA = $lab
+}
+$guest = $null
+$previous = @{}
+$flags = @('--hub')
+if ($Smoke) {
+    $flags += '--desktop','--no-sound'
+} elseif (!$HostAddress) {
+    Write-Host "Hub session $Session"
+}
+$flags += '--','--doorstop-enabled','true','--doorstop-target-assembly',"$loader\core\BepInEx.Preloader.dll",
+          '-recomp-userdata',$profile
+if ($Smoke) { $flags += '-screen-fullscreen','0','-screen-width','960','-screen-height','540' }
+try {
+    foreach ($name in $variables.Keys) {
+        $previous[$name] = [Environment]::GetEnvironmentVariable($name)
+        [Environment]::SetEnvironmentVariable($name, [string]$variables[$name])
+    }
+    $started = Get-Date
+    if ($Pair -and !$HostAddress) {
+        $guest = Start-Job -ScriptBlock {
+            param($script, $id, $install)
+            # Stagger both Unity asset loads to limit peak disk and memory pressure.
+            Start-Sleep -Seconds 12
+            & $script -Pair -HostAddress '127.0.0.1' -Session $id -Root $install
+        } -ArgumentList $PSCommandPath, "$Session", $Root
+    }
+    & $python "$game\launch.py" @flags
+    $gameExitCode = $LASTEXITCODE
+    if ($guest) {
+        Receive-Job -Job $guest -Wait -AutoRemoveJob -ErrorAction Stop
+    }
+    if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
+    if ($Smoke) {
+        $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if (!$log -or $log.LastWriteTime -lt $started -or !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS Hub capture' -Quiet)) {
+            throw 'Missing Hub smoke-test confirmation. Inspect the lab logs.'
+        }
+        if (Select-String -LiteralPath $log.FullName -Pattern 'InternalErrorShader.*Co-op .*anchor' -Quiet) {
+            throw 'Hub marker failed shader validation.'
+        }
+        $summary = Get-Item "$($log.FullName).summary.txt" -ErrorAction SilentlyContinue
+        if (!$summary -or $summary.LastWriteTime -lt $started -or
+            !(Select-String -LiteralPath $summary.FullName -Pattern '^exceptions: 0 ' -Quiet)) {
+            Write-Warning "Inspect the game exception summary in $logs."
+        }
+        Write-Host 'PASS Hub smoke test'
+    }
+} finally {
+    foreach ($name in $previous.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $previous[$name])
+    }
+}

@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Sockets;
+
+namespace RetubedCoop
+{
+    // Trusted fixed-room experiment. The host binds each stream to its first endpoint.
+    public sealed class PoseSession : IDisposable
+    {
+        public const int MaxPeers = 3;
+        private readonly Socket socket;
+        private readonly IPEndPoint host;
+        private readonly byte[] session;
+        private readonly uint room;
+        private readonly byte[] incoming = new byte[PosePacket.Size + 1];
+        private readonly byte[] outgoing = new byte[PosePacket.Size];
+        private readonly Dictionary<ulong, RemoteTrack> tracks = new Dictionary<ulong, RemoteTrack>();
+        private readonly Dictionary<ulong, IPEndPoint> routes = new Dictionary<ulong, IPEndPoint>();
+        private readonly List<ulong> expired = new List<ulong>(MaxPeers);
+        private readonly Dictionary<ulong, RemoteTrack> inactive = new Dictionary<ulong, RemoteTrack>();
+        private EndPoint sender = new IPEndPoint(IPAddress.Any, 0);
+
+        public readonly ulong LocalId;
+        public IPEndPoint LocalEndpoint => (IPEndPoint)socket.LocalEndPoint;
+        public IReadOnlyDictionary<ulong, RemoteTrack> Tracks => tracks;
+        public long Accepted { get; private set; }
+        public long Rejected { get; private set; }
+        public long Dropped { get; private set; }
+
+        public PoseSession(Guid sessionId, uint room, IPEndPoint bind, IPEndPoint host = null)
+        {
+            if (sessionId == Guid.Empty) throw new ArgumentException("A fresh session ID is required.");
+            this.host = host;
+            this.room = room;
+            session = sessionId.ToByteArray();
+            LocalId = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0);
+            socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            try
+            {
+                socket.Blocking = false;
+                socket.Bind(bind);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
+
+        public void Publish(PoseFrame frame)
+        {
+            if (!new PosePacket(LocalId, frame).Encode(outgoing, session, room)) return;
+            if (host != null) Send(outgoing, host);
+            else Broadcast(outgoing, LocalId);
+        }
+
+        private void Broadcast(byte[] buffer, ulong except)
+        {
+            foreach (var route in routes)
+                if (route.Key != except) Send(buffer, route.Value);
+        }
+
+        private void Send(byte[] buffer, IPEndPoint target)
+        {
+            try
+            {
+                socket.SendTo(buffer, PosePacket.Size, SocketFlags.None, target);
+            }
+            catch (SocketException error) when (error.SocketErrorCode == SocketError.WouldBlock ||
+                                                error.SocketErrorCode == SocketError.NoBufferSpaceAvailable ||
+                                                error.SocketErrorCode == SocketError.ConnectionReset)
+            {
+                Dropped++;
+            }
+        }
+
+        public void Pump(long now)
+        {
+            expired.Clear();
+            foreach (var entry in tracks)
+                if (entry.Value.Expired(now)) expired.Add(entry.Key);
+            foreach (ulong id in expired)
+            {
+                inactive[id] = tracks[id];
+                tracks.Remove(id);
+                routes.Remove(id);
+            }
+
+            for (int i = 0; i < 64 && socket.Poll(0, SelectMode.SelectRead); i++)
+            {
+                int length;
+                try
+                {
+                    length = socket.ReceiveFrom(incoming, ref sender);
+                }
+                catch (SocketException error) when (error.SocketErrorCode == SocketError.MessageSize ||
+                                                    error.SocketErrorCode == SocketError.ConnectionReset ||
+                                                    error.SocketErrorCode == SocketError.WouldBlock)
+                {
+                    Dropped++;
+                    continue;
+                }
+                if (Process((IPEndPoint)sender, length, now)) Accepted++;
+                else Rejected++;
+            }
+        }
+
+        private bool Process(IPEndPoint source, int length, long now)
+        {
+            if (host != null && !host.Equals(source)) return false;
+            if (!PosePacket.TryDecode(incoming, length, session, room, out var packet)) return false;
+            ulong id = packet.Player;
+            if (id == LocalId) return false;
+
+            if (!tracks.TryGetValue(id, out var track))
+            {
+                if (tracks.Count >= MaxPeers) return false;
+                if (host == null && routes.ContainsValue(source)) return false;
+                if (!inactive.TryGetValue(id, out track))
+                {
+                    if (inactive.Count >= 256) return false;
+                    track = new RemoteTrack();
+                }
+                if (!track.Accept(packet.Frame, now)) return false;
+                inactive.Remove(id);
+                tracks.Add(id, track);
+                if (host == null) routes.Add(id, source);
+            }
+            else
+            {
+                if (host == null && !routes[id].Equals(source)) return false;
+                if (!track.Accept(packet.Frame, now)) return false;
+            }
+            if (host == null) Broadcast(incoming, id);
+            return true;
+        }
+
+        public void Dispose() => socket.Dispose();
+    }
+}
