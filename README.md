@@ -309,7 +309,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 51. Magazines preserve up to
+seconds. All players need protocol version 52. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -414,8 +414,10 @@ host can abandon an order. Guest kills, pickup of shared items, capsule
 use and confirmed pneumatic extractions count toward matching objectives.
 For kills, guest pickups, capsule use, personal weapon shots and confirmed
 pneumatic deposits, the host checks health, area and supported status
-effects against the contributing player. Movement, equipment, NPC
-conversations and other guest-only actions still need integration.
+effects against the contributing player. Movement conditions use the
+guest's reported controller state. Equipment conditions use their worn
+items, and hand checks use their personal gear or a confirmed shared grip.
+NPC conversations and other guest-only actions still need integration.
 
 For the desktop attribution test, set `RETUBED_COOP_TRIAL_ACTOR=1`,
 `RETUBED_COOP_TRIAL_HEAL=1` and `RETUBED_COOP_TRIAL_SEED=-2000510018`

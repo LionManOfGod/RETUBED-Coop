@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Footlong;
 using Footlong.Content;
+using Footlong.Serialization;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Events;
@@ -68,6 +69,22 @@ namespace RetubedCoop
                 if (!tracker.IsEventValid(kind,filters,source,false,data) ||
                     tracker.IsEventValid(kind,filters,source,false,(object[])data.Clone()))
                     throw new InvalidOperationException("Guest filter leaked or ignored actor for " + kind);
+                if (kind == Event.Grab && source is Interactable held)
+                {
+                    var item = held.GetComponent<SerializableObjectRoot>().ItemDef.GetAsset();
+                    var move = new EventFilter { objectType=EventFilter.ObjectType.Movement,
+                        movementType=EventFilter.MovementType.Grounded,
+                        preposition=(actor.OrderFrame.Movement & 4)!=0 ? EventFilter.Preposition.While : EventFilter.Preposition.NotWhile };
+                    filters.Add(move);
+                    filters.Add(new EventFilter { objectType=EventFilter.ObjectType.Object,
+                        itemDef=item, preposition=EventFilter.Preposition.With });
+                    if (!item || !tracker.IsEventValid(kind,filters,source,false,data))
+                        throw new InvalidOperationException("Shared grip did not satisfy combined filters.");
+                    filters[0].health = distinct+1;
+                    if (tracker.IsEventValid(kind,filters,source,false,data) || filters.Count != 3 || filters[1] != move)
+                        throw new InvalidOperationException("Movement condition bypassed a native constraint.");
+                    Debug.Log("[Orders] PASS shared grip, movement and native health constraints together.");
+                }
                 contributors.Add(kind,actor);
                 Debug.Log("[Orders] PASS isolated guest contributor " + kind);
             }
@@ -183,6 +200,7 @@ namespace RetubedCoop
                 }
                 Debug.Log("[Orders] PASS kill status constraints follow the shooter.");
                 VerifyAreas(player,guest,Test);
+                VerifyConditions(player,guest,shared.Catalog,Test);
             }
             if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HEAL") is "1" or "mouth")
             {
@@ -190,6 +208,79 @@ namespace RetubedCoop
                 if (grabs.progress == 0 || capsules.progress != 2)
                     throw new InvalidOperationException($"Missing guest pickup or powerup credit: {grabs.progress}/{capsules.progress}");
                 Debug.Log("[Orders] PASS shared pickup and powerup objectives.");
+            }
+        }
+
+        private void VerifyConditions(Player player,RemoteTarget guest,CombatItems catalog,
+            Action<Unity.Entities.Entity,int> test)
+        {
+            var originalTrack = guest.OrderTrack;
+            void Sample(PoseFrame frame)
+            {
+                guest.OrderTrack = new RemoteTrack();
+                if (!guest.OrderTrack.Accept(frame,originalTrack.ReceivedAt))
+                    throw new InvalidOperationException("Invalid actor trial pose.");
+            }
+            var pose = guest.OrderFrame;
+            var look = guest.OrderLook;
+            if ((pose.Movement & PoseFrame.MovementSample)==0 || look == null || !look.Seen[0])
+                throw new InvalidOperationException("Missing remote movement or outfit.");
+            var filter = new EventFilter { objectType=EventFilter.ObjectType.Movement };
+            kills.constraints.Add(filter);
+            try
+            {
+                int count = 2;
+                var motion = OrderCredit.Movement(player);
+                for (int i=0;i<6;i++)
+                {
+                    filter.movementType = (EventFilter.MovementType)i;
+                    bool hostMatches = (motion & (1<<i))!=0;
+                    Sample(pose.WithMovement((byte)(motion ^ (1<<i))));
+                    filter.preposition = EventFilter.Preposition.While;
+                    test(guest.Id,hostMatches ? count : ++count);
+                    test(player.AIEntity,hostMatches ? ++count : count);
+                    filter.preposition = EventFilter.Preposition.NotWhile;
+                    test(guest.Id,hostMatches ? ++count : count);
+                    test(player.AIEntity,hostMatches ? count : ++count);
+                }
+                Sample(pose.WithMovement(0));
+                test(guest.Id,count);
+                Debug.Log("[Orders] PASS kill movement constraints follow all six guest flags.");
+                guest.OrderTrack = originalTrack;
+                var outfit = guest.OrderLook = new Appearance();
+                outfit.Seen[0] = outfit.Seen[1] = true;
+                outfit.Received[0] = outfit.Received[1] = guest.OrderTime;
+                filter.objectType = EventFilter.ObjectType.ItemEquipped;
+                filter.itemDef = catalog.TrialItem("extref://footlong.base/SosigHeadwear_HardHat");
+                catalog.TryGetId(filter.itemDef,out var hat);
+                filter.preposition = EventFilter.Preposition.With;
+                test(guest.Id,count);
+                outfit.Worn[0] = hat;
+                test(guest.Id,++count);
+                filter.preposition = EventFilter.Preposition.Without;
+                test(guest.Id,count);
+                outfit.Worn[0] = 0;
+                test(guest.Id,++count);
+                outfit.Received[0] -= 501;
+                test(guest.Id,count);
+                Debug.Log("[Orders] PASS kill equipment constraints follow guest wear and removal.");
+                filter.objectType = EventFilter.ObjectType.Object;
+                filter.itemDef = catalog.TrialItem("extref://footlong.base/MetalContainer_Small");
+                filter.preposition = EventFilter.Preposition.With;
+                Sample(new PoseFrame(pose.Sequence,pose.TimeMilliseconds,pose.Head,pose.LeftHand,pose.RightHand));
+                test(guest.Id,count);
+                catalog.TryGetId(filter.itemDef,out outfit.HeldItems[0]);
+                test(guest.Id,++count);
+                outfit.HeldItems[0] = 0;
+                test(guest.Id,count);
+                Debug.Log("[Orders] PASS kill hand constraints follow guest held item.");
+            }
+            finally
+            {
+                guest.OrderTrack = originalTrack;
+                guest.OrderLook = look;
+                kills.constraints.Remove(filter);
+                kills.progress = 2;
             }
         }
 

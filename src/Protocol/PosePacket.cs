@@ -6,9 +6,9 @@ namespace RetubedCoop
     // V13 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
     public readonly struct PosePacket
     {
-        public const int Size = 326;
+        public const int Size = 327;
         public const int Maximum = Size + Holster.Count * 29 + 56;
-        public const byte Version = 51;
+        public const byte Version = 52;
         public int Length
         {
             get
@@ -113,6 +113,7 @@ namespace RetubedCoop
             WritePose(buffer, 292, Frame.RightSlot.Anchor);
             uint mask = 0;
             int cursor = Size;
+            buffer[326] = Frame.Movement;
             buffer[325] = (byte)((byte)Frame.RescueHand | (Frame.CapButton << 2));
             if (Frame.Patient != 0)
             {
@@ -207,7 +208,7 @@ namespace RetubedCoop
                 ReadGun(buffer, 124), ReadGun(buffer, 184),
                 new Grip(Read(buffer, 244), Read(buffer, 248), buffer[260]), new Grip(Read(buffer, 252), Read(buffer, 256), buffer[261]),
                 new Holster(buffer[262], ReadPose(buffer, 264)), new Holster(buffer[263], ReadPose(buffer, 292)), pockets,
-                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right, buffer[324], patient, side, capButton);
+                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right, buffer[324], patient, side, capButton, buffer[326]);
             if (!frame.IsValid) return false;
             packet = new PosePacket(player, frame);
             return true;

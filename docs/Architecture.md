@@ -58,7 +58,12 @@ capsule use, personal discharges and both confirmed tube events the host
 binds the contributor to the native event kind and exact argument array
 for the synchronous dispatch. A distinct payload cannot inherit this
 context, and the previous binding is restored even on listener failure.
-Movement and equipped-item conditions still read the local player.
+Guest movement and worn-item conditions are evaluated against the actor
+before the remaining native filters run. Missing movement samples and
+missing or stale outfits cannot satisfy a positive or negative condition.
+Hand checks use the current shared grip and lease, personal weapon pose
+or recent held-item appearance. Movement and personal gear are reported
+by the guest and assume trusted participants.
 The host publishes native grab and capsule events for
 accepted guest actions. A committed guest tube deposit emits both native
 extraction events per serialized part. Opening a grid, withdrawing from
@@ -144,13 +149,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v48 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v52 pose datagram has a 327-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1195 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 51 |
+| 2 | Version 52 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -166,7 +171,8 @@ Header offsets are in bytes.
 | 320 | Bits 0–27 mark additional pockets. Bits 28 and 29 indicate left and right empty-hand slide grips. Bits 30 and 31 indicate left and right grip references |
 | 324 | Foregrip selection. Zero is idle, 1–127 select built-in grips, 128–151 select mounted parts |
 | 325 | Bits 0–1 rescue hand (0 idle, 1 left, 2 right), bits 2–3 cap button (0 idle, 1 primary, 2 secondary). Upper bits must be zero. |
-| 326 | If rescuing, the other player's nonzero 64-bit ID |
+| 326 | Guest campaign movement. Bits 0–5 indicate jumping, crouched, grounded, still, climbing and falling. Bit 6 marks a sample, bit 7 is reserved. Zero means unavailable. |
+| 327 | If rescuing, the other player's nonzero 64-bit ID |
 | After rescue field | In increasing set-bit order, one nonzero capacity byte and one world pose per pocket |
 | After pockets | Optional left then right controller-relative references. Each requires a grip request for that hand and a position within 25 cm of the controller |
 

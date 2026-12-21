@@ -27,7 +27,7 @@ static partial class Program
         var bytes = new byte[PosePacket.Size + 1];
         for (uint sequence = 0; sequence < 100000; sequence++)
         {
-            var frame = Frame(sequence, sequence * 33);
+            var frame = Frame(sequence, sequence * 33).WithMovement((byte)(64 | (sequence & 63)));
             Check(new PosePacket(player, frame).Encode(bytes, session, 45), "encode");
             Check(PosePacket.TryDecode(bytes, PosePacket.Size, session, 45, out var packet), "decode");
             Check(packet.Player == player && packet.Frame.Equals(frame), "round trip");
@@ -36,6 +36,13 @@ static partial class Program
         bool Valid(int count) => PosePacket.TryDecode(bytes, count, session, 45, out _);
         for (int count = -1; count <= bytes.Length; count++)
             Check(Valid(count) == (count == PosePacket.Size), "length");
+        byte movement = bytes[326];
+        foreach (byte invalid in new byte[] {1,63,128,255})
+        {
+            bytes[326] = invalid;
+            Check(!Valid(PosePacket.Size),"invalid movement flags");
+        }
+        bytes[326] = movement;
         foreach (int index in new[] { 0, 1, 2, 3, 4, 19, 20 })
         {
             bytes[index] ^= 1;
@@ -538,13 +545,13 @@ static partial class Program
         }
         Check(!new PoseFrame(1,1,h,hand,hand,capButton:1).IsValid &&
             !new PoseFrame(1,1,h,hand,hand,leftGrip:new Grip(1,1),capButton:2).IsValid,"cap requires two hands");
-        var grabPacket = new PosePacket(1,pose);
+        var grabPacket = new PosePacket(1,pose.WithMovement(68));
         var grabBytes = new byte[grabPacket.Length];
         Check(grabPacket.Encode(grabBytes,sessionKey,7) &&
             PosePacket.TryDecode(grabBytes,grabBytes.Length,sessionKey,7,out var grab) &&
-            grab.Frame.Patient == 2 && grab.Frame.RescueHand == Side.Right,"body and hand identity on wire");
+            grab.Frame.Movement == 68 && grab.Frame.Patient == 2 && grab.Frame.RescueHand == Side.Right,"body and hand identity on wire");
         Check(!PosePacket.TryDecode(grabBytes,grabBytes.Length-1,sessionKey,7,out _),"truncated grab");
-        grabBytes[326] = 1;
+        grabBytes[PosePacket.Size] = 1;
         Check(!PosePacket.TryDecode(grabBytes,grabBytes.Length,sessionKey,7,out _),"self revive rejected");
         Check(!new PoseFrame(1,1,h,hand,hand,rightGrip:new Grip(7,1)).GrabBody(2,Side.Right).IsValid,
             "occupied hand cannot grab body");

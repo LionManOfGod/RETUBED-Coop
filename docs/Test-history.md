@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 movement and equipment
+
+- **Desktop conditions.** Host `player_20261221_131200.log` and guest `player_20261221_131212.log` passed `RETUBED_COOP_TRIAL_ACTOR=1` with trigger healing and seed `-2000510018`. After checking that a guest movement sample and outfit arrived, the host supplied opposite movement flags for six conditions to the native kill objective. It also tested missing movement, hard hat addition and removal, stale outfit rejection and a personal item appearing and disappearing from a guest hand. Both logs reported zero exceptions. These scripted cases do not establish physical VR input accuracy.
+- **Combined filters.** Host `player_20261221_131357.log` and guest `player_20261221_131409.log` repeated the trial with a live shared pickup. The held catalog item, reported grounded state and controlled guest health matched simultaneously. Changing health alone rejected the event without altering the native filter list. Both logs reported zero exceptions.
+- **Wire checks.** All 86 groups passed. The pose test cycles all movement flag combinations, rejects malformed values and checks that a revive target remains distinct from the movement byte.
+
 ## Protocol 51 work-order contributors
 
 - **Kill filters.** Host `player_20261221_130513.log` and guest `player_20261221_130525.log` passed the paired campaign trial with `RETUBED_COOP_TRIAL_ACTOR=1` and seed `-2000510018`. The native generic work-order handler used a test damage source and distinct health values, a guest-only Ghost effect and a temporary guest head position in BunkerMiscRoom while the host was in Bunker. Positive and negative filters followed the shooter. An unidentified shooter received no kill credit.

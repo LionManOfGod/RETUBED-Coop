@@ -11,7 +11,7 @@ using UnityEngine;
 namespace RetubedCoop
 {
     // Host facilities only. Let native filters inspect the original damage source.
-    internal sealed class OrderCredit : IDisposable
+    internal sealed partial class OrderCredit : IDisposable
     {
         private readonly Harmony hooks = new Harmony("org.retubed.coop.ordercredit");
         private static Dictionary<ulong, RemoteTarget> squad;
@@ -29,6 +29,7 @@ namespace RetubedCoop
                     hooks.Patch(AccessTools.Method(type, "OnEventTracked"), transpiler: patch);
                 hooks.Patch(AccessTools.Method(typeof(EventTracker), nameof(EventTracker.IsEventValid),
                     new[] { typeof(EventTracker.EventType), typeof(List<EventFilter>), typeof(object), typeof(bool), typeof(object[]) }),
+                    prefix: new HarmonyMethod(typeof(OrderCredit), nameof(ActorConditions)),
                     transpiler: new HarmonyMethod(typeof(OrderCredit), nameof(ActorFilters)));
             }
             catch { Dispose(); throw; }
@@ -94,9 +95,22 @@ namespace RetubedCoop
             var head = AccessTools.PropertyGetter(typeof(Player), nameof(Player.Head));
             var position = AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.position));
             var status = AccessTools.PropertyGetter(typeof(Player), nameof(Player.StatusEffects));
+            var hand = AccessTools.Method(typeof(EventTracker),"CheckHandForInteractable");
+            int hands = 0;
             bool afterHead = false, foundHealth = false, foundPosition = false, foundStatus = false;
             foreach (var op in code)
             {
+                if (op.Calls(hand))
+                {
+                    var kind = new CodeInstruction(OpCodes.Ldarg_1);
+                    kind.labels.AddRange(op.labels);
+                    op.labels.Clear();
+                    yield return kind;
+                    yield return new CodeInstruction(OpCodes.Ldarg_S,(byte)5);
+                    op.opcode = OpCodes.Call;
+                    op.operand = AccessTools.Method(typeof(OrderCredit),nameof(ActorHand));
+                    hands++;
+                }
                 yield return op;
                 bool readHealth = op.Calls(health);
                 bool readPosition = afterHead && op.Calls(position);
@@ -111,7 +125,7 @@ namespace RetubedCoop
                 yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(OrderCredit),
                     readHealth ? nameof(ActorHealth) : readStatus ? nameof(ActorEffects) : nameof(ActorPosition)));
             }
-            if (!foundHealth || !foundPosition || !foundStatus)
+            if (!foundHealth || !foundPosition || !foundStatus || hands != 2)
                 throw new InvalidOperationException("Unrecognized work order health, status or area filter.");
         }
 

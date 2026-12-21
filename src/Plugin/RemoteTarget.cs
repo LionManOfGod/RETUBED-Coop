@@ -20,6 +20,11 @@ namespace RetubedCoop
         public Squad.Member Member { get; }
         public float Health => Member.Health;
         internal bool Ghost, InfiniteAmmo, QuadDamage;
+        internal RemoteTrack OrderTrack;
+        internal PoseFrame OrderFrame => OrderTrack?.Latest ?? default;
+        internal ulong OrderOwner;
+        internal Appearance OrderLook;
+        internal long OrderTime => OrderTrack?.ReceivedAt ?? 0;
         internal float Muscle;
         internal float Resistance;
         internal readonly RemoteArmor Armor = new RemoteArmor();

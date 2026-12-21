@@ -361,7 +361,10 @@ try {
             $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
             if ($env:RETUBED_COOP_TRIAL_ACTOR -eq '1') {
-                foreach ($kind in 'health','status','area') {
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS shared grip, movement and native health constraints together.' -Quiet)) {
+                    throw 'Missing combined guest grip and movement check.'
+                }
+                foreach ($kind in 'health','status','area','movement','equipment','hand') {
                     if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "[Orders] PASS kill $kind constraints" -Quiet)) {
                         throw "Missing $kind check for guest kill attribution."
                     }

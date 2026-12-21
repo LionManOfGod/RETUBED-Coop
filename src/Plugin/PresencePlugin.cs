@@ -576,6 +576,8 @@ namespace RetubedCoop
                                 frame = new PoseFrame(frame.Sequence,frame.TimeMilliseconds,p,TestHand(-.39f),hand,default,drawn);
                             }
                             if (trialLook) frame = appearance.Mounts(frame);
+                            if (guest && session.Playing && !session.Sandbox)
+                                frame = frame.WithMovement(OrderCredit.Movement(player));
                             session.Publish(frame);
                             publishAppearance = true;
                             if (trialLook && guest) appearance.CheckDraw(frame.RightGun);
@@ -1172,6 +1174,10 @@ namespace RetubedCoop
                     var right = pairViews[1].Render(items, frame.RightGun, blend);
                     if (!guest)
                     {
+                        var actor = targets[entry.Key];
+                        actor.OrderTrack = entry.Value;
+                        actor.OrderOwner = entry.Key;
+                        actor.OrderLook = session.Looks.TryGetValue(entry.Key,out var outfit) ? outfit : null;
                         targets[entry.Key].Arms = new Footlong.AI.ArmedComp(false, left.present || right.present)
                         {
                             firearmAimA = left, firearmAimB = right
