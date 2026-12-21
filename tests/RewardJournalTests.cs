@@ -82,9 +82,59 @@ static partial class Program
         Console.WriteLine("PASS initial reward write failure, frozen recipients, fallback restart and stale staging file");
     }
 
+    static void RewardInterruptedAfterCommit()
+    {
+        var slot = Directory.CreateTempSubdirectory("coop-interrupted-party-").FullName;
+        try
+        {
+            var party = Enumerable.Range(0,4).Select(_ => Guid.NewGuid()).ToArray();
+            CampaignAccount Load(Guid owner,bool host) =>
+                new CampaignAccount(Path.Combine(slot,host ? "host" : "guests"),owner);
+            var changes = new List<Guid>();
+            RewardJournal Open(Action<CampaignAccount> refresh) => new RewardJournal(slot,
+                json => JsonSerializer.Deserialize<Payout>(json),Load,refresh,
+                warning => throw new InvalidOperationException(warning));
+            var order = new Payout {
+                Receipt="interrupted", Host=party[0], Guests=party.Skip(1).ToArray(),
+                Items=new[]{"rolled-pistol","rolled-magazine"}, Money=8, Experience=5, Meat=3, Metal=2, Mustard=1
+            };
+            // Stop after the first guest's account is durable, before the next
+            // account is opened. Lose all journal and account objects on recovery.
+            var stop = new OperationCanceledException();
+            bool interrupted = false;
+            try
+            {
+                Open(account => {
+                    if (account.Owner == party[1]) throw stop;
+                }).Submit(order,p => JsonSerializer.Serialize(p));
+            }
+            catch (OperationCanceledException e) when (ReferenceEquals(e,stop)) { interrupted = true; }
+            Check(interrupted && File.Exists(Path.Combine(slot,"work-order.pending")) &&
+                Load(party[0],true).Paid(order.Receipt) && Load(party[1],false).Paid(order.Receipt) &&
+                !Load(party[2],false).Exists && !Load(party[3],false).Exists,
+                "interruption leaves two paid accounts and the original journal");
+
+            var recovered = Open(account => changes.Add(account.Owner));
+            recovered.Submit(order,p => JsonSerializer.Serialize(p));
+            Check(recovered.Count == 0 && changes.SequenceEqual(party.Skip(2)) &&
+                !Directory.GetFiles(slot,"work-order*.pending",SearchOption.AllDirectories).Any(),
+                "fresh journal pays only the two missing guests, replay is inert");
+            foreach (var owner in party)
+            {
+                var account = Load(owner,owner == party[0]);
+                Check(account.Paid(order.Receipt) && account.Balance == 8 && account.Experience == 5 &&
+                    account.Meat == 3 && account.Metal == 2 && account.Mustard == 1 &&
+                    account.Stash.SequenceEqual(order.Items),"every profile receives one complete original payout");
+            }
+        }
+        finally { Directory.Delete(slot,true); }
+        Console.WriteLine("PASS interrupted four-player payment after account commit, fresh recovery and replay");
+    }
+
     static void RewardJournalTests()
     {
         RewardWriteFailures();
+        RewardInterruptedAfterCommit();
         var slot = Directory.CreateTempSubdirectory("coop-payout-").FullName;
         try
         {

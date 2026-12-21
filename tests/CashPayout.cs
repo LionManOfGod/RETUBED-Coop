@@ -88,6 +88,37 @@ static partial class Program
                 records.CompletedLevel();
                 Check(records.Collect(receipt) && !records.Reopen().Collect(receipt) &&
                     Saved().Balance == 50,"pickup clears only the outstanding payment");
+
+                // A blocked deposit must leave the public coin eligible for a
+                // later holder. Repeated trigger callbacks must not reserve it.
+                string otherBank = Path.Combine(slot,host ? "guests" : "host");
+                var otherOwner = Guid.NewGuid();
+                CampaignAccount Other() => new CampaignAccount(otherBank,otherOwner);
+                var recipient = Other();
+                recipient.Save(20,"other gear");
+                wallets.Bind(9,recipient);
+                const uint coin = 0xffff0011;
+                Check(wallets.Reserve(8,35) && wallets.Reserve(9,5),"reserve both loadouts before deposit");
+                using (var locked = new FileStream(Path.Combine(bank,owner.ToString("N")+".account.new"),
+                    FileMode.OpenOrCreate,FileAccess.Write,FileShare.None))
+                {
+                    for (int attempt=0; attempt<2; attempt++)
+                    {
+                        bool blocked = false;
+                        try { wallets.Deposit(8,coin,50); } catch (IOException) { blocked = true; }
+                        Check(blocked && wallets.Balance(8) == 15 && wallets.Balance(9) == 15 &&
+                            Saved().Balance == 50 && Other().Balance == 20,
+                            "locked deposit leaves both wallets and reservations unchanged on retry");
+                    }
+                }
+                Check(wallets.Deposit(9,coin,50) && !wallets.Deposit(8,coin,50) && !wallets.Deposit(9,coin,50),
+                    "only the new holder receives the coin after an unsuccessful deposit");
+                var original = Saved();
+                var credited = Other();
+                Check(wallets.Balance(8) == 15 && wallets.Balance(9) == 65 && original.Balance == 50 &&
+                    credited.Balance == 70 && original.Stash.Single() == "kept" &&
+                    credited.Stash.Single() == "other gear" && !records.Reopen().Deliveries.Any(),
+                    "exactly one durable deposit without replaying the public payout or moving either stash");
             }
             var group = new CampaignStock(Path.Combine(folder,"bundle"));
             const string key = "atm/00000001/50";

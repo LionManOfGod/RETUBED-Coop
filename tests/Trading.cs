@@ -151,11 +151,25 @@ static partial class Program
                 "host sale refreshes both pages");
             seller.Choose(PoseSession.ListItem,tick,0,1);
             Pump();
+            // The row and catalog ID stay the same, but the saved assembly changes
+            // after the buyer opens the offer and before the next stash refresh.
+            var stale = host.Offers[0];
+            var inventory = wallets.Account(seller.LocalId);
+            inventory.Remove(0);
+            inventory.Save(inventory.Balance,"secret+optic");
+            Check(stale.Product==11 && stale.Token!=0 && host.Choose(PoseSession.BuyItem,tick,stale.Token,1) &&
+                host.TradeStatus==PoseSession.TradeResult.Changed && sales==3 && host.StashCount==0 &&
+                wallets.Balance(host.LocalId)==101 && wallets.Balance(seller.LocalId)==59 &&
+                inventory.Stash.Single()=="secret+optic","changed assembly invalidates the reviewed offer");
+            Pump();
+            Check(seller.Choose(PoseSession.ListItem,tick,0,1),"list replacement assembly");
+            Pump();
+            Check(host.Offers[0].Token!=0 && host.Offers[0].Token!=stale.Token,"replacement requires fresh review");
             seller.DisconnectHub();
             Thread.Sleep(20);
             host.Pump(tick+300);
             Check(host.Offers.All(x=>x.Token==0) && wallets.Account(seller.LocalId).Stash.Count==1,"delist on disconnect");
-            Console.WriteLine("PASS four-player UDP trading, privacy, stale draw, competing buyers, gifts, host sale and disconnect");
+            Console.WriteLine("PASS four-player UDP trading, privacy, changed assembly, stale draw, competing buyers, gifts, host sale and disconnect");
         }
         finally { root.Delete(true); }
     }

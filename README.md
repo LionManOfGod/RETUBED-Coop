@@ -793,14 +793,11 @@ combat trial still ends on a wipe.
 Only share source or the plugin DLL. The ignored lab contains local runtime
 libraries, test saves and logs.
 
-## First milestone
+## Next multiplayer milestone
 
-1. Compare game builds, mod versions and room layouts before admitting a peer.
-2. Send timestamped head and hand poses in a shared coordinate system.
-3. Smooth remote movement and remove the remote avatar on disconnect.
-4. Verify that single-player controls and saves remain unchanged.
+Test a guest restart during a live facility with the host still playing. The avatar stays in place until the level changes. Before 30 seconds the guest should recover retained gear. At or after 30 seconds confirmed drops must stay with the world or their new owner. Check the returning player's position, health, stash and wallet against the host's records.
 
-The proposed host runs the campaign simulation. Shared weapons, damage, enemies, loot and extraction will each need separate synchronization and playtesting.
+See the [work list](docs/Remaining-work.md) for test assignments and the [test history](docs/Test-history.md) for completed trials.
 
 ## Contributing
 

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -19,7 +20,8 @@ static partial class Program
         host.ProfileJoined += (_,_) => bound++;
         var profile = Guid.NewGuid();
         guest.SetProfile(profile);
-        GuestTicket Ticket() => guest.CaptureGuestTicket(19, 0, 0, "facility", -123);
+        const uint build = 20u ^ 0x434F4F50u;
+        GuestTicket Ticket() => guest.CaptureGuestTicket(build, 0, 0, "facility", -123);
         Check(Ticket() == null, "no return ticket for a Hub");
         guest.Publish(Frame(1,10));
         guest.Pump(10);
@@ -40,10 +42,11 @@ static partial class Program
         Check(ticket != null && ticket.Profile == profile && ticket.Session == key &&
             ticket.Player == guest.LocalId && ticket.Leader == host.LocalId && ticket.Layout == 97 &&
             ticket.Seed == 501 && ticket.Stage == 0 && ticket.Port == host.LocalEndpoint.Port &&
-            ticket.Room == (20u ^ 0x43414D50u) && host.CaptureGuestTicket(19,0,0,"facility",-123) == null,
+            ticket.Room == (20u ^ 0x43414D50u) && host.CaptureGuestTicket(build,0,0,"facility",-123) == null,
             "only the guest captures the active facility");
         ticket.RouteKey[0] ^= 1;
         Check(ticket.RouteKey[0] != Ticket().RouteKey[0], "ticket cannot change live key");
+        ticket = Ticket();
         var original = guest.LocalEndpoint;
         Guest(6089);
         Check(original.Equals(guest.LocalEndpoint),"no premature socket renewal");
@@ -94,8 +97,34 @@ static partial class Program
         Host(7140);
         Guest(7150);
         Check(host.Playing && guest.Playing,"both peers enter next level");
-        Check(Ticket().Stage == 1 && Ticket().Room != ticket.Room && Ticket().Layout == 98,
+        var current = Ticket();
+        Check(current.Stage == 1 && current.Room != ticket.Room && current.Layout == 98,
             "next facility has a separate ticket");
+
+        // Preserve the same player, account and route key across real travel.
+        // Both probes target an occupied, parked seat in the second facility.
+        guest.Publish(Frame(7,7160));
+        Host(7170);
+        const long probeAt = 7200 + RemoteTrack.TimeoutMs;
+        Host(probeAt - 30);
+        Check(host.Parked(ticket.Player) && host.Playing && host.StageNumber == 1 &&
+            ticket.Player == current.Player && ticket.RouteKey.SequenceEqual(current.RouteKey),
+            "same player parked in the second facility");
+        using var stale = new PoseSession(key,20,bind,host.LocalEndpoint,PrivateRoom.LoopbackTrial()) { CampaignEnabled=true };
+        using var fresh = new PoseSession(key,20,bind,host.LocalEndpoint,PrivateRoom.LoopbackTrial()) { CampaignEnabled=true };
+        stale.SetProfile(profile);
+        fresh.SetProfile(profile);
+        stale.BeginRejoin(ticket,probeAt);
+        fresh.BeginRejoin(current,probeAt);
+        stale.Pump(probeAt);
+        fresh.Pump(probeAt);
+        Host(probeAt + 10);
+        Thread.Sleep(15);
+        stale.Pump(probeAt + 20);
+        fresh.Pump(probeAt + 20);
+        Check(!stale.RejoinConfirmed && fresh.RejoinConfirmed && fresh.AnchorSequence == 7 &&
+            host.Parked(ticket.Player) && host.RouteChanges == 1 && bound == 1,
+            "previous facility ticket denied while current ticket confirms the same parked player");
         Console.WriteLine("PASS guest port renewal, private route confirmation, position restore and level travel");
     }
 }

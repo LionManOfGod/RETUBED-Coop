@@ -2,6 +2,15 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 49 recovery review
+
+The plugin built, all 84 automated groups passed in Release, and `tests/BuildCompatibility.ps1` passed. These checks used local files and loopback sockets. No new game or headset trial was run for this review.
+
+- **N1b** • `RouteRecovery.cs` parked the same account in the second facility. Only the current ticket confirmed the latest pose. Neither probe took over the route.
+- **C4/E1** • `CashPayout.cs` locked the deposit staging file twice, then transferred the coin to a second holder. Reopened accounts showed one credit with both stashes intact. This tests wallet writes independently of the native ATM pickup receipt.
+- **C2** • `RewardJournalTests.cs` interrupted a payout after the host and one guest were paid. A fresh journal paid only the two missing guests. Replay left all four accounts with identical items, money, experience and resources.
+- **C4/G2** • `Trading.cs` replaced the offered assembly while keeping its catalog ID, row and price. The stale purchase failed with balances intact. Relisting produced a fresh token.
+
 ## Desktop and automated checks • protocol 49
 
 - **Campaign regression.** Host `player_20261221_123126.log` and guest `player_20261221_123138.log` passed the default paired campaign trial with no exceptions. Both saw matching public withdrawals, private deposit and redraw, pneumatic extraction, the shared recycler and dispenser, and 14 replicated facility actors.
