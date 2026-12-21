@@ -67,7 +67,12 @@ namespace RetubedCoop
                 unchecked((int)(PosePacket.Read(incoming,32)-look.Sequence[0])) < 0) return false;
             uint mask = PosePacket.Read(incoming,36);
             if (mask == 0) return false;
-            if (PosePacket.Read(incoming,32) == look.Sequence[0]) look.RemovedGear |= mask;
+            // The last outfit may have been lost even though the hand pose
+            // arrived. Hands and worn slots keep their indexes across outfits,
+            // but packed pocket and stack indexes can describe different items.
+            const uint fixedSlots = ((1u << Appearance.PhysicalSlots) - 1) |
+                (3u << (Appearance.PhysicalSlots + Appearance.Capacity));
+            look.RemovedGear |= PosePacket.Read(incoming,32) == look.Sequence[0] ? mask : mask & fixedSlots;
             for (int i=0; i<Appearance.PhysicalSlots; i++)
                 if ((mask & (1u << i)) != 0) look.Worn[i] = 0;
             return true;

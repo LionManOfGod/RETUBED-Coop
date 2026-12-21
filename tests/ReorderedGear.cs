@@ -162,12 +162,25 @@ static partial class Program
         var handGun = new HeldGun(79,pose.Head,pose.Head);
         fresh.Publish(new PoseFrame(fresh.RejoinSequence+2,fresh.PacketTime(31200),
             pose.Head,pose.LeftHand,pickup,leftGun:handGun));
-        look.Count = 0;
+        look.Count = 1;
         fresh.PublishLook(look,0);
         fresh.PublishPersonal(look,Appearance.Capacity,8,79,other);
         Pump(host,31210);
         Pump(buyer,31220);
         Check(buyer.Looks[ticket.Player].Sequence[0]==3,"observer keeps newest relayed outfit in a burst");
+        // Lose only the final outfit relay. The observer saw the gun pose,
+        // but its pocket zero still refers to a different item.
+        look.Items[0] = 80;
+        fresh.PublishLook(look,0);
+        fresh.PublishPersonal(look,0,9,80,new ExtractedItem(-21,new[] {(23u,false)}));
+        fresh.PublishPersonal(look,Appearance.Capacity,8,79,other);
+        Pump(host,31250);
+        var receiver = (System.Net.Sockets.Socket)typeof(PoseSession).GetField("socket",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(buyer);
+        var lost = new byte[Appearance.MaxSize];
+        Check(receiver.Poll(1000000,System.Net.Sockets.SelectMode.SelectRead) &&
+            receiver.Receive(lost) >= Appearance.Header && lost[3]==27 && PosePacket.Read(lost,32)==4 &&
+            host.Looks[ticket.Player].Sequence[0]==4,"only observer missed the final outfit");
         var secondTicket = fresh.CaptureGuestTicket(build,0,0,"level",124);
         fresh.Dispose();
         void Hold(uint t)
@@ -205,8 +218,10 @@ static partial class Program
         Check(host.Tracks[ticket.Player].EquipmentFrame.LeftGun.Item==79,
             "neutral restart tracking retains the prior hand snapshot");
         retry.Dispose();
+        int magazines = 0;
         host.SpawnPersonal = (content,item,_) =>
         {
+            if (content==80 && item.Seed==-21) { magazines++; return true; }
             Check(content==79 && item.Seed==-20 && item.Gun.Chamber==25,"only the new held gun can drop");
             drops++;
             return true;
@@ -216,9 +231,12 @@ static partial class Program
         Check(drops==1 && host.Parked(ticket.Player),"fresh grace period belongs to the second loss");
         Hold(deadline);
         Hold(deadline+500);
-        Check(drops==2 && (buyer.Looks[ticket.Player].RemovedGear &
-            (1u << (Appearance.PhysicalSlots+Appearance.Capacity))) != 0,
-            "interrupted restart drops the original hand snapshot once and clears the observer");
+        uint handMask = 1u << (Appearance.PhysicalSlots+Appearance.Capacity);
+        var frozen = buyer.Looks[ticket.Player];
+        Check(drops==2 && magazines==1 &&
+            host.Looks[ticket.Player].RemovedGear==(handMask | (1u << Appearance.PhysicalSlots)) &&
+            frozen.Sequence[0]==3 && frozen.Items[0]==77 && frozen.RemovedGear==handMask,
+            "lost outfit relay clears the dropped hand gun once without applying a different pocket layout");
         Console.WriteLine("PASS interrupted second restart drops new hand gun once while third player keeps original");
         Console.WriteLine("PASS reordered holster, deadline pickup, guest restart and stale grip and gear rejection");
     }
