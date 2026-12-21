@@ -26,6 +26,10 @@ and verifies its SHA-256 hash. Build also runs this step. The codec stays in
 the ignored build directory. See the [Concentus project](https://github.com/lostromb/concentus)
 for the source and license.
 
+Room discovery checks the game and plugin module IDs. Run
+`./tests/BuildCompatibility.ps1` to check that identical sources built in
+different folders with LF and CRLF produce identical DLLs on this installation.
+
 Close the game before each launch. Smoke runs one desktop game and a simulated
 peer. Pair runs two desktop games with independent profiles, loader directories
 and logs. Both tests interrupt tracking and check recovery. Plain Pair also
