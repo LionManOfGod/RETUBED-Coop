@@ -35,17 +35,21 @@ namespace RetubedCoop
         }
 
         public int StageNumber { get; private set; }
-        public Func<ulong, PoseFrame, bool> CanAdvance;
+        public Func<ulong, PoseFrame, bool> CanAdvance, CanExtract;
         private long exitUntil, nextExit;
         private readonly byte[] exitRequest = new byte[36];
 
-        public void PullExit(long now)
+        public void PullExit(long now, bool toHub = false)
         {
             if (!Playing) return;
-            if (host == null) Advance(now);
+            if (host == null)
+            {
+                if (toHub) EndRun(now, true);
+                else Advance(now);
+            }
             else
             {
-                PosePacket.WriteHeader(exitRequest, session, room, 21, LocalId);
+                PosePacket.WriteHeader(exitRequest, session, room, toHub ? (byte)25 : (byte)21, LocalId);
                 PosePacket.Write(exitRequest, 32, localFrame.TimeMilliseconds);
                 exitUntil = now + 900;
                 nextExit = now;
@@ -54,13 +58,14 @@ namespace RetubedCoop
 
         private bool ReceiveExit(IPEndPoint source, int length, long now)
         {
+            bool toHub = incoming[3] == 25;
             if (!Playing || host != null ||
-                !PosePacket.ReadHeader(incoming, length, session, room, 21, exitRequest.Length, out var id) ||
+                !PosePacket.ReadHeader(incoming, length, session, room, toHub ? (byte)25 : (byte)21, exitRequest.Length, out var id) ||
                 !routes.TryGetValue(id, out var route) || !route.Equals(source) ||
                 !tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 400) return false;
             int age = unchecked((int)(track.Latest.TimeMilliseconds - PosePacket.Read(incoming, 32)));
-            if (age < -150 || age > 1000 || CanAdvance?.Invoke(id, track.Latest) != true) return false;
-            Advance(now);
+            if (age < -150 || age > 1000 || (toHub ? CanExtract : CanAdvance)?.Invoke(id, track.Latest) != true) return false;
+            PullExit(now, toHub);
             return true;
         }
 

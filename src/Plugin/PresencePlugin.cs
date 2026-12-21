@@ -150,11 +150,12 @@ namespace RetubedCoop
             return hash;
         }
 
-        private bool returned, testingWipe;
+        private bool returned, successfulReturn, testingWipe;
         private long wipeAt, hubVerifiedAt;
 
         private void ReopenHub(long now)
         {
+            successfulReturn = session.Extracted;
             var key = session.ReturnSession;
             var address = session.LocalEndpoint.Address;
             var endpoint = session.HostEndpoint;
@@ -164,19 +165,20 @@ namespace RetubedCoop
             if (menu && !guest)
                 discovery = new HubDiscovery(address, RoomFingerprint(), roomCode, key);
             deadline = now + 120000;
-            Logger.LogInfo("Reopened co-op Hub after squad wipe.");
+            Logger.LogInfo(successfulReturn ? "Reopened co-op Hub after extraction." : "Reopened co-op Hub after squad wipe.");
         }
 
-        private void CheckWipeHub(long now)
+        private void CheckReturnedHub(long now)
         {
             if (!session.HasPage || session.Tracks.Count != 1 || (guest && !session.LocalHealth.HasValue) ||
                 (menu && guest && !arrived)) return;
             if (session.StashCount != 1 || appliedPhase != Life.Standing || player.CurrentHealth != player.MaxHealth ||
                 (!guest && wallets.Balance(session.LocalId) != 40))
-                throw new InvalidOperationException("Unexpected account or health after wipe.");
+                throw new InvalidOperationException("Unexpected account or health after Hub return.");
             if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 1200 : menu ? 3800 : 2500);
             if (now < hubVerifiedAt) return;
-            Logger.LogInfo("PASS squad wipe returned party to Hub with full health and private stash");
+            Logger.LogInfo(successfulReturn ? "PASS party extracted to Hub with full health and private stash" :
+                "PASS squad wipe returned party to Hub with full health and private stash");
             Logger.LogInfo("PASS Hub capture with independent desktop peer");
             StopSession();
             StartCoroutine(QuitAfterCleanup());
@@ -297,7 +299,7 @@ namespace RetubedCoop
                             }
                         }
                         if (session.Playing && smoke && guest && session.StageNumber == 0)
-                            frame = campaign.TrialExit ? campaign.CarryPose(shared, frame) : campaign.Loot.Verified ? recycler.Reach(frame) : campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
+                            frame = campaign.TrialHub ? campaign.ExitPose(frame) : campaign.TrialExit ? campaign.CarryPose(shared, frame) : campaign.Loot.Verified ? recycler.Reach(frame) : campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
                                 campaign.Doors.Reach(frame);
                         if (session.Playing && smoke && guest && session.StageNumber > 0)
                             frame = campaign.CarryPose(shared, frame);
@@ -351,7 +353,7 @@ namespace RetubedCoop
                         voice = null;
                     }
                 }
-                if (smoke && returned) { CheckWipeHub(now); return; }
+                if (smoke && returned) { CheckReturnedHub(now); return; }
                 if (testingWipe)
                 {
                     if (!guest && now >= wipeAt)
@@ -376,6 +378,7 @@ namespace RetubedCoop
                         StartCoroutine(QuitAfterCleanup());
                         return;
                     }
+                    if (campaign != null && campaign.TrialHub) { campaign.TestHub(); return; }
                     if (campaign != null && campaign.TrialExit) { campaign.TestNext(shared); return; }
                     if (campaign != null && !guest && !campaign.Loot.CheckHostPocket(shared, now)) return;
                     if (campaign != null && !campaign.Doors.Verified) return;
@@ -438,6 +441,11 @@ namespace RetubedCoop
                     }
                     if (session.Playing && !campaign.TrialExit && !guest) storage.VerifyHost(items, player.Head.position);
                     if (session.Playing) Logger.LogInfo("PASS campaign layout agreement and facility tracking");
+                    if (session.Playing && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_EXIT") == "1")
+                    {
+                        campaign.TestHub();
+                        return;
+                    }
                     if (session.Playing && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_WIPE") == "1")
                     {
                         testingWipe = true;

@@ -151,6 +151,15 @@ checks the endpoint, tracking freshness and proximity to the unlocked
 exit. A host pull advances directly. The party repeats the layout check
 with a new gameplay room and the same campaign seed.
 
+A type 25 request uses the same timestamp and endpoint checks for a
+Hub exit. The host checks the grinder, its door lock and guest proximity.
+Type 26 announces successful extraction with a fresh session GUID. It
+uses the same type 24 receipt as the wipe path. Only the first result
+can end a run. Each peer uses the game's successful facility exit and
+scoreboard continuation. The scoreboard's native inventory deposit
+is skipped for that exact extracted loot list since the co-op account
+already received it when extraction completed.
+
 The socket and player stream ID survive loading. The gameplay room changes
 and old pose tracks, pending shots, pings and replicated state are cleared.
 Each game creates a native main campaign and starts the facility scene.

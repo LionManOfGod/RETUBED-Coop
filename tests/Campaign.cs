@@ -104,6 +104,49 @@ static partial class Program
         Console.WriteLine("PASS campaign retries, wrong endpoint, stale seed and timeout");
     }
 
+    static void HubExit(bool guestPull)
+    {
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(id, 20, bind) { CampaignEnabled = true };
+        using var guest = new PoseSession(id, 20, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        guest.Publish(Frame(1, 10));
+        Thread.Sleep(20);
+        host.Pump(20);
+        host.StartCampaign(501, 30);
+        Thread.Sleep(20);
+        guest.Pump(40);
+        host.ConfirmLayout(97);
+        guest.ConfirmLayout(97);
+        guest.Pump(50);
+        Thread.Sleep(20);
+        host.Pump(60);
+        Thread.Sleep(20);
+        guest.Pump(70);
+        Check(host.Playing && guest.Playing, "Hub exit setup");
+        guest.Publish(Frame(2, 80));
+        guest.PullExit(81, true);
+        guest.Pump(82);
+        Thread.Sleep(20);
+        host.Pump(90);
+        Check(!host.Returning && host.Playing, "reject unavailable Hub exit");
+        if (guestPull)
+        {
+            host.CanExtract = (who, pose) => who == guest.LocalId;
+            guest.Pump(220);
+            Thread.Sleep(20);
+            host.Pump(230);
+        }
+        else host.PullExit(230, true);
+        Check(host.Extracted && !host.EndWipedRun(231), "successful exit wins once");
+        Thread.Sleep(20);
+        guest.Pump(240);
+        Thread.Sleep(20);
+        host.Pump(250);
+        Check(host.CanReopenHub(250) && guest.Extracted && guest.ReturnSession == host.ReturnSession &&
+            guest.StageNumber == 0 && !guest.Playing, "successful group Hub extraction");
+    }
+
     static void Campaign(bool mismatch)
     {
         var id = Guid.NewGuid();
@@ -418,6 +461,9 @@ static partial class Program
             !guest.Playing && !other.Playing && host.ReturnSession != id &&
             guest.ReturnSession == host.ReturnSession && other.ReturnSession == host.ReturnSession &&
             gearTransfers == 0, "wipe returns party once without gear");
+        HubExit(false);
+        HubExit(true);
+        Console.WriteLine("PASS host and guest Hub exits, unavailable handle, retry and result isolation");
         Console.WriteLine("PASS host-only wipe, delayed receipt, fresh Hub session and no gear transfer");
         Console.WriteLine("PASS extraction receipt recovery after tracking timeout");
         Console.WriteLine("PASS private pack transfer, full container return, retries, contention and stale epoch");

@@ -403,3 +403,12 @@ wipe protocol and delayed receipt. After the desktop runs, the host
 also gained a first-pose grace period to avoid a premature wipe while
 guests finish loading. A guest with a confirmed map can receive the
 wipe even if the Play datagram is lost. Real VR and multi-PC tests remain.
+
+## Successful party extraction
+
+A guest pulled the available Upper Reach Hub handle in a two-client
+desktop trial with RETUBED_COOP_TRIAL_HUB_EXIT=1 and seed -2000510018.
+Both games ran the extraction scoreboard and returned with one saved
+item each and the host wallet at 40. Both exited with code zero.
+Native cleanup reported Throwable and VisualEffectDef exceptions.
+All 29 standalone groups passed, including host and guest Hub exits.

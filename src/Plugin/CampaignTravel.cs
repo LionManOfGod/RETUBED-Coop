@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
+using Footlong.Serialization;
 using Footlong;
 using Footlong.Content;
 using UnityEngine;
@@ -28,6 +30,9 @@ namespace RetubedCoop
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowPanel)));
             patch.Patch(AccessTools.Method(typeof(SosigGrinder), "GrindPlayer"),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowGrinder)));
+            patch.Patch(AccessTools.Method(typeof(InventoryManager), "DumpInInventory",
+                new[] { typeof(IEnumerable<CompoundObjectState>) }),
+                prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowInventory)));
             patch.Patch(AccessTools.Method(typeof(Facility), "StartRun"),
                 postfix: new HarmonyMethod(typeof(CampaignTravel), nameof(Started)));
         }
@@ -41,7 +46,18 @@ namespace RetubedCoop
                 __0.mode.ToString() == "extref://footlong.base/FacilityGameMode/FGM_Campaign";
         }
 
+        private static bool AllowInventory(IEnumerable<CompoundObjectState> __0)
+        {
+            // Completed extractions are already credited to each campaign account.
+            return active == null || !active.network.CampaignSeed.HasValue ||
+                !ReferenceEquals(__0, Facility.Run?.GetCurrentLevel()?.results?.extractedLoot);
+        }
+
         private SosigGrinder nextGrinder;
+        private readonly Dictionary<SosigGrinder, Door> hubExits = new Dictionary<SosigGrinder, Door>();
+        private bool Available(SosigGrinder grinder) =>
+            grinder && grinder.isActiveAndEnabled && !grinder.Locked &&
+            hubExits.TryGetValue(grinder, out var door) && (!door || !door.IsLocked);
         private int currentStage;
         private bool continuing;
         private long scoreboardAt;
@@ -51,6 +67,11 @@ namespace RetubedCoop
             if (c == null) return true;
             if (!c.network.CampaignSeed.HasValue)
                 return !c.client && c.network.ProfilesReady && c.network.Tracks.Count > 0;
+            if (c.hubExits.ContainsKey(__instance))
+            {
+                if (c.network.Playing && c.Available(__instance)) c.network.PullExit(c.time, true);
+                return false;
+            }
             if (!c.nextGrinder || __instance != c.nextGrinder) return true;
             if (c.network.Playing && !__instance.Locked) c.network.PullExit(c.time);
             return false;
@@ -59,24 +80,47 @@ namespace RetubedCoop
         private void BindExit()
         {
             var next = Facility.Run.GetNextLevel();
-            if (next == null) return;
+            nextGrinder = null;
+            hubExits.Clear();
             foreach (var exit in UnityEngine.Object.FindObjectsByType<FacilityLevelExit>(FindObjectsSortMode.None))
             {
-                if (AccessTools.Field(typeof(FacilityLevelExit), "otherLevel").GetValue(exit) != next) continue;
-                nextGrinder = (SosigGrinder)AccessTools.Field(typeof(FacilityLevelExit), "grinder").GetValue(exit);
-                if (nextGrinder) break;
+                var type = typeof(FacilityLevelExit);
+                var grinder = (SosigGrinder)AccessTools.Field(type, "grinder").GetValue(exit);
+                if (!grinder) continue;
+                if ((FacilityLevelExit.Destination)AccessTools.Field(type, "destination").GetValue(exit) ==
+                    FacilityLevelExit.Destination.Hub)
+                    hubExits[grinder] = (Door)AccessTools.Field(type, "door").GetValue(exit);
+                else if (next != null && AccessTools.Field(type, "otherLevel").GetValue(exit) == next)
+                    nextGrinder = grinder;
             }
+            network.CanExtract = (player, pose) => hubExits.Keys.Any(g => Available(g) &&
+                Vector3.Distance(g.GetPosition(), new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z)) <= 4f);
+            Debug.Log($"[Campaign] Hub exits={hubExits.Count} available={hubExits.Keys.Count(Available)}");
             network.CanAdvance = (player, pose) => nextGrinder && nextGrinder.isActiveAndEnabled &&
                 !nextGrinder.Locked && Vector3.Distance(nextGrinder.GetPosition(),
                     new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z)) <= 4f;
             Debug.Log("[Campaign] Next-level handle=" + (bool)nextGrinder);
         }
 
-        public bool TrialStashDone, TrialExit;
+        public bool TrialStashDone, TrialExit, TrialHub;
+
+        public void TestHub()
+        {
+            TrialHub = true;
+            if (!client) return;
+            var grinder = hubExits.Keys.FirstOrDefault(Available);
+            if (!grinder) throw new InvalidOperationException("No available Hub exit.");
+            if (exitTrialAt == 0) exitTrialAt = time + 700;
+            if (time < exitTrialAt) return;
+            grinder.GrindPlayer();
+            exitTrialAt = time + 1500;
+            Debug.Log("[Campaign] Guest pulled Hub handle.");
+        }
         public PoseFrame ExitPose(PoseFrame pose)
         {
-            if (!TrialExit || !nextGrinder) return pose;
-            var p = nextGrinder.GetPosition();
+            var target = TrialHub ? hubExits.Keys.FirstOrDefault(Available) : nextGrinder;
+            if ((!TrialExit && !TrialHub) || !target) return pose;
+            var p = target.GetPosition();
             var head = new TrackedPose(p.x, p.y + .7f, p.z, 0, 0, 0, 1);
             return new PoseFrame(pose.Sequence, pose.TimeMilliseconds, head, head, head);
         }
@@ -180,18 +224,26 @@ namespace RetubedCoop
             Debug.Log($"[Campaign] PASS facility actors replicated={enemies.Count} guestCopiesRemoved={removed}");
             return true;
         }
-        private bool dying, exitedScore;
+        private bool ending, exitedScore;
         public bool BackInHub { get; private set; }
 
-        private void ReturnAfterWipe(long now, Action leave)
+        private void ReturnToHub(long now, Action leave)
         {
-            if (!dying)
+            if (!ending)
             {
-                dying = true;
+                ending = true;
                 scoreboardAt = 0;
                 leave();
-                Debug.Log("[Campaign] Squad wiped. Ending run.");
-                Singleton<Player>.I.Kill(default);
+                if (network.Extracted)
+                {
+                    Debug.Log("[Campaign] Party extracting to Hub.");
+                    generated.PlayerEnteredGrinderToHub();
+                }
+                else
+                {
+                    Debug.Log("[Campaign] Squad wiped. Ending run.");
+                    Singleton<Player>.I.Kill(default);
+                }
                 return;
             }
             if (!exitedScore)
@@ -201,8 +253,16 @@ namespace RetubedCoop
                 if (scoreboardAt == 0) scoreboardAt = now + 2000;
                 if (now < scoreboardAt) return;
                 exitedScore = true;
-                score.ButtonExitToHub();
-                Debug.Log("[Campaign] Leaving death scoreboard for Hub.");
+                if (network.Extracted)
+                {
+                    score.ButtonContinue();
+                    Debug.Log("[Campaign] Leaving extraction scoreboard for Hub.");
+                }
+                else
+                {
+                    score.ButtonExitToHub();
+                    Debug.Log("[Campaign] Leaving death scoreboard for Hub.");
+                }
                 return;
             }
             BackInHub = network.CanReopenHub(now) && Singleton<Player>.I &&
@@ -214,7 +274,7 @@ namespace RetubedCoop
         public bool Wait(PoseSession session, bool guest, long now, Action leave)
         {
             time = now;
-            if (session.Returning) { ReturnAfterWipe(now, leave); return true; }
+            if (session.Returning) { ReturnToHub(now, leave); return true; }
             if (session.TravelFailed)
                 throw new InvalidOperationException("Campaign timed out or generated layouts differed.");
             if (session.StageNumber != currentStage)

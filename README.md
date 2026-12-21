@@ -59,7 +59,10 @@ Run `./scripts/Start-Hub.ps1 -Pair -Campaign` to test two desktop clients.
 For a trusted LAN test, add `-Campaign` to both launch commands below.
 The host starts a campaign with the game's usual panel and grinder once
 friends have joined. There is no ready check or late join. Anyone can use
-the unlocked next-level handle to move the party together.
+the unlocked next-level handle to move the party together. Where the
+Hub exit is available, either player can use it to end the run and
+return everyone through the extraction scoreboard. Finish sending
+loot through your own extraction grid before leaving.
 
 To extend the desktop trial through the next-level handle, set
 `$env:RETUBED_COOP_TRIAL_NEXT = '1'` and
