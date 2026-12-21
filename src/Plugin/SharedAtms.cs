@@ -176,7 +176,10 @@ namespace RetubedCoop
             try
             {
                 using var locked = lockTrial ? bank.wallets.Account(holder).LockDepositTrial() : null;
-                if (!bank.wallets.Deposit(holder, unchecked((uint)item.GetInstanceID()), money.Denomination))
+                Action staged = null;
+                if (bank.DepositTrial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PRE_CREDIT") == "1")
+                    staged = () => bank.hub.InterruptDeposit(holder,bank.trialCoin,true);
+                if (!bank.wallets.Deposit(holder, unchecked((uint)item.GetInstanceID()), money.Denomination,staged))
                     return false;
             }
             catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)

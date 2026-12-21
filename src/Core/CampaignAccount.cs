@@ -56,6 +56,7 @@ namespace RetubedCoop
             Directory.CreateDirectory(directory);
             path = Path.Combine(directory, profile.ToString("N") + ".account");
             if (backup) path += ".bak";
+            else RecoverDeposit();
             if (!File.Exists(path))
             {
                 if (backup) throw new InvalidDataException("Missing pre-debit checkout backup.");
@@ -198,6 +199,7 @@ namespace RetubedCoop
         public void Save(int balance, params string[] additions)
         {
             if (TradePending(path)) throw new IOException("Reopen the campaign slot to settle a trade.");
+            RecoverDeposit();
             string pending = path + ".new";
             WriteAccount(pending,balance,additions);
             ReplaceAccount(pending,path);

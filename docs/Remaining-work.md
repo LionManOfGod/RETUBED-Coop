@@ -11,7 +11,7 @@ Protocol 52 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release chec
 ### First fixes
 
 1. **C2 • Live task credit.** [Desktop pistol trials](Test-history.md#protocol-52-shooter-credit) passed guest attribution for personal and shared shots. Use opposite health and equipment conditions with physical controllers. Return a loaded gun to the host and fire again. Include dry fire, a rejected shot and a missing shooter.
-2. **C4/E1 • Cash recovery.** Reproduce a stop after a receipt is removed but before deposit credit is saved. Confirm a failed native grab cannot pay out. Require the money to be recoverable exactly once.
+2. **C4/E1 • Cash recovery.** Protect loose coins between confirmed pickup and the ATM decision. Include handoffs, stash and travel so a recovered coin cannot duplicate a saved item. Test a partially deposited bundle.
 3. **N1/G1 • Equipment recovery.** Delay drop receipts through a second disconnect. Check the original owner cannot fire, deposit or extract a transferred item. Extend drop support to the remaining gear listed under G1.
 
 ### Current assignments
@@ -21,7 +21,7 @@ Baseline `ef7c0ca` • [Protocol 52 trial evidence](Test-history.md#protocol-52-
 | Owner | Immediate work | Next in-game check |
 | --- | --- | --- |
 | Network helper • N1b–e, G1 | Extend stale grip and token checks to firing and extraction after a second disconnect. | Disconnect twice, delay receipts and try pickups just before, at and after 30 seconds with a live third player. Verify one owner and no duplicate after restart. |
-| Storage helper • C4, E1 | Check a partially deposited cash bundle, handoff and failed pickup. | Race two holders under packet loss. Interrupt the host between collection and credit. Compare the remaining cash and both wallets after restart. |
+| Storage helper • C4, E1 | Check a partially deposited cash bundle, handoff and failed pickup. | Race two holders under packet loss. Interrupt the host before the first deposit decision. Compare the remaining cash and both wallets after restart. |
 | Campaign helper • C1–3, C5 | Verify shared shot attribution on headsets. Complete two successful campaigns in one slot using alternate exits. | Give host and guest opposite task conditions. Fire each weapon once and verify the guest advances the host’s task exactly once. Repeat with a rejected shot and expect no progress. |
 | Integration • C4, G2 | Run the combined suite and coordinate the restart scenario below. | Check extended trade reviews, spent and mixed ammunition, a guest seller and competing buyers. Compare the exact weapon assembly on both sides. |
 
@@ -103,7 +103,7 @@ The host stays online. A lost connection with the guest process still running al
 
 - **[Protocol 52 shooter credit](Test-history.md#protocol-52-shooter-credit)** • Guest pistol shots advanced a native objective once in each trial. The shared gun passed left and right support palm alignment and a host handler check after handback.
 - **[Protocol 52 ownership and cash](Test-history.md#protocol-52-ownership-and-cash-review)** • Three-peer UDP rejected stale grips and re-registration of a transferred weapon. Overlapping withdrawal claims preserved unclaimed receipts through a journal failure and reopen.
-- **Recovery review** • [Protocol 49 automated checks](Test-history.md#protocol-49-recovery-review) cover stale tickets, wallet retries, interrupted payouts and changed offers. The [ATM restart trial](Test-history.md#protocol-49-atm-deposit-restart) also exercised native deposit retries. A locked deposit recovered after interruption following credit. Interruption before credit, headset input and real network loss still need separate trials.
+- **Recovery review** • [Protocol 49 automated checks](Test-history.md#protocol-49-recovery-review) cover stale tickets, wallet retries, interrupted payouts and changed offers. The [ATM restart trial](Test-history.md#protocol-49-atm-deposit-restart) also exercised native deposit retries. A locked deposit recovered after interruption following credit. [Recovery before wallet replacement](Test-history.md#protocol-52-deposit-recovery) and locked native grabs passed. Loose cash before the decision, headset input and real network loss still need coverage.
 
 - **N1 and G1** • Local desktop pairs rejoined before and after the equipment deadline. Tests include a private extraction in progress, a new guest process in the second facility and a parked guest earning rewards. Third-observer coverage is still limited to simulation.
 - **C1 and C5** • A desktop pair traversed all six default facilities from the Hub and extracted with zero exceptions. A copied Warehouses checkpoint also restored scores and gear through Bridge with zero exceptions. A separate wipe checked host history isolation between slots. Protocol 50 also passed a same-slot wipe after a previous extraction using the host’s unlocked Infected Reach variant. Scripted travel alone cannot establish story completion.

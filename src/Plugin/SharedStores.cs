@@ -52,7 +52,8 @@ namespace RetubedCoop
                                 typeof(List<Throwable>),typeof(InteractionHand),typeof(bool) }),
                             postfix:new HarmonyMethod(typeof(SharedStores),nameof(AfterBundle)));
                         patch.Patch(AccessTools.Method(typeof(InteractionHand),"Grab"),
-                            prefix:new HarmonyMethod(typeof(SharedStores),nameof(BeforeGrab)));
+                            prefix:new HarmonyMethod(typeof(SharedStores),nameof(BeforeGrab)),
+                            postfix:new HarmonyMethod(typeof(SharedStores),nameof(AfterGrab)));
                     }
                 }
                 patch.Patch(AccessTools.Method(typeof(StoreCheckOut),"Scan"),

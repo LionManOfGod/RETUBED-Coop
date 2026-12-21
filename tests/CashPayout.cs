@@ -120,6 +120,54 @@ static partial class Program
                     credited.Stash.Single() == "other gear" && !records.Reopen().Deliveries.Any(),
                     "exactly one durable deposit without replaying the public payout or moving either stash");
             }
+            foreach (bool host in new[] { true,false })
+            {
+                var bank = Path.Combine(folder,"deposit-recovery",host ? "host" : "guests");
+                var id = Guid.NewGuid();
+                CampaignAccount ReadHolder() => new CampaignAccount(bank,id);
+                var holder = ReadHolder();
+                holder.Save(25,"kept");
+                holder.Reward("completed",5,1,2,3,4,Array.Empty<string>());
+                var payouts = new Wallets();
+                payouts.Bind(3,holder);
+                string target = Path.Combine(bank,id.ToString("N")+".account");
+                string marker = target+".deposit";
+                var before = File.ReadAllBytes(target);
+                bool stopped = false;
+                try { payouts.Deposit(3,91,50,() => throw new OperationCanceledException()); }
+                catch (OperationCanceledException) { stopped = true; }
+                Check(stopped && File.Exists(marker) && before.SequenceEqual(File.ReadAllBytes(target)),
+                    "deposit decision precedes replacement");
+                var decision = File.ReadAllBytes(marker);
+                var staged = File.ReadAllBytes(target+".new");
+                File.WriteAllBytes(target+".new",before);
+                bool rejected = false;
+                try { ReadHolder(); } catch (InvalidDataException) { rejected = true; }
+                Check(rejected && File.Exists(marker) && before.SequenceEqual(File.ReadAllBytes(target)),
+                    "damaged deposit stage preserves prior wallet");
+                File.WriteAllBytes(target+".new",staged);
+                var restored = ReadHolder();
+                Check(restored.Balance == 80 && restored.Paid("completed") && restored.Meat == 1 &&
+                    restored.Stash.Single() == "kept" && !File.Exists(marker) && !File.Exists(target+".new"),
+                    "pre-credit crash restores the holder and preserves reward and stash");
+                File.WriteAllBytes(marker,decision);
+                Check(ReadHolder().Balance == 80 && !File.Exists(marker) && ReadHolder().Balance == 80,
+                    "post-replacement recovery consumes only the decision");
+                // Simulate a temporary file lock only after the commit point.
+                var live = new Wallets();
+                live.Bind(3,restored);
+                FileStream held = null;
+                try
+                {
+                    Check(live.Deposit(3,92,10,() => held = File.Open(target+".new",FileMode.Open,
+                        FileAccess.Read,FileShare.None)) && live.Balance(3) == 90 && !live.Deposit(3,92,10) &&
+                        File.Exists(marker),"accepted coin cannot be deposited twice while promotion waits");
+                }
+                finally { held?.Dispose(); }
+                Check(live.Withdraw(3,5,() => true) && !File.Exists(marker) && ReadHolder().Balance == 85,
+                    "next account write completes delayed promotion before spending");
+            }
+            Console.WriteLine("PASS ATM decision recovery before and after wallet replacement, lock and damaged stage");
             var group = new CampaignStock(Path.Combine(folder,"bundle"));
             const string key = "atm/00000001/50";
             var a = new CampaignStock.Delivery(Guid.NewGuid(),key,201,new TrackedPose(0,0,0,0,0,0,1));

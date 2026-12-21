@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit)
+param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit)
+if ($BeforeCredit) { $Deposit = [switch]$true }
 if ($Deposit -and ($Bundle -or $Trade)) { throw 'Use -Deposit separately.' }
 if ($Deposit) { $Cash = [switch]$true }
 if ($Trade -and $Cash) { throw 'Trade and cash use separate fixtures.' }
@@ -12,6 +13,7 @@ $proof = "$lab/purchase-$fixture"
 $vars = @{
     RETUBED_COOP_TRIAL_PURCHASE = 'write'
     RETUBED_COOP_PURCHASE_LAB = $proof
+    RETUBED_COOP_TRIAL_PRE_CREDIT = [int]$BeforeCredit.IsPresent
     RETUBED_COOP_TRIAL_DEPOSIT = [int]$Deposit.IsPresent
     RETUBED_COOP_TRIAL_BUNDLE = [int]$Bundle.IsPresent
     RETUBED_COOP_TRIAL_CASH = [int]$Cash.IsPresent
@@ -99,12 +101,23 @@ try {
                 }
             }
         }
-        Assert-Deposit
+        if ($BeforeCredit) {
+            $pending = @(Get-ChildItem "$slot/guests/*.account.deposit")
+            if ($pending.Count -ne 1) { throw 'Missing pending guest deposit.' }
+            $target = $pending[0].FullName -replace '\.deposit$',''
+            if (((Test-Path -LiteralPath $target) -and [BitConverter]::ToInt32([IO.File]::ReadAllBytes($target),20) -ne 0) -or
+                [BitConverter]::ToInt32([IO.File]::ReadAllBytes("$target.new"),20) -ne 50) {
+                throw 'Wallet already replaced or wrong pending balance.'
+            }
+            $expected = (Get-FileHash -LiteralPath "$target.new").Hash
+        } else { Assert-Deposit }
         $env:RETUBED_COOP_PURCHASE_LAB = $dir.FullName
         $env:RETUBED_COOP_TRIAL_PURCHASE = 'read'
         Write-Host "Resuming deposit in $fresh"
         & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh
         Assert-Deposit
+        if ($BeforeCredit -and ((Test-Path -LiteralPath "$target.deposit") -or
+            (Get-FileHash -LiteralPath $target).Hash -ne $expected)) { throw 'Incomplete deposit recovery.' }
         Write-Host 'PASS locked deposit retry survived interruption before coin removal, only the holder credited.'
         return
     }

@@ -23,11 +23,11 @@ namespace RetubedCoop
             Signal("committed",ids+" "+product);
         }
 
-        internal void InterruptDeposit(ulong holder,uint product)
+        internal void InterruptDeposit(ulong holder,uint product,bool staged = false)
         {
-            if (records.Reopen().Deliveries.Count != 0 || wallets.Balance(holder) != 50 ||
+            if (records.Reopen().Deliveries.Count != 0 || wallets.Balance(holder) != (staged ? 0 : 50) ||
                 wallets.Balance(session.LocalId) != 0) throw new InvalidOperationException("Unexpected ATM credit.");
-            Debug.Log("[ATM] Deposit retry committed before coin removal.");
+            Debug.Log(staged ? "[ATM] Deposit staged before account replacement." : "[ATM] Deposit retry committed before coin removal.");
             Signal("committed","deposit "+product);
             // The disposable host watcher must interrupt this exact boundary.
             System.Threading.Thread.Sleep(15000);

@@ -13,11 +13,18 @@ namespace RetubedCoop
         private readonly Dictionary<Interactable,Guid> parcels = new Dictionary<Interactable,Guid>();
         private readonly HashSet<Guid> placed = new HashSet<Guid>();
 
-        private static bool BeforeGrab(InteractionHand __instance, Interactable __0)
+        private static void BeforeGrab(InteractionHand __instance, Interactable __0, out bool __state)
         {
-            if (active == null || !__0 || __instance.HoldingInteractable) return true;
-            if (active.desktopGrab) __0.disableHandlingAudio.Set(20);
-            return active.Collect(__0);
+            __state = active != null && __0 && !__instance.HoldingInteractable;
+            if (__state && active.desktopGrab) __0.disableHandlingAudio.Set(20);
+        }
+
+        // A rejected or interrupted Grab must not retire the public receipt.
+        // Keep ATM contact gated until the actual holder has been confirmed.
+        private static void AfterGrab(InteractionHand __instance, Interactable __0, bool __state)
+        {
+            if (__state && active != null && __0 && __instance.IsHoldingSomething &&
+                __instance.HoldingInteractable == __0 && !active.Collect(__0)) __0.ForceDrop();
         }
 
         // Create can grab an empty root and attach the coins afterwards.

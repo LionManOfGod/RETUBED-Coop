@@ -557,6 +557,9 @@ Unheld coins receive no credit. Each withdrawal creates one shared physical
 coin. Campaign wallets persist on the host. Uncollected Hub withdrawals
 return at the same ATM when the host reopens the campaign slot. Anyone
 can collect the coin. Once picked up it follows the usual loose-item rules.
+Once the host records a deposit decision, a restart finishes crediting
+the holder. A loose coin can still be lost if the host stops before that
+decision. Back up the entire slot including pending files.
 Standalone combat wallets start empty on each launch.
 
 Run `./scripts/Start-Hub.ps1 -Bank` for a paired desktop test. Only the
@@ -572,7 +575,10 @@ and test the native two-coin grab.
 Run `./tests/StoreRestart.ps1 -Deposit` separately to lock a guest save
 during a deposit and interrupt the disposable host after the retry saves
 the credit, before coin removal. The fresh pair checks both wallets and
-confirms that the deposited coin does not return.
+confirms that the deposited coin does not return. Use
+`./tests/StoreRestart.ps1 -BeforeCredit` to interrupt the test after
+the decision, before replacing the guest wallet. The test compares
+the restored wallet with the exact staged file.
 
 ## Live enemy trial
 

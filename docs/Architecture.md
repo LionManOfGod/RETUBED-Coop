@@ -796,11 +796,19 @@ standalone sessions do not use these recovery records.
 Only the host processes physical ATM contacts. It checks the native host
 hand or a fresh matching guest grip. The pickup hook clears the public
 delivery receipt on grab. The ATM refuses a coin with a pending receipt.
-A locked wallet leaves the coin in play and allows another attempt after
-500 ms. The account replacement commits the credit before physical removal.
-If the host stops after the write, no delivery can recreate that coin.
-A stop after pickup but before a successful deposit can still lose loose
-cash, just like other unsaved held gear. Dropped
+The host checks the hand after native Grab returns and forces release
+if recording collection fails. For a compound grab it also checks the
+finished bundle after the native children have been attached.
+
+A failed wallet stage leaves the coin in play for retry after 500 ms.
+The host flushes the credited account to `.account.new`, then publishes
+a per-holder `.account.deposit` decision with the profile and before/after
+file fingerprints. This commits the coin. Replacement can finish on the
+next account open or write. If the credited file is already in place,
+recovery removes the decision without another payment. A mismatched file
+blocks recovery. Keep the whole campaign slot together during backup,
+including pending files. A crash before the decision can still lose a
+loose coin picked up earlier. Dropped
 and hip-stored coins cannot credit an account. Campaign wallets survive
 Hub departure and relaunch. Other modes use session wallets.
 Balances are sent to individual clients over the trusted lab transport.

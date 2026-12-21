@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 deposit recovery
+
+- **Decision before account replacement.** `./tests/StoreRestart.ps1 -BeforeCredit` ran host `player_20261221_132616.log` and guest `player_20261221_132628.log`. A locked guest wallet delayed the first attempt. The watcher stopped the disposable host after the retry published the decision but before the credited account replaced the primary. Fresh host `player_20261221_132652.log` and guest `player_20261221_132705.log` recovered the exact staged account. Guest balance 50, host balance zero, no duplicate coin or outstanding delivery. This leaves a gap between taking loose cash and recording the decision.
+- **Host pickup.** Copied single-coin and two-coin fixtures passed with a locked journal followed by a retry. The new post-grab check released the item on failure. Host and guest logs were `player_20261221_132852.log` and `player_20261221_132904.log` for one coin, `player_20261221_132932.log` and `player_20261221_132944.log` for two. Account files were unchanged. The bundle trial covers pickup only.
+- **Automated checks.** All 87 groups and build compatibility passed. Both account roles covered interrupted replacement, failed promotion, damaged staging data, reward and stash preservation and replay after replacement.
+
 ## Protocol 52 shooter credit
 
 - **Shared pistol.** The first host log `player_20261221_131934.log` passed guest Shoot attribution but failed support alignment. The supporting hand has no second lease. After aligning its hitbox near the owned pistol’s support grip, `-Pair -Pistol` passed on host `player_20261221_132135.log` and guest `player_20261221_132147.log`. Both support wrists and palms matched. One native discharge passed a guest-only health condition and advanced a disposable objective once. After the host regained the pistol the trial invoked the objective handler with a host health condition. It did not fire a second live round.

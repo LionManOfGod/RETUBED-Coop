@@ -81,11 +81,18 @@ namespace RetubedCoop
 
         public void Cancel(ulong player) => reservations.Remove(player);
 
-        public bool Deposit(ulong player, uint item, int denomination)
+        public bool Deposit(ulong player, uint item, int denomination) => Deposit(player,item,denomination,null);
+
+        internal bool Deposit(ulong player, uint item, int denomination, System.Action staged)
         {
             if (player == 0 || item == 0 || denomination <= 0 ||
                 Total(player) > int.MaxValue - denomination || !deposits.Add(item)) return false;
-            try { Set(player, Total(player) + denomination); }
+            try
+            {
+                int next = Total(player) + denomination;
+                if (accounts.TryGetValue(player,out var account)) account.CreditDeposit(next,staged);
+                balances[player] = next;
+            }
             catch { deposits.Remove(item); throw; }
             return true;
         }
