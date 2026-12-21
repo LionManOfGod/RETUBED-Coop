@@ -94,13 +94,14 @@ namespace RetubedCoop
             }
         }
 
-        internal static int AddRigidMeshes(Transform template, Transform parent)
+        internal static int AddRigidMeshes(Transform template, Transform parent, bool worn = false)
         {
             int count = 0;
             foreach (var renderer in template.GetComponentsInChildren<MeshRenderer>(true))
             {
                 if (!renderer.enabled || renderer.GetComponent<SosigSkinner>() ||
                     !renderer.TryGetComponent<MeshFilter>(out var mesh) || !mesh.sharedMesh) continue;
+                if (worn && renderer.name == "Sphere" && renderer.GetComponentInParent<Pocket>(true)) continue;
                 var child = Child(parent, renderer.name);
                 var matrix = template.worldToLocalMatrix * renderer.transform.localToWorldMatrix;
                 child.localPosition = matrix.GetColumn(3);

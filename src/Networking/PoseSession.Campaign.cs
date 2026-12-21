@@ -98,6 +98,7 @@ namespace RetubedCoop
             deadline = now + 120000;
             room = StageNumber == 0 ? room ^ 0x43414D50 : unchecked(room + 0x9e3779b9u);
             tracks.Clear();
+            looks.Clear();
             inactive.Clear();
             routes.Clear();
             requestUntil = 0;

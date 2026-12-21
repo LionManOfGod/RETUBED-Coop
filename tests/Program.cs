@@ -603,8 +603,56 @@ static partial class Program
         Console.WriteLine("PASS shared grip, contention, reach, stale ownership, tracking loss, triggers and magazine snapshots");
     }
 
+    static void Avatars()
+    {
+        var key = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(key, 18, bind);
+        using var a = new PoseSession(key, 18, bind, host.LocalEndpoint);
+        using var b = new PoseSession(key, 18, bind, host.LocalEndpoint);
+        b.Publish(Frame(1, 1));
+        a.Publish(Frame(1, 1));
+        var look = new Appearance { Height = 1.65f, Count = 1 };
+        look.Items[0] = 72;
+        look.Scale[0] = .5f;
+        var joint = new TrackedPose(.05f, .01f, 0, 0,0,0,1);
+        look.Mounts[0] = joint;
+        look.Worn[7] = 41;
+        look.Worn[8] = 42;
+        for (int i=0; i<=Appearance.Fingers; i++) look.Hands[0][i] = joint;
+        a.PublishLook(look, 0);
+        a.PublishLook(look, 1);
+        Thread.Sleep(20);
+        host.Pump(15);
+        Thread.Sleep(20);
+        b.Pump(30);
+        Check(b.Looks.TryGetValue(a.LocalId, out var peer) && peer.Count == 1 && peer.Items[0] == 72 &&
+            peer.Worn[7] == 41 && peer.Worn[8] == 42 && peer.Hands[0][26].Equals(joint), "glove and holster relay");
+        var packet = new byte[Appearance.MaxSize];
+        int length = look.Encode(packet, key.ToByteArray(), 18, a.LocalId, 0, 50);
+        using var fake = new UdpClient(bind);
+        fake.Send(packet, length, host.LocalEndpoint);
+        look.Scale[0] = float.NaN;
+        a.PublishLook(look, 0);
+        Thread.Sleep(20);
+        host.Pump(80);
+        Check(host.Rejected == 2 && host.Looks[a.LocalId].Scale[0] == .5f, "spoof and nonfinite appearance");
+        look.Count = 0;
+        look.Worn[7] = 0;
+        a.PublishLook(look,0);
+        Thread.Sleep(20);
+        host.Pump(110);
+        Thread.Sleep(20);
+        b.Pump(125);
+        Check(peer.Count == 0 && peer.Worn[7] == 0 && peer.Worn[8] == 42, "unholster and independent glove change");
+        host.Pump(5000);
+        Check(host.Looks.Count == 0, "cleanup on tracking expiry");
+        Console.WriteLine("PASS wearable and holster relay, glove joints, removal, expiry and sender checks");
+    }
+
     static void Main()
     {
+        Avatars();
         Accounts();
         CampaignRetries();
         Campaign(true);

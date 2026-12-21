@@ -201,6 +201,7 @@ namespace RetubedCoop
                 inactive[id] = tracks[id];
                 tracks.Remove(id);
                 routes.Remove(id);
+                looks.Remove(id);
                 healthStates.Remove(id);
                 pings.Remove(id);
             }
@@ -247,6 +248,7 @@ namespace RetubedCoop
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (length >= 4 && incoming[3] >= 27 && incoming[3] <= 29) return ReceiveLook(source, length, now);
             if (length >= 4 && (incoming[3] == 19 || incoming[3] == 20)) return ReceiveStash(source, length, now);
             if (length == exitRequest.Length && (incoming[3] == 21 || incoming[3] == 25)) return ReceiveExit(source, length, now);
             if (length == profilePacket.Length) return ReceiveProfile(source, length);

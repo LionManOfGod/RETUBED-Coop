@@ -1,0 +1,97 @@
+using System;
+
+namespace RetubedCoop
+{
+    // Full visual snapshots. Storage authority and item leases are separate.
+    public sealed class Appearance
+    {
+        public const int Slots = 9, Capacity = 24, Fingers = 26;
+        public const int Header = 168, MaxSize = Header + Capacity * 36;
+        public const int HandSize = 40 + 28 * (Fingers + 1);
+        public readonly uint[] Worn = new uint[Slots];
+        public readonly TrackedPose[] Gear = new TrackedPose[3];
+        public readonly uint[] Items = new uint[Capacity];
+        public readonly TrackedPose[] Mounts = new TrackedPose[Capacity];
+        public readonly float[] Scale = new float[Capacity];
+        public int Count;
+        public float Height;
+        public readonly TrackedPose[][] Hands = { new TrackedPose[Fingers+1], new TrackedPose[Fingers+1] };
+        public readonly uint[] Sequence = new uint[3];
+        public readonly bool[] Seen = new bool[3];
+        internal readonly long[] Received = new long[3];
+
+        internal int Encode(byte[] b, byte[] key, uint room, ulong id, int part, uint stamp)
+        {
+            PosePacket.WriteHeader(b, key, room, (byte)(27 + part), id);
+            PosePacket.Write(b, 32, ++Sequence[part]);
+            PosePacket.Write(b, 36, stamp);
+            if (part != 0)
+            {
+                for (int i = 0; i <= Fingers; i++) PosePacket.WritePose(b, 40 + 28*i, Hands[part-1][i]);
+                return HandSize;
+            }
+            PosePacket.WriteFloat(b, 40, Height);
+            PosePacket.Write(b, 44, (uint)Count);
+            for (int i = 0; i < Slots; i++) PosePacket.Write(b, 48 + 4*i, Worn[i]);
+            for (int i=0; i<3; i++) PosePacket.WritePose(b,84+i*28,Gear[i]);
+            for (int i = 0; i < Count; i++)
+            {
+                int at = Header + i*36;
+                PosePacket.Write(b, at, Items[i]);
+                PosePacket.WritePose(b, at+4, Mounts[i]);
+                PosePacket.WriteFloat(b, at+32, Scale[i]);
+            }
+            return Header + Count * 36;
+        }
+
+        private static bool Local(TrackedPose p, float limit) =>
+            p.IsValid && p.X*p.X + p.Y*p.Y + p.Z*p.Z <= limit*limit;
+
+        internal bool Accept(byte[] b, int length, int part, long now)
+        {
+            uint seq = PosePacket.Read(b, 32);
+            if (Seen[part] && (unchecked((int)(seq - Sequence[part])) <= 0 || now - Received[part] < 20)) return false;
+            if (part != 0)
+            {
+                if (length != HandSize) return false;
+                for (int i = 0; i <= Fingers; i++)
+                    if (!Local(PosePacket.ReadPose(b, 40 + 28*i), i == 0 ? 1f : .6f)) return false;
+                for (int i = 0; i <= Fingers; i++) Hands[part-1][i] = PosePacket.ReadPose(b, 40 + 28*i);
+            }
+            else
+            {
+                float height = PosePacket.ReadFloat(b, 40);
+                uint n = PosePacket.Read(b, 44);
+                if (!(height >= .2f && height <= 3f) || n > Capacity || length != Header + n*36) return false;
+                for (int i = 0; i < n; i++)
+                {
+                    int at = Header + i*36;
+                    float scale = PosePacket.ReadFloat(b, at+32);
+                    if (PosePacket.Read(b, at) == 0 || !Local(PosePacket.ReadPose(b, at+4), 3f) ||
+                        !(scale > 0 && scale <= 3f)) return false;
+                }
+                for (int i=0; i<3; i++)
+                {
+                    var mount = PosePacket.ReadPose(b,84+i*28);
+                    if (!mount.Empty && !Local(mount,3f)) return false;
+                }
+                for (int i=0; i<3; i++) Gear[i] = PosePacket.ReadPose(b,84+i*28);
+                Height = height;
+                Count = (int)n;
+                for (int i = 0; i < Slots; i++) Worn[i] = PosePacket.Read(b, 48 + 4*i);
+                for (int i=0; i<3; i++) PosePacket.WritePose(b,84+i*28,Gear[i]);
+            for (int i = 0; i < Count; i++)
+                {
+                    int at = Header + i*36;
+                    Items[i] = PosePacket.Read(b, at);
+                    Mounts[i] = PosePacket.ReadPose(b, at+4);
+                    Scale[i] = PosePacket.ReadFloat(b, at+32);
+                }
+            }
+            Sequence[part] = seq;
+            Seen[part] = true;
+            Received[part] = now;
+            return true;
+        }
+    }
+}

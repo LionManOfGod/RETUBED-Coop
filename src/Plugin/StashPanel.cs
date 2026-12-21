@@ -93,7 +93,7 @@ namespace RetubedCoop
             labels[10].fontSizeMax = 18;
         }
 
-        internal static void Capture(Vector3 eye, Transform panel, string filename)
+        internal static void Capture(Vector3 eye, Transform panel, string filename, int mask = 0)
         {
             var camera = new GameObject("Trial panel view").AddComponent<Camera>();
             camera.enabled = false;
@@ -107,7 +107,13 @@ namespace RetubedCoop
                 camera.targetTexture = texture;
                 camera.transform.position = eye;
                 camera.transform.LookAt(panel.position);
-                if (Camera.main) camera.cullingMask = Camera.main.cullingMask;
+                if (mask != 0)
+                {
+                    camera.cullingMask = mask;
+                    camera.clearFlags = CameraClearFlags.SolidColor;
+                    camera.backgroundColor = new Color(.16f,.21f,.27f);
+                }
+                else if (Camera.main) camera.cullingMask = Camera.main.cullingMask;
                 camera.Render();
                 RenderTexture.active = texture;
                 frame.ReadPixels(new Rect(0, 0, 640, 540), 0, 0);

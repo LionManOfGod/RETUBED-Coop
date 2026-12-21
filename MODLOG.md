@@ -412,3 +412,15 @@ Both games ran the extraction scoreboard and returned with one saved
 item each and the host wallet at 40. Both exited with code zero.
 Native cleanup reported Throwable and VisualEffectDef exceptions.
 All 29 standalone groups passed, including host and guest Hub exits.
+
+## Remote appearance and native holsters
+
+All 30 standalone groups passed. Two isolated desktop Hub clients with
+simulated controllers rendered Handy and Security outfits, different
+headwear, rookie belts, shooting and camo gloves with 26 bones per hand,
+and an M1911A1 in Pocket_Holster_R0. Removing the guest pistol cleared
+the host's view of it. Both clients exited with zero exceptions.
+The Upper Reach trial passed the body, clothing and glove checks on
+both peers. Game logs still recorded Throwable and VirtualJoint errors.
+Headset alignment, attachment variants and other gear combinations
+remain unverified. Remote holster contents are display only.

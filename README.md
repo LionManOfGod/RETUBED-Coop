@@ -33,6 +33,20 @@ compares location and danger ping coordinates and waits for expiry. Look for
 exercise native AI registration and team filtering on the host.
 Inspect the BepInEx logs and game summaries under `build/lab` for exceptions.
 
+## Player appearance
+
+Teammates use the Hub mirror's body mesh. Each player sends their worn
+outfit, headgear, face and ear items, chest rig, belt, backpack, gloves
+and visible pocket contents. Both glove rigs follow the wearer's hand
+and finger poses. If one glove slot is occupied, both hands use that
+glove as they do in the game. An occupied native holster displays its
+item until the owner draws it. These visuals grant no access to another
+player's pockets. Shared handoffs still use the grip system.
+
+The desktop appearance trial uses `$env:RETUBED_COOP_TRIAL_LOOK = '1'`
+with `./scripts/Start-Hub.ps1 -Pair -Combat`. Each disposable profile
+receives an `avatar.png` portrait of the other player.
+
 ## Multiplayer station
 
 On each PC, launch `./scripts/Start-Hub.ps1` with matching builds on a
@@ -235,9 +249,9 @@ Use a trusted private LAN only. This experimental transport uses plaintext
 UDP port 28761 and an identifier for session separation. It provides no
 authentication or encryption. Keep the port off the public internet.
 
-Both players enter the Hub with fresh lab profiles. Check marker positions
+Both players enter the Hub with fresh lab profiles. Check avatar positions
 against the same fixed landmark, then turn, crouch, teleport and move each
-hand independently. Check that closing a guest removes its markers within
+hand independently. Check that closing a guest removes its avatar within
 three seconds and rejoining restores them. Direct connections need a relaunch for a new room.
 For projectile tests add `-Combat` on both PCs. This enables unarmored
 head and torso hitboxes on the host and applies health to guests. Peers show

@@ -270,6 +270,13 @@ try {
             Write-Host "PASS matching loot $($body.Matches[0].Groups[1].Value)"
             Write-Host "PASS matching facility actors $($seen.Matches[0].Groups[1].Value)"
         }
+        if ($Pair -and $Combat -and !$Campaign -and $env:RETUBED_COOP_TRIAL_LOOK -eq '1') {
+            if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS remote outfit, gloves, headwear and holstered pistol.' -Quiet) -or
+                (!$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS remote holster cleared.' -Quiet))) {
+                throw 'Remote player appearance or holster trial incomplete.'
+            }
+            Write-Host 'PASS mirror clothing, gloves and native holster'
+        }
         if ($Pair -and !$Combat -and !$Threat -and !$Revive) {
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS received and decoded remote Opus tone' -Quiet)) {
                 throw 'Missing Opus voice confirmation.'

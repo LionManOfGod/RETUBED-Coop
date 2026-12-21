@@ -61,6 +61,7 @@ namespace RetubedCoop
             if (departed.Count >= 256) return false;
             departed.Add(id);
             routes.Remove(id);
+            looks.Remove(id);
             tracks.Remove(id);
             healthStates.Remove(id);
             pings.Remove(id);

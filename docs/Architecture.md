@@ -63,6 +63,25 @@ After three seconds of silence the visible track expires. A bounded history
 retains the latest sequence so a delayed duplicate cannot revive it.
 Use a fresh session GUID for each new run.
 
+## Remote player appearance
+
+The Hub mirror supplies the body mesh, materials and four bind poses.
+The renderer estimates the spine from head pose and standing height.
+Worn skinned clothing uses the same skeleton. Rigid pieces attach to
+the appropriate link. Chest, belt and backpack models without mirror
+parts use the wearer's actual mounted transform. Visible pocket props
+are reconstructed with the native pocket origin. No other player's
+inventory scripts, physics or interactions are instantiated.
+
+Type 27 is a complete appearance snapshot at most every 100 ms. It
+includes sequence, pose timestamp, height, pocket count, nine wearable
+IDs, three gear mounts and up to 24 visible pocket items. Each item
+uses 36 bytes for catalog ID, pose relative to head yaw and scale.
+Types 28 and 29 send left and right glove roots relative to the
+controller and 26 local bone poses each. Hosts validate sender route,
+freshness, local bounds and ordering before relaying. Full snapshots
+replace previous state and expired tracks lose their appearance.
+
 ## Test boundaries
 
 Each guest gets one AI entity on the host. Its native writer follows

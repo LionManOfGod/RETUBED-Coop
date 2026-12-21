@@ -1,0 +1,305 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Footlong;
+using Footlong.Content;
+using HarmonyLib;
+using UnityEngine;
+using Object = UnityEngine.Object;
+using Hand = Footlong.Input.XRHand;
+
+namespace RetubedCoop
+{
+    // Reuse the mirror's render assets, never its local-player scripts or physical joints.
+    internal sealed class PlayerView : IDisposable
+    {
+        private static Mesh bodyMesh;
+        private static Material[] bodyMaterials;
+        private static readonly Pose[] bind = new Pose[4];
+        private readonly Transform root = new GameObject("Remote player").transform;
+        private readonly Transform[] markers, bones = new Transform[4];
+        private readonly CombatItems items;
+        private readonly SosigSkeleton skeleton;
+        private readonly MaterialPropertyBlock matrices = new MaterialPropertyBlock();
+        private readonly List<Renderer> skins = new List<Renderer>();
+        private readonly Part[] parts = new Part[Appearance.Slots + Appearance.Capacity];
+        private readonly Transform[][] fingers = new Transform[2][];
+        private uint last;
+        public bool HasBody { get; }
+        public bool Dressed => HasBody && skins.Count > 1 && fingers.All(f => f != null);
+        private bool built;
+        private sealed class Part
+        {
+            public uint Id;
+            public Transform Mount;
+            public readonly List<GameObject> Visuals = new List<GameObject>();
+            public ObjectHandle<GameObject> Asset;
+        }
+
+        public static void CacheMirror()
+        {
+            if (bodyMesh && bodyMaterials[0]) return;
+            foreach (var mirror in Resources.FindObjectsOfTypeAll<PlayerMirrorBody>())
+            {
+                var skin = mirror.GetComponentsInChildren<SosigSkinner>(true).FirstOrDefault(s => s.Mesh);
+                if (!skin || !mirror.skeleton) continue;
+                bodyMesh = skin.Mesh.GetMesh(false, false, false);
+                bodyMaterials = skin.GetComponent<MeshRenderer>().sharedMaterials;
+                for (int i=0; i<4; i++)
+                    bind[i] = ((SosigSkeleton.Bone)AccessTools.Field(typeof(SosigSkeleton), "bone"+i)
+                        .GetValue(mirror.skeleton)).bindPose;
+                return;
+            }
+        }
+
+        private static Transform Child(Transform parent, string name)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            return t;
+        }
+
+        public PlayerView(CombatItems items, Transform[] markers)
+        {
+            this.items = items;
+            this.markers = markers;
+            root.gameObject.SetActive(false);
+            skeleton = root.gameObject.AddComponent<SosigSkeleton>();
+            for (int i=0; i<4; i++)
+            {
+                bones[i] = Child(root, "Body "+i);
+                AccessTools.Field(typeof(SosigSkeleton), "bone"+i).SetValue(skeleton,
+                    new SosigSkeleton.Bone { transform = bones[i], bindPose = bind[i] });
+            }
+            if (bodyMesh)
+            {
+                HasBody = true;
+                Skin(bodyMesh, bodyMaterials, "Mirror body");
+                markers[0].GetChild(0).GetComponent<Renderer>().enabled = false;
+            }
+            root.gameObject.SetActive(true);
+        }
+
+        private GameObject Skin(Mesh mesh, Material[] materials, string label)
+        {
+            var t = Child(root, label);
+            t.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = t.gameObject.AddComponent<MeshRenderer>();
+            r.sharedMaterials = materials;
+            skins.Add(r);
+            return t.gameObject;
+        }
+
+        private void Remove(int i)
+        {
+            var part = parts[i];
+            if (part == null) return;
+            foreach (var obj in part.Visuals)
+            {
+                if (!obj) continue;
+                if (obj.TryGetComponent<Renderer>(out var r)) skins.Remove(r);
+                Object.Destroy(obj);
+            }
+            part.Asset?.Release();
+            parts[i] = null;
+        }
+
+        private void Dress(int i, uint id)
+        {
+            if (parts[i]?.Id == id) return;
+            Remove(i);
+            var part = parts[i] = new Part { Id = id };
+            if (i >= 7)
+            {
+                Glove(i-7, part);
+                return;
+            }
+            if (id == 0 || !items.TryGetValue(id, out var item) || !item.HasProperty<ItemWearableDef>()) return;
+            var def = item.GetProperty<ItemWearableDef>();
+            part.Asset = def.sosigWornPrefab != null ? def.sosigWornPrefab.GetHandle() : item.Prefab.GetHandle();
+            var prefab = part.Asset.Object;
+            foreach (var s in prefab.GetComponentsInChildren<SosigSkinner>(true))
+                if (s.Mesh) part.Visuals.Add(Skin(s.Mesh.GetMesh(false,false,false),
+                    s.GetComponent<MeshRenderer>().sharedMaterials, item.name));
+            var wearable = prefab.GetComponent<SosigWearable>();
+            if (wearable && wearable.hardAttaches != null)
+                foreach (var a in wearable.hardAttaches)
+                {
+                    if (!a.attachObject || (uint)a.link >= 4) continue;
+                    var t = Child(bones[(int)a.link], item.name);
+                    part.Visuals.Add(t.gameObject);
+                    EnemyView.AddRigidMeshes(a.attachObject.transform, t);
+                }
+            if (i >= 2 && i <= 4 && part.Visuals.Count == 0)
+            {
+                if (def.wornPrefab != null)
+                {
+                    part.Asset.Release();
+                    part.Asset = def.wornPrefab.GetHandle();
+                }
+                part.Mount = Child(root, item.name);
+                part.Visuals.Add(part.Mount.gameObject);
+                int count = EnemyView.AddRigidMeshes(part.Asset.Object.transform, part.Mount, true);
+                Debug.Log($"[Look] Mounted {item.name} mesh count={count}");
+            }
+            Debug.Log($"[Look] Worn {item.name} parts={part.Visuals.Count}");
+        }
+
+        private void Pocket(int index, Appearance state, float blend)
+        {
+            int i = index + Appearance.Slots;
+            if (index >= state.Count) { Remove(i); return; }
+            uint id = state.Items[index];
+            if (parts[i]?.Id != id)
+            {
+                Remove(i);
+                if (!items.TryGetValue(id, out var item) || !item.HasProperty<ItemStorableDef>()) return;
+                var part = parts[i] = new Part { Id = id, Asset = item.Prefab.GetHandle() };
+                var proxy = ProxyRendererCreator.Create(part.Asset.Object, null, false, true);
+                proxy.transform.SetParent(root, false);
+                part.Visuals.Add(proxy);
+                blend = 1;
+                Debug.Log("[Look] Holstered " + item.name);
+            }
+            var t = parts[i].Visuals[0].transform;
+            t.localScale = Vector3.one * state.Scale[index];
+            Local(t, state.Mounts[index], blend);
+        }
+
+        private void Glove(int side, Part part)
+        {
+            var which = side == 0 ? Hand.Left : Hand.Right;
+            var parent = markers[side+1];
+            fingers[side] = null;
+            parent.GetChild(0).GetComponent<Renderer>().enabled = true;
+            Gloves glove = null;
+            if (items.TryGetValue(part.Id, out var item) && item.HasProperty<ItemWearableDef>())
+            {
+                var def = item.GetProperty<ItemWearableDef>();
+                if (def.gloveWornPrefab != null)
+                {
+                    part.Asset = def.gloveWornPrefab.GetHandle();
+                    glove = part.Asset.Object.GetComponent<Gloves>();
+                }
+            }
+            if (!glove)
+            {
+                var sw = Singleton<Player>.I.GetComponentInChildren<GloveSwitcher>(true);
+                if (sw) glove = (Gloves)AccessTools.Field(typeof(GloveSwitcher),"defaultGloves").GetValue(sw);
+            }
+            if (!glove) return;
+            var source = glove.GetRoot(which).transform;
+            var hand = Child(parent, "Remote " + which);
+            part.Visuals.Add(hand.gameObject);
+            var map = new Dictionary<Transform,Transform> { [source] = hand };
+            foreach (var original in source.GetComponentsInChildren<Transform>(true))
+            {
+                if (original == source) continue;
+                var t = map[original] = Child(map[original.parent], original.name);
+                t.SetLocalPositionAndRotation(original.localPosition, original.localRotation);
+                t.localScale = original.localScale;
+            }
+            foreach (var r in source.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (!r.sharedMesh || r.bones.Any(b => !b || !map.ContainsKey(b))) continue;
+                var clone = map[r.transform].gameObject.AddComponent<SkinnedMeshRenderer>();
+                clone.sharedMesh = r.sharedMesh;
+                clone.sharedMaterials = r.sharedMaterials;
+                clone.bones = r.bones.Select(b => map[b]).ToArray();
+                clone.rootBone = r.rootBone && map.ContainsKey(r.rootBone) ? map[r.rootBone] : hand;
+                clone.updateWhenOffscreen = true;
+            }
+            if (!hand.GetComponentInChildren<SkinnedMeshRenderer>(true) && EnemyView.AddRigidMeshes(source, hand) == 0) return;
+            fingers[side] = glove.GetBones(which).Select(b => b && b != source && map.TryGetValue(b,out var copy) ? copy : null).ToArray();
+            parent.GetChild(0).GetComponent<Renderer>().enabled = false;
+            Debug.Log($"[Look] Glove {which} {glove.name} bones={fingers[side].Length}");
+        }
+
+        public void Update(Appearance state, float blend)
+        {
+            var head = markers[0];
+            var yaw = Quaternion.Euler(0, head.eulerAngles.y, 0);
+            root.SetPositionAndRotation(head.position, yaw);
+            bones[3].SetPositionAndRotation(head.position - head.rotation * new Vector3(0,.1f,.1f), head.rotation);
+            float bend = Mathf.Clamp01((1.6f-state.Height)/1.15f);
+            for (int i=2; i>=0; i--)
+            {
+                var upper = bones[i+1];
+                var rotation = Quaternion.Slerp(yaw, head.rotation, i == 2 ? .25f : 0) *
+                    Quaternion.Euler(bend * (i == 1 ? -78 : 55),0,0);
+                bones[i].SetPositionAndRotation(upper.position - .2f*(upper.up + rotation*Vector3.up), rotation);
+            }
+            if (!built || last != state.Sequence[0])
+            {
+                for (int i=0; i<Appearance.Slots; i++) Dress(i, state.Worn[i]);
+                last = state.Sequence[0];
+                built = true;
+            }
+            for (int i=0; i<3; i++)
+            {
+                var mount = parts[i+2].Mount;
+                if (!mount) continue;
+                mount.gameObject.SetActive(!state.Gear[i].Empty);
+                if (mount.gameObject.activeSelf) Local(mount, state.Gear[i], blend);
+            }
+            for (int i=0; i<Appearance.Capacity; i++) Pocket(i, state, blend);
+            for (int side=0; side<2; side++)
+            {
+                var joints = fingers[side];
+                if (joints == null || !state.Seen[side+1]) continue;
+                var poses = state.Hands[side];
+                Local(parts[side+7].Visuals[0].transform, poses[0], blend);
+                for (int b=0; b<joints.Length && b<Appearance.Fingers; b++)
+                    if (joints[b]) Local(joints[b], poses[b+1], blend);
+            }
+            skeleton.ApplyToPropertyBlock(matrices);
+            var bounds = skeleton.GetBounds();
+            bounds.Expand(.8f);
+            foreach (var r in skins)
+            {
+                r.bounds = bounds;
+                r.SetPropertyBlock(matrices);
+            }
+        }
+
+        public void Capture(Appearance state, bool guest)
+        {
+            var renderers = root.GetComponentsInChildren<Renderer>().Concat(markers[1].GetComponentsInChildren<Renderer>())
+                .Concat(markers[2].GetComponentsInChildren<Renderer>()).ToArray();
+            var layers = renderers.Select(r => r.gameObject.layer).ToArray();
+            Debug.Log($"[Look] Trial capture skins={skins.Count} renderers={renderers.Length} hands={state.Seen[1]}/{state.Seen[2]} pockets={state.Count} height={state.Height}");
+            if (!Dressed || parts[Appearance.Slots] == null ||
+                !parts[Appearance.Slots].Visuals[0].GetComponentInChildren<Renderer>() ||
+                !items[state.Worn[6]].name.Contains(guest ? "Handy" : "Security") || !state.Seen[1] || !state.Seen[2] || state.Count != 1 ||
+                !items[state.Items[0]].name.Contains("M1911") || fingers.Any(f => f == null || f.Length != 26) ||
+                (state.Worn[7] != state.Worn[8]) == guest || !parts[3].Mount ||
+                !items[state.Worn[0]].name.Contains(guest ? "LightHelmet" : "HardHat"))
+                throw new InvalidOperationException("Missing mirror, clothing, gloves or holster.");
+            Debug.Log("[Look] PASS remote outfit, gloves, headwear and holstered pistol.");
+            var focus = Child(root, "Portrait focus");
+            focus.localPosition = new Vector3(0,-.6f,0);
+            try
+            {
+                foreach (var r in renderers) r.gameObject.layer = 30;
+                StashPanel.Capture(focus.position + root.forward*2.25f + root.right*1.04f, focus, "avatar.png", 1 << 30);
+            }
+            finally
+            {
+                for (int i=0; i<renderers.Length; i++) renderers[i].gameObject.layer = layers[i];
+                Object.Destroy(focus.gameObject);
+            }
+        }
+
+        public void Dispose()
+        {
+            for (int i=0; i<parts.Length; i++) Remove(i);
+            if (root) Object.Destroy(root.gameObject);
+        }
+
+        private static void Local(Transform t, TrackedPose p, float blend)
+        {
+            t.localPosition = Vector3.Lerp(t.localPosition, new Vector3(p.X,p.Y,p.Z), blend);
+            t.localRotation = Quaternion.Slerp(t.localRotation, new Quaternion(p.Qx,p.Qy,p.Qz,p.Qw), blend);
+        }
+    }
+}

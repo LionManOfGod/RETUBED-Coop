@@ -18,6 +18,9 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, Transform[]> avatars = new Dictionary<ulong, Transform[]>();
         private readonly Dictionary<ulong, HeldGunView[]> guns = new Dictionary<ulong, HeldGunView[]>();
         private readonly List<ulong> removed = new List<ulong>();
+        private AvatarSource appearance;
+        private bool trialLook, capturedLook, sawDraw;
+        private readonly Dictionary<ulong, PlayerView> viewsByPlayer = new Dictionary<ulong, PlayerView>();
         private PoseSession session;
         private PoseSession simulated;
         private CampaignTravel campaign;
@@ -249,6 +252,10 @@ namespace RetubedCoop
                     if (pingTrial != null || (!smoke && mode != "Off"))
                         voice = new ProximityVoice(session, avatars, !smoke && mode == "PushToTalk",
                             pingTrial != null, guest);
+                    if (items == null) items = new CombatItems();
+                    appearance = new AvatarSource(player, items);
+                    trialLook = smoke && pair && campaign == null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOOK") == "1";
+                    if (trialLook) appearance.DressTrial(guest);
                     Logger.LogInfo(session.Playing ? "Facility player found." : "Hub player found.");
                 }
                 if (sceneHandle != SceneManager.GetActiveScene().handle)
@@ -306,7 +313,22 @@ namespace RetubedCoop
                         if (bankingTrial) frame = bank.Reach(frame, now);
                         if (revive != null) frame = revive.Reach(frame, session, guest);
                         if (combat && !guest) squad.Track(session.LocalId, frame, now);
-                        if (!pair || !guest || !Paused(now)) session.Publish(frame);
+                        if (!pair || !guest || !Paused(now))
+                        {
+                            if (trialLook)
+                            {
+                                var p = frame.Head;
+                                var yaw = Quaternion.Euler(0,player.Head.eulerAngles.y,0);
+                                TrackedPose TestHand(float x)
+                                {
+                                    var point = player.Head.position + yaw*new Vector3(x,-.46f,.28f);
+                                    return new TrackedPose(point.x,point.y,point.z,yaw.x,yaw.y,yaw.z,yaw.w);
+                                }
+                                frame = new PoseFrame(frame.Sequence,frame.TimeMilliseconds,p,TestHand(-.39f),TestHand(.39f));
+                            }
+                            session.Publish(frame);
+                            appearance.Publish(session, now);
+                        }
                         if (simulated != null && !Paused(now))
                         {
                             simulated.Publish(new PoseFrame(frame.Sequence, frame.TimeMilliseconds,
@@ -398,6 +420,8 @@ namespace RetubedCoop
                         pauseAt = now + 1000;
                         resumeAt = pauseAt + RemoteTrack.TimeoutMs + 900;
                     }
+                    if (trialLook && guest && capturedLook && now > resumeAt + 1500) appearance.DrawTrial();
+                    if (trialLook && (!capturedLook || (!guest && !sawDraw))) return;
                     if (now < resumeAt + (guest ? 2500 : 1000)) return;
                     if (!guest && (!sawDisconnect || session.Accepted < resumedPackets + 10)) return;
                     if (pingTrial != null && (!voice.Verified || pings == null ||
@@ -433,6 +457,13 @@ namespace RetubedCoop
                         Logger.LogInfo($"PASS native guest health updated to {player.CurrentHealth}");
                     }
                     if (campaign != null && !campaign.VerifyActors(guest, enemies)) return;
+                    if (campaign != null)
+                    {
+                        foreach (var id in avatars.Keys)
+                            if (!viewsByPlayer.TryGetValue(id, out var avatar) || !avatar.Dressed)
+                                throw new InvalidOperationException("Missing remote body, outfit or gloves after scene load.");
+                        Logger.LogInfo("PASS mirror body, outfit and gloves in facility");
+                    }
                     if (!guest) Logger.LogInfo("PASS avatar expiry and recovery after interrupted tracking");
                     if (!guest)
                     {
@@ -569,6 +600,12 @@ namespace RetubedCoop
                 var color = teammate.Phase == Life.Standing ? new Color(.05f, .8f, .95f) :
                     teammate.Phase == Life.Down ? Color.Lerp(Color.red, Color.green, teammate.Progress / 5000f) :
                     Color.gray;
+                if (viewsByPlayer.TryGetValue(entry.Key, out var avatar) && avatar.HasBody)
+                {
+                    renderer.enabled = teammate.Phase != Life.Standing;
+                    renderer.transform.localPosition = Vector3.up * .36f;
+                    renderer.transform.localScale = Vector3.one * .095f;
+                }
                 tint.SetColor("_BaseColor", color);
                 renderer.SetPropertyBlock(tint);
             }
@@ -665,6 +702,22 @@ namespace RetubedCoop
                 Move(markers[0], frame.Head, blend);
                 Move(markers[1], frame.LeftHand, blend);
                 Move(markers[2], frame.RightHand, blend);
+                if (session.Looks.TryGetValue(entry.Key, out var look) && look.Seen[0])
+                {
+                    if (!viewsByPlayer.TryGetValue(entry.Key, out var view))
+                        viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers));
+                    view.Update(look, blend);
+                    if (trialLook && !capturedLook && pauseAt != 0 && clock.ElapsedMilliseconds > resumeAt + 500)
+                    {
+                        view.Capture(look, guest);
+                        capturedLook = true;
+                    }
+                    if (trialLook && capturedLook && !guest && !sawDraw && look.Count == 0)
+                    {
+                        sawDraw = true;
+                        Debug.Log("[Look] PASS remote holster cleared.");
+                    }
+                }
                 if (combat)
                 {
                     var pairViews = guns[entry.Key];
@@ -683,6 +736,11 @@ namespace RetubedCoop
 
         private void RemoveAvatar(ulong id)
         {
+            if (viewsByPlayer.TryGetValue(id, out var viewPlayer))
+            {
+                viewPlayer.Dispose();
+                viewsByPlayer.Remove(id);
+            }
             if (targets.TryGetValue(id, out var target))
             {
                 squad.Leave(id);
@@ -762,6 +820,7 @@ namespace RetubedCoop
             fire = null;
             enemies?.Dispose();
             enemies = null;
+            appearance = null;
             player = null;
             appliedRevision = null;
             health.Clear();
