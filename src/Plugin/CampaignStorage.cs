@@ -44,7 +44,7 @@ namespace RetubedCoop
         private static CompoundObjectState Load(string record) =>
             JsonConvert.DeserializeObject<CompoundObjectState>(record, SaveManager.GetJsonSettings());
 
-        public void OpenHub(CombatItems items, Player player, SharedItems shared)
+        public void OpenHub(CombatItems items, Player player, SharedItems shared, bool returning)
         {
             var initialized = new HashSet<Guid>();
             session.MoveStashItem = (id, index, body, epoch, now) =>
@@ -72,7 +72,7 @@ namespace RetubedCoop
             session.ReadStash = id =>
             {
                 var account = accounts[id];
-                if (trial && initialized.Add(owners[id]))
+                if (trial && !returning && initialized.Add(owners[id]))
                 {
                     if (account.Stash.Count != 0) throw new InvalidOperationException("Expected fresh lab profile.");
                     var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),

@@ -15,7 +15,9 @@ namespace RetubedCoop
         private readonly HashSet<ulong> entered = new HashSet<ulong>();
         private ulong leader;
         private uint hub, layout;
-        private long nextTravel, deadline;
+        private long nextTravel, deadline, firstPoseDeadline;
+        public bool WaitingForPartyPoses(long now) =>
+            Playing && entered.Count < party.Count && now < firstPoseDeadline;
         public bool CampaignEnabled { get; set; }
         public int? CampaignSeed { get; private set; }
         public uint CampaignOptions { get; private set; }
@@ -174,7 +176,11 @@ namespace RetubedCoop
             {
                 foreach (uint report in layouts.Values)
                     if (report != layout) TravelFailed = true;
-                if (!TravelFailed && layouts.Count == party.Count) Playing = true;
+                if (!TravelFailed && !Playing && layouts.Count == party.Count)
+                {
+                    firstPoseDeadline = now + RemoteTrack.TimeoutMs;
+                    Playing = true;
+                }
             }
             foreach (var member in party)
             {

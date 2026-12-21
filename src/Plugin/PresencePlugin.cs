@@ -150,6 +150,38 @@ namespace RetubedCoop
             return hash;
         }
 
+        private bool returned, testingWipe;
+        private long wipeAt, hubVerifiedAt;
+
+        private void ReopenHub(long now)
+        {
+            var key = session.ReturnSession;
+            var address = session.LocalEndpoint.Address;
+            var endpoint = session.HostEndpoint;
+            StopSession();
+            returned = true;
+            Connect(address, endpoint, key, true);
+            if (menu && !guest)
+                discovery = new HubDiscovery(address, RoomFingerprint(), roomCode, key);
+            deadline = now + 120000;
+            Logger.LogInfo("Reopened co-op Hub after squad wipe.");
+        }
+
+        private void CheckWipeHub(long now)
+        {
+            if (!session.HasPage || session.Tracks.Count != 1 || (guest && !session.LocalHealth.HasValue) ||
+                (menu && guest && !arrived)) return;
+            if (session.StashCount != 1 || appliedPhase != Life.Standing || player.CurrentHealth != player.MaxHealth ||
+                (!guest && wallets.Balance(session.LocalId) != 40))
+                throw new InvalidOperationException("Unexpected account or health after wipe.");
+            if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 1200 : menu ? 3800 : 2500);
+            if (now < hubVerifiedAt) return;
+            Logger.LogInfo("PASS squad wipe returned party to Hub with full health and private stash");
+            Logger.LogInfo("PASS Hub capture with independent desktop peer");
+            StopSession();
+            StartCoroutine(QuitAfterCleanup());
+        }
+
         private void LateUpdate()
         {
             try
@@ -169,7 +201,11 @@ namespace RetubedCoop
                         return;
                     }
                     session.Pump(now);
-                    if (campaign.Wait(session, guest, now, LeaveScene)) return;
+                    if (campaign.Wait(session, guest, now, LeaveScene))
+                    {
+                        if (campaign.BackInHub) ReopenHub(now);
+                        return;
+                    }
                 }
                 if (!player)
                 {
@@ -197,8 +233,8 @@ namespace RetubedCoop
                         }
                         else if (campaign != null)
                         {
-                            storage?.OpenHub(items, player, shared);
-                            stashPanel = new StashPanel(session, items, shared, smoke, guest);
+                            storage?.OpenHub(items, player, shared, returned);
+                            stashPanel = new StashPanel(session, items, shared, smoke && !returned, guest);
                         }
                         bank = new SharedAtms(session, wallets, shared, player,
                             id => id == session.LocalId ? local.Phase == Life.Standing :
@@ -220,7 +256,7 @@ namespace RetubedCoop
                 }
 
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
-                if (smoke && stashPanel != null) campaign.TrialStashDone = stashPanel.Verified;
+                if (smoke && !returned && stashPanel != null) campaign.TrialStashDone = stashPanel.Verified;
                 if (campaign == null) session.Pump(now);
                 simulated?.Pump(now);
                 if (now >= nextSend && player.Head && player.LeftInteractionHand && player.RightInteractionHand)
@@ -295,6 +331,11 @@ namespace RetubedCoop
                             Path.Combine(RecompPaths.PersistentDataPath, "guest-view.png"));
                     }
                     SyncHealth(now);
+                    if (!guest && session.Playing && squad.Wiped)
+                    {
+                        session.EndWipedRun(now);
+                        return;
+                    }
                     if (!guest && session.Playing && carried.Count > 0) shared.Unpack(carried, now, storage);
                     shared.Update(now);
                     bank.Update(now);
@@ -309,6 +350,16 @@ namespace RetubedCoop
                         voice.Dispose();
                         voice = null;
                     }
+                }
+                if (smoke && returned) { CheckWipeHub(now); return; }
+                if (testingWipe)
+                {
+                    if (!guest && now >= wipeAt)
+                    {
+                        local.Damage(local.Maximum);
+                        foreach (var remote in targets.Values) remote.Member.Damage(remote.Member.Maximum);
+                    }
+                    return;
                 }
                 if (smoke && (campaign == null || session.Playing) && avatars.Count == 1 && session.Accepted >= 20 &&
                     (pair || (simulated != null && simulated.Accepted >= 20)))
@@ -387,6 +438,12 @@ namespace RetubedCoop
                     }
                     if (session.Playing && !campaign.TrialExit && !guest) storage.VerifyHost(items, player.Head.position);
                     if (session.Playing) Logger.LogInfo("PASS campaign layout agreement and facility tracking");
+                    if (session.Playing && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_WIPE") == "1")
+                    {
+                        testingWipe = true;
+                        wipeAt = now + 4000;
+                        return;
+                    }
                     if (session.Playing && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_NEXT") == "1")
                     {
                         campaign.TestNext(shared);
@@ -461,7 +518,7 @@ namespace RetubedCoop
             {
                 foreach (var entry in session.Tracks)
                     squad.Track(entry.Key, entry.Value.Latest, entry.Value.ReceivedAt);
-                squad.Tick(now, ClearReach);
+                squad.Tick(now, ClearReach, session.WaitingForPartyPoses(now));
                 if (revive != null && now - lastReport >= 1500)
                 {
                     lastReport = now;
@@ -662,6 +719,8 @@ namespace RetubedCoop
             session?.Dispose();
             session = null;
             carried.Clear();
+            returned = testingWipe = false;
+            hubVerifiedAt = 0;
             sceneHandle = 0;
             local = null;
             appliedPhase = Life.Standing;

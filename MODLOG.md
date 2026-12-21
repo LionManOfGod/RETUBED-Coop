@@ -383,3 +383,23 @@ additional count and content checks for all three transfers. Both
 games exited with code zero. Existing Throwable and VirtualJoint
 cleanup exceptions remain. Compound gear, interruption recovery and
 physical controller behavior still need testing.
+
+## Campaign squad wipe and return to the Hub
+
+When the host finds nobody standing, the party uses the native death
+sequence and returns through the scoreboard. The host sends a new session
+GUID to the admitted guests. Each peer reconnects in the Hub using its
+original campaign profile. A wipe skips the hand and hip transfer path.
+
+Two isolated desktop runs with RETUBED_COOP_TRIAL_WIPE=1 and seed
+-2000510018 passed. Both clients returned with full health, one saved
+item per account and a host wallet of 40. The second run also enabled
+RETUBED_COOP_TRIAL_MENU=1. The guest emerged at the central respawner on
+join, rejoin and return after death. Both processes exited with code zero.
+Existing native Throwable and VirtualJoint cleanup exceptions remain.
+
+The final build passed 28 standalone groups including the three-peer
+wipe protocol and delayed receipt. After the desktop runs, the host
+also gained a first-pose grace period to avoid a premature wipe while
+guests finish loading. A guest with a confirmed map can receive the
+wipe even if the Play datagram is lost. Real VR and multi-PC tests remain.

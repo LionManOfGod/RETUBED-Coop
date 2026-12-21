@@ -145,11 +145,13 @@ static partial class Program
             return;
         }
         Check(host.Playing && guest.Playing && other.Playing, "all maps agree");
+        Check(host.WaitingForPartyPoses(5700), "wait for initial guest poses");
         late.Publish(Frame(2, 5700));
         guest.Publish(Frame(2, 5700));
         other.Publish(Frame(2, 5700));
         Thread.Sleep(20);
         host.Pump(5800);
+        Check(!host.WaitingForPartyPoses(5800), "first poses enable squad wipe");
         Check(host.Tracks.Count == 2 && !host.Tracks.ContainsKey(late.LocalId), "frozen campaign roster");
         host.Publish(Frame(3, 5800));
         Thread.Sleep(20);
@@ -388,6 +390,35 @@ static partial class Program
         other.Pump(12910);
         Check(host.StageNumber == 2 && guest.StageNumber == 2 && other.StageNumber == 2, "host exit");
         Console.WriteLine("PASS guest and host next-level handles with three peers");
+        host.ConfirmLayout(123);
+        guest.ConfirmLayout(123);
+        other.ConfirmLayout(123);
+        guest.Pump(13000);
+        other.Pump(13000);
+        Thread.Sleep(20);
+        host.Pump(13010);
+        Thread.Sleep(20);
+        guest.Pump(13020);
+        other.Pump(13020);
+        Check(host.Playing && guest.Playing && other.Playing && !guest.EndWipedRun(13020),
+            "only the host ends a run");
+        int gearTransfers = 0;
+        host.Departing += _ => gearTransfers++;
+        Check(host.EndWipedRun(13030) && !host.EndWipedRun(13031) && !host.Playing, "one wipe");
+        Thread.Sleep(20);
+        guest.Pump(13040);
+        Thread.Sleep(20);
+        host.Pump(13250);
+        Check(!host.CanReopenHub(13250) && guest.CanReopenHub(13250), "wait for last receipt");
+        Thread.Sleep(20);
+        other.Pump(13260);
+        Thread.Sleep(20);
+        host.Pump(13270);
+        Check(host.CanReopenHub(13270) && other.CanReopenHub(13270) &&
+            !guest.Playing && !other.Playing && host.ReturnSession != id &&
+            guest.ReturnSession == host.ReturnSession && other.ReturnSession == host.ReturnSession &&
+            gearTransfers == 0, "wipe returns party once without gear");
+        Console.WriteLine("PASS host-only wipe, delayed receipt, fresh Hub session and no gear transfer");
         Console.WriteLine("PASS extraction receipt recovery after tracking timeout");
         Console.WriteLine("PASS private pack transfer, full container return, retries, contention and stale epoch");
         Console.WriteLine("PASS door input, cooldown, duplicate, stale tracking and lock flags");

@@ -85,8 +85,17 @@ The host retains health across tracking stalls for the same stream ID.
 
 The host decides life state. Standing (0) becomes downed (1) on lethal
 damage. A 60-second timeout leads to elimination (2). If no connected
-player is standing, the whole squad enters a terminal wipe (3). The Hub
-lab keeps the wiped session open for observation until the players exit.
+player is standing, the whole squad enters a terminal wipe (3). The standalone
+Hub lab keeps the wiped session open for observation until the players exit.
+
+In a facility the host announces a fresh Hub session GUID using type 23
+with the current gameplay header. Type 24 echoes it from each admitted
+guest endpoint. Both are 48 bytes. Retries run every 200 ms during the
+death sequence. The host waits up to 120 seconds for missing receipts.
+The party uses native death and the scoreboard's exit to Hub. Gear
+carryover is skipped. Each client replaces its socket and squad, then
+binds the original player profile to the same campaign slot. Station
+hosts resume discovery using the same six-digit code.
 
 To revive, hold a hand without a firearm within 30 cm of the teammate's
 upper chest, 32 cm below their head. Both poses must be fresh within 250 ms,
@@ -101,7 +110,7 @@ uses this callback and a one-hit-point native floor while incapacitated.
 The host blocks guest shots from downed players. A session-scoped Harmony
 prefix stops FirearmBase.Fire on locally held guns while incapacitated.
 Direct scripted death paths, movement restrictions, item use, spectator
-mode, next-level respawn, campaign termination and save cleanup remain open.
+mode, next-level respawn and save cleanup remain open.
 The test uses unarmored hitboxes and a common maximum health for all players.
 
 ## Enemy replication

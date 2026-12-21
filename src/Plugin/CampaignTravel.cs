@@ -180,11 +180,41 @@ namespace RetubedCoop
             Debug.Log($"[Campaign] PASS facility actors replicated={enemies.Count} guestCopiesRemoved={removed}");
             return true;
         }
+        private bool dying, exitedScore;
+        public bool BackInHub { get; private set; }
+
+        private void ReturnAfterWipe(long now, Action leave)
+        {
+            if (!dying)
+            {
+                dying = true;
+                scoreboardAt = 0;
+                leave();
+                Debug.Log("[Campaign] Squad wiped. Ending run.");
+                Singleton<Player>.I.Kill(default);
+                return;
+            }
+            if (!exitedScore)
+            {
+                var score = UnityEngine.Object.FindFirstObjectByType<FacilityScoreboard>();
+                if (!score) return;
+                if (scoreboardAt == 0) scoreboardAt = now + 2000;
+                if (now < scoreboardAt) return;
+                exitedScore = true;
+                score.ButtonExitToHub();
+                Debug.Log("[Campaign] Leaving death scoreboard for Hub.");
+                return;
+            }
+            BackInHub = network.CanReopenHub(now) && Singleton<Player>.I &&
+                UnityEngine.Object.FindFirstObjectByType<HubManager>();
+        }
+
         private uint fingerprint = 2166136261;
 
         public bool Wait(PoseSession session, bool guest, long now, Action leave)
         {
             time = now;
+            if (session.Returning) { ReturnAfterWipe(now, leave); return true; }
             if (session.TravelFailed)
                 throw new InvalidOperationException("Campaign timed out or generated layouts differed.");
             if (session.StageNumber != currentStage)

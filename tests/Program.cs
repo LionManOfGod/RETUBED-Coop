@@ -319,6 +319,8 @@ static partial class Program
         Step(71000);
         Check(guest.Phase == Life.Out && !squad.Wiped, "bleed out with teammate");
         host.Damage(100);
+        squad.Tick(71050, awaitingPeers: true);
+        Check(!squad.Wiped && host.Phase == Life.Down, "wait for first guest poses after load");
         Step(71100);
         Check(squad.Wiped && host.Phase == Life.Wiped && guest.Phase == Life.Wiped, "wipe");
         squad.Join(3, 100);

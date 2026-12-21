@@ -241,15 +241,18 @@ head and torso hitboxes on the host and applies health to guests. Peers show
 held firearm meshes and the host supplies each guest's aim to native AI. Host-side
 enemies appear as visual proxies on guests, using the guest's local game assets.
 Guest fire currently supports single-barrel, single-projectile rounds. Host
-ballistics use the round's base velocity. Ammo reconciliation for guest-local guns, weapon
-attachments and campaign death handling remain pending. The headset path
+ballistics use the round's base velocity. Ammo reconciliation for guest-local guns and weapon
+attachments remain pending. The headset path
 does not spawn a guard.
 
 In combat, a red head marker means a teammate is down. Hold a hand without
 a firearm about 32 cm below their head for five seconds. The marker turns
 green as revival progresses. A revive restores 30% health. After 60 seconds
-the player is out. Gray means eliminated or wiped. A wipe is final for
-that lab session. Exit both clients and launch a fresh session to restart.
+the player is out. Gray means eliminated or wiped. If nobody is standing in a facility,
+the run ends for everyone. After the death scoreboard the party returns
+to the Hub at full health. Saved wallets and completed extractions persist.
+Unextracted guest hand and hip gear stays behind. The standalone Hub
+combat trial still ends on a wipe.
 Only share source or the plugin DLL. The ignored lab contains local runtime
 libraries, test saves and logs.
 

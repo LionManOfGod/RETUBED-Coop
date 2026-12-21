@@ -166,6 +166,10 @@ try {
                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS shared redraw=' -Quiet)) {
                     throw "Incomplete stash round trip in $path"
                 }
+                if ($env:RETUBED_COOP_TRIAL_WIPE -eq '1' -and
+                    !(Select-String -LiteralPath $path -SimpleMatch 'PASS squad wipe returned party to Hub with full health and private stash' -Quiet)) {
+                    throw "Wipe failed to restore party in $path"
+                }
                 if ($env:RETUBED_COOP_TRIAL_NEXT -eq '1' -and
                     (!(Select-String -LiteralPath $path -SimpleMatch 'PASS whole party reached next facility' -Quiet) -or
                      !(Select-String -LiteralPath $path -SimpleMatch 'PASS right hand retained and left hip retrieved' -Quiet))) {
@@ -191,9 +195,10 @@ try {
                 Write-Host 'PASS guest equipment travel from Hub and through next-level handle'
             }
             if ($menu) {
+                $expectedSpawns = if ($env:RETUBED_COOP_TRIAL_WIPE -eq '1') { 3 } else { 2 }
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'Hosting from respawner station.' -Quiet) -or
                     !(Select-String -LiteralPath $peer.FullName -SimpleMatch 'PASS guest rejoined with original stash.' -Quiet) -or
-                    @(Select-String -LiteralPath $peer.FullName -SimpleMatch 'PASS guest emerged from central respawner.').Count -ne 2) {
+                    @(Select-String -LiteralPath $peer.FullName -SimpleMatch 'PASS guest emerged from central respawner.').Count -ne $expectedSpawns) {
                     throw 'Station join, respawn or reconnect failed.'
                 }
                 Write-Host 'PASS station host, guest spawn, disconnect and rejoin'

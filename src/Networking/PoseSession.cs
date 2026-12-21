@@ -227,6 +227,7 @@ namespace RetubedCoop
                 if (Process((IPEndPoint)sender, length, now)) Accepted++;
                 else Rejected++;
             }
+            if (Returning) { TickWipe(now); return; }
             if (host != null) RetryShots(now);
             PublishProfile(now);
             TickStash(now);
@@ -241,6 +242,8 @@ namespace RetubedCoop
         private bool Process(IPEndPoint source, int length, long now)
         {
             if (host != null && !host.Equals(source)) return false;
+            if (length == TravelSize && (incoming[3] == 23 || incoming[3] == 24)) return ReceiveWipe(source, length, now);
+            if (Returning) return false;
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;

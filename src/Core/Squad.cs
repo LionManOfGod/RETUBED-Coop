@@ -98,7 +98,7 @@ namespace RetubedCoop
             return candidate;
         }
 
-        public void Tick(long now, Func<TrackedPose, TrackedPose, bool> clear = null)
+        public void Tick(long now, Func<TrackedPose, TrackedPose, bool> clear = null, bool awaitingPeers = false)
         {
             bool any = false, standing = false;
             foreach (var m in members.Values)
@@ -107,7 +107,7 @@ namespace RetubedCoop
                 any = true;
                 standing |= m.Phase == Life.Standing;
             }
-            Wiped |= any && !standing;
+            Wiped |= any && !standing && !awaitingPeers;
             foreach (var m in members.Values)
             {
                 uint remaining = 0, progress = 0;
