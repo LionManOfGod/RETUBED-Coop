@@ -244,10 +244,10 @@ namespace RetubedCoop
         public ulong CurrentHolder(Interactable item, long now)
         {
             if (!item || !item.isActiveAndEnabled) return 0;
-            // Local native hands take precedence over last frame's lease.
-            if (item.IsBeingHeld)
+            // The native hand holds the compound grab root when a magazine is seated.
+            if (item.Root.IsBeingHeld)
             {
-                var hand = item.MainHoldingHand;
+                var hand = item.Root.MainHoldingHand;
                 return hand && (hand == player.LeftInteractionHand || hand == player.RightInteractionHand)
                     ? session.LocalId : 0;
             }
@@ -297,6 +297,41 @@ namespace RetubedCoop
             body.Lease.Invalidate();
             item.gameObject.SetActive(false);
             return true;
+        }
+
+        internal bool CanStoreAssembly(Interactable item)
+        {
+            var group = item.virtualRigidbody.parent;
+            if (!group) return true;
+            foreach (var member in group.childBodies)
+            {
+                if (member == item.virtualRigidbody) continue;
+                if (member.TryGetComponent<Interactable>(out var other) && bodies.TryGetValue(other, out var body) &&
+                    (body.Lease.Owner != 0 || body.Suspended)) return false;
+            }
+            return true;
+        }
+
+        internal void ConsumeAssembly(Interactable item)
+        {
+            var group = item.virtualRigidbody.parent;
+            if (!group) { Consume(item); return; }
+            var members = group.childBodies.ToArray();
+            if (item.Root.IsBeingHeld) item.Root.ForceDrop();
+            foreach (var member in members)
+            {
+                if (member.TryGetComponent<Interactable>(out var other) && bodies.TryGetValue(other, out var body))
+                {
+                    Restore(other, body, false);
+                    bodies.Remove(other);
+                }
+            }
+            foreach (var member in members)
+            {
+                if (!member) continue;
+                member.gameObject.SetActive(false);
+                Object.Destroy(member.gameObject);
+            }
         }
 
         public void Consume(Interactable item)

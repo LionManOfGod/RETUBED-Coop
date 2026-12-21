@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Footlong;
 using Footlong.Serialization;
 using Footlong.Content;
@@ -75,26 +76,48 @@ namespace RetubedCoop
                 if (trial && !returning && initialized.Add(owners[id]))
                 {
                     if (account.Stash.Count != 0) throw new InvalidOperationException("Expected fresh lab profile.");
-                    var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),
+                    var fixture = HandoffTrial.TravelTrial ? HandoffTrial.TravelPistol(items, player.Head.position) :
+                        Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),
                         player.Head.position, Quaternion.identity);
                     try
                     {
                         var state = ObjectSerialization.SaveObjectState(fixture);
+                        Debug.Log($"[Stash] Fixture objects={state.Objects.Count} groups={state.Affixments.Count} supported={Supported(state)}");
                         account.Save(0, JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings()));
                         account = new CampaignAccount(Folder(id), owners[id]);
                         if (account.Stash.Count != 1) throw new InvalidDataException("Missing trial loadout.");
                     }
-                    finally { UnityEngine.Object.Destroy(fixture); }
+                    finally { shared.ConsumeAssembly(fixture.GetComponent<Interactable>()); }
                 }
                 var ids = new uint[account.Stash.Count];
                 for (int i = 0; i < ids.Length; i++)
                 {
                     var state = Load(account.Stash[i]);
-                    if (state.Objects.Count == 1 && state.Affixments.Count == 0 &&
+                    if (Supported(state) &&
                         state.Objects[0].ItemDef.GetAsset() is ItemDef def) items.TryGetId(def, out ids[i]);
                 }
                 return ids;
             };
+        }
+
+        // Only accept a single assembly. A multi-grab can contain unrelated items.
+        private static bool Supported(CompoundObjectState state)
+        {
+            if (state == null || state.Objects.Count == 0) return false;
+            if (state.Objects.Count == 1) return state.Affixments.Count == 0;
+            if (state.Affixments.Count != 1 || state.Affixments[0].IsMultiGrab ||
+                !(state.Objects[0].ItemDef.GetAsset() is ItemDef root) || !root.HasProperty<ItemFirearmDef>()) return false;
+            var indices = state.Affixments[0].ObjectIndices;
+            return indices != null && indices.OrderBy(i => i).SequenceEqual(Enumerable.Range(0,state.Objects.Count));
+        }
+
+        private static bool Complete(Interactable root, int count)
+        {
+            if (!root || !root.virtualRigidbody) return false;
+            var group = root.virtualRigidbody.parent;
+            if (count == 1) return !group;
+            return group && group.root == root.virtualRigidbody && group.childBodies.Count == count &&
+                group.childBodies.All(b => b && (b == group.root || b.GetComponent<Magazine>() || b.GetComponent<Attachment>()));
         }
 
         private bool Put(ulong id, Interactable held, SharedItems shared)
@@ -102,11 +125,11 @@ namespace RetubedCoop
             if (held.IsCompoundBody || !held.TryGetComponent<Storable>(out _) ||
                 !held.TryGetComponent<SerializableObjectRoot>(out _)) return false;
             var state = ObjectSerialization.SaveObjectState(held.gameObject);
-            if (state == null || state.Objects.Count != 1 || state.Affixments.Count != 0) return false;
+            if (!Supported(state) || !Complete(held, state.Objects.Count) || !shared.CanStoreAssembly(held)) return false;
             var account = accounts[id];
             account.Save(account.Balance, JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings()));
-            shared.Consume(held);
-            Debug.Log("[Stash] Stored shared item.");
+            shared.ConsumeAssembly(held);
+            Debug.Log($"[Stash] Stored shared item. objects={state.Objects.Count}");
             return true;
         }
 
@@ -115,17 +138,19 @@ namespace RetubedCoop
             var account = accounts[id];
             if (index < 0 || index >= account.Stash.Count) return false;
             var state = Load(account.Stash[index]);
-            if (state.Objects.Count != 1 || state.Affixments.Count != 0) return false;
+            if (!Supported(state)) return false;
             var objects = ObjectSerialization.RestoreObjects(state, point, Quaternion.identity);
-            if (objects == null || objects.Length != 1 || !objects[0]) return false;
-            var item = objects[0].GetComponent<Interactable>();
-            if (!item || !shared.Deploy(item))
+            if (objects == null) return false;
+            var item = objects.Length != 0 && objects[0] ? objects[0].GetComponent<Interactable>() : null;
+            if (objects.Length != state.Objects.Count || !Complete(item, objects.Length) ||
+                objects.Any(o => !o) || !shared.Deploy(item))
             {
-                UnityEngine.Object.Destroy(objects[0]);
+                Debug.LogWarning($"[Stash] Incomplete restore expected={state.Objects.Count} got={objects.Length} group={item?.virtualRigidbody?.parent?.childBodies.Count}");
+                foreach (var obj in objects) if (obj) UnityEngine.Object.Destroy(obj);
                 return false;
             }
             try { account.Remove(index); }
-            catch { shared.Consume(item); throw; }
+            catch { shared.ConsumeAssembly(item); throw; }
             if (trial && new CampaignAccount(Folder(id), owners[id]).Stash.Count != 0)
                 throw new InvalidOperationException("Missing stash debit.");
             Debug.Log("[Stash] Public Hub withdrawal host=" + (id == session.LocalId));

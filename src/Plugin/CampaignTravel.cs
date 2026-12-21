@@ -170,6 +170,10 @@ namespace RetubedCoop
             if (held.Length != 2 || !held.Any(s => s.Hand == Side.Right)) return false;
             if (arrivedAt == 0 && held.Any(s => s.Hand == Side.LeftHip)) arrivedAt = time;
             if (arrivedAt == 0 || time - arrivedAt < 1200 || !held.Any(s => s.Hand == Side.Left)) return false;
+            var pistol = held.First(s => s.Hand == Side.Right);
+            if (!HandoffTrial.Equipped(pistol) || (client && (!shared.HasMagazineView(pistol.Id) || !shared.HasAttachmentView(pistol.Id))))
+                throw new InvalidOperationException($"Changed guest pistol mag={pistol.Magazine} rounds={pistol.Rounds} chamber={pistol.Chamber} parts={pistol.PartCount}");
+            Debug.Log("[Carry] PASS loaded pistol with magazine and suppressor");
             Debug.Log("[Carry] PASS right hand retained and left hip retrieved");
             return true;
         }

@@ -450,3 +450,18 @@ The trial uses zero turns to seat the threaded suppressor. With it
 fully unscrewed both peers previously saw the attachment disappear.
 All 30 standalone groups passed. Actual VR, additional mount types,
 accessory operation and attachment persistence remain unverified.
+
+## Private stash and equipped firearm travel
+
+A host can save and withdraw a connected firearm assembly for its
+holder as one private row. The two-client desktop trial on seed
+-2000510018 saved the guest M1911A1 with a magazine and Magma45,
+hid it, withdrew it and carried it into Upper Reach. After the door,
+loot and recycler probes the trial moved the original firearm back
+to the simulated hand and resumed the guest grip. Instance 1314267445
+survived both transitions into Offices. Both peers verified a live
+chamber, three magazine rounds, one attachment and left hip retrieval.
+The separate single-item regression and all 30 standalone groups
+passed. All clients exited successfully. Native Throwable and
+VirtualJoint cleanup errors and asset handle warnings remain.
+Guest pneumatic grids still exclude multi-part weapons.

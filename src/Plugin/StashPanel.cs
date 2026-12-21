@@ -173,7 +173,7 @@ namespace RetubedCoop
                 }
                 if (trialDrawn && !Verified)
                 {
-                    var items = shared.States().Where(s => s.Id != 0 && catalog[s.Content].name == "MetalContainer_Small")
+                    var items = shared.States().Where(s => s.Id != 0 && catalog[s.Content].name == (HandoffTrial.TravelTrial ? "M1911A1" : "MetalContainer_Small"))
                         .OrderBy(s => s.Id).ToArray();
                     if (!trialLogged && items.Length == 2 && session.StashCount == 0)
                     {
@@ -194,8 +194,10 @@ namespace RetubedCoop
                                 session.Choose(PoseSession.Deposit, now, item.Id, item.Epoch);
                     if (hidden && items.Length == 2 && items[1].Id > trialItem && session.StashCount == 0)
                     {
-                        if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_NEXT") == "1")
+                        if (HandoffTrial.TravelTrial)
                         {
+                            if (!items.All(HandoffTrial.Equipped))
+                                throw new InvalidOperationException($"Lost stash parts mag={items[1].Magazine} rounds={items[1].Rounds} chamber={items[1].Chamber} parts={items[1].PartCount}");
                             if (!guest && items[1].Owner == 0) return;
                             trialItem = items[1].Id;
                         }

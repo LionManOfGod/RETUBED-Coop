@@ -176,6 +176,7 @@ try {
                 }
                 if ($env:RETUBED_COOP_TRIAL_NEXT -eq '1' -and
                     (!(Select-String -LiteralPath $path -SimpleMatch 'PASS whole party reached next facility' -Quiet) -or
+                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS loaded pistol with magazine and suppressor' -Quiet) -or
                      !(Select-String -LiteralPath $path -SimpleMatch 'PASS right hand retained and left hip retrieved' -Quiet))) {
                     throw "Incomplete stage transition in $path"
                 }
@@ -194,6 +195,10 @@ try {
                             $saved[$i].LineNumber -ge $restored[$i].LineNumber) {
                             throw "Changed gear during travel in $slot."
                         }
+                    }
+                    if ($slot -eq 'Right' -and ($saved[0].Line -ne $saved[1].Line -or !$saved[0].Line.Contains('parts=3 instance=') -or
+                        !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] Reused original guest pistol' -Quiet))) {
+                        throw 'Guest pistol changed between transitions.'
                     }
                 }
                 Write-Host 'PASS guest equipment travel from Hub and through next-level handle'

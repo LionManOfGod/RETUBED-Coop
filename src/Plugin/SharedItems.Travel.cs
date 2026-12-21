@@ -41,7 +41,7 @@ namespace RetubedCoop
                     Rotation = lease.Stored ? item.transform.rotation : body.Rotation,
                     Offset = lease.Stored ? Vector3.zero : body.Offset
                 });
-                Debug.Log($"[Carry] Saved {lease.Hand} content={body.Content} parts={saved.Objects.Count}");
+                Debug.Log($"[Carry] Saved {lease.Hand} content={body.Content} parts={saved.Objects.Count} instance={saved.Objects[0].InstanceSeed}");
             }
         }
 
@@ -71,16 +71,27 @@ namespace RetubedCoop
             }
         }
 
+        private Interactable trialPistol;
+
         internal void TrialGear(ulong owner, PoseFrame frame, long now)
         {
-            foreach (var slot in new[] { Side.LeftHip, Side.Right })
-            {
-                var pose = slot == Side.Right ? frame.RightHand : ItemLease.Hip(frame.Head, slot);
-                var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),
-                    Position(pose), Quaternion.identity).GetComponent<Interactable>();
-                if (!Deploy(fixture)) throw new InvalidOperationException("Cannot create carry fixture.");
-                bodies[fixture].Lease.Resume(owner, slot, now);
-            }
+            // The door and recycler probes use both hands. Retrieve the actual Hub
+            // withdrawal after those probes, without spawning a replacement gun.
+            if (!trialPistol || !bodies.TryGetValue(trialPistol, out var pistol) ||
+                pistol.Lease.Owner != 0 || !HandoffTrial.Equipped(pistol.Snapshot))
+                throw new InvalidOperationException("Original Hub pistol unavailable at the next handle.");
+            var rb = trialPistol.Rigidbody;
+            rb.position += Position(frame.RightHand) - trialPistol.transform.position;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            Physics.SyncTransforms();
+            pistol.Lease.Resume(owner, Side.Right, now);
+            var hip = ItemLease.Hip(frame.Head, Side.LeftHip);
+            var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),
+                Position(hip), Quaternion.identity).GetComponent<Interactable>();
+            if (!Deploy(fixture)) throw new InvalidOperationException("Cannot create carry fixture.");
+            bodies[fixture].Lease.Resume(owner, Side.LeftHip, now);
+            Debug.Log($"[Carry] Reused original guest pistol id={pistol.Lease.Id}");
         }
 
         private bool RestoreGear(Carry entry, TrackedPose anchor, long now)
@@ -96,7 +107,8 @@ namespace RetubedCoop
                 if (body.Content == entry.Content)
                 {
                     body.Lease.Resume(entry.Owner, entry.Slot, now);
-                    Debug.Log($"[Carry] Restored {entry.Slot} content={body.Content} parts={roots.Length}");
+                    if (HandoffTrial.TravelTrial && entry.Slot == Side.Right) trialPistol = root;
+                    Debug.Log($"[Carry] Restored {entry.Slot} content={body.Content} parts={roots.Length} instance={root.GetComponent<SerializableObjectRoot>().InstanceSeed}");
                     return true;
                 }
                 bodies.Remove(root);

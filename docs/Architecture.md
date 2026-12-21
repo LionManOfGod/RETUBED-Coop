@@ -321,8 +321,13 @@ action every 150 ms. The host applies it once and repeats pages every
 The host checks the current holder and epoch, saves the item and
 removes its shared body. Guest views expire after 600 ms without updates.
 Withdrawing restores a fresh public body by the player's right hand.
-A failed debit rolls back that body. Only single-root items without
-attachments can move through this panel.
+A failed debit removes the restored assembly. Individual items and
+firearms with attached magazines or accessories use a single stash row.
+The host verifies one connected group rooted at the firearm, checks
+the included parts and rejects multi-grabs or separately leased parts.
+The account stores the game's complete object record. Withdrawal checks
+the restored group before debiting the account. The visible page still
+sends only the base item ID.
 
 ## Facility doors
 

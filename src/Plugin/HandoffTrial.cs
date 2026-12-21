@@ -25,6 +25,25 @@ namespace RetubedCoop
         private Vector3 resting;
         private Quaternion orientation;
 
+        internal static bool TravelTrial => Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_NEXT") == "1";
+
+        internal static GameObject TravelPistol(CombatItems catalog, Vector3 location)
+        {
+            var obj = Items.SpawnItem(catalog.TrialItem("extref://footlong.base/M1911A1"), location, Quaternion.identity);
+            var gun = obj.GetComponent<SelfLoadingFirearm>();
+            var mag = Items.SpawnItem(catalog.TrialItem("extref://footlong.base/M1911A1_7rd_Magazine"),
+                location, Quaternion.identity).GetComponent<Magazine>();
+            var ammo = catalog.TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911");
+            gun.GetBarrel(0).chamber.LoadRound(new RoundData(ammo), true);
+            if (!mag.LoadWithRound(ammo,3) || !gun.GetMagazineWell(0).TryInsertMagazine(mag,1f,true))
+                throw new InvalidOperationException("Unable to prepare carry magazine.");
+            MountTrialSuppressor(gun);
+            return obj;
+        }
+
+        internal static bool Equipped(ItemState s) => s.Chamber == ChamberState.Live &&
+            s.Magazine != 0 && s.Rounds == 3 && s.PartCount == 1;
+
         internal static Attachment MountTrialSuppressor(FirearmBase gun)
         {
             var mount = gun.GetComponentInChildren<AttachmentMount>();

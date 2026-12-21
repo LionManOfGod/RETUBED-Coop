@@ -137,8 +137,10 @@ Each player has a private stash panel in the Hub. Hold a shared item
 over Store for half a second to put it in your stash. Other players
 see it disappear. Touch a row with your right controller tip and squeeze
 the trigger to withdraw it beside your hand. Anyone can then grab it.
-Use Previous and Next to browse. Only single items are supported.
-Attached gear and guest-only native objects cannot be stored here.
+Use Previous and Next to browse. The panel accepts individual items
+and shared firearms with an inserted magazine or mounted attachments.
+The entire firearm takes one row. Loose multi-grabs and guest-only
+native objects cannot be stored here.
 
 Withdrawals remove the saved copy immediately. Put gear back before
 leaving the Hub to keep it safe. Guests can bring shared gear by
@@ -260,8 +262,7 @@ head and torso hitboxes on the host and applies health to guests. Peers show
 held firearm meshes and the host supplies each guest's aim to native AI. Host-side
 enemies appear as visual proxies on guests, using the guest's local game assets.
 Guest fire currently supports single-barrel, single-projectile rounds. Host
-ballistics use the round's base velocity. Ammo reconciliation for guest-local guns and weapon
-attachments remain pending. The headset path
+ballistics use the round's base velocity. Ammo reconciliation and attachment effects on guest-local shots remain pending. The headset path
 does not spawn a guard.
 
 In combat, a red head marker means a teammate is down. Hold a hand without
