@@ -237,7 +237,7 @@ namespace RetubedCoop
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
                         shared = new SharedItems(session, items, player, guest, targets);
-                        if (session.Sandbox) sandboxItems = new SandboxItems(shared, guest, smoke, items, player);
+                        if (session.Sandbox) sandboxItems = new SandboxItems(shared, guest, smoke, items, player, session, targets);
                         else if (session.Playing)
                         {
                             campaign.Loot.Bind(shared, guest);
@@ -834,6 +834,7 @@ namespace RetubedCoop
             recycler = null;
             bank?.Dispose();
             bank = null;
+            sandboxItems?.Dispose();
             sandboxItems = null;
             shared?.Dispose();
             shared = null;

@@ -78,8 +78,10 @@ Store campaign gear in your stash before leaving. Loose Hub items and
 guest handoffs do not transfer to the range. Range pickups stay in
 sandbox. Campaign wallets, stash access and extraction are disabled
 during the visit. Host-spawned loose items use the shared grip system.
-Guest-operated spawners and range-specific challenge scores still need
-synchronization.
+Guests can request items from the large range's gun and magazine
+spawners. The host checks distance and the machine's item and limit.
+The vending app's guest path still needs a live test. Range challenge
+scores are not yet synchronized.
 
 To test the large range set `$env:RETUBED_COOP_TRIAL_SANDBOX = '1'`
 and run `./scripts/Start-Hub.ps1 -Pair -Campaign`. Also set

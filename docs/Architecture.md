@@ -63,6 +63,22 @@ After three seconds of silence the visible track expires. A bounded history
 retains the latest sequence so a delayed duplicate cannot revive it.
 Use a fresh session GUID for each new run.
 
+## Sandbox travel and spawners
+
+On sandbox departure the travel options word is 0x80000000 and the
+seed field identifies the selected range by its catalog reference hash.
+Both peers check the actual scene and the ordered item catalog before
+play. The host owns loose items. Guests hide local copies on entry.
+
+Type 30 is a 52-byte sandbox spawn request. After the header it carries
+a request sequence, pose time, device key, item ID and count. A device
+key combines the component type and position rounded to centimeters.
+Ambiguous keys are disabled. Type 31 returns the sequence and a boolean
+admission result in 40 bytes. A guest retries every 100 ms for up to
+800 ms. The host caches the last result per guest and answers duplicates
+without invoking the machine again. Actual items arrive over the normal
+shared item stream. Campaign and Hub sessions reject both message types.
+
 ## Remote player appearance
 
 The Hub mirror supplies the body mesh, materials and four bind poses.

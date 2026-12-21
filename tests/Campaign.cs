@@ -105,6 +105,60 @@ static partial class Program
         Console.WriteLine("PASS campaign retries, wrong endpoint, stale seed and timeout");
     }
 
+    static void SandboxSpawns()
+    {
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(id, 20, bind) { CampaignEnabled = true };
+        using var guest = new PoseSession(id, 20, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        guest.Publish(Frame(1, 10));
+        Check(!guest.RequestSpawn(1, 77, 1, 10), "no Hub spawn");
+        Thread.Sleep(20);
+        host.Pump(20);
+        host.StartSandbox(909, 30);
+        Thread.Sleep(20);
+        guest.Pump(40);
+        host.ConfirmLayout(97);
+        guest.ConfirmLayout(97);
+        guest.Pump(50);
+        Thread.Sleep(20);
+        host.Pump(60);
+        Thread.Sleep(20);
+        guest.Pump(70);
+        int calls = 0;
+        host.SpawnRequested = (owner, pose, device, content, count) =>
+        {
+            calls++;
+            return owner == guest.LocalId && device == 1 && content == 77 && count == 8;
+        };
+        guest.Publish(Frame(2, 80));
+        Check(!guest.RequestSpawn(1, 77, 9, 81) && !guest.RequestSpawn(0, 77, 1, 81) &&
+            guest.RequestSpawn(1, 77, 8, 81) && !guest.RequestSpawn(1, 77, 8, 82), "allowed spawn sizes and pending limit");
+        guest.Pump(182);
+        Thread.Sleep(20);
+        host.Pump(190);
+        Thread.Sleep(20);
+        guest.Pump(200);
+        Check(calls == 1 && guest.SpawnAccepted == true, "retry spawned only once");
+        guest.Publish(Frame(3, 300));
+        Check(guest.RequestSpawn(2, 77, 1, 301), "request other device");
+        Thread.Sleep(20);
+        host.Pump(310);
+        Check(calls == 1, "host rate limit");
+        guest.Pump(405);
+        Thread.Sleep(20);
+        host.Pump(410);
+        Thread.Sleep(20);
+        guest.Pump(420);
+        Check(calls == 2 && guest.SpawnAccepted == false, "device rejected");
+        Check(guest.RequestSpawn(1, 77, 8, 800), "request while tracking stale");
+        Thread.Sleep(20);
+        host.Pump(820);
+        guest.Pump(1700);
+        Check(calls == 2 && guest.SpawnAccepted == false, "stale pose and timeout");
+        Console.WriteLine("PASS sandbox spawn retries, limits, rejection and tracking timeout");
+    }
+
     static void HubExit(bool guestPull, bool sandbox = false)
     {
         var id = Guid.NewGuid();
@@ -511,6 +565,7 @@ static partial class Program
         HubExit(false);
         HubExit(true);
         HubExit(true, true);
+        SandboxSpawns();
         Console.WriteLine("PASS sandbox map, blocked facility advance and group return");
         Console.WriteLine("PASS host and guest Hub exits, unavailable handle, retry and result isolation");
         Console.WriteLine("PASS host-only wipe, delayed receipt, fresh Hub session and no gear transfer");

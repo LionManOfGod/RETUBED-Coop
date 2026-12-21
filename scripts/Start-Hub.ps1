@@ -151,6 +151,13 @@ try {
                 '[Sandbox] PASS guest lifted equipped pistol', 'PASS sandbox return with unchanged account') {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $marker -Quiet)) { throw "Missing $marker" }
             }
+            if ($env:RETUBED_COOP_RANGE -ne 'small') {
+                foreach ($device in 'gun', 'magazine') {
+                    if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "[Sandbox] PASS guest $device spawner" -Quiet)) {
+                        throw "Missing guest $device spawner verification."
+                    }
+                }
+            }
             Write-Host 'PASS sandbox travel and Hub return'
         }
         if ($Bank -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS transferred coin, private balance and single shared payout' -Quiet)) {

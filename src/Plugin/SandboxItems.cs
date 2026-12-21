@@ -6,8 +6,10 @@ using UnityEngine;
 
 namespace RetubedCoop
 {
-    internal sealed class SandboxItems
+    internal sealed class SandboxItems : System.IDisposable
     {
+        private readonly SandboxSpawners devices;
+        public void Dispose() => devices.Dispose();
         private readonly SharedItems shared;
         private readonly bool guest;
         private readonly List<SpawnedItem> spawned;
@@ -15,7 +17,8 @@ namespace RetubedCoop
         private uint pistol;
         private TrackedPose start;
 
-        public SandboxItems(SharedItems shared, bool guest, bool trial, CombatItems items, Player player)
+        public SandboxItems(SharedItems shared, bool guest, bool trial, CombatItems items, Player player,
+            PoseSession session, Dictionary<ulong, RemoteTarget> targets)
         {
             this.shared = shared;
             this.guest = guest;
@@ -24,6 +27,7 @@ namespace RetubedCoop
             if (!guest) spawned = (List<SpawnedItem>)AccessTools.Field(typeof(Items), "_spawnedObjects")
                 .GetValue(Singleton<Items>.I);
             Debug.Log("[Sandbox] Initial shared objects=" + shared.Count);
+            devices = new SandboxSpawners(session, items, shared, guest, targets);
             if (trial && !guest)
                 HandoffTrial.TravelPistol(items, player.Head.position + new Vector3(.6f, 0, .6f));
         }
@@ -43,6 +47,7 @@ namespace RetubedCoop
 
         public void Update(long now)
         {
+            devices.Now = now;
             if (guest || now < scanAt) return;
             scanAt = now + 350;
             foreach (var entry in spawned) Bind(entry.Instance);
@@ -50,6 +55,7 @@ namespace RetubedCoop
 
         public PoseFrame Reach(PoseFrame frame, long now)
         {
+            if (devices.TrialPose(frame, out var reach)) return reach;
             if (pistol == 0) return frame;
             float lift = granted == 0 ? 0 : .4f * Mathf.Clamp01((now - granted) / 600f);
             var head = new TrackedPose(start.X, start.Y + .65f, start.Z, 0, 0, 0, 1);
@@ -65,6 +71,7 @@ namespace RetubedCoop
             if (checkStart == 0) checkStart = now;
             if (now - checkStart > 15000)
                 throw new System.TimeoutException($"Sandbox pickup failed items={shared.Count} pistol={pistol} granted={granted}");
+            if (!devices.CheckTrial(now)) return;
             foreach (var s in shared.States())
             {
                 if (!HandoffTrial.Equipped(s) || (pistol != 0 && pistol != s.Id)) continue;
