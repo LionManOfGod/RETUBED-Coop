@@ -83,6 +83,8 @@ namespace RetubedCoop
         }
         private readonly List<Exit> exits = new List<Exit>();
         private Exit FindExit(uint id) => id > 0 && id <= exits.Count ? exits[(int)id-1] : null;
+        internal static bool ChainTrial => HandoffTrial.TravelTrial &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CHAIN") == "1";
         private bool AlternateTrial => smoke && HandoffTrial.TravelTrial &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ALTERNATE") == "1";
         private Exit TrialTarget(bool hub) => exits.FirstOrDefault(e => e.Available &&
@@ -243,9 +245,31 @@ namespace RetubedCoop
             }
         }
 
+        private TrackedPose standingHead;
         public PoseFrame CarryPose(SharedItems shared, PoseFrame pose)
         {
             var frame = TrialExit ? ExitPose(pose) : pose;
+            if (currentStage > 0)
+            {
+                // The desktop headset settles into the platform during spawn.
+                // Set a stable standing pose before any restored item enters the scene.
+                if (standingHead.Empty)
+                {
+                    var point = new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z);
+                    if (ChainTrial && currentStage == 2)
+                    {
+                        var hub = TrialTarget(true) ?? throw new InvalidOperationException("Missing final Hub exit.");
+                        point = hub.Grinder.GetPosition();
+                    }
+                    if (Physics.Raycast(point + Vector3.up, Vector3.down, out var floor, 5f,
+                        Singleton<AIManager>.I.environmentLayerMask & ~(1 << 11), QueryTriggerInteraction.Ignore))
+                        point.y = floor.point.y;
+                    standingHead = new TrackedPose(point.x, point.y + 1.65f, point.z, 0, 0, 0, 1);
+                }
+                var h = standingHead;
+                var right = new TrackedPose(h.X + .32f, h.Y - .4f, h.Z + .22f, 0, 0, 0, 1);
+                frame = new PoseFrame(pose.Sequence, pose.TimeMilliseconds, h, ItemLease.Hip(h, Side.LeftHip), right);
+            }
             var hip = ItemLease.Hip(frame.Head, Side.LeftHip);
             var sockets = new Holster[Holster.Count];
             var chest = pose.Slot(TrialChest);
@@ -258,7 +282,63 @@ namespace RetubedCoop
             }
             return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head,
                 TrialExit ? frame.LeftHand : hip, frame.RightHand, pockets: sockets),
-                arrivedAt != 0 && time - arrivedAt >= 1200, true);
+                currentStage > 1 || (arrivedAt != 0 && time - arrivedAt >= 1200), true);
+        }
+
+        private bool checkedStage;
+        private string lastHands;
+        private void ReportHands(SharedItems shared)
+        {
+            var state = string.Join(",", shared.States().Where(s => s.Owner != 0).Select(s => $"{s.Id}/{s.Hand}/{s.Epoch}"));
+            if (!client) foreach (var peer in network.Tracks)
+            {
+                var f = peer.Value.Latest;
+                state += $" left={f.LeftGrip.Id}/{f.LeftGrip.Epoch} right={f.RightGrip.Id}/{f.RightGrip.Epoch}";
+            }
+            if (state == lastHands) return;
+            lastHands = state;
+            Debug.Log($"[Carry] Step {currentStage} held={state}");
+        }
+        internal void ContinueChain(Player player, Squad.Member local, SharedItems shared, EnemyReplication enemies)
+        {
+            ReportHands(shared);
+            if (!checkedStage)
+            {
+                if (exitTrialAt == 0) exitTrialAt = time + 25000;
+                if (time > exitTrialAt)
+                    throw new TimeoutException($"Stage {currentStage} arrival failed health={respawnChecked} actors={enemies.Count} hip={arrivedAt} held=" +
+                        string.Join(",", shared.States().Where(s => s.Owner != 0).Select(s => $"{s.Id}/{s.Hand}")));
+                if (!CheckRespawn(player, local) || !CheckCarry(shared) || !VerifyActors(client, enemies)) return;
+                checkedStage = true;
+                Debug.Log($"[Campaign] PASS whole party reached next facility step={currentStage} level={Facility.Run.GetCurrentLevel().level.RefId}");
+                exitTrialAt = time + 1500;
+            }
+            if (currentStage == 2)
+            {
+                if (time >= exitTrialAt)
+                {
+                    if (!TrialHub) exitTrialAt = 0;
+                    TestHub();
+                }
+                return;
+            }
+            // Only the host pulls here. Warping the guest to the handle would
+            // move both gripped objects through walls, triggering a forced drop.
+            if (client || time < exitTrialAt) return;
+            var exit = TrialTarget(false);
+            if (exit == null) throw new InvalidOperationException("Missing second exit.");
+            foreach (var peer in network.Tracks)
+            {
+                var frame = peer.Value.Latest;
+                if (frame.LeftGrip.Id == 0 || frame.RightGrip.Id == 0)
+                {
+                    if (time > exitTrialAt + 5000) throw new TimeoutException("Lost guest grip before second departure " + lastHands);
+                    continue;
+                }
+                exit.Grinder.GrindPlayer();
+                Debug.Log("[Campaign] Host pulled second next-level handle.");
+                break;
+            }
         }
 
         private bool respawnChecked;
@@ -283,14 +363,19 @@ namespace RetubedCoop
             var chest = held.FirstOrDefault(s => s.Hand == TrialChest);
             if (!HandoffTrial.Equipped(chest) || (client &&
                 (!shared.HasMagazineView(chest.Id) || !shared.HasAttachmentView(chest.Id)))) return false;
-            if (arrivedAt == 0 && held.Any(s => s.Hand == Side.LeftHip)) arrivedAt = time;
-            if (arrivedAt == 0 || time - arrivedAt < 1200 || !held.Any(s => s.Hand == Side.Left)) return false;
+            if (currentStage == 1)
+            {
+                if (arrivedAt == 0 && held.Any(s => s.Hand == Side.LeftHip)) arrivedAt = time;
+                if (arrivedAt == 0 || time - arrivedAt < 1200) return false;
+            }
+            if (!held.Any(s => s.Hand == Side.Left)) return false;
             var pistol = held.First(s => s.Hand == Side.Right);
             if (!HandoffTrial.Equipped(pistol) || (client && (!shared.HasMagazineView(pistol.Id) || !shared.HasAttachmentView(pistol.Id))))
                 throw new InvalidOperationException($"Changed guest pistol mag={pistol.Magazine} rounds={pistol.Rounds} chamber={pistol.Chamber} parts={pistol.PartCount}");
             Debug.Log("[Carry] PASS equipped chest rig pistol");
             Debug.Log("[Carry] PASS loaded pistol with magazine and suppressor");
-            Debug.Log("[Carry] PASS right hand retained and left hip retrieved");
+            Debug.Log(currentStage == 1 ? "[Carry] PASS right hand retained and left hip retrieved" :
+                "[Carry] PASS both hands and chest rig retained");
             return true;
         }
 
@@ -409,7 +494,9 @@ namespace RetubedCoop
                 if (AlternateTrial && next == Facility.Run.GetNextLevel())
                     throw new InvalidOperationException("Alternate handle selected the default route.");
                 expectedLevel = next;
-                TrialExit = false;
+                TrialExit = checkedStage = respawnChecked = false;
+                standingHead = default;
+                arrivedAt = exitTrialAt = 0;
                 continuing = true;
                 scoreboardAt = 0;
                 reported = clear = false;

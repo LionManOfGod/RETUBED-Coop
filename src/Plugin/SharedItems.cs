@@ -579,6 +579,7 @@ namespace RetubedCoop
                 Physics.Linecast(body.LastPosition, point, Singleton<AIManager>.I.environmentLayerMask &
                     ~(1 << 11), QueryTriggerInteraction.Ignore))
             {
+                if (CampaignTravel.ChainTrial) Debug.Log($"[Carry] Blocked grip {lease.Id} {body.LastPosition} to {point}");
                 lease.Release();
                 Restore(item, body, false);
                 return;

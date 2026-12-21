@@ -377,6 +377,50 @@ static partial class Program
         Console.WriteLine("PASS sandbox spawn retries, limits, rejection and tracking timeout");
     }
 
+    static void AdvanceAfterLostPlay()
+    {
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new UdpClient(bind);
+        using var guest = new PoseSession(id, 20, bind, (IPEndPoint)host.Client.LocalEndPoint) { CampaignEnabled = true };
+        const uint facility = 20 ^ 0x43414D50;
+        void Send(uint room, uint phase, uint value, ulong sender = 100)
+        {
+            var bytes = new byte[48];
+            PosePacket.WriteHeader(bytes, id.ToByteArray(), room, 9, sender);
+            PosePacket.Write(bytes, 32, phase);
+            PosePacket.Write(bytes, 36, 123);
+            PosePacket.Write(bytes, 40, value);
+            host.Send(bytes, bytes.Length, guest.LocalEndpoint);
+        }
+        Send(20, 1, 0);
+        Send(facility, 1, 3);
+        Thread.Sleep(20);
+        guest.Pump(10);
+        Check(guest.CampaignSeed == 123 && guest.StageNumber == 0, "no advance before layout confirmation");
+        guest.ConfirmLayout(77);
+        guest.Pump(20);
+        Send(facility, 1, 3, 101);
+        Send(facility, 1, 0);
+        Send(facility, 3, 77);
+        Thread.Sleep(20);
+        guest.Pump(30);
+        Check(!guest.Playing && guest.StageNumber == 0, "reject wrong leader, empty exit and wrong-room Play");
+        // The host got Ready but its final Play never arrived. Only the next Load reaches us.
+        Send(facility, 1, 3);
+        Send(facility, 1, 3);
+        Send(20, 3, 77);
+        Thread.Sleep(20);
+        guest.Pump(40);
+        Check(!guest.Playing && guest.StageNumber == 1 && guest.TravelExit == 3, "missed Play advances exactly once");
+        guest.ConfirmLayout(78);
+        Send(facility, 3, 78);
+        Thread.Sleep(20);
+        guest.Pump(50);
+        Check(guest.Playing, "resumed next facility after lost Play");
+        Console.WriteLine("PASS campaign advance after lost Play and late control packets");
+    }
+
     static void HubExit(bool guestPull, bool sandbox = false)
     {
         var id = Guid.NewGuid();
@@ -877,6 +921,7 @@ static partial class Program
             !guest.Playing && !other.Playing && host.ReturnSession != id &&
             guest.ReturnSession == host.ReturnSession && other.ReturnSession == host.ReturnSession &&
             gearTransfers == 0, "wipe returns party once without gear");
+        AdvanceAfterLostPlay();
         HubExit(false);
         HubExit(true);
         HubExit(true, true);

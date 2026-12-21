@@ -373,7 +373,11 @@ the seed and uses byte 40 for the previous map's exit ID, zero on first
 launch. Ready (2) echoes it with the guest fingerprint. The host sends
 Play (3) only after every admitted endpoint agrees, or Reject (4) on
 mismatch. Load, Ready and Play retry every 200 ms while awaiting progress.
-A first valid facility pose confirms Play. Loading times out after 120 s.
+A first valid facility pose confirms Play. If a guest confirms the layout
+but misses every Play before departure, the next Load from the same host
+can advance that guest directly. It must name the confirmed gameplay
+room, seed, campaign options and a nonzero exit. Old control packets
+cannot advance the same stage twice. Loading times out after 120 s.
 Ready is an automatic map comparison. There is no player ready prompt.
 Type 21 requests a level and type 25 requests Hub extraction. Both use
 40 bytes with pose time at 32 and a one-based exit ID at 36. Sandbox

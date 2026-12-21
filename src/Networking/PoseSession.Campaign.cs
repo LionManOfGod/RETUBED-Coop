@@ -136,9 +136,15 @@ namespace RetubedCoop
 
         private bool TravelPacket(IPEndPoint source, int length, long now)
         {
-            if (!CampaignEnabled || !PosePacket.ReadHeader(incoming, length, session,
-                CampaignSeed.HasValue && !Playing ? hub : room, 9, TravelSize, out ulong id) || id == LocalId) return false;
+            if (!CampaignEnabled || length != TravelSize) return false;
             var phase = (Travel)PosePacket.Read(incoming, 32);
+            bool loading = CampaignSeed.HasValue && !Playing;
+            // A guest may have sent Ready and missed every Play before the host left.
+            // Only the next Load uses the confirmed gameplay room while still loading.
+            bool missedPlay = loading && host != null && layout != 0 && !TravelFailed &&
+                phase == Travel.Load && PosePacket.Read(incoming, 20) == room;
+            if (!PosePacket.ReadHeader(incoming, length, session, loading && !missedPlay ? hub : room,
+                9, TravelSize, out ulong id) || id == LocalId) return false;
             int seed = unchecked((int)PosePacket.Read(incoming, 36));
             uint fingerprint = PosePacket.Read(incoming, 40);
             uint options = PosePacket.Read(incoming, 44);
@@ -150,9 +156,12 @@ namespace RetubedCoop
                 if (phase == Travel.Load)
                 {
                     // Load carries the agreed previous map's exit index in the fingerprint field.
-                    if (Playing && (Sandbox || fingerprint == 0)) return false;
-                    if (!Playing && fingerprint != TravelExit) return false;
-                    if (Playing) Advance(now, fingerprint);
+                    if (Playing || missedPlay)
+                    {
+                        if (Sandbox || fingerprint == 0) return false;
+                        Advance(now, fingerprint);
+                    }
+                    else if (fingerprint != TravelExit) return false;
                     else if (!CampaignSeed.HasValue) { CampaignOptions = options; BeginTravel(id, seed, now); }
                     return true;
                 }

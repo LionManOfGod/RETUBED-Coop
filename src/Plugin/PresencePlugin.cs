@@ -221,7 +221,7 @@ namespace RetubedCoop
                 if (menu && session?.CampaignSeed == null) UpdateStation(now);
                 else CloseStation();
                 if (session == null && (!smoke || !menu)) return;
-                if (smoke && now > (campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
+                if (smoke && now > (CampaignTravel.ChainTrial ? 480000 : campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (session == null) return;
                 storage?.Stock.RequireClean();
@@ -465,6 +465,11 @@ namespace RetubedCoop
                     if (!guest && (probe == null || probe.Writes < 3)) return;
                     if (campaign != null && session.StageNumber > 0)
                     {
+                        if (CampaignTravel.ChainTrial)
+                        {
+                            campaign.ContinueChain(player, local, shared, enemies);
+                            return;
+                        }
                         if (!campaign.CheckRespawn(player, local) || !campaign.CheckCarry(shared) || !campaign.VerifyActors(guest, enemies)) return;
                         Logger.LogInfo("PASS whole party reached next facility");
                         Logger.LogInfo("PASS Hub capture with independent desktop peer");

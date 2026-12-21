@@ -37,6 +37,11 @@ if ($Bank) {
     $Combat = $true
 }
 if ($Campaign) {
+    if ($Pair -and $env:RETUBED_COOP_TRIAL_CHAIN -eq '1' -and
+        ($env:RETUBED_COOP_TRIAL_NEXT -ne '1' -or $env:RETUBED_COOP_TRIAL_ALTERNATE -eq '1' -or
+         $env:RETUBED_COOP_TRIAL_HUB_EXIT -eq '1' -or $env:RETUBED_COOP_TRIAL_WIPE -eq '1')) {
+        throw 'The three-facility trial needs TRIAL_NEXT=1 with alternate, early Hub exit and wipe trials off.'
+    }
     if ($Threat -or $ReturnFire -or $Magazine -or $Pistol -or $Handoff -or $Revive) {
         throw 'Run -Campaign separately from Hub trials.'
     }
@@ -299,13 +304,30 @@ try {
                 }
                 $checks = @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] PASS durable travel checkpoint count=')
                 $debits = @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] PASS durable travel debit')
-                if ($checks.Count -ne 2 -or !$checks[0].Line.EndsWith('count=1') -or
-                    !$checks[1].Line.EndsWith('count=3') -or $debits.Count -ne 4) {
+                $chain = $env:RETUBED_COOP_TRIAL_CHAIN -eq '1'
+                $steps = if ($chain) { 2 } else { 1 }
+                if ($checks.Count -ne (1 + $steps) -or !$checks[0].Line.EndsWith('count=1') -or
+                    @($checks | Where-Object { $_.Line.EndsWith('count=3') }).Count -ne $steps -or
+                    $debits.Count -ne (1 + 3 * $steps)) {
                     throw 'Incomplete guest travel checkpoint or recovery debit.'
                 }
-                $moves = Select-String -LiteralPath $log.FullName -Pattern '^\[Carry\] (Saved|Restored) (Right|LeftHip|13) content=(\d+) parts=(\d+)'
-                foreach ($slot in @('Right','LeftHip','13')) {
-                    $expected = if ($slot -eq 'Right') { 2 } else { 1 }
+                $moves = Select-String -LiteralPath $log.FullName -Pattern '^\[Carry\] (Saved|Restored) (Right|LeftHip|Left|13) content=(\d+) parts=(\d+)'
+                if ($chain) {
+                    foreach ($path in @($log.FullName, $peer.FullName)) {
+                        foreach ($marker in @('PASS whole party reached next facility step=1 ', 'PASS whole party reached next facility step=2 ',
+                            'PASS both hands and chest rig retained', 'PASS party extracted to Hub with full health and private stash')) {
+                            if (@(Select-String -LiteralPath $path -SimpleMatch $marker).Count -ne 1) {
+                                throw "Missing or duplicated $marker in $path"
+                            }
+                        }
+                    }
+                    if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'Host pulled second next-level handle.' -Quiet) -or
+                        !(Select-String -LiteralPath $peer.FullName -SimpleMatch 'Guest pulled Hub handle.' -Quiet)) {
+                        throw 'Missing second host pull or guest extraction.'
+                    }
+                }
+                foreach ($slot in @('Right','LeftHip','Left','13')) {
+                    $expected = switch ($slot) { 'Right' { 1 + $steps } 'LeftHip' { 1 } 'Left' { $steps - 1 } '13' { $steps } }
                     $saved = @($moves | Where-Object { $_.Line.Contains("Saved $slot ") })
                     $restored = @($moves | Where-Object { $_.Line.Contains("Restored $slot ") })
                     if ($saved.Count -ne $expected -or $restored.Count -ne $expected) {
@@ -317,6 +339,9 @@ try {
                             throw "Changed gear during travel in $slot."
                         }
                     }
+                    if ($chain -and $slot -eq 'LeftHip') { $drawn = $restored[0].Line.Replace('Restored LeftHip ', 'Saved Left ') }
+                    if ($chain -and $slot -eq 'Left' -and $saved[0].Line -ne $drawn) { throw 'Hip item changed after draw.' }
+                    if ($expected -gt 1 -and @($saved.Line | Select-Object -Unique).Count -ne 1) { throw "Gear changed in $slot." }
                     if ($slot -eq 'Right' -and ($saved[0].Line -ne $saved[1].Line -or !$saved[0].Line.Contains('parts=3 instance=') -or
                         !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] Reused original guest pistol' -Quiet))) {
                         throw 'Guest pistol changed between transitions.'
@@ -325,7 +350,7 @@ try {
                 Write-Host 'PASS guest equipment travel from Hub and through next-level handle'
             }
             if ($menu) {
-                $expectedSpawns = if ($env:RETUBED_COOP_TRIAL_WIPE -eq '1' -or $env:RETUBED_COOP_TRIAL_HUB_EXIT -eq '1') { 3 } else { 2 }
+                $expectedSpawns = if ($env:RETUBED_COOP_TRIAL_CHAIN -eq '1' -or $env:RETUBED_COOP_TRIAL_WIPE -eq '1' -or $env:RETUBED_COOP_TRIAL_HUB_EXIT -eq '1') { 3 } else { 2 }
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'Hosting from respawner station.' -Quiet) -or
                     !(Select-String -LiteralPath $peer.FullName -SimpleMatch 'PASS guest rejoined with original stash.' -Quiet) -or
                     @(Select-String -LiteralPath $peer.FullName -SimpleMatch 'PASS guest emerged from central respawner.').Count -ne $expectedSpawns) {
