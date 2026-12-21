@@ -143,16 +143,26 @@ try {
         if (!$log -or $log.LastWriteTime -lt $started -or !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS Hub capture' -Quiet)) {
             throw 'Missing Hub smoke-test confirmation. Inspect the lab logs.'
         }
+        $facilityTrial = $Campaign -and $env:RETUBED_COOP_TRIAL_SANDBOX -ne '1'
+        if ($Campaign -and !$facilityTrial) {
+            $map = if ($env:RETUBED_COOP_RANGE -eq 'small') { 'SceneDef_ChallengesRange' } else { 'Scene/ChallengesRangeLarge' }
+            $control = if ($HostAddress) { '[Sandbox] Return requested via wrist menu' } else { '[Sandbox] PASS host station button' }
+            foreach ($marker in $control, "[Sandbox] Loaded extref://footlong.base/$map catalog=", 'Sandbox player found.',
+                '[Sandbox] PASS guest lifted equipped pistol', 'PASS sandbox return with unchanged account') {
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $marker -Quiet)) { throw "Missing $marker" }
+            }
+            Write-Host 'PASS sandbox travel and Hub return'
+        }
         if ($Bank -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS transferred coin, private balance and single shared payout' -Quiet)) {
             throw 'Missing ATM verification.'
         }
-        if ($Campaign -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS campaign layout agreement and facility tracking' -Quiet)) {
+        if ($facilityTrial -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS campaign layout agreement and facility tracking' -Quiet)) {
             throw 'Missing facility tracking evidence.'
         }
-        if ($Campaign -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS locked press rejected and unlocked door=' -Quiet)) {
+        if ($facilityTrial -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS locked press rejected and unlocked door=' -Quiet)) {
             throw 'Missing campaign door interaction confirmation.'
         }
-        if ($Campaign -and !$HostAddress) {
+        if ($facilityTrial -and !$HostAddress) {
             $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS native host extraction and saved wallet=40' -Quiet)) {

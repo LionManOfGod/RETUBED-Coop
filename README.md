@@ -67,6 +67,25 @@ Room codes are plaintext and provide no authentication. Keep these
 ports off the public internet. Explicit bind and host launch options
 below still allow direct connections without discovery.
 
+## Sandbox ranges
+
+After a guest connects, the host can select **Sandbox / Range** or
+**Sandbox / Large range** at the multiplayer station. The party travels
+together. Any player can use **Return to Hub** on their wrist menu to
+bring everyone back. There is no campaign scoreboard on this route.
+
+Store campaign gear in your stash before leaving. Loose Hub items and
+guest handoffs do not transfer to the range. Range pickups stay in
+sandbox. Campaign wallets, stash access and extraction are disabled
+during the visit. Host-spawned loose items use the shared grip system.
+Guest-operated spawners and range-specific challenge scores still need
+synchronization.
+
+To test the large range set `$env:RETUBED_COOP_TRIAL_SANDBOX = '1'`
+and run `./scripts/Start-Hub.ps1 -Pair -Campaign`. Also set
+`$env:RETUBED_COOP_RANGE = 'small'` to test the other range.
+Clear both variables before running facility trials.
+
 ## Campaign entry
 
 Run `./scripts/Start-Hub.ps1 -Pair -Campaign` to test two desktop clients.

@@ -56,7 +56,7 @@ namespace RetubedCoop
 
         public bool RequestResources(uint machine, ResourceAction action, Resources3 amount, long now)
         {
-            if (host == null || !Playing || (Waiting != ResourceAction.None && Waiting != ResourceAction.Open) || machine == 0 ||
+            if (host == null || Sandbox || !Playing || (Waiting != ResourceAction.None && Waiting != ResourceAction.Open) || machine == 0 ||
                 action < ResourceAction.Open || action > ResourceAction.Dispense || !amount.Valid ||
                 (action == ResourceAction.Dispense && !amount.Any)) return false;
             Waiting = action;
@@ -80,7 +80,7 @@ namespace RetubedCoop
 
         public void PublishResources(Resources3 total, uint machine, uint status)
         {
-            if (host != null || !Playing || !total.Valid) return;
+            if (host != null || Sandbox || !Playing || !total.Valid) return;
             Pool = total;
             ++statusId;
             foreach (var route in routes)
@@ -99,7 +99,7 @@ namespace RetubedCoop
 
         private bool ReceiveResources(IPEndPoint source, int length, long now)
         {
-            if (!Playing || !PosePacket.ReadHeader(incoming, length, session, room,
+            if (Sandbox || !Playing || !PosePacket.ReadHeader(incoming, length, session, room,
                 host == null ? (byte)14 : (byte)15, ResourceSize, out ulong id)) return false;
             uint seq = PosePacket.Read(incoming, 32);
             uint stamp = PosePacket.Read(incoming, 36);

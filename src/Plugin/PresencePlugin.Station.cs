@@ -46,7 +46,14 @@ namespace RetubedCoop
                 if (!trialGuest && trialStep++ == 0) simulate = HubStation.Host;
             }
             if (smoke && trialGuest && arrived && !trialDisconnected) simulate = HubStation.Disconnect;
-            int action = station.Input(actor, session != null || discovery != null, message, simulate);
+            bool ranges = session != null && !guest && campaign != null && session.ProfilesReady &&
+                session.Tracks.Count > 0 && !session.CampaignSeed.HasValue;
+            int action = station.Input(actor, session != null || discovery != null, message, simulate, ranges);
+            if (ranges && (action == HubStation.Range || action == HubStation.LargeRange))
+            {
+                if (!campaign.LaunchRange(action == HubStation.Range)) message = "Range unavailable";
+                return;
+            }
             if (action == HubStation.Disconnect || session?.HubClosed == true)
             {
                 if (smoke && trialGuest)

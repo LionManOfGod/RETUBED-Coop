@@ -105,7 +105,7 @@ static partial class Program
         Console.WriteLine("PASS campaign retries, wrong endpoint, stale seed and timeout");
     }
 
-    static void HubExit(bool guestPull)
+    static void HubExit(bool guestPull, bool sandbox = false)
     {
         var id = Guid.NewGuid();
         var bind = new IPEndPoint(IPAddress.Loopback, 0);
@@ -114,7 +114,8 @@ static partial class Program
         guest.Publish(Frame(1, 10));
         Thread.Sleep(20);
         host.Pump(20);
-        host.StartCampaign(501, 30);
+        if (sandbox) host.StartSandbox(-901, 30);
+        else host.StartCampaign(501, 30);
         Thread.Sleep(20);
         guest.Pump(40);
         host.ConfirmLayout(97);
@@ -125,6 +126,18 @@ static partial class Program
         Thread.Sleep(20);
         guest.Pump(70);
         Check(host.Playing && guest.Playing, "Hub exit setup");
+        if (sandbox)
+        {
+            Check(host.Sandbox && guest.Sandbox && guest.CampaignSeed == -901, "sandbox destination");
+            Check(!guest.RequestPack(1, 1, 1, 72) &&
+                !guest.RequestResources(1, ResourceAction.Open, default, 72), "sandbox excludes campaign machines");
+            var wallets = new Wallets();
+            Check(wallets.Deposit(host.LocalId, 1, 50), "sandbox wallet fixture");
+            host.PublishBalances(wallets);
+            Check(host.LocalBalance == 0 && wallets.Balance(host.LocalId) == 50, "sandbox excludes campaign balance");
+            host.PullExit(75);
+            Check(host.Playing && host.StageNumber == 0, "sandbox cannot advance to a facility");
+        }
         guest.Publish(Frame(2, 80));
         guest.PullExit(81, true);
         guest.Pump(82);
@@ -497,6 +510,8 @@ static partial class Program
             gearTransfers == 0, "wipe returns party once without gear");
         HubExit(false);
         HubExit(true);
+        HubExit(true, true);
+        Console.WriteLine("PASS sandbox map, blocked facility advance and group return");
         Console.WriteLine("PASS host and guest Hub exits, unavailable handle, retry and result isolation");
         Console.WriteLine("PASS host-only wipe, delayed receipt, fresh Hub session and no gear transfer");
         Console.WriteLine("PASS extraction receipt recovery after tracking timeout");

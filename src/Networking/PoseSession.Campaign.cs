@@ -21,6 +21,9 @@ namespace RetubedCoop
         public bool CampaignEnabled { get; set; }
         public int? CampaignSeed { get; private set; }
         public uint CampaignOptions { get; private set; }
+        private const uint SandboxOption = 0x80000000u;
+        public bool Sandbox => CampaignOptions == SandboxOption;
+        public void StartSandbox(int map, long now) => StartCampaign(map, now, SandboxOption);
         public bool Playing { get; private set; }
         public bool TravelFailed { get; private set; }
 
@@ -41,7 +44,7 @@ namespace RetubedCoop
 
         public void PullExit(long now, bool toHub = false)
         {
-            if (!Playing) return;
+            if (!Playing || (Sandbox && !toHub)) return;
             if (host == null)
             {
                 if (toHub) EndRun(now, true);
@@ -134,6 +137,7 @@ namespace RetubedCoop
                 if (CampaignSeed.HasValue && id != leader) return false;
                 if (phase == Travel.Load && fingerprint == 0)
                 {
+                    if (Playing && Sandbox) return false;
                     if (Playing) Advance(now);
                     else if (!CampaignSeed.HasValue) { CampaignOptions = options; BeginTravel(id, seed, now); }
                     return true;

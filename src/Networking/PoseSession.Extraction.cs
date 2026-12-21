@@ -36,7 +36,7 @@ namespace RetubedCoop
 
         private bool StartTransfer(uint item, uint epoch, uint content, long now, Step step)
         {
-            if (!Playing || host == null || Transferring || item == 0 || epoch == 0 || content == 0) return false;
+            if (Sandbox || !Playing || host == null || Transferring || item == 0 || epoch == 0 || content == 0) return false;
             var t = outgoingTransfer;
             t.Sequence++;
             t.Item = item;
@@ -69,7 +69,7 @@ namespace RetubedCoop
 
         private bool ReceivePack(IPEndPoint source, int length, long now)
         {
-            if (!Playing || length > ExtractedItem.Maximum || !PosePacket.ReadHeader(incoming, length, session, room,
+            if (Sandbox || !Playing || length > ExtractedItem.Maximum || !PosePacket.ReadHeader(incoming, length, session, room,
                 host == null ? (byte)16 : (byte)17, length, out ulong player)) return false;
             uint seq = PosePacket.Read(incoming, 32), item = PosePacket.Read(incoming, 36),
                 epoch = PosePacket.Read(incoming, 40), content = PosePacket.Read(incoming, 44);

@@ -9,7 +9,7 @@ using HarmonyLib;
 
 namespace RetubedCoop
 {
-    internal sealed class CampaignTravel : IDisposable
+    internal sealed partial class CampaignTravel : IDisposable
     {
         private bool loading, reported;
         private static CampaignTravel active;
@@ -25,6 +25,7 @@ namespace RetubedCoop
             client = guest;
             smoke = trial;
             active = this;
+            PatchSandbox();
             patch.Patch(AccessTools.Method(typeof(FacilityPanel), "GoToFacility",
                 new[] { typeof(FacilityRun.Config), typeof(FacilityGameMode) }),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowPanel)));
@@ -40,7 +41,8 @@ namespace RetubedCoop
         private static bool AllowPanel(FacilityRun.Config __0)
         {
             var c = active;
-            if (c == null || c.network.CampaignSeed.HasValue) return true;
+            if (c == null) return true;
+            if (c.network.CampaignSeed.HasValue) return !c.network.Sandbox;
             return !c.client && c.network.Tracks.Count > 0 && c.network.ProfilesReady &&
                 __0 != null && __0.isMultiLevelRun &&
                 __0.mode.ToString() == "extref://footlong.base/FacilityGameMode/FGM_Campaign";
@@ -66,7 +68,13 @@ namespace RetubedCoop
             var c = active;
             if (c == null) return true;
             if (!c.network.CampaignSeed.HasValue)
-                return !c.client && c.network.ProfilesReady && c.network.Tracks.Count > 0;
+                return !c.client && c.network.ProfilesReady && c.network.Tracks.Count > 0 && c.StartDestination(__instance);
+            if (c.network.Sandbox)
+            {
+                if (c.network.Playing && !__instance.Locked && __instance.sceneToLoad.RefId == CommonSceneDefs.Hub.RefId.ToString())
+                    c.network.PullExit(c.time, true);
+                return false;
+            }
             if (c.hubExits.ContainsKey(__instance))
             {
                 if (c.network.Playing && c.Available(__instance)) c.network.PullExit(c.time, true);
@@ -278,6 +286,7 @@ namespace RetubedCoop
         public bool Wait(PoseSession session, bool guest, long now, Action leave)
         {
             time = now;
+            if (session.Sandbox && !session.TravelFailed) return WaitSandbox(now, leave);
             if (session.Returning) { ReturnToHub(now, leave); return true; }
             if (session.TravelFailed)
                 throw new InvalidOperationException("Campaign timed out or generated layouts differed.");
@@ -317,6 +326,11 @@ namespace RetubedCoop
                 if (joined == 0) joined = now;
                 if (now - joined < 3000) return false;
                 launched = true;
+                if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SANDBOX") == "1")
+                {
+                    LaunchSandboxTrial();
+                    return true;
+                }
                 int seed = BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0);
                 if (int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SEED"), out int fixedSeed))
                     seed = fixedSeed;

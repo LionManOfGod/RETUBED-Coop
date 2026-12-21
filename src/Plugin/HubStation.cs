@@ -11,11 +11,11 @@ namespace RetubedCoop
     {
         public readonly SosigExtruder Machine;
         private readonly RectTransform root;
-        private readonly Image[] buttons = new Image[15];
+        private readonly Image[] buttons = new Image[17];
         private readonly TextMeshProUGUI status;
         private bool pressed, keypad;
         private string digits = "";
-        public const int Host = 12, Join = 13, Disconnect = 14;
+        public const int Host = 12, Join = 13, Disconnect = 14, Range = 15, LargeRange = 16;
         public uint Code { get; private set; }
         public bool Visible => root && Machine;
         public Transform Panel => root;
@@ -45,6 +45,8 @@ namespace RetubedCoop
             Text(Host, 0, 50, 434, 84, "Host", 30);
             Text(Join, 0, -53, 434, 84, "Join", 30);
             Text(Disconnect, 0, -156, 434, 84, "Disconnect", 30);
+            Text(Range, 0, 50, 434, 84, "Sandbox   /   Range", 27);
+            Text(LargeRange, 0, -53, 434, 84, "Sandbox   /   Large range", 27);
             Draw(false, "Touch a button and pull the trigger");
             if (trial)
             {
@@ -70,23 +72,23 @@ namespace RetubedCoop
             return label;
         }
 
-        private void Draw(bool online, string message)
+        private void Draw(bool online, string message, bool ranges = false)
         {
             status.text = keypad ? "Room code    " + digits.PadRight(6, '_') : message;
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
-                b.gameObject.SetActive((i < Host) == keypad);
-                bool enabled = i == Disconnect ? online : i >= Host ? !online : i != 11 || digits.Length == 6;
+                b.gameObject.SetActive(i >= Range ? ranges : i == Disconnect ? !keypad : i >= Host ? !keypad && !ranges : keypad);
+                bool enabled = i >= Disconnect ? online : i >= Host ? !online : i != 11 || digits.Length == 6;
                 b.color = !enabled ? new Color(.065f,.09f,.12f) : i == Disconnect ?
                     new Color(.54f,.14f,.13f) : i == Host || i == 11 ? new Color(.015f,.39f,.32f) : Base;
                 b.transform.GetChild(0).GetComponent<TextMeshProUGUI>().color = enabled ? Color.white : Color.gray;
             }
         }
 
-        public int Input(Player player, bool online, string message, int simulate = -1)
+        public int Input(Player player, bool online, string message, int simulate = -1, bool ranges = false)
         {
-            Draw(online, message);
+            Draw(online, message, ranges);
             var hand = player.RightInteractionHand;
             if (!hand) return -1;
             var tip = hand.ControllerRefTransform(InteractionHand.ReferenceTransform.Tip);
@@ -98,12 +100,12 @@ namespace RetubedCoop
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
-                if (!b.gameObject.activeSelf || (i == Disconnect ? !online : online)) continue;
+                if (!b.gameObject.activeSelf || (i >= Disconnect ? !online : online)) continue;
                 var p = b.rectTransform.InverseTransformPoint(point);
                 if (Mathf.Abs(p.z) > 48 || !b.rectTransform.rect.Contains(p)) continue;
                 b.color = new Color(.11f,.38f,.64f);
                 if (!click) break;
-                if (i == Host || i == Disconnect) return i;
+                if (i == Host || i >= Disconnect) return i;
                 if (i == Join) { keypad = true; digits = ""; }
                 else if (i == 9)
                 {

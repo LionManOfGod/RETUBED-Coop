@@ -44,6 +44,7 @@ namespace RetubedCoop
         private SharedItems shared;
         private Wallets wallets = new Wallets();
         private SharedAtms bank;
+        private SandboxItems sandboxItems;
         private LevelRecycler recycler;
         private bool bankingTrial;
         private HandoffTrial handoff;
@@ -125,7 +126,7 @@ namespace RetubedCoop
                     slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
                 if (!guest) storage = new CampaignStorage(session, wallets, Path.Combine(data, "slot-" + slot), smoke);
                 session.SetProfile(CampaignAccount.Profile(data));
-                if (!guest) session.Departing += now => shared?.Pack(carried, now);
+                if (!guest) session.Departing += now => { if (!session.Sandbox) shared?.Pack(carried, now); };
             }
             if (smoke && !pair && host == null && IPAddress.IsLoopback(local))
                 simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
@@ -156,11 +157,12 @@ namespace RetubedCoop
             return hash;
         }
 
-        private bool returned, successfulReturn, testingWipe;
+        private bool sandboxReturn, returned, successfulReturn, testingWipe;
         private long wipeAt, hubVerifiedAt;
 
         private void ReopenHub(long now)
         {
+            sandboxReturn = session.Sandbox;
             successfulReturn = session.Extracted;
             var key = session.ReturnSession;
             var address = session.LocalEndpoint.Address;
@@ -178,12 +180,12 @@ namespace RetubedCoop
         {
             if (!session.HasPage || session.Tracks.Count != 1 || (guest && !session.LocalHealth.HasValue) ||
                 (menu && guest && !arrived)) return;
-            if (session.StashCount != 1 || appliedPhase != Life.Standing || player.CurrentHealth != player.MaxHealth ||
-                (!guest && wallets.Balance(session.LocalId) != 40))
+            if (session.StashCount != (sandboxReturn ? 0 : 1) || appliedPhase != Life.Standing || player.CurrentHealth != player.MaxHealth ||
+                (!guest && wallets.Balance(session.LocalId) != (sandboxReturn ? 0 : 40)))
                 throw new InvalidOperationException("Unexpected account or health after Hub return.");
             if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 1200 : menu ? 3800 : 2500);
             if (now < hubVerifiedAt) return;
-            Logger.LogInfo(successfulReturn ? "PASS party extracted to Hub with full health and private stash" :
+            Logger.LogInfo(sandboxReturn ? "PASS sandbox return with unchanged account" : successfulReturn ? "PASS party extracted to Hub with full health and private stash" :
                 "PASS squad wipe returned party to Hub with full health and private stash");
             Logger.LogInfo("PASS Hub capture with independent desktop peer");
             StopSession();
@@ -210,6 +212,7 @@ namespace RetubedCoop
                         return;
                     }
                     session.Pump(now);
+                    if (smoke && session.HubClosed) throw new InvalidOperationException("Test host left the Hub.");
                     if (campaign.Wait(session, guest, now, LeaveScene))
                     {
                         if (campaign.BackInHub) ReopenHub(now);
@@ -220,13 +223,13 @@ namespace RetubedCoop
                 {
                     if (sceneHandle != 0 && !session.Playing) { StopSession(); return; }
                     if (!session.Playing && !UnityEngine.Object.FindFirstObjectByType<HubManager>()) return;
-                    if (session.Playing && !UnityEngine.Object.FindFirstObjectByType<Facility>()) return;
+                    if (session.Playing && !session.Sandbox && !UnityEngine.Object.FindFirstObjectByType<Facility>()) return;
                     player = UnityEngine.Object.FindFirstObjectByType<Player>();
                     if (!player) return;
                     sceneHandle = SceneManager.GetActiveScene().handle;
                     if (combat)
                     {
-                        if (session.Playing) campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0, targets);
+                        if (session.Playing && !session.Sandbox) campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0, targets);
                         tint = new MaterialPropertyBlock();
                         local = squad.Join(session.LocalId, player.MaxHealth);
                         if (!guest) session.AllowVoice = session.AllowPing = CanPing;
@@ -234,18 +237,19 @@ namespace RetubedCoop
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
                         shared = new SharedItems(session, items, player, guest, targets);
-                        if (session.Playing)
+                        if (session.Sandbox) sandboxItems = new SandboxItems(shared, guest, smoke, items, player);
+                        else if (session.Playing)
                         {
                             campaign.Loot.Bind(shared, guest);
                             storage?.BeginFacility();
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && session.StageNumber == 0, storage);
                         }
-                        else if (campaign != null)
+                        else if (campaign != null && !session.Playing)
                         {
                             storage?.OpenHub(items, player, shared, returned);
                             stashPanel = new StashPanel(session, items, shared, smoke && !returned, guest);
                         }
-                        bank = new SharedAtms(session, wallets, shared, player,
+                        if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
                             id => id == session.LocalId ? local.Phase == Life.Standing :
                             session.ProfilesReady &&
                             targets.TryGetValue(id, out var peer) && peer.Active, guest, bankingTrial);
@@ -260,7 +264,7 @@ namespace RetubedCoop
                     appearance = new AvatarSource(player, items);
                     trialLook = smoke && pair && campaign == null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOOK") == "1";
                     if (trialLook) appearance.DressTrial(guest);
-                    Logger.LogInfo(session.Playing ? "Facility player found." : "Hub player found.");
+                    Logger.LogInfo(session.Sandbox ? "Sandbox player found." : session.Playing ? "Facility player found." : "Hub player found.");
                 }
                 if (sceneHandle != SceneManager.GetActiveScene().handle)
                 {
@@ -298,7 +302,8 @@ namespace RetubedCoop
                         }
                         if (shared != null && guest)
                         {
-                            if (smoke && stashPanel != null) frame = stashPanel.Reach(frame);
+                            if (smoke && sandboxItems != null) frame = sandboxItems.Reach(frame, now);
+                            else if (smoke && stashPanel != null) frame = stashPanel.Reach(frame);
                             else if (handoff != null) frame = handoff.Reach(shared, frame, now);
                             else if (!smoke)
                             {
@@ -309,10 +314,10 @@ namespace RetubedCoop
                                     active && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
                             }
                         }
-                        if (session.Playing && smoke && guest && session.StageNumber == 0)
+                        if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0)
                             frame = campaign.TrialHub ? campaign.ExitPose(frame) : campaign.TrialExit ? campaign.CarryPose(shared, frame) : campaign.Loot.Verified ? recycler.Reach(frame) : campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
                                 campaign.Doors.Reach(frame);
-                        if (session.Playing && smoke && guest && session.StageNumber > 0)
+                        if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber > 0)
                             frame = campaign.CarryPose(shared, frame);
                         if (bankingTrial) frame = bank.Reach(frame, now);
                         if (revive != null) frame = revive.Reach(frame, session, guest);
@@ -354,7 +359,7 @@ namespace RetubedCoop
                 }
                 if (combat)
                 {
-                    if (session.Playing) campaign.Doors.Update(now);
+                    if (session.Playing && !session.Sandbox) campaign.Doors.Update(now);
                     enemies.Update(now);
                     if (guest && combatTest && !captured)
                     {
@@ -369,8 +374,9 @@ namespace RetubedCoop
                         return;
                     }
                     if (!guest && session.Playing && carried.Count > 0) shared.Unpack(carried, now, storage);
+                    sandboxItems?.Update(now);
                     shared.Update(now);
-                    bank.Update(now);
+                    bank?.Update(now);
                     recycler?.Update(now);
                 }
                 if (voice != null && player.Head)
@@ -384,6 +390,11 @@ namespace RetubedCoop
                     }
                 }
                 if (smoke && returned) { CheckReturnedHub(now); return; }
+                if (smoke && session.Sandbox)
+                {
+                    if (avatars.Count == 1) sandboxItems.Check(session, now);
+                    return;
+                }
                 if (testingWipe)
                 {
                     if (!guest && now >= wipeAt)
@@ -776,6 +787,7 @@ namespace RetubedCoop
         private void Fail(Exception error)
         {
             Logger.LogError(error);
+            if (smoke && !guest) session?.DisconnectHub();
             StopSession();
             handoff?.Cleanup();
             if (smoke) Application.Quit(1);
@@ -822,6 +834,7 @@ namespace RetubedCoop
             recycler = null;
             bank?.Dispose();
             bank = null;
+            sandboxItems = null;
             shared?.Dispose();
             shared = null;
             fire?.Dispose();
