@@ -59,14 +59,27 @@ namespace RetubedCoop
             return gun == content || (gun == 0 && look.HeldItems[side] == content);
         }
 
+        // Recheck the frozen pose for both grace expiry and rejoin. A new grip,
+        // rescue or gun can supersede a personal item before the next hand visual.
+        private static bool ConfirmedPersonal(Appearance look,RemoteTrack track,int index,PersonalItem item)
+        {
+            var frame = track.Latest;
+            if (item.Snapshot == null || item.Sequence != look.Sequence[0] || item.Content == 0 ||
+                !MatchesPersonal(look,frame,index,item.Content)) return false;
+            if (index < Appearance.Capacity) return true;
+            int part = index == Appearance.Capacity ? 1 : 2;
+            bool gun = (part == 1 ? frame.LeftGun : frame.RightGun).Item != 0;
+            if (gun != (item.Snapshot.Gun != null)) return false;
+            return gun || (look.Seen[part] && track.ReceivedAt-look.Received[part] <= 500);
+        }
+
         private void DropPersonal(ulong id,RemoteTrack track,Appearance look,WearReceipt receipt)
         {
             if (SpawnPersonal == null || !personalGear.TryGetValue(id,out var slots)) return;
             for (int i=0; i<slots.Length; i++)
             {
                 var item = slots[i];
-                if (item.Snapshot == null || item.Sequence != look.Sequence[0] ||
-                    !MatchesPersonal(look,track.Latest,i,item.Content) || transferredWear.Contains((id,item.Token))) continue;
+                if (!ConfirmedPersonal(look,track,i,item) || transferredWear.Contains((id,item.Token))) continue;
                 var point = i < Appearance.Capacity ? track.Latest.Head :
                     i == Appearance.Capacity ? track.Latest.LeftHand : track.Latest.RightHand;
                 if (!SpawnPersonal(item.Content,item.Snapshot,point)) continue;

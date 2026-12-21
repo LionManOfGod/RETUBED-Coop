@@ -210,9 +210,28 @@ static partial class Program
         guest.Publish(Frame(8,34290));
         guest.PublishLook(wear,0);
         guest.PublishPersonal(wear,0,91,77,pistol);
+        Array.Copy(wear.Hands[1],wear.Hands[0],Appearance.Fingers+1);
+        wear.HeldItems[0] = 83;
+        wear.HeldOffsets[0] = wear.Hands[0][0];
+        guest.PublishLook(wear,1);
+        guest.PublishLook(wear,2);
+        var mag = new ExtractedItem(123,new[] {(25u,false)});
+        guest.PublishPersonal(wear,Appearance.Capacity,94,83,mag);
+        guest.PublishPersonal(wear,Appearance.Capacity+1,95,83,mag);
         Host(34300);
         Check(host.Looks[guest.LocalId].Worn[0] == 43,"stale trial wearable received before repeated disconnect");
+        // Only the left visual stays fresh. Its last pose now holds a shared
+        // object, while the right visual is too old to justify a personal drop.
+        var last = Frame(9,34900);
+        guest.Publish(new PoseFrame(9,34900,last.Head,last.LeftHand,last.RightHand,leftGrip:new Grip(37,1)));
+        guest.PublishLook(wear,1);
+        Host(34910);
+        Check(host.Tracks[guest.LocalId].Latest.LeftGrip.Id == 37 &&
+            host.Looks[guest.LocalId].Received[1] == 34910 && host.Looks[guest.LocalId].Received[2] == 34300,
+            "shared grip and stale opposite hand confirmed before disconnect");
         Host(65000);
+        Check(magazines == 1 && host.Looks[guest.LocalId].RemovedGear == 0,
+            "shared grip and stale hand cannot duplicate personal magazines on timeout");
         Check(drops == 1 && guns == 1,"replayed wearable token cannot create another drop");
         Check(host.Parked(guest.LocalId),"second interruption holds the avatar");
         host.PullExit(65010,handle:7);
@@ -220,7 +239,7 @@ static partial class Program
         Host(65020);
         Check(host.Playing && host.StageNumber == 1 && !host.Parked(guest.LocalId) &&
             !host.Tracks.ContainsKey(guest.LocalId),"offline player cannot block next level");
-        guest.Publish(Frame(9,65030));
+        guest.Publish(Frame(10,65030));
         Host(65040);
         Check(host.Tracks.Count == 0,"old level pose cannot revive an expired avatar");
         Console.WriteLine("PASS disconnected avatar removal on next level and stale room rejection");
