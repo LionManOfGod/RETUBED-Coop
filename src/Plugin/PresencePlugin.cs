@@ -27,6 +27,7 @@ namespace RetubedCoop
         private CampaignTravel campaign;
         private CampaignStorage storage;
         private CampaignOrders orders;
+        private OrderCredit orderCredit;
         private CampaignWrist wrist;
         private WorkOrderManager.WorkOrderSaveData beforeGuest;
         private readonly List<SharedItems.Carry> carried = new List<SharedItems.Carry>();
@@ -303,6 +304,7 @@ namespace RetubedCoop
                                 healingTrial = new HealingTrial(session, shared, guest, player);
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EFFECTS") == "1")
                                 effectTrial = new EffectTrial(session,shared,guest,player);
+                            if (!guest) orderCredit = new OrderCredit(targets);
                             storage?.BeginFacility();
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && session.StageNumber == 0, storage);
                         }
@@ -589,6 +591,7 @@ namespace RetubedCoop
                         probe.VerifyFilter(player.AIEntity);
                         Logger.LogInfo("PASS native AI writer and opposing-team threat filter for both targets");
                     }
+                    if (session.Playing && !guest && !campaign.TrialExit) storage.CreditTest?.VerifyKills(player, probe);
                     if (session.Playing && !campaign.TrialExit && !guest) storage.VerifyHost(items, player.Head.position);
                     if (session.Playing) Logger.LogInfo("PASS campaign layout agreement and facility tracking");
                     if (session.Playing && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_EXIT") == "1")
@@ -942,6 +945,8 @@ namespace RetubedCoop
         private void LeaveScene()
         {
             if (player && local != null) player.OnTakeDamage -= Damaged;
+            orderCredit?.Dispose();
+            orderCredit = null;
             wrist?.Dispose();
             wrist = null;
             campaign?.Doors?.Dispose();

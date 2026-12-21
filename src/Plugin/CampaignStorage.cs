@@ -22,6 +22,7 @@ namespace RetubedCoop
         private readonly string slot;
         internal readonly CampaignStock Stock;
         private readonly bool trial;
+        internal OrderCreditTrial CreditTest { get; private set; }
 
         public CampaignStorage(PoseSession session, Wallets wallets, string directory, bool trial)
         {
@@ -164,6 +165,11 @@ namespace RetubedCoop
         {
             session.ReadStash = null;
             session.MoveStashItem = null;
+            if (trial)
+            {
+                CreditTest?.Dispose();
+                CreditTest = new OrderCreditTrial();
+            }
             if (active == this) return;
             active = this;
             patch.Patch(AccessTools.Method(typeof(Facility), "ExtractLoot"),
@@ -197,6 +203,10 @@ namespace RetubedCoop
             if (!Supported(state) || (item.GetComponent<SelfLoadingFirearm>() && !Complete(item,state.Objects.Count)))
                 throw new InvalidDataException("Invalid guest extraction.");
             Append(player, new List<CompoundObjectState> { state });
+            // A listener failure after the durable deposit must not leave a second copy.
+            try { OrderCredit.Extracted(state); }
+            catch (Exception error) when (!trial) { Debug.LogException(error); }
+            CreditTest?.VerifyTube(state.Objects.Count);
         }
 
         internal void StageTravel(List<SharedItems.Carry> carried, int first)
@@ -281,6 +291,8 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            CreditTest?.Dispose();
+            CreditTest = null;
             session.ProfileJoined -= Bind;
             if (active != this) return;
             active = null;

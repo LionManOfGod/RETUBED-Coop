@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+using Footlong;
+using Footlong.Content;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.Events;
+using Event = Footlong.EventTracker.EventType;
+using Objective = Footlong.WorkOrderDefinition.WorkOrderObjective;
+
+namespace RetubedCoop
+{
+    // Disposable profiles only. Use the actual game handler without spawning
+    // a quest giver, granting rewards or publishing artificial kills.
+    internal sealed class OrderCreditTrial : IDisposable
+    {
+        private readonly GameObject root = new GameObject("Co-op work order test");
+        private readonly UnityAction<Event, object, object[]> handle;
+        private readonly Objective tube, extracted, kills;
+        private readonly List<ItemDef> items = new List<ItemDef>();
+        private readonly List<ItemDef> sent = new List<ItemDef>();
+
+        public OrderCreditTrial()
+        {
+            root.SetActive(false);
+            var script = root.AddComponent<GenericWorkOrderScript>();
+            var order = script.workOrderData = new WorkOrderDefinition.WorkOrderData {
+                workOrderName = "Co-op trial",
+                woRef = (ExternalReference<WorkOrderDefinition>)ExternalReference.Create("retubed.coop", "Trial")
+            };
+            Objective Add(Event kind)
+            {
+                var goal = new Objective {
+                    id = order.objectives.Count, objectiveAction = kind, objectiveName = kind.ToString(),
+                    assosciatedWorkOrderData = order, useProgress = true, completeProgress = 100,
+                    isUnlocked = true, constraints = new List<EventFilter>()
+                };
+                order.objectives.Add(goal);
+                return goal;
+            }
+            kills = Add(Event.Kill);
+            tube = Add(Event.FacilityItemExtractedViaTube);
+            extracted = Add(Event.FacilityItemExtracted);
+            handle = (UnityAction<Event, object, object[]>)Delegate.CreateDelegate(typeof(UnityAction<Event, object, object[]>),
+                script, AccessTools.Method(typeof(GenericWorkOrderScript), "OnEventTracked"));
+            Singleton<EventTracker>.I.OnEventTracked.AddListener(Observe);
+        }
+
+        private void Observe(Event kind, object source, object[] data)
+        {
+            if (kind != Event.FacilityItemExtracted && kind != Event.FacilityItemExtractedViaTube) return;
+            if (!ReferenceEquals(source, Singleton<Facility>.I) || data.Length != 1 || !(data[0] is ItemDef item))
+                throw new InvalidOperationException("Invalid guest extraction payload.");
+            (kind == Event.FacilityItemExtracted ? items : sent).Add(item);
+            handle(kind, source, data);
+        }
+
+        internal void VerifyTube(int parts)
+        {
+            if (tube.progress != parts || extracted.progress != parts || items.Count != parts || sent.Count != parts)
+                throw new InvalidOperationException($"Unexpected guest credit: {tube.progress}/{extracted.progress} expected {parts}.");
+            for (int i = 0; i < parts; i++)
+                if (items[i] != sent[i]) throw new InvalidOperationException("Mismatched guest extraction item.");
+            Debug.Log("[Orders] PASS guest tube and extraction objectives parts=" + parts);
+        }
+
+        internal void VerifyKills(Player player, RemoteTarget guest)
+        {
+            var source = player.GetDamageSource();
+            void Test(Unity.Entities.Entity shooter, int expected)
+            {
+                source.entity = shooter;
+                object[] data = { null, source };
+                handle(Event.Kill, root, data);
+                if (kills.progress != expected || ((DamageSource)data[1]).entity != shooter)
+                    throw new InvalidOperationException($"Kill credit mismatch: {kills.progress} expected {expected}.");
+            }
+            Test(Unity.Entities.Entity.Null, 0);
+            Test(guest.Id, 1);
+            Test(player.AIEntity, 2);
+            Debug.Log("[Orders] PASS host and guest kill objectives preserve shooter.");
+        }
+
+        public void Dispose()
+        {
+            if (Singleton<EventTracker>.I) Singleton<EventTracker>.I.OnEventTracked.RemoveListener(Observe);
+            UnityEngine.Object.Destroy(root);
+        }
+    }
+}

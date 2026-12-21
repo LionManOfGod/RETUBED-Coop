@@ -474,6 +474,10 @@ try {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS reload host=False items=1' -Quiet)) {
                     throw 'Missing guest stash reload confirmation.'
                 }
+                $parts = if ($env:RETUBED_COOP_TRIAL_GUN_GRID -eq '1') { 3 } else { 1 }
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "[Orders] PASS guest tube and extraction objectives parts=$parts" -Quiet)) {
+                    throw 'Guest extraction was missing native work order credit.'
+                }
                 Write-Host "PASS public withdrawal and private pneumatic extraction $packId"
             } else {
                 Write-Warning 'No open extraction grid in this layout. Private extraction was skipped.'
