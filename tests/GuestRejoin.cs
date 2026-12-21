@@ -33,7 +33,17 @@ static partial class Program
         Pump(host,60);
         Pump(original,70);
         original.Publish(Frame(33,200));
+        int shots = 0;
+        host.ShotReceived += _ => shots++;
+        original.RequestShot(101,202,Frame(33,200).RightHand,200);
+        original.PublishLook(new Appearance { Height = 1.8f },0);
+        original.Ping(PingKind.Location,1,2,3,200);
+        original.SendVoice(new byte[VoicePacket.Payload],200);
+        original.SendVoice(new byte[VoicePacket.Payload],201);
         Pump(host,210);
+        Check(shots == 1 && host.Looks[original.LocalId].Sequence[0] == 1,"original shot and appearance");
+        Check(host.Tracks[original.LocalId].LastPing == 1 && host.Tracks[original.LocalId].Voice.Newest == 1,
+            "original action counters");
         GuestTicket Ticket() => original.CaptureGuestTicket(build,0,0,"facility",123);
         var valid = Ticket();
         Check(valid != null, "active guest captured");
@@ -54,9 +64,9 @@ static partial class Program
             t => t.RouteKey[0] ^= 1, t => t.Leader++, t => t.Room++, t => t.Profile = Guid.NewGuid()
         };
         var altered = Array.ConvertAll(invalid, change => { var t = Ticket(); change(t); return t; });
-        original.Dispose();
+        // Retain the silent socket to simulate a delayed old process packet.
         Pump(host,3300);
-        Check(host.Parked(valid.Player), "original process gone");
+        Check(host.Parked(valid.Player), "original process silent");
         foreach (var ticket in altered)
         {
             using var other = Client(ticket.Profile);
@@ -89,27 +99,75 @@ static partial class Program
         Pump(mismatch,3820);
         mismatch.CheckLoadedFacility(98,3900);
         Check(mismatch.TravelFailed && !mismatch.RejoinLayoutVerified, "wrong generated layout");
+        int teleports = 0;
+        var anchor = Frame(33,200);
+        guest.RestorePosition = (head,height) => {
+            Check(head.X == anchor.Head.X && head.Z == anchor.Head.Z && height > 1, "original parked head");
+            teleports++;
+        };
+        void Sample(long now)
+        {
+            var frame = teleports == 0 ? Frame(450,1) : anchor;
+            guest.TrackRejoin(now,frame.Head,frame.LeftHand,frame.RightHand);
+            Pump(host,now+10);
+            Pump(guest,now+20);
+            Pump(host,now+30);
+        }
+        Sample(4000);
+        Check(host.RouteChanges == 1 && host.Parked(valid.Player) && !guest.Playing, "challenged new endpoint");
+        Sample(4200);
+        Check(teleports == 1 && host.Parked(valid.Player) && !guest.Playing, "teleport before activation");
+        Sample(4400);
+        Check(host.Tracks[valid.Player].Latest.Head.X == anchor.Head.X && !guest.Playing &&
+              guest.RejoinSequence == 36 && guest.RejoinTime > 200, "post-teleport pose before health");
+        Check(host.PublishHealth(valid.Player,new HealthSnapshot(9,0,Life.Down,27000)), "send original downed state");
+        Pump(guest,4450);
+        Check(guest.Playing && guest.LocalHealth?.Phase == Life.Down && guest.LocalHealth?.Remaining == 27000 &&
+            teleports == 1 && !guest.TravelFailed, "downed guest resumes without free revive");
+        guest.Publish(Frame(37,guest.PacketTime(4480)));
+        guest.RequestShot(101,202,anchor.RightHand,4480);
+        var resumedLook = new Appearance { Height = 1.75f };
+        guest.RestoreAppearanceCounters((parts,_) => Array.Copy(parts,resumedLook.Sequence,3));
+        guest.PublishLook(resumedLook,0);
+        guest.Ping(PingKind.Location,1,2,3,4480);
+        guest.SendVoice(new byte[VoicePacket.Payload],4480);
+        Pump(host,4500);
+        Check(shots == 2 && host.Looks[valid.Player].Height == 1.75f && host.Looks[valid.Player].Sequence[0] == 2,
+            "first shot and clothing update survive restart");
+        Check(host.Tracks[valid.Player].LastPing == 2 && host.Tracks[valid.Player].Voice.Newest == 2,
+            "rejoined voice and ping continue old counters on the corrected clock");
+        Check(host.Tracks[valid.Player].Latest.Sequence == 37, "next guest pose continues sequence");
+        original.Publish(Frame(100,10000));
+        Pump(host,4505);
+        Check(host.Tracks[valid.Player].Latest.Sequence == 37 && host.RouteChanges == 1,
+            "original endpoint cannot replace the active returning guest");
+        original.Dispose();
+        host.PublishHealth(valid.Player,new HealthSnapshot(10,1));
+        Pump(guest,4510);
+        Check(guest.LocalHealth?.Health == 1, "ordinary health after rejoin");
+        Pump(host,8000);
+        Check(host.Parked(valid.Player), "repeat disconnect");
         using var late = Client(profile);
-        late.BeginRejoin(valid,31000);
-        late.Pump(31000);
-        Pump(host,31010);
-        Pump(late,31020);
+        late.BeginRejoin(valid,35000);
+        late.Pump(35000);
+        Pump(host,35010);
+        Pump(late,35020);
         Check(late.RejoinConfirmed && host.Parked(valid.Player), "still parked after equipment grace");
-        host.PullExit(32000,handle:2);
-        Pump(host,32010);
+        host.PullExit(36000,handle:2);
+        Pump(host,36010);
         Check(host.StageNumber == 1, "host advanced");
-        late.CheckLoadedFacility(97,32011);
-        late.Pump(32011);
-        Pump(host,32012);
-        Pump(late,32013);
-        late.Pump(47011);
+        late.CheckLoadedFacility(97,36011);
+        late.Pump(36011);
+        Pump(host,36012);
+        Pump(late,36013);
+        late.Pump(51011);
         Check(late.TravelFailed && !late.RejoinLayoutVerified, "host advanced while guest loaded");
         using var stale = Client(profile);
-        stale.BeginRejoin(valid,32020);
-        stale.Pump(32020);
-        Pump(host,32030);
-        Pump(stale,32040);
+        stale.BeginRejoin(valid,36020);
+        stale.Pump(36020);
+        Pump(host,36030);
+        Pump(stale,36040);
         Check(!stale.RejoinConfirmed && !host.Parked(valid.Player), "old facility closed");
-        Console.WriteLine("PASS guest rejoin probe, occupied seat, mismatched tickets, timeout and stage change");
+        Console.WriteLine("PASS guest rejoin probe, position and downed state, occupied seat, mismatched tickets, timeout and stage change");
     }
 }

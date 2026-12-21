@@ -8,7 +8,50 @@ namespace RetubedCoop
     {
         // This exchange authorizes loading only. It cannot replace a route,
         // activate a player or reset any of the host's replay windows.
-        private const int ProbeSize = 88;
+        private const int ProofOffset = 104, ProbeSize = ProofOffset + 32;
+        private uint timeOffset, lastGearToken;
+        private uint[] lookCounters;
+        internal uint PacketTime(long now) => unchecked((uint)now + timeOffset);
+
+        internal void RestoreAppearanceCounters(Action<uint[],uint> restore)
+        {
+            if (lookCounters == null) return;
+            restore(lookCounters,lastGearToken);
+            lookCounters = null;
+        }
+
+        private void WriteCounters(ulong id, RemoteTrack track)
+        {
+            PosePacket.Write(incoming,56,track.Shots.Newest);
+            PosePacket.Write(incoming,60,track.Voice.Newest);
+            PosePacket.Write(incoming,64,track.LastPing ?? 0);
+            PosePacket.Write(incoming,68,track.LastPress ?? 0);
+            PosePacket.Write(incoming,72,track.LastScan ?? 0);
+            PosePacket.Write(incoming,76,track.LastWithdrawal ?? 0);
+            PosePacket.Write(incoming,80,responses.TryGetValue(id,out var response) ? response.Id : 0);
+            PosePacket.Write(incoming,84,transfers.TryGetValue(id,out var transfer) ? transfer.Sequence : 0);
+            looks.TryGetValue(id,out var look);
+            for (int i=0;i<3;i++) PosePacket.Write(incoming,88+i*4,look?.Sequence[i] ?? 0);
+            uint highest = 0;
+            foreach (var token in transferredWear)
+                if (token.Item1 == id) highest = Math.Max(highest,token.Item2);
+            PosePacket.Write(incoming,100,highest);
+        }
+
+        private void ReadCounters()
+        {
+            shotSequence = PosePacket.Read(incoming,56);
+            voiceSequence = unchecked(PosePacket.Read(incoming,60)+1);
+            pingSequence = PosePacket.Read(incoming,64);
+            pressSequence = PosePacket.Read(incoming,68);
+            scanSequence = PosePacket.Read(incoming,72);
+            withdrawalSequence = PosePacket.Read(incoming,76);
+            requestId = PosePacket.Read(incoming,80);
+            outgoingTransfer.Sequence = PosePacket.Read(incoming,84);
+            lookCounters = new uint[3];
+            for (int i=0;i<3;i++) lookCounters[i] = PosePacket.Read(incoming,88+i*4);
+            lastGearToken = PosePacket.Read(incoming,100);
+        }
         private byte[] probe;
         private long retryProbe, probeDeadline;
         internal bool RejoinConfirmed { get; private set; }
@@ -57,12 +100,58 @@ namespace RetubedCoop
             StartProbe(now);
         }
 
+        private bool restoringAnchor;
+        private long nextAnchorPose;
+        internal uint RejoinSequence { get; private set; }
+        internal uint RejoinTime { get; private set; }
+
+        // The caller samples fresh tracking each tick. Never forward the
+        // pre-teleport hands, interactions or equipment as a live pose.
+        internal void TrackRejoin(long now, TrackedPose head, TrackedPose left, TrackedPose right)
+        {
+            if (probe == null || !RejoinLayoutVerified || RestorePosition == null || TravelFailed)
+                throw new InvalidOperationException("Guest recovery is not ready.");
+            if (now >= probeDeadline) { TravelFailed = true; return; }
+            if (now < nextAnchorPose) return;
+            uint sequence = unchecked((restoringAnchor ? RejoinSequence : AnchorSequence) + 1);
+            uint time = unchecked(AnchorTime + (uint)(now - (probeDeadline - 15000)) + 1);
+            var frame = new PoseFrame(sequence, time, head, left, right);
+            var packet = new PosePacket(LocalId, frame);
+            if (!packet.Encode(outgoing, session, room)) return;
+            restoringAnchor = true;
+            nextAnchorPose = now + 50;
+            RejoinSequence = sequence;
+            RejoinTime = time;
+            localFrame = frame;
+            Send(outgoing, host, packet.Length);
+        }
+
+        private bool ReceiveAnchor(IPEndPoint source, int length, long now)
+        {
+            if (!restoringAnchor || TravelFailed || now >= probeDeadline || length < 4) return false;
+            if (incoming[3] == 48) return ReceiveRoute(source, length, now);
+            if (incoming[3] == 46 && length == resumePacket.Length && PosePacket.Read(incoming,32) == AnchorSequence)
+                return ReceiveResume(source, length);
+            // Only a routed guest receives its own health. Do not enable play
+            // until the host accepts a sample captured after the teleport.
+            if (restoredSequence != AnchorSequence || RejoinSequence == restoredThrough ||
+                !HealthSnapshot.TryDecode(incoming, length, session, room, out var subject, out var health) ||
+                subject != LocalId) return false;
+            LocalHealth = health;
+            healthStates[subject] = health;
+            timeOffset = unchecked(RejoinTime + 1 - (uint)now);
+            restoringAnchor = false;
+            probe = null;
+            Playing = true;
+            return true;
+        }
+
         private void StartProbe(long now)
         {
             probe = new byte[ProbeSize];
             PosePacket.WriteHeader(probe, session, room, 52, LocalId);
             RandomKey(16).CopyTo(probe, 32);
-            ProbeMac(probe, LocalId, leader).CopyTo(probe, 56);
+            ProbeMac(probe, LocalId, leader).CopyTo(probe, ProofOffset);
             retryProbe = now;
             probeDeadline = now + 15000;
         }
@@ -71,15 +160,15 @@ namespace RetubedCoop
         // without sending persistent profile identifiers in another datagram.
         private byte[] ProbeMac(byte[] message, ulong guest, ulong owner)
         {
-            byte[] data = new byte[96];
-            Buffer.BlockCopy(message, 0, data, 0, 56);
-            profiles[guest].ToByteArray().CopyTo(data, 56);
-            PosePacket.Write(data, 72, (uint)owner);
-            PosePacket.Write(data, 76, (uint)(owner >> 32));
-            PosePacket.Write(data, 80, layout);
-            PosePacket.Write(data, 84, (uint)StageNumber);
-            PosePacket.Write(data, 88, unchecked((uint)CampaignSeed.Value));
-            PosePacket.Write(data, 92, CampaignOptions);
+            byte[] data = new byte[ProofOffset + 40];
+            Buffer.BlockCopy(message, 0, data, 0, ProofOffset);
+            profiles[guest].ToByteArray().CopyTo(data, ProofOffset);
+            PosePacket.Write(data, ProofOffset + 16, (uint)owner);
+            PosePacket.Write(data, ProofOffset + 20, (uint)(owner >> 32));
+            PosePacket.Write(data, ProofOffset + 24, layout);
+            PosePacket.Write(data, ProofOffset + 28, (uint)StageNumber);
+            PosePacket.Write(data, ProofOffset + 32, unchecked((uint)CampaignSeed.Value));
+            PosePacket.Write(data, ProofOffset + 36, CampaignOptions);
             using var mac = new HMACSHA256(routeKeys[guest]);
             return mac.ComputeHash(data);
         }
@@ -88,7 +177,7 @@ namespace RetubedCoop
         {
             byte[] expected = ProbeMac(incoming, guest, owner);
             int difference = 0;
-            for (int i = 0; i < expected.Length; i++) difference |= expected[i] ^ incoming[56+i];
+            for (int i = 0; i < expected.Length; i++) difference |= expected[i] ^ incoming[ProofOffset+i];
             return difference == 0;
         }
 
@@ -116,7 +205,7 @@ namespace RetubedCoop
                 {
                     if (PosePacket.Read(incoming, 48) != AnchorSequence || PosePacket.Read(incoming, 52) != AnchorTime)
                         TravelFailed = true;
-                    else RejoinLayoutVerified = true;
+                    else { ReadCounters(); RejoinLayoutVerified = true; }
                     probeDeadline = now + 15000;
                     return true;
                 }
@@ -132,7 +221,8 @@ namespace RetubedCoop
             incoming[3] = 53;
             PosePacket.Write(incoming, 48, track.Latest.Sequence);
             PosePacket.Write(incoming, 52, track.Latest.TimeMilliseconds);
-            ProbeMac(incoming, id, LocalId).CopyTo(incoming, 56);
+            WriteCounters(id,track);
+            ProbeMac(incoming, id, LocalId).CopyTo(incoming, ProofOffset);
             Send(incoming, source, ProbeSize);
             return true;
         }

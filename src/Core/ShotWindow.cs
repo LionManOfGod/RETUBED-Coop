@@ -5,6 +5,7 @@ namespace RetubedCoop
     internal sealed class ShotWindow
     {
         private uint newest;
+        internal uint Newest => newest;
         private ulong seen;
         private long refillAt;
         private int budget = 4;

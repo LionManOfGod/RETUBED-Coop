@@ -13,15 +13,17 @@ namespace RetubedCoop
         private long lastPingAt = -WorldPing.Cooldown;
         private long lastRepeat;
         private WorldPing sentPing;
+        private uint pingSequence;
         private bool awaitingPing;
 
         public bool Ping(PingKind kind, float x, float y, float z, long now)
         {
-            var ping = new WorldPing(LocalId, unchecked(sentPing.Sequence + 1), (uint)now, x, y, z, kind);
+            var ping = new WorldPing(LocalId, unchecked(pingSequence + 1), PacketTime(now), x, y, z, kind);
             if (AllowPing != null && !AllowPing(LocalId)) return false;
             if (!ping.Valid || !localFrame.Head.IsValid || !ping.Near(localFrame.Head) ||
                 now - lastPingAt < WorldPing.Cooldown) return false;
             sentPing = ping;
+            pingSequence = ping.Sequence;
             lastPingAt = now;
             awaitingPing = host != null;
             if (host == null) pings[LocalId] = new ActivePing(ping, now);

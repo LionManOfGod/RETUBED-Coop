@@ -27,6 +27,7 @@ namespace RetubedCoop
     internal sealed class VoiceWindow
     {
         private uint newest, seen;
+        internal uint Newest => newest;
         private long refill;
         private int credits = 8;
 

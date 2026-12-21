@@ -69,7 +69,7 @@ namespace RetubedCoop
 
         private bool ReceiveRoute(IPEndPoint source, int length, long now)
         {
-            if (!Playing) return false;
+            if (!Playing && !restoringAnchor) return false;
             if (host != null)
             {
                 if (!PosePacket.ReadHeader(incoming,length,session,room,48,48,out var owner) ||

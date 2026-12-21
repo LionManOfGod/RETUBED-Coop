@@ -157,6 +157,16 @@ try {
             # Stagger both Unity asset loads to limit peak disk and memory pressure.
             Start-Sleep -Seconds 12
             & $script -Pair -Rifle:$withRifle -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Bank:$withBank -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
+            if ($withCampaign -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'write') {
+                $profiles = Join-Path (Split-Path -Parent (Split-Path -Parent $script)) 'build/lab/PairGuest/profiles'
+                $fresh = [guid]::NewGuid()
+                $dest = New-Item -ItemType Directory -Path "$profiles/$fresh" -ErrorAction Stop
+                Copy-Item -LiteralPath "$profiles/$id/coop" -Destination $dest.FullName -Recurse -ErrorAction Stop
+                $env:RETUBED_COOP_TRIAL_REJOIN = 'read'
+                $env:RETUBED_COOP_TRIAL_MENU = '1'
+                Start-Sleep -Seconds 30
+                & $script -Pair -Campaign -HostAddress '127.0.0.1' -Session $fresh -Root $install
+            }
         } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent, $Rifle.IsPresent
     }
     & $python "$game\launch.py" @flags
@@ -173,6 +183,21 @@ try {
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_REJOIN -in @('write','read')) {
+            if (!$log -or $log.LastWriteTime -lt $started) { throw 'Missing live return log.' }
+            $required = if (!$HostAddress) {
+                @('Keeping disconnected avatar in level.', 'Reconnected to standing avatar.', '[Rejoin] PASS live facility tracking resumed.')
+            } elseif ($env:RETUBED_COOP_TRIAL_REJOIN -eq 'write') {
+                @('[Rejoin] Saved guest return ticket.', '[Rejoin] PASS quitting original guest.')
+            } else {
+                @('Returned to last tracked position.', '[Rejoin] Restored guest position and health.', '[Rejoin] PASS preserved guest damage and eight drop receipts.', '[Rejoin] PASS live facility tracking resumed.')
+            }
+            foreach ($text in $required) {
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $text -Quiet)) { throw "Missing $text in $log" }
+            }
+            Write-Host "PASS live return $($log.Name)"
+            return
+        }
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_TRANSIT -in @('write','read')) {
             if (!$log -or $log.LastWriteTime -lt $started) { throw 'Missing transit log.' }
             $required = if ($env:RETUBED_COOP_TRIAL_TRANSIT -eq 'write') {

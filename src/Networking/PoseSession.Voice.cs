@@ -24,7 +24,7 @@ namespace RetubedCoop
         {
             if (payload == null || payload.Length != VoicePacket.Payload ||
                 !localFrame.Head.IsValid || (AllowVoice != null && !AllowVoice(LocalId))) return false;
-            VoicePacket.Encode(voiceBuffer, session, room, LocalId, voiceSequence++, (uint)now, payload);
+            VoicePacket.Encode(voiceBuffer, session, room, LocalId, voiceSequence++, PacketTime(now), payload);
             if (host != null) Send(voiceBuffer, host, VoicePacket.Size);
             else RelayVoice(voiceBuffer, LocalId, localFrame.Head, now);
             return true;

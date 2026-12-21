@@ -140,10 +140,7 @@ namespace RetubedCoop
             if (depart)
             {
                 session.CampaignEnabled = true;
-                var folder = new DirectoryInfo(profileFolder);
-                if (folder.Parent?.Name != "profiles" || !Guid.TryParse(folder.Name, out var folderId) ||
-                    folderId != launchId) throw new InvalidOperationException("Unexpected campaign data path.");
-                string data = Path.Combine(smoke ? folder.FullName : folder.Parent.Parent.FullName, "coop");
+                string data = CampaignFolder();
                 if (!int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT"), out int slot) ||
                     slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
                 if (!guest)
@@ -156,7 +153,8 @@ namespace RetubedCoop
                 {
                     var feet = new Vector3(head.X,head.Y-height,head.Z);
                     var facing = Quaternion.Euler(0,new Quaternion(head.Qx,head.Qy,head.Qz,head.Qw).eulerAngles.y,0);
-                    player.Teleport(feet,facing * Vector3.forward);
+                    var actor = player ? player : Singleton<Player>.I;
+                    actor.Teleport(feet,facing * Vector3.forward);
                     Logger.LogInfo("Returned to last tracked position.");
                 };
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage?.Stock);
@@ -282,13 +280,13 @@ namespace RetubedCoop
                 if (menu && session?.CampaignSeed == null) UpdateStation(now);
                 else CloseStation();
                 if (session == null && (!smoke || !menu)) return;
-                if (smoke && now > (CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
+                if (smoke && now > (RejoinTrial != null || CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (session == null) return;
                 storage?.Stock.RequireClean();
                 storage?.RetryExtraction(now);
                 if (!session.Sandbox && player) orders?.Save(now);
-                if (campaign != null && sceneHandle != 0)
+                if (campaign != null && (sceneHandle != 0 || campaign.Rejoining != null))
                 {
                     if (session.Playing && player && sceneHandle != SceneManager.GetActiveScene().handle)
                     {
@@ -297,6 +295,8 @@ namespace RetubedCoop
                     }
                     session.Pump(now);
                     if (smoke && session.HubClosed) throw new InvalidOperationException("Test host left the Hub.");
+                    if (campaign.Rejoining != null && session.RejoinLayoutVerified && !session.Playing && !session.TravelFailed)
+                        RecoverGuestPose(now);
                     if (campaign.Wait(session, guest, now, LeaveScene))
                     {
                         if (campaign.BackInHub) ReopenHub(now);
@@ -353,6 +353,14 @@ namespace RetubedCoop
                         {
                             if (guest && smoke && CampaignTravel.RestartTrial)
                                 campaign.Transit.VerifyTrialWear(player);
+                            if (guest && RejoinTrial == "write") SaveGuestReturn();
+                            if (campaign.Rejoining != null)
+                            {
+                                sequence = unchecked(session.RejoinSequence + 1);
+                                rejoinedAt = now;
+                                campaign.Rejoining = null;
+                                Logger.LogInfo("[Rejoin] Restored guest position and health.");
+                            }
                             campaign.Transit.Arrived();
                             campaign.CommitLoadout();
                             if (smoke && !guest && session.StageNumber == 0) levelShopsBefore = storage.Stock.LevelStockCount;
@@ -389,12 +397,13 @@ namespace RetubedCoop
                             pingTrial != null, guest);
                     if (items == null) items = new CombatItems();
                     appearance = new AvatarSource(player, items);
+                    session.RestoreAppearanceCounters(appearance.ResumeCounters);
                     if (session.Playing)
                     {
                         if (guest)
                         {
                             session.RemoveWearable = token => appearance.ClearOriginal(token,shared);
-                            if (DisconnectTrial) appearance.EquipDisconnectTrial();
+                            if (DisconnectTrial && RejoinTrial != "read") appearance.EquipDisconnectTrial();
                         }
                         else
                         {
@@ -435,7 +444,7 @@ namespace RetubedCoop
                     Transform right = player.RightInteractionHand.ControllerRefTransform();
                     if (left && right)
                     {
-                        var frame = new PoseFrame(sequence++, (uint)now, Capture(player.Head),
+                        var frame = new PoseFrame(sequence++, session.PacketTime(now), Capture(player.Head),
                             Capture(left), Capture(right));
                         if (combatTest && guest)
                         {
@@ -483,7 +492,7 @@ namespace RetubedCoop
                                     active && helpingHand != Side.Right && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
                             }
                         }
-                        if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0)
+                        if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0 && RejoinTrial != "read")
                         {
                             if (campaign.TrialHub) frame = campaign.ExitPose(frame);
                             else if (campaign.TrialExit) frame = campaign.CarryPose(shared, appearance.Mounts(frame));
@@ -594,6 +603,38 @@ namespace RetubedCoop
                         foreach (var remote in targets.Values) remote.Member.Damage(remote.Member.Maximum);
                     }
                     return;
+                }
+                if (RejoinTrial != null && session.Playing)
+                {
+                    if (!guest && !injuredGuest && targets.Count == 1)
+                    {
+                        foreach (var remote in targets.Values) remote.Member.Damage(27);
+                        injuredGuest = true;
+                    }
+                    if (guest && RejoinTrial == "write" && pauseAt != 0 && now >= pauseAt)
+                    {
+                        Logger.LogInfo("[Rejoin] PASS quitting original guest.");
+                        StopSession();
+                        StartCoroutine(QuitAfterCleanup());
+                        return;
+                    }
+                    if (RejoinTrial == "read" || (!guest && sawDisconnect))
+                    {
+                        if (session.Tracks.Count == 0 || (guest ? !session.LocalHealth.HasValue :
+                            session.RouteChanges == 0 || session.Accepted < resumedPackets + 20)) return;
+                        if (guest && now < 1000 + rejoinedAt) return;
+                        if (guest)
+                        {
+                            if (player.CurrentHealth != player.MaxHealth - 27 || session.LocalHealth.Value.Health != player.CurrentHealth)
+                                throw new InvalidOperationException("Guest damage was lost across restart.");
+                            if (trialDrops.Count != 8) throw new InvalidOperationException("Expected eight confirmed guest drops, got " + trialDrops.Count);
+                            Logger.LogInfo("[Rejoin] PASS preserved guest damage and eight drop receipts.");
+                        }
+                        Logger.LogInfo("[Rejoin] PASS live facility tracking resumed.");
+                        StopSession();
+                        StartCoroutine(QuitAfterCleanup());
+                        return;
+                    }
                 }
                 if (smoke && (campaign == null || session.Playing) && avatars.Count == 1 && session.Accepted >= 20 &&
                     (pair || (simulated != null && simulated.Accepted >= 20)))

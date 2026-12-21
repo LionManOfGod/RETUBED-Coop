@@ -41,17 +41,19 @@ namespace RetubedCoop
             }
             var actor = Singleton<Player>.I;
             if (!actor) return;
+            bool canRejoin = RejoinTrial == "read" && session == null && discovery == null;
             int simulate = -1;
             if (smoke && session == null && discovery == null && !station.Machine.Extruding)
             {
                 var sequence = privateRoom == null ? TrialJoin : PrivateJoin;
-                if (trialGuest && trialStep < sequence.Length) simulate = sequence[trialStep++];
+                if (canRejoin) simulate = HubStation.Rejoin;
+                else if (trialGuest && trialStep < sequence.Length) simulate = sequence[trialStep++];
                 if (!trialGuest && trialStep++ == 0) simulate = HubStation.Host;
             }
             if (smoke && trialGuest && arrived && !trialDisconnected) simulate = HubStation.Disconnect;
             bool ranges = session != null && !guest && campaign != null && session.ProfilesReady &&
                 session.Tracks.Count > 0 && !session.CampaignSeed.HasValue;
-            int action = station.Input(actor, session != null || discovery != null, message, simulate, ranges);
+            int action = station.Input(actor, session != null || discovery != null, message, simulate, ranges, canRejoin);
             if (ranges && (action == HubStation.Range || action == HubStation.LargeRange))
             {
                 if (!campaign.LaunchRange(action == HubStation.Range)) message = "Range unavailable";
@@ -74,6 +76,11 @@ namespace RetubedCoop
             var bind = privateRoom?.Bind ?? (smoke ? IPAddress.Loopback : IPAddress.Any);
             try
             {
+                if (action == HubStation.Rejoin && canRejoin)
+                {
+                    StartGuestReturn(bind,now);
+                    return;
+                }
                 if (action == HubStation.Host)
                 {
                     var random = BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(), 0);

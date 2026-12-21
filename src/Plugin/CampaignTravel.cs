@@ -39,6 +39,8 @@ namespace RetubedCoop
             patch.Patch(AccessTools.Method(typeof(StoreManager),"CompletedFacilityLevel"),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(RestockAfterLevel)));
             PatchLoadout();
+            patch.Patch(AccessTools.Method(typeof(FacilitySpawnRoom), "SpawnPlayer"),
+                prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(SkipReplacementLoadout)));
             PatchSandbox();
             patch.Patch(AccessTools.Method(typeof(FacilityPanel), "GoToFacility",
                 new[] { typeof(FacilityRun.Config), typeof(FacilityGameMode) }),
@@ -50,6 +52,13 @@ namespace RetubedCoop
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowInventory)));
             patch.Patch(AccessTools.Method(typeof(Facility), "StartRun"),
                 postfix: new HarmonyMethod(typeof(CampaignTravel), nameof(Started)));
+        }
+
+        internal GuestTicket Rejoining;
+
+        private static void SkipReplacementLoadout(ref FacilitySpawnRoom.StartingEquipment __0)
+        {
+            if (active?.Rejoining != null) __0 = null;
         }
 
         private static bool AllowPanel(FacilityRun.Config __0, FacilityGameMode __1, SosigGrinder ___Grinder, bool ___Grinding)
@@ -512,6 +521,11 @@ namespace RetubedCoop
             if (session.Returning) { ReturnToHub(now, leave); return true; }
             if (session.TravelFailed)
                 throw new InvalidOperationException("Campaign timed out or generated layouts differed.");
+            if (Rejoining != null && !loading)
+            {
+                if (!session.RejoinConfirmed) return true;
+                currentStage = session.StageNumber;
+            }
             if (!loading && session.RecoveryStage > 0)
             {
                 currentStage = session.RecoveryStage;
@@ -644,7 +658,8 @@ namespace RetubedCoop
             Loot = new FacilityLoot(Add);
             BindExit();
             Debug.Log($"[Campaign] Generated seed={run.seed} level={run.GetCurrentLevel().level.RefId} rooms={map.rooms.Count} layout={fingerprint:X8}");
-            session.ConfirmLayout(fingerprint);
+            if (Rejoining != null) session.CheckLoadedFacility(fingerprint,now);
+            else session.ConfirmLayout(fingerprint);
             generated = facility;
             reported = true;
             if (guest) RemoveGuestEnemies();
@@ -663,6 +678,8 @@ namespace RetubedCoop
             const string prefix = "extref://footlong.base/";
             var mode = ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
                 .Single(x => x.RefId.ToString() == prefix + "FacilityGameMode/FGM_Campaign");
+            if (guest && (options >> 1) >= Campaigns().Length)
+                throw new InvalidOperationException("Unknown guest campaign.");
             var campaign = guest ? Campaigns()[options >> 1] : ContentLoadManager.GetAssetsOfType<FacilityCampaign>()
                 .Single(x => x.RefId.ToString() == prefix + "FCampaign_Main");
             var scene = ContentLoadManager.GetAssetsOfType<SceneDef>()
@@ -705,7 +722,16 @@ namespace RetubedCoop
             }
             Debug.Log("[Campaign] Loading host campaign seed=" + seed);
             Facility.StartRun(Transit.ResumeStage > 0 ? Transit.Config : config);
-            if (Transit.ResumeStage > 0) Transit.RestoreRun();
+            if (Rejoining != null)
+            {
+                var run = Facility.Run;
+                run.currentStage = new FacilityRun.StagePointer(Rejoining.Biome,Rejoining.Floor);
+                expectedLevel = run.GetCurrentLevel();
+                if (expectedLevel == null || expectedLevel.seed != Rejoining.LevelSeed ||
+                    expectedLevel.level.RefId.ToString() != Rejoining.Level)
+                    throw new InvalidOperationException("Guest return destination changed.");
+            }
+            else if (Transit.ResumeStage > 0) Transit.RestoreRun();
             FLSceneManager.SceneTransitionAsync(scene, false, false);
         }
     }

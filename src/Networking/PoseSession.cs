@@ -94,7 +94,7 @@ namespace RetubedCoop
             byte barrel = 0, PelletDirection[] additional = null)
         {
             if (host == null || pending.Count >= 32) return false;
-            var shot = new ShotRequest(LocalId, unchecked(++shotSequence), (uint)now, weapon, round, muzzle, modifiers, barrel, additional);
+            var shot = new ShotRequest(LocalId, unchecked(++shotSequence), PacketTime(now), weapon, round, muzzle, modifiers, barrel, additional);
             if (!shot.Valid) return false;
             pending.Add(new PendingShot { Request = shot, Started = now, LastSent = now });
             SendShot(shot);
@@ -270,7 +270,7 @@ namespace RetubedCoop
             if (network != null && !network.Allows(source.Address)) return false;
             if (host != null && !host.Equals(source)) return false;
             if (length >= 4 && (incoming[3] == 52 || incoming[3] == 53)) return ReceiveProbe(source, length, now);
-            if (probe != null) return false;
+            if (probe != null) return ReceiveAnchor(source, length, now);
             if (length == TravelSize && (incoming[3] == 23 || incoming[3] == 24 || incoming[3] == 26)) return ReceiveReturn(source, length, now);
             if (Returning) return false;
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);

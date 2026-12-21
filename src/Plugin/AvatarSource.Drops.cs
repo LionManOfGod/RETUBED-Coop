@@ -12,6 +12,11 @@ namespace RetubedCoop
         private readonly Dictionary<Storable,uint> tokens = new();
         private readonly Dictionary<uint,Storable> originals = new();
         private uint nextToken;
+        internal void ResumeCounters(uint[] parts, uint token)
+        {
+            System.Array.Copy(parts, look.Sequence, parts.Length);
+            nextToken = token;
+        }
         private Storable trialHat;
 
         // A rig is rebuilt empty. Each occupied source pocket needs an

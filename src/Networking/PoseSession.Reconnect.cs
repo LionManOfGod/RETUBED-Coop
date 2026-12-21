@@ -39,7 +39,7 @@ namespace RetubedCoop
 
         private bool ReceiveResume(IPEndPoint source, int length)
         {
-            if (!Playing) return false;
+            if (!Playing && !restoringAnchor) return false;
             if (host == null)
             {
                 if (!PosePacket.ReadHeader(incoming,length,session,room,47,44,out var id) ||
