@@ -366,7 +366,7 @@ namespace RetubedCoop
                             if (smoke && !guest && session.StageNumber == 0) levelShopsBefore = storage.Stock.LevelStockCount;
                             ammo = new InfiniteAmmo(player);
                             if (!guest) quadDamage = new GuestQuadDamage(targets);
-                            campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0, targets, shared);
+                            campaign.Doors.Start(session, guest, smoke && RejoinTrial == null && session.StageNumber == 0, targets, shared);
                             campaign.Loot.Bind(shared, guest);
                             if (smoke) campaign.SpawnTrialCrowd();
                             if (smoke && session.StageNumber == 0 &&
@@ -380,8 +380,8 @@ namespace RetubedCoop
                         }
                         else if (campaign != null && !session.Playing)
                         {
-                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested);
-                            stashPanel = new StashPanel(session, items, shared, smoke && !returned && !CampaignTravel.RestartTrial, guest);
+                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested || RejoinTrial != null);
+                            stashPanel = new StashPanel(session, items, shared, smoke && RejoinTrial == null && !returned && !CampaignTravel.RestartTrial, guest);
                         }
                         if (campaign != null && !session.Sandbox) stores = new SharedStores(session,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
@@ -403,13 +403,15 @@ namespace RetubedCoop
                         if (guest)
                         {
                             session.RemoveWearable = token => appearance.ClearOriginal(token,shared);
+                            var retained = session.TakeRetained();
+                            if (retained != null) appearance.RestoreRetained(retained);
                             if (DisconnectTrial && RejoinTrial != "read") appearance.EquipDisconnectTrial();
                         }
                         else
                         {
                             session.DropWearable = (id,slot,content,seed,head) =>
-                                appearance.DropWear(shared,slot,content,seed,head);
-                            session.SpawnPersonal = (content,data,anchor) => appearance.DropPersonal(shared,content,data,anchor);
+                                !KeepTrial && appearance.DropWear(shared,slot,content,seed,head);
+                            session.SpawnPersonal = (content,data,anchor) => !KeepTrial && appearance.DropPersonal(shared,content,data,anchor);
                         }
                     }
                     trialLook = smoke && pair && campaign == null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOOK") == "1";
@@ -429,7 +431,7 @@ namespace RetubedCoop
                 wrist?.Tick(session, now);
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && !returned && stashPanel != null)
-                    campaign.TrialStashDone = stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
+                    campaign.TrialStashDone = RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
                         shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
                             s.Hand == Side.Right && HandoffTrial.Equipped(s) &&
                             session.Tracks.TryGetValue(s.Owner, out var peer) && now - peer.ReceivedAt <= 150 &&
@@ -492,7 +494,7 @@ namespace RetubedCoop
                                     active && helpingHand != Side.Right && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
                             }
                         }
-                        if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0 && RejoinTrial != "read")
+                        if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0 && RejoinTrial == null)
                         {
                             if (campaign.TrialHub) frame = campaign.ExitPose(frame);
                             else if (campaign.TrialExit) frame = campaign.CarryPose(shared, appearance.Mounts(frame));
@@ -611,6 +613,8 @@ namespace RetubedCoop
                         foreach (var remote in targets.Values) remote.Member.Damage(27);
                         injuredGuest = true;
                     }
+                    if (guest && RejoinTrial == "write" && pauseAt == 0 && player.CurrentHealth == player.MaxHealth - 27)
+                        pauseAt = now + 3500;
                     if (guest && RejoinTrial == "write" && pauseAt != 0 && now >= pauseAt)
                     {
                         Logger.LogInfo("[Rejoin] PASS quitting original guest.");
@@ -627,14 +631,21 @@ namespace RetubedCoop
                         {
                             if (player.CurrentHealth != player.MaxHealth - 27 || session.LocalHealth.Value.Health != player.CurrentHealth)
                                 throw new InvalidOperationException("Guest damage was lost across restart.");
-                            if (trialDrops.Count != 8) throw new InvalidOperationException("Expected eight confirmed guest drops, got " + trialDrops.Count);
-                            Logger.LogInfo("[Rejoin] PASS preserved guest damage and eight drop receipts.");
+                            if (KeepTrial)
+                            {
+                                if (trialDrops.Count != 0) throw new InvalidOperationException("Unexpected guest drops.");
+                                appearance.CheckRetainedTrial();
+                                Logger.LogInfo("[Rejoin] PASS preserved guest damage and retained equipment.");
+                            }
+                            else if (trialDrops.Count != 8) throw new InvalidOperationException("Expected eight confirmed guest drops, got " + trialDrops.Count);
+                            else Logger.LogInfo("[Rejoin] PASS preserved guest damage and eight drop receipts.");
                         }
                         Logger.LogInfo("[Rejoin] PASS live facility tracking resumed.");
                         StopSession();
                         StartCoroutine(QuitAfterCleanup());
                         return;
                     }
+                    return;
                 }
                 if (smoke && (campaign == null || session.Playing) && avatars.Count == 1 && session.Accepted >= 20 &&
                     (pair || (simulated != null && simulated.Accepted >= 20)))

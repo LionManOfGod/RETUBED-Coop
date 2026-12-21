@@ -8,7 +8,7 @@ namespace RetubedCoop
     {
         // This exchange authorizes loading only. It cannot replace a route,
         // activate a player or reset any of the host's replay windows.
-        private const int ProofOffset = 104, ProbeSize = ProofOffset + 32;
+        private const int ProofOffset = 108, ProbeSize = ProofOffset + 32;
         private uint timeOffset, lastGearToken;
         private uint[] lookCounters;
         internal uint PacketTime(long now) => unchecked((uint)now + timeOffset);
@@ -151,6 +151,7 @@ namespace RetubedCoop
             probe = new byte[ProbeSize];
             PosePacket.WriteHeader(probe, session, room, 52, LocalId);
             RandomKey(16).CopyTo(probe, 32);
+            PosePacket.Write(probe,104,layoutLoaded ? 1u : 0u);
             ProbeMac(probe, LocalId, leader).CopyTo(probe, ProofOffset);
             retryProbe = now;
             probeDeadline = now + 15000;
@@ -205,8 +206,12 @@ namespace RetubedCoop
                 {
                     if (PosePacket.Read(incoming, 48) != AnchorSequence || PosePacket.Read(incoming, 52) != AnchorTime)
                         TravelFailed = true;
-                    else { ReadCounters(); RejoinLayoutVerified = true; }
-                    probeDeadline = now + 15000;
+                    else
+                    {
+                        ReadCounters();
+                        expectedGear = PosePacket.Read(incoming,104);
+                        CheckRetained(now);
+                    }
                     return true;
                 }
                 AnchorSequence = PosePacket.Read(incoming, 48);
@@ -218,12 +223,18 @@ namespace RetubedCoop
             if (!Playing || !inactive.TryGetValue(id, out var track) || !party.TryGetValue(id, out var prior) ||
                 (!prior.Equals(source) && !AvailableRoute(source)) || !profiles.ContainsKey(id) ||
                 !routeKeys.ContainsKey(id) || !ProbeMatches(id, LocalId)) return false;
+            RetainedGear[] gear = PosePacket.Read(incoming,104) == 1 ? CaptureRetained(id,track) : null;
+            uint mask = 0;
+            if (gear != null)
+                for (int i=0;i<gear.Length;i++) if (gear[i] != null) mask |= 1u << i;
             incoming[3] = 53;
+            PosePacket.Write(incoming,104,mask);
             PosePacket.Write(incoming, 48, track.Latest.Sequence);
             PosePacket.Write(incoming, 52, track.Latest.TimeMilliseconds);
             WriteCounters(id,track);
             ProbeMac(incoming, id, LocalId).CopyTo(incoming, ProofOffset);
             Send(incoming, source, ProbeSize);
+            if (mask != 0) SendRetained(source,id,gear,mask);
             return true;
         }
     }

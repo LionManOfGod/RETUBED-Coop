@@ -174,7 +174,15 @@ namespace RetubedCoop
             }
             if (trial)
             {
-                if (now >= trialAt && !session.Choosing && !trialDrawn)
+                // A stale hand pose can reject the first withdrawal. Retry
+                // only after the host reports that the fixture is still there.
+                if (trialDrawn && !trialLogged && !session.Choosing && session.StashCount == 1 &&
+                    now >= trialAt + 1500)
+                {
+                    trialDrawn = false;
+                    trialAt = now;
+                }
+                if (now >= trialAt && !session.Choosing && !trialDrawn && session.StashCount == 1)
                 {
                     Capture(player.Head.position, panel, "stash.png");
                     Select(backgrounds[0].transform.position, true, now);

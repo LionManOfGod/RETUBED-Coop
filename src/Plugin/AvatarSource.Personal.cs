@@ -83,7 +83,10 @@ namespace RetubedCoop
             gearAt = 0;
         }
 
-        internal bool DropPersonal(SharedItems shared,uint content,ExtractedItem data,TrackedPose anchor)
+        internal bool DropPersonal(SharedItems shared,uint content,ExtractedItem data,TrackedPose anchor) =>
+            SpawnPersonal(content,data,new Vector3(anchor.X,anchor.Y-.25f,anchor.Z),shared.Deploy);
+
+        private bool SpawnPersonal(uint content,ExtractedItem data,Vector3 point,Func<Interactable,bool> accept)
         {
             if (!catalog.TryGetValue(content,out var def)) return false;
             bool simple = data.Gun == null && data.Rounds == null;
@@ -107,7 +110,6 @@ namespace RetubedCoop
                         try { if (!handle.Object || !handle.Object.GetComponent<Attachment>()) return false; }
                         finally { handle.Release(); }
                     }
-                var point = new Vector3(anchor.X,anchor.Y-.25f,anchor.Z);
                 var obj = Items.SpawnItem(def,point,Quaternion.identity);
                 if (!obj) return false;
                 spawned.Add(obj);
@@ -116,7 +118,7 @@ namespace RetubedCoop
                     (data.Gun != null ? !PrivateExtraction.RestoreWeapon(obj,data,spawned,catalog) :
                         !PrivateExtraction.Restore(obj,data,catalog))) return false;
                 serial.InstanceSeed = data.Seed;
-                if (!shared.Deploy(root)) return false;
+                if (!accept(root)) return false;
                 spawned.Clear();
                 Debug.Log($"[Disconnect] Restored personal {def.name} seed={data.Seed} chamber={data.Gun?.Chamber} rounds={data.Rounds?.Length} mounts={data.Gun?.Mounts.Length}");
                 return true;

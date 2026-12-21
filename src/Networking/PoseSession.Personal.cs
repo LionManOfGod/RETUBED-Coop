@@ -53,6 +53,8 @@ namespace RetubedCoop
         {
             if (index < Appearance.Capacity) return index < look.Count && look.Items[index] == content;
             int side = index-Appearance.Capacity;
+            if ((side == 0 ? frame.LeftGrip : frame.RightGrip).Id != 0 ||
+                frame.RescueHand == (side == 0 ? Side.Left : Side.Right)) return false;
             uint gun = side == 0 ? frame.LeftGun.Item : frame.RightGun.Item;
             return gun == content || (gun == 0 && look.HeldItems[side] == content);
         }

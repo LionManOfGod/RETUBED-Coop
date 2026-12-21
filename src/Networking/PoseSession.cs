@@ -14,7 +14,7 @@ namespace RetubedCoop
         private readonly PrivateRoom network;
         private readonly byte[] session;
         private uint room;
-        private readonly byte[] incoming = new byte[Math.Max(ExtractedItem.Maximum, Appearance.MaxSize) + 1];
+        private readonly byte[] incoming = new byte[Math.Max(ExtractedItem.Maximum + RetainedTag, Appearance.MaxSize) + 1];
         private readonly byte[] itemBuffer = new byte[ItemState.MaxSize];
         public event Action<ItemState, long> ItemReceived;
         private readonly byte[] enemyBuffer = new byte[EnemySnapshot.Size];
@@ -270,6 +270,7 @@ namespace RetubedCoop
             if (network != null && !network.Allows(source.Address)) return false;
             if (host != null && !host.Equals(source)) return false;
             if (length >= 4 && (incoming[3] == 52 || incoming[3] == 53)) return ReceiveProbe(source, length, now);
+            if (length >= 4 && incoming[3] == 54) return ReceiveRetained(length,now);
             if (probe != null) return ReceiveAnchor(source, length, now);
             if (length == TravelSize && (incoming[3] == 23 || incoming[3] == 24 || incoming[3] == 26)) return ReceiveReturn(source, length, now);
             if (Returning) return false;

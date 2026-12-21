@@ -1,9 +1,10 @@
 [CmdletBinding()]
-param([datetime]$VerifySince)
+param([datetime]$VerifySince, [switch]$KeepEquipment)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $variables = @{
     RETUBED_COOP_TRIAL_REJOIN = 'write'
+    RETUBED_COOP_TRIAL_KEEP = [int]$KeepEquipment.IsPresent
     RETUBED_COOP_TRIAL_SEED = '-2000510018'
     RETUBED_COOP_TRIAL_GUN_GRID = '1'
     RETUBED_COOP_TRIAL_DISCONNECT = '1'
@@ -34,6 +35,7 @@ try {
         '[Rejoin] PASS quitting original guest.',
         '[Rejoin] PASS preserved guest damage and eight drop receipts.'
     )
+    if ($KeepEquipment) { $required[2] = '[Rejoin] PASS preserved guest damage and retained equipment.' }
     for ($i=0; $i -lt $logs.Count; $i++) {
         if (!(Select-String -LiteralPath $logs[$i].FullName -SimpleMatch $required[$i] -Quiet)) {
             throw "Missing $($required[$i]) in $($logs[$i].Name)"
@@ -46,6 +48,11 @@ try {
     }
     if (@($layouts | Sort-Object -Unique).Count -ne 1) { throw 'Restart generated a different level.' }
     $drops = @(Select-String -LiteralPath $logs[0].FullName -Pattern '^\[Disconnect\] (Restored personal|Dropped wearable).* seed=(-?\d+)')
+    if ($KeepEquipment) {
+        if ($drops.Count) { throw 'Retained equipment also dropped in the world.' }
+        Write-Host 'PASS live guest restart with retained equipment and no host drops.'
+        return
+    }
     if ($drops.Count -ne 8 -or @($drops | ForEach-Object { $_.Matches[0].Groups[2].Value } | Sort-Object -Unique).Count -ne 8) {
         throw 'Expected eight distinct host drops.'
     }

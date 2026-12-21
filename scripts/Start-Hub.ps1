@@ -192,6 +192,9 @@ try {
             } else {
                 @('Returned to last tracked position.', '[Rejoin] Restored guest position and health.', '[Rejoin] PASS preserved guest damage and eight drop receipts.', '[Rejoin] PASS live facility tracking resumed.')
             }
+            if ($HostAddress -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'read' -and $env:RETUBED_COOP_TRIAL_KEEP -eq '1') {
+                $required[2] = '[Rejoin] PASS preserved guest damage and retained equipment.'
+            }
             foreach ($text in $required) {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $text -Quiet)) { throw "Missing $text in $log" }
             }

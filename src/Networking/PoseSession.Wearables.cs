@@ -86,6 +86,7 @@ namespace RetubedCoop
                 uint token = PosePacket.Read(incoming,68+i*4);
                 if (token == 0) continue;
                 if (RemoveWearable == null) continue;
+                ExcludeTransferred(token);
                 RemoveWearable(token);
                 mask |= 1u << i;
             }

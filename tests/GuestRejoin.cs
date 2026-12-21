@@ -36,7 +36,16 @@ static partial class Program
         int shots = 0;
         host.ShotReceived += _ => shots++;
         original.RequestShot(101,202,Frame(33,200).RightHand,200);
-        original.PublishLook(new Appearance { Height = 1.8f },0);
+        var originalLook = new Appearance { Height = 1.8f, Count = 1 };
+        originalLook.Worn[3] = 95;
+        originalLook.WearTokens[3] = 20;
+        originalLook.WearSeeds[3] = -330;
+        originalLook.PocketMasks[3] = 1;
+        originalLook.Items[0] = 77;
+        originalLook.Scale[0] = 1;
+        originalLook.Mounts[0] = new TrackedPose(0,-.4f,0,0,0,0,1);
+        original.PublishLook(originalLook,0);
+        original.PublishPersonal(originalLook,0,21,77,new ExtractedItem(-440,new[] {(31u,false),(32u,true)}));
         original.Ping(PingKind.Location,1,2,3,200);
         original.SendVoice(new byte[VoicePacket.Payload],200);
         original.SendVoice(new byte[VoicePacket.Payload],201);
@@ -124,6 +133,11 @@ static partial class Program
         Pump(guest,4450);
         Check(guest.Playing && guest.LocalHealth?.Phase == Life.Down && guest.LocalHealth?.Remaining == 27000 &&
             teleports == 1 && !guest.TravelFailed, "downed guest resumes without free revive");
+        var kept = guest.TakeRetained();
+        Check(kept != null && kept[3]?.Token == 20 && kept[3].Seed == -330 &&
+            kept[Appearance.PhysicalSlots]?.Carrier == 3 && kept[Appearance.PhysicalSlots].Snapshot.Seed == -440 &&
+            kept[Appearance.PhysicalSlots].Snapshot.Rounds[1].Fired && guest.TakeRetained() == null,
+            "pre-deadline restart returns belt and exact ammunition once");
         guest.Publish(Frame(37,guest.PacketTime(4480)));
         guest.RequestShot(101,202,anchor.RightHand,4480);
         var resumedLook = new Appearance { Height = 1.75f };

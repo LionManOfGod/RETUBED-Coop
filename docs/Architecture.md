@@ -117,13 +117,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v45 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v46 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 45 |
+| 2 | Version 46 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -1119,22 +1119,39 @@ Tailscale peer filter remains in effect. Initial key exchange assumes
 trusted peers and network privacy. It is not encrypted by the mod.
 
 A fresh guest process can check a saved facility before loading it.
-Types 52 and 53 are 136 bytes each. The guest header and fresh 16-byte
+Types 52 and 53 are 140 bytes each. The guest header and fresh 16-byte
 nonce precede the last accepted pose sequence and time (both zero on
 request). The next 48 bytes contain the last shot, voice, ping, press,
 scan, withdrawal, resource and extraction counters, three appearance
 sequences and the highest transferred gear token. These are zero on
-request. A 32-byte HMAC-SHA256 covers those 104 bytes plus the registered
+request. At offset 104 the guest requests gear only after loading (1).
+The host returns a 32-bit mask of retained slots there. A 32-byte
+HMAC-SHA256 covers those 108 bytes plus the registered
 profile GUID, host ID, layout, stage, seed and options in that order.
 The host replies only for parked campaign members. The guest retries
 every 500 ms for 15 seconds and accepts one matching reply. After up to
 120 seconds for loading it compares the generated layout and repeats
 the exchange with a new nonce. The parked pose must still match. This check
-does not attach the endpoint or release equipment. During a desktop restart trial, the guest then sends tracking samples
+does not attach the endpoint or release equipment.
+
+Each type 54 reply carries one private slot from the host's last confirmed
+snapshot. The header precedes the mask, slot, token, content and placement
+at offsets 32–48. Placement is the carrier slot plus one, zero for no
+carrier, with bit 8 set for grids. The extracted item format starts at
+offset 52. A 32-byte HMAC-SHA256 over the challenge nonce followed by
+the packet body binds each page to this attempt. The guest waits for
+every advertised slot and rejects duplicate ownership tokens. A retry
+requests the entire set. New drop receipts supersede retained entries
+until the host accepts the post-teleport pose.
+
+During a desktop restart trial, the guest then sends tracking samples
 through the ordinary route challenge. It waits for a teleport, a newer
 sample and its own host health snapshot before enabling gameplay. The
-new process continues the saved packet clock and counters. Inventory
-restoration remains incomplete, so normal profiles cannot use this path.
+new process continues the saved packet clock and counters. Supported
+private gear is rebuilt once, with wearable carriers before their contents.
+A compatible pocket or grid in the original carrier is preferred. Held
+or unmatched items become local pickups near the player's feet. Missing
+snapshots and unresolved transactions still limit this to test profiles.
 
 For a paired campaign lab run, RETUBED_COOP_TRIAL_DISCONNECT=1 pauses
 guest pose traffic for 32.5 seconds and checks a physical belt item,
