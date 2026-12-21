@@ -22,6 +22,8 @@ namespace RetubedCoop
             this.guest = guest;
             manager = Object.FindFirstObjectByType<Challenge_Manager>(FindObjectsInactive.Include);
             active = this;
+            hooks.Patch(AccessTools.Method(typeof(Player), "Teleport", new[] { typeof(Transform), typeof(bool) }),
+                postfix: new HarmonyMethod(typeof(RangeScores), nameof(Teleported)));
             var type = typeof(Challenge_Manager);
             hooks.Patch(AccessTools.Method(type, "CompleteChallenge"),
                 prefix: new HarmonyMethod(typeof(RangeScores), nameof(Complete)));
@@ -142,6 +144,7 @@ namespace RetubedCoop
             if (!manager || !manager.scoreCard) return;
             if (guest)
             {
+                FollowHost(now);
                 if (!session.LatestScore.HasValue) return;
                 var score = session.LatestScore.Value;
                 if (presented && score.Revision == state.Revision && score.Phase != RangePhase.Running) return;
@@ -176,6 +179,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            if (moving) ViewFade.FadeToColor(default, .2f);
             if (active == this) active = null;
             hooks.UnpatchSelf();
         }

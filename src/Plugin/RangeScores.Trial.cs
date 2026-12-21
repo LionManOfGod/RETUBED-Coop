@@ -7,14 +7,86 @@ namespace RetubedCoop
     internal sealed partial class RangeScores
     {
         private bool fixture;
+        private uint testedBay;
+        private uint expectedRevision = 1;
+        private long landedAt;
+        private bool TravelTrial(long now, bool returning)
+        {
+            if (testedBay == 0)
+            {
+                if (Arriving()) return false;
+                foreach (var bay in manager.bays)
+                {
+                    if (!bay || !bay.PlayerSpawnPoint || !manager.playerStartPoint ||
+                        Vector3.Distance(bay.PlayerSpawnPoint.position, manager.playerStartPoint.position) < 4f) continue;
+                    testedBay = (uint)bay.bayType + 1;
+                    break;
+                }
+                if (testedBay == 0) throw new System.Exception("No distinct challenge bay in scene.");
+            }
+            uint target = returning ? 0u : testedBay;
+            var anchor = Destination(target);
+            var player = Singleton<Player>.I;
+            if (!guest && session.BayRevision != expectedRevision)
+            {
+                player.Teleport(anchor);
+                if (session.Bay != target || session.BayRevision == 0)
+                    throw new System.Exception("Native teleport was not published.");
+            }
+            if (session.BayRevision != expectedRevision || session.Bay != target || (guest && arrived != session.BayRevision))
+                return false;
+            var delta = player.Head.position - anchor.position;
+            float distance = new Vector2(delta.x, delta.z).magnitude;
+            if (distance > 2.5f || Mathf.Abs(delta.y) > 3 || (guest && distance < .5f))
+            {
+                if (now - lastCheck > 1500)
+                {
+                    Debug.Log($"[Sandbox] Waiting bay={target} head={player.Head.position} motor={player.transform.position} anchor={anchor.position} d={distance}");
+                    lastCheck = now;
+                }
+                return false;
+            }
+            if (landedAt == 0) landedAt = now;
+            if (now - landedAt < (guest ? 350 : 1300)) return false;
+            landedAt = 0;
+            Debug.Log($"[Sandbox] PASS {(returning ? "lobby return" : "bay arrival")} bay={target} offset={distance:F2}");
+            expectedRevision++;
+            return true;
+        }
+
+        private long lastCheck;
+        private bool inBay, returned;
         private int step = -1;
         private long changedAt;
 
         // Exercise the native cards with known scores without invoking solo submission.
         public bool CheckTrial(long now)
         {
-            if (step == 4) return true;
             if (!manager || !manager.scoreCard) throw new System.Exception("Missing native scorecard.");
+            if (step == 4)
+            {
+                if (!returned)
+                {
+                    if (!TravelTrial(now, true)) return false;
+                    returned = true;
+                    if (!guest) Change(RangePhase.Idle);
+                }
+                // Both peers must be back before the guest begins the shared pickup.
+                return state.Phase == RangePhase.Idle;
+            }
+            if (!inBay)
+            {
+                if (!TravelTrial(now, false)) return false;
+                if (expectedRevision == 2)
+                {
+                    // Move away locally, then require a new teleport to the same bay.
+                    var lobby = manager.playerStartPoint;
+                    Singleton<Player>.I.Teleport(lobby.position, lobby.forward);
+                    return false;
+                }
+                Debug.Log("[Sandbox] PASS same bay restart");
+                inBay = true;
+            }
             var card = manager.scoreCard;
             if (step == -1)
             {
@@ -102,7 +174,7 @@ namespace RetubedCoop
             card.DismissCard();
             Debug.Log("[Sandbox] PASS failure, dismissal, standard and practical scores");
             step++;
-            return true;
+            return false;
         }
     }
 }

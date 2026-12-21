@@ -101,6 +101,18 @@ feeds known values into ChallengeScene and checks the displayed text.
 The trial skips teleportation after dismissal. It does not simulate
 a complete two-shooter course.
 
+Type 33 is a 44-byte host message for movement within the current
+range. The revision changes when the host teleports to a native bay
+spawn or lobby, even on a restart at the same location. The remaining
+fields identify the bay (zero for the lobby) and guest slot. Guests
+are ranked by player ID within the frozen party. The host repeats the
+latest destination every 250 ms and each guest applies a revision once.
+The guest waits for the entrance extruder to finish and resolves the
+destination using its own scene. It checks floor slope and capsule
+clearance before teleporting. If no offset fits it uses the native
+spawn point. The desktop fixture moves both players away before
+repeating a bay teleport, then checks their head locations on return.
+
 ## Remote player appearance
 
 The Hub mirror supplies the body mesh, materials and four bind poses.

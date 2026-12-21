@@ -105,6 +105,53 @@ static partial class Program
         Console.WriteLine("PASS campaign retries, wrong endpoint, stale seed and timeout");
     }
 
+    static void SandboxBays()
+    {
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(id, 20, bind) { CampaignEnabled = true };
+        using var a = new PoseSession(id, 20, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        using var b = new PoseSession(id, 20, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        using var c = new PoseSession(id, 20, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        var peers = new[] { a, b, c };
+        void PumpGuests(long now)
+        {
+            Thread.Sleep(20);
+            foreach (var peer in peers) peer.Pump(now);
+        }
+        foreach (var peer in peers) peer.Publish(Frame(1, 10));
+        Thread.Sleep(20);
+        host.Pump(20);
+        Check(!host.MoveToBay(3), "no bay in Hub");
+        host.StartSandbox(4, 30);
+        PumpGuests(40);
+        host.ConfirmLayout(97);
+        foreach (var peer in peers) peer.ConfirmLayout(97);
+        PumpGuests(50);
+        Thread.Sleep(20);
+        host.Pump(60);
+        PumpGuests(70);
+        Check(!a.MoveToBay(1) && !host.MoveToBay(PoseSession.LastBay + 1) && host.MoveToBay(3), "host bay gate");
+        host.Pump(80);
+        PumpGuests(90);
+        var slots = peers.Select(p => p.BaySlot).ToArray();
+        Check(slots.OrderBy(x => x).SequenceEqual(new[] {1,2,3}) &&
+            peers.All(p => p.Bay == 3 && p.BayRevision == 1), "three guest landing slots");
+        host.Pump(350);
+        PumpGuests(360);
+        Check(peers.All(p => p.BayRevision == 1), "repeat does not move twice");
+        host.MoveToBay(3);
+        host.Pump(370);
+        PumpGuests(380);
+        Check(peers.All(p => p.BayRevision == 2 && p.Bay == 3), "same bay restart");
+        host.MoveToBay(0);
+        host.Pump(390);
+        PumpGuests(400);
+        Check(peers.All(p => p.BayRevision == 3 && p.Bay == 0) &&
+            peers.Select(p => p.BaySlot).SequenceEqual(slots), "stable return positions");
+        Console.WriteLine("PASS four-player range travel, guest gate, repeat, restart and lobby slots");
+    }
+
     static void SandboxSpawns()
     {
         var id = Guid.NewGuid();
@@ -597,6 +644,7 @@ static partial class Program
         HubExit(false);
         HubExit(true);
         HubExit(true, true);
+        SandboxBays();
         SandboxSpawns();
         Console.WriteLine("PASS sandbox map, blocked facility advance and group return");
         Console.WriteLine("PASS host and guest Hub exits, unavailable handle, retry and result isolation");
