@@ -217,3 +217,23 @@ and deposited that coin, and only the guest received 50. The guest then
 withdrew it, leaving one shared coin and both balances at zero. Both
 desktop games exited with zero exceptions. Fifteen standalone groups
 passed. Real hands, multi-grab and persistent accounts remain unverified.
+
+## Public level dispenser and shared recycler
+
+Hub VendOS, inventory and pneumatic extraction remain client-local.
+Facility clients request actions through their own RecyclR panels. The
+host applies the native resource rules, rescans the chute before consuming
+items and shares physical resource packs detected on the shelf.
+
+The first dispense trial produced one shared 200-metal pack. A subsequent
+seed failed admission with 35 eligible drops on the host and 36 on the
+guest. Admission now compares the available item catalog instead of
+asynchronous spawn counts. The host supplies actual drops. Replaying that
+seed matched 944 catalog IDs and generated 35 drops on each client.
+A guest native dispense action reduced metal from 200 to zero and both
+clients saw item 36. The desktop fixture placed it in the native chute.
+Guest recycling restored 200 metal on both clients and the pack disappeared.
+Both processes exited normally with previously observed Throwable and
+VirtualJoint exceptions on teardown. Sixteen standalone groups passed.
+Guest transfers into native private extractors, other VendOS apps and
+persistent personal savings still need implementation and verification.

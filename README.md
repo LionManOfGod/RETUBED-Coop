@@ -56,6 +56,18 @@ the headset. Losing tracking for over 350 ms drops the item. These slots
 last only in the current scene. Individual item actions such as consuming
 a pickup or spending coins are still pending. Exit both clients to end the test.
 
+## Recyclers and extraction
+
+The Hub inventory panel, resource balances and recycler stay local to
+each player's isolated profile. In a facility, all recyclers draw from one
+level pool of meat, metal and mustard. The machine menus are local. Open
+the recycler, drop shared objects into the chute and press recycle.
+Dispensed packs appear on the shared shelf for anyone to take.
+
+Pneumatic loot extractors are private. Their controls and contents stay
+on each client. Guest transfer of shared objects into native extraction
+containers and persistent personal stashes are still pending.
+
 ## ATMs
 
 Use `-Combat` on both clients or enter the campaign. Each player operates

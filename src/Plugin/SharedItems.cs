@@ -36,7 +36,6 @@ namespace RetubedCoop
             return primary && bodies.ContainsKey(primary);
         }
         private readonly Dictionary<Interactable, Body> bodies = new Dictionary<Interactable, Body>();
-        private readonly HashSet<uint> generatedContent = new HashSet<uint>();
         private readonly Dictionary<uint, View> views = new Dictionary<uint, View>();
         private readonly List<Interactable> gone = new List<Interactable>();
         private readonly List<uint> expired = new List<uint>();
@@ -112,11 +111,23 @@ namespace RetubedCoop
             }
         }
 
+        internal Interactable TrialBody(uint id)
+        {
+            foreach (var pair in bodies) if (pair.Value.Lease.Id == id) return pair.Key;
+            return null;
+        }
+
+        public bool InUse(VirtualRigidbody body)
+        {
+            var item = body.GetComponent<Interactable>();
+            return item && (item.IsBeingHeld || (bodies.TryGetValue(item, out var shared)
+                && shared.Lease.Owner != 0));
+        }
+
         public void BindLoot(Interactable item)
         {
             var def = item.GetComponent<SerializableObjectRoot>().ItemDef.GetAsset();
             if (!items.TryGetId(def, out var id)) throw new InvalidOperationException("Unknown generated loot.");
-            generatedContent.Add(id);
             if (guest) item.gameObject.SetActive(false);
             else Register(item, true);
         }
@@ -419,7 +430,7 @@ namespace RetubedCoop
             if (!views.TryGetValue(state.Id, out var view))
             {
                 if (views.Count >= Limit || !items.TryGetValue(state.Content, out var item) ||
-                    (state.Chamber == ChamberState.None ? !generatedContent.Contains(state.Content) && !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>() :
+                    (state.Chamber == ChamberState.None ? !session.Playing && !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>() :
                         !item.HasProperty<ItemFirearmDef>())) return;
                 view = new View { Asset = item.Prefab.GetHandle(), Root = new GameObject("Shared " + item.name).transform };
                 if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root) == 0)

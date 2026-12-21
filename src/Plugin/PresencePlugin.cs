@@ -38,6 +38,7 @@ namespace RetubedCoop
         private SharedItems shared;
         private readonly Wallets wallets = new Wallets();
         private SharedAtms bank;
+        private LevelRecycler recycler;
         private bool bankingTrial;
         private HandoffTrial handoff;
         private ReviveTrial revive;
@@ -165,7 +166,11 @@ namespace RetubedCoop
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
                         shared = new SharedItems(session, items, player, guest, targets);
-                        if (session.Playing) campaign.Loot.Bind(shared, guest);
+                        if (session.Playing)
+                        {
+                            campaign.Loot.Bind(shared, guest);
+                            recycler = new LevelRecycler(session, shared, items, targets, guest, smoke);
+                        }
                         bank = new SharedAtms(session, wallets, shared, player,
                             id => id == session.LocalId ? local.Phase == Life.Standing :
                             targets.TryGetValue(id, out var peer) && peer.Active, guest, bankingTrial);
@@ -223,7 +228,7 @@ namespace RetubedCoop
                             }
                         }
                         if (session.Playing && smoke && guest)
-                            frame = campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
+                            frame = campaign.Loot.Verified ? recycler.Reach(frame) : campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
                                 campaign.Doors.Reach(frame);
                         if (bankingTrial) frame = bank.Reach(frame, now);
                         if (revive != null) frame = revive.Reach(frame, session, guest);
@@ -257,6 +262,7 @@ namespace RetubedCoop
                     SyncHealth(now);
                     shared.Update(now);
                     bank.Update(now);
+                    recycler?.Update(now);
                 }
                 if (voice != null && player.Head)
                 {
@@ -279,6 +285,11 @@ namespace RetubedCoop
                     if (campaign != null && !campaign.Loot.Verified)
                     {
                         campaign.Loot.Check(shared, session, guest, now);
+                        return;
+                    }
+                    if (recycler != null && !recycler.Verified)
+                    {
+                        recycler.Check();
                         return;
                     }
                     if (bankingTrial && !bank.Verified) return;
@@ -606,6 +617,8 @@ namespace RetubedCoop
             pings = null;
             gate?.Dispose();
             gate = null;
+            recycler?.Dispose();
+            recycler = null;
             bank?.Dispose();
             bank = null;
             shared?.Dispose();

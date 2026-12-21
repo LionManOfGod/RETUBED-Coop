@@ -195,6 +195,41 @@ static partial class Program
         Check(guest.LocalBalance == 30 && other.LocalBalance == 10 && host.LocalBalance == 0,
             "only purchasing player pays");
         Console.WriteLine("PASS separate player balances, duplicate coins, insufficient funds and one shared payout per withdrawal");
+        int operations = 0;
+        var stock = new Resources3(0, 200, 0);
+        host.ResourceHandler = (player, machine, action, amount, pose) =>
+        {
+            Check(machine == 27 && player == guest.LocalId && action == ResourceAction.Dispense &&
+                amount.Fits(stock) && amount.Metal == 200, "facility resource request");
+            operations++;
+            stock = default;
+            return true;
+        };
+        guest.Publish(Frame(4, 7200));
+        other.Publish(Frame(4, 7200));
+        Thread.Sleep(20);
+        host.Pump(7210);
+        host.PublishResources(stock, 27, 2);
+        Thread.Sleep(20);
+        guest.Pump(7220);
+        other.Pump(7220);
+        Check(guest.Pool.Metal == 200 && other.Pool.Metal == 200 &&
+            !guest.RequestResources(27, ResourceAction.Dispense, new Resources3(-1, 200, 0), 7220) &&
+            !guest.RequestResources(27, ResourceAction.Dispense, new Resources3(0, 5001, 0), 7220),
+            "resource pool snapshot and invalid amounts");
+        Check(guest.RequestResources(27, ResourceAction.Dispense, stock, 7230), "request pack");
+        Thread.Sleep(20);
+        host.Pump(7240);
+        guest.Pump(7380);
+        Thread.Sleep(20);
+        host.Pump(7390);
+        host.PublishResources(stock, 27, 1);
+        Thread.Sleep(20);
+        guest.Pump(7400);
+        other.Pump(7400);
+        Check(operations == 1 && guest.Waiting == ResourceAction.None &&
+            guest.Pool.Metal == 0 && other.Pool.Metal == 0, "single public dispense after retry");
+        Console.WriteLine("PASS level resource limits, shared debit, retries and acknowledgement");
         Console.WriteLine("PASS door input, cooldown, duplicate, stale tracking and lock flags");
         Console.WriteLine("PASS campaign barrier, long load, frozen roster, layout mismatch and facility poses");
     }

@@ -54,7 +54,11 @@ namespace RetubedCoop
                 if (guest || session.Tracks.Count == 0) { joined = 0; return false; }
                 if (joined == 0) joined = now;
                 if (now - joined < 3000) return false;
-                session.StartCampaign(BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0), now);
+                int seed = BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0);
+                if (Environment.GetEnvironmentVariable("RETUBED_COOP_SMOKE") == "1" &&
+                    int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SEED"), out int fixedSeed))
+                    seed = fixedSeed;
+                session.StartCampaign(seed, now);
             }
             if (!loading)
             {

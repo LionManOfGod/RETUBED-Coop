@@ -228,6 +228,7 @@ namespace RetubedCoop
                 else Rejected++;
             }
             if (host != null) RetryShots(now);
+            RetryResources(now);
             RetryWithdrawal(now);
             RetryPress(now);
             TickTravel(now);
@@ -240,6 +241,7 @@ namespace RetubedCoop
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
             if (length == withdrawal.Length) return ReceiveWithdrawal(source, length, now);
+            if (length == ResourceSize) return ReceiveResources(source, length, now);
             if (length == BalanceSize) return ReceiveBalance(length);
             if (length == DoorSize || length == PressSize) return ReceiveDoors(source, length, now);
             if (host != null && length == ItemState.Size)

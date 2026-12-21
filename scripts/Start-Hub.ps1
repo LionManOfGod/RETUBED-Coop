@@ -162,6 +162,13 @@ try {
             if (!$body -or !$view -or $body.Matches[0].Groups[1].Value -ne $view.Matches[0].Groups[1].Value) {
                 throw 'Generated loot ownership diverged.'
             }
+            $recycle = 'PASS shared recycle (id=\d+ content=\d+ metal=[1-9]\d*)'
+            $credited = Select-String -LiteralPath $log.FullName -Pattern $recycle | Select-Object -Last 1
+            $displayed = Select-String -LiteralPath $peer.FullName -Pattern $recycle | Select-Object -Last 1
+            if (!$credited -or !$displayed -or $credited.Matches[0].Groups[1].Value -ne $displayed.Matches[0].Groups[1].Value) {
+                throw 'Recycler output and balances diverged.'
+            }
+            Write-Host "PASS matching recycler $($credited.Matches[0].Groups[1].Value)"
             Write-Host "PASS matching loot $($body.Matches[0].Groups[1].Value)"
             Write-Host "PASS matching facility actors $($seen.Matches[0].Groups[1].Value)"
         }

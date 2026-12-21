@@ -135,6 +135,27 @@ The guest disables native repopulation and checks again for local actors
 during play. Host snapshots drive the guest views. Other enemy types,
 friendlies, loot, alert behavior and events before cleanup need further work.
 
+## Level resources and personal extraction
+
+The Hub uses each client's native inventory and resource panel. Pneumatic
+station controls, storage capacity and extraction remain client-local.
+Shared guest items still need a handoff into the local native container.
+
+In campaign facilities, native VendOS owns one host pool of meat, metal
+and mustard capped at 5,000 each. The pool resets with the level. Menu
+navigation stays local. Guests signal an open chute, recycling or dispensing
+with type 14. The host checks the endpoint, sequence, player state, pose age,
+distance, machine and available resources. A fresh chute scan excludes held
+shared items. Only the host executes recycling and spawns physical packs.
+Shelf sensors add resource packs to the ordinary shared item stream.
+
+Types 14 and 15 are 64 bytes. The request has sequence, pose timestamp,
+station ID, action and three resource amounts at offsets 32 through 56.
+Requests repeat every 150 ms. Responses include sequence, acknowledged
+request, station ID, result, three level balances and a status word at 60.
+Status bits 0 and 1 indicate the extended shelf and open chute. The object
+count starts at bit 8. Other VendOS applications still need integration.
+
 ## Personal ATM balances
 
 ATM navigation and the displayed balance are local. Each host wallet is
@@ -218,8 +239,8 @@ mesh markers with no physics or scripts attached to the marker objects.
 Hub combat tracks up to 24 melee objects and single-barrel self-loading
 firearms first picked up by the host. Campaign mode allows 512 shared
 objects including up to 480 initial drops. Each client reads spawned loot
-from active loot points and includes a sorted list of eligible content IDs
-with multiplicity in its layout check. Structural containers are excluded.
+from active loot points and checks a sorted catalog of item IDs at
+admission. Spawn counts can differ. Only host drops are replicated. Structural containers are excluded.
 After admission the guest deactivates its copies. The host registers the
 physical bodies before anyone grabs them. Type 8 uses a 156-byte snapshot. Its header holds a session-local item ID. Offsets 32, 36 and 40
 are uint32 content ID, ownership epoch and sequence. Offset 44 is a uint64

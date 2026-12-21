@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Footlong;
 using Footlong.PCG;
+using Footlong.Content;
 using Footlong.Serialization;
 using HarmonyLib;
 using UnityEngine;
@@ -41,15 +42,17 @@ namespace RetubedCoop
 
         public FacilityLoot(System.Action<int> add)
         {
-            var content = new List<string>();
+            // Local asynchronous spawn completion can differ. Verify available content,
+            // then take the host's actual drops from the authoritative item stream.
+            var content = ContentLoadManager.GetAssetsOfType<ItemDef>()
+                .Select(d => d.RefId.ToString()).ToList();
             foreach (var root in Generated())
             {
                 if (!root.TryGetComponent<Interactable>(out var item) || !item.throwable ||
                     !item.virtualRigidbody || !item.Rigidbody || item.IsCompoundBody ||
-                    !root.TryGetComponent<SerializableObjectRoot>(out var serial) ||
+                    !root.TryGetComponent<SerializableObjectRoot>(out _) ||
                     (item.throwable.Storable && item.throwable.Storable.IsInStorage)) continue;
                 drops.Add(item);
-                content.Add(serial.ItemDef.GetAsset().RefId.ToString());
             }
             content.Sort(System.StringComparer.Ordinal);
             add(content.Count);
@@ -58,7 +61,7 @@ namespace RetubedCoop
                 add(key.Length);
                 foreach (var c in key) add(c);
             }
-            Debug.Log("[Loot] Eligible generated items=" + content.Count);
+            Debug.Log("[Loot] Eligible generated items=" + drops.Count + " catalog=" + content.Count);
         }
 
         public void Bind(SharedItems shared, bool guest)
@@ -143,10 +146,10 @@ namespace RetubedCoop
                 throw new System.TimeoutException($"Loot trial stalled at id={id} count={shared.Count}/{drops.Count} lifted={lifted}");
             if (guest && id == 0)
             {
-                if (shared.Count < drops.Count && now - started < 2500) return;
+                if (now - started < 500) return;
                 foreach (var state in shared.States())
                 {
-                    if (state.Owner != 0 || state.Id > drops.Count || attempted.Contains(state.Id)) continue;
+                    if (state.Owner != 0 || attempted.Contains(state.Id)) continue;
                     var p = state.Pose;
                     var origin = new Vector3(p.X, p.Y, p.Z);
                     if (Physics.Raycast(origin, Vector3.up, .7f, Singleton<AIManager>.I.environmentLayerMask &
@@ -162,7 +165,7 @@ namespace RetubedCoop
             }
             foreach (var state in shared.States())
             {
-                if (state.Id == 0 || state.Id > drops.Count || (id != 0 && state.Id != id)) continue;
+                if (state.Id == 0 || (!guest && state.Id > drops.Count) || (id != 0 && state.Id != id)) continue;
                 if (granted == 0)
                 {
                     if (state.Owner == 0 || (guest ? state.Owner != session.LocalId : state.Owner == session.LocalId)) continue;

@@ -1,0 +1,291 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Footlong;
+using Footlong.Content;
+using Footlong.Serialization;
+using Footlong.VendOS.RecyclR;
+using HarmonyLib;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+using Terminal = Footlong.VendOS.VendOS;
+
+namespace RetubedCoop
+{
+    // Facility machines only. Hub VendOS and pneumatic containers remain local.
+    internal sealed class LevelRecycler : IDisposable
+    {
+        private sealed class Station
+        {
+            public uint Id, Status;
+            public RecyclR App;
+            public Terminal Terminal => App.VendOS;
+            public Vendo Machine => Terminal.Vendo;
+            public long OpenAt;
+        }
+
+        private static LevelRecycler active;
+        private readonly Harmony patch = new Harmony("org.retubed.coop.recycler");
+        private readonly Dictionary<uint, Station> stations = new Dictionary<uint, Station>();
+        private readonly Dictionary<Terminal, Station> terminals = new Dictionary<Terminal, Station>();
+        private readonly HashSet<ItemDef> modules = new HashSet<ItemDef>();
+        private readonly PoseSession session;
+        private readonly SharedItems shared;
+        private readonly Dictionary<ulong, RemoteTarget> targets;
+        private readonly bool guest, trial;
+        private long now, nextSend, started, completed;
+        private Station fixture;
+        private bool requested, moved, recycling;
+        private uint content;
+        private long nextOpen;
+        private uint pack;
+        private readonly CombatItems items;
+        public bool Verified { get; private set; }
+
+        private static Resources3 Read(Currencies c) => new Resources3(c.Meat, c.Metal, c.Mustard);
+        private static Currencies Convert(Resources3 r) => new Currencies
+            { Meat = r.Meat, Metal = r.Metal, Mustard = r.Mustard };
+
+        public LevelRecycler(PoseSession session, SharedItems shared, CombatItems items,
+            Dictionary<ulong, RemoteTarget> targets, bool guest, bool trial)
+        {
+            this.session = session;
+            this.shared = shared;
+            this.targets = targets;
+            this.items = items;
+            this.guest = guest;
+            this.trial = trial;
+            foreach (var app in Object.FindObjectsByType<RecyclR>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                var os = app.VendOS;
+                if (!os || !os.Vendo || !os.Vendo.isActiveAndEnabled || os.InHubMode ||
+                    !os.UseResources || !os.Vendo.Pooper) continue;
+                var p = os.Vendo.transform.position;
+                uint id = 2166136261;
+                foreach (var v in new[] { p.x, p.y, p.z })
+                    id = unchecked((id ^ (uint)Mathf.RoundToInt(v * 100)) * 16777619);
+                var station = new Station { App = app, Id = id };
+                stations.Add(id, station);
+                terminals.Add(os, station);
+                foreach (string field in new[] { "_meatConfig", "_metalConfig", "_mustardConfig" })
+                {
+                    var config = (ResourceTypeConfig)AccessTools.Field(typeof(ResourcePooper), field)
+                        .GetValue(os.Vendo.Pooper);
+                    foreach (var reference in new[] { config.ThousandUnitRef, config.FiveHundredUnitRef,
+                        config.TwoHundredUnitRef })
+                        if (reference.TryGetAsset(out var def)) modules.Add(def);
+                }
+            }
+            Debug.Log($"[Recycler] Terminals={stations.Count} pack types={modules.Count}");
+            if (stations.Count == 0) return;
+            fixture = stations.OrderBy(pair => pair.Key).First().Value;
+            try
+            {
+                active = this;
+                if (guest)
+                {
+                    session.MachineStatus += Apply;
+                    patch.Patch(AccessTools.Method(typeof(RecyclR), "Update"),
+                        postfix: new HarmonyMethod(typeof(LevelRecycler), nameof(Panel)));
+                    patch.Patch(AccessTools.Method(typeof(ResourceExtractionSection), "DoPoop"),
+                        prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(Dispense)));
+                }
+                else session.ResourceHandler = Handle;
+                patch.Patch(AccessTools.Method(typeof(RecyclR), nameof(RecyclR.DoRecycle)),
+                    prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(Recycle)));
+            }
+            catch { Dispose(); throw; }
+        }
+
+        private void Apply(uint id, uint status)
+        {
+            if (!stations.TryGetValue(id, out var s) || !s.App || !s.Terminal) return;
+            s.Status = status;
+            s.Terminal.InternalCurrency = Convert(session.Pool);
+            if ((status & 1) != 0) s.Machine.shouldSpawnShelfExtend.Set(.5f);
+            if ((status & 2) != 0) s.Machine.shouldRecycleChuteOpen.Set(.5f);
+        }
+
+        private static void Panel(RecyclR __instance, Button ____recycleButton, TMP_Text ____recycleText,
+            TMP_Text ____contentsText)
+        {
+            var r = active;
+            if (r == null || !r.terminals.TryGetValue(__instance.VendOS, out var s)) return;
+            if (r.now >= s.OpenAt && r.session.Waiting == ResourceAction.None)
+            {
+                r.session.RequestResources(s.Id, ResourceAction.Open, default, r.now);
+                s.OpenAt = r.now + 300;
+            }
+            uint count = s.Status >> 8;
+            ____recycleButton.interactable = count > 0;
+            ____recycleText.text = $"Recycle [{count}]";
+            ____contentsText.text = count == 0 ? "Shared chute empty" : "Shared chute. Recycling destroys all items inside.";
+        }
+
+        private static bool Dispense(Terminal ____vendOS, Currencies? __0)
+        {
+            var r = active;
+            if (r == null || !r.terminals.TryGetValue(____vendOS, out var s)) return true;
+            r.session.RequestResources(s.Id, ResourceAction.Dispense, __0.HasValue ? Read(__0.Value) :
+                r.session.Pool, r.now);
+            return false;
+        }
+
+        private static bool Recycle(RecyclR __instance, List<VirtualRigidbody> ____bodiesToDestroy)
+        {
+            var r = active;
+            if (r == null || !r.terminals.TryGetValue(__instance.VendOS, out var s)) return true;
+            if (r.guest)
+            {
+                r.session.RequestResources(s.Id, ResourceAction.Recycle, default, r.now);
+                return false;
+            }
+            // Re-scan the native sensor even when the host has a different app open.
+            var sensor = s.Machine.RecycleChuteSensor;
+            AccessTools.Method(typeof(VendoObjectSensor), "SenseObjects").Invoke(sensor, null);
+            var sensed = sensor.SensedObjects;
+            if (sensed == null || sensed.Count == 0) return false;
+            AccessTools.Method(typeof(RecyclR), "UpdateItems").Invoke(__instance, new object[] { sensed });
+            if (____bodiesToDestroy.Count == 0 || ____bodiesToDestroy.Any(b => !b || r.shared.InUse(b))) return false;
+            if (r.lastRecycle == Time.frameCount) return false;
+            r.lastRecycle = Time.frameCount;
+            return true;
+        }
+
+        private int lastRecycle = -1;
+
+        private bool Handle(ulong player, uint id, ResourceAction action, Resources3 amount, PoseFrame pose)
+        {
+            if (!targets.TryGetValue(player, out var target) || !target.Active ||
+                !stations.TryGetValue(id, out var s) || !s.App || !s.Machine.isActiveAndEnabled) return false;
+            var eye = new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z);
+            if (Vector3.Distance(eye, s.Machine.SpawnPosition.position) > 2.5f) return false;
+            if (action == ResourceAction.Open) s.Machine.shouldRecycleChuteOpen.Set(.85f);
+            else if (action == ResourceAction.Recycle)
+            {
+                if (!s.Machine.RecycleChuteOpened) return false;
+                s.App.DoRecycle();
+            }
+            else if (action == ResourceAction.Dispense)
+            {
+                if (s.Machine.Pooper.IsPooping || !amount.Fits(Read(s.Terminal.InternalCurrency))) return false;
+                s.Machine.Pooper.PoopResources(Convert(amount));
+                Debug.Log("[Recycler] Accepted guest dispense.");
+            }
+            else return false;
+            return true;
+        }
+
+        private void Publish(Station s)
+        {
+            if (!s.App || !s.Machine) return;
+            var m = s.Machine;
+            var shelf = m.SpawnShelfSensor.SensedObjects;
+            if (shelf != null)
+                foreach (var group in shelf)
+                    foreach (var body in group)
+                        if (body && body.TryGetComponent<SerializableObjectRoot>(out var root) &&
+                            modules.Contains(root.ItemDef.GetAsset())) shared.Register(body.GetComponent<Interactable>(), true);
+            uint status = (m.SpawnShelfExtended ? 1u : 0u) | (m.RecycleChuteOpened ? 2u : 0u);
+            status |= (uint)(m.RecycleChuteSensor.SensedObjects?.Count ?? 0) << 8;
+            session.PublishResources(Read(s.Terminal.InternalCurrency), s.Id, status);
+        }
+
+        public void Update(long time)
+        {
+            now = time;
+            if (!guest && time >= nextSend)
+            {
+                nextSend = time + 150;
+                foreach (var s in stations.Values) Publish(s);
+            }
+        }
+
+        public PoseFrame Reach(PoseFrame frame)
+        {
+            if (!trial || !guest || fixture == null || Verified) return frame;
+            var pos = fixture.Machine.SpawnPosition.position + Vector3.up * .45f;
+            var head = new TrackedPose(pos.x, pos.y, pos.z, 0, 0, 0, 1);
+            return new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, head, head);
+        }
+
+        public void Check()
+        {
+            if (fixture == null) throw new InvalidOperationException("Missing facility recycler.");
+            if (started == 0)
+            {
+                started = now;
+                Debug.Log("[Recycler] Testing machine " + fixture.Id);
+                if (!guest) fixture.Terminal.AddCurrency(new Currencies { Metal = 200 });
+            }
+            if (now - started > 20000) throw new TimeoutException($"Recycler test failed. Pool={session.Pool.Metal} requested={requested} pack={pack}");
+            if (guest && !requested && session.Pool.Metal == 200 && now - started > 600)
+            {
+                var section = (ResourceExtractionSection)AccessTools.Field(typeof(RecyclR), "_resourceExtractionSection").GetValue(fixture.App);
+                section.PoopMetal();
+                requested = session.Waiting == ResourceAction.Dispense;
+            }
+            if (completed != 0 && now - completed > 600)
+            {
+                var machine = fixture.Machine;
+                if (guest)
+                {
+                    if (session.Waiting == ResourceAction.None && !recycling)
+                    {
+                        if ((fixture.Status >> 8) > 0 && (fixture.Status & 2) != 0)
+                        {
+                            fixture.App.DoRecycle();
+                            recycling = session.Waiting == ResourceAction.Recycle;
+                            Debug.Log("[Recycler] Guest pressed recycle.");
+                        }
+                        else if (now >= nextOpen)
+                        {
+                            session.RequestResources(fixture.Id, ResourceAction.Open, default, now);
+                            nextOpen = now + 300;
+                        }
+                    }
+                }
+                else if (machine.RecycleChuteOpened && !moved)
+                {
+                    var sensor = machine.RecycleChuteSensor;
+                    var volumes = (Transform[])AccessTools.Field(typeof(VendoObjectSensor), "_senseVolumes").GetValue(sensor);
+                    var item = shared.TrialBody(pack);
+                    item.Rigidbody.isKinematic = true;
+                    item.Rigidbody.position = volumes[0].position;
+                    moved = true;
+                    Debug.Log("[Recycler] Placed public pack in native chute.");
+                }
+                if (session.Pool.Metal > 0 && !shared.States().Any(s => s.Id == pack))
+                {
+                    Debug.Log($"[Recycler] PASS shared recycle id={pack} content={content} metal={session.Pool.Metal}");
+                    Verified = true;
+                }
+                return;
+            }
+            if (session.Pool.Metal != 0 || now - started < 900 || (guest && !requested)) return;
+            foreach (var state in shared.States())
+            {
+                if (state.Id == 0 || !modules.Contains(items[state.Content])) continue;
+                if (Vector3.Distance(new Vector3(state.Pose.X, state.Pose.Y, state.Pose.Z),
+                    fixture.Machine.SpawnPosition.position) > 1.6f) continue;
+                if (completed != 0) return;
+                pack = state.Id;
+                content = state.Content;
+                completed = now;
+                Debug.Log($"[Recycler] PASS shared pool debit and public pack id={pack} content={content}");
+                return;
+            }
+        }
+
+        public void Dispose()
+        {
+            session.MachineStatus -= Apply;
+            session.ResourceHandler = null;
+            if (active != this) return;
+            active = null;
+            patch.UnpatchSelf();
+        }
+    }
+}
