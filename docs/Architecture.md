@@ -605,6 +605,13 @@ released gun trigger. Hand displacement along the gun axis drives native
 bolt motion. A temporary cyclic event limits spring return until the
 hand releases, loses tracking or leaves the pull path. The guest moves
 the slide's rigid meshes along local Z using the replicated bolt fraction.
+The guest caches the firearm's native cyclic bolt handle grab points.
+At squeeze, distance in slide space and controller orientation select
+the grip, distinguishing nearby palm and pinch poses. The selected pose
+follows the replicated slide transform until release. Missing handle
+assets leave the tracked glove unchanged. The host's Magazine trial
+checks the offhand finger rotations at full pull and verifies release
+after chambering, before the first shot.
 Custom handle animations, attachment modifiers, per-round magazine
 composition on guests, native storage and melee damage attribution remain open.
 

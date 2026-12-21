@@ -303,7 +303,9 @@ guest's transmitted poses and saves a close-up as `grip.png` in its
 disposable profile. Magazine checks the opposite hand's grip on the
 loose magazine. It starts with a
 closed slide, empty chamber and two rounds in a seated magazine. The guest
-racks the slide beside a loose magazine, fires twice, then swaps in the
+racks the slide beside a loose magazine. The host checks that the offhand
+uses a native slide pose at full pull, saves `slide.png` and checks that
+the glove releases before firing. The guest fires twice, then swaps in the
 spare and fires a third time. The Magazine trial also checks a
 Magma45 suppressor through guest pickup, release and host recovery.
 Only the M1911A1 has been tested.

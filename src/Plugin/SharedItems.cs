@@ -113,6 +113,8 @@ namespace RetubedCoop
             public bool Following;
             public GrabPoint Handle;
             public Transform Slide;
+            public GrabPoint[] SlideHandles;
+            public GrabPoint SlideGrip;
             public float Stroke;
             public Vector3 SlideOrigin;
             public ItemState State;
@@ -570,7 +572,10 @@ namespace RetubedCoop
                     {
                         view.Following = FollowHand(view, now, scripted);
                         if (!view.Following)
+                        {
+                            view.SlideGrip = null;
                             PresencePlugin.Move(view.Root, view.State.Pose, 1 - Mathf.Exp(-Time.unscaledDeltaTime * 30));
+                        }
                         if (view.Flash) view.Flash.enabled = now < view.FlashUntil;
                     }
                 }
@@ -691,6 +696,7 @@ namespace RetubedCoop
                         view.Slide = new GameObject("Slide").transform;
                         view.Slide.SetParent(view.Root,false);
                         view.Stroke = bolt.CycleLengthMeters;
+                        view.SlideHandles = SharedSlide.Handles(firearm);
                         view.SlideOrigin = firearm.transform.InverseTransformPoint(slide.position);
                         foreach (var pair in copies)
                             if (pair.Key.transform.IsChildOf(slide)) pair.Value.transform.SetParent(view.Slide,true);

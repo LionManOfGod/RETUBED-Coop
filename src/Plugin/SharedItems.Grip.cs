@@ -76,7 +76,50 @@ namespace RetubedCoop
             if (!pose.IsValid || (target-Position(state.Pose)).sqrMagnitude > .35f*.35f) return false;
             view.Root.SetPositionAndRotation(target, q*rotation);
             hands.Hold(state.Hand,view.Handle,view.Asset.Object.transform,offset,rotation,request.Trigger);
+            if (view.Slide && request.Trigger <= 10) FollowSlide(view, !isLeft, scripted);
+            else view.SlideGrip = null;
             return true;
+        }
+
+        private void FollowSlide(View view, bool offLeft, bool scripted)
+        {
+            var controller = offLeft ? player.LeftInteractionHand : player.RightInteractionHand;
+            bool squeeze = offLeft ? requested.LeftSqueeze : requested.RightSqueeze;
+            if (!squeeze || (!scripted && (!controller.GripInput || controller.IsHoldingSomething)))
+            {
+                view.SlideGrip = null;
+                return;
+            }
+            var pose = scripted ? (offLeft ? requested.LeftHand : requested.RightHand)
+                : PresencePlugin.Capture(controller.ControllerRefTransform());
+            if (!pose.IsValid) return;
+            // The visual slide is a translated copy in firearm space. Keep the
+            // chosen handle throughout the stroke, even as the controller moves.
+            var template = view.Asset.Object.transform;
+            var local = view.Slide.InverseTransformPoint(Position(pose));
+            if ((local-view.SlideOrigin).sqrMagnitude > .22f*.22f) return;
+            if (!view.SlideGrip)
+            {
+                float best = float.PositiveInfinity;
+                var orientation = Quaternion.Inverse(view.Slide.rotation)*Rotation(pose);
+                var hand = offLeft ? Hand.Left : Hand.Right;
+                foreach (var point in view.SlideHandles)
+                {
+                    float distance = (template.InverseTransformPoint(point.transform.position)-local).sqrMagnitude;
+                    if (distance > .22f*.22f) continue;
+                    // Palm and pinch points can occupy the same position.
+                    var expected = Quaternion.Inverse(template.rotation) * point.transform.rotation *
+                        point.GetControllerHoldPose(hand).rotation;
+                    float score = distance + .0004f * (1-Mathf.Abs(Quaternion.Dot(expected.normalized,orientation)));
+                    if (score >= best) continue;
+                    best = score;
+                    view.SlideGrip = point;
+                }
+            }
+            if (!view.SlideGrip) return;
+            var inverse = Quaternion.Inverse(Rotation(pose));
+            hands.Hold(offLeft ? Side.Left : Side.Right, view.SlideGrip, template,
+                inverse*(view.Slide.position-Position(pose)), inverse*view.Slide.rotation, 0);
         }
 
         public bool GripMatchesHost(uint id) => views.TryGetValue(id,out var view) && view.Following &&

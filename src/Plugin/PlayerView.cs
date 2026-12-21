@@ -264,16 +264,17 @@ namespace RetubedCoop
             return true;
         }
 
-        internal void CaptureGrip(Transform gun)
+        internal void CaptureGrip(Transform gun, bool slide = false)
         {
             var renderers = markers[2].GetComponentsInChildren<Renderer>()
+                .Concat(slide ? markers[1].GetComponentsInChildren<Renderer>() : System.Array.Empty<Renderer>())
                 .Concat(gun.GetComponentsInChildren<Renderer>()).ToArray();
             var layers = renderers.Select(r => r.gameObject.layer).ToArray();
             try
             {
                 foreach (var r in renderers) r.gameObject.layer = 30;
                 StashPanel.Capture(gun.position + gun.right*.39f + gun.up*.11f + gun.forward*.13f,
-                    gun, "grip.png", 1 << 30);
+                    gun, slide ? "slide.png" : "grip.png", 1 << 30);
             }
             finally
             {

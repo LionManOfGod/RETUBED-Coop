@@ -20,6 +20,8 @@ namespace RetubedCoop
         private bool rigAligned;
         private bool aligned, restoredGrip, nativeGrip, leftGrip;
         private Quaternion heldRotation;
+        private bool slideFingers, releasedSlide;
+        private GrabPoint[] slidePoints;
         private bool rightFingers, leftFingers, triggerFingers, freedFingers;
 
         private bool Matches(GrabPoint point, Appearance look, int side, bool pressing)
@@ -66,6 +68,23 @@ namespace RetubedCoop
             }
             if (rightFingers && s.Hand == Side.RightHip && !Matches(gun,look,1,false) && !Matches(gun,look,1,true))
                 freedFingers = true;
+            if (reload && !slideFingers && s.Bolt >= 230 && s.Shots == 0 && avatar.TrialFingers(0,look))
+            {
+                slidePoints ??= SharedSlide.Handles(item.GetComponent<SelfLoadingFirearm>());
+                if (slidePoints.Any(point => Matches(point,look,0,false)))
+                {
+                    slideFingers = true;
+                    avatar.CaptureGrip(item.transform, true);
+                    Debug.Log("[CoopTrial] PASS slide glove grip");
+                }
+            }
+            if (slideFingers && !releasedSlide && s.Shots == 0 && s.Bolt == 0 &&
+                s.Chamber == ChamberState.Live && avatar.TrialFingers(0,look) &&
+                !slidePoints.Any(point => Matches(point,look,0,false)))
+            {
+                releasedSlide = true;
+                Debug.Log("[CoopTrial] PASS slide glove release");
+            }
             if (leftFingers || !avatar.TrialFingers(0,look)) return;
             if (TestBelt && s.Hand == Side.Left) leftFingers = Matches(gun,look,0,false);
             if (reload && spare && !spare.IsInserted && spare.GrabPoints.Length > 0)
@@ -453,6 +472,7 @@ namespace RetubedCoop
             {
                 if (!guest)
                 {
+                    if (reload && !releasedSlide) throw new InvalidOperationException($"Missing rendered slide grip or release. Grip={slideFingers}");
                     if (!rightFingers || !leftFingers || !triggerFingers || (TestBelt && !freedFingers))
                         throw new InvalidOperationException($"Glove pose right={rightFingers} left={leftFingers} press={triggerFingers} released={freedFingers}");
                     Debug.Log("[CoopTrial] PASS shared glove fingers and trigger");

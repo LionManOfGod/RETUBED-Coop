@@ -7,6 +7,20 @@ namespace RetubedCoop
     // The native spring closes the action when this temporary forward stop is removed.
     internal sealed class SharedSlide : CyclicBolt.CyclicEvent
     {
+        internal static GrabPoint[] Handles(SelfLoadingFirearm gun)
+        {
+            var points = new System.Collections.Generic.List<GrabPoint>();
+            foreach (var handle in gun.GetComponentsInChildren<CyclicBoltHandle>(true))
+            {
+                if (!(HarmonyLib.AccessTools.Field(typeof(CyclicBoltHandle), "grabPoints")?.GetValue(handle)
+                    is CyclicBoltHandle.BoltHandleGrabPoint[] entries)) continue;
+                foreach (var entry in entries)
+                    if (entry != null && entry.GrabPoint && entry.GrabPoint.mainPose)
+                        points.Add(entry.GrabPoint);
+            }
+            return points.ToArray();
+        }
+
         private CyclicBolt bolt;
         private float limit, start;
         private Vector3 grab;
