@@ -250,6 +250,7 @@ namespace RetubedCoop
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (length >= 4 && incoming[3] == 34) return ReceiveTargets(length);
             if (length >= 4 && incoming[3] == 33) return ReceiveBay(length);
             if (length >= 4 && incoming[3] == 32) return ReceiveScore(length);
             if (length >= 4 && (incoming[3] == 30 || incoming[3] == 31)) return ReceiveSpawn(source, length, now);

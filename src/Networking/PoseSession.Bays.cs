@@ -46,6 +46,7 @@ namespace RetubedCoop
             if (bay > LastBay || revision == 0 || slot == 0 || slot > MaxPeers) return false;
             if (revision == BayRevision) return bay == Bay && slot == BaySlot;
             if (BayRevision != 0 && unchecked((int)(revision - BayRevision)) < 0) return false;
+            TargetCount = 0;
             BayRevision = revision;
             Bay = bay;
             BaySlot = (int)slot;

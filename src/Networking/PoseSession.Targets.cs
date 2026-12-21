@@ -1,0 +1,101 @@
+namespace RetubedCoop
+{
+    public struct RangeTarget
+    {
+        public uint Id, Kind;
+        public TrackedPose Pose;
+        public float X, Y, Z;
+        internal bool Valid => Id != 0 && Kind <= 2 && Pose.IsValid &&
+            System.Math.Abs(X) <= 100 && System.Math.Abs(Y) <= 100 && System.Math.Abs(Z) <= 100;
+    }
+
+    public sealed partial class PoseSession
+    {
+        private const int TargetsPerPage = 24, TargetSize = 48, HeaderSize = 48;
+        public const int TargetLimit = TargetsPerPage * 10;
+        private readonly byte[] targetPacket = new byte[HeaderSize + TargetsPerPage * TargetSize];
+        public RangeTarget[] Targets { get; private set; } = new RangeTarget[TargetLimit];
+        public int TargetCount { get; private set; }
+        private RangeTarget[] staging = new RangeTarget[TargetLimit];
+        private uint targetSequence;
+        private int pages, expected;
+
+        public bool PublishTargets(RangeTarget[] values, int count)
+        {
+            if (!Sandbox || !Playing || host != null || values == null || count < 0 ||
+                count > TargetLimit || count > values.Length) return false;
+            for (int i=0; i<count; i++) if (!values[i].Valid) return false;
+            var b = targetPacket;
+            PosePacket.WriteHeader(b, session, room, 34, LocalId);
+            if (++targetSequence == 0) targetSequence++;
+            PosePacket.Write(b, 32, targetSequence);
+            PosePacket.Write(b, 36, BayRevision);
+            PosePacket.Write(b, 40, (uint)count);
+            int start = 0;
+            do
+            {
+                PosePacket.Write(b, 44, (uint)start);
+                int at = HeaderSize;
+                int end = System.Math.Min(start + TargetsPerPage, count);
+                while (start < end)
+                {
+                    var t = values[start++];
+                    PosePacket.Write(b, at, t.Id);
+                    PosePacket.Write(b, at+4, t.Kind);
+                    PosePacket.WritePose(b, at+8, t.Pose);
+                    PosePacket.WriteFloat(b, at+36, t.X);
+                    PosePacket.WriteFloat(b, at+40, t.Y);
+                    PosePacket.WriteFloat(b, at+44, t.Z);
+                    at += TargetSize;
+                }
+                Broadcast(b, 0, at);
+            } while (start < count);
+            return true;
+        }
+
+        private bool ReceiveTargets(int length)
+        {
+            var b = incoming;
+            if (!Sandbox || !Playing || host == null || length < HeaderSize ||
+                !PosePacket.ReadHeader(b, length, session, room, 34, length, out var sender) ||
+                sender != leader || PosePacket.Read(b, 36) != BayRevision) return false;
+            uint seq = PosePacket.Read(b, 32);
+            int total = (int)PosePacket.Read(b, 40), start = (int)PosePacket.Read(b, 44);
+            if (seq == 0 || (targetSequence != 0 && unchecked((int)(seq - targetSequence)) < 0) ||
+                total < 0 || total > TargetLimit || start < 0 || start % TargetsPerPage != 0 ||
+                start >= System.Math.Max(1,total)) return false;
+            int n = System.Math.Min(TargetsPerPage, total-start);
+            int bit = 1 << (start/TargetsPerPage);
+            if (length != HeaderSize + n*TargetSize ||
+                (seq == targetSequence && (expected != total || (pages & bit) != 0))) return false;
+            // Validate before touching another sequence's pending pages.
+            for (int i=0; i<n; i++) if (!ReadTarget(b, i).Valid) return false;
+            if (seq != targetSequence)
+            {
+                targetSequence = seq;
+                expected = total;
+                pages = 0;
+            }
+            for (int i=0; i<n; i++) staging[start+i] = ReadTarget(b, i);
+            pages |= bit;
+            if (pages == (1 << System.Math.Max(1,(total+TargetsPerPage-1)/TargetsPerPage))-1)
+            {
+                var previous = Targets;
+                Targets = staging;
+                staging = previous;
+                TargetCount = total;
+            }
+            return true;
+        }
+
+        private static RangeTarget ReadTarget(byte[] b, int i)
+        {
+            int at = HeaderSize + i*TargetSize;
+            return new RangeTarget {
+                Id = PosePacket.Read(b, at), Kind = PosePacket.Read(b, at+4),
+                Pose = PosePacket.ReadPose(b, at+8), X = PosePacket.ReadFloat(b, at+36),
+                Y = PosePacket.ReadFloat(b, at+40), Z = PosePacket.ReadFloat(b, at+44)
+            };
+        }
+    }
+}

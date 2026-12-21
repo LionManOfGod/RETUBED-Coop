@@ -72,7 +72,7 @@ namespace RetubedCoop
         {
             if (passed) return;
             if (checkStart == 0) checkStart = now;
-            if (now - checkStart > 35000)
+            if (now - checkStart > 50000)
                 throw new System.TimeoutException($"Sandbox pickup failed items={shared.Count} pistol={pistol} granted={granted}");
             if (!devices.CheckTrial(now) || !scores.CheckTrial(now)) return;
             foreach (var s in shared.States())

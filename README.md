@@ -96,10 +96,15 @@ range lobby. Each guest looks for a clear spot beside the host and
 uses the native spawn point if the area is too crowded. Guests receive
 the host's clock, points and native result card. Each player dismisses
 their own card. Co-op results skip solo leaderboards, medals, XP and
-work orders. The two-client trial uses known score inputs to check
-standard and practical cards and failure handling. Shared target
-movement and scoring live guest hits still need
-end-to-end testing and integration.
+work orders.
+
+Guests see up to 240 standard bullseyes, including moving and no-shoot
+targets. The host simulates guest projectiles and scores impacts.
+The two-client test moves a target, waits for it to settle, fires a
+guest pistol and checks for 100 points on both screens. It also checks
+standard and practical cards and failure handling with known inputs.
+Practical shooting targets still need separate synchronization. Shots
+at targets in motion still need testing under network delay.
 
 To test the large range set `$env:RETUBED_COOP_TRIAL_SANDBOX = '1'`
 and run `./scripts/Start-Hub.ps1 -Pair -Campaign`. Also set

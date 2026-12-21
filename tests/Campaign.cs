@@ -137,13 +137,20 @@ static partial class Program
         var slots = peers.Select(p => p.BaySlot).ToArray();
         Check(slots.OrderBy(x => x).SequenceEqual(new[] {1,2,3}) &&
             peers.All(p => p.Bay == 3 && p.BayRevision == 1), "three guest landing slots");
+        foreach (var peer in peers) peer.Publish(Frame(2, 100));
+        Thread.Sleep(20);
         host.Pump(350);
+        var group = Enumerable.Range(1, PoseSession.TargetLimit).Select(i =>
+            new RangeTarget { Id=(uint)i, Pose=Frame(2,100).Head, X=1, Y=1, Z=1 }).ToArray();
+        Check(host.PublishTargets(group,group.Length), "maximum bullseye group");
         PumpGuests(360);
+        Check(peers.All(p => p.TargetCount == group.Length && p.Targets[group.Length-1].Id == group.Length),
+            "all guests see all pages");
         Check(peers.All(p => p.BayRevision == 1), "repeat does not move twice");
         host.MoveToBay(3);
         host.Pump(370);
         PumpGuests(380);
-        Check(peers.All(p => p.BayRevision == 2 && p.Bay == 3), "same bay restart");
+        Check(peers.All(p => p.BayRevision == 2 && p.Bay == 3 && p.TargetCount == 0), "same bay restart clears targets");
         host.MoveToBay(0);
         host.Pump(390);
         PumpGuests(400);
@@ -203,6 +210,19 @@ static partial class Program
         Thread.Sleep(20);
         guest.Pump(76);
         Check(guest.LatestScore.Value.Time == 41, "timer update");
+        var targets = new RangeTarget[PoseSession.TargetLimit];
+        for (int i=0; i<targets.Length; i++)
+            targets[i] = new RangeTarget { Id=(uint)i+1, Kind=(uint)i%3, Pose=Frame(1,71).Head, X=1,Y=2,Z=.5f };
+        Check(!guest.PublishTargets(targets,25) && host.PublishTargets(targets,25), "only leader supplies targets");
+        Thread.Sleep(20);
+        guest.Pump(77);
+        Check(guest.TargetCount == 25 && guest.Targets[24].Id == 25 && guest.Targets[1].Kind == 1 &&
+            guest.Targets[24].Z == .5f, "multi-page bullseyes");
+        targets[0].X = float.NaN;
+        Check(!host.PublishTargets(targets,1) && host.PublishTargets(targets,0), "invalid scale and clear");
+        Thread.Sleep(20);
+        guest.Pump(78);
+        Check(guest.TargetCount == 0, "bullseye reset");
         Console.WriteLine("PASS host-only range results, detailed scores, stale revision, invalid time and timer updates");
         int calls = 0;
         host.SpawnRequested = (owner, pose, device, content, count) =>

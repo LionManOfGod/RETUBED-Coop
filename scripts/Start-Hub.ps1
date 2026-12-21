@@ -145,10 +145,13 @@ try {
         }
         $facilityTrial = $Campaign -and $env:RETUBED_COOP_TRIAL_SANDBOX -ne '1'
         if ($Campaign -and !$facilityTrial) {
+            if (Select-String -LiteralPath $log.FullName -SimpleMatch 'at Footlong.ConfigurableRespawningBullseye.OnHit' -Quiet) {
+                throw 'Native bullseye hit handler raised an exception.'
+            }
             $map = if ($env:RETUBED_COOP_RANGE -eq 'small') { 'SceneDef_ChallengesRange' } else { 'Scene/ChallengesRangeLarge' }
             $control = if ($HostAddress) { '[Sandbox] Return requested via wrist menu' } else { '[Sandbox] PASS host station button' }
             foreach ($marker in $control, "[Sandbox] Loaded extref://footlong.base/$map catalog=", 'Sandbox player found.',
-                '[Sandbox] PASS bay arrival', '[Sandbox] PASS same bay restart', '[Sandbox] PASS lobby return',
+                '[Sandbox] PASS bay arrival', '[Sandbox] PASS same bay restart', '[Sandbox] PASS shared bullseye hit points=100', '[Sandbox] PASS lobby return',
                 '[Sandbox] PASS running challenge clock and points', '[Sandbox] PASS failure, dismissal, standard and practical scores',
                 '[Sandbox] PASS guest lifted equipped pistol', 'PASS sandbox return with unchanged account') {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $marker -Quiet)) { throw "Missing $marker" }

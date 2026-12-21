@@ -113,6 +113,18 @@ clearance before teleporting. If no offset fits it uses the native
 spawn point. The desktop fixture moves both players away before
 repeating a bay teleport, then checks their head locations on return.
 
+Type 34 carries standard challenge bullseyes from the host. A 48-byte
+header includes sequence, bay revision, total count and page offset.
+Each 48-byte entry contains native instance ID, scoring type, pose and
+scale. Up to ten pages of 24 targets fit in a snapshot. Each datagram
+is at most 1200 bytes. The guest displays the last complete snapshot
+until every page of a newer one arrives, or a new bay revision clears
+the view. An empty snapshot removes all targets. The host samples
+active challenges every 50 ms. Guests copy the native mesh and material
+without running local movement or collision scripts. Guest shots use
+the existing host projectile path. The host's native challenge runner
+owns hit detection, points and group progression.
+
 ## Remote player appearance
 
 The Hub mirror supplies the body mesh, materials and four bind poses.

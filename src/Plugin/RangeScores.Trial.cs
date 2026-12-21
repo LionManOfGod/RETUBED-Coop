@@ -87,6 +87,7 @@ namespace RetubedCoop
                 Debug.Log("[Sandbox] PASS same bay restart");
                 inBay = true;
             }
+            if (!HitTrial(now)) return false;
             var card = manager.scoreCard;
             if (step == -1)
             {

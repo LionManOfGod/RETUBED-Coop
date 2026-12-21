@@ -24,6 +24,8 @@ namespace RetubedCoop
             active = this;
             hooks.Patch(AccessTools.Method(typeof(Player), "Teleport", new[] { typeof(Transform), typeof(bool) }),
                 postfix: new HarmonyMethod(typeof(RangeScores), nameof(Teleported)));
+            hooks.Patch(AccessTools.Method(typeof(global::Challenge), "Reset"),
+                prefix: new HarmonyMethod(typeof(RangeScores), nameof(RetireTargets)));
             var type = typeof(Challenge_Manager);
             hooks.Patch(AccessTools.Method(type, "CompleteChallenge"),
                 prefix: new HarmonyMethod(typeof(RangeScores), nameof(Complete)));
@@ -142,6 +144,7 @@ namespace RetubedCoop
         public void Update(long now)
         {
             if (!manager || !manager.scoreCard) return;
+            UpdateTargets(now);
             if (guest)
             {
                 FollowHost(now);
@@ -179,6 +182,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            foreach (var disc in discs) if (disc) Object.Destroy(disc.gameObject);
             if (moving) ViewFade.FadeToColor(default, .2f);
             if (active == this) active = null;
             hooks.UnpatchSelf();
