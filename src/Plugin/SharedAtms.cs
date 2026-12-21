@@ -161,9 +161,12 @@ namespace RetubedCoop
         {
             var bank = active;
             if (bank == null || !bank.slots.TryGetValue(__instance, out var machine)) return true;
-            if (bank.guest || !machine.Working || bank.now < machine.NextDeposit || !__0.attachedRigidbody)
-                return false;
-            var rb = __0.attachedRigidbody;
+            return Deposit(bank,machine,__0.attachedRigidbody);
+        }
+
+        private static bool Deposit(SharedAtms bank,Machine machine,Rigidbody rb)
+        {
+            if (bank.guest || !machine.Working || bank.now < machine.NextDeposit || !rb) return false;
             var handItem = rb.GetComponent<Interactable>();
             var holder = bank.shared.CurrentHolder(handItem, bank.now);
             if (holder == 0 || !bank.standing(holder)) return false;
@@ -206,6 +209,53 @@ namespace RetubedCoop
                 Debug.Log($"[ATM] Deposit credited to guest={bank.credited} amount={money.Denomination}");
             }
             return false;
+        }
+
+        // Desktop fixture. Drive the real slot handler and compound hand with
+        // a scripted clock so both retry boundaries can be checked exactly.
+        internal static void TrialBundle(InteractionHand hand, Interactable parcel)
+        {
+            var bank = active;
+            var machine = bank.machines.Values.First(m => m.Working);
+            var host = bank.session.LocalId;
+            var account = bank.wallets.Account(host);
+            var bundle = parcel.GetComponent<MultiGrabInstance>();
+            var first = bundle.children[0].GetComponent<Interactable>();
+            var last = bundle.children[1].GetComponent<Interactable>();
+            void Check(int expected, Interactable remaining)
+            {
+                if (bank.wallets.Balance(host) != expected || account.Balance != expected ||
+                    bank.wallets.Balance(bank.session.Tracks.Keys.Single()) != 0 ||
+                    hand.HoldingInteractable != remaining || first.isActiveAndEnabled ||
+                    last.isActiveAndEnabled != (expected == 50))
+                    throw new InvalidOperationException($"Unexpected partial deposit at {expected}, wallet={account.Balance} hand={hand.HoldingInteractable}");
+                account.VerifyCheckout(expected,false);
+            }
+            long start = bank.now;
+            try
+            {
+                Deposit(bank,machine,parcel.Rigidbody);
+                Check(50,last);
+                var coin = last.Rigidbody;
+                bank.now = start+199;
+                Deposit(bank,machine,coin);
+                Check(50,last);
+                bank.now++;
+                using (account.LockDepositTrial()) Deposit(bank,machine,coin);
+                if (machine.NextDeposit != start+700) throw new InvalidOperationException("Second coin missed locked save.");
+                Check(50,last);
+                bank.now = start+699;
+                Deposit(bank,machine,coin);
+                Check(50,last);
+                bank.now++;
+                Deposit(bank,machine,coin);
+                Check(100,null);
+                bank.now += 200;
+                Deposit(bank,machine,coin);
+                Check(100,null);
+                Debug.Log("[ATM] PASS bundle deposit retained second coin through lock and paid holder twice.");
+            }
+            finally { bank.now = start; }
         }
 
         public void Update(long time)

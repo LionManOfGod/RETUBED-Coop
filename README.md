@@ -570,7 +570,9 @@ it into their own account and withdraws it again.
 campaign. It stops the test host after the guest withdrawal, starts
 fresh processes and verifies recovery and pickup under a save lock.
 Add `-Bundle` to leave one withdrawal from each wallet at the machine
-and test the native two-coin grab.
+and test the native two-coin grab. Run `./tests/StoreRestart.ps1 -Partial`
+to test both deposits with a locked save between them. This uses a native
+hand and scripted deposit timing.
 
 Run `./tests/StoreRestart.ps1 -Deposit` separately to lock a guest save
 during a deposit and interrupt the disposable host after the retry saves

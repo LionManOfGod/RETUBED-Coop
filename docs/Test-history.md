@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 partial ATM deposit
+
+- **Two coins.** `./tests/StoreRestart.ps1 -Partial` resumed a copy of a saved two-withdrawal fixture. Host `player_20261221_133519.log` and guest `player_20261221_133531.log` reported zero exceptions. The host picked up both coins in one native multi-grab. The test passed its rigidbody to the multiplayer deposit handler directly because the desktop fixture had no matching child collider at grab time. It does not prove VR slot contact.
+- **Retry.** The first payment dissolved the bundle and returned the remaining coin to the hand. At 199 ms the host still had 50. At 200 ms a locked wallet delayed the second credit. The same coin survived until 700 ms, when the holder reached 100. A repeated contact left it at 100. The backup contained 50, the guest account was byte-identical and the guest observed the coins disappear. This test uses scripted time and a live host.
+- **Guest slot contact.** `-Pair -Bank` passed on host `player_20261221_133610.log` and guest `player_20261221_133622.log`. The guest deposited one host payout through the slot and withdrew the same amount. Both peers saw a single shared payout and logged zero exceptions.
+
 ## Protocol 52 deposit recovery
 
 - **Decision before account replacement.** `./tests/StoreRestart.ps1 -BeforeCredit` ran host `player_20261221_132616.log` and guest `player_20261221_132628.log`. A locked guest wallet delayed the first attempt. The watcher stopped the disposable host after the retry published the decision but before the credited account replaced the primary. Fresh host `player_20261221_132652.log` and guest `player_20261221_132705.log` recovered the exact staged account. Guest balance 50, host balance zero, no duplicate coin or outstanding delivery. This leaves a gap between taking loose cash and recording the decision.

@@ -50,6 +50,9 @@ namespace RetubedCoop
             if (phase == "write") return guest && File.Exists(Proof("committed"));
             if (File.Exists(Proof("collected")))
             {
+                if (guest && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PARTIAL") == "1" &&
+                    (session.LocalBalance != 0 || shared.States().Any(x => x.Content == uint.Parse(File.ReadAllText(Proof("collected"))))))
+                    return false;
                 if (guest && !File.Exists(Proof("finished"))) Signal("finished","seen");
                 return File.Exists(Proof("finished"));
             }
@@ -124,7 +127,12 @@ namespace RetubedCoop
                 Grab();
                 if (hand.HoldingInteractable != parcel || parcels.Count != 0 || records.Reopen().Deliveries.Count != 0)
                     throw new InvalidOperationException("Host pickup retry did not commit.");
-                parcel.ForceDrop();
+                if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PARTIAL") == "1")
+                {
+                    try { SharedAtms.TrialBundle(hand,parcel); }
+                    finally { if (hand.HoldingInteractable) hand.HoldingInteractable.ForceDrop(); }
+                }
+                else parcel.ForceDrop();
             }
             finally
             {

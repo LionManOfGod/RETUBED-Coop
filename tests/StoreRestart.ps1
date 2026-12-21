@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit)
+param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial)
+if ($Partial) { $Cash = [switch]$true; $Bundle = [switch]$true }
 if ($BeforeCredit) { $Deposit = [switch]$true }
 if ($Deposit -and ($Bundle -or $Trade)) { throw 'Use -Deposit separately.' }
 if ($Deposit) { $Cash = [switch]$true }
@@ -13,6 +14,7 @@ $proof = "$lab/purchase-$fixture"
 $vars = @{
     RETUBED_COOP_TRIAL_PURCHASE = 'write'
     RETUBED_COOP_PURCHASE_LAB = $proof
+    RETUBED_COOP_TRIAL_PARTIAL = [int]$Partial.IsPresent
     RETUBED_COOP_TRIAL_PRE_CREDIT = [int]$BeforeCredit.IsPresent
     RETUBED_COOP_TRIAL_DEPOSIT = [int]$Deposit.IsPresent
     RETUBED_COOP_TRIAL_BUNDLE = [int]$Bundle.IsPresent
@@ -139,8 +141,15 @@ try {
         throw 'Unexpected receipt after pickup.'
     }
     foreach ($file in $hashes.Keys) {
+        if ($Partial -and (Split-Path (Split-Path $file) -Leaf) -eq 'host') {
+            if ([BitConverter]::ToInt32([IO.File]::ReadAllBytes($file),20) -ne 100 -or
+                [BitConverter]::ToInt32([IO.File]::ReadAllBytes("$file.bak"),20) -ne 50 -or
+                (Test-Path -LiteralPath "$file.deposit")) { throw 'Incorrect partial bundle credit.' }
+            continue
+        }
         if ((Get-FileHash -LiteralPath $file).Hash -ne $hashes[$file]) { throw "Pickup changed $file" }
     }
+    if ($Partial) { Write-Host 'PASS bundle paid 50 then 100 to holder only through locked retry.'; return }
     Write-Host "PASS host pickup of $units item(s) after restart and save lock with unchanged account files."
 } finally {
     foreach ($name in $prior.Keys) { [Environment]::SetEnvironmentVariable($name,$prior[$name]) }
