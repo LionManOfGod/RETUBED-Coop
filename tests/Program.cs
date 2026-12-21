@@ -71,6 +71,17 @@ static partial class Program
         var reference = new TrackedPose(.05f,-.04f,.01f,0,0,0,1);
         var braced = new PoseFrame(14,36,plain.Head,plain.LeftHand,plain.RightHand,
             leftGrip:new Grip(10,3),rightGrip:new Grip(10,3,220),rightReference:reference,foregrip:2);
+        Check(!armed.CanResume(Side.Left,0) && !braced.CanResume(Side.Right,0) &&
+            plain.CanResume(Side.Right,0), "travel requires a free hand");
+        var destination = new Holster[Holster.Count];
+        destination[8] = new Holster(2,plain.Head);
+        var wearing = new PoseFrame(14,36,plain.Head,plain.LeftHand,plain.RightHand,
+            rightSlot:new Holster(Holster.Occupied,plain.Head), pockets:destination);
+        const Side chest = Side.FirstPocket + 8;
+        Check(wearing.CanResume(chest,2) && !wearing.CanResume(chest,3) &&
+            !wearing.CanResume(chest,int.MaxValue) && !plain.CanResume(chest,1) &&
+            !wearing.CanResume(Side.RightHip,1) && wearing.CanResume(Side.LeftHip,int.MaxValue),
+            "travel checks rig capacity, missing pockets, personal occupancy and hip fallback");
         var forePacket = new PosePacket(player,braced);
         var foreBytes = new byte[forePacket.Length];
         Check(forePacket.Encode(foreBytes,session,45) &&

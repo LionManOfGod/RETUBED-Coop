@@ -85,6 +85,16 @@ namespace RetubedCoop
             return Pockets != null && (uint)index < Pockets.Length ? Pockets[index] : default;
         }
 
+        public bool CanResume(Side slot, int required)
+        {
+            if (slot == Side.Left) return LeftGrip.Id == 0 && LeftGun.Item == 0;
+            if (slot == Side.Right) return RightGrip.Id == 0 && RightGun.Item == 0;
+            if (slot < Side.LeftHip || slot > Side.LastPocket) return false;
+            byte capacity = Slot(slot).Capacity;
+            if (capacity == 0) return slot <= Side.RightHip;
+            return capacity != Holster.Occupied && required > 0 && capacity >= required;
+        }
+
         private bool ValidPockets()
         {
             if (Pockets == null) return true;

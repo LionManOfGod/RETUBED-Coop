@@ -14,6 +14,7 @@ namespace RetubedCoop
             public ulong Owner;
             public Side Slot;
             public uint Content;
+            public int Required;
             public CompoundObjectState Saved;
             public CampaignAccount.TravelRecord Checkpoint;
             public Vector3 Offset;
@@ -42,6 +43,7 @@ namespace RetubedCoop
                 carried.Add(new Carry
                 {
                     Owner = lease.Owner, Slot = lease.Hand, Content = body.Content, Saved = saved,
+                    Required = lease.Stored ? RequiredCapacity(item) : 0,
                     Rotation = lease.Stored ? item.transform.rotation : body.Rotation,
                     HasGripPose = body.HasGripPose, GripRotation = body.Rotation, GripOffset = body.Offset,
                     Offset = lease.Stored ? Vector3.zero : body.Offset
@@ -63,13 +65,12 @@ namespace RetubedCoop
                     var frame = track.Latest;
                     var anchor = entry.Slot == Side.Left ? frame.LeftHand : entry.Slot == Side.Right ?
                         frame.RightHand : frame.Hip(entry.Slot);
-                    if ((entry.Slot >= Side.FirstPocket && frame.Slot(entry.Slot).Capacity == 0) ||
-                        frame.Slot(entry.Slot).Capacity == Holster.Occupied ||
+                    if (!frame.CanResume(entry.Slot, entry.Required) || !FreeSlot(entry.Owner,entry.Slot) ||
                         ItemLease.DistanceSquared(anchor, frame.Head) > 2.25f)
                     {
                         if (now < entry.Deadline) continue;
                     }
-                    else if (FreeSlot(entry.Owner,entry.Slot) && RestoreGear(entry,anchor,now,storage))
+                    else if (RestoreGear(entry,anchor,now,storage,frame))
                     {
                         carried.RemoveAt(i);
                         continue;
@@ -101,17 +102,22 @@ namespace RetubedCoop
                 Position(hip), Quaternion.identity).GetComponent<Interactable>();
             if (!Deploy(fixture)) throw new InvalidOperationException("Cannot create carry fixture.");
             bodies[fixture].Lease.Resume(owner, Side.LeftHip, now);
+            var rig = HandoffTrial.TravelPistol(items, Position(frame.Hip(CampaignTravel.TrialChest))).GetComponent<Interactable>();
+            if (!frame.CanResume(CampaignTravel.TrialChest, RequiredCapacity(rig)) || !Deploy(rig))
+                throw new InvalidOperationException("Cannot store trial chest pistol.");
+            bodies[rig].Lease.Resume(owner, CampaignTravel.TrialChest, now);
             Debug.Log($"[Carry] Reused original guest pistol id={pistol.Lease.Id}");
         }
 
-        private bool RestoreGear(Carry entry, TrackedPose anchor, long now, CampaignStorage storage)
+        private bool RestoreGear(Carry entry, TrackedPose anchor, long now, CampaignStorage storage, PoseFrame frame)
         {
             var rotation = Rotation(anchor);
             var position = Position(anchor) + rotation * entry.Offset;
             var roots = ObjectSerialization.RestoreObjects(entry.Saved, position, rotation * entry.Rotation);
             if (roots == null) return false;
             var root = roots.Length > 0 && roots[0] ? roots[0].GetComponent<Interactable>() : null;
-            if (root && roots.Length == entry.Saved.Objects.Count && Deploy(root))
+            if (root && roots.Length == entry.Saved.Objects.Count &&
+                frame.CanResume(entry.Slot, RequiredCapacity(root)) && Deploy(root))
             {
                 var body = bodies[root];
                 if (body.Content == entry.Content)

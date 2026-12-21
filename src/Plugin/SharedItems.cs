@@ -415,6 +415,13 @@ namespace RetubedCoop
         private bool CanStow(ulong owner, Side slot) =>
             (session.Playing || session.Tracks[owner].Latest.Slot(slot).Capacity != 0) && FreeSlot(owner, slot);
 
+        private static int RequiredCapacity(Interactable item)
+        {
+            var candidate = item.GetComponent<Storable>();
+            return candidate && candidate.enabled && candidate.GetAllowPocket()
+                ? (int)candidate.GetPocketSize() + 1 : int.MaxValue;
+        }
+
         private void Drive(Interactable item, Body body, long now)
         {
             var lease = body.Lease;
@@ -433,9 +440,7 @@ namespace RetubedCoop
             if (old != 0 && !lease.Stored && session.Tracks.TryGetValue(old, out var wearer) &&
                 (lease.Hand == Side.Left ? wearer.Latest.LeftGrip : wearer.Latest.RightGrip).Id == 0)
             {
-                var candidate = item.GetComponent<Storable>();
-                required = candidate && candidate.enabled && candidate.GetAllowPocket()
-                    ? (int)candidate.GetPocketSize() + 1 : int.MaxValue;
+                required = RequiredCapacity(item);
             }
             var previousHand = lease.Hand;
             var support = body.Support && body.Control != null ? PresencePlugin.Capture(body.Support.transform) : default;

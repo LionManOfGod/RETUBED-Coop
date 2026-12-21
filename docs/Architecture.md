@@ -449,8 +449,11 @@ leaves ordinary stash rows for the next session without replaying any
 operations. No account format change is required.
 
 After layout agreement and fresh tracking, each item gets a new body
-ID in the destination room. The host restores the grip offset or hip
-slot. A guest has 750 ms to acknowledge the new hand ID through a
+ID in the destination room. The host checks the target hand for a gun
+or shared grip and checks pockets for occupancy and capacity. It checks
+the restored object's native pocket permission and size again before
+assigning the lease and debiting the stash. Missing extra pockets stay
+unavailable. Primary holsters retain their fallback hip positions. A guest has 750 ms to acknowledge the new hand ID through a
 normal grip pose. Once acknowledged, ordinary release rules apply
 immediately. The host removes each recovery row when its item has been
 restored and assigned to the destination slot. A failed debit removes

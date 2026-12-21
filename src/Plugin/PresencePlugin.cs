@@ -269,6 +269,8 @@ namespace RetubedCoop
                     appearance = new AvatarSource(player, items);
                     trialLook = smoke && pair && campaign == null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOOK") == "1";
                     if (trialLook) appearance.DressTrial(guest);
+                    if (guest && smoke && session.Playing && !session.Sandbox && HandoffTrial.TravelTrial)
+                        appearance.TrialBelt();
                     if (guest && handoff != null && handoff.TestBelt) appearance.TrialBelt();
                     Logger.LogInfo(session.Sandbox ? "Sandbox player found." : session.Playing ? "Facility player found." : "Hub player found.");
                 }
@@ -322,10 +324,10 @@ namespace RetubedCoop
                             }
                         }
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0)
-                            frame = campaign.TrialHub ? campaign.ExitPose(frame) : campaign.TrialExit ? campaign.CarryPose(shared, frame) : campaign.Loot.Verified ? recycler.Reach(frame) : campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
+                            frame = campaign.TrialHub ? campaign.ExitPose(frame) : campaign.TrialExit ? campaign.CarryPose(shared, appearance.Mounts(frame)) : campaign.Loot.Verified ? recycler.Reach(frame) : campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
                                 campaign.Doors.Reach(frame);
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber > 0)
-                            frame = campaign.CarryPose(shared, frame);
+                            frame = campaign.CarryPose(shared, appearance.Mounts(frame));
                         if (bankingTrial) frame = bank.Reach(frame, now);
                         if (revive != null) frame = revive.Reach(frame, session, guest);
                         if (combat && !guest) squad.Track(session.LocalId, frame, now);

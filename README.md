@@ -150,6 +150,11 @@ loot through your own extraction grid before leaving.
 To extend the desktop trial through the next-level handle, set
 `$env:RETUBED_COOP_TRIAL_NEXT = '1'` and
 `$env:RETUBED_COOP_TRIAL_SEED = '-2000510018'` before launching the pair.
+The guest pulls the handle with a downed host. Both clients check the
+host's recovery, a draw from the left hip and two loaded pistols with
+suppressors, one in the right hand and one in the Operator Light chest rig.
+To test a guest taking the whole party back to the Hub, use the same seed
+with `RETUBED_COOP_TRIAL_HUB_EXIT=1` and leave `RETUBED_COOP_TRIAL_NEXT` unset.
 
 Both clients generate the first facility from the host's seed. Tracking
 resumes after matching the campaign stages and generated map. This test
@@ -222,7 +227,10 @@ leaving the Hub to keep it safe. Guests can bring shared gear by
 holding it through the load. Keep gripping until the item reappears.
 Shared gear in guest hip and rig pockets also travels between facilities.
 Before loading, the host saves a recovery copy in each guest's private
-stash. If loading stops before an item is restored, reopen the same
+stash. If a hand holds a tracked gun or shared item, a pocket stays occupied,
+a rig pocket is missing or
+the new pocket is too small, the host waits up to ten seconds before
+leaving that item in the stash. If loading stops before an item is restored, reopen the same
 campaign slot with the same profile to retrieve it. Each restored item
 leaves the stash as soon as it enters the destination. Loose items stay
 behind. The host uses the game's own equipment rules.

@@ -141,7 +141,13 @@ try {
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
     if ($guest) {
-        Receive-Job -Job $guest -Wait -AutoRemoveJob -ErrorAction Stop
+        Wait-Job -Job $guest | Out-Null
+        try {
+            Receive-Job -Job $guest -ErrorAction Stop
+            if ($guest.State -ne 'Completed') { throw "Guest job ended in state $($guest.State)" }
+        } finally {
+            Get-Job -InstanceId $guest.InstanceId -ErrorAction SilentlyContinue | Remove-Job
+        }
     }
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
@@ -230,6 +236,7 @@ try {
                 if ($env:RETUBED_COOP_TRIAL_NEXT -eq '1' -and
                     (!(Select-String -LiteralPath $path -SimpleMatch 'PASS host respawn at 30 percent' -Quiet) -or
                      !(Select-String -LiteralPath $path -SimpleMatch 'PASS whole party reached next facility' -Quiet) -or
+                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS equipped chest rig pistol' -Quiet) -or
                      !(Select-String -LiteralPath $path -SimpleMatch 'PASS loaded pistol with magazine and suppressor' -Quiet) -or
                      !(Select-String -LiteralPath $path -SimpleMatch 'PASS right hand retained and left hip retrieved' -Quiet))) {
                     throw "Incomplete stage transition in $path"
@@ -239,11 +246,11 @@ try {
                 $checks = @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] PASS durable travel checkpoint count=')
                 $debits = @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] PASS durable travel debit')
                 if ($checks.Count -ne 2 -or !$checks[0].Line.EndsWith('count=1') -or
-                    !$checks[1].Line.EndsWith('count=2') -or $debits.Count -ne 3) {
+                    !$checks[1].Line.EndsWith('count=3') -or $debits.Count -ne 4) {
                     throw 'Incomplete guest travel checkpoint or recovery debit.'
                 }
-                $moves = Select-String -LiteralPath $log.FullName -Pattern '^\[Carry\] (Saved|Restored) (Right|LeftHip) content=(\d+) parts=(\d+)'
-                foreach ($slot in @('Right','LeftHip')) {
+                $moves = Select-String -LiteralPath $log.FullName -Pattern '^\[Carry\] (Saved|Restored) (Right|LeftHip|13) content=(\d+) parts=(\d+)'
+                foreach ($slot in @('Right','LeftHip','13')) {
                     $expected = if ($slot -eq 'Right') { 2 } else { 1 }
                     $saved = @($moves | Where-Object { $_.Line.Contains("Saved $slot ") })
                     $restored = @($moves | Where-Object { $_.Line.Contains("Restored $slot ") })

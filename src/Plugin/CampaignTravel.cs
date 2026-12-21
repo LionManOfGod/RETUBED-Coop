@@ -118,7 +118,6 @@ namespace RetubedCoop
             if (!client) return;
             var grinder = hubExits.Keys.FirstOrDefault(Available);
             if (!grinder) throw new InvalidOperationException("No available Hub exit.");
-            if (!network.HealthStates.Any(p => p.Key != network.LocalId && p.Value.Phase == Life.Down)) return;
             if (exitTrialAt == 0) exitTrialAt = time + 700;
             if (time < exitTrialAt) return;
             grinder.GrindPlayer();
@@ -134,6 +133,7 @@ namespace RetubedCoop
             return new PoseFrame(pose.Sequence, pose.TimeMilliseconds, head, head, head);
         }
 
+        internal const Side TrialChest = Side.FirstPocket + 8;
         private long exitTrialAt, arrivedAt;
         private bool supplied;
         public void TestNext(SharedItems shared)
@@ -147,6 +147,7 @@ namespace RetubedCoop
                 {
                     var pose = peer.Value.Latest;
                     if (ItemLease.DistanceSquared(pose.Head, ExitPose(pose).Head) > .01f) continue;
+                    if (pose.Slot(TrialChest).Capacity == 0) continue;
                     shared.TrialGear(peer.Key, pose, time);
                     supplied = true;
                     Debug.Log("[Carry] Trial exit gear assigned.");
@@ -154,7 +155,8 @@ namespace RetubedCoop
                 }
                 return;
             }
-            if (!shared.States().Any(s => s.Owner == network.LocalId && s.Hand == Side.LeftHip) ||
+            if (!shared.States().Any(s => s.Owner == network.LocalId && s.Hand == TrialChest) ||
+                !shared.States().Any(s => s.Owner == network.LocalId && s.Hand == Side.LeftHip) ||
                 !shared.States().Any(s => s.Owner == network.LocalId && s.Hand == Side.Right)) return;
             if (!network.HealthStates.Any(p => p.Key != network.LocalId && p.Value.Phase == Life.Down)) return;
             if (exitTrialAt == 0) exitTrialAt = time + 600;
@@ -168,9 +170,19 @@ namespace RetubedCoop
 
         public PoseFrame CarryPose(SharedItems shared, PoseFrame pose)
         {
-            if (TrialExit) return shared.Request(ExitPose(pose), false, true);
-            var hip = ItemLease.Hip(pose.Head, Side.LeftHip);
-            return shared.Request(new PoseFrame(pose.Sequence, pose.TimeMilliseconds, pose.Head, hip, pose.RightHand),
+            var frame = TrialExit ? ExitPose(pose) : pose;
+            var hip = ItemLease.Hip(frame.Head, Side.LeftHip);
+            var sockets = new Holster[Holster.Count];
+            var chest = pose.Slot(TrialChest);
+            if (chest.Capacity != 0)
+            {
+                var p = chest.Anchor;
+                sockets[8] = new Holster(chest.Capacity, new TrackedPose(
+                    frame.Head.X + (p.X - pose.Head.X), frame.Head.Y + (p.Y - pose.Head.Y),
+                    frame.Head.Z + (p.Z - pose.Head.Z), p.Qx,p.Qy,p.Qz,p.Qw));
+            }
+            return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head,
+                TrialExit ? frame.LeftHand : hip, frame.RightHand, pockets: sockets),
                 arrivedAt != 0 && time - arrivedAt >= 1200, true);
         }
 
@@ -192,12 +204,16 @@ namespace RetubedCoop
         public bool CheckCarry(SharedItems shared)
         {
             var held = shared.States().Where(s => s.Owner != 0 && (s.Owner == network.LocalId) == client).ToArray();
-            if (held.Length != 2 || !held.Any(s => s.Hand == Side.Right)) return false;
+            if (held.Length != 3 || !held.Any(s => s.Hand == Side.Right)) return false;
+            var chest = held.FirstOrDefault(s => s.Hand == TrialChest);
+            if (!HandoffTrial.Equipped(chest) || (client &&
+                (!shared.HasMagazineView(chest.Id) || !shared.HasAttachmentView(chest.Id)))) return false;
             if (arrivedAt == 0 && held.Any(s => s.Hand == Side.LeftHip)) arrivedAt = time;
             if (arrivedAt == 0 || time - arrivedAt < 1200 || !held.Any(s => s.Hand == Side.Left)) return false;
             var pistol = held.First(s => s.Hand == Side.Right);
             if (!HandoffTrial.Equipped(pistol) || (client && (!shared.HasMagazineView(pistol.Id) || !shared.HasAttachmentView(pistol.Id))))
                 throw new InvalidOperationException($"Changed guest pistol mag={pistol.Magazine} rounds={pistol.Rounds} chamber={pistol.Chamber} parts={pistol.PartCount}");
+            Debug.Log("[Carry] PASS equipped chest rig pistol");
             Debug.Log("[Carry] PASS loaded pistol with magazine and suppressor");
             Debug.Log("[Carry] PASS right hand retained and left hip retrieved");
             return true;
