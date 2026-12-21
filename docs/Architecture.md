@@ -1329,6 +1329,20 @@ item validation. Repair packets may arrive first. Parking and travel clear
 the buffers. Three missing slots require another update. Repair cannot
 replace a lost outfit or hand visual.
 
+After sending the personal records and repair packets, the guest repeats
+the exact outfit bytes once, including both pages for a large outfit.
+The original sequence and timestamp let the host combine surviving pages
+or ignore a duplicate. No extra hand updates are sent. At ten updates per
+second this adds up to 21,040 payload bytes per second per guest.
+
+The host tracks the newest sequence observed in an accepted outfit page,
+personal record or repair row separately from the last complete outfit.
+When the complete layout is older, the host cannot use it for a public
+drop or a private restore. A restarting guest resumes its counter from
+the newer observed sequence. This protects against a different instance
+of the same catalog item occupying an old slot. Losing every packet of
+a newer batch leaves no sequence evidence at the host.
+
 Guests send the host type 51 for supported personal self-loading firearms,
 magazines and simple loot alongside each full appearance update. Guest
 extractor previews remain under their original host leases and are excluded. The packet uses a

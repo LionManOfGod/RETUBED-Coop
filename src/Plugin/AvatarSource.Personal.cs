@@ -53,6 +53,7 @@ namespace RetubedCoop
             if (!HeldStack(player.LeftInteractionHand)) SendItem(session,recycler,Appearance.Capacity,a);
             if (a != b && !HeldStack(player.RightInteractionHand)) SendItem(session,recycler,Appearance.Capacity+1,b);
             session.PublishPersonalRepair(look);
+            session.PublishOutfitBackup(look);
         }
 
         // A seed alone is sufficient for a stateless item. A grid stack
@@ -91,7 +92,7 @@ namespace RetubedCoop
             if (snapshot == null) return;
             string trial = trialWeapon == item || trialPackMag == item ?
                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPAIR") : null;
-            bool omit = trial == "2" || (trialWeapon == item && trial == "1");
+            bool omit = trial == "3" || trial == "2" || (trialWeapon == item && trial == "1");
             if (omit && trialPackMag == item && !loggedPackOmission)
             {
                 loggedPackOmission = true;
@@ -101,6 +102,7 @@ namespace RetubedCoop
             if (trialWeapon == item && !loggedWeapon)
             {
                 loggedWeapon = true;
+                if (trial == "3") Debug.Log("[Disconnect] Suppressing direct outfit for repair trial.");
                 if (omit) Debug.Log("[Disconnect] Suppressing direct pistol records for repair trial.");
                 Debug.Log($"[Disconnect] Sent personal pistol index={index} seed={snapshot.Seed}");
             }

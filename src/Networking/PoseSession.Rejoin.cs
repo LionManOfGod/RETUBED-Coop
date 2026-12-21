@@ -31,7 +31,8 @@ namespace RetubedCoop
             PosePacket.Write(incoming,80,responses.TryGetValue(id,out var response) ? response.Id : 0);
             PosePacket.Write(incoming,84,transfers.TryGetValue(id,out var transfer) ? transfer.Sequence : 0);
             looks.TryGetValue(id,out var look);
-            for (int i=0;i<3;i++) PosePacket.Write(incoming,88+i*4,look?.Sequence[i] ?? 0);
+            PosePacket.Write(incoming,88,track.LatestOutfitSequence ?? look?.Sequence[0] ?? 0);
+            for (int i=1;i<3;i++) PosePacket.Write(incoming,88+i*4,look?.Sequence[i] ?? 0);
             uint highest = 0;
             foreach (var token in transferredWear)
                 if (token.Item1 == id) highest = Math.Max(highest,token.Item2);

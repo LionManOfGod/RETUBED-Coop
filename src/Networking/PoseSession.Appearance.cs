@@ -10,11 +10,30 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, Appearance> looks = new Dictionary<ulong, Appearance>();
         public IReadOnlyDictionary<ulong, Appearance> Looks => looks;
 
-        public void PublishLook(Appearance look, int part)
+        private int backupLength;
+        private readonly byte[] backupOutfit = new byte[Appearance.MaxSnapshot];
+
+        public void PublishLook(Appearance look, int part, bool omitDirect = false)
         {
             if (Returning || (CampaignSeed.HasValue && !Playing) || !localFrame.Head.IsValid) return;
             int n = look.Encode(lookBuffer, session, room, LocalId, part, localFrame.TimeMilliseconds);
+            if (part == 0 && Playing && host != null)
+            {
+                // Keep the original bytes before paging changes the type.
+                System.Buffer.BlockCopy(lookBuffer,0,backupOutfit,0,n);
+                backupLength = n;
+                if (omitDirect) return;
+            }
             SendLook(lookBuffer, n, 0);
+        }
+
+        internal void PublishOutfitBackup(Appearance look)
+        {
+            if (backupLength == 0 || host == null || !Playing || Returning ||
+                PosePacket.Read(backupOutfit,32) != look.Sequence[0] ||
+                PosePacket.Read(backupOutfit,36) != localFrame.TimeMilliseconds) return;
+            SendLook(backupOutfit,backupLength,0);
+            backupLength = 0;
         }
 
         private void SendLook(byte[] snapshot, int length, ulong except)
@@ -57,6 +76,7 @@ namespace RetubedCoop
             if (incoming[3] == Appearance.First || incoming[3] == Appearance.Last)
             {
                 if (!look.ReceivePage(incoming, length, now, out int complete, relayed)) return false;
+                if (host == null) track.ObserveOutfit(PosePacket.Read(incoming,32));
                 if (host == null && complete != 0)
                 {
                     track.OutfitReceived(look.Pending,complete);

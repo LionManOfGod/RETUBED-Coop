@@ -72,6 +72,7 @@ namespace RetubedCoop
                 unchecked((int)(sequence-prior.Sequence)) <= 0) return false;
             var snapshot = ExtractedItem.Read(packet,length);
             if (snapshot == null) return false;
+            track.ObserveOutfit(sequence);
             slots[index] = new PersonalItem { Sequence=sequence, Stamp=stamp, Received=now,
                 Token=token, Content=content, Snapshot=snapshot };
             return true;

@@ -25,7 +25,7 @@ namespace RetubedCoop
                 ulong id = pair.Key;
                 var track = pair.Value;
                 if (now-track.ReceivedAt < EquipmentGraceMs || !looks.TryGetValue(id,out var look) ||
-                    !look.Seen[0] || track.EquipmentTime-look.Received[0] > 1000) continue;
+                    !track.HasCurrentOutfit(look)) continue;
                 if (!droppedWear.TryGetValue(id,out var receipt))
                 {
                     receipt = new WearReceipt { Sequence=look.Sequence[0], NextOutfit=now+500 };

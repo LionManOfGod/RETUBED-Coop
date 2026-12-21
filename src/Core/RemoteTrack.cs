@@ -45,11 +45,24 @@ namespace RetubedCoop
         // Pending page assembly can already contain part of a newer outfit.
         internal byte[] LastOutfit;
         internal int OutfitLength;
+        // A private item or one valid page can precede the full outfit.
+        // Do not transfer the previous layout once a newer batch is known.
+        internal uint? LatestOutfitSequence { get; private set; }
+        internal void ObserveOutfit(uint sequence)
+        {
+            if (!LatestOutfitSequence.HasValue || unchecked((int)(sequence-LatestOutfitSequence.Value)) > 0)
+                LatestOutfitSequence = sequence;
+        }
+
+        internal bool HasCurrentOutfit(Appearance look) => look.Seen[0] &&
+            LatestOutfitSequence == look.Sequence[0] && EquipmentTime-look.Received[0] <= 1000;
+
         internal uint? MissingOutfit;
         internal uint MissingMask;
         internal void OutfitReceived(byte[] data,int length)
         {
             restartEquipment = null;
+            ObserveOutfit(PosePacket.Read(data,32));
             LastOutfit ??= new byte[Appearance.MaxSnapshot];
             System.Buffer.BlockCopy(data,0,LastOutfit,0,length);
             OutfitLength = length;

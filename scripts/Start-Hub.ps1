@@ -699,7 +699,11 @@ try {
                         }
                     }
                 }
-                if ($env:RETUBED_COOP_TRIAL_REPAIR -eq '2') {
+                if ($env:RETUBED_COOP_TRIAL_REPAIR -eq '3' -and
+                    !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] Suppressing direct outfit for repair trial.' -Quiet)) {
+                    throw 'Missing direct outfit omission proof.'
+                }
+                if ($env:RETUBED_COOP_TRIAL_REPAIR -in '2','3') {
                     $missingMag = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Suppressing direct pack magazine seed=(-?\d+)')
                     if ($missingMag.Count -ne 1) { throw 'Missing backpack magazine omission proof.' }
                     $magSeed = $missingMag[0].Matches[0].Groups[1].Value
@@ -707,7 +711,7 @@ try {
                         throw 'Missing unique repaired backpack magazine with matching seed.'
                     }
                 }
-                if ($env:RETUBED_COOP_TRIAL_REPAIR -in '1','2' -and
+                if ($env:RETUBED_COOP_TRIAL_REPAIR -in '1','2','3' -and
                     !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] Suppressing direct pistol records for repair trial.' -Quiet)) {
                     throw 'Repair trial did not suppress the direct pistol record.'
                 }

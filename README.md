@@ -352,8 +352,10 @@ If a grid contains unsupported items, exceeds capacity or lacks a confirmed
 snapshot, the pack stays private. The host can match early weapon data to
 an outfit arriving up to half a second later. The host can recover up to two missing
 personal item records from the same outfit update if the matching repair
-packets arrive. Three lost records or a missing outfit can still leave
-items unconfirmed. A player who takes a
+packets arrive. The guest also sends a second copy of the outfit.
+If both copies are lost but newer item records arrive, the host skips
+the older loadout at the drop deadline and on restart. Three lost records
+or two lost outfit copies can still leave items unconfirmed. A player who takes a
 dropped weapon keeps it when its previous owner returns. On reconnect,
 confirmed originals are
 removed and any new contents of a dropped pack are released locally.

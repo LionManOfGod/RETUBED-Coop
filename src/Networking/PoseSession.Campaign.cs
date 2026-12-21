@@ -151,6 +151,7 @@ namespace RetubedCoop
             pendingPersonal.Clear();
             repairs.Clear();
             outgoingRepair.Seen = 0;
+            backupLength = 0;
             nextRenewal = 0;
             restoredSequence = null;
             inactive.Clear();

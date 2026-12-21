@@ -377,7 +377,8 @@ namespace RetubedCoop
             {
                 gearAt = now + 100;
                 Gear(shared);
-                session.PublishLook(look, 0);
+                session.PublishLook(look, 0, omitDirect: trialWeapon &&
+                    System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPAIR") == "3");
                 if (session.Playing && session.HostEndpoint != null) PublishPersonal(session, recycler);
             }
             if (now < handsAt) return;

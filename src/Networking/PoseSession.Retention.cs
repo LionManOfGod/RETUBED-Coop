@@ -16,8 +16,7 @@ namespace RetubedCoop
         {
             var result = new RetainedGear[Appearance.DropSlots];
             // Compare against the last pose, not the time spent disconnected.
-            if (!looks.TryGetValue(id, out var look) || !look.Seen[0] ||
-                track.EquipmentTime - look.Received[0] > 1000) return result;
+            if (!looks.TryGetValue(id, out var look) || !track.HasCurrentOutfit(look)) return result;
 
             var seen = new HashSet<uint>();
             bool Available(int slot, uint token) =>

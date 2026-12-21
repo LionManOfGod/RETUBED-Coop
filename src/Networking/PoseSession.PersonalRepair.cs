@@ -97,6 +97,7 @@ namespace RetubedCoop
                 if ((plain ? row.HavePlain : row.HaveWeighted) ||
                     (row.Expected != 0 && (row.Expected != field || row.RepairLength != length)) ||
                     (row.Seen & ~field) != 0 || length < row.Longest) return false;
+                track.ObserveOutfit(sequence);
                 row.Expected = field;
                 row.RepairLength = length;
                 if (plain) row.HavePlain = true;
