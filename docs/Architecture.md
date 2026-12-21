@@ -69,8 +69,18 @@ An account write failure leaves that recipient pending while others can
 receive the reward. The host retries every five seconds, resolving the
 current account for a reconnected profile and refreshing live wallets
 and stash pages. Once every account has the receipt, the host removes the
-record. A failed cleanup is safe to repeat. A failed initial journal write
-still interrupts completion.
+record. A failed cleanup is safe to repeat.
+
+If the slot's primary staging file is locked or already exists, the host
+leaves it untouched and tries a unique file in the slot's `host` folder.
+Recovery scans both folders. When both writes fail, the original JSON
+remains in a per-slot buffer owned by the plugin. A Hub transition can
+rebuild the session without losing the buffer. The host retries before
+paying anyone or persisting removal of the task. A forced checkpoint
+tries the write immediately. Another procedural assignment cannot commit
+until its own receipt is durable. The buffer cannot survive process exit
+during a complete storage outage.
+
 Named story receipts use the work order reference. Generated orders use
 one receipt per saved assignment. The co-op checkpoint stores a parallel
 array of receipt IDs in native template list order. The host validates its

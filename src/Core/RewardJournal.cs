@@ -39,16 +39,43 @@ namespace RetubedCoop
         private readonly Action<CampaignAccount> refresh;
         private readonly Action<string> warn;
         private readonly Dictionary<string,Payout> pending = new();
+        // The Hub rebuilds CampaignStorage on extraction and wipe. Keep only
+        // serialized work and its immutable owner snapshot across that boundary.
+        internal sealed class SessionBuffer
+        {
+            private readonly Dictionary<string,Dictionary<string,string>> slots =
+                new(StringComparer.OrdinalIgnoreCase);
+
+            internal Dictionary<string,string> ForSlot(string directory)
+            {
+                string key = Path.GetFullPath(directory);
+                if (!slots.TryGetValue(key,out var entries)) slots.Add(key,entries = new());
+                return entries;
+            }
+        }
+
+        private readonly Dictionary<string,string> unwritten;
+        private readonly Func<string,Payout> decode;
         private long retryAt;
-        internal int Count => pending.Count;
+        internal int Count => pending.Count + unwritten.Count;
+        internal bool HasUnsaved => unwritten.Count != 0;
 
         internal RewardJournal(string slot,Func<string,Payout> decode,Func<Guid,bool,CampaignAccount> resolve,
-            Action<CampaignAccount> refresh,Action<string> warn)
+            Action<CampaignAccount> refresh,Action<string> warn,SessionBuffer buffer = null)
         {
             this.slot = slot;
+            unwritten = (buffer ?? new SessionBuffer()).ForSlot(slot);
             this.resolve = resolve;
             this.refresh = refresh;
             this.warn = warn;
+            this.decode = decode;
+            ReadPending(slot);
+            ReadPending(Path.Combine(slot,"host"));
+            Retry(0);
+        }
+
+        private void ReadPending(string slot)
+        {
             if (!Directory.Exists(slot)) return;
             foreach (string path in Directory.GetFiles(slot,"work-order*.pending"))
             {
@@ -59,35 +86,86 @@ namespace RetubedCoop
                 payout.Validate();
                 pending.Add(path,payout);
             }
-            Retry(0);
         }
 
-        internal bool Has(string receipt) => pending.Values.Any(p => p.Receipt == receipt);
+        internal bool Has(string receipt) => unwritten.ContainsKey(receipt) ||
+            pending.Values.Any(p => p.Receipt == receipt);
 
         internal void Submit(Payout payout,Func<Payout,string> encode)
         {
             payout.Validate();
             if (Has(payout.Receipt)) return;
-            Directory.CreateDirectory(slot);
-            string path = Path.Combine(slot,"work-order.pending");
-            if (File.Exists(path)) path = Path.Combine(slot,"work-order-" + Guid.NewGuid().ToString("N") + ".pending");
-            byte[] bytes = Encoding.UTF8.GetBytes(encode(payout));
-            using (var stream = new FileStream(path + ".new",FileMode.Create,FileAccess.Write,FileShare.None))
+            // Freeze the exact roll and membership before any I/O or later retry.
+            unwritten.Add(payout.Receipt,encode(payout));
+            Persist(payout.Receipt,true);
+        }
+
+        private static void WriteRecord(string path,byte[] bytes)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temp = path + ".new";
+            bool created = false;
+            try
             {
-                stream.Write(bytes,0,bytes.Length);
-                stream.Flush(true);
+                using (var stream = new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                {
+                    created = true;
+                    stream.Write(bytes,0,bytes.Length);
+                    stream.Flush(true);
+                }
+                File.Move(temp,path);
             }
-            File.Move(path + ".new",path);
+            catch (Exception e) when (HostExtraction.SaveError(e))
+            {
+                // Never remove a pre-existing or locked temporary file.
+                if (created)
+                    try { File.Delete(temp); }
+                    catch (Exception cleanup) when (HostExtraction.SaveError(cleanup)) { }
+                throw;
+            }
+        }
+
+        private void Persist(string receipt,bool initial)
+        {
+            string json = unwritten[receipt];
+            var payout = decode(json) ?? throw new InvalidDataException("Empty payout.");
+            payout.Validate();
+            if (payout.Receipt != receipt) throw new InvalidDataException("Reward receipt changed during serialization.");
+            byte[] bytes = Encoding.UTF8.GetBytes(json);
+            string name = "work-order-" + Guid.NewGuid().ToString("N") + ".pending";
+            string path = Path.Combine(slot,"work-order.pending");
+            if (File.Exists(path)) path = Path.Combine(slot,name);
+            try { WriteRecord(path,bytes); }
+            catch (Exception error) when (HostExtraction.SaveError(error))
+            {
+                path = Path.Combine(slot,"host",name);
+                try { WriteRecord(path,bytes); }
+                catch (Exception fallback) when (HostExtraction.SaveError(fallback))
+                {
+                    if (initial) warn("Reward held in memory. Keep the host open and check campaign storage. " + fallback.Message);
+                    return;
+                }
+                if (initial) warn("Saved pending reward in the host account folder. " + error.Message);
+            }
             pending.Add(path,payout);
+            unwritten.Remove(receipt);
             Deliver(path,payout,true);
+        }
+
+        internal bool FlushUnsaved()
+        {
+            if (HasUnsaved)
+                foreach (string receipt in unwritten.Keys.ToArray()) Persist(receipt,false);
+            return !HasUnsaved;
         }
 
         internal void Retry(long now)
         {
             if (now < retryAt) return;
             retryAt = now + 5000;
-            if (pending.Count == 0) return;
-            foreach (var entry in pending.ToArray()) Deliver(entry.Key,entry.Value,false);
+            if (pending.Count != 0)
+                foreach (var entry in pending.ToArray()) Deliver(entry.Key,entry.Value,false);
+            FlushUnsaved();
         }
 
         private void Deliver(string path,Payout payout,bool initial)

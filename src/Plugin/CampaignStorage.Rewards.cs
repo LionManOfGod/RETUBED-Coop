@@ -30,6 +30,9 @@ namespace RetubedCoop
             session.RefreshStash(id);
         }
 
+        internal bool RewardsUnsaved => journal.HasUnsaved;
+        internal bool FlushRewards() => journal.FlushUnsaved();
+
         internal void RetryRewards(long now)
         {
             if (journal.Count == 0) return;

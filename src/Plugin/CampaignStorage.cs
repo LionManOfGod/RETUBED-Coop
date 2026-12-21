@@ -24,7 +24,7 @@ namespace RetubedCoop
         private readonly bool trial;
         internal OrderCreditTrial CreditTest { get; private set; }
 
-        public CampaignStorage(PoseSession session, Wallets wallets, string directory, bool trial)
+        public CampaignStorage(PoseSession session, Wallets wallets, string directory, bool trial, RewardJournal.SessionBuffer rewardBuffer)
         {
             this.session = session;
             this.wallets = wallets;
@@ -32,7 +32,7 @@ namespace RetubedCoop
             slot = directory;
             Stock = new CampaignStock(directory);
             journal = new RewardJournal(slot,json => JsonConvert.DeserializeObject<Payout>(json),
-                RewardAccount,RefreshReward,message => Debug.LogWarning("[Orders] " + message));
+                RewardAccount,RefreshReward,message => Debug.LogWarning("[Orders] " + message),rewardBuffer);
             session.ProfileJoined += Bind;
         }
 

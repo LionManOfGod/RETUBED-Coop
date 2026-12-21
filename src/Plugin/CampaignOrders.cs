@@ -48,6 +48,7 @@ namespace RetubedCoop
         {
             if (!order.procGenTemplate) return "generated/" + Guid.NewGuid().ToString("N");
             if (!active) throw new InvalidOperationException("Host orders have not loaded.");
+            if (!storage.FlushRewards()) throw new IOException("Cannot checkpoint another assignment until pending rewards are saved.");
             var manager = Singleton<WorkOrderManager>.I;
             // The native manager enforces one active assignment per template.
             var template = Utils.RefId(order.procGenTemplate).RefId;
@@ -63,8 +64,11 @@ namespace RetubedCoop
         private bool active;
         private const string Probe = "retubed.coop.test.objective";
 
-        public CampaignOrders(string folder, bool trial)
+        private readonly CampaignStorage storage;
+
+        public CampaignOrders(string folder, bool trial, CampaignStorage storage)
         {
+            this.storage = storage;
             path = Path.Combine(folder, "WorkOrders");
             this.trial = trial;
         }
@@ -190,6 +194,9 @@ namespace RetubedCoop
         public void Save(long now, bool force = false)
         {
             if (!active || (!force && now < next)) return;
+            // Never persist task removal ahead of its reward. Regular retries
+            // run on the host tick. Travel, disconnect and shutdown try once more.
+            if (storage.RewardsUnsaved && (!force || !storage.FlushRewards())) return;
             var manager = Singleton<WorkOrderManager>.I;
             if (!manager || manager.SaveData == null) return;
             next = now + 5000;

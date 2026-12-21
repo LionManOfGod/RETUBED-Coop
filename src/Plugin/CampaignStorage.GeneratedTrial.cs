@@ -101,10 +101,14 @@ namespace RetubedCoop
                 string template = Utils.RefId(first.procGenTemplate).RefId;
                 string pending = Path.Combine(Folder(guest),owners[guest].ToString("N") + ".account.new");
                 blockedReward = new FileStream(pending,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+                bool blockJournal = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_BLOCK_JOURNAL") == "1";
+                using var locked = blockJournal ? new FileStream(PendingReward + ".new",FileMode.CreateNew,
+                    FileAccess.Write,FileShare.None,4096,FileOptions.DeleteOnClose) : null;
                 PayTrial(items,first);
-                if (File.Exists(PendingReward))
+                string record = blockJournal ? Directory.GetFiles(Folder(host),"work-order-*.pending").Single() : PendingReward;
+                if (File.Exists(record) && !journal.HasUnsaved)
                 {
-                    var payout = Newtonsoft.Json.JsonConvert.DeserializeObject<Payout>(File.ReadAllText(PendingReward));
+                    var payout = Newtonsoft.Json.JsonConvert.DeserializeObject<Payout>(File.ReadAllText(record));
                     if (payout.Host != owners[host] || payout.Guests.Single() != owners[guest] ||
                         !payout.Receipt.StartsWith("generated/",StringComparison.Ordinal) ||
                         Check(host,1,payout.Receipt).Stash.Single() != payout.Items.Single())
@@ -120,7 +124,7 @@ namespace RetubedCoop
             var saved = File.ReadAllLines(evidence);
             var replay = manager.runningWorkOrders.Single(o => o.procGenTemplate &&
                 Utils.RefId(o.procGenTemplate).RefId == saved[0]);
-            if (File.Exists(PendingReward) || orders.PreparePayout(replay) != saved[1])
+            if (journal.Count != 0 || orders.PreparePayout(replay) != saved[1])
                 throw new InvalidDataException("Generated assignment receipt changed on restart.");
             void Verify(int count)
             {

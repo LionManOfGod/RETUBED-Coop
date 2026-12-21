@@ -7,8 +7,84 @@ using RetubedCoop;
 
 static partial class Program
 {
+    static void RewardWriteFailures()
+    {
+        var root = Directory.CreateTempSubdirectory("coop-journal-").FullName;
+        try
+        {
+            var slot = Path.Combine(root,"slot-1");
+            var host = Guid.NewGuid();
+            var guest = Guid.NewGuid();
+            var late = Guid.NewGuid();
+            int writes = 0;
+            var warnings = new List<string>();
+            CampaignAccount Read(Guid owner,bool isHost) =>
+                new CampaignAccount(Path.Combine(slot,isHost ? "host" : "guests"),owner);
+            var buffer = new RewardJournal.SessionBuffer();
+            RewardJournal Open(string directory = null) => new RewardJournal(directory ?? slot,
+                text => JsonSerializer.Deserialize<Payout>(text),Read,account => writes++,warnings.Add,buffer);
+            string Encode(Payout order) => JsonSerializer.Serialize(order);
+            Payout Order(string receipt) => new Payout {
+                Receipt=receipt,Host=host,Guests=new[]{guest},Items=new[]{"original-" + receipt},
+                Money=7,Meat=1,Metal=2,Mustard=3,Experience=5
+            };
+
+            // Simulate loss of the entire save directory after the session starts.
+            var journal = Open();
+            File.WriteAllText(slot,"unrelated");
+            var first = Order("one");
+            journal.Submit(first,Encode);
+            first.Guests[0] = late;
+            first.Items[0] = "reroll";
+            first.Money = 100;
+            journal.Submit(first,Encode);
+            journal.Submit(Order("two"),Encode);
+            Check(journal.Count == 2 && journal.HasUnsaved && !journal.FlushUnsaved() &&
+                journal.Has("one") && warnings.Count == 2 && writes == 0 &&
+                File.ReadAllText(slot) == "unrelated","blocked journal prevents premature payment");
+            Check(Open(Path.Combine(root,"slot-2")).Count == 0,"unsaved payments cannot move between slots");
+            journal = Open();
+            Check(journal.HasUnsaved && journal.Count == 2 && writes == 0,"unwritten payouts survive Hub session rebuild");
+            File.Delete(slot);
+            journal.Retry(4999);
+            Check(writes == 0,"Hub rebuild keeps retry interval");
+            journal.Retry(5000);
+            var saved = Read(guest,false);
+            Check(journal.Count == 0 && !journal.HasUnsaved && writes == 4 && !Read(late,false).Exists &&
+                saved.Balance == 14 && saved.Experience == 10 && saved.Paid("one") && saved.Paid("two") &&
+                saved.Stash.OrderBy(x=>x).SequenceEqual(new[]{"original-one","original-two"}) &&
+                Read(host,true).Stash.SequenceEqual(saved.Stash),"retry preserves original roll and profiles");
+
+            // A stale staging file belongs to another write. Leave its bytes intact.
+            string staged = Path.Combine(slot,"work-order.pending.new");
+            File.WriteAllText(staged,"previous attempt");
+            using (File.Open(Path.Combine(slot,"guests",guest.ToString("N")+".account.new"),
+                FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {
+                journal.Submit(Order("three"),Encode);
+                Check(journal.Count == 1 && !journal.HasUnsaved && writes == 5 &&
+                    Read(host,true).Paid("three") && !Read(guest,false).Paid("three") &&
+                    Directory.GetFiles(Path.Combine(slot,"host"),"work-order-*.pending").Length == 1,
+                    "fallback journal exists before partial payment");
+            }
+            buffer = new RewardJournal.SessionBuffer(); // A fresh process has no in-memory work.
+            journal = Open();
+            Check(journal.Count == 0 && writes == 6 && File.ReadAllText(staged) == "previous attempt" &&
+                Read(guest,false).Balance == 21 && Read(host,true).Balance == 21 &&
+                !Directory.GetFiles(slot,"work-order*.pending",SearchOption.AllDirectories).Any(),
+                "fallback recovery only pays the remaining player");
+            File.Delete(staged);
+            journal.Submit(Order("four"),Encode);
+            Check(writes == 8 && Read(guest,false).Balance == 28 && Read(host,true).Balance == 28 &&
+                !journal.HasUnsaved,"normal payout after storage recovery");
+        }
+        finally { Directory.Delete(root,true); }
+        Console.WriteLine("PASS initial reward write failure, frozen recipients, fallback restart and stale staging file");
+    }
+
     static void RewardJournalTests()
     {
+        RewardWriteFailures();
         var slot = Directory.CreateTempSubdirectory("coop-payout-").FullName;
         try
         {

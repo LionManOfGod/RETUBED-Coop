@@ -402,8 +402,14 @@ If an account is locked or its stash is full, that player's entire payment
 waits for the next successful save. Make space in the stash if needed.
 Other players still get paid. The host retries pending payments every five
 seconds and when the slot reopens. Keep `work-order*.pending` files with
-the host save. A failed initial write of the payment record still requires
-attention to the host's storage.
+the host save, including those inside the slot's `host` folder.
+
+If the Hub station reports a save failure, keep the host game open.
+Check free disk space and write access to the campaign folder. If the
+mod cannot save the reward in either location, it holds the original
+items and recipients in memory. Nobody receives that reward until the
+record is saved. Quitting while both locations are unavailable can lose
+the unsaved reward.
 
 Run `./tests/GuestRestart.ps1 -ParkedReward` to complete a generated task
 while the guest is disconnected, then compare the reopened wallet and
@@ -411,6 +417,7 @@ reward totals against the host account.
 
 Run `./tests/PayoutRestart.ps1` to block a guest save, restart both games
 and verify recovery, duplicate suppression and a new assignment in desktop mode.
+Add `-BlockJournal` to block the primary reward record as well.
 
 To test equal rewards use `RETUBED_COOP_TRIAL_REWARD=1` with the paired
 Hub exit trial. It replays a procedural assignment after a checkpoint reload,

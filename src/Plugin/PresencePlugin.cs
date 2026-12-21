@@ -25,6 +25,7 @@ namespace RetubedCoop
         private PoseSession session;
         private PoseSession simulated;
         private CampaignTravel campaign;
+        private readonly RewardJournal.SessionBuffer rewardBuffer = new();
         private CampaignStorage storage;
         private CampaignOrders orders;
         private OrderCredit orderCredit;
@@ -147,8 +148,8 @@ namespace RetubedCoop
                 if (!guest)
                 {
                     string slotFolder = Path.Combine(data, "slot-" + slot);
-                    storage = new CampaignStorage(session, wallets, slotFolder, smoke);
-                    orders = new CampaignOrders(slotFolder, smoke);
+                    storage = new CampaignStorage(session, wallets, slotFolder, smoke, rewardBuffer);
+                    orders = new CampaignOrders(slotFolder, smoke, storage);
                 }
                 if (guest) session.RestorePosition = (head,height) =>
                 {
