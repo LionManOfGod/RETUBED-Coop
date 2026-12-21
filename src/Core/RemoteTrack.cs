@@ -2,6 +2,7 @@ namespace RetubedCoop
 {
     public sealed class RemoteTrack
     {
+        internal ulong LastRotatedEnemy;
         internal uint? LastPing, LastPress;
         internal long PressedAt, WithdrewAt;
         internal uint? LastWithdrawal, LastScan;

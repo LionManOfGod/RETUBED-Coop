@@ -13,6 +13,8 @@ namespace RetubedCoop
         private readonly bool guest;
         private readonly Dictionary<Sosig, EnemySnapshot> sources = new Dictionary<Sosig, EnemySnapshot>();
         private readonly Dictionary<ulong, EnemyView> views = new Dictionary<ulong, EnemyView>();
+        private readonly List<EnemySnapshot> batch = new List<EnemySnapshot>();
+        private readonly HashSet<Sosig> active = new HashSet<Sosig>();
         private readonly List<Sosig> gone = new List<Sosig>();
         private readonly List<ulong> expired = new List<ulong>();
         private readonly CombatItems items;
@@ -41,29 +43,32 @@ namespace RetubedCoop
             var manager = Singleton<AIManager>.I;
             if (!manager) return;
 
-            gone.Clear();
-            foreach (var entry in sources)
-            {
-                if (!entry.Key || !entry.Key.isActiveAndEnabled || !manager.sosigs.Contains(entry.Key))
-                    gone.Add(entry.Key);
-            }
-            foreach (var enemy in gone) sources.Remove(enemy);
-
+            active.Clear();
+            batch.Clear();
             foreach (var enemy in manager.sosigs)
             {
-                if (!enemy || !enemy.isActiveAndEnabled || enemy.team == AIManager.Team.Friendly ||
-                    !enemy.body || !enemy.profile || enemy.body.links.Length != EnemySnapshot.LinkCount) continue;
-                if (!sources.TryGetValue(enemy, out var state))
-                {
-                    if (sources.Count >= PoseSession.MaxEnemies ||
-                        !enemy.profile.SosigBody.TryGetAsset(out var body) ||
-                        !items.TryGetId(body, out uint bodyId)) continue;
-                    state = new EnemySnapshot { Id = nextId++, Body = bodyId };
-                    sources.Add(enemy, state);
-                }
+                if (!TrySource(enemy, out var state) || !active.Add(enemy)) continue;
                 Capture(enemy, state);
-                session.PublishEnemy(state);
+                batch.Add(state);
             }
+            gone.Clear();
+            foreach (var actor in sources.Keys)
+                if (!active.Contains(actor)) gone.Add(actor);
+            foreach (var enemy in gone) sources.Remove(enemy);
+            session.PublishEnemies(batch);
+        }
+
+        private bool TrySource(Sosig enemy, out EnemySnapshot state)
+        {
+            state = null;
+            if (!enemy || !enemy.isActiveAndEnabled || enemy.team == AIManager.Team.Friendly ||
+                !enemy.body || !enemy.profile || enemy.body.links.Length != EnemySnapshot.LinkCount) return false;
+            if (sources.TryGetValue(enemy, out state)) return true;
+            if (!enemy.profile.SosigBody.TryGetAsset(out var body) ||
+                !items.TryGetId(body, out uint bodyId)) return false;
+            state = new EnemySnapshot { Id = nextId++, Body = bodyId };
+            sources.Add(enemy, state);
+            return true;
         }
 
         private void Capture(Sosig enemy, EnemySnapshot state)
@@ -105,7 +110,7 @@ namespace RetubedCoop
             if (!(source is SosigGun gun) || !gun.Holdable) return;
             var hand = gun.Holdable.heldBy;
             if (hand == null || !hand.hands || !hand.hands.sosig ||
-                !sources.TryGetValue(hand.hands.sosig, out var state)) return;
+                !TrySource(hand.hands.sosig, out var state)) return;
             Capture(hand.hands.sosig, state);
             var rotation = gun.Muzzle ? gun.Muzzle.rotation : gun.transform.rotation;
             state.Muzzle = new TrackedPose(position.x, position.y, position.z,

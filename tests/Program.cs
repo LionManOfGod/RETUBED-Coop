@@ -306,6 +306,65 @@ static partial class Program
             Check(guest.Enemies.Count == 0, "enemy expiry");
         }
         Console.WriteLine("PASS enemy broadcast, motion, shot ordering, spoof rejection and expiry");
+        CrowdPackets();
+    }
+
+    static void CrowdPackets()
+    {
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(id, 1, bind);
+        using var a = new PoseSession(id, 1, bind, host.LocalEndpoint);
+        using var b = new PoseSession(id, 1, bind, host.LocalEndpoint);
+        using var c = new PoseSession(id, 1, bind, host.LocalEndpoint);
+        var peers = new[] { a, b, c };
+        TrackedPose Point(float x) => new TrackedPose(x, 1.6f, 0, 0, 0, 0, 1);
+        for (int i = 0; i < peers.Length; i++)
+        {
+            var p = Point(i * 120);
+            peers[i].Publish(new PoseFrame(1, 1, p, p, p));
+        }
+        Thread.Sleep(20);
+        host.Pump(1);
+        Check(host.Tracks.Count == 3, "crowd setup");
+        var crowd = Enumerable.Range(1, 241).Select(i =>
+        {
+            var actor = new EnemySnapshot { Id = (ulong)i, Body = 101 };
+            Array.Fill(actor.Links, Point(i - 1));
+            return actor;
+        }).ToList();
+        var shooter = crowd[74];
+        for (int tick = 1; tick <= 12; tick++)
+        {
+            crowd.Reverse();
+            foreach (var actor in crowd) actor.Sequence++;
+            host.PublishEnemies(crowd);
+            Thread.Sleep(20);
+            for (int i = 0; i < peers.Length; i++)
+            {
+                var guest = peers[i];
+                guest.Pump(50*tick);
+                if (tick == 1) Check(guest.Enemies.Count == PoseSession.EnemyBudget(crowd.Count) &&
+                    guest.Enemies.Count < crowd.Count, "bounded first crowd update");
+                Check(guest.Enemies[(ulong)(1 + i*120)].Latest.Sequence == tick, "nearest actor updated for each guest");
+                if (tick == 10) Check(guest.Enemies.Count == crowd.Count, "rotation reaches every actor");
+            }
+        }
+        shooter.Shots++;
+        shooter.Sequence++;
+        Check(host.PublishEnemy(shooter), "send immediate distant shot");
+        Thread.Sleep(20);
+        foreach (var guest in peers)
+        {
+            guest.Pump(610);
+            Check(guest.Enemies[shooter.Id].Latest.Shots == 1 && guest.Enemies[shooter.Id].ReceivedAt == 610,
+                "shot bypasses rotation");
+            guest.Pump(3610);
+            Check(guest.Enemies.Count == 0, "large crowd expires");
+        }
+        Check(PoseSession.EnemyBudget(32) == 32 && PoseSession.EnemyBudget(40) == 32,
+            "standard update budget");
+        Console.WriteLine("PASS 241 enemies, three guest priorities, rotation, immediate gunfire and expiry");
     }
 
     static void Shots()

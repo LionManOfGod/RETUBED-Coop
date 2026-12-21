@@ -334,9 +334,13 @@ The test uses unarmored hitboxes and a common maximum health for all players.
 
 ## Enemy replication
 
-Combat mode sends up to 32 non-friendly Sosigs from the host's active AI
-registry. The host publishes self-contained 268-byte snapshots at 20 Hz and
-on native gunshots. Type 3 reuses the common header with an enemy ID in
+The game controls spawn counts. The host tracks all supported non-friendly
+Sosigs in the active AI registry. Each guest gets a separate update schedule
+at up to 20 Hz. With 32 or fewer actors every actor gets a snapshot each
+tick. Above 32, the nearest 16 living actors get priority. Remaining slots
+rotate by actor ID, with at least 16 slots and enough for a full rotation
+in ten ticks for a stable roster. Native gunshots send immediately to
+every guest, independent of distance. Each snapshot is 268 bytes. Type 3 reuses the common header with an enemy ID in
 place of a player ID. Offsets 32 through 52 contain six uint32 fields for
 sequence, body ID, held weapon ID, cumulative shots, severed joints and hidden
 links. Offset 56 holds eight uint32 outfit IDs. The four link poses begin

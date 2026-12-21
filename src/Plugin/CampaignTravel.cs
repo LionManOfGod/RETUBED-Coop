@@ -424,8 +424,31 @@ namespace RetubedCoop
             }
         }
 
+        private bool CrowdTrial => smoke && currentStage == 1 &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CROWD") == "1";
+
+        internal void SpawnTrialCrowd()
+        {
+            if (!CrowdTrial || client) return;
+            var manager = Singleton<AIManager>.I;
+            var actors = manager.sosigs.Where(a => a && a.isActiveAndEnabled && a.profile && a.body &&
+                a.team != AIManager.Team.Friendly).ToArray();
+            if (actors.Length == 0) throw new InvalidOperationException("Missing native patrols.");
+            for (int i = actors.Length; i < 40; i++)
+            {
+                var source = actors[i % actors.Length];
+                var point = source.body.HeadLink.transform.position + Vector3.right;
+                if (!UnityEngine.AI.NavMesh.SamplePosition(point, out var hit, 5f, UnityEngine.AI.NavMesh.AllAreas))
+                    throw new InvalidOperationException("No patrol floor for crowd trial.");
+                if (!manager.SpawnSosig(source.profile, hit.position, Quaternion.identity, source.team, true, 1000+i))
+                    throw new InvalidOperationException("Crowd trial failed to spawn an actor.");
+            }
+            Debug.Log($"[Campaign] Native crowd trial started with {actors.Length} map actors.");
+        }
+
         public bool VerifyActors(bool guest, EnemyReplication enemies)
         {
+            if (CrowdTrial && enemies.Count < 40) return false;
             if (enemies.Count == 0 || (guest && (!clear || removed == 0))) return false;
             Debug.Log($"[Campaign] PASS facility actors replicated={enemies.Count} guestCopiesRemoved={removed}");
             return true;

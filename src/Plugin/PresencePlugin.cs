@@ -267,6 +267,7 @@ namespace RetubedCoop
                             if (!guest) quadDamage = new GuestQuadDamage(targets);
                             campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0, targets, shared);
                             campaign.Loot.Bind(shared, guest);
+                            if (smoke) campaign.SpawnTrialCrowd();
                             if (smoke && session.StageNumber == 0 &&
                                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HEAL") is "1" or "mouth")
                                 healingTrial = new HealingTrial(session, shared, guest, player);

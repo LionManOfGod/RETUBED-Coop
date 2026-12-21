@@ -2,7 +2,7 @@ using System;
 
 namespace RetubedCoop
 {
-    // A complete state at 20 Hz. The last muzzle pose survives a dropped firing frame.
+    // A complete state at up to 20 Hz. The last muzzle pose survives a dropped firing frame.
     public sealed class EnemySnapshot
     {
         public const int Size = 268;

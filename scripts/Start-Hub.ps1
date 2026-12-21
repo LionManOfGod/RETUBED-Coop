@@ -392,6 +392,9 @@ try {
                 $sent.Matches[0].Groups[1].Value -ne $seen.Matches[0].Groups[1].Value) {
                 throw 'Facility enemy replication counts did not converge.'
             }
+            if ($env:RETUBED_COOP_TRIAL_CROWD -eq '1' -and [int]$seen.Matches[0].Groups[1].Value -lt 40) {
+                throw 'Fewer than 40 native actors reached the guest.'
+            }
             $loot = 'PASS generated pickup storage retrieval and release (id=\d+ content=\d+ epoch=\d+)'
             $body = Select-String -LiteralPath $log.FullName -Pattern $loot | Select-Object -Last 1
             $view = Select-String -LiteralPath $peer.FullName -Pattern $loot | Select-Object -Last 1

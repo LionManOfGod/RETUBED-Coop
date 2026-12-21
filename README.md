@@ -491,6 +491,11 @@ For projectile tests add `-Combat` on both PCs. This enables unarmored
 head and torso hitboxes on the host and applies health to guests. Peers show
 held firearm meshes and the host supplies each guest's aim to native AI. Host-side
 enemies appear as visual proxies on guests, using the guest's local game assets.
+The mod imposes no enemy count limit. In large fights each guest receives
+nearby enemy updates first. More distant actors update in rotation and
+gunfire goes out immediately. Large crowds still cost CPU and bandwidth.
+To test 40 native actors, add `RETUBED_COOP_TRIAL_CROWD=1` to the
+two-client Warehouses shortcut trial above.
 Shared weapons display the host’s visible cartridges, including the difference
 between live rounds and spent cases. Up to 31 cartridge models fit in each
 update, or five with 24 attachments. Chamber contents take priority. The host

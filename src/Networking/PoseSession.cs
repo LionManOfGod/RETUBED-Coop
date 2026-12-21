@@ -19,7 +19,6 @@ namespace RetubedCoop
         private readonly byte[] enemyBuffer = new byte[EnemySnapshot.Size];
         private readonly Dictionary<ulong, EnemyTrack> enemies = new Dictionary<ulong, EnemyTrack>();
         private EnemySnapshot scratch = new EnemySnapshot();
-        public const int MaxEnemies = 32;
         public IReadOnlyDictionary<ulong, EnemyTrack> Enemies => enemies;
         private readonly byte[] healthBuffer = new byte[HealthSnapshot.Size];
         private readonly Dictionary<ulong, HealthSnapshot> healthStates = new Dictionary<ulong, HealthSnapshot>();
@@ -308,7 +307,6 @@ namespace RetubedCoop
                 if (!scratch.Decode(incoming, length, session, room)) return false;
                 if (!enemies.TryGetValue(scratch.Id, out var enemy))
                 {
-                    if (enemies.Count >= MaxEnemies) return false;
                     enemy = new EnemyTrack();
                     enemies.Add(scratch.Id, enemy);
                 }
