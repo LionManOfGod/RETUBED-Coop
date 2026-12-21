@@ -40,6 +40,11 @@ namespace RetubedCoop
             patch.Patch(AccessTools.Method(typeof(StoreManager),"CompletedFacilityLevel"),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(RestockAfterLevel)));
             PatchLoadout();
+            patch.Patch(AccessTools.Method(typeof(Player),nameof(Player.RestoreHolding)),
+                prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(BeginRestoreGrip)),
+                finalizer:new HarmonyMethod(typeof(CampaignTravel),nameof(EndRestoreGrip)));
+            patch.Patch(AccessTools.Method(typeof(InteractionHand),nameof(InteractionHand.ForceGrab)),
+                prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(UseStackGrip)));
             patch.Patch(AccessTools.Method(typeof(FacilitySpawnRoom), "SpawnPlayer"),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(SkipReplacementLoadout)));
             PatchSandbox();
@@ -57,6 +62,34 @@ namespace RetubedCoop
                 finalizer: new HarmonyMethod(typeof(CampaignTravel), nameof(EndRunSelection)));
             patch.Patch(AccessTools.Method(typeof(FacilityBiome.Stage),nameof(FacilityBiome.Stage.GetLevel)),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(SelectVariant)));
+        }
+
+        // RestoreHolding normally supplies no grab point. MultiGrabInstance
+        // responds by dropping the bundle and re-grabbing it mid-restore,
+        // before the hand's motion samples are ready in a new scene.
+        [ThreadStatic] private static InteractionHand restoringHand;
+        private static readonly System.Reflection.FieldInfo stackGrip =
+            AccessTools.Field(typeof(MultiGrabInstance),"grabPoint");
+
+        private static void BeginRestoreGrip(Player __instance,Footlong.Input.XRHand __0,out InteractionHand __state)
+        {
+            __state = restoringHand;
+            restoringHand = __instance.GetInteractionHand(__0);
+            if (active?.smoke == true && AvatarSource.TravelHands && restoringHand)
+            {
+                AvatarSource.PrepareDesktopHands(__instance);
+                restoringHand.doNotDrop.Set(120);
+            }
+        }
+
+        private static void EndRestoreGrip(InteractionHand __state) => restoringHand = __state;
+
+        private static void UseStackGrip(InteractionHand __instance,Interactable __0,ref GrabPoint __1)
+        {
+            if (!ReferenceEquals(restoringHand,__instance) || __1 || !__0 ||
+                !__0.TryGetComponent<MultiGrabInstance>(out var stack)) return;
+            if (stackGrip?.GetValue(stack) is GrabPoint point && point) __1 = point;
+            if (active?.smoke == true && AvatarSource.TravelHands) __0.disableHandlingAudio.Set(60);
         }
 
         internal GuestTicket Rejoining;

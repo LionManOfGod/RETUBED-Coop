@@ -166,7 +166,7 @@ namespace RetubedCoop
 
         internal void CheckRetainedTrial()
         {
-            int expected = RestartStacks ? 12 : 8;
+            int expected = RestartStacks || TravelHands ? 12 : 8;
             if (retainedEntries == null || retainedEntries.Count(e => e != null) != expected)
                 throw new InvalidOperationException($"Expected {expected} retained entries.");
             Gear();
@@ -177,7 +177,7 @@ namespace RetubedCoop
                     look.Worn[i] != entry.Content || slots[i].GetMainStored() != originals[entry.Token])
                     throw new InvalidOperationException("Missing retained wearable at slot " + i);
             }
-            int pistol = 0, chest = 0, pack = 0, loot = 0;
+            int pistol = 0, chest = 0, pack = 0, loot = 0, loose = 0;
             var stacks = new Dictionary<int,MultiGrabInstance>();
             foreach (var entry in retainedEntries.Skip(Appearance.PhysicalSlots))
             {
@@ -185,6 +185,18 @@ namespace RetubedCoop
                 var body = weaponOriginals[entry.Token];
                 var item = body.Root.GetComponent<Storable>();
                 int index = Array.IndexOf(pocketRoots,body,0,look.Count);
+                if (TravelHands && entry.Carrier < 0)
+                {
+                    var serial = body.GetComponent<Footlong.Serialization.SerializableObjectRoot>();
+                    if (!item || item.IsInStorage || body.IsBeingHeld || index >= 0 || entry.Grid ||
+                        !body.gameObject.activeInHierarchy || weaponTokens[body] != entry.Token ||
+                        !serial || serial.InstanceSeed != entry.Seed || !catalog.TryGetId(serial.ItemDef.GetAsset(),out var id) ||
+                        id != entry.Content || Vector3.Distance(body.transform.position,player.Head.position) > 3)
+                        throw new InvalidOperationException("Missing nearby hand pickup after restart.");
+                    Debug.Log($"[Rejoin] Hand pickup seed={entry.Seed} token={entry.Token}");
+                    loose++;
+                    continue;
+                }
                 if (!item || !item.IsInStorage || index < 0 || entry.Carrier < 0 ||
                     (look.PocketMasks[entry.Carrier] & (1u << index)) == 0 ||
                     entry.Grid != (index >= look.VisibleCount) ||
@@ -211,7 +223,7 @@ namespace RetubedCoop
                 if (entry.Grid && actual.Gun == null && actual.Rounds?.Length == 2) pack++;
                 if (entry.Grid && actual.Gun == null && actual.Rounds == null) loot++;
             }
-            if (pistol != 1 || chest != 1 || pack != 1 || loot != 1)
+            if (pistol != 1 || chest != 1 || pack != 1 || loot != 1 || (TravelHands && loose != 4))
                 throw new InvalidOperationException("Incomplete retained trial loadout.");
             if (RestartStacks && (stacks.Count != 2 || !stacks.ContainsKey(4) ||
                 !(stacks.ContainsKey(3) || stacks.ContainsKey(2))))

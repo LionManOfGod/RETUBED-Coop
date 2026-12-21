@@ -1,8 +1,13 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
+if ($HandStacks) {
+    if ($Stacks) { throw 'Use either -Stacks or -HandStacks per trial.' }
+    $SecondFacility = $true
+}
 $variables = @{
+    RETUBED_COOP_TRIAL_TRAVEL_HANDS = [int]$HandStacks.IsPresent
     RETUBED_COOP_TRIAL_REJOIN_STACKS = [int]$Stacks.IsPresent
     RETUBED_COOP_TRIAL_REJOIN = 'write'
     RETUBED_COOP_TRIAL_PARKED_REWARD = [int]$ParkedReward.IsPresent
@@ -41,7 +46,7 @@ try {
         '[Rejoin] PASS quitting original guest.',
         '[Rejoin] PASS preserved guest damage and eight drop receipts.'
     )
-    if ($Stacks) { $required[2] = '[Rejoin] PASS preserved guest damage and twelve drop receipts.' }
+    if ($Stacks -or $HandStacks) { $required[2] = '[Rejoin] PASS preserved guest damage and twelve drop receipts.' }
     if ($KeepEquipment) { $required[2] = '[Rejoin] PASS preserved guest damage and retained equipment.' }
     for ($i=0; $i -lt $logs.Count; $i++) {
         if (!(Select-String -LiteralPath $logs[$i].FullName -SimpleMatch $required[$i] -Quiet)) {
@@ -86,6 +91,26 @@ try {
         }
         $matchesInLog[-1].Line
     }
+    if ($HandStacks) {
+        foreach ($peer in $logs[0..1]) {
+            $rows = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[TravelHand\] stage=([01]) side=([01]) members=(-?\d+,-?\d+)$')
+            if ($rows.Count -ne 4) { throw "Missing hand stacks in $peer" }
+            foreach ($stage in 0,1) {
+                if (!(Select-String -LiteralPath $peer.FullName -SimpleMatch "[TravelHand] PASS remote meshes on both hands stage=$stage" -Quiet)) {
+                    throw "Missing remote hand meshes on stage $stage in $peer"
+                }
+            }
+            foreach ($side in 0,1) {
+                $start = $rows[$side].Matches[0].Groups
+                $end = $rows[$side+2].Matches[0].Groups
+                if ($start[1].Value -ne '0' -or $end[1].Value -ne '1' -or $start[2].Value -ne "$side" -or
+                    $end[2].Value -ne "$side" -or $start[3].Value -ne $end[3].Value) {
+                    throw "Hand $side stack changed during travel in $peer"
+                }
+            }
+        }
+        Write-Host 'PASS both players retained each stack in its original hand.'
+    }
     if ($SecondFacility -and $Stacks) {
         foreach ($peer in $logs[0..1]) {
             $rows = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[TravelStack\] stage=([01]) (carrier=[34] seed=-?\d+ members=-?\d+,-?\d+)$')
@@ -119,6 +144,18 @@ try {
     }
     if ($KeepEquipment) {
         if ($drops.Count) { throw 'Retained equipment also dropped in the world.' }
+        if ($HandStacks) {
+            $before = @(Select-String -LiteralPath $logs[1].FullName -Pattern '^\[Stack\] \S+ seed=(-?\d+) offline=False simple=True')
+            $after = @(Select-String -LiteralPath $logs[2].FullName -Pattern '^\[Rejoin\] Hand pickup seed=(-?\d+) token=(\d+)')
+            if ($before.Count -ne 4 -or $after.Count -ne 4) { throw 'Missing hand pickups.' }
+            foreach ($coin in $before) {
+                $seed = $coin.Matches[0].Groups[1].Value
+                if (@($after | Where-Object { $_.Matches[0].Groups[1].Value -eq $seed }).Count -ne 1) {
+                    throw "Wrong hand pickup count for $seed"
+                }
+            }
+            Write-Host 'PASS four original handheld coins returned as nearby pickups.'
+        }
         if ($Stacks) {
             $before = @(Select-String -LiteralPath $logs[1].FullName -Pattern '^\[Stack\] \S+ seed=(-?\d+) offline=False simple=True')
             $after = @(Select-String -LiteralPath $logs[2].FullName -Pattern '^\[Rejoin\] Stack seed=(-?\d+) carrier=([234]) grid=(True|False)')
@@ -134,7 +171,7 @@ try {
         Write-Host 'PASS live guest restart with retained equipment and no host drops.'
         return
     }
-    if ($Stacks) {
+    if ($Stacks -or $HandStacks) {
         $before = @(Select-String -LiteralPath $logs[1].FullName -Pattern '^\[Stack\] \S+ seed=(-?\d+) offline=False simple=True')
         $seeds = @($drops | ForEach-Object { $_.Matches[0].Groups[2].Value })
         if ($before.Count -ne 4 -or $drops.Count -ne 12 -or @($seeds | Sort-Object -Unique).Count -ne 12 -or

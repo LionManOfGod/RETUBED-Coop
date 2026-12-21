@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 53 handheld travel
+
+- The initial desktop setup released the simulated grips before the scene save. Moving cleanup after the save exposed a native drop and re-grab during restoration, before desktop motion samples existed. Co-op now supplies the bundle's grip point during hand restoration. The trial initializes motion samples on the new player. Host item registration also missed all but the primary member of each stack.
+- `./tests/GuestRestart.ps1 -HandStacks` carried two coins per hand on both players from Upper Reach to Offices. Both peers checked all four remote models in both levels. All eight local coin seeds matched the original hands. The host dropped twelve guest items once, including the four guest coins. The restarted guest acknowledged twelve receipts and restored no private duplicates. Host `player_20261221_154051.log`, guests `player_20261221_154104.log` and `player_20261221_154247.log` exited with zero exceptions. This checks model presence and hand assignment. Physical controller alignment remains open.
+- `./tests/GuestRestart.ps1 -HandStacks -KeepEquipment` repeated both levels with host drops suppressed. All four original handheld coins returned once as active pickups within three metres of the guest. Host `player_20261221_154332.log`, guests `player_20261221_154344.log` and `player_20261221_154527.log` exited with zero exceptions.
+
 ## Protocol 53 cross-level stacks
 
 - Initial desktop run `player_20261221_152250.log` and `player_20261221_152303.log` reported one backpack coin per player after loading Offices. Native grid restoration can index a stack by one child. Reading its parent recovered both members.

@@ -862,6 +862,11 @@ Add `-SecondFacility` to either stack trial to compare both players' belt,
 backpack and coin identities across the first level change before restarting
 the guest.
 
+Run `./tests/GuestRestart.ps1 -HandStacks` to carry two coins in each hand
+on both players through the first level change. This trial checks the
+remote models and each hand's coin identities before the guest restarts.
+With `-KeepEquipment`, held items return as nearby pickups on process restart.
+
 Test a guest restart during a live facility with the host still playing. The avatar stays in place until the level changes. Before 30 seconds the guest should recover retained gear. At or after 30 seconds confirmed drops must stay with the world or their new owner. Check the returning player's position, health, stash and wallet against the host's records.
 
 See the [work list](docs/Remaining-work.md) for test assignments and the [test history](docs/Test-history.md) for completed trials.

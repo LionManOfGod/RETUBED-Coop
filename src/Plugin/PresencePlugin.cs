@@ -444,13 +444,17 @@ namespace RetubedCoop
                     session.RestoreAppearanceCounters(appearance.ResumeCounters);
                     if (session.Playing)
                     {
-                        bool travelStacks = RejoinTrial == "write" && AvatarSource.RestartStacks &&
+                        bool travelStacks = RejoinTrial == "write" && (AvatarSource.RestartStacks || AvatarSource.TravelHands) &&
                             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_SECOND") == "1";
                         if (travelStacks)
                         {
                             if (AdvanceBeforeRestart) appearance.EquipDisconnectTrial();
-                            appearance.CheckTravelStacks(session.StageNumber);
-                            if (!guest && !AdvanceBeforeRestart && !KeepTrial) appearance.CheckTravelSplit(shared);
+                            if (AvatarSource.TravelHands) appearance.CheckTravelHands(session.StageNumber,shared);
+                            else
+                            {
+                                appearance.CheckTravelStacks(session.StageNumber);
+                                if (!guest && !AdvanceBeforeRestart && !KeepTrial) appearance.CheckTravelSplit(shared);
+                            }
                         }
                         if (guest)
                         {
@@ -781,7 +785,7 @@ namespace RetubedCoop
                                 appearance.CheckRetainedTrial();
                                 Logger.LogInfo("[Rejoin] PASS preserved guest damage and retained equipment.");
                             }
-                            else if (AvatarSource.RestartStacks)
+                            else if (AvatarSource.RestartStacks || AvatarSource.TravelHands)
                             {
                                 if (trialDrops.Count != 12) throw new InvalidOperationException("Expected twelve guest drops, got " + trialDrops.Count);
                                 Logger.LogInfo("[Rejoin] PASS preserved guest damage and twelve drop receipts.");
@@ -1233,6 +1237,8 @@ namespace RetubedCoop
                         viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers));
                     if (combat && !guest) targets[entry.Key].Armor.Update(items, look);
                     view.Update(look, blend, combat ? guns[entry.Key] : null, BodyFor(entry.Key));
+                    if (smoke && RejoinTrial == "write" && AvatarSource.TravelHands)
+                        view.CheckRemoteStacks(look,session.StageNumber,shared,entry.Key,guest);
                     if (combat && !guest) view.AlignHands(targets[entry.Key], frame, look, shared.SupportHand(entry.Key,frame));
                     if (trialLook && !capturedLook && pauseAt != 0 && clock.ElapsedMilliseconds > resumeAt + 500)
                     {
@@ -1317,6 +1323,9 @@ namespace RetubedCoop
                 try { closingOrders?.Save(clock.ElapsedMilliseconds, true); }
                 catch (Exception error) { Logger.LogError(error); }
             }
+            // Travel calls LeaveScene before native hand serialization.
+            // Only release the desktop grips early at session shutdown.
+            appearance?.ReleaseTravelHands();
             LeaveScene();
             campaign?.Dispose();
             campaign = null;

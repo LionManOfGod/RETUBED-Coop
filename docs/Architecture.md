@@ -318,7 +318,10 @@ stack members and 26–30 count right-hand stack members. Bit 31 is reserved.
 The item order is pockets, left stack, right stack, hidden grid. A nonempty
 hand stack requires at least two members. Their poses use the corresponding
 controller frame. Carrier masks cannot claim those members or a tether in
-the same hand. The host checks shared grips, rescue and gun conflicts at
+the same hand. The host registers supported members of its own held bundles as world
+items. Each uses the host hand that holds the compound body. The avatar
+omits stacks already represented by shared items. For a guest's personal
+stack the host checks shared grips, rescue and gun conflicts at
 drop time and uses the frozen hand pose for the drop. Hidden slots must belong to the backpack mask and may
 not be visual fitting parents. Each fitting identifies a pocket
 or hand, base item, fitted item and local pose. Pockets use the native
@@ -1375,7 +1378,11 @@ A compatible pocket or grid in the original carrier is preferred. The game
 checks whether an item fits a stack in an occupied pocket before the mod
 tries an empty pocket. The original pocket number and stack boundaries
 are not transmitted, so compatible items may regroup within a carrier. Held
-or unmatched items become local pickups near the player's feet. Missing
+or unmatched items become local pickups near the player's feet.
+During uninterrupted level travel, the game restores hands through its
+native player save. When restoring a stack without an explicit grip point,
+co-op supplies the bundle's grab point on the first grab. This avoids a
+drop and second grab while the new player is initializing. Missing
 snapshots and unresolved transactions can still lose state.
 
 The Hub station saves one local ticket per guest after confirming a

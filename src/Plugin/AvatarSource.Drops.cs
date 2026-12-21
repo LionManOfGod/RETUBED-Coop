@@ -280,7 +280,7 @@ namespace RetubedCoop
             var coin = obj.GetComponent<Throwable>();
             var serial = obj.GetComponent<SerializableObjectRoot>();
             Debug.Log($"[Stack] {trialCoinDef.name} seed={serial.InstanceSeed} offline={offline} simple={SimpleLoot(obj,trialCoinDef)}");
-            if (HandStackTrial && coin && coin.multiGrabProfile)
+            if ((HandStackTrial || TravelHands) && coin && coin.multiGrabProfile)
             {
                 coin.interactable.disableHandlingAudio.Set(60);
                 if (offline) firstCoin.parentMultiGrab.AddChild(coin,false);
@@ -447,10 +447,8 @@ namespace RetubedCoop
 
         private static bool HarnessTrial => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HARNESS") == "1";
 
-        internal void DrawTetherTrial()
+        internal static void PrepareDesktopHands(Player player)
         {
-            string mode = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER");
-            if (!HandStackTrial && (!HarnessTrial || mode is not ("1" or "Left" or "Both" or "Swap"))) return;
             // Desktop hands can skip VelocityEstimator.OnEnable. Native melee
             // contacts still read the sample buffers when the held items touch.
             foreach (var h in new[] { player.LeftInteractionHand, player.RightInteractionHand })
@@ -465,6 +463,61 @@ namespace RetubedCoop
                 Initialize("velocitySamples",estimator.velocityAverageFrames);
                 Initialize("angularVelocitySamples",estimator.angularVelocityAverageFrames);
             }
+        }
+
+        internal static bool TravelHands => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRAVEL_HANDS") == "1";
+        private bool travelGrip;
+
+        internal void CheckTravelHands(int stage,SharedItems shared)
+        {
+            PrepareDesktopHands(player);
+            travelGrip = true;
+            FLSceneManager.BeforeSceneExit += ReleaseTravelHands;
+            trialCoinDef = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d =>
+                d && d.TryGetProperty<ItemMoneyDef>(out var money) && money.Denomination == 1);
+            var hands = new[]{player.LeftInteractionHand,player.RightInteractionHand};
+            foreach (var hand in hands)
+            {
+                if (stage == 0)
+                {
+                    if (hand.IsHoldingSomething) throw new System.InvalidOperationException("Occupied travel hand.");
+                    var a = AddTrialCoin(false);
+                    var b = AddTrialCoin(false);
+                    MultiGrabInstance.Create(a.multiGrabProfile,new List<Throwable>{a,b},hand,false);
+                }
+                hand.doNotDrop.Set(120);
+            }
+            Gear(shared);
+            for (int side=0; side<2; side++)
+            {
+                var group = HeldStack(hands[side]);
+                if (!group || group.children.Count != 2)
+                    throw new System.InvalidOperationException($"Missing stack in hand {side} at stage {stage}.");
+                var seeds = new List<int>();
+                for (int i=0; i<look.Count; i++)
+                    if (look.StackSide(i) == side && group.children.Contains(pocketRoots[i].throwable))
+                        seeds.Add(pocketRoots[i].GetComponent<SerializableObjectRoot>().InstanceSeed);
+                seeds.Sort();
+                Debug.Log($"[TravelHand] stage={stage} side={side} members={string.Join(",",seeds)}");
+                if (seeds.Count != 2) throw new System.InvalidOperationException("Missing hand stack in outfit.");
+            }
+        }
+
+        internal void ReleaseTravelHands()
+        {
+            if (!travelGrip) return;
+            FLSceneManager.BeforeSceneExit -= ReleaseTravelHands;
+            travelGrip = false;
+            if (!player) return;
+            foreach (var hand in new[]{player.LeftInteractionHand,player.RightInteractionHand})
+                if (hand && HeldStack(hand)) DownedFireGate.Release(hand);
+        }
+
+        internal void DrawTetherTrial()
+        {
+            string mode = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER");
+            if (!HandStackTrial && (!HarnessTrial || mode is not ("1" or "Left" or "Both" or "Swap"))) return;
+            PrepareDesktopHands(player);
             if (HandStackTrial)
             {
                 var right = player.RightInteractionHand;

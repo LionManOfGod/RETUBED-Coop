@@ -270,6 +270,34 @@ namespace RetubedCoop
             Debug.Log($"[Coop] Sharing {def.name} as item {nextId}");
         }
 
+        private void RegisterHeld(InteractionHand hand)
+        {
+            var held = hand.HoldingInteractable;
+            if (held && held.TryGetComponent<MultiGrabInstance>(out var stack))
+            {
+                // A host grip is authoritative for every child. Resolving only
+                // the primary item hides its siblings from the other players.
+                foreach (var child in stack.children)
+                    if (child && child.parentMultiGrab == stack) Register(child.interactable);
+                return;
+            }
+            Register(held);
+        }
+
+        internal bool HasTravelStackViews(ulong owner)
+        {
+            int left = 0, right = 0;
+            foreach (var view in views.Values)
+            {
+                if (view.State.Owner != owner || !view.Root || !view.Root.GetComponentInChildren<Renderer>(true) ||
+                    !items.TryGetValue(view.State.Content,out var def) ||
+                    !def.TryGetProperty<ItemMoneyDef>(out var coin) || coin.Denomination != 1) continue;
+                if (view.State.Hand == Side.Left) left++;
+                if (view.State.Hand == Side.Right) right++;
+            }
+            return left == 2 && right == 2;
+        }
+
         internal bool Matches(Interactable item, uint epoch) =>
             bodies.TryGetValue(item, out var body) && body.Lease.Epoch == epoch && !body.Suspended;
 
@@ -712,8 +740,8 @@ namespace RetubedCoop
                 foreach (uint id in expired) views.Remove(id);
                 return;
             }
-            Register(player.LeftInteractionHand.HoldingInteractable);
-            Register(player.RightInteractionHand.HoldingInteractable);
+            RegisterHeld(player.LeftInteractionHand);
+            RegisterHeld(player.RightInteractionHand);
             RepeatNotices(now);
             gone.Clear();
             int refreshBudget = 16;

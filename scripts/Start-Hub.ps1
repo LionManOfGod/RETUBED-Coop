@@ -259,7 +259,7 @@ try {
             }
             if ($HostAddress -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'read' -and $env:RETUBED_COOP_TRIAL_KEEP -eq '1') {
                 $required[2] = '[Rejoin] PASS preserved guest damage and retained equipment.'
-            } elseif ($HostAddress -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'read' -and $env:RETUBED_COOP_TRIAL_REJOIN_STACKS -eq '1') {
+            } elseif ($HostAddress -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'read' -and ($env:RETUBED_COOP_TRIAL_REJOIN_STACKS -eq '1' -or $env:RETUBED_COOP_TRIAL_TRAVEL_HANDS -eq '1')) {
                 $required[2] = '[Rejoin] PASS preserved guest damage and twelve drop receipts.'
             }
             foreach ($text in $required) {

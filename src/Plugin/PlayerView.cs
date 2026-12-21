@@ -309,7 +309,8 @@ namespace RetubedCoop
             var joints = fingers[side];
             var anchor = markers[side+1];
             var center = anchor.position;
-            if ((gripping || look.HeldItems[side] != 0) && look.Seen[side+1] &&
+            bool stacked = (side == 0 ? look.LeftStack : look.RightStack) > 0;
+            if ((gripping || stacked || look.HeldItems[side] != 0) && look.Seen[side+1] &&
                 joints != null && joints.Length >= 2 && joints[0] && joints[1])
             {
                 // HandPose.GetPalmPosition offsets bone zero in wrist space.
@@ -317,6 +318,33 @@ namespace RetubedCoop
                 if ((palm-center).sqrMagnitude <= .09f) center = palm;
             }
             box.transform.position = center;
+        }
+
+        private bool checkedStacks;
+        internal void CheckRemoteStacks(Appearance state,int stage,SharedItems shared,ulong owner,bool guest)
+        {
+            if (checkedStacks) return;
+            if (guest)
+            {
+                if (!shared.HasTravelStackViews(owner)) return;
+                if (state.LeftStack != 0 || state.RightStack != 0)
+                    throw new System.InvalidOperationException("Duplicate public hand stacks.");
+                checkedStacks = true;
+                Debug.Log($"[TravelHand] PASS remote meshes on both hands stage={stage}");
+                return;
+            }
+            if (state.LeftStack != 2 || state.RightStack != 2) return;
+            for (int i=state.VisibleCount-4; i<state.VisibleCount; i++)
+            {
+                int side = state.StackSide(i);
+                var part = parts[Appearance.Slots+i];
+                if (part == null || part.Id != state.Items[i] || part.Visuals.Count != 1 ||
+                    part.Visuals[0].transform.parent != markers[side+1] ||
+                    !part.Visuals[0].GetComponentInChildren<Renderer>(true) || parts[FirstHeld+side] != null)
+                    throw new System.InvalidOperationException("Incorrect remote stack visuals.");
+            }
+            checkedStacks = true;
+            Debug.Log($"[TravelHand] PASS remote meshes on both hands stage={stage}");
         }
 
         internal bool TrialWrist(int side, GrabPoint point)
