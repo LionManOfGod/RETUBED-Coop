@@ -52,6 +52,7 @@ namespace RetubedCoop
             var b = PersonalHand(player.RightInteractionHand);
             if (!HeldStack(player.LeftInteractionHand)) SendItem(session,recycler,Appearance.Capacity,a);
             if (a != b && !HeldStack(player.RightInteractionHand)) SendItem(session,recycler,Appearance.Capacity+1,b);
+            session.PublishPersonalRepair(look);
         }
 
         // A seed alone is sufficient for a stateless item. A grid stack
@@ -88,10 +89,12 @@ namespace RetubedCoop
             }
             var snapshot = PrivateExtraction.Capture(item.gameObject,catalog);
             if (snapshot == null) return;
-            session.PublishPersonal(look,index,token,content,snapshot);
+            bool omit = trialWeapon == item && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPAIR") == "1";
+            session.PublishPersonal(look,index,token,content,snapshot,omit);
             if (trialWeapon == item && !loggedWeapon)
             {
                 loggedWeapon = true;
+                if (omit) Debug.Log("[Disconnect] Suppressing direct pistol records for repair trial.");
                 Debug.Log($"[Disconnect] Sent personal pistol index={index} seed={snapshot.Seed}");
             }
         }

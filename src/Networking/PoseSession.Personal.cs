@@ -20,7 +20,7 @@ namespace RetubedCoop
         private readonly Dictionary<ulong,PersonalItem[]> pendingPersonal = new();
         private readonly byte[] personalPacket = new byte[ExtractedItem.Maximum];
 
-        internal void PublishPersonal(Appearance look,int index,uint token,uint content,ExtractedItem snapshot)
+        internal void PublishPersonal(Appearance look,int index,uint token,uint content,ExtractedItem snapshot,bool omitDirect = false)
         {
             if (host == null || !Playing || !localFrame.Head.IsValid || snapshot == null) return;
             PosePacket.WriteHeader(personalPacket,session,room,51,LocalId);
@@ -29,19 +29,31 @@ namespace RetubedCoop
             PosePacket.Write(personalPacket,40,(uint)index);
             PosePacket.Write(personalPacket,44,token);
             PosePacket.Write(personalPacket,48,content);
-            Send(personalPacket,host,snapshot.Write(personalPacket));
+            int length = snapshot.Write(personalPacket);
+            RecordPersonal(look.Sequence[0],localFrame.TimeMilliseconds,index,length);
+            if (!omitDirect) Send(personalPacket,host,length);
         }
 
         private bool ReceivePersonal(IPEndPoint source,int length,long now)
         {
-            if (host != null || !Playing || length < ExtractedItem.Header ||
-                !PosePacket.ReadHeader(incoming,length,session,room,51,length,out var id) ||
+            byte kind = incoming[3];
+            if (host != null || !Playing || length < ExtractedItem.Header || length > ExtractedItem.Maximum ||
+                !PosePacket.ReadHeader(incoming,length,session,room,kind,length,out var id) ||
                 !routes.TryGetValue(id,out var route) || !route.Equals(source) ||
                 !tracks.TryGetValue(id,out var track) || now-track.ReceivedAt > 500) return false;
-            uint sequence = PosePacket.Read(incoming,32), stamp = PosePacket.Read(incoming,36);
-            int age = unchecked((int)(track.Latest.TimeMilliseconds-stamp));
-            uint index = PosePacket.Read(incoming,40), token = PosePacket.Read(incoming,44), content = PosePacket.Read(incoming,48);
-            if (age < -200 || age > 750 || index >= Appearance.Capacity+2 || token == 0 || token > 1024 ||
+            int age = unchecked((int)(track.Latest.TimeMilliseconds-PosePacket.Read(incoming,36)));
+            if (age < -200 || age > 750) return false;
+            if (kind == 57) return TrackRepair(id,track,length,now,true);
+            if (!AcceptPersonal(incoming,id,track,length,now)) return false;
+            TrackRepair(id,track,length,now,false);
+            return true;
+        }
+
+        private bool AcceptPersonal(byte[] packet,ulong id,RemoteTrack track,int length,long now)
+        {
+            uint sequence = PosePacket.Read(packet,32), stamp = PosePacket.Read(packet,36);
+            uint index = PosePacket.Read(packet,40), token = PosePacket.Read(packet,44), content = PosePacket.Read(packet,48);
+            if (index >= Appearance.Capacity+2 || token == 0 || token > 1024 ||
                 content == 0 || transferredWear.Contains((id,token))) return false;
             bool seen = looks.TryGetValue(id,out var look) && look.Seen[0];
             int delta = seen ? unchecked((int)(sequence-look.Sequence[0])) : 1;
@@ -58,7 +70,7 @@ namespace RetubedCoop
             var prior = slots[index];
             if (prior.Snapshot != null && (!pending || now-prior.Received <= 500) &&
                 unchecked((int)(sequence-prior.Sequence)) <= 0) return false;
-            var snapshot = ExtractedItem.Read(incoming,length);
+            var snapshot = ExtractedItem.Read(packet,length);
             if (snapshot == null) return false;
             slots[index] = new PersonalItem { Sequence=sequence, Stamp=stamp, Received=now,
                 Token=token, Content=content, Snapshot=snapshot };

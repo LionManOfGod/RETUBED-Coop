@@ -233,6 +233,7 @@ namespace RetubedCoop
             foreach (ulong id in expired)
             {
                 pendingPersonal.Remove(id);
+                repairs.Remove(id);
                 tracks[id].RestartReceipt = null;
                 inactive[id] = tracks[id];
                 tracks.Remove(id);
@@ -297,7 +298,7 @@ namespace RetubedCoop
             if (CampaignSeed.HasValue && !Playing) return false;
             if (host == null && length >= 4 && incoming[3] == 4) return ReceiveShot(source, length, now);
             if (length >= 4 && incoming[3] == 12) return ReceiveBalance(length);
-            if (length >= 4 && incoming[3] == 51) return ReceivePersonal(source,length,now);
+            if (length >= 4 && (incoming[3] == 51 || incoming[3] == 57)) return ReceivePersonal(source,length,now);
             if (length >= 4 && incoming[3] == 50) return ReceiveWear(length);
             if (length >= 4 && (incoming[3] == 48 || incoming[3] == 49)) return ReceiveRoute(source,length,now);
             if (length >= 4 && (incoming[3] == 46 || incoming[3] == 47 || incoming[3] == 55)) return ReceiveResume(source,length);

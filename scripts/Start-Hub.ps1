@@ -699,6 +699,10 @@ try {
                         }
                     }
                 }
+                if ($env:RETUBED_COOP_TRIAL_REPAIR -eq '1' -and
+                    !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] Suppressing direct pistol records for repair trial.' -Quiet)) {
+                    throw 'Repair trial did not suppress the direct pistol record.'
+                }
                 $sentPistol = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Sent personal pistol index=\d+ seed=(-?\d+)')
                 if ($sentPistol.Count -ne 1) { throw 'Missing personal pistol snapshot.' }
                 $identity = $sentPistol[0].Matches[0].Groups[1].Value

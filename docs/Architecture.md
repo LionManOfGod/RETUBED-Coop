@@ -159,7 +159,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 54 |
+| 2 | Version 55 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -1305,6 +1305,22 @@ On reconnect the guest clears
 confirmed originals, releases any remaining contents locally, then detaches
 the wearable and pocket tethers before destroying the original. The host removes disconnected
 members from the travel list when changing levels or returning to the Hub.
+
+With protocol 55 a guest sends one type 57 repair packet after each
+nonempty batch of personal records. It shares the type 51 sender, outfit
+sequence and pose timestamp. The word at byte 40 is a 26-bit slot mask.
+From byte 44 the payload is the bytewise XOR of the records, with shorter
+records zero-padded to the longest. In each input the high 16 bits of
+the token word carry the original packet length. The maximum datagram
+size remains 1200 bytes.
+
+The host keeps one repair buffer per active guest. It combines accepted
+records from the same sequence and timestamp for up to 500 ms. With
+exactly one missing slot, it checks the reconstructed length and padding,
+restores the slot index and token, then runs normal personal item validation.
+The repair packet may arrive first. A duplicate cannot create another
+transfer. Parking and travel discard the buffers. Two missing slots require
+a later update. This mechanism cannot replace a lost outfit or hand visual.
 
 Guests send the host type 51 for supported personal self-loading firearms,
 magazines and simple loot alongside each full appearance update. Guest
