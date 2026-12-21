@@ -732,7 +732,7 @@ namespace RetubedCoop
                     if (trialLook && capturedLook && !guest && !sawDraw && look.Count == 0 && view.HasHandMagazine(look, guns[entry.Key][1]))
                     {
                         sawDraw = true;
-                        Debug.Log("[Look] PASS remote holster cleared. Magazine visible on drawn pistol.");
+                        Debug.Log("[Look] PASS remote holster cleared. Magazine and Magma45 visible on drawn pistol.");
                     }
                 }
             }

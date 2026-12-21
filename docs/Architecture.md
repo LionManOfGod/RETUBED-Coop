@@ -393,13 +393,17 @@ objects including up to 480 initial drops. Each client reads spawned loot
 from active loot points and checks a sorted catalog of item IDs at
 admission. Spawn counts can differ. Only host drops are replicated. Structural containers are excluded.
 After admission the guest deactivates its copies. The host registers the
-physical bodies before anyone grabs them. Type 8 uses a 156-byte snapshot. Its header holds a session-local item ID. Offsets 32, 36 and 40
+physical bodies before anyone grabs them. Type 8 uses a 156-byte base snapshot. Its header holds a session-local item ID. Offsets 32, 36 and 40
 are uint32 content ID, ownership epoch and sequence. Offset 44 is a uint64
 owner stream (zero if loose). Offset 52 is a uint32 hand selector. Offset
-56 is a world pose. Offsets 84 and 88 are chamber state (none, empty,
-live or spent) and cumulative shots. Offset 92 holds the muzzle pose.
+56 is a world pose. Offset 84 stores chamber state (none, empty,
+live or spent) in the low byte and a mounted part count in the upper
+24 bits. Offset 88 holds cumulative shots. Offset 92 holds the muzzle pose.
 Offsets 120 and 124 contain magazine content ID and round count. The
-magazine pose starts at 128. Unused fields are zero.
+magazine pose starts at 128. Up to 24 attachments follow at offset 156.
+Each uses a 4-byte catalog ID and a 28-byte pose relative to the base
+weapon. Submounts use that same frame. Guests replace the full list on
+each accepted update and release unused models. Unused fields are zero.
 The host publishes ownership changes immediately and
 repeats complete state at up to 20 Hz. Guests discard old sequences and
 remove visual copies after 600 ms without an update. Sleeping loose

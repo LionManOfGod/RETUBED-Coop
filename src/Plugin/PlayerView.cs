@@ -216,14 +216,22 @@ namespace RetubedCoop
         }
 
         private const int FirstFitting = Appearance.Slots + Appearance.Capacity;
-        public bool HasHandMagazine(Appearance state, HeldGunView hand)
+        private bool TrialParts(Appearance state, Transform root)
         {
-            var part = parts[FirstFitting];
-            var f = state.Fittings[0];
-            return state.FittingCount == 1 && f.Parent == Appearance.Capacity+1 &&
-                part != null && part.Mount && part.Mount == hand.RootFor(f.ParentId) &&
-                part.Visuals.Count == 1 && part.Visuals[0].GetComponentInChildren<Renderer>();
+            if (!root || state.FittingCount != 2) return false;
+            for (int i=0; i<2; i++)
+            {
+                var part = parts[FirstFitting+i];
+                if (part == null || part.Mount != root || part.Visuals.Count != 1 ||
+                    !part.Visuals[0].GetComponentInChildren<Renderer>()) return false;
+            }
+            return parts[FirstFitting].Asset.Object.GetComponent<Magazine>() &&
+                items[state.Fittings[1].Item].name.Contains("Magma45");
         }
+
+        public bool HasHandMagazine(Appearance state, HeldGunView hand) =>
+            state.Fittings[0].Parent == Appearance.Capacity+1 &&
+            TrialParts(state, hand.RootFor(state.Fittings[0].ParentId));
 
         private void Fit(Appearance state, HeldGunView[] hands)
         {
@@ -307,8 +315,7 @@ namespace RetubedCoop
             var layers = renderers.Select(r => r.gameObject.layer).ToArray();
             Debug.Log($"[Look] Trial capture skins={skins.Count} renderers={renderers.Length} hands={state.Seen[1]}/{state.Seen[2]} pockets={state.Count} height={state.Height}");
             if (!Dressed || parts[Appearance.Slots] == null ||
-                state.FittingCount != 1 || parts[FirstFitting] == null ||
-                !parts[FirstFitting].Visuals[0].GetComponentInChildren<Renderer>() ||
+                !TrialParts(state, parts[Appearance.Slots].Visuals[0].transform) ||
                 !parts[Appearance.Slots].Visuals[0].GetComponentInChildren<Renderer>() ||
                 !items[state.Worn[6]].name.Contains(guest ? "Handy" : "Security") || !state.Seen[1] || !state.Seen[2] || state.Count != 1 ||
                 !items[state.Items[0]].name.Contains("M1911") || fingers.Any(f => f == null || f.Length != 26) ||

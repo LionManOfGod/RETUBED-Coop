@@ -204,7 +204,9 @@ to fire. The native chamber, magazine and selector remain on the host.
 
 The desktop trials use a scripted guest hand. Handoff passes a hammer,
 Pistol fires one chambered round and Magazine adds one round in a seated
-magazine and checks the second shot. Only the M1911A1 has been tested.
+magazine and checks the second shot. The Magazine trial also checks a
+Magma45 suppressor through guest pickup, release and host recovery.
+Only the M1911A1 has been tested.
 Guest reloading, native inventory integration, attachment controls, grip alignment
 and melee damage credit still need work.
 

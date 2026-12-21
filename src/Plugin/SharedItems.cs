@@ -48,8 +48,65 @@ namespace RetubedCoop
         public int Count => guest ? views.Count : bodies.Count;
         public ItemState Last { get; private set; }
 
+        private readonly FittingSource fittings = new FittingSource();
+
+        private sealed class MountedVisual
+        {
+            public uint Id;
+            public ObjectHandle<GameObject> Asset;
+            public Transform Root;
+            public void Dispose()
+            {
+                if (Root) Object.Destroy(Root.gameObject);
+                Asset?.Release();
+            }
+        }
+
+        public bool HasAttachmentView(uint id) => views.TryGetValue(id, out var view) &&
+            view.Mounted.Count > 0 && view.Mounted[0].Root && view.Mounted[0].Root.GetComponentInChildren<MeshRenderer>();
+
+        private void RenderAttachments(View view, ItemState state)
+        {
+            var parts = view.Mounted;
+            while (parts.Count > state.PartCount)
+            {
+                parts[parts.Count-1].Dispose();
+                parts.RemoveAt(parts.Count-1);
+            }
+            for (int i=0; i<state.PartCount; i++)
+            {
+                var part = state.Parts[i];
+                if (parts.Count == i) parts.Add(null);
+                if (parts[i]?.Id != part.Item)
+                {
+                    parts[i]?.Dispose();
+                    var next = parts[i] = new MountedVisual { Id = part.Item };
+                    if (!items.TryGetValue(part.Item, out var def) || !def.HasProperty<ItemStorableDef>()) continue;
+                    next.Asset = def.Prefab.GetHandle();
+                    var prefab = next.Asset.Object;
+                    if (!prefab || !prefab.GetComponent<Attachment>()) continue;
+                    next.Root = new GameObject(def.name).transform;
+                    next.Root.SetParent(view.Root, false);
+                    EnemyView.AddRigidMeshes(prefab.transform, next.Root);
+                }
+                var root = parts[i].Root;
+                if (!root) continue;
+                root.localPosition = Position(part.Pose);
+                root.localRotation = Rotation(part.Pose);
+            }
+        }
+
         private sealed class View
         {
+            public readonly List<MountedVisual> Mounted = new List<MountedVisual>();
+            public void Dispose()
+            {
+                foreach (var part in Mounted) part.Dispose();
+                if (Root) Object.Destroy(Root.gameObject);
+                if (Sound) Sound.ReleaseSampleData();
+                MagazineAsset?.Release();
+                Asset.Release();
+            }
             public ItemState State;
             public long Seen;
             public ObjectHandle<GameObject> Asset;
@@ -310,12 +367,15 @@ namespace RetubedCoop
             }
             var remote = session.Tracks[lease.Owner];
             var frame = remote.Latest;
+            // A magazine or muzzle part can rebuild the native compound during a lease.
+            // Keep both the physical item and its current grab root reserved for the guest.
+            if (body.Locked && body.Locked != interaction) body.Locked.grabAllowed = true;
+            body.Locked = interaction;
+            interaction.grabAllowed = false;
+            item.grabAllowed = false;
+            if (!body.Driven || !item.Rigidbody.isKinematic) item.virtualRigidbody.IsKinematic = true;
             if (!body.Driven)
             {
-                body.Locked = interaction;
-                interaction.grabAllowed = false;
-                item.grabAllowed = false;
-                item.virtualRigidbody.IsKinematic = true;
                 body.Driven = true;
                 body.LastPosition = item.transform.position;
                 body.LastMove = remote.ReceivedAt;
@@ -410,10 +470,7 @@ namespace RetubedCoop
                     var view = pair.Value;
                     if (now - view.Seen > (session.Playing && view.State.Owner == 0 ? 1600 : 600))
                     {
-                        Object.Destroy(view.Root.gameObject);
-                        if (view.Sound) view.Sound.ReleaseSampleData();
-                        view.MagazineAsset?.Release();
-                        view.Asset.Release();
+                        view.Dispose();
                         expired.Add(pair.Key);
                     }
                     else
@@ -480,7 +537,8 @@ namespace RetubedCoop
                 }
                 body.Snapshot = Last = new ItemState(lease.Id, body.Content, lease.Epoch, ++body.Sequence, lease.Owner,
                     lease.Hand, PresencePlugin.Capture(item.transform), chamber,
-                    body.Shots, muzzle, magazine, rounds, magazinePose);
+                    body.Shots, muzzle, magazine, rounds, magazinePose,
+                    body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts) : null);
                 session.PublishItem(Last);
             }
             foreach (var item in gone) bodies.Remove(item);
@@ -516,6 +574,7 @@ namespace RetubedCoop
             }
             else if (view.State.Content != state.Content || unchecked((int)(state.Sequence - view.State.Sequence)) <= 0)
                 return;
+            RenderAttachments(view, state);
             if (state.Magazine != view.State.Magazine)
             {
                 if (view.Magazine) Object.Destroy(view.Magazine.gameObject);
@@ -599,10 +658,7 @@ namespace RetubedCoop
             foreach (var pair in bodies) Restore(pair.Key, pair.Value, false);
             foreach (var view in views.Values)
             {
-                if (view.Root) Object.Destroy(view.Root.gameObject);
-                if (view.Sound) view.Sound.ReleaseSampleData();
-                view.MagazineAsset?.Release();
-                view.Asset.Release();
+                view.Dispose();
             }
             views.Clear();
             triggers?.Dispose();

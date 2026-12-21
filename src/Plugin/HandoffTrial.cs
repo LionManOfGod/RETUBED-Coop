@@ -11,6 +11,9 @@ namespace RetubedCoop
         private readonly bool pistol;
         private readonly bool reload;
         private Magazine magazine;
+        private Attachment suppressor;
+        private long droppedAt;
+        private bool sawMounted;
         private bool fed;
         public HandoffTrial(bool pistol, bool reload) { this.pistol = pistol; this.reload = reload; }
         private bool sawLive, sawShot;
@@ -21,6 +24,17 @@ namespace RetubedCoop
         private bool moved, released, offered;
         private Vector3 resting;
         private Quaternion orientation;
+
+        internal static Attachment MountTrialSuppressor(FirearmBase gun)
+        {
+            var mount = gun.GetComponentInChildren<AttachmentMount>();
+            var accessory = new CombatItems().TrialItem("extref://footlong.base/Suppressor_Magma45");
+            var part = Items.SpawnItem(accessory, gun.transform.position, gun.transform.rotation).GetComponent<Attachment>();
+            // Native threaded turns measure how far the fitting has been unscrewed.
+            if (!mount || !part || !part.DirectAttach(mount,0,0,0,false,0))
+                throw new InvalidOperationException("Magma45 attachment failed.");
+            return part;
+        }
 
         private Interactable Spawn(Vector3 eye)
         {
@@ -123,6 +137,7 @@ namespace RetubedCoop
                         if (!magazine.LoadWithRound(ammo, 1) || magazine.RoundCount() != 1 ||
                             !well.TryInsertMagazine(magazine, 1f, true))
                             throw new InvalidOperationException("Trial magazine not seated.");
+                        suppressor = MountTrialSuppressor(gun);
                         Debug.Log($"[CoopTrial] Inserted {def.name}, rounds={magazine.RoundCount()}, root={item.Root.name}");
                     }
                     gun.SetHammerCocked(true);
@@ -147,8 +162,9 @@ namespace RetubedCoop
                     Debug.Log($"[CoopTrial] Guest acquired item {id}");
                 }
                 if (!guest && (item.Root.grabAllowed || !item.Rigidbody.isKinematic))
-                    throw new InvalidOperationException($"Guest ownership inconsistent after {now-granted} ms. Host grab={item.grabAllowed} kinematic={item.Rigidbody.isKinematic}");
+                    throw new InvalidOperationException($"Guest ownership inconsistent after {now-granted} ms. Host grab={item.grabAllowed} root={item.Root.name} rootGrab={item.Root.grabAllowed} kinematic={item.Rigidbody.isKinematic}");
                 if (s.Pose.Y - initial.Y > .35f) moved = true;
+                if (reload && s.PartCount == 1 && (!guest || shared.HasAttachmentView(id))) sawMounted = true;
             }
             if (pistol)
             {
@@ -161,7 +177,9 @@ namespace RetubedCoop
             if (moved && s.Owner == 0 && s.Epoch != epoch)
             {
                 released = true;
-                if (!guest && recovered == 0)
+                // Let the other client observe the unowned state before taking the pistol back.
+                if (droppedAt == 0) droppedAt = now;
+                if (!guest && now - droppedAt >= 350 && recovered == 0)
                 {
                     if (pistol)
                     {
@@ -178,7 +196,7 @@ namespace RetubedCoop
                 }
             }
             if (!released || s.Owner == 0 || (s.Owner == session.LocalId) == guest) return false;
-            if (!guest && (!item.Root.IsBeingHeld || now - recovered < 650)) return false;
+            if (!guest && (!item.Root.IsBeingHeld || now - recovered < 1200)) return false;
             if (pistol)
             {
                 uint expected = reload ? 2u : 1u;
@@ -188,7 +206,13 @@ namespace RetubedCoop
                     throw new InvalidOperationException($"Pistol handoff live={sawLive}, shot={sawShot}, count={s.Shots}, chamber={s.Chamber}, credits={shared.CreditedShots}");
                 if (guest && (shared.Flashes != expected || (reload && !shared.HasMagazineView(id))))
                     throw new InvalidOperationException($"Shared weapon rendering incomplete, flashes={shared.Flashes}");
-                if (reload) Debug.Log("[CoopTrial] PASS shared magazine fed second shot");
+                if (reload)
+                {
+                    if (!sawMounted || s.PartCount != 1 || (guest && !shared.HasAttachmentView(id)))
+                        throw new InvalidOperationException($"Shared attachment missing, acquired={sawMounted}, parts={s.PartCount}");
+                    Debug.Log("[CoopTrial] PASS shared Magma45 through pickup and return");
+                    Debug.Log("[CoopTrial] PASS shared magazine fed second shot");
+                }
                 else Debug.Log($"[CoopTrial] PASS guest fired shared pistol once, chamber={s.Chamber}");
             }
             Debug.Log($"[CoopTrial] PASS shared item handoff id={id} epoch={s.Epoch}");
@@ -212,6 +236,11 @@ namespace RetubedCoop
         {
             if (!item) return;
             if (item.Root.IsBeingHeld) Drop();
+            if (suppressor)
+            {
+                if (suppressor.Attached) suppressor.Detach(false);
+                UnityEngine.Object.Destroy(suppressor.gameObject);
+            }
             if (magazine)
             {
                 var well = item.GetComponent<SelfLoadingFirearm>().GetMagazineWell(0);

@@ -600,6 +600,35 @@ static partial class Program
         Thread.Sleep(20);
         guest.Pump(150);
         Check(received == 1 && guest.Rejected == 1, "foreign item snapshot");
+        using var fittedGuest = new PoseSession(room, 1, bind, host.LocalEndpoint);
+        fittedGuest.Publish(Frame(1, 1));
+        Thread.Sleep(20);
+        host.Pump(180);
+        var mount = new TrackedPose(.2f, .1f, .04f, 0,0,0,1);
+        var rail = new ItemState.Part[] { new ItemState.Part(43, mount), new ItemState.Part(51, mount) };
+        var fitted = new ItemState(8,22,4,11,guest.LocalId,Side.Right,point,
+            ChamberState.Live,0,point,11,7,point,rail);
+        var extended = new byte[ItemState.MaxSize];
+        int size = fitted.Encode(extended, room.ToByteArray(), 1);
+        Check(size == ItemState.Size + 64 && !ItemState.Decode(extended, size-32, room.ToByteArray(),1,out _),
+            "truncated shared attachment list");
+        PosePacket.WriteFloat(extended,ItemState.Size+4,3f);
+        Check(!ItemState.Decode(extended,size,room.ToByteArray(),1,out _), "out of reach accessory");
+        PosePacket.WriteFloat(extended,ItemState.Size+4,float.NaN);
+        Check(!ItemState.Decode(extended,size,room.ToByteArray(),1,out _), "nonfinite accessory");
+        int partsReceived = 0;
+        fittedGuest.ItemReceived += (s,_) =>
+        {
+            if (partsReceived++ == 0)
+                Check(s.PartCount == 2 && s.Parts[1].Item == 51 && s.Parts[0].Pose.Equals(mount) &&
+                    s.Magazine == 11 && s.Owner == guest.LocalId, "shared attachments and magazine");
+            else Check(s.PartCount == 0 && s.Owner == 0, "detachment and release");
+        };
+        Check(host.PublishItem(fitted) &&
+            host.PublishItem(new ItemState(8,22,5,12,0,Side.None,point,ChamberState.Spent,1,point)), "shared part authority");
+        Thread.Sleep(20);
+        fittedGuest.Pump(210);
+        Check(partsReceived == 2, "shared fitting delivery");
         Console.WriteLine("PASS shared grip, contention, reach, stale ownership, tracking loss, triggers and magazine snapshots");
     }
 

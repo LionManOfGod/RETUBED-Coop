@@ -4,7 +4,23 @@ namespace RetubedCoop
 
     public readonly struct ItemState
     {
-        public const int Size = 156;
+        public const int Size = 156, MaxParts = 24, MaxSize = Size + 32 * MaxParts;
+        public readonly struct Part
+        {
+            public readonly uint Item;
+            public readonly TrackedPose Pose;
+            public Part(uint item, TrackedPose pose) { Item = item; Pose = pose; }
+            public bool Valid => Item != 0 && Pose.IsValid &&
+                Pose.X*Pose.X + Pose.Y*Pose.Y + Pose.Z*Pose.Z <= 4;
+        }
+        public readonly Part[] Parts;
+        public int PartCount => Parts?.Length ?? 0;
+        private bool ValidParts()
+        {
+            if (PartCount > MaxParts) return false;
+            for (int i=0; i<PartCount; i++) if (!Parts[i].Valid) return false;
+            return true;
+        }
         public readonly uint Id, Content, Epoch, Sequence;
         public readonly ulong Owner;
         public readonly Side Hand;
@@ -15,15 +31,15 @@ namespace RetubedCoop
 
         public ItemState(uint id, uint content, uint epoch, uint sequence, ulong owner, Side hand, TrackedPose pose,
             ChamberState chamber = ChamberState.None, uint shots = 0, TrackedPose muzzle = default,
-            uint magazine = 0, uint rounds = 0, TrackedPose magazinePose = default)
+            uint magazine = 0, uint rounds = 0, TrackedPose magazinePose = default, Part[] parts = null)
         {
             Id = id; Content = content; Epoch = epoch; Sequence = sequence;
             Owner = owner; Hand = hand; Pose = pose;
             Chamber = chamber; Shots = shots; Muzzle = muzzle;
-            Magazine = magazine; Rounds = rounds; MagazinePose = magazinePose;
+            Magazine = magazine; Rounds = rounds; MagazinePose = magazinePose; Parts = parts;
         }
 
-        public bool Valid => Id != 0 && Content != 0 && Epoch != 0 && Pose.IsValid &&
+        public bool Valid => Id != 0 && Content != 0 && Epoch != 0 && Pose.IsValid && ValidParts() &&
             Chamber <= ChamberState.Spent &&
             (Chamber == ChamberState.None ? Muzzle.Empty && Shots == 0 :
                 Muzzle.IsValid && ItemLease.DistanceSquared(Muzzle, Pose) < 9) &&
@@ -32,7 +48,7 @@ namespace RetubedCoop
                 ItemLease.DistanceSquared(MagazinePose, Pose) < 4) &&
             Hand <= Side.RightHip && (Hand == Side.None) == (Owner == 0);
 
-        internal void Encode(byte[] buffer, byte[] session, uint room)
+        internal int Encode(byte[] buffer, byte[] session, uint room)
         {
             PosePacket.WriteHeader(buffer, session, room, 8, Id);
             PosePacket.Write(buffer, 32, Content);
@@ -42,24 +58,37 @@ namespace RetubedCoop
             PosePacket.Write(buffer, 48, (uint)(Owner >> 32));
             PosePacket.Write(buffer, 52, (uint)Hand);
             PosePacket.WritePose(buffer, 56, Pose);
-            PosePacket.Write(buffer, 84, (uint)Chamber);
+            PosePacket.Write(buffer, 84, (uint)Chamber | ((uint)PartCount << 8));
             PosePacket.Write(buffer, 88, Shots);
             PosePacket.WritePose(buffer, 92, Muzzle);
             PosePacket.Write(buffer, 120, Magazine);
             PosePacket.Write(buffer, 124, Rounds);
             PosePacket.WritePose(buffer, 128, MagazinePose);
+            for (int i=0; i<PartCount; i++)
+            {
+                PosePacket.Write(buffer, Size + i*32, Parts[i].Item);
+                PosePacket.WritePose(buffer, Size + i*32 + 4, Parts[i].Pose);
+            }
+            return Size + PartCount*32;
         }
 
         internal static bool Decode(byte[] bytes, int length, byte[] session, uint room, out ItemState state)
         {
             state = default;
-            if (!PosePacket.ReadHeader(bytes, length, session, room, 8, Size, out var id) ||
+            if (length < Size || length > MaxSize ||
+                !PosePacket.ReadHeader(bytes, length, session, room, 8, length, out var id) ||
                 id > uint.MaxValue) return false;
+            uint flags = PosePacket.Read(bytes,84);
+            int count = (int)(flags >> 8);
+            if (length != Size + count*32) return false;
+            var parts = count == 0 ? null : new Part[count];
+            for (int i=0; i<count; i++)
+                parts[i] = new Part(PosePacket.Read(bytes,Size+i*32), PosePacket.ReadPose(bytes,Size+i*32+4));
             state = new ItemState((uint)id, PosePacket.Read(bytes, 32), PosePacket.Read(bytes, 36),
                 PosePacket.Read(bytes, 40), PosePacket.Read(bytes, 44) | ((ulong)PosePacket.Read(bytes, 48) << 32),
                 (Side)PosePacket.Read(bytes, 52), PosePacket.ReadPose(bytes, 56),
-                (ChamberState)PosePacket.Read(bytes, 84), PosePacket.Read(bytes, 88), PosePacket.ReadPose(bytes, 92),
-                PosePacket.Read(bytes, 120), PosePacket.Read(bytes, 124), PosePacket.ReadPose(bytes, 128));
+                (ChamberState)(flags & 255), PosePacket.Read(bytes, 88), PosePacket.ReadPose(bytes, 92),
+                PosePacket.Read(bytes, 120), PosePacket.Read(bytes, 124), PosePacket.ReadPose(bytes, 128), parts);
             return state.Valid;
         }
     }

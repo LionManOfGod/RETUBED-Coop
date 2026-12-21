@@ -14,7 +14,7 @@ namespace RetubedCoop
         private readonly byte[] session;
         private uint room;
         private readonly byte[] incoming = new byte[Math.Max(ExtractedItem.Maximum, Appearance.MaxSize) + 1];
-        private readonly byte[] itemBuffer = new byte[ItemState.Size];
+        private readonly byte[] itemBuffer = new byte[ItemState.MaxSize];
         public event Action<ItemState, long> ItemReceived;
         private readonly byte[] enemyBuffer = new byte[EnemySnapshot.Size];
         private readonly Dictionary<ulong, EnemyTrack> enemies = new Dictionary<ulong, EnemyTrack>();
@@ -159,8 +159,8 @@ namespace RetubedCoop
         public bool PublishItem(ItemState item)
         {
             if (host != null || !item.Valid) return false;
-            item.Encode(itemBuffer, session, room);
-            Broadcast(itemBuffer, 0, ItemState.Size);
+            int length = item.Encode(itemBuffer, session, room);
+            Broadcast(itemBuffer, 0, length);
             return true;
         }
 
@@ -251,18 +251,18 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] >= 27 && incoming[3] <= 29) return ReceiveLook(source, length, now);
             if (length >= 4 && (incoming[3] == 19 || incoming[3] == 20)) return ReceiveStash(source, length, now);
             if (length == exitRequest.Length && (incoming[3] == 21 || incoming[3] == 25)) return ReceiveExit(source, length, now);
+            if (host != null && length >= ItemState.Size && incoming[3] == 8)
+            {
+                if (!ItemState.Decode(incoming, length, session, room, out var item)) return false;
+                ItemReceived?.Invoke(item, now);
+                return true;
+            }
             if (length == profilePacket.Length) return ReceiveProfile(source, length);
             if (length == withdrawal.Length) return ReceiveWithdrawal(source, length, now);
             if (length >= TubeSize && (incoming[3] == 16 || incoming[3] == 17)) return ReceivePack(source, length, now);
             if (length == ResourceSize) return ReceiveResources(source, length, now);
             if (length == BalanceSize) return ReceiveBalance(length);
             if (length == DoorSize || length == PressSize) return ReceiveDoors(source, length, now);
-            if (host != null && length == ItemState.Size)
-            {
-                if (!ItemState.Decode(incoming, length, session, room, out var state)) return false;
-                ItemReceived?.Invoke(state, now);
-                return true;
-            }
             if (length == VoicePacket.Size) return ReceiveVoice(source, length, now);
             if (length == WorldPing.Size) return ReceivePing(source, length, now);
             if (host == null && length == ShotRequest.Size) return ReceiveShot(source, length, now);

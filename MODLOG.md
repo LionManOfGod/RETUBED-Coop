@@ -436,3 +436,17 @@ clients exited with zero exceptions. All 30 standalone groups passed,
 including wrong parent rejection and the full pocket packet limit.
 Other mounted accessories, shared world attachment changes and actual
 VR controller alignment still require in-game verification.
+
+## Shared weapon attachments
+
+Type 8 now carries native mount contents and relative poses. A guest
+lease keeps the current compound grab root reserved across changes.
+The 21:29 desktop appearance run showed an M1911A1 with a magazine
+and Magma45 in each portrait. The host verified both components after
+the guest drew. The 21:30 Magazine run confirmed the suppressor through
+guest pickup and host recovery on both clients, with two credited shots
+and a successful feed. All four processes exited without exceptions.
+The trial uses zero turns to seat the threaded suppressor. With it
+fully unscrewed both peers previously saw the attachment disappear.
+All 30 standalone groups passed. Actual VR, additional mount types,
+accessory operation and attachment persistence remain unverified.
