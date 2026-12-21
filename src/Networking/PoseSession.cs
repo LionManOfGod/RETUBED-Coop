@@ -6,7 +6,7 @@ using System.Net.Sockets;
 namespace RetubedCoop
 {
     // Trusted fixed-room experiment. The host binds each stream to its first endpoint.
-    public sealed class PoseSession : IDisposable
+    public sealed partial class PoseSession : IDisposable
     {
         public const int MaxPeers = 3;
         private readonly Socket socket;
@@ -75,6 +75,7 @@ namespace RetubedCoop
         public void Publish(PoseFrame frame)
         {
             if (!new PosePacket(LocalId, frame).Encode(outgoing, session, room)) return;
+            localFrame = frame;
             if (host != null) Send(outgoing, host);
             else Broadcast(outgoing, LocalId);
         }
@@ -191,6 +192,7 @@ namespace RetubedCoop
                 tracks.Remove(id);
                 routes.Remove(id);
                 healthStates.Remove(id);
+                pings.Remove(id);
             }
 
             expired.Clear();
@@ -216,11 +218,13 @@ namespace RetubedCoop
                 else Rejected++;
             }
             if (host != null) RetryShots(now);
+            TickPings(now);
         }
 
         private bool Process(IPEndPoint source, int length, long now)
         {
             if (host != null && !host.Equals(source)) return false;
+            if (length == WorldPing.Size) return ReceivePing(source, length, now);
             if (host == null && length == ShotRequest.Size) return ReceiveShot(source, length, now);
             if (host != null && length == ShotRequest.AckSize) return ReceiveReceipt(length);
             if (host != null && length == EnemySnapshot.Size)

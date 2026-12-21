@@ -31,6 +31,8 @@ namespace RetubedCoop
         private bool sawDisconnect;
         private bool guest;
         private readonly Dictionary<ulong, RemoteTarget> targets = new Dictionary<ulong, RemoteTarget>();
+        private PingTrial pingTrial;
+        private PingDisplay pings;
         private ReviveTrial revive;
         private ThreatTrial trial;
         private ReturnFireTrial reply;
@@ -83,6 +85,7 @@ namespace RetubedCoop
                     simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
                 combatTest = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_THREAT") == "1";
                 combat = combatTest || Environment.GetEnvironmentVariable("RETUBED_COOP_COMBAT") == "1";
+                if (pair && !combat) pingTrial = new PingTrial();
                 if (pair && combat && !combatTest && Environment.GetEnvironmentVariable("RETUBED_COOP_REVIVE") == "1")
                     revive = new ReviveTrial();
                 if (combatTest && pair && Environment.GetEnvironmentVariable("RETUBED_COOP_REPLY") == "1")
@@ -128,6 +131,7 @@ namespace RetubedCoop
                     {
                         tint = new MaterialPropertyBlock();
                         local = squad.Join(session.LocalId, player.MaxHealth);
+                        if (!guest) session.AllowPing = CanPing;
                         gate = new DownedFireGate(player);
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
@@ -179,6 +183,12 @@ namespace RetubedCoop
                     }
                 }
                 Render();
+                if (markerMaterial && player.Head)
+                {
+                    if (pings == null) pings = new PingDisplay(session, markerMaterial);
+                    if (!smoke && appliedPhase != Life.Out && appliedPhase != Life.Wiped) pings.Input(player, now);
+                    pings.Render(player.Head.position, player.Head.up, now);
+                }
                 if (combat)
                 {
                     enemies.Update(now);
@@ -203,6 +213,8 @@ namespace RetubedCoop
                     }
                     if (now < resumeAt + (guest ? 2500 : 1000)) return;
                     if (!guest && (!sawDisconnect || session.Accepted < resumedPackets + 10)) return;
+                    if (pingTrial != null && (pings == null ||
+                        !pingTrial.Done(session, pings, player.Head.position, guest, now))) return;
                     if (revive != null && !revive.Done(now, player, local, probe, session)) return;
                     if (trial != null)
                     {
@@ -250,6 +262,12 @@ namespace RetubedCoop
             {
                 Fail(error);
             }
+        }
+
+        private bool CanPing(ulong id)
+        {
+            if (id == session.LocalId) return local.Phase <= Life.Down;
+            return targets.TryGetValue(id, out var target) && target.Member.Phase <= Life.Down;
         }
 
         private void Damaged(Footlong.Damage.DamageSummary hit)
@@ -488,6 +506,8 @@ namespace RetubedCoop
         private void StopSession()
         {
             if (player && local != null) player.OnTakeDamage -= Damaged;
+            pings?.Dispose();
+            pings = null;
             gate?.Dispose();
             gate = null;
             fire?.Dispose();

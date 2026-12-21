@@ -356,8 +356,82 @@ static class Program
         Console.WriteLine("PASS revival, interruption, stale contact, bleed-out, reconnect and wipe");
     }
 
+    static void Pings()
+    {
+        var tap = new DoubleTap();
+        Check(!tap.Update(true, true, 0) && !tap.Update(true, true, 150) &&
+            !tap.Update(false, true, 180) && tap.Update(true, true, 300), "double tap");
+        Check(!tap.Update(false, true, 350) && !tap.Update(true, true, 400) &&
+            !tap.Update(false, false, 410) && !tap.Update(true, true, 590) &&
+            !tap.Update(false, true, 600) && !tap.Update(true, true, 1100), "occupied hand and slow tap");
+
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(id, 1, bind);
+        using var one = new PoseSession(id, 1, bind, host.LocalEndpoint);
+        using var two = new PoseSession(id, 1, bind, host.LocalEndpoint);
+        using var spoof = new UdpClient(bind);
+        var frame = Frame(1, 100);
+        one.Publish(frame);
+        two.Publish(frame);
+        Thread.Sleep(20);
+        host.Pump(100);
+        host.Publish(frame);
+        one.Publish(Frame(2, 110));
+        Thread.Sleep(20);
+        host.Pump(110);
+        Check(!one.Ping(PingKind.Location, 100, 1, 1, 110) &&
+            !one.Ping(PingKind.Location, float.NaN, 1, 1, 110), "ping range and finite values");
+        Check(one.Ping(PingKind.Danger, 1, 2, 3, 120) &&
+            !one.Ping(PingKind.Location, 0, 0, 0, 121), "ping cooldown");
+        Check(one.Pings.Count == 0, "guest waits for echo");
+        one.Pump(250);
+        var bytes = new byte[WorldPing.Size];
+        var fake = new WorldPing(one.LocalId, 99, 120, 1, 1, 1, PingKind.Location);
+        fake.Encode(bytes, id.ToByteArray(), 1);
+        spoof.Send(bytes, bytes.Length, host.LocalEndpoint);
+        spoof.Send(bytes, bytes.Length, two.LocalEndpoint);
+        Check(!WorldPing.TryDecode(bytes, bytes.Length - 1, id.ToByteArray(), 1, out _), "short ping");
+        PosePacket.Write(bytes, 52, 42);
+        Check(!WorldPing.TryDecode(bytes, bytes.Length, id.ToByteArray(), 1, out _), "unknown kind");
+        Thread.Sleep(20);
+        host.Pump(260);
+        Check(host.Pings.Count == 1 && host.Rejected >= 2, "retry and endpoint checks");
+        Check(host.Ping(PingKind.Location, -1, 2, -3, 260), "host location");
+        Thread.Sleep(20);
+        one.Pump(275);
+        two.Pump(275);
+        foreach (var peer in new[] { host, one, two })
+            Check(peer.Pings.Count == 2 && peer.Pings[one.LocalId].Ping.Sequence == 1 &&
+                peer.Pings[one.LocalId].Ping.Kind == PingKind.Danger &&
+                peer.Pings[host.LocalId].Ping.Z == -3, "host echo and relay");
+        host.Pump(410);
+        Thread.Sleep(20);
+        two.Pump(440);
+        Check(two.Pings[one.LocalId].ReceivedAt == 275, "duplicates cannot extend lifetime");
+        host.AllowPing = _ => false;
+        Check(!host.Ping(PingKind.Location, 1, 1, 1, 1200), "inactive host");
+        one.Publish(Frame(3, 1200));
+        Check(one.Ping(PingKind.Location, 2, 1, 2, 1200), "guest request");
+        Thread.Sleep(20);
+        host.Pump(1200);
+        Check(host.Pings[one.LocalId].Ping.Sequence == 1, "inactive guest blocked");
+        host.AllowPing = _ => true;
+        one.Pump(1350);
+        Thread.Sleep(20);
+        host.Pump(1350);
+        Check(host.Pings[one.LocalId].Ping.Sequence == 2 &&
+            host.Pings[one.LocalId].Ping.Kind == PingKind.Location, "retry replaces previous ping");
+        host.Pump(4500);
+        Check(host.Pings.Count == 1 && host.Pings.ContainsKey(host.LocalId), "disconnected marker cleanup");
+        host.Pump(6260);
+        Check(host.Pings.Count == 0, "ping expiration");
+        Console.WriteLine("PASS ping gesture, admission, relay, cooldown, spoof rejection, disconnect and expiry");
+    }
+
     static void Main()
     {
+        Pings();
         Revives();
         Codec();
         Replay();

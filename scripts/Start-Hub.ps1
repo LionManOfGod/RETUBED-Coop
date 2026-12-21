@@ -84,11 +84,11 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install, $withThreat, $withReply, $withRevive)
+            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat)
             # Stagger both Unity asset loads to limit peak disk and memory pressure.
             Start-Sleep -Seconds 12
-            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -HostAddress '127.0.0.1' -Session $id -Root $install
-        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent
+            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent
     }
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
@@ -100,6 +100,22 @@ try {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if (!$log -or $log.LastWriteTime -lt $started -or !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS Hub capture' -Quiet)) {
             throw 'Missing Hub smoke-test confirmation. Inspect the lab logs.'
+        }
+        if ($Pair -and !$Combat -and !$Threat -and !$Revive) {
+            if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS both ping kinds rendered and expired' -Quiet)) {
+                throw 'Missing ping render and expiry confirmation.'
+            }
+            if (!$HostAddress) {
+                $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
+                    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                $sent = Select-String -LiteralPath $log.FullName -Pattern 'Ping locations (.+)' | Select-Object -Last 1
+                $seen = Select-String -LiteralPath $peer.FullName -Pattern 'Ping locations (.+)' | Select-Object -Last 1
+                if (!$sent -or !$seen -or $peer.LastWriteTime -lt $started -or
+                    $sent.Matches[0].Groups[1].Value -ne $seen.Matches[0].Groups[1].Value) {
+                    throw 'Ping coordinates diverged.'
+                }
+                Write-Host 'PASS matching ping coordinates'
+            }
         }
         if ($Revive -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'saw both revives and wipe' -Quiet)) {
             throw 'Missing revival or wipe evidence.'

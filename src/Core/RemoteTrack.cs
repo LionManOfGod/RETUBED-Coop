@@ -2,6 +2,8 @@ namespace RetubedCoop
 {
     public sealed class RemoteTrack
     {
+        internal uint? LastPing;
+        internal long PingAt = -WorldPing.Cooldown;
         internal readonly ShotWindow Shots = new ShotWindow();
         public const int TimeoutMs = 3000;
         public PoseFrame Latest { get; private set; }

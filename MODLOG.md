@@ -94,3 +94,16 @@ Both exited with zero exceptions. Damage to the guest and hand movement
 are scripted. Native host lethal damage uses Player.Damage. The trial
 does not verify VR grip detection, locomotion limits or campaign teardown.
 The ReturnFire regression also passed with matching health 66.7507553 and zero exceptions on both clients.
+
+## Location and danger pings
+
+Added empty-hand trigger double taps, host-validated ping relay with short
+retries, and six-second world markers. Plain Pair now waits for both kinds,
+compares coordinates and verifies expiry after interrupted tracking. Fixed
+the launcher to pass Combat to both processes when requested.
+
+Both paired desktop runs matched positions with no exceptions or crash.
+The first screenshots showed rotation near the floor. Using the viewer's
+up direction kept both symbols upright in the second capture. All eight
+standalone test groups passed. The desktop pair exercises placement with
+scripted rays. Live controller gesture and aim alignment still need VR.

@@ -108,6 +108,24 @@ The trial offsets the desktop guest pose to avoid overlapping the host.
 Headset play uses real tracked positions.
 A scene transition stops tracking. There is no general reliable control channel yet.
 
+## Teammate pings
+
+Type 6 is a 56-byte message. The stream ID identifies the sender. Offsets
+32 and 36 are sequence and sender milliseconds. Offsets 40, 44 and 48 are
+binary32 world coordinates, followed by a uint32 kind at 52 (0 location,
+1 danger). The host checks the bound endpoint, recent tracking, sequence,
+sender timestamp, life phase in combat, a 64 m head-to-point limit and
+a 750 ms cooldown. It echoes accepted points to the whole room. Only the
+sender raycasts. The host does not resolve the surface or attach a marker
+to moving objects.
+
+Guests display their own ping only on a matching echo. The guest retries
+until echoed and the host repeats accepted pings, with a 125 ms scheduler
+and a 500 ms send window. Duplicate packets cannot extend the six-second
+lifetime. A disconnected stream loses its marker. The last accepted
+sequence survives tracking stalls. Each client draws at most four unlit
+mesh markers with no physics or scripts attached to the marker objects.
+
 ## Guest fire
 
 A native gunshot event from a single-barrel firearm with one projectile per
@@ -134,5 +152,5 @@ multiple-projectile rounds and latency compensation are pending.
 4. Prototype shared item ownership, ammunition and authoritative shots.
 5. Compare generated rooms and mods before facility entry.
 6. Add online rooms and relay after provider eligibility and SDK checks.
-7. Complete voice, pings, spectator and respawn handling, economy, isolated campaign saves and sandbox.
+7. Complete voice, verify ping gestures in VR, finish spectator and respawn handling, economy, isolated campaign saves and sandbox.
 8. Measure four-player performance and test full campaigns before release.

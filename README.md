@@ -21,7 +21,9 @@ dotnet run --project tests -c Release
 
 Close the game before each launch. Smoke runs one desktop game and a simulated
 peer. Pair runs two desktop games with independent profiles, loader directories
-and logs. Both tests interrupt tracking and check recovery. Desktop probes
+and logs. Both tests interrupt tracking and check recovery. Plain Pair also
+compares location and danger ping coordinates and waits for expiry. Look for
+`pings.png` in each client's newest profile folder. Desktop probes
 exercise native AI registration and team filtering on the host.
 Inspect the BepInEx logs and game summaries under `build/lab` for exceptions.
 
@@ -53,6 +55,15 @@ damage state. The scripted shot and guard are confined to desktop tests.
 
 Revive runs a separate desktop pair with scripted head and hand poses. It checks
 lethal damage to the host, a guest rescue, a host rescue and a squad wipe.
+
+## Teammate pings
+
+Point an empty controller at the environment and double-tap its trigger
+within 350 ms. Keep the hand clear of grabbable objects. The right hand
+places a mint diamond for a location. The left places an orange warning
+triangle for danger. If the ray misses, the marker appears 12 metres ahead.
+A new ping replaces your previous one. Pings last six seconds and work
+while downed. These gestures still need a headset check.
 
 ## Two-PC headset check
 
