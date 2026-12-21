@@ -24,6 +24,7 @@ namespace RetubedCoop
     internal sealed class ReturnFireTrial
     {
         private FirearmBase pistol;
+        private Attachment suppressor;
         public HeldGun TrialGun { get; private set; }
         private RemoteTarget shooter;
         private long shotAt;
@@ -37,6 +38,11 @@ namespace RetubedCoop
 
         public void Cleanup()
         {
+            if (suppressor)
+            {
+                if (suppressor.Attached) suppressor.Detach(false);
+                UnityEngine.Object.Destroy(suppressor.gameObject);
+            }
             if (pistol) UnityEngine.Object.Destroy(pistol.gameObject);
         }
 
@@ -106,6 +112,8 @@ namespace RetubedCoop
                 var item = items.TrialItem("extref://footlong.base/M1911A1");
                 pistol = Items.SpawnItem(item, eye, Quaternion.identity).GetComponent<FirearmBase>();
                 if (!pistol) throw new InvalidOperationException("Trial pistol unavailable.");
+                if (Environment.GetEnvironmentVariable("RETUBED_COOP_SUPPRESSED") == "1")
+                    suppressor = HandoffTrial.MountTrialSuppressor(pistol);
                 return false;
             }
 
@@ -121,6 +129,8 @@ namespace RetubedCoop
             var head = enemy.Links[3];
             var direction = new Vector3(head.X, head.Y, head.Z) - eye;
             var barrel = pistol.GetBarrels()[0];
+            if (barrel.AttachedMuzzles.Length != (suppressor ? 1 : 0))
+                throw new InvalidOperationException("Unexpected muzzle chain in return fire trial.");
             var ammo = items.TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911");
             if (!barrel.chamber.Loaded()) barrel.chamber.LoadRound(new RoundData(ammo), true);
             if (!barrel.chamber.Loaded()) throw new InvalidOperationException("Trial round failed to load.");
@@ -132,7 +142,7 @@ namespace RetubedCoop
             Debug.Log($"[CoopTrial] Guest firing {pistol.name} at {direction} from {muzzle.position}");
             TrialGun = HeldGunView.Capture(items, pistol, new TrackedPose(eye.x, eye.y, eye.z, 0, 0, 0, 1));
             pistol.Fire(barrel.chamber, barrel);
-            Debug.Log($"[CoopTrial] Guest projectile direction={fire.LastVelocity.normalized.ToString("F7")} speed={fire.LastVelocity.magnitude:F4} barrel={barrel.Length()}");
+            Debug.Log($"[CoopTrial] Guest projectile direction={fire.LastVelocity.normalized.ToString("F7")} speed={fire.LastVelocity.magnitude:F4} barrel={barrel.Length()} devices={barrel.AttachedMuzzles.Length}");
             if (fire.Submitted != 1) throw new InvalidOperationException("Native firing did not produce a guest shot.");
             shotAt = now;
             return false;

@@ -510,7 +510,12 @@ try {
                         throw "Guest projectile direction differs on axis $axis ($a vs $b)."
                     }
                 }
-                Write-Host 'PASS matching native projectile direction'
+                $guestSpeed = [double]([regex]::Match($sent[0].Line, 'speed=([\d.]+)').Groups[1].Value)
+                $hostSpeed = [double]([regex]::Match($received[0].Line, 'speed=([\d.]+)').Groups[1].Value)
+                if ($guestSpeed -le 0 -or [Math]::Abs($guestSpeed - $hostSpeed) -gt 0.001) {
+                    throw "Projectile speed differs ($guestSpeed vs $hostSpeed)."
+                }
+                Write-Host "PASS matching native projectile direction and speed $hostSpeed"
             }
             $expected = Select-String -LiteralPath $log.FullName -Pattern 'Final host target health=(\S+)' |
                 Select-Object -Last 1

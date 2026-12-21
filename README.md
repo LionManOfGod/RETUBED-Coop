@@ -213,7 +213,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 19. Magazines preserve up to
+seconds. Both peers need protocol version 20. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -335,7 +335,9 @@ simulated guest and checks its received health snapshot.
 ReturnFire launches two isolated desktop clients. After the guard lands two
 hits, the test stops its attack and fires a native guest pistol at the guard.
 The test compares the native and host projectile directions to within 0.00001
-per axis. The host checks that a single projectile credited to the guest caused damage.
+per axis and speeds to within 0.001 m/s. Set `$env:RETUBED_COOP_SUPPRESSED = '1'`
+to attach the Magma45 suppressor for this test. The host checks that a single
+projectile credited to the guest caused damage.
 The host also checks the guest pistol appears in its AI targeting state and
 clears when holstered. The guest checks its receipt and the guard's replicated
 damage state. The scripted shot and guard are confined to desktop tests.
@@ -468,9 +470,9 @@ held firearm meshes and the host supplies each guest's aim to native AI. Host-si
 enemies appear as visual proxies on guests, using the guest's local game assets.
 Guest fire currently supports single-barrel, single-projectile rounds. Host
 ballistics follow the guest's actual projectile direction, including spread.
-The host computes speed from its own round and barrel length. Velocity
-variance, attachment speed effects and ammo reconciliation for guest-local
-guns remain pending. The headset path
+The host computes speed using the round's native velocity variation, barrel
+length and up to four compatible muzzle devices in sequence. Guest-local
+ammo and attachment ownership reconciliation remain pending. The headset path
 does not spawn a guard.
 
 In combat, a red head marker means a teammate is down. Hold a hand without

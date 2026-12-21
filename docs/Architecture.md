@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v19 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v20 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 19 |
+| 2 | Version 20 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -844,9 +844,13 @@ composition on guests, native storage and melee damage attribution remain open.
 A native projectile spawn from a single-barrel firearm with one projectile
 per round submits a type 4 request. The guest observes the velocity passed
 to `IgnoreOwnColliders` inside `FirearmBase.Fire`, after native spread and
-muzzle processing. It sends the direction only. The 76-byte datagram includes the shooter
+muzzle processing. It also captures the native random sample immediately
+after the velocity variance lookup. The 96-byte datagram includes the shooter
 stream ID, sequence at 32, shooter clock at 36, weapon and ammunition content
-IDs at 40 and 44, and muzzle position and projectile rotation at 48. A type 5 receipt echoes the stream
+IDs at 40 and 44, and muzzle position and projectile rotation at 48.
+The float32 sample at 76 must lie in [0, 1]. Four uint32 muzzle device IDs
+at 80 through 92 run from the barrel outwards with zero padding at the end.
+A type 5 receipt echoes the stream
 ID and sequence. It confirms delivery only. Clients retry every 75 ms for
 up to 750 ms and keep at most 32 outstanding requests.
 
@@ -854,10 +858,14 @@ The host requires an active endpoint and a recent tracked pose. A 64-entry
 sequence window permits reordering and prevents duplicate shots. The host
 checks content, cartridge compatibility, muzzle reach and obstruction. It uses
 the local round's base velocity multiplied by its velocity curve at the
-host prefab's barrel length when that curve exists. Barrel lengths are cached
-per weapon for the session. The native projectile attributes damage to the
-remote AI entity. The guest supplies no victim, speed or damage.
-Attachment speed modifiers, velocity variance, full inventory ownership, magazine reconciliation,
+host prefab's barrel length when that curve exists. The host scales that
+speed by the round's variance using the received roll. It checks each
+device's mount type against its predecessor and resolves default muzzle
+overrides, added barrel length, downstream velocity factors and accelerator
+momentum using cached host catalog data. Incompatible chains are rejected.
+The native projectile attributes damage to the remote AI entity. The guest
+supplies no victim, speed or damage. Mount compatibility does not prove
+ownership. Full inventory ownership, magazine reconciliation,
 multiple-projectile rounds and latency compensation are pending.
 
 ## Remaining gates

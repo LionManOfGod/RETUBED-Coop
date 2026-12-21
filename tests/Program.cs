@@ -319,12 +319,14 @@ static partial class Program
         host.ShotReceived += shot =>
         {
             Check(shot.Player == guest.LocalId && shot.Muzzle.Equals(frame.RightHand) &&
-                shot.Weapon == 101 && shot.Round == 202, "shot contents");
+                shot.Weapon == 101 && shot.Round == 202 && shot.Modifiers.Roll == .75f &&
+                shot.Modifiers[0] == 300 && shot.Modifiers[1] == 400 && shot.Modifiers[2] == 0, "shot contents");
             delivered++;
         };
         Check(!host.RequestShot(101, 202, frame.RightHand, 50), "wrong role");
         Check(!guest.RequestShot(0, 202, frame.RightHand, 50), "missing weapon");
-        Check(guest.RequestShot(101, 202, frame.RightHand, 50), "guest firing");
+        Check(!guest.RequestShot(101, 202, frame.RightHand, 50, new ShotModifiers(float.NaN)), "invalid roll");
+        Check(guest.RequestShot(101, 202, frame.RightHand, 50, new ShotModifiers(.75f, 300, 400)), "guest firing");
         guest.Pump(125); // Host deliberately delayed to force a retransmission.
         Thread.Sleep(25);
         host.Pump(130);
@@ -340,6 +342,17 @@ static partial class Program
         spoof.Send(bytes, bytes.Length, host.LocalEndpoint);
         Check(!ShotRequest.TryDecode(bytes, bytes.Length - 1, id.ToByteArray(), 1, out _), "shot length");
         Check(!ShotRequest.TryDecode(bytes, bytes.Length, id.ToByteArray(), 2, out _), "shot room");
+        foreach (float bad in new[] { -0.1f, 1.01f, float.NaN, float.PositiveInfinity })
+        {
+            PosePacket.WriteFloat(bytes, 76, bad);
+            Check(!ShotRequest.TryDecode(bytes, bytes.Length, id.ToByteArray(), 1, out _), "unbounded velocity roll");
+        }
+        PosePacket.WriteFloat(bytes, 76, 1f);
+        PosePacket.Write(bytes, 92, 304);
+        Check(!ShotRequest.TryDecode(bytes, bytes.Length, id.ToByteArray(), 1, out _), "hole in device chain");
+        for (int i = 0; i < 3; i++) PosePacket.Write(bytes, 80 + 4*i, (uint)(301 + i));
+        Check(ShotRequest.TryDecode(bytes, bytes.Length, id.ToByteArray(), 1, out var full) &&
+            full.Modifiers[3] == 304 && full.Modifiers.Roll == 1, "four-device chain");
         PosePacket.WriteFloat(bytes, 48, float.PositiveInfinity);
         Check(!ShotRequest.TryDecode(bytes, bytes.Length, id.ToByteArray(), 1, out _), "nonfinite muzzle");
         Thread.Sleep(25);

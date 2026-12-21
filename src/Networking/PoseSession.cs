@@ -83,10 +83,10 @@ namespace RetubedCoop
             else Broadcast(outgoing, LocalId, pose.Length);
         }
 
-        public bool RequestShot(uint weapon, uint round, TrackedPose muzzle, long now)
+        public bool RequestShot(uint weapon, uint round, TrackedPose muzzle, long now, ShotModifiers modifiers = default)
         {
             if (host == null || pending.Count >= 32) return false;
-            var shot = new ShotRequest(LocalId, unchecked(++shotSequence), (uint)now, weapon, round, muzzle);
+            var shot = new ShotRequest(LocalId, unchecked(++shotSequence), (uint)now, weapon, round, muzzle, modifiers);
             if (!shot.Valid) return false;
             pending.Add(new PendingShot { Request = shot, Started = now, LastSent = now });
             SendShot(shot);

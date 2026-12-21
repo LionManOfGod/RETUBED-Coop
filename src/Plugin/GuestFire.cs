@@ -11,11 +11,10 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace RetubedCoop
 {
-    internal sealed class GuestFire : IDisposable
+    internal sealed partial class GuestFire : IDisposable
     {
         private static GuestFire local;
         private readonly Harmony patch = new Harmony("org.retubed.coop.projectile");
-        private readonly Dictionary<uint, float> lengths = new Dictionary<uint, float>();
         private readonly PoseSession session;
         private readonly CombatItems items;
         private readonly Dictionary<ulong, RemoteTarget> targets;
@@ -42,27 +41,43 @@ namespace RetubedCoop
 
         // Observe the final projectile vector after native spread and muzzle device
         // processing. The earlier Shot event can occur without a projectile.
-        private static IEnumerable<CodeInstruction> Observe(IEnumerable<CodeInstruction> instructions)
+        private static IEnumerable<CodeInstruction> Observe(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
         {
             var ignore = AccessTools.Method(typeof(FirearmBase), nameof(FirearmBase.IgnoreOwnColliders));
-            int count = 0;
+            var variance = AccessTools.PropertyGetter(typeof(ItemRoundDef), nameof(ItemRoundDef.VelocityVariance));
+            var random = AccessTools.PropertyGetter(typeof(UnityEngine.Random), nameof(UnityEngine.Random.value));
+            var sample = generator.DeclareLocal(typeof(float));
+            bool capture = false;
+            int count = 0, samples = 0;
             foreach (var op in instructions)
             {
+                if (capture)
+                {
+                    if (!op.Calls(random)) throw new InvalidOperationException("Missing native velocity roll.");
+                    yield return op;
+                    yield return new CodeInstruction(OpCodes.Dup);
+                    yield return new CodeInstruction(OpCodes.Stloc, sample);
+                    samples++;
+                    capture = false;
+                    continue;
+                }
+                capture = op.Calls(variance);
                 if (!op.Calls(ignore)) { yield return op; continue; }
                 count++;
                 yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(op);
+                yield return new CodeInstruction(OpCodes.Ldloc, sample);
                 yield return CodeInstruction.Call(typeof(GuestFire), nameof(Projectile));
             }
-            if (count != 1) throw new InvalidOperationException("Unrecognized native projectile path.");
+            if (count != 1 || samples != 1) throw new InvalidOperationException("Unrecognized native projectile path.");
         }
 
-        private static void Projectile(Ballistics.ProjectileBuild build, Transform muzzle, Vector3 velocity, FirearmBase gun)
+        private static void Projectile(Ballistics.ProjectileBuild build, Transform muzzle, Vector3 velocity, FirearmBase gun, float roll)
         {
             FirearmBase.IgnoreOwnColliders(build, muzzle, velocity);
-            local?.OnLocalShot(gun, muzzle, velocity);
+            local?.OnLocalShot(gun, muzzle, velocity, roll);
         }
 
-        private void OnLocalShot(FirearmBase firearm, Transform muzzle, Vector3 velocity)
+        private void OnLocalShot(FirearmBase firearm, Transform muzzle, Vector3 velocity, float roll)
         {
             if (session.LocalHealth.HasValue && session.LocalHealth.Value.Phase != Life.Standing) return;
             if (!firearm.itemDef || !muzzle || !(velocity.sqrMagnitude > 0 && velocity.sqrMagnitude < float.MaxValue)) return;
@@ -73,30 +88,12 @@ namespace RetubedCoop
             var round = chamber.LoadedRound();
             if (round == null || !round.fired || !round.def || round.roundDef.NumProjectiles != 1 ||
                 !items.TryGetId(firearm.itemDef, out uint gunId) || !items.TryGetId(round.def, out uint roundId)) return;
+            if (!ReadDevices(barrels[0].AttachedMuzzles, roll, out var mods)) return;
             LastVelocity = velocity;
             var p = muzzle.position;
             var q = Quaternion.LookRotation(velocity);
             var pose = new TrackedPose(p.x, p.y, p.z, q.x, q.y, q.z, q.w);
-            if (session.RequestShot(gunId, roundId, pose, clock.ElapsedMilliseconds)) Submitted++;
-        }
-
-        private float BarrelLength(uint id, ItemDef weapon)
-        {
-            if (lengths.TryGetValue(id, out float length)) return length;
-            var handle = weapon.Prefab.GetHandle();
-            try
-            {
-                var gun = handle.Object.GetComponentInChildren<FirearmBase>(true);
-                var barrels = gun?.GetBarrels();
-                if (barrels == null || barrels.Length != 1) return lengths[id] = 0;
-                return lengths[id] = barrels[0].Length();
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning($"[Coop] Cannot resolve barrel for {weapon.name}: {e.Message}");
-                return lengths[id] = 0;
-            }
-            finally { handle.Release(); }
+            if (session.RequestShot(gunId, roundId, pose, clock.ElapsedMilliseconds, mods)) Submitted++;
         }
 
         private void OnRequest(ShotRequest shot)
@@ -114,10 +111,7 @@ namespace RetubedCoop
             var muzzle = new Vector3(pose.X, pose.Y, pose.Z);
             var rotation = new Quaternion(pose.Qx, pose.Qy, pose.Qz, pose.Qw).normalized;
             if ((muzzle - eye).sqrMagnitude > 4f) return;
-            float length = BarrelLength(shot.Weapon, weapon);
-            if (!(length > 0 && length < float.MaxValue)) return;
-            float speed = round.BaseProjectileVelocity;
-            if (round.VelMultCurve != null) speed *= round.VelMultCurve.VelMultCurve.Evaluate(length);
+            float speed = Speed(shot, round);
             if (!(speed > 0 && speed < float.MaxValue)) return;
 
             // Prevent firing through the wall between a tracked player and the muzzle.
