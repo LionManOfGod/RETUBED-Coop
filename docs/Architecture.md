@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v36 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v37 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -723,8 +723,9 @@ Balances are sent to individual clients over the trusted lab transport.
 
 ## Host campaign accounts
 
-Type 18 is a 49-byte private profile announcement with the 16-byte GUID
-at offset 32 and a reserved byte at 48. Guests send this every 350 ms
+Type 18 is an 80-byte private profile announcement with the 16-byte GUID
+at offset 32 and a random 32-byte session key at 48. The key stays in
+memory and is sent only to the host. Guests send this every 350 ms
 in the Hub until departure. The host requires a matching tracked endpoint,
 binds a profile once per session and waits for all active bindings before
 departure. The host keeps its own account in a separate namespace.
@@ -1016,12 +1017,25 @@ return. The host sends type 46 (68 bytes) with the last accepted sequence,
 head pose and height. The guest teleports once and acknowledges with
 type 47 (40 bytes), including the anchor sequence and last pre-teleport
 sequence. Retries repeat the acknowledgment. The host accepts movement
-again only after a newer pose. A new process or changed endpoint cannot
-claim the old body. There is no host migration.
+again only after a newer pose. A new process cannot claim the old body.
+There is no host migration.
+
+After six seconds without previously established host tracking, a guest
+tries a fresh UDP socket on the same local interface. Further attempts
+are spaced 15 seconds apart. If binding fails the original socket stays
+open. A newer pose from an unclaimed endpoint for a parked guest starts
+a route check. The host sends type 48 (48 bytes) with a fresh 16-byte
+nonce. The guest returns type 49 (64 bytes) containing HMAC-SHA256 of
+the challenge using the private Hub session key. Only the challenged
+endpoint can answer within 750 ms. A successful check updates the party
+endpoint and starts normal position recovery on the next pose. The
+Tailscale peer filter remains in effect. Initial key exchange assumes
+trusted peers and network privacy. It is not encrypted by the mod.
 
 For a paired campaign lab run, RETUBED_COOP_TRIAL_DISCONNECT=1 pauses
 guest pose traffic for 32.5 seconds and checks a physical belt item,
-avatar retention and return.
+avatar retention, changed guest endpoint and return.
+
 An old request cannot reclaim the released object. Release speed is capped
 at 8 m/s. Native host storage suspends generated items, invalidates
 outstanding grips and retains their IDs for later retrieval.

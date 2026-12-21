@@ -470,7 +470,8 @@ try {
             }
             if ($env:RETUBED_COOP_TRIAL_DISCONNECT -eq '1') {
                 foreach ($proof in @('[Disconnect] PASS retained avatar and released physical belt item at 30 seconds.',
-                        'Reconnected to standing avatar.')) {
+                        'Reconnected to standing avatar.',
+                        'PASS verified new guest endpoint on reconnect.')) {
                     if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
                 }
                 if (!(Select-String -LiteralPath $peer.FullName -SimpleMatch 'Returned to last tracked position.' -Quiet)) {

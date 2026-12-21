@@ -1,0 +1,87 @@
+using System;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
+using RetubedCoop;
+
+static partial class Program
+{
+    static void RouteRecovery()
+    {
+        var key = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(key,20,bind,null,PrivateRoom.LoopbackTrial()) { CampaignEnabled=true };
+        using var guest = new PoseSession(key,20,bind,host.LocalEndpoint,PrivateRoom.LoopbackTrial()) { CampaignEnabled=true };
+        void Host(long t) { Thread.Sleep(15); host.Pump(t); }
+        void Guest(long t) { Thread.Sleep(15); guest.Pump(t); }
+        int bound = 0;
+        host.SetProfile(Guid.NewGuid());
+        host.ProfileJoined += (_,_) => bound++;
+        guest.SetProfile(Guid.NewGuid());
+        guest.Publish(Frame(1,10));
+        guest.Pump(10);
+        Host(20);
+        Check(bound==1 && host.ProfilesReady,"profile registered before departure");
+        host.StartCampaign(501,30);
+        Guest(40);
+        host.ConfirmLayout(97);
+        guest.ConfirmLayout(97);
+        guest.Pump(50);
+        Host(60);
+        Guest(70);
+        guest.Publish(Frame(2,80));
+        Host(90);
+        host.Publish(Frame(2,90));
+        Guest(90);
+        var original = guest.LocalEndpoint;
+        Guest(6089);
+        Check(original.Equals(guest.LocalEndpoint),"no premature socket renewal");
+        Host(6090);
+        Guest(6090);
+        Check(!original.Equals(guest.LocalEndpoint) && host.Parked(guest.LocalId),"guest port changed while parked");
+
+        // A different endpoint can request a challenge but cannot supply a valid response.
+        using var other = new UdpClient(bind);
+        var room = 20u ^ 0x43414D50u;
+        var sample = new PosePacket(guest.LocalId,Frame(3,6100));
+        var packet = new byte[PosePacket.Maximum];
+        Check(sample.Encode(packet,key.ToByteArray(),room),"route fixture");
+        other.Send(packet,sample.Length,host.LocalEndpoint);
+        Host(6110);
+        other.Client.ReceiveTimeout = 1000;
+        IPEndPoint sender = null;
+        var challenge = other.Receive(ref sender);
+        Check(challenge.Length==48 && challenge[3]==48,"separate challenge for changed route");
+        var reply = new byte[64];
+        PosePacket.WriteHeader(reply,key.ToByteArray(),room,49,guest.LocalId);
+        other.Send(reply,reply.Length,host.LocalEndpoint);
+        Host(6120);
+        Check(host.RouteChanges==0 && host.Parked(guest.LocalId),"wrong response leaves anchor intact");
+
+        int returns = 0;
+        guest.RestorePosition = (_,_) => returns++;
+        guest.Publish(Frame(4,7000));
+        Host(7010);
+        Guest(7020);
+        Host(7030);
+        Check(host.RouteChanges==1 && host.Parked(guest.LocalId),"new endpoint still requires position sync");
+        guest.Publish(Frame(5,7040));
+        Host(7050);
+        Guest(7060);
+        Host(7070);
+        guest.Publish(Frame(6,7080));
+        Host(7090);
+        Check(host.Tracks.ContainsKey(guest.LocalId) && returns==1 && bound==1,"return to original guest account");
+        host.PullExit(7100,handle:2);
+        Host(7110);
+        Guest(7120);
+        Check(guest.StageNumber==1 && !guest.Playing,"travel follows the new endpoint");
+        host.ConfirmLayout(98);
+        guest.ConfirmLayout(98);
+        guest.Pump(7130);
+        Host(7140);
+        Guest(7150);
+        Check(host.Playing && guest.Playing,"both peers enter next level");
+        Console.WriteLine("PASS guest port renewal, private route confirmation, position restore and level travel");
+    }
+}

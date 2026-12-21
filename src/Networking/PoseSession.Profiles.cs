@@ -7,7 +7,7 @@ namespace RetubedCoop
     public sealed partial class PoseSession
     {
         // Trusted LAN only. Keep persistent identifiers out of relayed pose traffic.
-        private readonly byte[] profilePacket = new byte[49];
+        private readonly byte[] profilePacket = new byte[80];
         private readonly Dictionary<ulong, Guid> profiles = new Dictionary<ulong, Guid>();
         private long nextProfile;
         public event Action<ulong, Guid> ProfileJoined;
@@ -34,6 +34,7 @@ namespace RetubedCoop
         {
             if (profile == Guid.Empty || profiles.Count != 0 || CampaignSeed.HasValue)
                 throw new InvalidOperationException("Invalid campaign profile.");
+            if (host != null) routeKeys.Add(LocalId, RandomKey(32));
             profiles.Add(LocalId, profile);
             if (host == null) ProfileJoined?.Invoke(LocalId, profile);
         }
@@ -44,6 +45,7 @@ namespace RetubedCoop
                 !profiles.TryGetValue(LocalId, out var profile)) return;
             PosePacket.WriteHeader(profilePacket, session, room, 18, LocalId);
             profile.ToByteArray().CopyTo(profilePacket, 32);
+            routeKeys[LocalId].CopyTo(profilePacket,48);
             Send(profilePacket, host, profilePacket.Length);
             nextProfile = now + 350;
         }
@@ -75,6 +77,7 @@ namespace RetubedCoop
             healthStates.Remove(id);
             pings.Remove(id);
             profiles.Remove(id);
+            routeKeys.Remove(id);
             plans.Remove(id);
             return true;
         }
@@ -99,9 +102,13 @@ namespace RetubedCoop
                 departed.Add(previous);
                 inactive.Remove(previous);
                 profiles.Remove(previous);
+                routeKeys.Remove(previous);
                 plans.Remove(previous);
             }
             ProfileJoined?.Invoke(id, profile);
+            var key = new byte[32];
+            Array.Copy(incoming,48,key,0,key.Length);
+            routeKeys.Add(id,key);
             profiles.Add(id, profile);
             return true;
         }

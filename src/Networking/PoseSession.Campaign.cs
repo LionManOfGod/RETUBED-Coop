@@ -118,6 +118,8 @@ namespace RetubedCoop
             tracks.Clear();
             looks.Clear();
             OrderBoard = orderPending = null;
+            checks.Clear();
+            nextRenewal = 0;
             restoredSequence = null;
             inactive.Clear();
             routes.Clear();

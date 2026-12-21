@@ -911,6 +911,8 @@ namespace RetubedCoop
                         squad.Join(id,player.MaxHealth);
                         targets[id].SetConnected(true);
                         Logger.LogInfo("Reconnected to standing avatar.");
+                        if (DisconnectTrial && session.RouteChanges > 0)
+                            Logger.LogInfo("PASS verified new guest endpoint on reconnect.");
                     }
                     continue;
                 }

@@ -9,7 +9,7 @@ namespace RetubedCoop
     public sealed partial class PoseSession : IDisposable
     {
         public const int MaxPeers = 3;
-        private readonly Socket socket;
+        private Socket socket;
         private readonly IPEndPoint host;
         private readonly PrivateRoom network;
         private readonly byte[] session;
@@ -247,7 +247,7 @@ namespace RetubedCoop
                 else Rejected++;
             }
             if (Returning) { TickReturn(now); return; }
-            if (host != null) RetryShots(now);
+            if (host != null) { RenewRoute(now); RetryShots(now); }
             RetryHazard(now);
             PublishProfile(now);
             TickStash(now);
@@ -273,6 +273,7 @@ namespace RetubedCoop
             if (CampaignSeed.HasValue && !Playing) return false;
             if (host == null && length >= 4 && incoming[3] == 4) return ReceiveShot(source, length, now);
             if (length >= 4 && incoming[3] == 12) return ReceiveBalance(length);
+            if (length >= 4 && (incoming[3] == 48 || incoming[3] == 49)) return ReceiveRoute(source,length,now);
             if (length >= 4 && (incoming[3] == 46 || incoming[3] == 47)) return ReceiveResume(source,length);
             if (length >= 4 && incoming[3] == 45) return ReceiveBlast(length);
             if (length >= 4 && incoming[3] == 44) return ReceiveBody(length,now);
@@ -307,7 +308,7 @@ namespace RetubedCoop
                 return true;
             }
             if (length >= 4 && (incoming[3] == 10 || incoming[3] == 11)) return ReceiveDoors(source, length, now);
-            if (length == profilePacket.Length) return ReceiveProfile(source, length);
+            if (length == profilePacket.Length && incoming[3] == 18) return ReceiveProfile(source, length);
             if (length == withdrawal.Length) return ReceiveWithdrawal(source, length, now);
             if (length >= TubeSize && (incoming[3] == 16 || incoming[3] == 17)) return ReceivePack(source, length, now);
             if (length == ResourceSize) return ReceiveResources(source, length, now);
@@ -340,8 +341,15 @@ namespace RetubedCoop
             if (!PosePacket.TryDecode(incoming, length, session, room, out var packet)) return false;
             ulong id = packet.Player;
             if (id == LocalId || departed.Contains(id)) return false;
-            if (Playing && host == null && (!party.TryGetValue(id, out var admitted) ||
-                !admitted.Equals(source))) return false;
+            if (Playing && host == null)
+            {
+                if (!party.TryGetValue(id,out var admitted)) return false;
+                if (!admitted.Equals(source))
+                {
+                    ChallengeRoute(id,source,packet.Frame.Sequence,now);
+                    return false;
+                }
+            }
 
             if (!tracks.TryGetValue(id, out var track))
             {
@@ -356,6 +364,7 @@ namespace RetubedCoop
                 if (!track.Accept(packet.Frame, now)) return false;
                 track.NextResume = 0;
                 track.ResumedThrough = null;
+                checks.Remove(id);
                 inactive.Remove(id);
                 tracks.Add(id, track);
                 if (host == null) routes.Add(id, source);
