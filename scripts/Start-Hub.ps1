@@ -468,6 +468,12 @@ try {
                  !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Tube] PASS recalled preview removed without extraction.' -Quiet))) {
                 throw 'Missing host original or guest preview cleanup after recall.'
             }
+            if ($env:RETUBED_COOP_TRIAL_SAVE_RETRY -eq '1') {
+                foreach ($proof in @('[Tube] PASS locked guest stash left extraction uncommitted.',
+                        '[Tube] PASS guest stash saved after retry.')) {
+                    if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
+                }
+            }
             $tube = "PASS private extraction $packId"
             if ((Select-String -LiteralPath $log.FullName,$peer.FullName -SimpleMatch '[Tube] Testing' -Quiet) -or
                 $env:RETUBED_COOP_TRIAL_SEED -eq '-2000510018') {

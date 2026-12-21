@@ -197,17 +197,39 @@ namespace RetubedCoop
             return Load(account.Stash.Single());
         }
 
-        public void ExtractGuest(ulong player, Interactable item)
+        private bool blockedTrialWrite;
+        public bool TryExtractGuest(ulong player, Interactable item)
         {
             // Save the original host object, never a serialized graph supplied by a peer.
             var state = ObjectSerialization.SaveObjectState(item.gameObject, !item.GetComponent<SelfLoadingFirearm>());
             if (!Supported(state) || (item.GetComponent<SelfLoadingFirearm>() && !Complete(item,state.Objects.Count)))
                 throw new InvalidDataException("Invalid guest extraction.");
-            Append(player, new List<CompoundObjectState> { state });
+            var account = accounts[player];
+            int before = account.Stash.Count;
+            try
+            {
+                using var locked = trial && !blockedTrialWrite && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SAVE_RETRY") == "1"
+                    ? new FileStream(Path.Combine(Folder(player),owners[player].ToString("N")+".account.new"),
+                        FileMode.OpenOrCreate,FileAccess.Write,FileShare.None) : null;
+                Append(player, new List<CompoundObjectState> { state });
+            }
+            catch (Exception error) when (account.Stash.Count == before &&
+                (error is IOException || error is UnauthorizedAccessException || error is InvalidDataException))
+            {
+                if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SAVE_RETRY") == "1" && !blockedTrialWrite)
+                {
+                    blockedTrialWrite = true;
+                    Debug.Log("[Tube] PASS locked guest stash left extraction uncommitted.");
+                }
+                else Debug.LogWarning($"[Tube] Guest stash write failed. {error.Message}");
+                return false;
+            }
+            if (blockedTrialWrite) Debug.Log("[Tube] PASS guest stash saved after retry.");
             // A listener failure after the durable deposit must not leave a second copy.
             try { OrderCredit.Extracted(state); }
             catch (Exception error) when (!trial) { Debug.LogException(error); }
             CreditTest?.VerifyTube(state.Objects.Count);
+            return true;
         }
 
         internal void StageTravel(List<SharedItems.Carry> carried, int first)

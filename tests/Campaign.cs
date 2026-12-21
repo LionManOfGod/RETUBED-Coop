@@ -806,6 +806,7 @@ static partial class Program
         {
             Check(player == guest.LocalId && item == 37 && hand == Side.Right && !extracted, "private draw identity");
             draws++;
+            return true;
         };
         Check(other.LeaveGrid(37, 2, 123, 8970, Side.Left, false) &&
             guest.LeaveGrid(37, 1, 123, 8970, Side.None, true), "wrong player and stale grid exit");

@@ -53,6 +53,7 @@ namespace RetubedCoop
             {
                 session.StorePack = Store;
                 session.ClearPrivatePack = ClearPrivate;
+                session.ExtractionRejected = id => Debug.LogWarning($"[Tube] Extraction {id} was not saved. Check the level for the returned item.");
             }
             else
             {
@@ -147,14 +148,14 @@ namespace RetubedCoop
             Debug.Log($"[Tube] Shared pack {id} stored={stored}");
         }
 
-        private void Release(ulong player, uint id, Side hand, bool sentAway, long now)
+        private bool Release(ulong player, uint id, Side hand, bool sentAway, long now)
         {
             var item = shared.FindBody(id);
             if (!item) throw new InvalidOperationException("Missing reserved item.");
             if (sentAway)
             {
                 var original = trialGun == id ? Capture(item.gameObject) : null;
-                storage.ExtractGuest(player, item);
+                if (!storage.TryExtractGuest(player,item)) return false;
                 shared.ConsumeAssembly(item);
                 if (trialGun == id)
                 {
@@ -178,6 +179,7 @@ namespace RetubedCoop
                 completed = 0;
                 drew = true;
             }
+            return true;
         }
 
         private static bool Open(PneumaticContainer c) => c && c.isActiveAndEnabled &&
@@ -329,6 +331,7 @@ namespace RetubedCoop
             session.ReleaseItem = null;
             session.StorePack = null;
             session.ClearPrivatePack = null;
+            session.ExtractionRejected = null;
             session.ReservePack = null;
             session.FinishPack = null;
         }

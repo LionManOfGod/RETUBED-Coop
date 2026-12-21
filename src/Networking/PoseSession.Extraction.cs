@@ -12,6 +12,8 @@ namespace RetubedCoop
         {
             public uint Sequence, Item, Epoch, Content;
             public Step State;
+            public int SaveFailures;
+            public long RetrySaveAt;
             public ExtractedItem Snapshot;
         }
 
@@ -29,7 +31,9 @@ namespace RetubedCoop
         public Func<ulong, uint, uint, uint, long, ExtractedItem> ReservePack;
         public Func<uint, uint, ExtractedItem, bool> StorePack;
         public Action<uint, bool> FinishPack;
-        public Action<ulong, uint, Side, bool, long> ReleaseItem;
+        // False means no durable change. Never retry an already committed deposit.
+        public Func<ulong, uint, Side, bool, long, bool> ReleaseItem;
+        internal Action<uint> ExtractionRejected;
         public bool Transferring => outgoingTransfer.State != Step.Idle;
 
         public bool RequestPack(uint item, uint epoch, uint content, long now) =>
@@ -82,6 +86,7 @@ namespace RetubedCoop
                 var receipt = privateItems[id];
                 Recall(player,id,receipt.Epoch,receipt.Content);
                 privateItems.Remove(id);
+                if (pending.Item == id && pending.State == Step.Extract) pending.State = Step.Rejected;
             }
         }
 
@@ -163,7 +168,7 @@ namespace RetubedCoop
                 if (seq != t.Sequence)
                 {
                     if ((!leaving && step != Step.Request) || unchecked((int)(seq - t.Sequence)) <= 0 ||
-                        t.State == Step.Reserved) return false;
+                        t.State == Step.Reserved || t.State == Step.Extract) return false;
                     t.Sequence = seq;
                     t.Item = item;
                     t.Epoch = epoch;
@@ -174,10 +179,18 @@ namespace RetubedCoop
                         if (ReleaseItem != null && privateItems.TryGetValue(item, out var stored) &&
                             stored.Player == player && stored.Epoch == epoch && stored.Content == content)
                         {
-                            privateItems.Remove(item);
-                            t.State = Step.Done;
-                            ReleaseItem(player, item, step == Step.DrawLeft ? Side.Left :
-                                step == Step.DrawRight ? Side.Right : Side.None, step == Step.Extract, now);
+                            if (step == Step.Extract)
+                            {
+                                t.State = Step.Extract;
+                                t.SaveFailures = 0;
+                                t.RetrySaveAt = now;
+                            }
+                            else if (ReleaseItem(player,item,step == Step.DrawLeft ? Side.Left :
+                                step == Step.DrawRight ? Side.Right : Side.None,false,now))
+                            {
+                                privateItems.Remove(item);
+                                t.State = Step.Done;
+                            }
                         }
                     }
                     else if (!privateItems.ContainsKey(item) && FinishPack != null &&
@@ -188,6 +201,23 @@ namespace RetubedCoop
                     }
                 }
                 if (item != t.Item || epoch != t.Epoch || content != t.Content) return false;
+                if (t.State == Step.Extract)
+                {
+                    if (step != Step.Extract || ReleaseItem == null || FinishPack == null) return false;
+                    if (now < t.RetrySaveAt) return true;
+                    if (ReleaseItem(player,item,Side.None,true,now)) t.State = Step.Done;
+                    else if (++t.SaveFailures < 3)
+                    {
+                        t.RetrySaveAt = now+500;
+                        return true;
+                    }
+                    else
+                    {
+                        FinishPack(item,false);
+                        t.State = Step.Rejected;
+                    }
+                    privateItems.Remove(item);
+                }
                 if (t.State == Step.Reserved && (step == Step.Stored || step == Step.Return))
                 {
                     t.State = Step.Done;
@@ -208,7 +238,12 @@ namespace RetubedCoop
                 nextTube = now;
             }
             else if ((step == Step.Rejected && (t.State == Step.Request || t.State >= Step.Draw)) ||
-                     (step == Step.Done && t.State != Step.Request)) t.State = Step.Idle;
+                     (step == Step.Done && t.State != Step.Request))
+            {
+                bool rejected = step == Step.Rejected && t.State == Step.Extract;
+                t.State = Step.Idle;
+                if (rejected) ExtractionRejected?.Invoke(item);
+            }
             else return false;
             return true;
         }

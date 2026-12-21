@@ -648,7 +648,15 @@ The host keeps the original body dormant against the depositing player,
 item ID, content ID and grip epoch. On withdrawal the guest retires the
 local copy. The host checks that receipt and resumes the same item with
 a fresh grip epoch through normal shared snapshots. On final extraction
-the host discards the dormant body. These messages describe individual
+the host saves the guest account before discarding the dormant body and
+acknowledging success. A failed guest account write keeps the private receipt
+and the same transfer sequence. Retries arrive on the ordinary 150 ms
+schedule but disk writes are spaced at least 500 ms apart. While a save
+is pending, a different request cannot supersede it. After the third
+write failure the host restores the original to the level and returns
+Rejected. Duplicate packets receive the settled result without another
+save or release. A tracking timeout also cancels any outstanding write
+when the receipt is recalled. These messages describe individual
 item transitions. Neither grid layout nor lever motion is transmitted.
 After 30 seconds without a pose the host returns both pending reservations
 and confirmed private grid items to the level. It restores the original

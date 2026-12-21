@@ -286,6 +286,12 @@ copy. Unsupported assemblies return to the level. The desktop weapon
 trial uses RETUBED_COOP_TRIAL_GUN_GRID=1 and RETUBED_COOP_TRIAL_SEED=-2000510018
 with the paired campaign test.
 Add `RETUBED_COOP_TRIAL_RECALL=1` to test recovery before the final draw.
+Use `RETUBED_COOP_TRIAL_SAVE_RETRY=1` with the weapon test to lock the
+guest's temporary account file for the first save attempt.
+
+The host confirms a guest extraction after saving it. A failed write
+gets up to two retries. If all three writes fail, the original returns
+to the shared level near the extractor. The guest log records the rejection.
 
 The host keeps unextracted gear private for 30 seconds after the last
 tracking update. After that, it returns to the level for anyone to pick
