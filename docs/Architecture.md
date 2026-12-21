@@ -139,16 +139,24 @@ friendlies, loot, alert behavior and events before cleanup need further work.
 
 The Hub uses each client's native inventory and resource panel. Pneumatic
 station controls, storage capacity and extraction remain client-local.
-Guests can pass resource packs from a live hand into an open extraction
-grid. The host checks the item ID, content, grip epoch, active holder and
+Guests can pass resource packs and simple single-root loot from a live
+hand into an open extraction grid. The host checks the item ID, content, grip epoch, active holder and
 distance to an extraction station. The guest checks the private container
 and grid capacity. No container inventory is sent to peers.
 
 Types 16 and 17 use 60 bytes. A sequence, item ID, epoch, content ID and
-phase start at offset 32. Each guest has one outstanding transfer. The host
-suspends the physical body and invalidates its grip before replying. A
-guest stores the pack once and retries the result every 150 ms until the
-host confirms deletion or restoration. The last outcome survives a
+phase start at offset 32. A reservation carries the native instance seed
+at offset 52. Each guest has one outstanding transfer. The host suspends
+the physical body and invalidates its grip before replying. A guest
+stores the item once and retries the result every 150 ms until acknowledged.
+
+The host keeps the original body dormant against the depositing player,
+item ID, content ID and grip epoch. On withdrawal the guest retires the
+local copy. The host checks that receipt and resumes the same item with
+a fresh grip epoch through normal shared snapshots. On final extraction
+the host discards the dormant body. These messages describe individual
+item transitions. Neither grid layout nor lever motion is transmitted.
+The last outcome survives a
 temporary tracking timeout. A permanent disconnect can leave a reserved
 pack unavailable for the rest of the level because the host cannot know
 whether the guest stored it. Durable reconciliation and transfers of

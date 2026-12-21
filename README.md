@@ -64,12 +64,16 @@ level pool of meat, metal and mustard. The machine menus are local. Open
 the recycler, drop shared objects into the chute and press recycle.
 Dispensed packs appear on the shared shelf for anyone to take.
 
-Pneumatic loot extractors are private. Their controls and contents stay
-on each client. As a guest, hold a shared resource pack within 23 cm
-of the center of an open extraction grid for 0.55 seconds. When the
-pack appears in the grid, use the normal send lever. If the grid is full,
-the pack returns to the level. The guest can remove a stored pack locally.
-Other shared loot and persistent personal stashes are still pending.
+Each player controls their own pneumatic extraction grids and handles.
+As a guest, hold a resource pack or supported single-piece loot within
+23 cm of the center of an open grid for 0.55 seconds. The item leaves
+the shared world while stored. A full grid returns it to the level.
+
+Pull an item out to make it visible and available to everyone again.
+Keep gripping and move it clear of the grid before storing it again.
+Use the local send lever to extract the contents for yourself.
+Guest transfers of items with additional saved component state and
+persistent personal stashes are still pending.
 If the guest disconnects mid-transfer and never returns, the pack may
 remain reserved until the level ends.
 

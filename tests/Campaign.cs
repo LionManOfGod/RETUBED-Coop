@@ -233,12 +233,16 @@ static partial class Program
         int reserved = 0, stored = 0, returned = 0, committed = 0;
         host.ReservePack = (player, item, epoch, content, now) =>
         {
-            if (player != guest.LocalId || item != 37 || content != 123 || epoch != reserved + 1) return false;
+            if (player != guest.LocalId || item != 37 || content != 123 || epoch != reserved + 1) return null;
             reserved++;
-            return true;
+            return -98765;
         };
-        guest.StorePack = (item, content) => ++stored == 2;
-        other.StorePack = (item, content) => throw new Exception("Private pack leaked.");
+        guest.StorePack = (item, content, seed) =>
+        {
+            Check(seed == -98765, "native instance seed");
+            return ++stored == 2;
+        };
+        other.StorePack = (item, content, seed) => throw new Exception("Private pack leaked.");
         host.FinishPack = (item, accepted) => { if (accepted) committed++; else returned++; };
         Check(!guest.RequestPack(0, 1, 123, 7410) && !host.RequestPack(37, 1, 123, 7410), "invalid transfer");
         for (uint attempt = 1; attempt <= 3; attempt++)
@@ -263,12 +267,34 @@ static partial class Program
             Check(!guest.Transferring && !other.Transferring, "transfer settled");
         }
         Check(reserved == 2 && stored == 2 && returned == 1 && committed == 1, "private extraction exactly once");
-        guest.Publish(Frame(8, 9050));
-        Check(guest.RequestPack(37, 3, 123, 9050), "start interrupted extraction");
+        int draws = 0;
+        host.ReleaseItem = (player, item, hand, extracted, now) =>
+        {
+            Check(player == guest.LocalId && item == 37 && hand == Side.Right && !extracted, "private draw identity");
+            draws++;
+        };
+        Check(other.LeaveGrid(37, 2, 123, 8970, Side.Left, false) &&
+            guest.LeaveGrid(37, 1, 123, 8970, Side.None, true), "wrong player and stale grid exit");
         Thread.Sleep(20);
-        host.Pump(9060);
+        host.Pump(8980);
         Thread.Sleep(20);
-        guest.Pump(9070);
+        guest.Pump(8990);
+        other.Pump(8990);
+        Check(draws == 0 && !guest.Transferring && !other.Transferring, "grid ownership enforced");
+        Check(guest.LeaveGrid(37, 2, 123, 9000, Side.Right, false), "return stored item");
+        guest.Pump(9150);
+        Thread.Sleep(20);
+        host.Pump(9160);
+        Thread.Sleep(20);
+        guest.Pump(9170);
+        Check(draws == 1 && !guest.Transferring, "one draw after duplicate packets");
+        Console.WriteLine("PASS private grid withdrawal, wrong owner, stale receipt and retry");
+        guest.Publish(Frame(8, 9250));
+        Check(guest.RequestPack(37, 3, 123, 9250), "start interrupted extraction");
+        Thread.Sleep(20);
+        host.Pump(9260);
+        Thread.Sleep(20);
+        guest.Pump(9270);
         Thread.Sleep(20);
         // Expire the route before the queued receipt reaches the host.
         host.Pump(12500);

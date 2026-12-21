@@ -266,3 +266,23 @@ passed, including receipt recovery after a route timeout.
 
 A permanent disconnect can strand a reservation. General shared loot,
 durable co-op saves, and actual VR controls remain unverified or unfinished.
+
+## Local extraction grids and shared withdrawals
+
+The host now keeps stored bodies dormant. The guest monitors its native
+grid locally and reports individual withdrawals or final extraction.
+Returning a stored item reuses its host identity with a new grip epoch.
+The host checks the depositor, original epoch and content. The transfer
+also carries the instance seed for single-root loot without saved component
+state. The grid and lever are never replicated.
+
+In the first desktop trial the item checks passed but the host timed out
+waiting for the guest after reconnect. Removed the obsolete four-second
+host wait once the final receipt arrives. The replay on seed -2000510018
+passed on both clients, including tracking recovery. The fixture removed
+pack 38 through GridStorage.Remove, then used simulated hand poses to
+retrieve it and move it clear of the grid. Both peers saw it move. The
+guest stored it again and sent it. Guest extraction increased by one,
+host by zero. Existing shutdown exceptions persisted. All 19 standalone
+groups passed. Actual VR removal, non-pack loot and permanent disconnect
+recovery still require validation.

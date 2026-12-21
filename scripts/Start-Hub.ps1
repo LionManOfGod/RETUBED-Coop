@@ -182,7 +182,12 @@ try {
                     !(Select-String -LiteralPath $peer.FullName -SimpleMatch "$tube added=1" -Quiet)) {
                     throw 'Private extraction did not credit only the guest.'
                 }
-                Write-Host "PASS private pneumatic extraction $packId"
+                foreach ($path in @($log.FullName, $peer.FullName)) {
+                    if (!(Select-String -LiteralPath $path -SimpleMatch "PASS shared grid withdrawal $packId" -Quiet)) {
+                        throw 'Missing public item after grid withdrawal.'
+                    }
+                }
+                Write-Host "PASS public withdrawal and private pneumatic extraction $packId"
             } else {
                 Write-Warning 'No open extraction grid in this layout. Private extraction was skipped.'
             }
