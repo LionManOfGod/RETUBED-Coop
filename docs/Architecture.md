@@ -16,6 +16,12 @@ fingerprint, selector and request ID. The host echoes a matching
 request with the session GUID appended while space remains. A guest
 uses the responder's IP on UDP 28761. The LAN transport is plaintext.
 
+If the selector matches but the build differs, the host returns its own
+fingerprint, the request ID and an empty GUID. The guest keeps listening
+for a compatible host until the 12-second deadline because LAN selectors
+can collide. Only then does the station report the mismatch. Incorrect
+selectors get no reply. Older hosts can time out without reporting a mismatch.
+
 With `-Tailscale`, the launcher reads [CLI status](https://tailscale.com/docs/reference/tailscale-cli)
 once and passes only the local and peer IPv4 addresses to the mod.
 The first seven digits encode the hosting node's offset within

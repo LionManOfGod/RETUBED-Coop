@@ -106,6 +106,10 @@ these ports on your router.
 
 The launcher reads the peer list once. Relaunch after adding a device.
 The code includes the host's private address and a room selector.
+If the station shows "Game or mod versions differ", check that everyone
+uses the same game and co-op builds. This applies to LAN rooms too.
+Older hosts may show up as unreachable instead.
+
 Tailscale controls access and encryption. The mod does not authenticate
 players separately. A direct connection is preferable for VR latency.
 See [connection types](https://tailscale.com/docs/reference/connection-types)

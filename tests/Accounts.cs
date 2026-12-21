@@ -72,6 +72,8 @@ static partial class Program
         using var room = new HubDiscovery(loop.Bind, 2, 12345, key, loop);
         using var probe = new HubDiscovery(loop.Bind, 2, 12345, Guid.Empty, loop, loop.Bind);
         using var wrong = new HubDiscovery(loop.Bind, 2, 12346, Guid.Empty, loop, loop.Bind);
+        using var mismatch = new HubDiscovery(loop.Bind, 3, 12345, Guid.Empty, loop, loop.Bind);
+        mismatch.Poll(0, out _);
         probe.Poll(0, out _);
         wrong.Poll(0, out _);
         Thread.Sleep(20);
@@ -79,6 +81,8 @@ static partial class Program
         Thread.Sleep(20);
         Check(probe.Poll(40, out var found)?.Address.Equals(loop.Bind) == true &&
             found == key && wrong.Poll(40, out _) == null, "private unicast discovery");
+        Check(mismatch.Poll(40, out var rejected) == null && rejected == Guid.Empty &&
+            mismatch.BuildMismatch && !wrong.BuildMismatch && !probe.BuildMismatch, "private build mismatch");
         var local = new IPEndPoint(loop.Bind, 0);
         using var host = new PoseSession(key, 2, local, null, loop);
         using var guest = new PoseSession(key, 2, local, host.LocalEndpoint, loop);
@@ -105,14 +109,29 @@ static partial class Program
         using (var wrongCode = new HubDiscovery(IPAddress.Loopback, 91, 654320, Guid.Empty))
         using (var wrongBuild = new HubDiscovery(IPAddress.Loopback, 92, 654321, Guid.Empty))
         {
+            using var raw = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+            raw.Client.ReceiveTimeout = 1000;
+            var packet = new byte[16];
+            PosePacket.Write(packet, 0, 0x31425548);
+            PosePacket.Write(packet, 4, 92);
+            PosePacket.Write(packet, 8, 654321);
+            PosePacket.Write(packet, 12, 777);
+            var sender = new IPEndPoint(IPAddress.Loopback, HubDiscovery.Port);
+            raw.Send(packet, packet.Length, sender);
             match.Poll(0, out _);
             wrongBuild.Poll(0, out _);
             wrongCode.Poll(0, out _);
             Thread.Sleep(20);
             room.Poll(20, out _);
             Thread.Sleep(20);
+            var response = raw.Receive(ref sender);
+            Check(response.Length == 32 && PosePacket.Read(response, 4) == 91 &&
+                PosePacket.Read(response, 12) == 777 && response.Skip(16).All(b => b == 0),
+                "mismatch response excludes session ID");
             Check(match.Poll(40, out var found)?.Port == 28761 && found == key &&
-                wrongCode.Poll(40, out _) == null && wrongBuild.Poll(40, out _) == null, "LAN room selection");
+                wrongCode.Poll(40, out _) == null && wrongBuild.Poll(40, out var rejected) == null &&
+                rejected == Guid.Empty && wrongBuild.BuildMismatch && !match.BuildMismatch &&
+                !wrongCode.BuildMismatch, "LAN room selection");
         }
         Console.WriteLine("PASS LAN station discovery, wrong code and build mismatch");
 

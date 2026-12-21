@@ -149,8 +149,10 @@ namespace RetubedCoop
             }
             else if ((session != null || discovery != null) && now >= deadline)
             {
+                bool mismatch = discovery?.BuildMismatch == true;
                 StopSession();
-                message = privateRoom == null ? "Room unavailable. Check code and LAN." : "Check code and Tailscale";
+                message = mismatch ? "Game or mod versions differ" :
+                    privateRoom == null ? "Room unavailable. Check code and LAN." : "Check code and Tailscale";
                 if (smoke) throw new TimeoutException(message);
             }
         }

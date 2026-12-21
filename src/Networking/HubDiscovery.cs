@@ -9,6 +9,8 @@ namespace RetubedCoop
     {
         private readonly Socket socket;
         private readonly byte[] request = new byte[16], reply = new byte[32], buffer = new byte[64];
+        private readonly byte[] incompatible = new byte[32];
+        public bool BuildMismatch { get; private set; }
         private readonly bool hosting;
         private readonly IPEndPoint destination;
         private long next;
@@ -57,15 +59,24 @@ namespace RetubedCoop
                     (!hosting && !peer.Address.Equals(destination.Address)))) continue;
                 if (n != (hosting ? request.Length : reply.Length) ||
                     PosePacket.Read(buffer, 0) != PosePacket.Read(request, 0) ||
-                    PosePacket.Read(buffer, 4) != PosePacket.Read(request, 4) ||
                     PosePacket.Read(buffer, 8) != PosePacket.Read(request, 8)) continue;
+                bool compatible = PosePacket.Read(buffer, 4) == PosePacket.Read(request, 4);
                 if (hosting)
                 {
-                    Array.Copy(buffer, reply, 16);
-                    socket.SendTo(reply, peer);
+                    // Echo the probe nonce with our build. Only compatible peers get the session ID.
+                    var response = compatible ? reply : incompatible;
+                    Array.Copy(request, response, 12);
+                    Array.Copy(buffer, 12, response, 12, 4);
+                    socket.SendTo(response, peer);
                 }
                 else if (peer.Port == Port && PosePacket.Read(buffer, 12) == PosePacket.Read(request, 12))
                 {
+                    if (!compatible)
+                    {
+                        // LAN room codes can collide. Keep listening for a compatible host.
+                        BuildMismatch = true;
+                        continue;
+                    }
                     var key = new byte[16];
                     Array.Copy(buffer, 16, key, 0, 16);
                     id = new Guid(key);
