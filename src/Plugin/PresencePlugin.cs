@@ -272,6 +272,7 @@ namespace RetubedCoop
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (session == null) return;
                 storage?.Stock.RequireClean();
+                storage?.RetryExtraction(now);
                 if (!session.Sandbox && player) orders?.Save(now);
                 if (campaign != null && sceneHandle != 0)
                 {

@@ -268,6 +268,44 @@ static partial class Program
             Check(new CampaignAccount(travelSlot,profile).Stash.SequenceEqual(new[] {"pistol","other"}),
                 "all completed travel records removed exactly once");
             Console.WriteLine("PASS interrupted travel, partial restoration, duplicate gear and debit rollback");
+            var rescue = new HostExtraction(travelSlot, travel, _ => {});
+            using (var locked = new FileStream(lockedPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
+            {
+                rescue.Defer(new[] {"rig","rig"});
+                rescue.Retry(0);
+                Check(rescue.Count == 1 && travel.Stash.Count == 2, "failed retry keeps complete batch pending");
+            }
+            var journal = Directory.GetFiles(Path.Combine(travelSlot,profile.ToString("N")+".extractions"),"*.account").Single();
+            var copy = File.ReadAllBytes(journal);
+            travel.Save(91, "later");
+            var live = new CampaignAccount(travelSlot,profile);
+            rescue = new HostExtraction(travelSlot,live, _ => {});
+            Check(!File.Exists(journal) && rescue.Count == 0 && live.Balance == 91 &&
+                live.Stash.SequenceEqual(new[] {"pistol","other","later","rig","rig"}), "recover against latest account");
+            File.WriteAllBytes(journal,copy);
+            var replay = new CampaignAccount(travelSlot,profile);
+            rescue = new HostExtraction(travelSlot,replay, _ => {});
+            Check(!File.Exists(journal) && rescue.Count == 0 && replay.Stash.SequenceEqual(live.Stash) &&
+                replay.Balance == 91, "interrupted journal cleanup cannot pay twice");
+            var denied = Path.Combine(travelSlot,"denied");
+            var fallback = new CampaignAccount(denied,profile);
+            var warnings = 0;
+            rescue = new HostExtraction(denied,fallback, _ => warnings++);
+            // A regular file at the journal directory path prevents creation.
+            File.WriteAllText(Path.Combine(denied,profile.ToString("N")+".extractions"),"blocked");
+            using (var locked = new FileStream(Path.Combine(denied,profile.ToString("N")+".account.new"),
+                FileMode.OpenOrCreate,FileAccess.Write,FileShare.None))
+            {
+                rescue.Defer(new[] {"pack"});
+                rescue.Retry(0);
+                Check(warnings > 0 && rescue.Count == 1 && fallback.Stash.Count == 0, "warn and retain in memory");
+            }
+            rescue.Retry(4999);
+            Check(rescue.Count == 1, "avoid retrying locked files each frame");
+            rescue.Retry(5000);
+            Check(rescue.Count == 0 && new CampaignAccount(denied,profile).Stash.Single() == "pack",
+                "memory batch recovers even while journal remains blocked");
+            Console.WriteLine("PASS host extraction save retries, disk recovery and duplicate replay");
             var file = Path.Combine(slot, profile.ToString("N") + ".account");
             using (var stream = File.OpenWrite(file)) stream.SetLength(stream.Length - 1);
             failed = false;

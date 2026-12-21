@@ -37,9 +37,14 @@ namespace RetubedCoop
 
         private string Folder(ulong player) => Path.Combine(slot, player == session.LocalId ? "host" : "guests");
 
+        private HostExtraction hostExtraction;
+        internal void RetryExtraction(long now) => hostExtraction?.Retry(now);
+
         private void Bind(ulong player, Guid profile)
         {
             var account = new CampaignAccount(Folder(player), profile);
+            if (player == session.LocalId)
+                hostExtraction = new HostExtraction(Folder(player), account, message => Debug.LogWarning("[Tube] " + message));
             wallets.Bind(player, account);
             accounts.Add(player, account);
             owners.Add(player, profile);
@@ -273,7 +278,14 @@ namespace RetubedCoop
             var records = new string[added.Count];
             for (int i = 0; i < records.Length; i++)
                 records[i] = JsonConvert.SerializeObject(added[i], SaveManager.GetJsonSettings());
-            account.Save(account.Balance, records);
+            int before = account.Stash.Count;
+            try { account.Save(account.Balance, records); }
+            catch (Exception error) when (player == session.LocalId && account.Stash.Count == before && HostExtraction.SaveError(error))
+            {
+                hostExtraction.Defer(records);
+                Debug.LogWarning($"[Tube] Host stash write deferred. {error.Message}");
+                return;
+            }
             if (!trial) return;
             var reopened = new CampaignAccount(Folder(player), owners[player]);
             if (reopened.Balance != account.Balance || reopened.Stash.Count != account.Stash.Count)
@@ -300,7 +312,22 @@ namespace RetubedCoop
                 position, Quaternion.identity);
             try
             {
-                Singleton<Facility>.I.ExtractLoot(new List<Storable> { fixture.GetComponent<Storable>() });
+                bool lockHost = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOST_RETRY") == "1";
+                using (var locked = lockHost ? new FileStream(Path.Combine(Folder(id),owners[id].ToString("N")+".account.new"),
+                    FileMode.OpenOrCreate,FileAccess.Write,FileShare.None) : null)
+                {
+                    Singleton<Facility>.I.ExtractLoot(new List<Storable> { fixture.GetComponent<Storable>() });
+                    if (lockHost && (host.Stash.Count != 0 || hostExtraction.Count != 1))
+                        throw new InvalidOperationException("Expected deferred host stash.");
+                }
+                if (lockHost)
+                {
+                    hostExtraction = new HostExtraction(Folder(id), host, message => Debug.LogWarning(message));
+                    if (hostExtraction.Count != 0 || host.Stash.Count != 1 ||
+                        Load(host.Stash[0]).Objects[0].ItemDef.GetAsset() != items.TrialItem("extref://footlong.base/MetalContainer_Small"))
+                        throw new InvalidDataException("Missing recovered host item.");
+                    Debug.Log("[Tube] PASS locked host stash recovered from disk.");
+                }
                 if (host.Stash.Count != 1 || !wallets.Deposit(id, uint.MaxValue, 50) ||
                     wallets.Withdraw(id, 30, () => false) || !wallets.Withdraw(id, 10, () => true))
                     throw new InvalidOperationException("Host storage fixture failed.");

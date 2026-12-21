@@ -664,6 +664,17 @@ body with its invalidated grip epoch and removes the private receipt,
 without granting extraction credit. A completed extraction no longer
 has a private receipt and is unaffected.
 
+Host-native pneumatic extraction uses a different recovery path. If the
+host stash write fails before commit, the host saves the entire batch in
+a separate file scoped to the slot and host profile. Recovery runs on the
+next update, every five seconds while pending and when reopening that
+profile. A receipt and the items commit together against the latest
+account. An interruption before journal removal cannot award another copy.
+Recovery never repeats native scoring or task events. If both writes fail,
+the batch survives only in memory until a write succeeds. Keep the host
+session open in that case. Set RETUBED_COOP_TRIAL_HOST_RETRY=1 for the
+paired campaign test to lock the host staging file and reload the batch.
+
 On route recovery the host sends a 60-byte type 17 Recall (step 11,
 sequence zero) for each item, one at a time per owner. The guest matches
 the item, epoch and content, removes any matching native preview and

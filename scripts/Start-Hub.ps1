@@ -468,6 +468,10 @@ try {
                  !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Tube] PASS recalled preview removed without extraction.' -Quiet))) {
                 throw 'Missing host original or guest preview cleanup after recall.'
             }
+            if ($env:RETUBED_COOP_TRIAL_HOST_RETRY -eq '1' -and
+                !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Tube] PASS locked host stash recovered from disk.' -Quiet)) {
+                throw 'Missing host extraction recovery proof.'
+            }
             if ($env:RETUBED_COOP_TRIAL_SAVE_RETRY -eq '1') {
                 foreach ($proof in @('[Tube] PASS locked guest stash left extraction uncommitted.',
                         '[Tube] PASS guest stash saved after retry.')) {
