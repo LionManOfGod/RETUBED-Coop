@@ -378,6 +378,17 @@ try {
         if ($facilityTrial -and !$HostAddress) {
             $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($env:RETUBED_COOP_TRIAL_DIFFICULTY -eq '1') {
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Difficulty] PASS host changed all three settings.' -Quiet)) {
+                    throw 'Missing host difficulty change.'
+                }
+                foreach ($proof in 'live update, three locked sliders and unchanged guest preferences.',
+                    'host values in facility.', 'guest solo difficulty restored.') {
+                    if (!(Select-String -LiteralPath $peer.FullName -SimpleMatch "[Difficulty] PASS $proof" -Quiet)) {
+                        throw "Missing guest difficulty check for $proof"
+                    }
+                }
+            }
             if ($env:RETUBED_COOP_TRIAL_GREETING -eq '1') {
                 $greeted = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[Orders\] Guest greeted (.+)$')
                 $credited = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Orders\] PASS guest discovery objective (.+)$')

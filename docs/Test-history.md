@@ -6,6 +6,13 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 60 host difficulty
+
+- **Desktop pair.** Run `./scripts/Start-Hub.ps1 -Pair -Campaign` with `RETUBED_COOP_TRIAL_DIFFICULTY=1` and `RETUBED_COOP_TRIAL_SEED=-2000510018`. Clear both variables afterward. The trial writes only disposable host settings in memory. It switches from Full/Reduced/Longer to Reduced/Full/Shorter after a peer connects. The guest checks native player damage scaling from 1.0 to 0.1, all three effective values, disabled ConfiguR sliders and rejected changes through the native slider handler. It checks the values after travel and verifies solo difficulty after the hooks are removed.
+- **Final run.** Host `player_20261221_174637.log` and guest `player_20261221_174650.log` passed all difficulty checks with no exceptions. Build compatibility passed.
+- **Loopback.** All 112 groups passed. Coverage includes the 27 valid combinations at the setter, invalid settings, unauthorized guest writes, the largest equipment pose, stale updates, three guests, late join, reconnect and travel to campaign and sandbox.
+- **Limits.** The host trial changed native fields programmatically. Physical controller input, daily-run overrides and live sandbox sessions remain unverified.
+
 ## Protocol 59 host story offers
 
 - **Desktop pair.** Host `player_20261221_173714.log` and guest `player_20261221_173727.log` ran the story trial with seed −2000510018. Only the host temporarily omitted Foremeat's tutorial rows. The guest confirmed an empty native offer list, selected a detached `wo_gatherSomeResources1` through the native dialogue assignment node and saw that offer disappear after acceptance. The guest had no local running copy. The host rejected `wo_sandboxsurvey` in the eligibility check and saved one matching resource assignment. Both wrist lists advanced from one to two tasks after travel. Both processes exited cleanly.

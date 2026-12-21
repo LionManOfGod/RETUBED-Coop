@@ -24,6 +24,7 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, PlayerView> viewsByPlayer = new Dictionary<ulong, PlayerView>();
         private PoseSession session;
         private PoseSession simulated;
+        private RoomDifficulty difficulty;
         private CampaignTravel campaign;
         private readonly RewardJournal.SessionBuffer rewardBuffer = new();
         private CampaignStorage storage;
@@ -144,6 +145,8 @@ namespace RetubedCoop
             guest = host != null;
             uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
             session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom);
+            difficulty = new RoomDifficulty(session, pair && depart &&
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DIFFICULTY") == "1");
             if (depart)
             {
                 session.CampaignEnabled = true;
@@ -303,6 +306,7 @@ namespace RetubedCoop
                 if (smoke && now > (CampaignTravel.FullTrial ? 1200000 : RejoinTrial != null || CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (session == null) return;
+                difficulty?.Tick(now);
                 storage?.Stock.RequireClean();
                 storage?.RetryExtraction(now);
                 storage?.RetryRewards(now);
@@ -500,7 +504,7 @@ namespace RetubedCoop
                 wrist?.Tick(session, now, greetings);
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && !returned && stashPanel != null)
-                    campaign.TrialStashDone = (guest || greetings?.Ready != false) && !TradeTrial && StoreRestart == null && PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
+                    campaign.TrialStashDone = difficulty.Ready && (guest || greetings?.Ready != false) && !TradeTrial && StoreRestart == null && PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
                         shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
                             s.Hand == Side.Right && HandoffTrial.Equipped(s) &&
                             session.Tracks.TryGetValue(s.Owner, out var peer) && now - peer.ReceivedAt <= 150 &&
@@ -1363,6 +1367,8 @@ namespace RetubedCoop
             storage = null;
             simulated?.Dispose();
             simulated = null;
+            difficulty?.Dispose();
+            difficulty = null;
             session?.Dispose();
             session = null;
             carried.Clear();

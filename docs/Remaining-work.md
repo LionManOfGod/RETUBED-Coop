@@ -6,7 +6,7 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 ## Next milestone • Keep every item and payment through a restart
 
-Protocol 59 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release checks** below. N1a–e break down N1. These counts describe scope, not estimated effort. P0 protects progress and core play. P1 completes the other multiplayer systems. P2 requires release evidence.
+Protocol 60 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release checks** below. N1a–e break down N1. These counts describe scope, not estimated effort. P0 protects progress and core play. P1 completes the other multiplayer systems. P2 requires release evidence.
 
 ### First fixes
 
@@ -100,6 +100,8 @@ The host stays online. A lost connection with the guest process still running al
 - [ ] **Distribution.** Verify a clean install, upgrade, rollback, disabled-mod solo launch, dependencies, version mismatch and save backup instructions. Review the package for game assets and personal files. Publishing requires direction from the project owner.
 
 ## What is already covered
+
+- **[Host difficulty](Test-history.md#protocol-60-host-difficulty)** • The host controls player damage, enemy damage and power-up duration. Verify headset interaction, fixed-difficulty modes and live sandbox changes on separate PCs.
 
 - **[Protocol 52 shooter credit](Test-history.md#protocol-52-shooter-credit)** • Guest pistol shots advanced a native objective once in each trial. The shared gun passed left and right support palm alignment and a host handler check after handback.
 - **[Protocol 52 ownership and cash](Test-history.md#protocol-52-ownership-and-cash-review)** • Three-peer UDP rejected stale grips and re-registration of a transferred weapon. Overlapping withdrawal claims preserved unclaimed receipts through a journal failure and reopen.

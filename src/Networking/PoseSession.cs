@@ -25,7 +25,18 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, HealthSnapshot> healthStates = new Dictionary<ulong, HealthSnapshot>();
         public IReadOnlyDictionary<ulong, HealthSnapshot> HealthStates => healthStates;
         public HealthSnapshot? LocalHealth { get; private set; }
-        private readonly byte[] outgoing = new byte[PosePacket.Maximum];
+        // Type 62 appends one byte to a host pose. Relayed guest poses always
+        // remain type 1, so they cannot impersonate a settings update.
+        private const byte HostPose = 62;
+        private readonly byte[] outgoing = new byte[PosePacket.Maximum + 1];
+        internal byte? Difficulty { get; private set; }
+        private static bool ValidDifficulty(byte value) =>
+            value < 64 && (value & 3) < 3 && ((value >> 2) & 3) < 3 && (value >> 4) < 3;
+
+        internal void SetDifficulty(byte value)
+        {
+            if (host == null && ValidDifficulty(value)) Difficulty = value;
+        }
         private readonly Dictionary<ulong, RemoteTrack> tracks = new Dictionary<ulong, RemoteTrack>();
         private readonly Dictionary<ulong, IPEndPoint> routes = new Dictionary<ulong, IPEndPoint>();
         private readonly List<ulong> expired = new List<ulong>(MaxPeers);
@@ -87,7 +98,16 @@ namespace RetubedCoop
             if (!pose.Encode(outgoing, session, room)) return;
             localFrame = frame;
             if (host != null) Send(outgoing, host, pose.Length);
-            else Broadcast(outgoing, LocalId, pose.Length);
+            else
+            {
+                int length = pose.Length;
+                if (Difficulty.HasValue)
+                {
+                    outgoing[3] = HostPose;
+                    outgoing[length++] = Difficulty.Value;
+                }
+                Broadcast(outgoing, LocalId, length);
+            }
         }
 
         public bool RequestShot(uint weapon, uint round, TrackedPose muzzle, long now, ShotModifiers modifiers = default,
@@ -373,8 +393,15 @@ namespace RetubedCoop
                 if (subject == LocalId) ApplyLocalHealth(health);
                 return true;
             }
-            if (!PosePacket.TryDecode(incoming, length, session, room, out var packet)) return false;
+            bool hostPose = length >= 4 && incoming[3] == HostPose;
+            if (hostPose)
+            {
+                if (host == null || length <= PosePacket.Size || !ValidDifficulty(incoming[length-1])) return false;
+                incoming[3] = 1;
+            }
+            if (!PosePacket.TryDecode(incoming, hostPose ? length-1 : length, session, room, out var packet)) return false;
             ulong id = packet.Player;
+            if (hostPose && Playing && id != leader) return false;
             if (id == LocalId || departed.Contains(id)) return false;
             if (!AllowsHubProfileRoute(id, source)) return false;
             if (Playing && host == null)
@@ -421,6 +448,9 @@ namespace RetubedCoop
                 if (host == null && !routes[id].Equals(source)) return false;
                 if (!track.Accept(packet.Frame, now)) return false;
             }
+            // Commit only after the same route, sequence and clock checks as
+            // movement. Delayed datagrams cannot roll back the active settings.
+            if (hostPose) Difficulty = incoming[length-1];
             if (host == null)
             {
                 if (Playing) entered.Add(id);

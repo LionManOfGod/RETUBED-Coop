@@ -210,14 +210,29 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v52 pose datagram has a 327-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1195 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Protocol 60 carries the host's effective DifficultyManager result with
+every configured host pose in the Hub, campaign and sandbox. Type 62
+appends one byte after all variable pose fields. Bits 0–1 encode player
+damage received, 2–3 enemy damage received and 4–5 power-up duration.
+Each uses the game's enum values 0 through 2. Bits 6–7 must be zero.
+Hosts reject type 62 from clients and relay guest poses as type 1. Guests
+accept changes only after host endpoint, room and pose checks, including
+the current leader in a level. A dropped update heals on the next pose.
+
+While joining, the guest uses Normal until the first host value arrives.
+The last accepted value remains active across travel or a tracking gap.
+The guest overrides the difficulty query and locks the three ConfiguR
+sliders without writing to Settings. On disconnect, the mod removes
+these hooks and restores the original control states and labels.
+
+Each pose datagram has a 327-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1195 bytes maximum before the optional host difficulty byte since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 59 |
-| 3 | Pose type 1 |
+| 2 | Version 60 |
+| 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
 | 24 | 64-bit random stream ID |

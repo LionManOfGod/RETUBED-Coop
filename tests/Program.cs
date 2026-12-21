@@ -1256,6 +1256,7 @@ static partial class Program
         RouteRecovery();
         Greetings();
         Assignments();
+        DifficultySync();
         PersonalRepair();
         OutfitBackup();
         DelayedHandRecovery();

@@ -9,6 +9,14 @@ Private Tailscale rooms are experimental and still need a real WAN test.
 
 See the [prioritized work list](docs/Remaining-work.md) for remaining implementation and release tests.
 
+## Host difficulty
+
+Only the host can change player damage received, enemy damage received
+and power-up duration in ConfiguR. Guests see the room values on disabled
+sliders marked **(Host)**. Changes apply during play. Game modes with
+fixed difficulty use the host's active mode rules. Disconnecting returns
+guests to their own preferences. Other personal settings remain editable.
+
 ## Run the lab
 
 Use PowerShell from the repository root. Standalone tests need the .NET 10 SDK.
@@ -315,7 +323,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 59. Magazines preserve up to
+seconds. All players need protocol version 60. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
