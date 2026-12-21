@@ -30,7 +30,7 @@ namespace RetubedCoop
         private static GrabPoint Handle(GameObject root)
         {
             if (root.TryGetComponent<SelfLoadingFirearm>(out var gun)) return gun.mainGrip;
-            if (root.GetComponent<Attachment>()) return MountedGrip(root);
+            if (root.GetComponent<Attachment>()) return AccessoryGrip(root);
             if (root.TryGetComponent<Magazine>(out var magazine) && magazine.GrabPoints != null)
                 foreach (var entry in magazine.GrabPoints)
                     if (entry != null && entry.grabPoint) return entry.grabPoint;
@@ -67,6 +67,18 @@ namespace RetubedCoop
             return null;
         }
 
+        private static GrabPoint AccessoryGrip(GameObject root)
+        {
+            var aim = MountedGrip(root);
+            if (aim) return aim;
+            var part = root.GetComponent<Attachment>();
+            if (!part) return null;
+            foreach (var point in root.GetComponentsInChildren<GrabPoint>(true))
+                if (point && point.mainPose && point.GetComponentInParent<Attachment>(true) == part &&
+                    (part.NonAttachableGrabPoints == null || System.Array.IndexOf(part.NonAttachableGrabPoints,point) < 0)) return point;
+            return null;
+        }
+
         private static Vector3 MountedAnchor(MountedVisual part) => part.Root.TransformPoint(
             part.Asset.Object.transform.InverseTransformPoint(part.Fore.transform.position));
 
@@ -88,7 +100,8 @@ namespace RetubedCoop
             if (body.SelectedMount != part)
             {
                 body.SelectedMount = part;
-                body.SelectedPoint = MountedGrip(part.gameObject);
+                body.SelectedPoint = AccessoryGrip(part.gameObject);
+                body.Aimable = MountedGrip(part.gameObject) != null;
             }
             return body.SelectedPoint;
         }
@@ -152,7 +165,7 @@ namespace RetubedCoop
             bool aiming = fore && contact.Fore == requested.Foregrip && contact.Matches(request) && contact.Matches(second) && !other.IsHoldingSomething &&
                 (scripted || other.GripInput);
             if (aiming && !scripted) off = PresencePlugin.Capture(other.ControllerRefTransform());
-            if (aiming)
+            if (aiming && (mount == null || mount.Aimable))
             {
                 var front = mount != null ? view.Root.InverseTransformPoint(MountedAnchor(mount)) :
                     view.Asset.Object.transform.InverseTransformPoint(fore.transform.position);
@@ -250,7 +263,7 @@ namespace RetubedCoop
             var other = side == Side.Left ? frame.RightGrip : frame.LeftGrip;
             var off = side == Side.Left ? frame.RightHand : frame.LeftHand;
             var fore = HostPoint(body,frame.Foregrip);
-            if (fore && age >= 0 && age <= 150 && other.Id == body.Lease.Id &&
+            if (fore && (frame.Foregrip < MountedStart || body.Aimable) && age >= 0 && age <= 150 && other.Id == body.Lease.Id &&
                 other.Epoch == body.Lease.Epoch && (frame.Foregrip >= MountedStart || other.Trigger == 0) &&
                 (side == Side.Left ? frame.RightGun : frame.LeftGun).Item == 0 &&
                 ItemLease.DistanceSquared(frame.Head,off) <= 2.25f && Clear(frame.Head,off))

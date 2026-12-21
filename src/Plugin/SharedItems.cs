@@ -55,6 +55,7 @@ namespace RetubedCoop
 
         private sealed class MountedVisual
         {
+            public bool Aimable;
             public uint Id;
             public GrabPoint Fore;
             public ObjectHandle<GameObject> Asset;
@@ -89,7 +90,8 @@ namespace RetubedCoop
                     next.Asset = def.Prefab.GetHandle();
                     var prefab = next.Asset.Object;
                     if (!prefab || !prefab.GetComponent<Attachment>()) continue;
-                    next.Fore = MountedGrip(prefab);
+                    next.Fore = AccessoryGrip(prefab);
+                    next.Aimable = MountedGrip(prefab) != null;
                     next.Root = new GameObject(def.name).transform;
                     next.Root.SetParent(view.Root, false);
                     EnemyView.AddRigidMeshes(prefab.transform, next.Root);
@@ -151,6 +153,7 @@ namespace RetubedCoop
             public Dictionary<Attachment,uint> Installed;
             public Attachment SelectedMount;
             public GrabPoint SelectedPoint;
+            public bool Aimable;
             public long Refresh;
             public SelfLoadingFirearm Gun;
             public GrabPoint Support;
@@ -251,7 +254,7 @@ namespace RetubedCoop
             {
                 gun = null;
                 if (!loot && !capsule && !item.GetComponent<SecCard>() && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
-                    !(item.TryGetComponent<Attachment>(out var part) && !part.Attached && MountedGrip(item.gameObject))) return;
+                    !(item.TryGetComponent<Attachment>(out var part) && !part.Attached && AccessoryGrip(item.gameObject))) return;
             }
             bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Capsule = capsule,
                 Mounted = gun ? new Attachment[ItemState.MaxParts] : null,
@@ -752,7 +755,7 @@ namespace RetubedCoop
             foreach (var item in gone) bodies.Remove(item);
             foreach (var item in consumed) Consume(item);
             consumed.Clear();
-            DetachForegrips(now);
+            DetachAccessories(now);
             ReloadHeldGuns(now);
             if (now >= nextSend) nextSend = now + 50;
         }
@@ -1003,7 +1006,7 @@ namespace RetubedCoop
                     var part = view.Mounted[i];
                     if (!part.Fore || !part.Root) continue;
                     float distance = (position-MountedAnchor(part)).sqrMagnitude;
-                    if (distance >= nearest) continue;
+                    if (distance >= nearest || (!part.Aimable && (distance > .075f*.075f || slide < distance))) continue;
                     nearest = distance;
                     slot = (byte)(MountedStart+i);
                     mount = part;

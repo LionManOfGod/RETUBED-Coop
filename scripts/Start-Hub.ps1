@@ -547,6 +547,9 @@ try {
         if ($Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared Magma45 through pickup and return' -Quiet)) {
             throw 'Missing shared attachment verification.'
         }
+        if ($Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest removed and reinstalled threaded Magma45.' -Quiet)) {
+            throw 'Missing threaded suppressor verification.'
+        }
         if ($Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared magazine fed second shot' -Quiet)) {
             throw 'Missing magazine cycle verification.'
         }

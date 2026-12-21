@@ -1,11 +1,13 @@
 using Footlong;
+using Footlong.Content;
+using Footlong.Serialization;
 using UnityEngine;
 
 namespace RetubedCoop
 {
     internal sealed partial class SharedItems
     {
-        private void DetachForegrips(long now)
+        private void DetachAccessories(long now)
         {
             foreach (var body in bodies.Values)
             {
@@ -34,10 +36,21 @@ namespace RetubedCoop
                     body.Detach = default;
                     continue;
                 }
+                bool loaded = false;
+                foreach (var sub in part.SubMounts)
+                    if (sub && sub.MountedAttachments.Count > 0) loaded = true;
+                if (loaded) { body.Detach = default; continue; }
                 if (!body.Detach.Read(lease.Epoch,part.GetInstanceID(),main.Trigger,grip.Trigger,
                     track.ReceivedAt,now) || bodies.Count >= Limit) continue;
                 var item = part.GetComponent<Interactable>();
-                if (!item || !part.Detach(false)) continue;
+                if (!item || !item.throwable || !item.TryGetComponent<SerializableObjectRoot>(out var root)) continue;
+                var def = root.ItemDef.GetAsset();
+                if (!def || !items.TryGetId(def,out _) || !part.Detach(false)) continue;
+                // Detaching can rebuild the native affixment root after Drive.
+                var weapon = FindBody(lease.Id);
+                weapon.grabAllowed = weapon.Root.grabAllowed = false;
+                body.Locked = weapon.Root;
+                weapon.virtualRigidbody.IsKinematic = true;
                 body.Installed?.Remove(part);
                 Register(item,session.CampaignEnabled);
                 if (bodies.TryGetValue(item,out var loose) && loose.Lease.Owner == 0)

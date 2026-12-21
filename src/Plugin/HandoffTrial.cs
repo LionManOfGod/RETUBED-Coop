@@ -221,6 +221,36 @@ namespace RetubedCoop
             return request;
         }
 
+        private PoseFrame ServiceMuzzle(SharedItems shared, PoseFrame frame, ItemState state,
+            TrackedPose head, TrackedPose hand, long elapsed)
+        {
+            var off = new TrackedPose(hand.X-.32f, hand.Y, hand.Z,0,0,0,1);
+            byte trigger = 0;
+            if (state.PartCount == 1 && !detached)
+            {
+                savedMount = state.Parts[0].Pose;
+                off = shared.MuzzleContact(state.Id);
+                if (elapsed >= 1500) trigger = 255;
+            }
+            else if (state.PartCount == 0)
+            {
+                detached = true;
+                var loose = shared.States().FirstOrDefault(s => s.Content == muzzleContent);
+                if (loose.Id != 0 && loose.Owner == state.Owner && loose.Hand == Side.Left)
+                {
+                    partId = loose.Id;
+                    if (elapsed >= 2850) off = shared.TrialInstall(partId,state.Pose,savedMount);
+                    if (elapsed >= 3500) trigger = 255;
+                }
+            }
+            if (elapsed > 4550 && (partId == 0 || state.PartCount != 1 || state.Parts[0].LooseId != partId))
+                throw new InvalidOperationException($"Muzzle service failed parts={state.PartCount} loose={partId}");
+            return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,off,hand),
+                elapsed < 4300, elapsed < 4700, trigger, 0);
+        }
+
+        private uint muzzleContent;
+
         public PoseFrame Reach(SharedItems shared, PoseFrame frame, long now)
         {
             var state = GunState(shared);
@@ -303,6 +333,8 @@ namespace RetubedCoop
                 }
             }
             long after = now-chamberedAt;
+            if (reload && chamberedAt != 0 && after >= 1100)
+                return ServiceMuzzle(shared,frame,state,head,hand,after);
             if (chamberedAt != 0 && after >= 400 && after < 750) trigger = 255;
             if (TestBelt && granted != 0 && elapsed >= 675 && elapsed < 1150)
                 return Brace(shared,frame,state,head,hand,true,trigger);
@@ -483,7 +515,13 @@ namespace RetubedCoop
                 if (TestBelt && stowed != 0 && drawn == 0 && s.Hand == Side.Right) drawn = now;
                 if (TestBelt && rigStored != 0 && rigDrawn == 0 && s.Hand == Side.Left) rigDrawn = now;
                 if (s.Pose.Y - initial.Y > .35f) moved = true;
-                if (reload && s.PartCount == 1 && (!guest || shared.HasAttachmentView(id))) sawMounted = true;
+                if (reload && s.PartCount == 1 && (!guest || shared.HasAttachmentView(id)))
+                {
+                    sawMounted = true;
+                    muzzleContent = s.Parts[0].Item;
+                    if (s.Parts[0].LooseId != 0 && !shared.States().Any(v => v.Id == s.Parts[0].LooseId))
+                        installed = true;
+                }
             }
             if (pistol)
             {
@@ -620,6 +658,9 @@ namespace RetubedCoop
                     Debug.Log("[CoopTrial] PASS guest magazine swap, loose empty and third shot");
                     if (!sawMounted || s.PartCount != 1 || (guest && !shared.HasAttachmentView(id)))
                         throw new InvalidOperationException($"Shared attachment missing, acquired={sawMounted}, parts={s.PartCount}");
+                    if (!installed || (!guest && !suppressor.Attached))
+                        throw new InvalidOperationException("Missing reinstalled suppressor.");
+                    Debug.Log("[CoopTrial] PASS guest removed and reinstalled threaded Magma45.");
                     Debug.Log("[CoopTrial] PASS shared Magma45 through pickup and return");
                     Debug.Log("[CoopTrial] PASS shared magazine fed second shot");
                 }

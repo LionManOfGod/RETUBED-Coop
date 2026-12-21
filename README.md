@@ -462,9 +462,12 @@ foregrip. To install a loose shared foregrip, hold the rifle in one hand
 and the grip in the other. Release both triggers, align the accessory
 with a compatible rail, then squeeze the accessory hand's trigger.
 Release the support hand and grip the installed accessory to aim.
-To remove a detachable foregrip, keep both grips closed and release
+For a shared Magma45 suppressor, align it with the threaded muzzle
+and use the same trigger gesture. Holding the suppressor leaves aim
+under the gun hand's control.
+To remove either accessory, keep both grips closed and release
 both triggers. Hold the support-hand trigger for half a second while
-keeping the rifle trigger released. The accessory stays in your support
+keeping the gun trigger released. The accessory stays in your support
 hand. Release that hand to drop it for anyone to pick up.
 
 To reload, hold a compatible shared magazine in the opposite hand.
@@ -496,7 +499,8 @@ the glove releases before firing. The guest fires twice, then swaps in the
 spare and fires a third time. The guest checks that native cartridge meshes
 appear in loose and inserted magazines and the chamber, then disappear
 as the rounds are spent. The Magazine trial also checks a
-Magma45 suppressor through guest pickup, release and host recovery.
+Magma45 suppressor through pickup, guest removal, reinstallation on the
+threaded muzzle and host recovery.
 Rifle uses the M4A1. The guest moves the foregrip through a 25-degree
 turn, fires, releases the handguard, then turns 35 degrees the other
 way using the magazine well. The guest turns 40 degrees using a K vertical

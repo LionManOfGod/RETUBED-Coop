@@ -8,6 +8,14 @@ namespace RetubedCoop
 {
     internal sealed partial class SharedItems
     {
+        internal TrackedPose MuzzleContact(uint id)
+        {
+            var part = views[id].Mounted.Single();
+            if (!part.Fore) throw new InvalidOperationException("Suppressor missing grip");
+            var p = MountedAnchor(part);
+            return new TrackedPose(p.x,p.y,p.z,0,0,0,1);
+        }
+
         internal TrackedPose TrialInstall(uint id, TrackedPose gun, TrackedPose mount)
         {
             var view = views[id];

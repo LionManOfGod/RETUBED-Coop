@@ -26,7 +26,7 @@ namespace RetubedCoop
                     !Clear(frame.Head,PresencePlugin.Capture(item.transform))) continue;
                 if (item.TryGetComponent<Attachment>(out var part))
                 {
-                    if (InstallGrip(entry.Key,gun,item,spare,part,frame.Head)) return;
+                    if (InstallAccessory(entry.Key,gun,item,spare,part,frame.Head)) return;
                     continue;
                 }
                 if (gun.Gun.GetMagazineWells().Length != 1) continue;
@@ -41,10 +41,10 @@ namespace RetubedCoop
             }
         }
 
-        private bool InstallGrip(Interactable weapon, Body gun, Interactable item, Body spare,
+        private bool InstallAccessory(Interactable weapon, Body gun, Interactable item, Body spare,
             Attachment part, TrackedPose head)
         {
-            if (part.Attached || !MountedGrip(part.gameObject) || gun.Snapshot.PartCount >= ItemState.MaxParts ||
+            if (part.Attached || !AccessoryGrip(part.gameObject) || gun.Snapshot.PartCount >= ItemState.MaxParts ||
                 (item.transform.position-weapon.transform.position).sqrMagnitude > .9f*.9f) return false;
             foreach (var sub in part.SubMounts)
                 if (sub && sub.MountedAttachments.Count != 0) return false;
@@ -56,7 +56,7 @@ namespace RetubedCoop
             {
                 if (!mount.TryFit(part,out _,out int index,out int attach,out _,out float pos,
                     out bool reversed,out float distance,out float linear) ||
-                    mount.Mounts[index].IsSemiPermanent || !mount.Mounts[index].IsRail ||
+                    mount.Mounts[index].IsSemiPermanent || (!mount.Mounts[index].IsRail && !mount.Mounts[index].IsThreaded) ||
                     !(linear <= .075f && distance < score) ||
                     !Clear(head,PresencePlugin.Capture(mount.transform))) continue;
                 best = mount;
