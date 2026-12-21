@@ -263,6 +263,7 @@ namespace RetubedCoop
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (length >= 4 && incoming[3] == 39) return ReceiveEffects(length);
             if (length >= 4 && incoming[3] == 38)
             {
                 if (host == null || !Playing || Sandbox ||

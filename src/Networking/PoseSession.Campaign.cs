@@ -109,6 +109,7 @@ namespace RetubedCoop
             enemies.Clear();
             healthStates.Clear();
             LocalHealth = null;
+            effectsReceived = false;
             pings.Clear();
             awaitingPing = false;
             localFrame = default;

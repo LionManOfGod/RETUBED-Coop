@@ -18,6 +18,8 @@ namespace RetubedCoop
         public bool Active => !disposed && head && Health > 0;
         public Squad.Member Member { get; }
         public float Health => Member.Health;
+        internal bool Ghost;
+        internal float Resistance;
         public Entity LastAttacker { get; private set; }
         public int HitCount { get; private set; }
 
@@ -32,6 +34,7 @@ namespace RetubedCoop
         public void RecordHit(Entity attacker, float damage)
         {
             if (!Active || !(damage > 0) || float.IsInfinity(damage)) return;
+            damage *= 1f - Resistance;
             Member.Damage(damage);
             LastAttacker = attacker;
             HitCount++;
@@ -80,7 +83,7 @@ namespace RetubedCoop
             if (disposed || !head || target != entity) return;
             system.UpdateTransform(entity, head);
             var perception = manager.GetComponentData<AIEntity>(entity);
-            perception.MaxPerceivedRange = Active ? float.PositiveInfinity : 0;
+            perception.MaxPerceivedRange = Active && !Ghost ? float.PositiveInfinity : 0;
             manager.SetComponentData(entity, perception);
             if (!Active)
             {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TimedEffect = RetubedCoop.PoseSession.TimedEffect;
 using Footlong;
 using Footlong.Content;
 using Footlong.Damage;
@@ -39,11 +40,19 @@ namespace RetubedCoop
 
     internal sealed partial class SharedItems
     {
-        // Only HealingStatusEffect is admitted. All damage still enters through the squad.
+        // Only healing ticks here. Other capsule effects are timers for the
+        // host's combat logic and the holder's local status collection.
         private sealed class Patient : IEntityHealth
         {
             private readonly Squad.Member member;
             internal readonly StatusEffectCollection Effects;
+            internal uint Cleanse;
+            internal long NextSend;
+            internal ulong Owner;
+            internal TimedEffect Read(StatusEffectDef def) =>
+                Effects.TryGetStatusEffect(def,out var state) ?
+                    new TimedEffect(state.RemainingDuration,state.Magnitude) : default;
+
             public Patient(Squad.Member member)
             {
                 this.member = member;
@@ -61,22 +70,37 @@ namespace RetubedCoop
         }
 
         private static readonly System.Reflection.FieldInfo effect = AccessTools.Field(typeof(PowerupCapsule),"statusEffect"),
+            cleanse = AccessTools.Field(typeof(PowerupCapsule),"isCleansePowerup"),
             behavior = AccessTools.Field(typeof(PowerupCapsule),"statusEffectBehavior"),
             magnitude = AccessTools.Field(typeof(PowerupCapsule),"statusEffectMagnitude"),
             duration = AccessTools.Field(typeof(PowerupCapsule),"statusEffectDuration");
         private readonly Dictionary<Squad.Member,Patient> patients = new Dictionary<Squad.Member,Patient>();
         private readonly List<Interactable> consumed = new List<Interactable>();
 
-        public void TickHealing()
+        public void TickEffects(long now)
         {
             foreach (var pair in patients)
             {
-                if (!pair.Key.Connected || pair.Key.Phase != Life.Standing) pair.Value.Effects.Clear();
-                else pair.Value.Effects.Update();
+                var patient = pair.Value;
+                if (!pair.Key.Connected || pair.Key.Phase != Life.Standing) patient.Effects.Clear();
+                else patient.Effects.Update();
+                if (!targets.TryGetValue(patient.Owner,out var target) || target.Member != pair.Key) continue;
+                SyncEffects(patient,target,now);
             }
         }
 
-        private bool TryHeal(Interactable item, Body body, long now)
+        private void SyncEffects(Patient patient, RemoteTarget target, long now)
+        {
+            var ghost = patient.Read(CommonStatusEffects.Ghost);
+            var shield = patient.Read(CommonStatusEffects.DamageResistance);
+            target.Ghost = ghost.Seconds > 0;
+            target.Resistance = shield.Magnitude;
+            if (now < patient.NextSend) return;
+            session.PublishEffects(patient.Owner,patient.Cleanse,ghost,shield,patient.Read(CommonStatusEffects.LowGravity));
+            patient.NextSend = now + 150;
+        }
+
+        private bool TryUseCapsule(Interactable item, Body body, long now)
         {
             var lease = body.Lease;
             if (!session.Playing || session.Sandbox || !body.Driven || lease.Stored ||
@@ -100,20 +124,35 @@ namespace RetubedCoop
             var mouth = Position(pose.Head) + Rotation(pose.Head) * player.Head.InverseTransformPoint(player.Mouth.position);
             if (!squeeze && (item.transform.position-mouth).sqrMagnitude >= .01f) return false;
             var capsule = body.Capsule;
+            bool clear = (bool)cleanse.GetValue(capsule);
+            var key = (ExternalReference<StatusEffectDef>)effect.GetValue(capsule);
+            StatusEffectDef def = null;
+            if (!clear && (!key.TryGetAsset(out def) || !def ||
+                (def != CommonStatusEffects.Healing && def != CommonStatusEffects.Ghost &&
+                 def != CommonStatusEffects.DamageResistance && def != CommonStatusEffects.LowGravity))) return false;
+            bool healing = !clear && def == CommonStatusEffects.Healing;
             Type type = (SerializableType<StatusEffect>)behavior.GetValue(capsule);
-            if (type != typeof(HealingStatusEffect) ||
-                !((ExternalReference<StatusEffectDef>)effect.GetValue(capsule)).TryGetAsset(out var def)) return false;
+            if (healing && type != typeof(HealingStatusEffect)) return false;
             float seconds = (float)duration.GetValue(capsule);
             float amount = (float)magnitude.GetValue(capsule);
             var scaling = Singleton<DifficultyManager>.I.GetCurrentDifficulty().powerupDuration;
             if (scaling == DifficultyManager.PowerupDuration.Shorter) seconds *= .5f;
             if (scaling == DifficultyManager.PowerupDuration.Longer) seconds *= 1.5f;
-            if (!(seconds > 0 && amount > 0)) return false;
+            if (!clear && (!(seconds > 0 && seconds <= 600 && amount > 0) || (!healing && amount > 1))) return false;
             if (!patients.TryGetValue(target.Member,out var patient))
                 patients.Add(target.Member,patient = new Patient(target.Member));
-            patient.Effects.AddEffect(def,type,seconds,amount);
+            patient.Owner = lease.Owner;
+            patient.NextSend = 0;
+            if (clear)
+            {
+                patient.Effects.Clear();
+                patient.Cleanse = lease.Id;
+            }
+            else patient.Effects.AddEffect(def,healing ? type : typeof(StatusEffect),seconds,amount);
+            SyncEffects(patient,target,now);
             consumed.Add(item);
-            Debug.Log($"[Healing] Guest used capsule id={lease.Id} seconds={seconds} amount={amount} trigger={squeeze}");
+            if (!healing) Debug.Log($"[Effects] Guest used {items[body.Content].name} id={lease.Id}");
+            else Debug.Log($"[Healing] Guest used capsule id={lease.Id} seconds={seconds} amount={amount} trigger={squeeze}");
             return true;
         }
     }

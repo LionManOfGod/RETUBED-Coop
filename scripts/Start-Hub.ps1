@@ -229,6 +229,10 @@ try {
                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest capsule consumed once and native host healing persisted' -Quiet)) {
                     throw "Health capsule trial failed in $path"
                 }
+                if ($env:RETUBED_COOP_TRIAL_EFFECTS -eq '1' -and
+                    !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest ghost, shield, gravity and cleanse' -Quiet)) {
+                    throw "Capsule effects trial failed in $path"
+                }
                 if ($env:RETUBED_COOP_TRIAL_CARD -eq '1' -and
                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest keycard rejected then accepted once' -Quiet)) {
                     throw "Keycard trial failed in $path"

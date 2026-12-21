@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v15 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v16 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 15 |
+| 2 | Version 16 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -215,16 +215,29 @@ these, on phase or health change and every 150 ms. Guests check the host
 endpoint, session, room, tracked subject, values and per-player revision.
 The host retains health across tracking stalls for the same stream ID.
 
-## Health capsules
+## Health and timed capsules
 
 The host records the actual gain from Player.Heal. Each guest has a separate
-native status effect collection on the host for HealingStatusEffect. The
+native status effect collection on the host. HealingStatusEffect restores
+health there. Ghost, Shield and Float use status timers with no player
+callbacks on the host. The remote AI writer sets perceived range to zero
+while Ghost is active. The hit receiver applies Shield before changing
+health. These modifiers update on use and on each subsequent tick. The
 host reads duration, magnitude and difficulty scaling from the game.
 Only a standing guest with a matching grip, item epoch and pose no older
 than 150 ms can use a capsule. The trigger must first be released and
 then exceed 80 percent. Alternatively the held item must come within
 10 cm of the mouth, estimated from the host rig's headset-to-mouth offset.
 Effects clear on disconnection, incapacitation or scene teardown.
+
+Type 39 carries only the holder's effects to their current endpoint.
+The 64-byte snapshot contains a sequence at 32, the most recent Cleanse
+item ID at 36, and three pairs of float32 seconds remaining and magnitude
+at 40 (Ghost), 48 (Shield) and 56 (Float). The host sends on use and every
+150 ms afterward. The guest rejects stale sequences and invalid timers and
+processes a given Cleanse ID once. The holder's native player receives
+the status indicators and LowGravityStatusEffect. Repeated snapshots
+update existing timers. Teardown removes the specific mirrored instances.
 
 For an explicitly consumed facility item, the host sends type 38 with
 the item ID at offset 32. The 36-byte message repeats three times.

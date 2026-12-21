@@ -63,6 +63,7 @@ namespace RetubedCoop
         private DownedFireGate gate;
         private NativeHealing nativeHealing;
         private HealingTrial healingTrial;
+        private EffectTrial effectTrial;
         private Life appliedPhase;
         private MaterialPropertyBlock tint;
         private uint? appliedRevision;
@@ -253,6 +254,8 @@ namespace RetubedCoop
                             if (smoke && session.StageNumber == 0 &&
                                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HEAL") is "1" or "mouth")
                                 healingTrial = new HealingTrial(session, shared, guest, player);
+                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EFFECTS") == "1")
+                                effectTrial = new EffectTrial(session,shared,guest,player);
                             storage?.BeginFacility();
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && session.StageNumber == 0, storage);
                         }
@@ -342,6 +345,7 @@ namespace RetubedCoop
                             else if (campaign.Loot.Verified) frame = recycler.Reach(frame);
                             else if (!campaign.Doors.Verified) frame = campaign.Doors.Reach(frame);
                             else if (healingTrial != null) frame = healingTrial.Reach(frame, now);
+                            else if (effectTrial != null) frame = effectTrial.Reach(frame,now);
                             else frame = campaign.Loot.Reach(shared, frame, now);
                         }
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber > 0)
@@ -395,7 +399,7 @@ namespace RetubedCoop
                         captured = enemies.CaptureTrialView(new Vector3(eye.X, eye.Y, eye.Z),
                             Path.Combine(RecompPaths.PersistentDataPath, "guest-view.png"));
                     }
-                    if (!guest) shared.TickHealing();
+                    if (!guest) shared.TickEffects(now);
                     SyncHealth(now);
                     if (!guest && session.Playing && squad.Wiped)
                     {
@@ -456,6 +460,11 @@ namespace RetubedCoop
                     if (healingTrial != null)
                     {
                         if (healingTrial.Check(now, local, probe)) healingTrial = null;
+                        return;
+                    }
+                    if (effectTrial != null)
+                    {
+                        if (effectTrial.Check(now,probe)) effectTrial = null;
                         return;
                     }
                     if (campaign != null && !campaign.Loot.Verified)
@@ -872,6 +881,7 @@ namespace RetubedCoop
             nativeHealing?.Dispose();
             nativeHealing = null;
             healingTrial = null;
+            effectTrial = null;
             gate?.Dispose();
             gate = null;
             stashPanel?.Dispose();

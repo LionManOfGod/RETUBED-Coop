@@ -172,6 +172,7 @@ namespace RetubedCoop
                 hands.Bind(player);
                 session.ItemReceived += Receive;
                 session.ItemConsumed += RetireLoose;
+                session.EffectsChanged += ApplyEffects;
             }
             else PortGameEvents.Shot += OnShot;
         }
@@ -659,7 +660,7 @@ namespace RetubedCoop
                 var oldOwner = lease.Owner;
                 var oldHand = lease.Hand;
                 Drive(item, body, now);
-                if (body.Capsule && TryHeal(item, body, now)) continue;
+                if (body.Capsule && TryUseCapsule(item, body, now)) continue;
                 bool changed = resumed || oldOwner != lease.Owner || oldHand != lease.Hand;
                 if (!changed && now < nextSend) continue;
                 if (session.Playing && !changed && lease.Owner == 0 && item.Rigidbody.IsSleeping())
@@ -1023,6 +1024,8 @@ namespace RetubedCoop
             PortGameEvents.Shot -= OnShot;
             session.ItemReceived -= Receive;
             session.ItemConsumed -= RetireLoose;
+            session.EffectsChanged -= ApplyEffects;
+            ClearMirroredEffects();
             foreach (var pair in bodies) Restore(pair.Key, pair.Value, false);
             foreach (var view in views.Values)
             {
