@@ -173,6 +173,15 @@ namespace RetubedCoop
         {
             if (!funded || amount != price || buyer == session.LocalId || wallets.Balance(buyer) != 0)
                 throw new InvalidOperationException("Incorrect buyer.");
+            if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") == "write")
+            {
+                Verified = true;
+                var sale = records.Deliveries.Single();
+                if (sale.Product != product || parcels.Count != 1) throw new InvalidOperationException("Missing paid product.");
+                Debug.Log($"[Store] Committed before pickup {sale.Id:N} product={product} price={price}");
+                Signal("committed",sale.Id.ToString("N")+" "+product);
+                return;
+            }
             // Forget every spawned product before the first item broadcast, then
             // rebuild the public pickup entirely from the committed slot.
             var expected = records.Deliveries.Single();

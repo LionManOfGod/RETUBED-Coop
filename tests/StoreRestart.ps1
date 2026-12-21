@@ -1,0 +1,78 @@
+[CmdletBinding()]
+param([guid]$ResumeFixture)
+$ErrorActionPreference = 'Stop'
+$project = Split-Path -Parent $PSScriptRoot
+$lab = "$project/build/lab"
+$fixture = if ($ResumeFixture) { $ResumeFixture } else { [guid]::NewGuid() }
+$proof = "$lab/purchase-$fixture"
+$vars = @{
+    RETUBED_COOP_TRIAL_PURCHASE = 'write'
+    RETUBED_COOP_PURCHASE_LAB = $proof
+    RETUBED_COOP_TRIAL_STORE = '1'
+    RETUBED_COOP_TRIAL_SEED = '-2000510018'
+}
+$prior = @{}
+try {
+    foreach ($name in $vars.Keys) {
+        $prior[$name] = [Environment]::GetEnvironmentVariable($name)
+        [Environment]::SetEnvironmentVariable($name,$vars[$name])
+    }
+    if (!$ResumeFixture) {
+        New-Item -ItemType Directory -Path $proof | Out-Null
+        Write-Host "Disposable store fixture $fixture"
+        $profile = Join-Path $project "build\lab\PairHost\profiles\$fixture"
+        $exe = (Resolve-Path "$project/../../recompdata/game/RETUBED.exe").Path
+        $watch = Start-Job -ArgumentList $profile,$exe,$proof -ScriptBlock {
+            param($profile,$exe,$proof)
+            $ErrorActionPreference = 'Stop'
+            $start = Get-Date
+            while (!(Test-Path -LiteralPath "$proof/committed")) {
+                if ((Get-Date) -gt $start.AddMinutes(3)) { throw 'Store commit timed out.' }
+                Start-Sleep -Milliseconds 150
+            }
+            # Only interrupt the game created for this exact, fresh lab profile.
+            $arg = '(?:^|\s)-recomp-userdata\s+"?' + [regex]::Escape($profile) + '"?(?:\s|$)'
+            $matchesFound = @(Get-CimInstance Win32_Process -Filter "Name='RETUBED.exe'" | Where-Object {
+                $_.ExecutablePath -eq $exe -and $_.CommandLine -match $arg -and $_.CreationDate -ge $start.AddSeconds(-10)
+            })
+            if ($matchesFound.Count -ne 1) { throw 'Could not identify the disposable checkout host.' }
+            $game = Get-Process -Id $matchesFound[0].ProcessId
+            if ($game.Path -ne $exe -or [Math]::Abs(($game.StartTime-$matchesFound[0].CreationDate).TotalSeconds) -gt 0.01) {
+                throw 'Checkout process changed.'
+            }
+            Stop-Process -InputObject $game -Force
+            if (!$game.WaitForExit(10000)) { throw 'Checkout host still running.' }
+            'PASS interrupted disposable host after checkout'
+        }
+        try {
+            & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fixture
+        } finally {
+            if ($watch.State -eq 'Running') { Wait-Job $watch -Timeout 5 | Out-Null }
+            try { Receive-Job $watch -ErrorAction Stop } finally { Remove-Job $watch -Force }
+        }
+    }
+    $fresh = [guid]::NewGuid()
+    $dir = New-Item -ItemType Directory -Path "$lab/purchase-$fresh"
+    Copy-Item -LiteralPath "$proof/committed" -Destination $dir.FullName
+    foreach ($role in @('Host','Guest')) {
+        $profiles = "$lab/Pair$role/profiles"
+        $dest = New-Item -ItemType Directory -Path "$profiles/$fresh"
+        Copy-Item -LiteralPath "$profiles/$fixture/coop" -Destination $dest.FullName -Recurse
+    }
+    $slot = "$lab/PairHost/profiles/$fresh/coop/slot-1"
+    function Get-StoreHeader { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$slot/stores.bin"),0,4) }
+    if ((Get-StoreHeader) -ne 'STK3') { throw 'Expected outstanding delivery in copied slot.' }
+    $account = Get-ChildItem "$slot/guests/*.account"
+    if (@($account).Count -ne 1) { throw 'Expected one guest.' }
+    $hash = (Get-FileHash -LiteralPath $account.FullName).Hash
+    Write-Host "Recovering in $fresh"
+    $env:RETUBED_COOP_PURCHASE_LAB = $dir.FullName
+    $env:RETUBED_COOP_TRIAL_PURCHASE = 'read'
+    $env:RETUBED_COOP_TRIAL_STORE = '0'
+    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh
+    if ((Get-StoreHeader) -ne 'STK1' -or (Get-FileHash -LiteralPath $account.FullName).Hash -ne $hash -or
+        !(Test-Path -LiteralPath "$dir/collected")) { throw 'Unexpected receipt or guest account after pickup.' }
+    Write-Host 'PASS host pickup after checkout restart and save lock with unchanged buyer account.'
+} finally {
+    foreach ($name in $prior.Keys) { [Environment]::SetEnvironmentVariable($name,$prior[$name]) }
+}

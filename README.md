@@ -499,6 +499,15 @@ scanner pose, checks rejection with an empty wallet, then funds the
 guest with the exact price. It clears the spawned goods, reopens the slot,
 restores the product once and compares the pickup on both clients.
 It also reloads the host's saved stock and checks the original solo boxes.
+
+`./tests/StoreRestart.ps1` starts two disposable pairs. It force-stops
+the first lab host after a paid checkout and launches fresh processes
+with copies of the co-op data. The guest checks the recovered public
+pickup. The host attempts to grab it while the stock file is locked,
+then retries after unlocking. The script compares the buyer's account
+file before and after recovery. Use `-ResumeFixture <profile-guid>` with
+a previous interrupted store fixture to repeat just the recovery phase.
+
 For a shop that refreshes after a level, add `RETUBED_COOP_TRIAL_HUB_EXIT=1`
 or `RETUBED_COOP_TRIAL_WIPE=1` to check stock on return.
 

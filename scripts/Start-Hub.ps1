@@ -180,6 +180,25 @@ try {
             Get-Job -InstanceId $guest.InstanceId -ErrorAction SilentlyContinue | Remove-Job
         }
     }
+    if ($Smoke -and $Pair -and $Campaign -and $env:RETUBED_COOP_TRIAL_PURCHASE -in 'write','read') {
+        $phase = $env:RETUBED_COOP_TRIAL_PURCHASE
+        $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if (!$log -or $log.LastWriteTime -lt $started -or
+            !(Select-String -LiteralPath $log.FullName -SimpleMatch "$Session" -Quiet)) { throw "Wrong checkout log for $Session" }
+        if ($phase -eq 'write' -and !$HostAddress) {
+            if (!$gameExitCode -or !(Test-Path -LiteralPath "$env:RETUBED_COOP_PURCHASE_LAB/committed")) {
+                throw 'Expected the disposable host to stop after the sale.'
+            }
+        } elseif ($gameExitCode -or !(Select-String -LiteralPath $log.FullName -SimpleMatch "[Store] PASS purchase restart $phase" -Quiet)) {
+            throw "Missing purchase restart $phase in $log"
+        }
+        if (!(Select-String -LiteralPath "$($log.FullName).summary.txt" -Pattern '^exceptions: 0 ' -Quiet) -or
+            (Select-String -LiteralPath $log.FullName -Pattern '^\[Error\s+:RETUBED Co-op\]' -Quiet)) {
+            throw "Checkout trial reported errors in $log"
+        }
+        Write-Host "Store restart $phase $($log.Name)"
+        return
+    }
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1

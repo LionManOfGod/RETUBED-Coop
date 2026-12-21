@@ -151,8 +151,10 @@ namespace RetubedCoop
 
         internal CampaignStock Reopen() => new CampaignStock(Path.GetDirectoryName(path));
 
-        // Keep the stock reference shared by travel and checkout when exercising
-        // a slot reload in the desktop trial.
+        internal FileStream LockPickupTrial() =>
+            new FileStream(path+".new",FileMode.CreateNew,FileAccess.Write,FileShare.None,4096,FileOptions.DeleteOnClose);
+
+        // Travel and checkout share the same stock instance during lab reloads.
         internal void ReloadTrial()
         {
             RequireClean();

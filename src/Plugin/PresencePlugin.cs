@@ -32,6 +32,7 @@ namespace RetubedCoop
         private OrderRewards rewards;
         private PersonalRewards personal;
         private bool rewardTriggered;
+        private string StoreRestart => smoke && pair && campaign != null ? Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") : null;
         private string PayoutRestart => smoke && pair && campaign != null ? Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PAYOUT") : null;
         private bool RewardTrial => smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REWARD") == "1";
         private CampaignWrist wrist;
@@ -412,8 +413,8 @@ namespace RetubedCoop
                         }
                         else if (campaign != null && !session.Playing)
                         {
-                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested || RejoinTrial != null || PayoutRestart != null);
-                            stashPanel = new StashPanel(session, items, shared, smoke && PayoutRestart == null && RejoinTrial == null && !returned && !CampaignTravel.RestartTrial, guest);
+                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested || RejoinTrial != null || PayoutRestart != null || StoreRestart == "read");
+                            stashPanel = new StashPanel(session, items, shared, smoke && StoreRestart != "read" && PayoutRestart == null && RejoinTrial == null && !returned && !CampaignTravel.RestartTrial, guest);
                         }
                         if (campaign != null && !session.Sandbox) stores = new SharedStores(session,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
@@ -467,7 +468,7 @@ namespace RetubedCoop
                 wrist?.Tick(session, now);
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && !returned && stashPanel != null)
-                    campaign.TrialStashDone = PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
+                    campaign.TrialStashDone = StoreRestart == null && PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
                         shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
                             s.Hand == Side.Right && HandoffTrial.Equipped(s) &&
                             session.Tracks.TryGetValue(s.Owner, out var peer) && now - peer.ReceivedAt <= 150 &&
@@ -628,6 +629,14 @@ namespace RetubedCoop
                         voice.Dispose();
                         voice = null;
                     }
+                }
+                if (StoreRestart is "write" or "read")
+                {
+                    if (stores == null || !stores.CheckRestart(player,StoreRestart)) return;
+                    Logger.LogInfo("[Store] PASS purchase restart " + StoreRestart);
+                    StopSession();
+                    StartCoroutine(QuitAfterCleanup());
+                    return;
                 }
                 if (PayoutRestart is "write" or "read")
                 {
