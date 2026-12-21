@@ -394,7 +394,36 @@ static partial class Program
         Check(squad.Wiped && host.Phase == Life.Wiped && guest.Phase == Life.Wiped, "wipe");
         squad.Join(3, 100);
         Step(71200);
-        Check(squad.Wiped, "wipe is terminal");
+        squad.AdvanceStage(1);
+        Check(squad.Wiped && guest.Phase == Life.Wiped, "wipe is terminal");
+
+        var travel = new Squad();
+        var survivor = travel.Join(1, 100);
+        var eliminated = travel.Join(2, 200);
+        var injured = travel.Join(3, 100);
+        survivor.Damage(23);
+        eliminated.Damage(200);
+        travel.Tick(100);
+        travel.Tick(100 + Squad.BleedMs);
+        injured.Damage(100);
+        travel.Tick(60200);
+        travel.AdvanceStage(0);
+        Check(eliminated.Phase == Life.Out && injured.Phase == Life.Down, "first entry preserves life");
+        uint previous = injured.State.Revision;
+        travel.AdvanceStage(1);
+        Check(survivor.Health == 77 && Math.Abs(eliminated.State.Health - 60) < .001 &&
+            Math.Abs(injured.State.Health - 30) < .001 && injured.State.Revision > previous &&
+            injured.State.Phase == Life.Standing && eliminated.State.Phase == Life.Standing &&
+            injured.State.Remaining == 0 && injured.State.Progress == 0, "next floor restores incapacitated teammates");
+        injured.Damage(100);
+        travel.AdvanceStage(1);
+        travel.Tick(70000);
+        Check(injured.State.Remaining == Squad.BleedMs, "fresh deadline and no repeated recovery");
+        travel.Leave(1);
+        eliminated.Damage(200);
+        travel.AdvanceStage(2);
+        travel.Tick(70001);
+        Check(travel.Wiped, "disconnected survivor cannot avert wipe");
         Check(!new HealthSnapshot(1, 0).IsValid && !new HealthSnapshot(1, 1, Life.Out).IsValid &&
             !new HealthSnapshot(1, 0, Life.Down, 60001).IsValid &&
             !new HealthSnapshot(1, 0, Life.Down, 1, 5000).IsValid, "invalid states");

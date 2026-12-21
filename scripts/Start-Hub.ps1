@@ -228,7 +228,8 @@ try {
                     throw "Wipe failed to restore party in $path"
                 }
                 if ($env:RETUBED_COOP_TRIAL_NEXT -eq '1' -and
-                    (!(Select-String -LiteralPath $path -SimpleMatch 'PASS whole party reached next facility' -Quiet) -or
+                    (!(Select-String -LiteralPath $path -SimpleMatch 'PASS host respawn at 30 percent' -Quiet) -or
+                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS whole party reached next facility' -Quiet) -or
                      !(Select-String -LiteralPath $path -SimpleMatch 'PASS loaded pistol with magazine and suppressor' -Quiet) -or
                      !(Select-String -LiteralPath $path -SimpleMatch 'PASS right hand retained and left hip retrieved' -Quiet))) {
                     throw "Incomplete stage transition in $path"

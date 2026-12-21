@@ -27,6 +27,14 @@ namespace RetubedCoop
                 State = new HealthSnapshot(0, maximum);
             }
 
+            internal void Revive()
+            {
+                Phase = Life.Standing;
+                Health = Maximum * .3f;
+                Helper = 0;
+                Started = LastContact = Deadline = 0;
+            }
+
             public void Damage(float amount)
             {
                 if (Phase != Life.Standing || !(amount > 0) || float.IsInfinity(amount)) return;
@@ -37,6 +45,26 @@ namespace RetubedCoop
 
         private readonly Dictionary<ulong, Member> members = new Dictionary<ulong, Member>();
         public bool Wiped { get; private set; }
+
+        private int stage;
+
+        // Called after packing gear and before scene teardown disconnects peers.
+        public void AdvanceStage(int next)
+        {
+            if (next <= stage || Wiped) return;
+            stage = next;
+            bool survivor = false;
+            foreach (var m in members.Values)
+                survivor |= m.Connected && m.Phase == Life.Standing;
+            if (!survivor) return;
+            foreach (var m in members.Values)
+            {
+                m.Pose = default;
+                if (m.Phase != Life.Down && m.Phase != Life.Out) continue;
+                m.Revive();
+                m.State = new HealthSnapshot(++m.Revision, m.Health);
+            }
+        }
 
         public Member Join(ulong id, float maximum)
         {
@@ -125,10 +153,7 @@ namespace RetubedCoop
                         if (id != 0) progress = (uint)(now - m.Started);
                         if (progress >= ReviveMs)
                         {
-                            m.Phase = Life.Standing;
-                            m.Health = m.Maximum * .3f;
-                            m.Helper = 0;
-                            m.Deadline = 0;
+                            m.Revive();
                             progress = 0;
                         }
                         else remaining = (uint)(m.Deadline - now);

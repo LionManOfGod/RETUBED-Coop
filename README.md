@@ -405,7 +405,10 @@ does not spawn a guard.
 In combat, a red head marker means a teammate is down. Hold a hand without
 a firearm about 32 cm below their head for five seconds. The marker turns
 green as revival progresses. A revive restores 30% health. After 60 seconds
-the player is out. Gray means eliminated or wiped. If nobody is standing in a facility,
+the player is out. Gray means eliminated or wiped. If a survivor advances
+to the next facility, downed and eliminated teammates return at 30% health.
+Standing players keep their current health. Respawning does not recover
+dropped gear. If nobody is standing in a facility,
 the run ends for everyone. After the death scoreboard the party returns
 to the Hub at full health. Saved wallets and completed extractions persist.
 Unextracted guest hand and hip gear stays behind. The standalone Hub

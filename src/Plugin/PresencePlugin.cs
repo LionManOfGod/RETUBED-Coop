@@ -126,7 +126,12 @@ namespace RetubedCoop
                     slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
                 if (!guest) storage = new CampaignStorage(session, wallets, Path.Combine(data, "slot-" + slot), smoke);
                 session.SetProfile(CampaignAccount.Profile(data));
-                if (!guest) session.Departing += now => { if (!session.Sandbox) shared?.Pack(carried, now, storage); };
+                if (!guest) session.Departing += now =>
+                {
+                    if (session.Sandbox) return;
+                    shared?.Pack(carried, now, storage);
+                    squad.AdvanceStage(session.StageNumber);
+                };
             }
             if (smoke && !pair && host == null && IPAddress.IsLoopback(local))
                 simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
@@ -416,7 +421,7 @@ namespace RetubedCoop
                     if (!guest && (probe == null || probe.Writes < 3)) return;
                     if (campaign != null && session.StageNumber > 0)
                     {
-                        if (!campaign.CheckCarry(shared) || !campaign.VerifyActors(guest, enemies)) return;
+                        if (!campaign.CheckRespawn(player, local) || !campaign.CheckCarry(shared) || !campaign.VerifyActors(guest, enemies)) return;
                         Logger.LogInfo("PASS whole party reached next facility");
                         Logger.LogInfo("PASS Hub capture with independent desktop peer");
                         StopSession();
@@ -508,6 +513,7 @@ namespace RetubedCoop
                     }
                     if (session.Playing && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_NEXT") == "1")
                     {
+                        if (!guest) local.Damage(local.Maximum);
                         campaign.TestNext(shared);
                         return;
                     }

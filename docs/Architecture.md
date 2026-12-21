@@ -239,12 +239,19 @@ seconds restores 30 percent of maximum health. Losing contact, changing
 helpers, or a tracking stall resets the timer. The original bleed deadline
 continues through tracking loss.
 
+On departure to a new facility, the host packs eligible gear before
+resetting life states. With a connected survivor, the host restores downed
+and eliminated members to 30 percent health, clears old poses and revive
+timers, and increments their health revisions. Standing health is unchanged.
+The stage number prevents duplicate recovery or a heal on first entry.
+A wiped squad cannot recover by advancing.
+
 Player.Damage raises OnTakeDamage before it starts solo death. The plugin
 uses this callback and a one-hit-point native floor while incapacitated.
 The host blocks guest shots from downed players. A session-scoped Harmony
 prefix stops FirearmBase.Fire on locally held guns while incapacitated.
 Direct scripted death paths, movement restrictions, item use, spectator
-mode, next-level respawn and save cleanup remain open.
+mode and save cleanup remain open.
 The test uses unarmored hitboxes and a common maximum health for all players.
 
 ## Enemy replication
@@ -713,5 +720,5 @@ multiple-projectile rounds and latency compensation are pending.
 5. Compare content manifests and coordinate successive levels and extraction.
 6. Add online rooms and relay after provider eligibility and SDK checks.
 7. Verify live voice and ping controls in VR. Add individual mute, spectator
-   and respawn handling, economy, isolated campaign saves and sandbox.
+   controls, economy, isolated campaign saves and sandbox.
 8. Measure four-player performance and test full campaigns before release.

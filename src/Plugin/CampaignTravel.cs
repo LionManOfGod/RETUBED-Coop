@@ -118,6 +118,7 @@ namespace RetubedCoop
             if (!client) return;
             var grinder = hubExits.Keys.FirstOrDefault(Available);
             if (!grinder) throw new InvalidOperationException("No available Hub exit.");
+            if (!network.HealthStates.Any(p => p.Key != network.LocalId && p.Value.Phase == Life.Down)) return;
             if (exitTrialAt == 0) exitTrialAt = time + 700;
             if (time < exitTrialAt) return;
             grinder.GrindPlayer();
@@ -155,6 +156,7 @@ namespace RetubedCoop
             }
             if (!shared.States().Any(s => s.Owner == network.LocalId && s.Hand == Side.LeftHip) ||
                 !shared.States().Any(s => s.Owner == network.LocalId && s.Hand == Side.Right)) return;
+            if (!network.HealthStates.Any(p => p.Key != network.LocalId && p.Value.Phase == Life.Down)) return;
             if (exitTrialAt == 0) exitTrialAt = time + 600;
             if (time >= exitTrialAt)
             {
@@ -170,6 +172,21 @@ namespace RetubedCoop
             var hip = ItemLease.Hip(pose.Head, Side.LeftHip);
             return shared.Request(new PoseFrame(pose.Sequence, pose.TimeMilliseconds, pose.Head, hip, pose.RightHand),
                 arrivedAt != 0 && time - arrivedAt >= 1200, true);
+        }
+
+        private bool respawnChecked;
+        public bool CheckRespawn(Player player, Squad.Member local)
+        {
+            if (respawnChecked) return true;
+            float expected = player.MaxHealth * .3f;
+            if (client)
+            {
+                if (!network.HealthStates.Any(p => p.Key != network.LocalId &&
+                    p.Value.Phase == Life.Standing && Mathf.Approximately(p.Value.Health, expected))) return false;
+            }
+            else if (local.Phase != Life.Standing || !Mathf.Approximately(player.CurrentHealth, expected)) return false;
+            Debug.Log("[Campaign] PASS host respawn at 30 percent");
+            return respawnChecked = true;
         }
 
         public bool CheckCarry(SharedItems shared)
