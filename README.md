@@ -272,7 +272,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 32. Magazines preserve up to
+seconds. Both peers need protocol version 33. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -499,10 +499,17 @@ For shared lever grenades, hold the grenade in one hand, grip the ring
 with the other and pull away at least 10 cm. Let go of the ring before
 gripping a second pin. Release the grenade to throw it. A pulled grenade
 cannot go into a guest holster. Dropping it or losing the connection
-also releases the lever. Cap and ribbon mechanisms remain unsupported.
+also releases the lever.
+
+For the No. 69, grip the cap with your free hand and twist. You can
+release and regrip it between turns. The cap stays where you left it.
+After removal, the game uses the throw's movement and spin to release
+the ribbon. A short drop can leave the grenade unarmed. The guest
+controls currently support physical twisting only.
 
 Set `$env:RETUBED_COOP_TRIAL_PIN = '1'` before `-Handoff` to run the M67
-test or use `'M84'` to check the two-pin stun grenade. Clear that variable
+test, `'M84'` for the two-pin stun grenade or `'No69'` for cap rotation,
+regripping, reversal, ribbon release and impact. Clear that variable
 before running the other handoff tests.
 
 The desktop trials use a scripted guest hand. Handoff passes a hammer,

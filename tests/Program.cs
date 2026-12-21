@@ -887,7 +887,16 @@ static partial class Program
             Check(grenade.Valid && ItemState.Decode(offer,grenadeSize,room.ToByteArray(),1,out var copyPin) &&
                 copyPin.Grenade == bits && copyPin.Chamber == ChamberState.None,"grenade safety and lever snapshot");
         }
-        foreach (byte bits in new byte[] { 4,5,8 })
+        foreach (var (bits,progress) in new (byte,byte)[] { (8,0),(8,117),(8,254),(9,255),(11,255) })
+        {
+            var cap = new ItemState(8,22,4,9,guest.LocalId,Side.Right,point,grenade:bits,capProgress:progress);
+            int capSize = cap.Encode(offer,room.ToByteArray(),1);
+            Check(cap.Valid && ItemState.Decode(offer,capSize,room.ToByteArray(),1,out var capCopy) &&
+                capCopy.Grenade == bits && capCopy.CapProgress == progress && capCopy.Bolt == 0,"threaded cap snapshot");
+        }
+        foreach (var (bits,progress) in new (byte,byte)[] { (8,255),(9,0),(11,254),(10,255),(1,17),(0,1) })
+            Check(!new ItemState(8,22,4,9,guest.LocalId,Side.Right,point,grenade:bits,capProgress:progress).Valid,"invalid cap progress");
+        foreach (byte bits in new byte[] { 4,5,10,12,16 })
             Check(!new ItemState(8,22,4,9,guest.LocalId,Side.Right,point,grenade:bits).Valid,"invalid grenade sequence");
         Check(!new ItemState(8,22,4,9,guest.LocalId,Side.Right,point,ChamberState.Live,0,point,grenade:2).Valid,
             "mixed grenade and gun snapshot");

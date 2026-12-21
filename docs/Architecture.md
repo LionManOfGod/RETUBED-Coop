@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v32 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v33 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -321,9 +321,20 @@ a pose no older than 150 ms. Each pin needs a separate squeeze.
 A guest grip temporarily holds the native spoon until release, including
 when tracking expires. The native game handles spring motion, fuse,
 detonation and payload. Type 8 stores safety, ring and lever removal
-in bits 5–7 of the word at offset 84. Guests hide the corresponding
-meshes and retire the grenade on consumption. Detached pins have no
-independent shared pickup. Cap and ribbon mechanisms remain open.
+in bits 4–6 of the word at offset 84. Guests hide the corresponding
+meshes and retire the grenade on consumption. Detached pins and caps
+have no independent shared pickup.
+
+Bit 7 selects threaded-cap mode. In this mode bit 4 means the cap
+is off and bit 5 means the ribbon detached. Byte 87 carries normalized
+cap travel instead of bolt travel. Only a detached cap can report 255.
+The host projects the free wrist's relative rotation onto the thread axis
+using the prefab's pitch, signed turn count and dead zone. Releasing the
+grip preserves partial travel. Guests rotate and translate the cap mesh
+on a separate pivot. The No. 69 uses the native ribbon and impact logic.
+Grenade throws also transfer angular velocity from successive hand poses,
+limited to 18 radians per second. Samples over 150 ms apart or over
+90 degrees apart supply no spin. Guest button-assisted turning is open.
 
 Remote hitboxes derive from PlayerHitbox for native melee overlap queries.
 A session hook redirects MeleeHit for these volumes to the corresponding

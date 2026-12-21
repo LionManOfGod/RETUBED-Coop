@@ -571,6 +571,12 @@ try {
         if ($Rifle -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS rifle aim and release' -Quiet)) {
             throw 'Missing rifle foregrip verification.'
         }
+        if ($Handoff -and $env:RETUBED_COOP_TRIAL_PIN -eq 'No69') {
+            foreach ($proof in @('[Pins] Partial cap turn retained','[Pins] Reverse turn reduced cap progress','[Pins] Cap removed.',
+                    '[Pins] Ribbon released in flight.', '[Pins] PASS shared item handoff, cap, ribbon, impact and retirement')) {
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
+            }
+        }
         if ($Handoff -and $env:RETUBED_COOP_TRIAL_PIN -in '1','M84') {
             foreach ($proof in @('[Pins] Ring pulled, lever held.', '[Pins] Lever detached after release.',
                     '[Pins] PASS shared item handoff, grenade pull, release, explosion and retirement')) {

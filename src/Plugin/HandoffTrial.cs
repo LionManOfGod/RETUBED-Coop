@@ -8,7 +8,11 @@ namespace RetubedCoop
 {
     internal sealed partial class HandoffTrial
     {
-        private readonly bool pinTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") is "1" or "M84";
+        private readonly bool pinTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") is "1" or "M84" or "No69";
+        private readonly bool capTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") == "No69";
+        private bool sawThread, sawPause, sawReverse;
+        private byte partialTurn;
+        private long capRemovedAt;
         private readonly bool twoPins = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") == "M84";
         private bool safetyOut;
         private PoseSession pinSession;
@@ -189,7 +193,8 @@ namespace RetubedCoop
             }
             if (pinTrial)
             {
-                var def = ContentLoadManager.GetAssetsOfType<ItemDef>().First(x => x.name == (twoPins ? "Grenade_M84Stun" : "Grenade_M67"));
+                var name = capTrial ? "Grenade_No69" : twoPins ? "Grenade_M84Stun" : "Grenade_M67";
+                var def = ContentLoadManager.GetAssetsOfType<ItemDef>().First(x => x.name == name);
                 return Items.SpawnItem(def,floor.point+Vector3.up*.25f,Quaternion.identity).GetComponent<Interactable>();
             }
             var candidates = ContentLoadManager.GetAssetsOfType<ItemDef>()
@@ -273,6 +278,27 @@ namespace RetubedCoop
             long elapsed = now - granted;
             if (pinTrial)
             {
+                if (capTrial)
+                {
+                    bool twist = granted != 0 && state.Grenade == 8 &&
+                        ((elapsed > 850 && elapsed < 1700) || elapsed > 2100);
+                    if (twist)
+                    {
+                        var pin = shared.TrialPin(state);
+                        float degrees = elapsed < 1700 ? .4f*(elapsed-850) :
+                            elapsed < 2450 ? -.4f*(elapsed-2100) : -140+.4f*(elapsed-2450);
+                        var q = Quaternion.AngleAxis(degrees,shared.TrialCapAxis(state.Id));
+                        offHand = new TrackedPose(pin.x,pin.y,pin.z,q.x,q.y,q.z,q.w);
+                    }
+                    if (capRemovedAt != 0 && now > capRemovedAt+450)
+                    {
+                        float time = (now-capRemovedAt-450)*.001f;
+                        var q = Quaternion.AngleAxis(time*680,Vector3.right);
+                        hand = new TrackedPose(hand.X,hand.Y+time*4,hand.Z-time*5,q.x,q.y,q.z,q.w);
+                        released = time > .15f;
+                    }
+                    return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,offHand,hand),twist,!released);
+                }
                 bool second = twoPins && elapsed >= 1800;
                 if (second) elapsed -= 950;
                 bool pull = granted != 0 && elapsed > 850 && elapsed < 1650 && state.Grenade == (second ? 1 : 0);
@@ -413,7 +439,7 @@ namespace RetubedCoop
                 if (!guest) item = Spawn(player.Head.position);
             }
             if (now - started > (rifle ? 20000 : 15000))
-                throw new TimeoutException($"Handoff failed. Count={shared.Count}, granted={granted}, moved={moved}, released={released}");
+                throw new TimeoutException($"Handoff failed. Count={shared.Count}, grenade={shared.Last.Grenade}, cap={shared.Last.CapProgress}, blast={blastSeen}, granted={granted}, moved={moved}, released={released}");
             if (!guest && !offered)
             {
                 if (now - started < 800) return false;
@@ -470,6 +496,31 @@ namespace RetubedCoop
                 if (s.Owner != 0 && (s.Owner == session.LocalId) == guest)
                 {
                     if (granted == 0) { granted = now; initial = s.Pose; Debug.Log("[Pins] Guest acquired grenade"); }
+                    if (capTrial)
+                    {
+                        if (!sawThread && s.Grenade == 8 && s.CapProgress > 15 && (!guest || shared.TrialCapVisible(s.Id)))
+                        {
+                            sawThread = true;
+                            Debug.Log($"[Pins] Cap turning {s.CapProgress}.");
+                        }
+                        if (!sawPause && now-granted > 1780 && now-granted < 2050 && s.CapProgress > 40 && s.CapProgress < 170)
+                        {
+                            partialTurn = s.CapProgress;
+                            sawPause = true;
+                            Debug.Log($"[Pins] Partial cap turn retained {s.CapProgress}.");
+                        }
+                        if (!sawReverse && sawPause && s.Grenade == 8 && s.CapProgress+15 < partialTurn)
+                        {
+                            sawReverse = true;
+                            Debug.Log($"[Pins] Reverse turn reduced cap progress to {s.CapProgress}.");
+                        }
+                        if (s.Grenade == 9 && capRemovedAt == 0)
+                        {
+                            capRemovedAt = now;
+                            Debug.Log("[Pins] Cap removed.");
+                        }
+                        return false;
+                    }
                     if (twoPins && s.Grenade == 1 && !safetyOut)
                     {
                         safetyOut = true;
@@ -482,6 +533,17 @@ namespace RetubedCoop
                         ringOut = true;
                         Debug.Log("[Pins] Ring pulled, lever held.");
                     }
+                }
+                else if (capTrial)
+                {
+                    if (capRemovedAt != 0 && !leverOut && s.Grenade == 11)
+                    {
+                        leverOut = true;
+                        Debug.Log("[Pins] Ribbon released in flight.");
+                    }
+                    if (!sawPause || !sawReverse || !sawThread || !leverOut || !blastSeen || shared.Count != 0) return false;
+                    Debug.Log("[Pins] PASS shared item handoff, cap, ribbon, impact and retirement");
+                    return true;
                 }
                 else if (ringOut && s.Owner == 0 && s.Grenade == (twoPins ? 7 : 6) && !leverOut)
                 {

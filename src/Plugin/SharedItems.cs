@@ -435,6 +435,7 @@ namespace RetubedCoop
             {
                 var velocity = throwing ? ReleaseVelocity(body.Velocity, thrower?.Muscle ?? 0) : Vector3.zero;
                 item.Rigidbody.linearVelocity = velocity;
+                if (body.Grenade != null) item.Rigidbody.angularVelocity = throwing ? body.Grenade.Spin : Vector3.zero;
                 if (velocity.sqrMagnitude >= .1f) body.Thrower = thrower;
             }
         }
@@ -613,6 +614,7 @@ namespace RetubedCoop
                 body.LastMove = remote.ReceivedAt;
                 body.LastPosition = point;
             }
+            body.Grenade?.Sample(rotation,remote.ReceivedAt);
             body.Grenade?.Track(frame,lease.Hand,now-remote.ReceivedAt,targets[lease.Owner],player);
             if (body.Control != null)
             {
@@ -764,7 +766,7 @@ namespace RetubedCoop
                     lease.Hand, PresencePlugin.Capture(item.transform), chamber,
                     body.Shots, muzzle, magazine, rounds, magazinePose,
                     parts, magazine == 0 ? 0 : body.InsertedId,
-                    body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0,stock,displays,body.Grenade?.State ?? 0);
+                    body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0,stock,displays,body.Grenade?.State ?? 0,body.Grenade?.Progress ?? 0);
                 session.PublishItem(Last);
             }
             foreach (var item in gone) bodies.Remove(item);
@@ -862,7 +864,7 @@ namespace RetubedCoop
                     view.Asset.Release();
                     return;
                 }
-                view.Grenade?.Bind(copies);
+                view.Grenade?.Bind(view.Root,copies);
                 if (state.Chamber != ChamberState.None &&
                     view.Asset.Object.TryGetComponent<SelfLoadingFirearm>(out var gun) &&
                     AccessTools.Field(typeof(FirearmBase), "audio_shot")?.GetValue(gun) is
@@ -909,7 +911,7 @@ namespace RetubedCoop
                 return;
             if (view.Box != null && state.Stock.Price != view.State.Stock.Price) view.Box.SetPrice(state.Stock.Price);
             if (view.Slide) view.Slide.localPosition = Vector3.back * (view.Stroke * state.Bolt / 255f);
-            view.Grenade?.Show(state.Grenade);
+            view.Grenade?.Show(state.Grenade,state.CapProgress);
             RenderAttachments(view, state);
             RenderDisplays(view, state);
             if (state.Magazine != view.State.Magazine)
