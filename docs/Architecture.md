@@ -1139,13 +1139,38 @@ and latency compensation are pending.
 
 ## Remaining gates
 
-1. Verify two headsets, hand alignment, shared origin and end-to-end latency.
-2. Add explicit join negotiation, authenticated identities, reliable events,
-   host admission, clock synchronization and buffered interpolation.
-3. Validate alarms, pursuit, multiple weapon types and damage in facilities.
-4. Extend shared items to internal magazines, storage, loot and attachments.
-5. Compare content manifests and coordinate successive levels and extraction.
-6. Add online rooms and relay after provider eligibility and SDK checks.
-7. Verify live voice and ping controls in VR. Add individual mute, spectator
-   controls, economy, isolated campaign saves and sandbox.
-8. Measure four-player performance and test full campaigns before release.
+The desktop lab covers Hub sessions, selected facility transitions, host
+work orders and payouts, private accounts, extraction, sandbox challenges
+and selected combat interactions. A passing desktop trial covers its
+scripted path only. Four network endpoints do not establish four-player
+VR performance.
+
+### Implementation work
+
+- Finish full campaign progression, NPC and guest-only objective credit,
+  scripted facility interactions and save cleanup. Check each party
+  member receives exactly one full reward, including after interruptions.
+- Reconcile guest ammunition and attachment ownership with host state.
+  Extend support for internal magazines, accessories, charging handles,
+  compound storage and extraction. Test item counts across trading,
+  holstering, death, scene changes and reconnects.
+- Complete physical teammate interactions and incapacitation restrictions.
+  Resolve spectator controls, individual voice mute and guest fixed kits
+  in sandbox.
+- Finish session admission, identity protection, content and settings
+  compatibility, clock synchronization and buffered movement. Account for
+  packet loss and client restarts. Private internet rooms currently require
+  Tailscale on each PC. Built-in internet matchmaking remains open.
+
+### Release verification
+
+- Start with two headsets on separate PCs. Check the shared origin, mirror
+  gear, grip alignment, teammate contact, friendly fire, revives, live
+  microphone and spatial playback, controller conflicts and solo save isolation.
+- Repeat across a real private internet connection. Measure direct and
+  relayed latency, reconnect behavior and recovery under loss.
+- Complete campaign runs through the final facility and Hub return. Check
+  alarms, pursuit, target selection, progression, wipes and account reloads.
+  Run both sandbox ranges with moving targets and network delay.
+- Repeat with four players and measure frame time, host CPU, bandwidth and
+  interaction latency under load.
