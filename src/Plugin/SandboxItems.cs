@@ -47,7 +47,7 @@ namespace RetubedCoop
 
         public void Update(long now)
         {
-            devices.Now = now;
+            devices.Update(now);
             if (guest || now < scanAt) return;
             scanAt = now + 350;
             foreach (var entry in spawned) Bind(entry.Instance);
@@ -69,7 +69,7 @@ namespace RetubedCoop
         {
             if (passed) return;
             if (checkStart == 0) checkStart = now;
-            if (now - checkStart > 15000)
+            if (now - checkStart > 25000)
                 throw new System.TimeoutException($"Sandbox pickup failed items={shared.Count} pistol={pistol} granted={granted}");
             if (!devices.CheckTrial(now)) return;
             foreach (var s in shared.States())

@@ -79,6 +79,13 @@ admission result in 40 bytes. A guest retries every 100 ms for up to
 without invoking the machine again. Actual items arrive over the normal
 shared item stream. Campaign and Hub sessions reject both message types.
 
+Range vending keeps browsing local. A sleeping host screen has no app
+binding, so the host checks the machine's serialized game modes and
+unlock lists before dispensing. Only rounds with the native batch
+option can be ordered eight at a time. The host extends the shelf,
+queues up to 32 items and dispenses one every 125 ms after an initial
+300 ms delay. Leaving the range discards pending orders.
+
 ## Remote player appearance
 
 The Hub mirror supplies the body mesh, materials and four bind poses.

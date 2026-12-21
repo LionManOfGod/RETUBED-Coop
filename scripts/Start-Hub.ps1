@@ -152,9 +152,17 @@ try {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $marker -Quiet)) { throw "Missing $marker" }
             }
             if ($env:RETUBED_COOP_RANGE -ne 'small') {
-                foreach ($device in 'gun', 'magazine') {
-                    if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "[Sandbox] PASS guest $device spawner" -Quiet)) {
-                        throw "Missing guest $device spawner verification."
+                if (!$HostAddress) {
+                    $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
+                        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                    if (!$peer -or $peer.LastWriteTime -lt $started) { throw 'Missing current guest log.' }
+                }
+                foreach ($device in 'gun', 'magazine', 'vending', 'round batch') {
+                    $line = Select-String -LiteralPath $log.FullName -SimpleMatch "[Sandbox] PASS guest $device spawner" |
+                        Select-Object -Last 1
+                    if (!$line -or $line.Line -notmatch ' ids=\d+(,\d+)*$') { throw "Missing guest $device item IDs." }
+                    if (!$HostAddress -and !(Select-String -LiteralPath $peer.FullName -SimpleMatch $line.Line -Quiet)) {
+                        throw "Peers disagree about $device item IDs."
                     }
                 }
             }
