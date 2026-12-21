@@ -49,7 +49,11 @@ namespace RetubedCoop
             stations = Object.FindObjectsByType<PneumaticStation>(FindObjectsSortMode.None)
                 .Where(s => (bool)flag.GetValue(s)).OrderBy(s => s.transform.position.x)
                 .ThenBy(s => s.transform.position.z).ToArray();
-            if (guest) session.StorePack = Store;
+            if (guest)
+            {
+                session.StorePack = Store;
+                session.ClearPrivatePack = ClearPrivate;
+            }
             else
             {
                 session.ReservePack = Reserve;
@@ -136,6 +140,7 @@ namespace RetubedCoop
             }
             else
             {
+                if (completed == id) completed = 0;
                 shared.ReturnToWorld(item,0,Side.None,0);
                 if (started != 0) returned = id;
             }
@@ -220,6 +225,35 @@ namespace RetubedCoop
             return false;
         }
 
+        private void ClearPrivate(uint id, uint epoch, uint content)
+        {
+            bool Matches(Entry e) => e.Id == id && e.Epoch == epoch && e.Content == content;
+            for (int i = local.Count-1; i >= 0; i--)
+            {
+                var entry = local[i];
+                if (!Matches(entry)) continue;
+                if (entry.Item && entry.Item.inStorage is GridStorage grid) grid.Remove(entry.Item);
+                if (entry.Primary) shared.TakeLocalCopy(entry.Primary);
+                local.RemoveAt(i);
+                if (completed == id) completed = 0;
+                withdrawn.Add(id);
+                if (recallTrial && started != 0)
+                {
+                    if (entry.Container.GetStored().Count != 0 || Extracted != baseline)
+                        throw new InvalidOperationException("Recalled preview remained in grid or credited stash.");
+                    recalled = true;
+                    withdrawn.Remove(id);
+                    Debug.Log("[Tube] PASS recalled preview removed without extraction.");
+                }
+                Debug.Log($"[Tube] Cleared expired private preview {id} epoch={epoch}");
+            }
+            for (int remaining = leaving.Count; remaining > 0; remaining--)
+            {
+                var change = leaving.Dequeue();
+                if (!Matches(change.Item)) leaving.Enqueue(change);
+            }
+        }
+
         private static Vector3 Position(TrackedPose p) => new Vector3(p.X, p.Y, p.Z);
 
         public void Update(long now)
@@ -294,6 +328,7 @@ namespace RetubedCoop
         {
             session.ReleaseItem = null;
             session.StorePack = null;
+            session.ClearPrivatePack = null;
             session.ReservePack = null;
             session.FinishPack = null;
         }
@@ -325,6 +360,8 @@ namespace RetubedCoop
             if (fillers.Count == 0) throw new InvalidOperationException("No space for test pack.");
             Debug.Log("[Tube] Filled private grid with " + fillers.Count + " packs.");
         }
+        private readonly bool recallTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RECALL") == "1";
+        private bool recalled;
         private bool sent;
         private Vector3 point;
 
@@ -469,6 +506,18 @@ namespace RetubedCoop
                 return false;
             }
             if (!checkedReturn) throw new InvalidOperationException("Full grid return was skipped.");
+            if (recallTrial && !recalled)
+            {
+                if (!guest)
+                {
+                    session.RecallPlayer(session.Tracks.Keys.Single());
+                    if (completed != 0 || !shared.FindBody(id).Root.gameObject.activeSelf)
+                        throw new InvalidOperationException("Original was not returned to world.");
+                    recalled = true;
+                    Debug.Log("[Tube] PASS recalled original restored.");
+                }
+                return false;
+            }
             if (session.Transferring || shared.States().Any(s => s.Id == id)) return false;
             if (!guest)
             {

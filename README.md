@@ -272,7 +272,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 34. Magazines preserve up to
+seconds. Both peers need protocol version 35. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -285,8 +285,12 @@ magazine. The host keeps the original while the grid displays a local
 copy. Unsupported assemblies return to the level. The desktop weapon
 trial uses RETUBED_COOP_TRIAL_GUN_GRID=1 and RETUBED_COOP_TRIAL_SEED=-2000510018
 with the paired campaign test.
-If the guest disconnects mid-transfer and never returns, the pack may
-remain reserved until the level ends.
+Add `RETUBED_COOP_TRIAL_RECALL=1` to test recovery before the final draw.
+
+The host keeps unextracted gear private for 30 seconds after the last
+tracking update. After that, it returns to the level for anyone to pick
+up. If the connection recovers, the guest's grid clears the stale copy.
+Only extractions already accepted by the host stay in the guest's stash.
 
 ## Campaign accounts
 

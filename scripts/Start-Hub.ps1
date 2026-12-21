@@ -463,6 +463,11 @@ try {
                     throw 'Guest account pistol did not survive reload.'
                 }
             }
+            if ($env:RETUBED_COOP_TRIAL_RECALL -eq '1' -and
+                (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Tube] PASS recalled original restored.' -Quiet) -or
+                 !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Tube] PASS recalled preview removed without extraction.' -Quiet))) {
+                throw 'Missing host original or guest preview cleanup after recall.'
+            }
             $tube = "PASS private extraction $packId"
             if ((Select-String -LiteralPath $log.FullName,$peer.FullName -SimpleMatch '[Tube] Testing' -Quiet) -or
                 $env:RETUBED_COOP_TRIAL_SEED -eq '-2000510018') {

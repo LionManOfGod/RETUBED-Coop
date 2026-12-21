@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v34 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v35 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -650,11 +650,20 @@ local copy. The host checks that receipt and resumes the same item with
 a fresh grip epoch through normal shared snapshots. On final extraction
 the host discards the dormant body. These messages describe individual
 item transitions. Neither grid layout nor lever motion is transmitted.
-The last outcome survives a
-temporary tracking timeout. A permanent disconnect can leave a reserved
-pack unavailable for the rest of the level because the host cannot know
-whether the guest stored it. Durable reconciliation and support for
-other weapon mechanisms remain open.
+After 30 seconds without a pose the host returns both pending reservations
+and confirmed private grid items to the level. It restores the original
+body with its invalidated grip epoch and removes the private receipt,
+without granting extraction credit. A completed extraction no longer
+has a private receipt and is unaffected.
+
+On route recovery the host sends a 60-byte type 17 Recall (step 11,
+sequence zero) for each item, one at a time per owner. The guest matches
+the item, epoch and content, removes any matching native preview and
+pending exit, then acknowledges with type 16 Cleared (step 12). Duplicate
+recalls can be acknowledged after removal. The host checks the returning
+endpoint and the exact receipt and retries every 150 ms until acknowledged.
+The queue expires on scene change. Recovery covers interrupted tracking
+in the same campaign session, not a restart or a new player ID.
 
 In campaign facilities, native VendOS owns one host pool of meat, metal
 and mustard capped at 5,000 each. The pool resets with the level. Menu

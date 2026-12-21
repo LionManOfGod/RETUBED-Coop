@@ -1206,6 +1206,7 @@ static partial class Program
         Revives();
         FallenBodies();
         BlastCues();
+        PackRecovery();
         Codec();
         Replay();
         Loopback();

@@ -226,6 +226,7 @@ namespace RetubedCoop
             }
 
             expired.Clear();
+            ExpirePacks(now);
             foreach (var enemy in enemies)
                 if (now - enemy.Value.ReceivedAt >= RemoteTrack.TimeoutMs) expired.Add(enemy.Key);
             foreach (ulong id in expired) enemies.Remove(id);

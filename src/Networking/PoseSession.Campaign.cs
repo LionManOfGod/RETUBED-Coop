@@ -97,6 +97,9 @@ namespace RetubedCoop
             outgoingTransfer.State = Step.Idle;
             transfers.Clear();
             privateItems.Clear();
+            recalls.Clear();
+            lostItems.Clear();
+            nextRecall = 0;
             BeginTravel(leader, CampaignSeed.Value, now);
         }
 

@@ -7,7 +7,7 @@ namespace RetubedCoop
     public sealed partial class PoseSession
     {
         private const int TubeSize = ExtractedItem.Header;
-        private enum Step : uint { Idle, Request, Reserved, Stored, Return, Done, Rejected, Draw, DrawLeft, DrawRight, Extract }
+        private enum Step : uint { Idle, Request, Reserved, Stored, Return, Done, Rejected, Draw, DrawLeft, DrawRight, Extract, Recall, Cleared }
         private sealed class Transfer
         {
             public uint Sequence, Item, Epoch, Content;
@@ -18,6 +18,11 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, Transfer> transfers = new Dictionary<ulong, Transfer>();
         private readonly Dictionary<uint, (ulong Player, uint Epoch, uint Content)> privateItems =
             new Dictionary<uint, (ulong, uint, uint)>();
+        internal const int PackGraceMs = 30000;
+        private readonly Dictionary<ulong,Queue<Transfer>> recalls = new();
+        private readonly List<uint> lostItems = new();
+        private long nextRecall;
+        internal Action<uint,uint,uint> ClearPrivatePack;
         private readonly Transfer outgoingTransfer = new Transfer();
         private readonly byte[] tubePacket = new byte[ExtractedItem.Maximum];
         private long nextTube;
@@ -48,8 +53,58 @@ namespace RetubedCoop
             return true;
         }
 
+        // The original stays in the host scene. Never award stash credit on timeout.
+        private void ExpirePacks(long now)
+        {
+            if (host != null || !Playing || Sandbox || FinishPack == null) return;
+            foreach (var pair in transfers)
+            {
+                ulong player = pair.Key;
+                if (!inactive.TryGetValue(player,out var peer) || now-peer.ReceivedAt < PackGraceMs) continue;
+                RecallPlayer(player);
+            }
+        }
+
+        internal void RecallPlayer(ulong player)
+        {
+            if (host != null || !transfers.TryGetValue(player,out var pending) || FinishPack == null) return;
+            if (pending.State == Step.Reserved)
+            {
+                Recall(player,pending.Item,pending.Epoch,pending.Content);
+                pending.State = Step.Rejected;
+                pending.Snapshot = null;
+            }
+            lostItems.Clear();
+            foreach (var receipt in privateItems)
+                if (receipt.Value.Player == player) lostItems.Add(receipt.Key);
+            foreach (uint id in lostItems)
+            {
+                var receipt = privateItems[id];
+                Recall(player,id,receipt.Epoch,receipt.Content);
+                privateItems.Remove(id);
+            }
+        }
+
+        private void Recall(ulong player,uint item,uint epoch,uint content)
+        {
+            FinishPack(item,false);
+            if (!recalls.TryGetValue(player,out var queue)) recalls.Add(player,queue = new Queue<Transfer>());
+            queue.Enqueue(new Transfer { Item=item, Epoch=epoch, Content=content, State=Step.Recall });
+        }
+
         private void RetryPack(long now)
         {
+            if (host == null)
+            {
+                if (recalls.Count == 0 || now < nextRecall) return;
+                foreach (var pair in recalls)
+                    if (routes.TryGetValue(pair.Key,out var endpoint))
+                    {
+                        SendPack(endpoint,pair.Key,pair.Value.Peek());
+                        nextRecall = now+150;
+                    }
+                return;
+            }
             if (!Transferring || now < nextTube) return;
             SendPack(host, LocalId, outgoingTransfer);
             nextTube = now + 150;
@@ -77,6 +132,28 @@ namespace RetubedCoop
             if ((host == null || step != Step.Reserved) && length != TubeSize) return false;
             if (item == 0 || epoch == 0 || content == 0) return false;
             var t = outgoingTransfer;
+            if (step == Step.Recall || step == Step.Cleared)
+            {
+                if (seq != 0) return false;
+                if (host == null)
+                {
+                    if (step != Step.Cleared || !routes.TryGetValue(player,out var route) || !route.Equals(source) ||
+                        !recalls.TryGetValue(player,out var queue)) return false;
+                    var first = queue.Peek();
+                    if (first.Item != item || first.Epoch != epoch || first.Content != content) return false;
+                    queue.Dequeue();
+                    if (queue.Count == 0) recalls.Remove(player);
+                    nextRecall = now;
+                }
+                else
+                {
+                    if (step != Step.Recall || player != LocalId || ClearPrivatePack == null) return false;
+                    ClearPrivatePack(item,epoch,content);
+                    if (t.Item == item && t.Epoch == epoch && t.Content == content) t.State = Step.Idle;
+                    SendPack(host,player,new Transfer {Item=item,Epoch=epoch,Content=content,State=Step.Cleared});
+                }
+                return true;
+            }
             if (host == null)
             {
                 bool leaving = step >= Step.Draw && step <= Step.Extract;
