@@ -34,6 +34,34 @@ namespace RetubedCoop
             public Transform Mount;
             public readonly List<GameObject> Visuals = new List<GameObject>();
             public ObjectHandle<GameObject> Asset;
+            public readonly List<(Renderer Copy, ItemWearableDef.Slot Slot)> Occlusion =
+                new List<(Renderer, ItemWearableDef.Slot)>();
+        }
+
+        // Native Subscribe reads the viewer's inventory. Evaluate the same rules on the sender's slots.
+        private static readonly System.Reflection.FieldInfo CoveredRenderer =
+            AccessTools.Field(typeof(PlayerWearableOccludable), "renderer");
+        private static readonly System.Reflection.FieldInfo CoveringSlot =
+            AccessTools.Field(typeof(PlayerWearableOccludable), "occludingSlot");
+
+        private static void BindOcclusion(Part part, Transform template, Dictionary<Renderer, Renderer> copies)
+        {
+            foreach (var rule in template.GetComponentsInChildren<PlayerWearableOccludable>(true))
+            {
+                var source = (Renderer)CoveredRenderer.GetValue(rule);
+                if (source && copies.TryGetValue(source, out var copy))
+                    part.Occlusion.Add((copy, (ItemWearableDef.Slot)CoveringSlot.GetValue(rule)));
+            }
+        }
+
+        private static bool Occupied(Appearance state, ItemWearableDef.Slot slot)
+        {
+            switch (slot)
+            {
+                case ItemWearableDef.Slot.Gloves: return state.Worn[7] != 0 || state.Worn[8] != 0;
+                case ItemWearableDef.Slot.Outfit: return state.Worn[6] != 0;
+                default: return (uint)slot < 6 && state.Worn[(int)slot] != 0;
+            }
         }
 
         public static void CacheMirror()
@@ -118,9 +146,15 @@ namespace RetubedCoop
             var def = item.GetProperty<ItemWearableDef>();
             part.Asset = def.sosigWornPrefab != null ? def.sosigWornPrefab.GetHandle() : item.Prefab.GetHandle();
             var prefab = part.Asset.Object;
+            var copies = new Dictionary<Renderer, Renderer>();
             foreach (var s in prefab.GetComponentsInChildren<SosigSkinner>(true))
-                if (s.Mesh) part.Visuals.Add(Skin(s.Mesh.GetMesh(false,false,false),
-                    s.GetComponent<MeshRenderer>().sharedMaterials, item.name));
+            {
+                if (!s.Mesh) continue;
+                var source = s.GetComponent<MeshRenderer>();
+                var skin = Skin(s.Mesh.GetMesh(false,false,false), source.sharedMaterials, item.name);
+                copies[source] = skin.GetComponent<Renderer>();
+                part.Visuals.Add(skin);
+            }
             var wearable = prefab.GetComponent<SosigWearable>();
             if (wearable && wearable.hardAttaches != null)
                 foreach (var a in wearable.hardAttaches)
@@ -128,8 +162,9 @@ namespace RetubedCoop
                     if (!a.attachObject || (uint)a.link >= 4) continue;
                     var t = Child(bones[(int)a.link], item.name);
                     part.Visuals.Add(t.gameObject);
-                    EnemyView.AddRigidMeshes(a.attachObject.transform, t);
+                    EnemyView.AddRigidMeshes(a.attachObject.transform, t, copies: copies);
                 }
+            BindOcclusion(part, prefab.transform, copies);
             if (i >= 2 && i <= 4 && part.Visuals.Count == 0)
             {
                 if (def.wornPrefab != null)
@@ -139,7 +174,8 @@ namespace RetubedCoop
                 }
                 part.Mount = Child(root, item.name);
                 part.Visuals.Add(part.Mount.gameObject);
-                int count = EnemyView.AddRigidMeshes(part.Asset.Object.transform, part.Mount, true);
+                int count = EnemyView.AddRigidMeshes(part.Asset.Object.transform, part.Mount, true, copies);
+                BindOcclusion(part, part.Asset.Object.transform, copies);
                 Debug.Log($"[Look] Mounted {item.name} mesh count={count}");
             }
             Debug.Log($"[Look] Worn {item.name} parts={part.Visuals.Count}");
@@ -277,6 +313,9 @@ namespace RetubedCoop
             if (!built || last != state.Sequence[0])
             {
                 for (int i=0; i<Appearance.Slots; i++) Dress(i, state.Worn[i]);
+                for (int i=0; i<7; i++)
+                    foreach (var rule in parts[i].Occlusion)
+                        rule.Copy.enabled = !Occupied(state, rule.Slot);
                 last = state.Sequence[0];
                 built = true;
             }

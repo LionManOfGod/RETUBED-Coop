@@ -37,11 +37,16 @@ Inspect the BepInEx logs and game summaries under `build/lab` for exceptions.
 
 Teammates use the Hub mirror's body mesh. Each player sends their worn
 outfit, headgear, face and ear items, chest rig, belt, backpack, gloves
-and visible pocket contents. Both glove rigs follow the wearer's hand
+and visible pocket contents. Mirror clothing details that hide beneath
+other gear follow the wearer’s occupied slots. Both glove rigs follow the wearer's hand
 and finger poses. If one glove slot is occupied, both hands use that
 glove as they do in the game. An occupied native holster displays its
 item until the owner draws it. These visuals grant no access to another
 player's pockets. Shared handoffs still use the grip system.
+
+Each appearance update carries up to 24 pocket items. Magazines and
+attachments share the remaining packet space, so a full loadout can
+omit some attachments from the remote view.
 
 The desktop appearance trial uses `$env:RETUBED_COOP_TRIAL_LOOK = '1'`
 with `./scripts/Start-Hub.ps1 -Pair -Combat`. Each disposable profile

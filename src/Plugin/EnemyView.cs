@@ -94,7 +94,8 @@ namespace RetubedCoop
             }
         }
 
-        internal static int AddRigidMeshes(Transform template, Transform parent, bool worn = false)
+        internal static int AddRigidMeshes(Transform template, Transform parent, bool worn = false,
+            Dictionary<Renderer, Renderer> copies = null)
         {
             int count = 0;
             foreach (var renderer in template.GetComponentsInChildren<MeshRenderer>(true))
@@ -108,7 +109,9 @@ namespace RetubedCoop
                 child.localRotation = matrix.rotation;
                 child.localScale = matrix.lossyScale;
                 child.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
-                child.gameObject.AddComponent<MeshRenderer>().sharedMaterials = renderer.sharedMaterials;
+                var copy = child.gameObject.AddComponent<MeshRenderer>();
+                copy.sharedMaterials = renderer.sharedMaterials;
+                if (copies != null) copies[renderer] = copy;
                 count++;
             }
             return count;
