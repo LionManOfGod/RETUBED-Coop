@@ -368,7 +368,7 @@ namespace RetubedCoop
                             session.AllowInteraction = id => id == session.LocalId ? local.Phase == Life.Standing :
                                 targets.TryGetValue(id,out var actor) && actor.Active && actor.Member.Phase == Life.Standing;
                         }
-                        gate = new DownedFireGate(player, () =>
+                        gate = new DownedFireGate(player, guest ? null : targets, () =>
                         {
                             if (guest) session.ReportHazard(clock.ElapsedMilliseconds);
                             else local.Damage(local.Maximum);
@@ -849,7 +849,7 @@ namespace RetubedCoop
                     {
                         if (confirmedHitAt == 0)
                         {
-                            if (!trial.Update(player, probe, now, reply)) return;
+                            if (!trial.Update(player, probe, now, reply, local)) return;
                             if (RemoteHitbox.ArmorTrial) trial.FireAtHand(player,probe,items);
                             confirmedHitAt = now;
                             Logger.LogInfo("PASS live Sosig selected visible remote player");
@@ -897,7 +897,7 @@ namespace RetubedCoop
                     if (!guest) Logger.LogInfo("PASS avatar expiry and recovery after interrupted tracking");
                     if (!guest)
                     {
-                        probe.VerifyFilter(player.AIEntity);
+                        probe.VerifyFilter(player.AIEntity, !combat || local.Phase == Life.Standing);
                         Logger.LogInfo("PASS native AI writer and opposing-team threat filter for both targets");
                     }
                     if (session.Playing && !guest && !campaign.TrialExit) storage.CreditTest?.VerifyKills(player, probe, shared);
@@ -953,6 +953,12 @@ namespace RetubedCoop
         private void Damaged(Footlong.Damage.DamageSummary hit)
         {
             // Player.Damage invokes this event before deciding whether to start solo death.
+            // Keep the scripted survivor alive through crossfire until the trial downs them.
+            if (trial?.TestSwitch == true && local.Phase == Life.Standing)
+            {
+                player.SetHealth(player.MaxHealth);
+                return;
+            }
             if (!guest && local.Phase == Life.Standing)
                 local.Damage(Mathf.Max(0, local.Health - player.CurrentHealth));
             if (player.CurrentHealth <= 0) player.SetHealth(1);

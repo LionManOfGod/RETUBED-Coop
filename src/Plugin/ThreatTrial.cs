@@ -21,9 +21,12 @@ namespace RetubedCoop
         private long firstSight = -1;
         private bool sawLocal;
         private bool selected;
+        private bool switching, hostDown;
+        private Threat remembered;
+        internal readonly bool TestSwitch = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SWITCH") == "1";
         public Vector3 Displacement { get; private set; } = Vector3.right;
 
-        public bool Update(Player player, RemoteTarget target, long now, ReturnFireTrial reply)
+        public bool Update(Player player, RemoteTarget target, long now, ReturnFireTrial reply, Squad.Member host)
         {
             if (deadline == 0)
             {
@@ -52,6 +55,41 @@ namespace RetubedCoop
             var threat = brain.MainThreat;
             if (selected && target.HitCount >= 2 && target.LastAttacker == observer.AIEntity)
             {
+                if (TestSwitch)
+                {
+                    if (!switching)
+                    {
+                        if (!brain.HasMainThreat || threat.entity != target.Id || !threat.canSee)
+                            throw new InvalidOperationException("Guard lost the guest before downing.");
+                        remembered = threat;
+                        target.Member.Damage(target.Member.Maximum);
+                        switching = true;
+                        deadline = now + 5000;
+                        Debug.Log("[CoopTrial] Downed guard's current target.");
+                        return false;
+                    }
+                    if (now > deadline) throw new TimeoutException("Guard did not switch to the standing player.");
+                    if (!hostDown)
+                    {
+                        if (target.Member.Phase != Life.Down || host.Phase != Life.Standing)
+                            throw new InvalidOperationException($"Expected one survivor, host={host.Phase}, guest={target.Member.Phase}.");
+                        if (remembered.IsValid(60))
+                            throw new InvalidOperationException("Guard retained a downed guest.");
+                        if (!brain.HasMainThreat || !threat.canSee || threat.entity != player.AIEntity) return false;
+                        Debug.Log("[CoopTrial] PASS guard switched from downed guest to visible host.");
+                        remembered = threat;
+                        target.Member.Revive();
+                        target.Member.Heal(target.Member.Maximum);
+                        host.Damage(host.Maximum);
+                        hostDown = true;
+                        deadline = now + 5000;
+                        return false;
+                    }
+                    if (remembered.IsValid(60) || host.Phase != Life.Down || !target.Active)
+                        throw new InvalidOperationException("Guard retained a downed host or lost the revived guest.");
+                    if (!brain.HasMainThreat || !threat.canSee || threat.entity != target.Id) return false;
+                    Debug.Log("[CoopTrial] PASS guard switched from downed host to revived guest.");
+                }
                 // Stop the trial guard after a burst so both processes can compare the settled state.
                 if (reply != null) reply.PrepareHost(observer, target);
                 else observer.gameObject.SetActive(false);

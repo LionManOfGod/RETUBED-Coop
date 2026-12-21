@@ -594,6 +594,7 @@ the restored wallet with the exact staged file.
 
 ```powershell
 ./scripts/Start-Hub.ps1 -Threat
+./scripts/Start-Hub.ps1 -SwitchTargets
 ./scripts/Start-Hub.ps1 -Pair -Threat
 ./scripts/Start-Hub.ps1 -ReturnFire
 ./scripts/Start-Hub.ps1 -Revive
@@ -612,6 +613,12 @@ rendered body, moving links, gun and flash. Look for `guest-view.png` and
 `guest-view.side.png` under the latest `build/lab/PairGuest/profiles` directory.
 Desktop tests run without sound. A single-process run uses a
 simulated guest and checks its received health snapshot.
+
+The single-process `-SwitchTargets` trial keeps the host alive through
+crossfire, downs the simulated guest after two guard hits, then revives
+and heals that guest and downs the host. It checks both visible target
+changes and invalidation of the previous threat. The trial scripts life
+changes and leaves the native guard's threat scores alone.
 
 Set `$env:RETUBED_COOP_TRIAL_ARMOR = '1'` before `-ReturnFire` to equip
 the guest with protective gear, compare coverage to native slots, and check

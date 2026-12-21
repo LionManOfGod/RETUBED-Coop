@@ -121,7 +121,7 @@ namespace RetubedCoop
             Writes++;
         }
 
-        public void VerifyFilter(Entity nativePlayer)
+        public void VerifyFilter(Entity nativePlayer, bool hostStanding)
         {
             var manager = system.EntityManager;
             var filter = new ThreatFilter();
@@ -131,8 +131,8 @@ namespace RetubedCoop
             {
                 manager.SetComponentData(observer, new AITeam(otherTeam));
                 if (filter.Include(manager, nativePlayer, Entity.Null, entity) ||
-                    !filter.Include(manager, observer, Entity.Null, entity) ||
-                    !filter.Include(manager, observer, Entity.Null, nativePlayer))
+                    filter.Include(manager, observer, Entity.Null, entity) != Active ||
+                    filter.Include(manager, observer, Entity.Null, nativePlayer) != hostStanding)
                     throw new InvalidOperationException("Unexpected native threat filter result.");
             }
             finally

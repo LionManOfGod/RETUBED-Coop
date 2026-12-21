@@ -2,6 +2,11 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 enemy target switching
+
+- `-SwitchTargets` in `player_20261221_142624.log` passed with one native guard and a simulated guest. After two projectile hits the script downed the guest, then revived and healed the guest and downed the host. The guard visibly selected each survivor and the previous threat failed the native validity check both times. The test protected the host against incidental crossfire after an earlier run ended in a wipe.
+- `-Pair -Threat` used normal damage in two desktop processes. Host `player_20261221_142737.log` and guest `player_20261221_142750.log` agreed on 38.2632561 guest health. Both exited without exceptions. All 90 automated groups and build compatibility passed. The paired run did not exercise the scripted switches.
+
 ## Protocol 52 downed controls
 
 - UDP checkout and ATM tests denied requests arriving after damage, ignored retries after revival and accepted fresh guest actions while the host was down. All 90 groups and build compatibility passed. The desktop `-Pair -Bank` regression (host `player_20261221_142137.log`, guest `player_20261221_142150.log`) transferred the host's 50 to the guest, credited the guest on deposit and produced one guest withdrawal. Both exited with zero exceptions. OpenXR was unavailable. This trial used standing players. Damage during the native scan delay and physical coin lock contact still need in-game checks.

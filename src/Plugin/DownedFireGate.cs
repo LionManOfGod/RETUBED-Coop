@@ -1,5 +1,8 @@
 using System;
 using Footlong;
+using Footlong.AI;
+using Unity.Entities;
+using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 
@@ -15,9 +18,12 @@ namespace RetubedCoop
         private static Action scriptedDeath;
         private readonly FallRecovery fall = new FallRecovery();
 
-        public DownedFireGate(Player player, Action onDeath)
+        private static Dictionary<ulong,RemoteTarget> peers;
+
+        public DownedFireGate(Player player, Dictionary<ulong,RemoteTarget> hostTargets, Action onDeath)
         {
             owner = player;
+            peers = hostTargets;
             scriptedDeath = () =>
             {
                 fall.Request(owner);
@@ -27,6 +33,13 @@ namespace RetubedCoop
                 patch.Patch(AccessTools.Method(type, method), prefix: new HarmonyMethod(typeof(DownedFireGate), handler));
             try
             {
+                if (peers != null)
+                {
+                    patch.Patch(AccessTools.Method(typeof(ThreatFilter), nameof(ThreatFilter.Include)),
+                        postfix: new HarmonyMethod(typeof(DownedFireGate), nameof(FilterCandidate)));
+                    patch.Patch(AccessTools.Method(typeof(Threat), nameof(Threat.IsValid)),
+                        postfix: new HarmonyMethod(typeof(DownedFireGate), nameof(FilterMemory)));
+                }
                 Prefix(typeof(Player), "Died", nameof(AllowDeath));
                 Prefix(typeof(PneumaticStation), nameof(PneumaticStation.LeaveLeverPulled), nameof(AllowLever));
                 Prefix(typeof(PneumaticStation), nameof(PneumaticStation.SummonContainer), nameof(AllowLever));
@@ -40,6 +53,27 @@ namespace RetubedCoop
                 Prefix(typeof(LocomotionController), "FixedUpdate", nameof(AllowTravel));
             }
             catch { Dispose(); throw; }
+        }
+
+        // Native sight queries include recent observations. Also invalidate an already
+        // selected threat when there is no other candidate to replace it.
+        private static bool Eligible(Entity id)
+        {
+            if (peers == null) return true;
+            if (blocked && owner && owner.AIEntity == id) return false;
+            foreach (var peer in peers.Values)
+                if (peer.Id == id) return peer.Active;
+            return true;
+        }
+
+        private static void FilterCandidate(Entity __3, ref bool __result)
+        {
+            if (__result) __result = Eligible(__3);
+        }
+
+        private static void FilterMemory(Threat __instance, ref bool __result)
+        {
+            if (__result) __result = Eligible(__instance.entity);
         }
 
         private static bool LocalTrigger(Collider __0) => !__0 || !__0.GetComponent<RemoteHitbox>();
@@ -125,6 +159,7 @@ namespace RetubedCoop
             blocked = false;
             scriptedDeath = null;
             owner = null;
+            peers = null;
             patch.UnpatchSelf();
         }
     }

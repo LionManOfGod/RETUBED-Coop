@@ -10,6 +10,7 @@ param(
     [int]$CampaignSlot = 1,
     [switch]$Bank,
     [switch]$Threat,
+    [switch]$SwitchTargets,
     [switch]$ReturnFire,
     [switch]$Magazine,
     [switch]$Rifle,
@@ -27,6 +28,12 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
 $Root = (Resolve-Path -LiteralPath $Root).Path
+if ($SwitchTargets) {
+    if ($Pair -or $HostAddress -or $ReturnFire -or $env:RETUBED_COOP_TRIAL_ARMOR -eq '1') {
+        throw 'Run -SwitchTargets with the simulated guest and no armor or return-fire trial.'
+    }
+    $Threat = $true
+}
 if ($Rifle) {
     if ($Magazine -or $Pistol) { throw 'Run -Rifle separately from pistol trials.' }
     $Handoff = $true
@@ -128,6 +135,7 @@ $variables = @{
     RETUBED_COOP_REVIVE = [int]$Revive.IsPresent
     RETUBED_COOP_REPLY = [int]$ReturnFire.IsPresent
     RETUBED_COOP_THREAT = [int]$Threat.IsPresent
+    RETUBED_COOP_TRIAL_SWITCH = [int]$SwitchTargets.IsPresent
     RETUBED_COOP_PAIR = [int]$Pair.IsPresent
     RETUBED_LOGS = $logs
     RECOMPLAUNCHER_DATA = $lab
@@ -803,6 +811,11 @@ try {
             throw 'Missing revival or wipe evidence.'
         }
         $proof = if ($HostAddress) { 'PASS native guest health' } else { 'PASS live Sosig' }
+        if ($SwitchTargets) {
+            foreach ($proofText in 'PASS guard switched from downed guest to visible host.', 'PASS guard switched from downed host to revived guest.') {
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proofText -Quiet)) { throw "Missing $proofText" }
+            }
+        }
         if ($Threat -and !(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) {
             throw "Missing combat confirmation $proof"
         }

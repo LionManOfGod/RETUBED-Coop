@@ -90,7 +90,7 @@ The host stays online. A lost connection with the guest process still running al
 | V1 | Open | Check the right-ear mute gesture on two headsets and resolve controller conflicts. Check focus and pause handling and fresh push-to-talk presses after interruptions. Verify microphone privacy, spatial attenuation, ping selection and resuming after focus loss on two headsets. |
 | S1 | Open | Verify a native fixed kit on an empty guest, protect occupied gear on both sides, and finish restarts and full target pages. Verify separate equipment per player, shared target scores, spinners, boundaries, no-shoot penalties and reset without solo rewards. |
 | E1 | Open | Complete remaining vending applications and scripted machine effects. Verify personal Hub recycler, resources and stash, shared level pool and public dispenser, private extractor grids and handles, public withdrawals, and deposits credited to the cash holder. Race two users against the same item and balance. |
-| A1 | Verify | Test enemies acquiring, switching and losing multiple targets, pursuit, alarm propagation, line of sight, armor and melee. Include downed and disconnected players. Profile busy stock levels before considering an enemy limit. |
+| A1 | Verify | [One native guard switched both ways](Test-history.md#protocol-52-enemy-target-switching) in a scripted Hub trial. Verify switching and losing targets in live levels, including parked guests, no remaining visible targets, pursuit, alarm propagation, line of sight, armor and melee. Profile busy stock levels before considering an enemy limit. |
 
 ## P2 • Release evidence
 

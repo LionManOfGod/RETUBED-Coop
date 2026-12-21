@@ -411,6 +411,15 @@ contact summaries, plus a host projectile aimed at a tracked guest hand. The des
 the hostile guard's visible MainThreat and the projectile source to match
 the tracked target and guard respectively.
 
+On a combat host, session patches narrow the native `ThreatFilter.Include`
+and `Threat.IsValid` results. The former excludes incapacitated players
+and parked guests from recent observations before ranking. The latter
+invalidates a selected threat even if the query finds no replacement.
+The host's native 1 HP while down cannot make them eligible. Remote
+players must be connected with positive squad health. Native team,
+visibility, scoring and memory rules still apply to eligible targets.
+Both patches are removed with the local incapacitation controls.
+
 Health snapshots are 52 bytes. Type 2 uses the stream ID of the player whose
 health is reported. Offsets 32 and 36 hold a uint32 revision and binary32
 absolute health. Offsets 40, 44 and 48 hold uint32 life phase, bleed time
