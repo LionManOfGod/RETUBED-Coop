@@ -20,6 +20,7 @@ namespace RetubedCoop
         private readonly PoseSession session;
         private readonly Wallets wallets;
         private readonly string slot;
+        internal readonly CampaignStock Stock;
         private readonly bool trial;
 
         public CampaignStorage(PoseSession session, Wallets wallets, string directory, bool trial)
@@ -28,6 +29,7 @@ namespace RetubedCoop
             this.wallets = wallets;
             this.trial = trial;
             slot = directory;
+            Stock = new CampaignStock(directory);
             session.ProfileJoined += Bind;
         }
 

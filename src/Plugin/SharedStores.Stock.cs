@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Footlong;
+using Footlong.Content;
+using HarmonyLib;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace RetubedCoop
+{
+    internal sealed partial class SharedStores
+    {
+        private static readonly System.Reflection.FieldInfo inventory = AccessTools.Field(typeof(Store),"boxesForSale");
+        private static readonly System.Reflection.FieldInfo packaging = AccessTools.Field(typeof(Store),"boxDef");
+        private readonly HashSet<StoreBox> hidden = new HashSet<StoreBox>();
+        private readonly HashSet<Store> opened = new HashSet<Store>();
+        private readonly HashSet<Store> restored = new HashSet<Store>();
+        private readonly Dictionary<StoreBox,CampaignStock.Box> shelves = new Dictionary<StoreBox,CampaignStock.Box>();
+        private CampaignStock records;
+
+        private static CampaignStock.Restock Rule(Store shop) => shop.storeDef.GetAsset().restockWhen switch
+        {
+            StoreDef.RestockWhen.Always => CampaignStock.Restock.Always,
+            StoreDef.RestockWhen.AfterCompletingFacilityLevel => CampaignStock.Restock.AfterLevel,
+            StoreDef.RestockWhen.AfterSoldOut => CampaignStock.Restock.SoldOut,
+            StoreDef.RestockWhen.Never => CampaignStock.Restock.Never,
+            _ => throw new InvalidDataException("Unknown shop restock rule.")
+        };
+
+        private static string Key(Store shop) => shop.storeDef.RefId.ToString();
+
+        private void RefreshStock()
+        {
+            foreach (var shop in Object.FindObjectsByType<Store>(FindObjectsSortMode.None))
+            {
+                if (!shop.isActiveAndEnabled || !shop.storeDef.TryGetAsset(out _)) continue;
+                var native = (List<StoreBox>)inventory.GetValue(shop);
+                if (!guest && !session.Playing && opened.Add(shop) && Rule(shop) != CampaignStock.Restock.Always &&
+                    records.Read(Key(shop)) is IReadOnlyList<CampaignStock.Box> saved)
+                {
+                    restored.Add(shop);
+                    foreach (var entry in saved) Place(shop,entry);
+                    Debug.Log($"[Store] Restored {Key(shop)} boxes={saved.Count}");
+                }
+                foreach (var box in native)
+                {
+                    if (!box || !box.Purchasable || box.Purchased || !box.Contents || hidden.Contains(box) ||
+                        !box.isActiveAndEnabled || box.GetComponent<Interactable>().IsBeingHeld) continue;
+                    if (!guest && !restored.Contains(shop))
+                    {
+                        if (!shared.Catalog.TryGetId(box.Contents,out var product)) continue;
+                        var p = shop.transform.InverseTransformPoint(box.transform.position);
+                        var q = Quaternion.Inverse(shop.transform.rotation)*box.transform.rotation;
+                        var entry = new CampaignStock.Box(new ItemState.Offer(product,box.ContentsQuantity,box.Price),
+                            new TrackedPose(p.x,p.y,p.z,q.x,q.y,q.z,q.w),box.storeSectionID ?? "");
+                        Place(shop,entry);
+                    }
+                    hidden.Add(box);
+                    box.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private void Place(Store shop,CampaignStock.Box entry)
+        {
+            if (!shared.Catalog.TryGetValue(entry.Offer.Product,out var product) || !product.HasProperty<ItemSellableDef>())
+                throw new InvalidDataException("Saved shop product is unavailable.");
+            var def = (ExternalReference<ItemDef>)packaging.GetValue(shop);
+            var p = entry.Shelf;
+            var position = shop.transform.TransformPoint(new Vector3(p.X,p.Y,p.Z));
+            var rotation = shop.transform.rotation*new Quaternion(p.Qx,p.Qy,p.Qz,p.Qw);
+            var obj = Items.SpawnItem(def.GetAsset(),position,rotation);
+            try
+            {
+                var copy = obj.GetComponent<StoreBox>();
+                copy.store = shop;
+                copy.storeSectionID = entry.Section;
+                copy.customPrice = entry.Offer.Price;
+                copy.SetContents(product,entry.Offer.Quantity);
+                if (!shared.StockBox(copy)) throw new InvalidOperationException("Unable to share co-op store box.");
+                stock.Add(copy);
+                shelves.Add(copy,entry);
+            }
+            catch
+            {
+                if (obj) Object.Destroy(obj);
+                throw;
+            }
+        }
+
+        private void PersistSale(StoreBox sold)
+        {
+            if (session.Playing) return;
+            var shop = sold.store;
+            var remaining = shelves.Where(pair => pair.Key && pair.Key != sold && pair.Key.store == shop)
+                .Select(pair => pair.Value).ToArray();
+            var rule = Rule(shop);
+            records.Save(Key(shop),rule,remaining);
+            if (trial) Debug.Log($"[Store] Saved stock rule={rule} remaining={remaining.Length}");
+        }
+
+        private void RestoreSolo(bool reload = false)
+        {
+            // Unity does not send OnTriggerExit for destroyed colliders.
+            // Drop outstanding overlaps before giving control back to solo.
+            foreach (var till in tills)
+                if (till && till.type == StoreCheckOut.Type.Static)
+                {
+                    var nearby = (List<StoreBox>)AccessTools.Field(typeof(StoreCheckOut),"nearbyBoxes").GetValue(till);
+                    nearby.RemoveAll(box => !box || hidden.Contains(box) || stock.Contains(box) || !box.isActiveAndEnabled);
+                }
+            foreach (var box in stock)
+                if (box)
+                {
+                    var item = box.GetComponent<Interactable>();
+                    if (reload) { shared.Consume(item); continue; }
+                    if (item && item.IsBeingHeld) item.ForceDrop();
+                    box.gameObject.SetActive(false);
+                    Object.Destroy(box.gameObject);
+                }
+            foreach (var box in hidden)
+                if (box && box.store) box.gameObject.SetActive(true);
+            hidden.Clear();
+            restored.Clear();
+            opened.Clear();
+            stock.Clear();
+            shelves.Clear();
+        }
+    }
+}

@@ -123,7 +123,6 @@ namespace RetubedCoop
             session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host);
             if (depart)
             {
-                campaign = new CampaignTravel(session, guest, smoke, wallets);
                 session.CampaignEnabled = true;
                 var folder = new DirectoryInfo(profileFolder);
                 if (folder.Parent?.Name != "profiles" || !Guid.TryParse(folder.Name, out var folderId) ||
@@ -132,6 +131,7 @@ namespace RetubedCoop
                 if (!int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT"), out int slot) ||
                     slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
                 if (!guest) storage = new CampaignStorage(session, wallets, Path.Combine(data, "slot-" + slot), smoke);
+                campaign = new CampaignTravel(session, guest, smoke, wallets,storage?.Stock);
                 session.SetProfile(CampaignAccount.Profile(data));
                 if (!guest) session.Departing += now =>
                 {
@@ -170,6 +170,7 @@ namespace RetubedCoop
         }
 
         private bool sandboxReturn, returned, successfulReturn, testingWipe;
+        private int levelShopsBefore;
         private long wipeAt, hubVerifiedAt;
 
         private void ReopenHub(long now)
@@ -197,6 +198,13 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Unexpected account or health after Hub return.");
             if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 1200 : menu ? 3800 : 2500);
             if (now < hubVerifiedAt) return;
+            if (!guest && !sandboxReturn && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STORE") is "1" or "handheld")
+            {
+                int expected = successfulReturn ? 0 : levelShopsBefore;
+                if (levelShopsBefore < 1 || storage.Stock.LevelStockCount != expected)
+                    throw new InvalidOperationException($"Store return mismatch before={levelShopsBefore} expected={expected} actual={storage.Stock.LevelStockCount}");
+                Logger.LogInfo($"[Store] PASS Hub return extracted={successfulReturn} saved level shops={expected}");
+            }
             Logger.LogInfo(sandboxReturn ? "PASS sandbox return with unchanged account" : successfulReturn ? "PASS party extracted to Hub with full health and private stash" :
                 "PASS squad wipe returned party to Hub with full health and private stash");
             Logger.LogInfo("PASS Hub capture with independent desktop peer");
@@ -253,6 +261,7 @@ namespace RetubedCoop
                         else if (session.Playing)
                         {
                             campaign.CommitLoadout();
+                            if (smoke && !guest && session.StageNumber == 0) levelShopsBefore = storage.Stock.LevelStockCount;
                             ammo = new InfiniteAmmo(player);
                             if (!guest) quadDamage = new GuestQuadDamage(targets);
                             campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0, targets, shared);
@@ -270,7 +279,7 @@ namespace RetubedCoop
                             storage?.OpenHub(items, player, shared, returned);
                             stashPanel = new StashPanel(session, items, shared, smoke && !returned, guest);
                         }
-                        if (campaign != null && !session.Sandbox) stores = new SharedStores(session,wallets,shared,guest,smoke && !returned);
+                        if (campaign != null && !session.Sandbox) stores = new SharedStores(session,wallets,shared,guest,smoke && !returned,storage?.Stock);
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
                             id => id == session.LocalId ? local.Phase == Life.Standing :
                             session.ProfilesReady &&

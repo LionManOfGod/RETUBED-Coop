@@ -654,8 +654,29 @@ the same player must still hold the same offer with the same epoch.
 An unavailable merchant, insufficient funds or failed delivery leaves
 the box for sale. A partial delivery is removed before publication.
 A successful sale retires the box and publishes the contents as shared
-items. Stock changes are session-local. The purchase skips the native
-solo store save and uses the buyer's co-op wallet.
+items. The purchase skips the native solo store save and uses the
+buyer's co-op wallet.
+
+The host hides native stock and places separate sale boxes. Guests hide
+their own stock. Disconnecting removes scanner references to discarded
+boxes and reveals the original ones. Hub sales write the remaining
+inventory to `stores.bin` in the host's campaign slot. Each store uses
+its definition ID. Each entry records the product ID, quantity, original
+price before discount, store section and pose relative to the store.
+Discounts apply when the box is displayed and charged. The host saves
+the shelf pose captured at setup, even if someone else is holding a box.
+
+A missing record uses the current host inventory. An empty record keeps
+the shop empty. Always omits the record, AfterSoldOut clears it on the
+last sale, and Never retains even an empty record. The native successful
+level event clears AfterCompletingFacilityLevel records in the host slot.
+Neither peer applies that event to solo store saves during co-op.
+Stores within generated levels use their own scene stock.
+
+The host stages a replacement file and keeps the previous version as
+a backup. A failed stock write rolls back the spawned goods and wallet
+debit. Account and store files are separate, so a process crash between
+the writes can still leave a debit without a delivery.
 
 ## Shared items
 

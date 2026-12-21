@@ -7,8 +7,51 @@ using RetubedCoop;
 
 static partial class Program
 {
+    static void Stock()
+    {
+        var path = Directory.CreateTempSubdirectory();
+        try
+        {
+            var folder = Path.Combine(path.FullName,"slot-1");
+            var db = new CampaignStock(folder);
+            var shelf = new TrackedPose(.1f,1.2f,-2,0,0,0,1);
+            var box = new CampaignStock.Box(new ItemState.Offer(11,2,250),shelf,"aisle");
+            var boxes = new[] { box,box };
+            db.Save("always",CampaignStock.Restock.Always,boxes);
+            db.Save("level",CampaignStock.Restock.AfterLevel,boxes);
+            db.Save("sold",CampaignStock.Restock.SoldOut,boxes);
+            db.Save("never",CampaignStock.Restock.Never,Array.Empty<CampaignStock.Box>());
+            db = new CampaignStock(folder);
+            Check(db.Read("always") == null && db.Read("never").Count == 0 && db.Read("sold").Count == 2 &&
+                new CampaignStock(Path.Combine(path.FullName,"slot-2")).Read("sold") == null,"stock rules and slot isolation");
+            var copy = db.Read("level")[1];
+            Check(copy.Offer.Product == 11 && copy.Offer.Quantity == 2 && copy.Offer.Price == 250 &&
+                copy.Shelf.Y == 1.2f && copy.Section == "aisle","inventory, price and shelf round trip");
+            using (var locked = new FileStream(Path.Combine(folder,"stores.bin.new"),FileMode.Create,FileAccess.Write,FileShare.None))
+            {
+                bool failed = false;
+                try { db.Save("sold",CampaignStock.Restock.SoldOut,new[] { box }); } catch (IOException) { failed = true; }
+                Check(failed && db.Read("sold").Count == 2 && new CampaignStock(folder).Read("sold").Count == 2,
+                    "failed stock write retains previous shelves");
+            }
+            db.CompletedLevel();
+            db = new CampaignStock(folder);
+            Check(db.Read("level") == null && db.Read("never").Count == 0 && db.Read("sold").Count == 2,
+                "only level-based vendors reset after extraction");
+            db.Save("sold",CampaignStock.Restock.SoldOut,Array.Empty<CampaignStock.Box>());
+            Check(new CampaignStock(folder).Read("sold") == null,"sold out shop resets on next visit");
+            File.AppendAllText(Path.Combine(folder,"stores.bin"),"bad");
+            bool malformed = false;
+            try { new CampaignStock(folder); } catch (InvalidDataException) { malformed = true; }
+            Check(malformed,"reject trailing stock data");
+        }
+        finally { path.Delete(true); }
+        Console.WriteLine("PASS persistent store stock, slot isolation, failed writes and restock policy");
+    }
+
     static void Accounts()
     {
+        Stock();
         var key = Guid.NewGuid();
         using (var room = new HubDiscovery(IPAddress.Loopback, 91, 654321, key))
         using (var match = new HubDiscovery(IPAddress.Loopback, 91, 654321, Guid.Empty))

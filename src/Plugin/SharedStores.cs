@@ -25,12 +25,13 @@ namespace RetubedCoop
         private readonly HashSet<StoreBox> pending = new HashSet<StoreBox>();
         private Store saving;
 
-        public SharedStores(PoseSession session,Wallets wallets,SharedItems shared,bool guest,bool smoke)
+        public SharedStores(PoseSession session,Wallets wallets,SharedItems shared,bool guest,bool smoke,CampaignStock records)
         {
             this.session = session;
             this.wallets = wallets;
             this.shared = shared;
             this.guest = guest;
+            this.records = records;
             string test = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STORE");
             trial = smoke && !session.Playing && test is "1" or "handheld";
             handheld = trial && test == "handheld";
@@ -81,13 +82,8 @@ namespace RetubedCoop
                 nextSearch = now + 1000;
                 tills = Object.FindObjectsByType<StoreCheckOut>(FindObjectsSortMode.None);
                 stock.RemoveWhere(box => !box);
-                foreach (var box in Object.FindObjectsByType<StoreBox>(FindObjectsSortMode.None))
-                {
-                    if (!box.Purchasable || box.Purchased || !box.store || !box.Contents || stock.Contains(box)) continue;
-                    if (guest) box.gameObject.SetActive(false);
-                    else if (!shared.StockBox(box)) continue;
-                    stock.Add(box);
-                }
+                RefreshStock();
+                foreach (var box in stock) if (box) box.UpdatePriceDisplay();
             }
             if (trial && ready && !Verified) Inspect();
             if (guest || now < nextScan) return;
@@ -133,6 +129,7 @@ namespace RetubedCoop
                     yield break;
                 }
                 stock.Remove(box);
+                shelves.Remove(box);
                 saving = box.store;
                 try
                 {
@@ -168,7 +165,13 @@ namespace RetubedCoop
                         obj.GetComponentInChildren<Magazine>()?.LoadWithRound(ammo.DefaultRound);
                     if (!shared.DeliverProduct(obj.GetComponent<Interactable>(),box.Contents)) return false;
                 }
+                PersistSale(box);
                 return complete = true;
+            }
+            catch (System.IO.IOException error)
+            {
+                Debug.LogError($"[Store] Sale cancelled, stock save failed: {error.Message}");
+                return false;
             }
             finally
             {
@@ -183,8 +186,8 @@ namespace RetubedCoop
         {
             if (active == this) active = null;
             session.Scanned -= RemoteScan;
-            patch.UnpatchSelf();
-            if (guest) foreach (var box in stock) if (box) box.gameObject.SetActive(true);
+            try { RestoreSolo(); }
+            finally { patch.UnpatchSelf(); }
         }
     }
 }

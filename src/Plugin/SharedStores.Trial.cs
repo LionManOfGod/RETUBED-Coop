@@ -11,6 +11,11 @@ namespace RetubedCoop
         private long started, releaseUntil;
         private uint target, product, delivered;
         private bool collected;
+        private Store trialShop;
+        private StoreCheckOut movedTill;
+        private Vector3 originalPoint;
+        private Quaternion originalTurn;
+        private int originalCount;
         private int price, solo;
         private bool funded;
         private readonly bool handheld;
@@ -88,10 +93,15 @@ namespace RetubedCoop
                     ulong buyer = shared.CurrentHolder(item,now);
                     if (buyer == 0 || buyer == session.LocalId) continue;
                     target = shared.LooseId(item);
+                    trialShop = box.store;
+                    originalCount = stock.Count(x => x && x.store == trialShop);
                     if (!shared.Catalog.TryGetId(box.Contents,out product)) throw new InvalidOperationException("Missing product.");
                     price = box.PriceWithDiscount;
                     if (handheld) break;
                     var till = tills.First(x => x.store == box.store && x.type == StoreCheckOut.Type.Static);
+                    movedTill = till;
+                    originalPoint = till.transform.position;
+                    originalTurn = till.transform.rotation;
                     var volume = (Volume)AccessTools.Field(typeof(StoreCheckOut),"scanVolume").GetValue(till);
                     var code = box.Shape.barCodePoints[0];
                     var shape = box.Shape.gameObject.transform;
@@ -116,8 +126,37 @@ namespace RetubedCoop
             if (products[0].Id != delivered) throw new InvalidOperationException("Purchased item changed identity.");
             if (products[0].Owner != 0 && (guest ? products[0].Owner == session.LocalId : products[0].Owner != session.LocalId)) collected = true;
             if (!collected || products[0].Owner != 0) return;
+            if (!guest) VerifyReload();
             Debug.Log($"[Store] PASS checkout box={target} product={product} item={products[0].Id} price={price}");
             Verified = true;
+        }
+
+        private void VerifyReload()
+        {
+            if (movedTill) movedTill.transform.SetPositionAndRotation(originalPoint,originalTurn);
+            var originals = hidden.Where(x => x && x.store == trialShop).ToArray();
+            var expected = shelves.Where(pair => pair.Key && pair.Key.store == trialShop)
+                .Select(pair => pair.Value).ToList();
+            if (originals.Length != originalCount || expected.Count != originalCount-1 ||
+                originals.Any(x => x.Purchased || x.gameObject.activeSelf))
+                throw new InvalidOperationException("Unexpected native or co-op stock after purchase.");
+            RestoreSolo(true);
+            if (originals.Any(x => !x || !x.gameObject.activeSelf || x.Purchased))
+                throw new InvalidOperationException("Solo stock changed.");
+            records = records.Reopen();
+            RefreshStock();
+            RefreshStock();
+            var rule = Rule(trialShop);
+            bool reset = rule == CampaignStock.Restock.Always ||
+                rule == CampaignStock.Restock.SoldOut && expected.Count == 0;
+            int count = stock.Count(x => x && x.store == trialShop);
+            if (count != (reset ? originalCount : expected.Count) || originals.Any(x => x.gameObject.activeSelf))
+                throw new InvalidOperationException("Store reload count mismatch.");
+            if (!reset)
+                foreach (var pair in shelves)
+                    if (pair.Key.store == trialShop && !expected.Remove(pair.Value))
+                        throw new InvalidOperationException("Unexpected restored product, price or shelf.");
+            Debug.Log($"[Store] PASS reload rule={rule} original={originalCount} remaining={count} solo intact");
         }
 
         private void Rejected(StoreBox box,ulong buyer,int amount)

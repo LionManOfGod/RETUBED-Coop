@@ -320,9 +320,15 @@ try {
                 if ($hostSale.Count -ne 1 -or $guestSale.Count -ne 1 -or
                     $hostSale[0].Matches[0].Value -ne $guestSale[0].Matches[0].Value -or
                     !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS insufficient funds rejected' -Quiet) -or
+                    !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Store] PASS reload rule=' -Quiet) -or
+                    (Select-String -LiteralPath $log.FullName,$peer.FullName -Pattern 'at Footlong\.StoreCheckOut\.IsScanningBarCode' -Quiet) -or
                     ($env:RETUBED_COOP_TRIAL_STORE -eq 'handheld' -and
                      !(Select-String -LiteralPath $peer.FullName -SimpleMatch 'Handheld requested=True' -Quiet))) {
                     throw 'Missing or mismatched co-op store purchase.'
+                }
+                if (($env:RETUBED_COOP_TRIAL_HUB_EXIT -eq '1' -or $env:RETUBED_COOP_TRIAL_WIPE -eq '1') -and
+                    !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Store] PASS Hub return extracted=' -Quiet)) {
+                    throw 'Missing co-op shop restock check on Hub return.'
                 }
                 Write-Host $hostSale[0].Matches[0].Value
             }

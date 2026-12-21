@@ -276,12 +276,22 @@ shared world. Other players can pick them up. If a sale fails, move
 the box away from the counter and try again. Unpaid boxes cannot enter
 a co-op stash or travel to another level.
 
+Hub purchases save remaining stock in the host's co-op slot. Each shop
+follows its native restock rule. Some refresh every visit, some after a
+successful level or when sold out, and some never refresh. A wipe
+preserves stock at shops that require a successful level. When the slot
+has no stock record, the host's current shelves seed the co-op shop.
+Disconnecting reveals the original solo boxes.
+
 Use `RETUBED_COOP_TRIAL_STORE=1` for the fixed scanner or
 `RETUBED_COOP_TRIAL_STORE=handheld` for the handheld scanner with
 `./scripts/Start-Hub.ps1 -Pair -Campaign` and seed `-2000510018`.
 The trial needs an open Hub store with paid stock. It uses a scripted
 scanner pose, checks rejection with an empty wallet, then funds the
 guest with the exact price and compares the delivered item on both clients.
+It also reloads the host's saved stock and checks the original solo boxes.
+For a shop that refreshes after a level, add `RETUBED_COOP_TRIAL_HUB_EXIT=1`
+or `RETUBED_COOP_TRIAL_WIPE=1` to check stock on return.
 
 ## ATMs
 

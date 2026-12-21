@@ -19,13 +19,25 @@ namespace RetubedCoop
         private long time, joined;
         private bool launched;
 
-        public CampaignTravel(PoseSession session, bool guest, bool trial, Wallets wallets)
+        private readonly CampaignStock stock;
+
+        private static bool RestockAfterLevel()
+        {
+            if (active == null) return true;
+            if (!active.network.Sandbox) active.stock?.CompletedLevel();
+            return false;
+        }
+
+        public CampaignTravel(PoseSession session, bool guest, bool trial, Wallets wallets,CampaignStock stock)
         {
             network = session;
             client = guest;
             smoke = trial;
             active = this;
             this.wallets = wallets;
+            this.stock = stock;
+            patch.Patch(AccessTools.Method(typeof(StoreManager),"CompletedFacilityLevel"),
+                prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(RestockAfterLevel)));
             PatchLoadout();
             PatchSandbox();
             patch.Patch(AccessTools.Method(typeof(FacilityPanel), "GoToFacility",
