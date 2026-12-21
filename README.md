@@ -161,8 +161,12 @@ resumes after matching the campaign stages and generated map. This test
 uses fresh disposable profiles. The host synchronizes door targets and locks.
 Guests can use nearby unlocked open, close and toggle buttons by hand. The
 desktop trial checks both animations, rejects an attempt while locked and
-verifies the unlock. Guest card and coin payments, objectives, extraction
-and later levels can diverge.
+verifies the unlock. For a coin lock, hold a physical coin in the slot.
+Players can contribute to the same balance. The host consumes each coin
+and shares the balance and unlock state. The desktop campaign trial with
+`RETUBED_COOP_TRIAL_COIN_LOCK=1` and seed `-2000510018` sets the first
+lock to 100 for two guest deposits of 50. Guest card payments, objectives,
+extraction and later levels can diverge.
 
 Generated physical drops are shared in the facility. Use grip within
 25 cm of a drop to pick it up. Release within 14 cm of a pocket to store
@@ -171,7 +175,7 @@ to draw. Levels provide a fallback hip slot 26 cm to either side and
 62 cm below the headset where no holster is equipped. In the Hub only
 equipped pockets accept shared items.
 Losing tracking for over 350 ms drops the item. Individual item actions such as consuming
-a pickup or spending coins are still pending. Exit both clients to end the test.
+a pickup or paying a vendor are still pending. Exit both clients to end the test.
 
 ## Recyclers and extraction
 
@@ -184,7 +188,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 13. Magazines preserve up to
+seconds. Both peers need protocol version 14. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 

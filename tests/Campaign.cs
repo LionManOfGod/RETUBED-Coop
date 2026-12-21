@@ -499,14 +499,26 @@ static partial class Program
         };
         Check(!host.PressDoor(7, 5900) && !guest.PressDoor(200, 5900) &&
             guest.PressDoor(7, 5900) && !guest.PressDoor(7, 5901), "door role, bounds and cooldown");
-        host.PublishDoors(new byte[] { 0, 0, 0, 0, 0, 0, 0, 3 });
+        int payments = 0;
+        guest.CoinLocksReceived += (buffer, offset, count) =>
+        {
+            Check(count == PoseSession.MaxCoinLocks && PosePacket.Read(buffer, offset) == 25 &&
+                PosePacket.Read(buffer, offset + 4*(count-1)) == 0x80000032u,
+                "partial payment and unlocked coin lock");
+            payments++;
+        };
+        var locks = new uint[PoseSession.MaxCoinLocks];
+        locks[0] = 25;
+        locks[locks.Length-1] = 0x80000032u;
+        host.PublishDoors(new byte[] { 0, 0, 0, 0, 0, 0, 0, 3 }, locks);
+        host.PublishDoors(new byte[0], new uint[PoseSession.MaxCoinLocks+1]);
         host.PublishDoors(new byte[] { 4 });
         Thread.Sleep(20);
         host.Pump(5910);
         guest.Pump(5990);
         Thread.Sleep(20);
         host.Pump(6000);
-        Check(presses == 1 && states == 1, "door state validation and duplicate suppression");
+        Check(presses == 1 && states == 1 && payments == 1, "door state validation and duplicate suppression");
         Check(guest.PressDoor(8, 6300), "new press");
         Thread.Sleep(20);
         host.Pump(6310);

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -234,7 +235,6 @@ namespace RetubedCoop
                     sceneHandle = SceneManager.GetActiveScene().handle;
                     if (combat)
                     {
-                        if (session.Playing && !session.Sandbox) campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0, targets);
                         tint = new MaterialPropertyBlock();
                         local = squad.Join(session.LocalId, player.MaxHealth);
                         if (!guest) session.AllowVoice = session.AllowPing = CanPing;
@@ -245,6 +245,7 @@ namespace RetubedCoop
                         if (session.Sandbox) sandboxItems = new SandboxItems(shared, guest, smoke, items, player, session, targets);
                         else if (session.Playing)
                         {
+                            campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0, targets, shared);
                             campaign.Loot.Bind(shared, guest);
                             storage?.BeginFacility();
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && session.StageNumber == 0, storage);
@@ -281,7 +282,12 @@ namespace RetubedCoop
                 }
 
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
-                if (smoke && !returned && stashPanel != null) campaign.TrialStashDone = stashPanel.Verified;
+                if (smoke && !returned && stashPanel != null)
+                    campaign.TrialStashDone = stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
+                        shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
+                            s.Hand == Side.Right && HandoffTrial.Equipped(s) &&
+                            session.Tracks.TryGetValue(s.Owner, out var peer) && now - peer.ReceivedAt <= 150 &&
+                            peer.Latest.RightGrip.Id == s.Id && peer.Latest.RightGrip.Epoch == s.Epoch));
                 if (campaign == null) session.Pump(now);
                 simulated?.Pump(now);
                 bool publishAppearance = false;

@@ -6,9 +6,9 @@ namespace RetubedCoop
     public sealed partial class PoseSession
     {
         // Indexes address the ordered facility door list included in the layout check.
-        public const int MaxDoors = 200;
+        public const int MaxDoors = 200, MaxCoinLocks = 200;
         private const int DoorSize = 40 + MaxDoors, PressSize = 44;
-        private readonly byte[] doorBuffer = new byte[DoorSize];
+        private readonly byte[] doorBuffer = new byte[DoorSize + MaxCoinLocks * 4];
         private readonly byte[] pressBuffer = new byte[PressSize];
         private uint doorSequence, pressSequence;
         private bool receivedDoors, pressing;
@@ -17,14 +17,19 @@ namespace RetubedCoop
         // The buffer is borrowed and only valid during the callback.
         public event Action<byte[], int, int> DoorsReceived;
 
-        public void PublishDoors(byte[] flags)
+        public event Action<byte[], int, int> CoinLocksReceived;
+
+        // Each extra word contains a non-negative balance and the unlocked bit.
+        public void PublishDoors(byte[] flags, uint[] locks = null)
         {
-            if (host != null || !Playing || flags.Length > MaxDoors) return;
+            int extra = locks?.Length ?? 0;
+            if (host != null || !Playing || flags.Length > MaxDoors || extra > MaxCoinLocks) return;
             PosePacket.WriteHeader(doorBuffer, session, room, 10, LocalId);
             PosePacket.Write(doorBuffer, 32, ++doorSequence);
-            PosePacket.Write(doorBuffer, 36, (uint)flags.Length);
+            PosePacket.Write(doorBuffer, 36, (uint)(flags.Length | (extra << 16)));
             Buffer.BlockCopy(flags, 0, doorBuffer, 40, flags.Length);
-            Broadcast(doorBuffer, 0, DoorSize);
+            for (int i = 0; i < extra; i++) PosePacket.Write(doorBuffer, DoorSize + 4*i, locks[i]);
+            Broadcast(doorBuffer, 0, DoorSize + 4*extra);
         }
 
         public bool PressDoor(int index, long now)
@@ -57,16 +62,21 @@ namespace RetubedCoop
             if (!Playing) return false;
             if (host != null)
             {
-                if (!PosePacket.ReadHeader(incoming, length, session, room, 10, DoorSize, out ulong owner)
+                if (length < DoorSize || length > doorBuffer.Length ||
+                    !PosePacket.ReadHeader(incoming, length, session, room, 10, length, out ulong owner)
                     || owner != leader) return false;
                 uint sequence = PosePacket.Read(incoming, 32);
-                uint count = PosePacket.Read(incoming, 36);
+                uint counts = PosePacket.Read(incoming, 36);
+                int extra = (int)(counts >> 16);
+                if (length != DoorSize + 4*extra) return false;
+                uint count = counts & 65535;
                 if (count > MaxDoors || (receivedDoors && unchecked((int)(sequence - doorSequence)) <= 0))
                     return false;
                 for (int i = 0; i < count; i++) if (incoming[40 + i] > 3) return false;
                 receivedDoors = true;
                 doorSequence = sequence;
                 DoorsReceived?.Invoke(incoming, 40, (int)count);
+                CoinLocksReceived?.Invoke(incoming, DoorSize, extra);
                 return true;
             }
             if (!PosePacket.ReadHeader(incoming, length, session, room, 11, PressSize, out ulong player)

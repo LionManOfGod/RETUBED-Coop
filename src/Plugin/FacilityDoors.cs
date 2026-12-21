@@ -9,7 +9,7 @@ using ActionType = Footlong.DoorControlButton.DoorAction;
 
 namespace RetubedCoop
 {
-    internal sealed class FacilityDoors : IDisposable
+    internal sealed partial class FacilityDoors : IDisposable
     {
         private sealed class Entry
         {
@@ -38,6 +38,7 @@ namespace RetubedCoop
 
         public FacilityDoors(Action<int> add)
         {
+            IndexLocks(add);
             var controls = Object.FindObjectsByType<DoorControlButton>(FindObjectsSortMode.None);
             entries = Object.FindObjectsByType<Door>(FindObjectsSortMode.None)
                 .OrderBy(d => d.transform.position.x).ThenBy(d => d.transform.position.y)
@@ -60,12 +61,13 @@ namespace RetubedCoop
             Debug.Log($"[Campaign] Doors={entries.Length} controls={entries.Sum(e => e.Buttons.Length)}");
         }
 
-        public void Start(PoseSession network, bool isGuest, bool smoke, Dictionary<ulong, RemoteTarget> peers)
+        public void Start(PoseSession network, bool isGuest, bool smoke, Dictionary<ulong, RemoteTarget> peers, SharedItems items)
         {
             session = network;
             targets = peers;
             guest = isGuest;
             trial = smoke;
+            StartLocks(items);
             if (guest)
             {
                 client = this;
@@ -151,9 +153,10 @@ namespace RetubedCoop
                     var door = entries[i].Door;
                     if (door) flags[i] = (byte)((door.IsNotOpen ? 0 : 1) | (door.IsLocked ? 2 : 0));
                 }
-                session.PublishDoors(flags);
+                session.PublishDoors(flags, CaptureLocks());
             }
-            if (!trial || done || session.Tracks.Count == 0) return;
+            if (!trial || session.Tracks.Count == 0) return;
+            if (done) { CheckPayment(); return; }
             if (started == 0) started = now;
             if (now - started > 20000) throw new TimeoutException("Facility door trial stalled at " + selected);
             if (guest && selected < 0 && received)
@@ -209,10 +212,11 @@ namespace RetubedCoop
             }
         }
 
-        public bool Verified => done;
+        public bool Verified => done && !testPayment;
 
         public PoseFrame Reach(PoseFrame frame)
         {
+            if (done && guest && testPayment) return PayPose(frame);
             if (!trial || !guest || selected < 0 || done) return frame;
             var p = Position(entries[selected].Buttons[0]);
             var hand = new TrackedPose(p.x, p.y, p.z, 0, 0, 0, 1);
@@ -225,11 +229,9 @@ namespace RetubedCoop
             if (session == null) return;
             session.DoorPressed -= Handle;
             session.DoorsReceived -= Apply;
-            if (client == this)
-            {
-                client = null;
-                patch.UnpatchSelf();
-            }
+            if (client == this) client = null;
+            StopLocks();
+            patch.UnpatchSelf();
             session = null;
         }
     }

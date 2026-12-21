@@ -265,12 +265,12 @@ namespace RetubedCoop
                 ItemReceived?.Invoke(item, now);
                 return true;
             }
+            if (length >= 4 && (incoming[3] == 10 || incoming[3] == 11)) return ReceiveDoors(source, length, now);
             if (length == profilePacket.Length) return ReceiveProfile(source, length);
             if (length == withdrawal.Length) return ReceiveWithdrawal(source, length, now);
             if (length >= TubeSize && (incoming[3] == 16 || incoming[3] == 17)) return ReceivePack(source, length, now);
             if (length == ResourceSize) return ReceiveResources(source, length, now);
             if (length == BalanceSize) return ReceiveBalance(length);
-            if (length == DoorSize || length == PressSize) return ReceiveDoors(source, length, now);
             if (length == VoicePacket.Size) return ReceiveVoice(source, length, now);
             if (length == WorldPing.Size) return ReceivePing(source, length, now);
             if (host == null && length == ShotRequest.Size) return ReceiveShot(source, length, now);

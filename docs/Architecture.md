@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v13 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v14 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 13 |
+| 2 | Version 14 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -489,10 +489,22 @@ sends only the base item ID.
 
 Both clients enumerate up to 200 active doors in world position and yaw
 order. The map check includes door transforms and control counts. The host
-sends type 10 every 100 ms. Each 240-byte snapshot contains sequence and
-count at bytes 32 and 36 followed by one byte per door. Bit 0 is desired
+sends type 10 every 100 ms. Each snapshot carries a 240-byte base.
+Byte 32 starts the sequence word. The next word contains the door count
+in its low 16 bits and the coin lock count in its high 16 bits.
+One byte per door starts at offset 40. Bit 0 is desired
 open and bit 1 is locked. Guests discard stale snapshots and apply native
 lock and animation targets. The host owns automatic closing.
+
+The facility fingerprint also covers coin slot positions and costs.
+Starting at byte 240 each coin lock adds one little-endian word with
+the balance in bits 0–30 and the unlocked flag in bit 31. Up to 200
+locks fit in a 1,040-byte snapshot. The host checks physical slot contact,
+a held coin and a 200 ms deposit interval. It removes the coin before
+calling the native deposit routine. A guest applies the balance display,
+lights and slot availability without firing the native unlock event again.
+Only registered facility coin locks use this path. ATMs keep their separate
+account rules.
 
 Guest presses use type 11, a 44-byte request with sequence, tracked frame
 time and door index. A press repeats for up to 350 ms. The host checks
@@ -500,7 +512,7 @@ the endpoint, sequence, rate, tracking age and player state. It requires
 an active unlocked control within 45 cm of either hand and 1.8 m of the
 head. The closest eligible open, close or toggle control runs its native
 press behavior. This does not handle guest ranged activation, keycards,
-payment or propagation of arbitrary scripted button side effects.
+or propagation of arbitrary scripted button side effects.
 
 ## Proximity voice
 
