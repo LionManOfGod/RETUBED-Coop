@@ -5,7 +5,8 @@ namespace RetubedCoop
 {
     public sealed partial class PoseSession
     {
-        private readonly byte[] lookBuffer = new byte[Appearance.MaxSize];
+        private readonly byte[] lookBuffer = new byte[Appearance.MaxSnapshot];
+        private readonly byte[] tail = new byte[Appearance.Prefix + Appearance.MaxSnapshot - Appearance.MaxSize];
         private readonly Dictionary<ulong, Appearance> looks = new Dictionary<ulong, Appearance>();
         public IReadOnlyDictionary<ulong, Appearance> Looks => looks;
 
@@ -13,19 +14,45 @@ namespace RetubedCoop
         {
             if (Returning || (CampaignSeed.HasValue && !Playing) || !localFrame.Head.IsValid) return;
             int n = look.Encode(lookBuffer, session, room, LocalId, part, localFrame.TimeMilliseconds);
-            if (host == null) Broadcast(lookBuffer, 0, n);
-            else Send(lookBuffer, host, n);
+            SendLook(lookBuffer, n, 0);
+        }
+
+        private void SendLook(byte[] snapshot, int length, ulong except)
+        {
+            void Page(byte[] data, int size)
+            {
+                if (host == null) Broadcast(data, except, size);
+                else Send(data, host, size);
+            }
+            if (length <= Appearance.MaxSize)
+            {
+                Page(snapshot, length);
+                return;
+            }
+            int extra = length - Appearance.MaxSize;
+            System.Buffer.BlockCopy(snapshot, 0, tail, 0, Appearance.Prefix);
+            System.Buffer.BlockCopy(snapshot, Appearance.MaxSize, tail, Appearance.Prefix, extra);
+            snapshot[3] = Appearance.First;
+            tail[3] = Appearance.Last;
+            Page(snapshot, Appearance.MaxSize);
+            Page(tail, Appearance.Prefix + extra);
         }
 
         private bool ReceiveLook(IPEndPoint source, int length, long now)
         {
-            if (length < Appearance.Header || length > Appearance.MaxSize ||
+            if (length < (incoming[3] == Appearance.Last ? Appearance.Prefix : Appearance.Header) || length > Appearance.MaxSize ||
                 !PosePacket.ReadHeader(incoming, length, session, room, incoming[3], length, out var id) ||
                 id == LocalId || !tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 500 ||
                 (host == null && !routes[id].Equals(source))) return false;
             int age = unchecked((int)(track.Latest.TimeMilliseconds - PosePacket.Read(incoming, 36)));
             if (age < -200 || age > 750) return false;
             if (!looks.TryGetValue(id, out var look)) looks.Add(id, look = new Appearance());
+            if (incoming[3] == Appearance.First || incoming[3] == Appearance.Last)
+            {
+                if (!look.ReceivePage(incoming, length, now, out int complete)) return false;
+                if (host == null && complete != 0) SendLook(look.Pending, complete, id);
+                return true;
+            }
             if (!look.Accept(incoming, length, incoming[3] - 27, now)) return false;
             if (host == null) Broadcast(incoming, id, length);
             return true;

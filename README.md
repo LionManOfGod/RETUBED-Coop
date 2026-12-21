@@ -44,9 +44,10 @@ glove as they do in the game. An occupied native holster displays its
 item until the owner draws it. These visuals grant no access to another
 player's pockets. Shared handoffs still use the grip system.
 
-Each appearance update carries up to 24 pocket items. Magazines and
-attachments share the remaining packet space, so a full loadout can
-omit some attachments from the remote view.
+Each appearance update carries up to 24 visible pocket items plus 24
+magazines and attachments combined. Large updates use two packets.
+If one is lost, teammates keep seeing the previous loadout until the
+next complete update.
 
 The desktop appearance trial uses `$env:RETUBED_COOP_TRIAL_LOOK = '1'`
 with `./scripts/Start-Hub.ps1 -Pair -Combat`. Each disposable profile

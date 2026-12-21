@@ -253,7 +253,8 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == 33) return ReceiveBay(length);
             if (length >= 4 && incoming[3] == 32) return ReceiveScore(length);
             if (length >= 4 && (incoming[3] == 30 || incoming[3] == 31)) return ReceiveSpawn(source, length, now);
-            if (length >= 4 && incoming[3] >= 27 && incoming[3] <= 29) return ReceiveLook(source, length, now);
+            if (length >= 4 && ((incoming[3] >= 27 && incoming[3] <= 29) ||
+                incoming[3] == Appearance.First || incoming[3] == Appearance.Last)) return ReceiveLook(source, length, now);
             if (length >= 4 && (incoming[3] == 19 || incoming[3] == 20)) return ReceiveStash(source, length, now);
             if (length == exitRequest.Length && (incoming[3] == 21 || incoming[3] == 25)) return ReceiveExit(source, length, now);
             if (host != null && length >= ItemState.Size && incoming[3] == 8)

@@ -123,7 +123,7 @@ parts use the wearer's actual mounted transform. Visible pocket props
 are reconstructed with the native pocket origin. No other player's
 inventory scripts, physics or interactions are instantiated.
 
-Type 27 is a complete appearance snapshot at most every 100 ms. It
+Players send a complete appearance snapshot at most every 100 ms. It
 includes sequence, pose timestamp, height, pocket count, nine wearable
 IDs, three gear mounts and up to 24 visible pocket items. Each item
 uses 36 bytes for catalog ID, pose relative to head yaw and scale.
@@ -131,8 +131,13 @@ The low byte of the count stores the number of pockets and the upper
 bits count trailing 40-byte fittings. Each fitting identifies a pocket
 or hand, base item, fitted item and local pose. Pockets use the native
 pocket origin and hands use the firearm transform. A new snapshot
-replaces the entire list. Up to 24 fittings fit within the 1200-byte
-packet budget, falling to four when all 24 pocket entries are in use.
+replaces the entire list, with up to 24 fittings even at full pocket capacity.
+Type 27 carries snapshots up to 1200 bytes. Larger snapshots use type 35
+for the first 1200 bytes and type 36 for the remainder with a repeated
+40-byte header, sequence and timestamp. Each receiver buffers at most one
+incomplete snapshot per player (1992 bytes). Pages may arrive in either
+order. Only a complete, validated snapshot replaces the visible gear or
+gets relayed. The next full update recovers from loss.
 Types 28 and 29 send left and right glove roots relative to the
 controller and 26 local bone poses each. Hosts validate sender route,
 freshness, local bounds and ordering before relaying. Full snapshots

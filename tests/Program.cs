@@ -683,8 +683,6 @@ static partial class Program
         Thread.Sleep(20);
         b.Pump(125);
         Check(peer.Count == 0 && peer.FittingCount == 0 && peer.Worn[7] == 0 && peer.Worn[8] == 42, "unholster and independent glove change");
-        host.Pump(5000);
-        Check(host.Looks.Count == 0, "cleanup on tracking expiry");
         look.Count = Appearance.Capacity;
         look.FittingCount = Appearance.MaxFittings;
         for (int i=0; i<look.Count; i++)
@@ -693,11 +691,65 @@ static partial class Program
             look.Scale[i] = 1;
             look.Mounts[i] = joint;
         }
-        for (int i=1; i<look.FittingCount; i++) look.Fittings[i] = look.Fittings[0];
+        for (int i=0; i<look.FittingCount; i++)
+            look.Fittings[i] = new Appearance.Fitting { Parent = (uint)i, ParentId = 72, Item = (uint)(73+i), Pose = joint };
+        a.PublishLook(look, 0);
+        Thread.Sleep(20);
+        host.Pump(160);
+        Thread.Sleep(20);
+        b.Pump(180);
+        Check(peer.Count == Appearance.Capacity && peer.FittingCount == Appearance.MaxFittings &&
+            peer.Fittings[23].Item == 96 && peer.Fittings[23].Parent == 23, "complete heavy loadout relay");
+        packet = new byte[Appearance.MaxSnapshot];
         length = look.Encode(packet, key.ToByteArray(), 18, a.LocalId, 0, 80);
         var full = new Appearance();
-        Check(length <= 1200 && !full.Accept(packet, length-1, 0, 1) && full.Accept(packet,length,0,2) &&
-            full.FittingCount == 4 && full.Count == Appearance.Capacity, "maximum pocket packet and fitting budget");
+        var tail = new byte[Appearance.MaxSize];
+        int extra = length - Appearance.MaxSize;
+        int size = Appearance.Prefix + extra;
+        Buffer.BlockCopy(packet,0,tail,0,Appearance.Prefix);
+        Buffer.BlockCopy(packet,Appearance.MaxSize,tail,Appearance.Prefix,extra);
+        packet[3] = Appearance.First;
+        tail[3] = Appearance.Last;
+        Check(length == Appearance.MaxSnapshot && size <= 1200 &&
+            full.ReceivePage(tail,size,1,out int done) && done == 0 && !full.Seen[0] &&
+            !full.ReceivePage(tail,size,2,out _) &&
+            !full.ReceivePage(packet,1199,3,out _) &&
+            full.ReceivePage(packet,1200,4,out done) && done == length &&
+            full.FittingCount == Appearance.MaxFittings && full.Count == Appearance.Capacity,
+            "reversed pages, duplicate and truncation");
+        uint seq = look.Sequence[0];
+        PosePacket.Write(packet,32,seq+1);
+        Check(full.ReceivePage(packet,1200,40,out done) && done == 0, "missing tail");
+        PosePacket.Write(tail,32,seq+2);
+        Check(full.ReceivePage(tail,size,70,out done) && done == 0 &&
+            !full.ReceivePage(packet,1200,71,out _), "never combine different snapshots");
+        PosePacket.Write(packet,32,seq+2);
+        PosePacket.Write(packet,36,81);
+        Check(!full.ReceivePage(packet,1200,72,out _), "mismatched timestamp");
+        PosePacket.Write(packet,36,80);
+        PosePacket.Write(tail,size-Appearance.FittingSize,500);
+        var invalid = new Appearance();
+        Check(invalid.ReceivePage(packet,1200,80,out _) && !invalid.ReceivePage(tail,size,81,out _) &&
+            !invalid.Seen[0], "invalid parent on second page");
+        // 168 + 21*36 + 7*40 = 1204 bytes. The final page is only 44 bytes.
+        look.Count = 21;
+        look.FittingCount = 7;
+        a.PublishLook(look,0);
+        Thread.Sleep(20);
+        host.Pump(190);
+        Thread.Sleep(20);
+        b.Pump(210);
+        Check(peer.Count == 21 && peer.FittingCount == 7 && peer.Fittings[6].Item == 79,
+            "short final page relayed");
+        look.Count = look.FittingCount = 0;
+        a.PublishLook(look,0);
+        Thread.Sleep(20);
+        host.Pump(220);
+        Thread.Sleep(20);
+        b.Pump(240);
+        Check(peer.Count == 0 && peer.FittingCount == 0, "small snapshot clears full loadout");
+        host.Pump(5000);
+        Check(host.Looks.Count == 0, "cleanup on tracking expiry");
         Console.WriteLine("PASS wearable, holster and fitting relay, glove joints, removal, expiry and sender checks");
     }
 

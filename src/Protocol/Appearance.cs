@@ -7,6 +7,13 @@ namespace RetubedCoop
     {
         public const int Slots = 9, Capacity = 24, Fingers = 26;
         public const int Header = 168, MaxSize = 1200, FittingSize = 40, MaxFittings = 24;
+        internal const int MaxSnapshot = Header + Capacity * 36 + MaxFittings * FittingSize;
+        internal const byte First = 35, Last = 36;
+        internal const int Prefix = 40;
+        internal readonly byte[] Pending = new byte[MaxSnapshot];
+        private int pendingParts, pendingLength;
+        private uint pendingSequence, pendingStamp;
+
         public struct Fitting
         {
             // Pocket index, or Capacity + hand index. ParentId guards against a newer hand pose.
@@ -40,7 +47,7 @@ namespace RetubedCoop
             }
             PosePacket.WriteFloat(b, 40, Height);
             int end = Header + Count * 36;
-            int fitted = Math.Min(FittingCount, (MaxSize - end) / FittingSize);
+            int fitted = FittingCount;
             PosePacket.Write(b, 44, (uint)(Count | (fitted << 8)));
             for (int i = 0; i < Slots; i++) PosePacket.Write(b, 48 + 4*i, Worn[i]);
             for (int i=0; i<3; i++) PosePacket.WritePose(b,84+i*28,Gear[i]);
@@ -65,6 +72,42 @@ namespace RetubedCoop
 
         private static bool Local(TrackedPose p, float limit) =>
             p.IsValid && p.X*p.X + p.Y*p.Y + p.Z*p.Z <= limit*limit;
+
+        // Keep the last complete outfit on screen until both pages pass validation.
+        // A new sequence replaces an incomplete one without mixing pocket indexes.
+        internal bool ReceivePage(byte[] b, int length, long now, out int complete)
+        {
+            complete = 0;
+            bool first = b[3] == First;
+            if (first ? length != MaxSize : b[3] != Last || length <= Prefix ||
+                length > Prefix + MaxSnapshot - MaxSize) return false;
+            uint seq = PosePacket.Read(b, 32), stamp = PosePacket.Read(b, 36);
+            if (Seen[0] && (unchecked((int)(seq - Sequence[0])) <= 0 || now - Received[0] < 20)) return false;
+            if (pendingParts == 0 || unchecked((int)(seq - pendingSequence)) > 0)
+            {
+                pendingParts = 0;
+                pendingSequence = seq;
+                pendingStamp = stamp;
+            }
+            int bit = first ? 1 : 2;
+            if (pendingSequence != seq || pendingStamp != stamp || (pendingParts & bit) != 0) return false;
+            if (first)
+            {
+                Buffer.BlockCopy(b, 0, Pending, 0, length);
+                Pending[3] = 27;
+            }
+            else
+            {
+                pendingLength = MaxSize + length - Prefix;
+                Buffer.BlockCopy(b, Prefix, Pending, MaxSize, length - Prefix);
+            }
+            pendingParts |= bit;
+            if (pendingParts != 3) return true;
+            pendingParts = 0;
+            if (!Accept(Pending, pendingLength, 0, now)) return false;
+            complete = pendingLength;
+            return true;
+        }
 
         internal bool Accept(byte[] b, int length, int part, long now)
         {
