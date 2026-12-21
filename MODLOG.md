@@ -63,3 +63,16 @@ matched at 54.86246. An earlier run hit a VirtualJoint teardown exception.
 After explicitly cleaning up trial equipment and waiting two frames before
 exit, both summaries reported zero exceptions and no crash. All six test
 groups passed. VR firing and live inventory reconciliation remain untested.
+
+## Remote firearms and aim
+
+Protocol v2 carries two held firearm slots. Combat peers render rigid meshes
+and host AI receives each remote muzzle through ArmedComp. Added dual wield,
+invalid pose, reach and holster checks. All six test groups passed.
+
+The first paired trial built 13 M1911A1 meshes and recorded seven armed
+writes. The host again logged VirtualJoint.ResetToLockedPose during Unity
+shutdown. This remains intermittent. The final paired run required an unarmed
+AI write after six armed writes. It passed with matching health 46.6935959
+and zero exceptions on both sides. The scripted trial uses a captured pistol
+pose, so real VR grip detection and visual alignment still need headset tests.

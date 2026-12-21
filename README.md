@@ -46,7 +46,8 @@ simulated guest and checks its received health snapshot.
 ReturnFire launches two isolated desktop clients. After the guard lands two
 hits, the test stops its attack and fires a native guest pistol at the guard.
 The host checks that a single projectile credited to the guest caused damage.
-The guest checks its receipt and the guard's replicated damage state. The
+The host also checks the guest pistol appears in its AI targeting state and
+clears when holstered. The guest checks its receipt and the guard's replicated damage state. The
 scripted shot and guard are confined to desktop tests.
 
 ## Two-PC headset check
@@ -72,11 +73,12 @@ against the same fixed landmark, then turn, crouch, teleport and move each
 hand independently. Check that closing a guest removes its markers within
 three seconds and rejoining restores them. Exit and relaunch for a new room.
 For projectile tests add `-Combat` on both PCs. This enables unarmored
-head and torso hitboxes on the host and applies health to guests. Host-side
+head and torso hitboxes on the host and applies health to guests. Peers show
+held firearm meshes and the host supplies each guest's aim to native AI. Host-side
 enemies appear as visual proxies on guests, using the guest's local game assets.
 Guest fire currently supports single-barrel, single-projectile rounds. Host
-ballistics use the round's base velocity. Shared ammo accounting, remote
-player weapon models, revives and synchronized deaths remain pending. The headset path
+ballistics use the round's base velocity. Shared ammo accounting, weapon
+attachments, revives and synchronized deaths remain pending. The headset path
 does not spawn a guard.
 Only share source or the plugin DLL. The ignored lab contains local runtime
 libraries, test saves and logs.

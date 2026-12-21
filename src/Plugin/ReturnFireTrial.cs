@@ -24,6 +24,8 @@ namespace RetubedCoop
     internal sealed class ReturnFireTrial
     {
         private FirearmBase pistol;
+        public HeldGun TrialGun { get; private set; }
+        private RemoteTarget shooter;
         private long shotAt;
         private long started;
         private TrialImpact impact;
@@ -39,6 +41,7 @@ namespace RetubedCoop
 
         public void PrepareHost(Sosig guard, RemoteTarget target)
         {
+            shooter = target;
             guard.brain.RemoveAllBehaviors();
             // Leave the weapon in place for the replicated firing pose.
             // The trial removes decision making, then empties the NPC gun.
@@ -64,6 +67,9 @@ namespace RetubedCoop
                 (head.Integrity >= integrity && guard.body.Mustard >= mustard && !guard.Dead)) return false;
             if (impactAt == 0) impactAt = elapsed;
             if (elapsed - impactAt < 1600) return false;
+            if (!shooter.Holstered || shooter.Arms.armedFirearm)
+                throw new InvalidOperationException("Expected native remote aim followed by holster.");
+            Debug.Log($"[CoopTrial] PASS remote gun rendered and holstered, armed writes={shooter.ArmedWrites}");
             Debug.Log($"[CoopTrial] PASS guest projectile damaged host guard. Integrity={head.Integrity}, mustard={guard.body.Mustard}");
             return true;
         }
@@ -74,6 +80,7 @@ namespace RetubedCoop
             if (now - started > 10000) throw new TimeoutException("Guest shot was not acknowledged.");
             if (shotAt != 0)
             {
+                if (now - shotAt > 500) TrialGun = default;
                 if (session.PendingShots > 0 || now - shotAt < 800) return false;
                 if (fire.Submitted != 1 || session.AcknowledgedShots != 1)
                     throw new InvalidOperationException($"Guest shot receipts={session.AcknowledgedShots}, submitted={fire.Submitted}");
@@ -112,6 +119,7 @@ namespace RetubedCoop
             pistol.transform.position += eye + direction.normalized * .55f - muzzle.position;
             Physics.SyncTransforms();
             Debug.Log($"[CoopTrial] Guest firing {pistol.name} at {direction} from {muzzle.position}");
+            TrialGun = HeldGunView.Capture(items, pistol, new TrackedPose(eye.x, eye.y, eye.z, 0, 0, 0, 1));
             pistol.Fire(barrel.chamber, barrel);
             if (fire.Submitted != 1) throw new InvalidOperationException("Native firing did not produce a guest shot.");
             shotAt = now;

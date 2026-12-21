@@ -11,6 +11,8 @@ namespace RetubedCoop
             Qx = qx; Qy = qy; Qz = qz; Qw = qw;
         }
 
+        internal bool Empty => X == 0 && Y == 0 && Z == 0 && Qx == 0 && Qy == 0 && Qz == 0 && Qw == 0;
+
         public bool IsValid
         {
             get
@@ -23,19 +25,47 @@ namespace RetubedCoop
         }
     }
 
+    public readonly struct HeldGun
+    {
+        public readonly uint Item;
+        public readonly TrackedPose Root, Muzzle;
+
+        public HeldGun(uint item, TrackedPose root, TrackedPose muzzle)
+        {
+            Item = item;
+            Root = root;
+            Muzzle = muzzle;
+        }
+
+        private static bool Near(TrackedPose point, TrackedPose head)
+        {
+            float x = point.X - head.X, y = point.Y - head.Y, z = point.Z - head.Z;
+            return x * x + y * y + z * z <= 6.25f;
+        }
+
+        public bool ValidFor(TrackedPose head) => Item == 0
+            ? Root.Empty && Muzzle.Empty
+            : Root.IsValid && Muzzle.IsValid && Near(Root, head) && Near(Muzzle, head);
+    }
+
     public readonly struct PoseFrame
     {
         public readonly uint Sequence, TimeMilliseconds;
         public readonly TrackedPose Head, LeftHand, RightHand;
 
+        public readonly HeldGun LeftGun, RightGun;
+
         public PoseFrame(uint sequence, uint timeMilliseconds, TrackedPose head,
-                         TrackedPose leftHand, TrackedPose rightHand)
+                         TrackedPose leftHand, TrackedPose rightHand,
+                         HeldGun leftGun = default, HeldGun rightGun = default)
         {
             Sequence = sequence;
             TimeMilliseconds = timeMilliseconds;
             Head = head; LeftHand = leftHand; RightHand = rightHand;
+            LeftGun = leftGun; RightGun = rightGun;
         }
 
-        public bool IsValid => Head.IsValid && LeftHand.IsValid && RightHand.IsValid;
+        public bool IsValid => Head.IsValid && LeftHand.IsValid && RightHand.IsValid &&
+            LeftGun.ValidFor(Head) && RightGun.ValidFor(Head);
     }
 }

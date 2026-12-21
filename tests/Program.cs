@@ -50,6 +50,24 @@ static class Program
                 Check(!Valid(PosePacket.Size), "invalid pose");
             }
         }
+        var plain = Frame(12, 34);
+        var muzzle = new TrackedPose(.2f, 1.65f, -1.5f, 0, 0, 0, 1);
+        var gun = new HeldGun(42, plain.Head, muzzle);
+        var armed = new PoseFrame(12, 34, plain.Head, plain.LeftHand, plain.RightHand, gun, gun);
+        Check(new PosePacket(player, armed).Encode(bytes, session, 45) &&
+            PosePacket.TryDecode(bytes, PosePacket.Size, session, 45, out var both) &&
+            both.Frame.Equals(armed), "dual wield");
+        foreach (int offset in new[] { 124, 184 })
+        {
+            foreach (int field in new[] { 0, 4, 32, 56 })
+            {
+                new PosePacket(player, armed).Encode(bytes, session, 45);
+                BitConverter.GetBytes(field == 0 ? 0f : 17f).CopyTo(bytes, offset + field);
+                Check(!Valid(PosePacket.Size), "invalid gun reference, reach or rotation");
+            }
+        }
+        Check(new PosePacket(player, plain).Encode(bytes, session, 45) && Valid(PosePacket.Size),
+            "holster clears reused buffer");
         Check(!new PosePacket(player, default).Encode(bytes, session, 45), "zero quaternion");
         Console.WriteLine("PASS 100000 frames, wire order, malformed packets and isolation");
     }

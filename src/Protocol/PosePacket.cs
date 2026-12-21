@@ -3,11 +3,11 @@ using System.Runtime.InteropServices;
 
 namespace RetubedCoop
 {
-    // Fixed-size v1 packet. All integers and IEEE 754 values are little endian.
+    // Fixed-size v2 packet. All integers and IEEE 754 values are little endian.
     public readonly struct PosePacket
     {
-        public const int Size = 124;
-        public const byte Version = 1;
+        public const int Size = 244;
+        public const byte Version = 2;
         public readonly ulong Player;
         public readonly PoseFrame Frame;
 
@@ -67,6 +67,16 @@ namespace RetubedCoop
                 ReadFloat(buffer, offset + 24));
         }
 
+        private static void WriteGun(byte[] buffer, int offset, HeldGun gun)
+        {
+            Write(buffer, offset, gun.Item);
+            WritePose(buffer, offset + 4, gun.Root);
+            WritePose(buffer, offset + 32, gun.Muzzle);
+        }
+
+        private static HeldGun ReadGun(byte[] buffer, int offset) =>
+            new HeldGun(Read(buffer, offset), ReadPose(buffer, offset + 4), ReadPose(buffer, offset + 32));
+
         public bool Encode(byte[] buffer, byte[] session, uint room)
         {
             if (buffer == null || buffer.Length < Size || session == null ||
@@ -78,6 +88,8 @@ namespace RetubedCoop
             WritePose(buffer, 40, Frame.Head);
             WritePose(buffer, 68, Frame.LeftHand);
             WritePose(buffer, 96, Frame.RightHand);
+            WriteGun(buffer, 124, Frame.LeftGun);
+            WriteGun(buffer, 184, Frame.RightGun);
             return true;
         }
 
@@ -114,7 +126,8 @@ namespace RetubedCoop
             packet = default;
             if (!ReadHeader(buffer, length, session, room, 1, Size, out var player)) return false;
             var frame = new PoseFrame(Read(buffer, 32), Read(buffer, 36),
-                ReadPose(buffer, 40), ReadPose(buffer, 68), ReadPose(buffer, 96));
+                ReadPose(buffer, 40), ReadPose(buffer, 68), ReadPose(buffer, 96),
+                ReadGun(buffer, 124), ReadGun(buffer, 184));
             if (!frame.IsValid) return false;
             packet = new PosePacket(player, frame);
             return true;

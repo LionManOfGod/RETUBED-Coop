@@ -16,6 +16,7 @@ namespace RetubedCoop
     {
         private readonly Stopwatch clock = new Stopwatch();
         private readonly Dictionary<ulong, Transform[]> avatars = new Dictionary<ulong, Transform[]>();
+        private readonly Dictionary<ulong, HeldGunView[]> guns = new Dictionary<ulong, HeldGunView[]>();
         private readonly List<ulong> removed = new List<ulong>();
         private PoseSession session;
         private PoseSession simulated;
@@ -91,7 +92,7 @@ namespace RetubedCoop
         private static uint RoomFingerprint()
         {
             // Fixed Hub only. Build IDs protect the prototype against mismatched binaries.
-            string identity = "Hub-v1/" + Application.unityVersion + "/" +
+            string identity = "Hub-v2/" + Application.unityVersion + "/" +
                 typeof(Player).Assembly.ManifestModule.ModuleVersionId + "/" +
                 typeof(PresencePlugin).Assembly.ManifestModule.ModuleVersionId;
             uint hash = 2166136261;
@@ -142,6 +143,16 @@ namespace RetubedCoop
                         {
                             frame = new PoseFrame(frame.Sequence, frame.TimeMilliseconds,
                                 Offset(frame.Head), Offset(frame.LeftHand), Offset(frame.RightHand));
+                        }
+                        if (combat)
+                        {
+                            var a = HeldGunView.Held(player.LeftInteractionHand);
+                            var b = HeldGunView.Held(player.RightInteractionHand);
+                            var leftGun = HeldGunView.Capture(items, a, frame.Head);
+                            var rightGun = reply != null && guest ? reply.TrialGun :
+                                a == b ? default : HeldGunView.Capture(items, b, frame.Head);
+                            frame = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head,
+                                frame.LeftHand, frame.RightHand, leftGun, rightGun);
                         }
                         if (!pair || !guest || !Paused(now)) session.Publish(frame);
                         if (simulated != null && !Paused(now))
@@ -317,6 +328,7 @@ namespace RetubedCoop
                 {
                     markers = new[] { Marker("head", .2f), Marker("left", .09f), Marker("right", .09f) };
                     avatars.Add(entry.Key, markers);
+                    if (combat) guns.Add(entry.Key, new[] { new HeldGunView(), new HeldGunView() });
                     if (!guest)
                     {
                         var target = new RemoteTarget(player, markers[0]);
@@ -334,6 +346,19 @@ namespace RetubedCoop
                 Move(markers[0], frame.Head, blend);
                 Move(markers[1], frame.LeftHand, blend);
                 Move(markers[2], frame.RightHand, blend);
+                if (combat)
+                {
+                    var pairViews = guns[entry.Key];
+                    var left = pairViews[0].Render(items, frame.LeftGun, blend);
+                    var right = pairViews[1].Render(items, frame.RightGun, blend);
+                    if (!guest)
+                    {
+                        targets[entry.Key].Arms = new Footlong.AI.ArmedComp(false, left.present || right.present)
+                        {
+                            firearmAimA = left, firearmAimB = right
+                        };
+                    }
+                }
             }
         }
 
@@ -343,6 +368,11 @@ namespace RetubedCoop
             {
                 target.Dispose();
                 targets.Remove(id);
+            }
+            if (guns.TryGetValue(id, out var views))
+            {
+                foreach (var view in views) view.Dispose();
+                guns.Remove(id);
             }
             foreach (var marker in avatars[id]) if (marker) Destroy(marker.gameObject);
             avatars.Remove(id);

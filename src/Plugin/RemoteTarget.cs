@@ -43,6 +43,9 @@ namespace RetubedCoop
             Debug.Log($"[CoopTrial] Remote ballistic hit from {attacker}, damage={damage}, health={Health}");
             if (Health == 0) system.MarkDestroy(entity);
         }
+        public ArmedComp Arms;
+        public int ArmedWrites { get; private set; }
+        public bool Holstered { get; private set; }
         public int Writes { get; private set; }
 
         public RemoteTarget(Player player, Transform head)
@@ -82,6 +85,14 @@ namespace RetubedCoop
         {
             if (disposed || !head || target != entity) return;
             system.UpdateTransform(entity, head);
+            if (!Active) return;
+            manager.SetComponentData(entity, Arms);
+            if (Arms.armedFirearm)
+            {
+                ArmedWrites++;
+                Holstered = false;
+            }
+            else if (ArmedWrites > 0) Holstered = true;
             Writes++;
         }
 

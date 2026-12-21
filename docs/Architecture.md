@@ -8,13 +8,13 @@ userdata path. Pair mode also separates host and guest loaders, profiles and log
 
 ## Wire format
 
-Each v1 pose datagram is exactly 124 bytes. All numbers are little endian.
+Each v2 pose datagram is exactly 244 bytes. All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 1 |
+| 2 | Version 2 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit Hub and build fingerprint |
@@ -22,6 +22,14 @@ Header offsets are in bytes.
 | 32 | 32-bit sequence |
 | 36 | 32-bit monotonic elapsed milliseconds at sender |
 | 40, 68, 96 | Head, left grip and right grip |
+| 124, 184 | Left and right firearm, each a uint32 content ID, root pose and muzzle pose |
+
+Empty slots are zeroed. Firearm roots and muzzles must lie within 2.5 m of
+the head. Two hands on the same firearm transmit one model. In combat mode,
+peers render rigid meshes from local firearm assets. The host updates the
+native ArmedComp for each guest with the two muzzle positions and forward
+directions. This is an aim signal only. Inventory and shot authorization
+remain separate. Both PCs must use the same plugin build.
 
 Each pose contains seven binary32 values, world position XYZ in metres and
 rotation XYZW. Use the same fixed Hub world origin on each participant.
@@ -64,8 +72,7 @@ sequence, body ID, held weapon ID, cumulative shots, severed joints and hidden
 links. Offset 56 holds eight uint32 outfit IDs. The four link poses begin
 at 88, weapon pose at 200 and last muzzle pose at 228. Remaining mustard and
 head integrity are floats at 256 and 260, followed by a uint32 death flag.
-Body, weapon and
-outfit references are stable hashes of the installed content reference IDs.
+Body, weapon and outfit references are stable hashes of the installed content reference IDs.
 
 The guest accepts enemy updates only from the host. A render-only skeleton
 uses local bind poses, materials and meshes. Link motion is smoothed, with

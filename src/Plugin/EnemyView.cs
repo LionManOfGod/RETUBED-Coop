@@ -94,7 +94,7 @@ namespace RetubedCoop
             }
         }
 
-        private static int AddRigidMeshes(Transform template, Transform parent)
+        internal static int AddRigidMeshes(Transform template, Transform parent)
         {
             int count = 0;
             foreach (var renderer in template.GetComponentsInChildren<MeshRenderer>(true))
