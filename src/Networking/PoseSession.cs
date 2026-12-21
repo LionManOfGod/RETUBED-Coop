@@ -14,6 +14,8 @@ namespace RetubedCoop
         private readonly byte[] session;
         private readonly uint room;
         private readonly byte[] incoming = new byte[EnemySnapshot.Size + 1];
+        private readonly byte[] itemBuffer = new byte[ItemState.Size];
+        public event Action<ItemState, long> ItemReceived;
         private readonly byte[] enemyBuffer = new byte[EnemySnapshot.Size];
         private readonly Dictionary<ulong, EnemyTrack> enemies = new Dictionary<ulong, EnemyTrack>();
         private EnemySnapshot scratch = new EnemySnapshot();
@@ -154,6 +156,14 @@ namespace RetubedCoop
             return true;
         }
 
+        public bool PublishItem(ItemState item)
+        {
+            if (host != null || !item.Valid) return false;
+            item.Encode(itemBuffer, session, room);
+            Broadcast(itemBuffer, 0, ItemState.Size);
+            return true;
+        }
+
         public bool PublishEnemy(EnemySnapshot state)
         {
             if (host != null || !state.Encode(enemyBuffer, session, room)) return false;
@@ -224,6 +234,12 @@ namespace RetubedCoop
         private bool Process(IPEndPoint source, int length, long now)
         {
             if (host != null && !host.Equals(source)) return false;
+            if (host != null && length == ItemState.Size)
+            {
+                if (!ItemState.Decode(incoming, length, session, room, out var state)) return false;
+                ItemReceived?.Invoke(state, now);
+                return true;
+            }
             if (length == VoicePacket.Size) return ReceiveVoice(source, length, now);
             if (length == WorldPing.Size) return ReceivePing(source, length, now);
             if (host == null && length == ShotRequest.Size) return ReceiveShot(source, length, now);

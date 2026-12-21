@@ -54,18 +54,21 @@ namespace RetubedCoop
         public readonly TrackedPose Head, LeftHand, RightHand;
 
         public readonly HeldGun LeftGun, RightGun;
+        public readonly Grip LeftGrip, RightGrip;
 
         public PoseFrame(uint sequence, uint timeMilliseconds, TrackedPose head,
                          TrackedPose leftHand, TrackedPose rightHand,
-                         HeldGun leftGun = default, HeldGun rightGun = default)
+                         HeldGun leftGun = default, HeldGun rightGun = default,
+                         Grip leftGrip = default, Grip rightGrip = default)
         {
             Sequence = sequence;
             TimeMilliseconds = timeMilliseconds;
             Head = head; LeftHand = leftHand; RightHand = rightHand;
             LeftGun = leftGun; RightGun = rightGun;
+            LeftGrip = leftGrip; RightGrip = rightGrip;
         }
 
         public bool IsValid => Head.IsValid && LeftHand.IsValid && RightHand.IsValid &&
-            LeftGun.ValidFor(Head) && RightGun.ValidFor(Head);
+            LeftGun.ValidFor(Head) && RightGun.ValidFor(Head) && LeftGrip.Valid && RightGrip.Valid;
     }
 }

@@ -5,6 +5,7 @@ param(
     [switch]$Smoke,
     [switch]$Threat,
     [switch]$ReturnFire,
+    [switch]$Handoff,
     [switch]$Revive,
     [switch]$Combat,
     [switch]$Pair,
@@ -17,6 +18,11 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
 $Root = (Resolve-Path -LiteralPath $Root).Path
+if ($Handoff) {
+    if ($Revive -or $Threat -or $ReturnFire) { throw 'Run -Handoff separately from other trials.' }
+    $Pair = $true
+    $Combat = $true
+}
 if ($Revive) {
     if ($Threat -or $ReturnFire) { throw 'Run -Revive separately from guard trials.' }
     $Pair = $true
@@ -62,6 +68,7 @@ $variables = @{
     RETUBED_COOP_DATA = $profile
     RETUBED_COOP_SMOKE = [int]$Smoke.IsPresent
     RETUBED_COOP_COMBAT = [int]$Combat.IsPresent
+    RETUBED_COOP_HANDOFF = [int]$Handoff.IsPresent
     RETUBED_COOP_REVIVE = [int]$Revive.IsPresent
     RETUBED_COOP_REPLY = [int]$ReturnFire.IsPresent
     RETUBED_COOP_THREAT = [int]$Threat.IsPresent
@@ -88,11 +95,11 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat)
+            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff)
             # Stagger both Unity asset loads to limit peak disk and memory pressure.
             Start-Sleep -Seconds 12
-            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
-        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent
+            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent
     }
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
@@ -123,6 +130,9 @@ try {
                 }
                 Write-Host 'PASS matching ping coordinates'
             }
+        }
+        if ($Handoff -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared item handoff' -Quiet)) {
+            throw 'Missing shared item transfer confirmation.'
         }
         if ($Revive -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'saw both revives and wipe' -Quiet)) {
             throw 'Missing revival or wipe evidence.'

@@ -510,8 +510,74 @@ static class Program
         Console.WriteLine("PASS Opus, loss concealment, jitter, replay, proximity and guest-to-guest voice");
     }
 
+    static void Handoff()
+    {
+        var head = new TrackedPose(0, 1.5f, 0, 0, 0, 0, 1);
+        var point = new TrackedPose(0, 1, .4f, 0, 0, 0, 1);
+        var lease = new ItemLease(8);
+        var tracks = new System.Collections.Generic.Dictionary<ulong, RemoteTrack>();
+        PoseFrame Want(uint seq, uint epoch, float offset)
+        {
+            var hand = new TrackedPose(offset, 1, .4f, 0, 0, 0, 1);
+            return new PoseFrame(seq, seq * 33, head, head, hand, rightGrip: new Grip(8, epoch));
+        }
+        foreach (ulong player in new ulong[] { 4, 2, 3 })
+        {
+            tracks[player] = new RemoteTrack();
+            tracks[player].Accept(Want(1, 1, player == 3 ? .31f : .1f), 10);
+        }
+        void Tick(long t, bool clear = true) => lease.Resolve(tracks, t, point, _ => true, (_,_) => clear);
+        Tick(11, false);
+        Check(lease.Owner == 0, "wall blocks grab");
+        Tick(12);
+        Check(lease.Owner == 2 && lease.Hand == Side.Right, "one winner for simultaneous grab");
+        tracks[4].Accept(Want(2, 1, 0), 30);
+        Tick(31);
+        Check(lease.Owner == 2, "closer player cannot steal");
+        tracks[2].Accept(new PoseFrame(2, 66, head, point, head), 40);
+        Tick(41);
+        Tick(42);
+        Check(lease.Owner == 0 && lease.Epoch == 2, "stale claim after release");
+        tracks[4].Accept(Want(3, 2, 0), 50);
+        Tick(51);
+        Check(lease.Owner == 4, "new owner");
+        Tick(401);
+        Check(lease.Owner == 0 && lease.Epoch == 3, "tracking loss releases item");
+        tracks[2].Accept(Want(3, 3, .31f), 402);
+        Tick(403);
+        Check(lease.Owner == 0, "out of reach");
+        lease.HostGrab(1, Side.Left);
+        lease.Release();
+        Check(lease.Epoch == 4, "native pickup and drop");
+
+        var room = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(room, 1, bind);
+        using var guest = new PoseSession(room, 1, bind, host.LocalEndpoint);
+        var request = Want(4, 4, .15f);
+        guest.Publish(request);
+        Thread.Sleep(20);
+        host.Pump(132);
+        Check(host.Tracks[guest.LocalId].Latest.Equals(request), "grip round trip");
+        var state = new ItemState(8, 22, 4, 9, guest.LocalId, Side.Right, point);
+        int received = 0;
+        guest.ItemReceived += (s, _) => { Check(s.Equals(state), "item snapshot"); received++; };
+        Check(!guest.PublishItem(state) && host.PublishItem(state), "host item authority");
+        using var spoof = new UdpClient(bind);
+        var bytes = new byte[ItemState.Size];
+        state.Encode(bytes, room.ToByteArray(), 1);
+        spoof.Send(bytes, bytes.Length, guest.LocalEndpoint);
+        PosePacket.Write(bytes, 52, 0);
+        Check(!ItemState.Decode(bytes, bytes.Length, room.ToByteArray(), 1, out _), "invalid owning hand");
+        Thread.Sleep(20);
+        guest.Pump(150);
+        Check(received == 1 && guest.Rejected == 1, "foreign item snapshot");
+        Console.WriteLine("PASS shared grip, contention, reach, stale ownership, tracking loss and host-only items");
+    }
+
     static void Main()
     {
+        Handoff();
         Voice();
         Pings();
         Revives();

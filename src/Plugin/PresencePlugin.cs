@@ -34,6 +34,8 @@ namespace RetubedCoop
         private ProximityVoice voice;
         private PingTrial pingTrial;
         private PingDisplay pings;
+        private SharedItems shared;
+        private HandoffTrial handoff;
         private ReviveTrial revive;
         private ThreatTrial trial;
         private ReturnFireTrial reply;
@@ -89,6 +91,8 @@ namespace RetubedCoop
                 if (pair && !combat) pingTrial = new PingTrial();
                 if (pair && combat && !combatTest && Environment.GetEnvironmentVariable("RETUBED_COOP_REVIVE") == "1")
                     revive = new ReviveTrial();
+                if (pair && combat && !combatTest && Environment.GetEnvironmentVariable("RETUBED_COOP_HANDOFF") == "1")
+                    handoff = new HandoffTrial();
                 if (combatTest && pair && Environment.GetEnvironmentVariable("RETUBED_COOP_REPLY") == "1")
                     reply = new ReturnFireTrial();
                 if (combatTest && !guest)
@@ -105,7 +109,7 @@ namespace RetubedCoop
         private static uint RoomFingerprint()
         {
             // Fixed Hub only. Build IDs protect the prototype against mismatched binaries.
-            string identity = "Hub-v2/" + Application.unityVersion + "/" +
+            string identity = "Hub-v3/" + Application.unityVersion + "/" +
                 typeof(Player).Assembly.ManifestModule.ModuleVersionId + "/" +
                 typeof(PresencePlugin).Assembly.ManifestModule.ModuleVersionId;
             uint hash = 2166136261;
@@ -136,6 +140,8 @@ namespace RetubedCoop
                         gate = new DownedFireGate(player);
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
+                        shared = new SharedItems(session, items, player, guest,
+                            id => targets.TryGetValue(id, out var owner) && owner.Active);
                         enemies = new EnemyReplication(session, guest, items);
                         fire = new GuestFire(session, items, targets, clock, guest);
                     }
@@ -176,6 +182,18 @@ namespace RetubedCoop
                             frame = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head,
                                 frame.LeftHand, frame.RightHand, leftGun, rightGun);
                         }
+                        if (shared != null && guest)
+                        {
+                            if (handoff != null) frame = handoff.Reach(shared, frame, now);
+                            else if (!smoke)
+                            {
+                                var lh = player.LeftInteractionHand;
+                                var rh = player.RightInteractionHand;
+                                bool active = appliedPhase == Life.Standing;
+                                frame = shared.Request(frame, active && lh.GripInput && !lh.IsHoldingSomething,
+                                    active && rh.GripInput && !rh.IsHoldingSomething);
+                            }
+                        }
                         if (revive != null) frame = revive.Reach(frame, session, guest);
                         if (combat && !guest) squad.Track(session.LocalId, frame, now);
                         if (!pair || !guest || !Paused(now)) session.Publish(frame);
@@ -204,6 +222,7 @@ namespace RetubedCoop
                             Path.Combine(RecompPaths.PersistentDataPath, "guest-view.png"));
                     }
                     SyncHealth(now);
+                    shared.Update(now);
                 }
                 if (voice != null && player.Head)
                 {
@@ -230,6 +249,7 @@ namespace RetubedCoop
                     if (!guest && (!sawDisconnect || session.Accepted < resumedPackets + 10)) return;
                     if (pingTrial != null && (!voice.Verified || pings == null ||
                         !pingTrial.Done(session, pings, player.Head.position, guest, now))) return;
+                    if (handoff != null && !handoff.Done(shared, player, session, guest, now)) return;
                     if (revive != null && !revive.Done(now, player, local, probe, session)) return;
                     if (trial != null)
                     {
@@ -268,6 +288,7 @@ namespace RetubedCoop
                     Logger.LogInfo(pair ? "PASS Hub capture with independent desktop peer" :
                         "PASS Hub capture, two-way loopback and avatar creation");
                     StopSession();
+                    handoff?.Cleanup();
                     trial?.Cleanup();
                     reply?.Cleanup();
                     StartCoroutine(QuitAfterCleanup());
@@ -527,6 +548,8 @@ namespace RetubedCoop
             pings = null;
             gate?.Dispose();
             gate = null;
+            shared?.Dispose();
+            shared = null;
             fire?.Dispose();
             fire = null;
             enemies?.Dispose();

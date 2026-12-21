@@ -89,8 +89,8 @@ namespace RetubedCoop
                 if (helper.Phase != Life.Standing || !Fresh(helper, now)) continue;
                 var p = helper.Pose;
                 var chest = patient.Pose.Head;
-                if (!(p.LeftGun.Item == 0 && Touch(p.LeftHand, p.Head, chest)) &&
-                    !(p.RightGun.Item == 0 && Touch(p.RightHand, p.Head, chest))) continue;
+                if (!(p.LeftGun.Item == 0 && p.LeftGrip.Id == 0 && Touch(p.LeftHand, p.Head, chest)) &&
+                    !(p.RightGun.Item == 0 && p.RightGrip.Id == 0 && Touch(p.RightHand, p.Head, chest))) continue;
                 if (clear != null && !clear(p.Head, chest)) continue;
                 if (entry.Key == patient.Helper) return entry.Key;
                 if (candidate == 0 || entry.Key < candidate) candidate = entry.Key;

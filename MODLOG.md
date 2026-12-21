@@ -123,3 +123,19 @@ matched ping coordinates and exited with zero exceptions. Nine standalone
 groups passed, including malformed frame recovery, jitter, packet loss,
 replay filtering and guest-to-guest proximity outside host hearing range.
 Hardware capture, audible playback and VR control conflicts remain untested.
+
+## Shared melee handoff
+
+Protocol v3 adds grip requests and host-only item snapshots. The host
+simulates one body, locks local pickup during guest control and restores
+physics on release or tracking loss. Ownership transitions now publish
+immediately after a trial exposed stale owner information.
+
+Ten standalone groups passed. The paired Handoff trial spawned a Hammer,
+used native host pickup and drop, lifted it over 35 cm via a scripted guest
+hand, released it and confirmed native host pickup again. Both clients saw
+item 1 at epoch 3 and exited with zero exceptions. The silent desktop trial
+disables grip audio on its test item and skips glove collider repositioning
+during scripted drops because desktop hands lack initialized VR motion data
+and physics. VR grips and throws, native guest inventory, melee attribution
+and firearm transfers remain unverified or pending.

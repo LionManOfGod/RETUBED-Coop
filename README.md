@@ -40,6 +40,7 @@ Inspect the BepInEx logs and game summaries under `build/lab` for exceptions.
 ./scripts/Start-Hub.ps1 -Pair -Threat
 ./scripts/Start-Hub.ps1 -ReturnFire
 ./scripts/Start-Hub.ps1 -Revive
+./scripts/Start-Hub.ps1 -Handoff
 ```
 
 Threat mode spawns one hostile guard in a disposable desktop Hub. The guard
@@ -61,6 +62,14 @@ damage state. The scripted shot and guard are confined to desktop tests.
 
 Revive runs a separate desktop pair with scripted head and hand poses. It checks
 lethal damage to the host, a guest rescue, a host rescue and a squad wipe.
+
+## Shared melee items
+
+With `-Combat` on both PCs, the host can pick up and drop a standalone
+melee item. A guest can hold grip within 25 cm of its center to lift it.
+Release grip to put it down or throw it. The host simulates the physical
+object. Guest inventory storage, firearm transfers and melee damage credit
+are pending. The `-Handoff` desktop test uses a scripted guest hand.
 
 ## Teammate pings
 

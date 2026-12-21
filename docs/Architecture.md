@@ -2,19 +2,19 @@
 
 The shared code uses value types and byte arrays. The .NET test runner builds
 those same sources without game references. The plugin build uses RETUBED's
-compiler and managed assemblies. The launcher copies only the loader core and
+compiler and managed assemblies. The launcher copies the loader core, codec and
 this plugin to an ignored lab directory. Every fresh session has a separate
 userdata path. Pair mode also separates host and guest loaders, profiles and logs.
 
 ## Wire format
 
-Each v2 pose datagram is exactly 244 bytes. All numbers are little endian.
+Each v3 pose datagram is exactly 260 bytes. All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 2 |
+| 2 | Version 3 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit Hub and build fingerprint |
@@ -23,6 +23,7 @@ Header offsets are in bytes.
 | 36 | 32-bit monotonic elapsed milliseconds at sender |
 | 40, 68, 96 | Head, left grip and right grip |
 | 124, 184 | Left and right firearm, each a uint32 content ID, root pose and muzzle pose |
+| 244, 252 | Left and right grip requests, each a uint32 item ID and uint32 ownership epoch |
 
 Empty slots are zeroed. Firearm roots and muzzles must lie within 2.5 m of
 the head. Two hands on the same firearm transmit one model. In combat mode,
@@ -151,6 +152,31 @@ and a 500 ms send window. Duplicate packets cannot extend the six-second
 lifetime. A disconnected stream loses its marker. The last accepted
 sequence survives tracking stalls. Each client draws at most four unlit
 mesh markers with no physics or scripts attached to the marker objects.
+
+## Shared melee items
+
+Combat mode tracks up to 24 standalone melee objects first picked up by the
+host. The original native body stays on the host. Type 8 uses an 84-byte
+snapshot. Its header holds a session-local item ID. Offsets 32, 36 and 40
+are uint32 content ID, ownership epoch and sequence. Offset 44 is a uint64
+owner stream (zero if loose). Offset 52 is a uint32 hand selector. Offset
+56 is a world pose. The host publishes ownership changes immediately and
+repeats complete state at up to 20 Hz. Guests discard old sequences and
+remove visual copies after 600 ms without an update.
+
+Grips travel with poses. A guest requests the nearest loose object within
+25 cm of each free controller. The host checks the epoch, standing state,
+tracking freshness, arm length, a 30 cm reach limit and the environment.
+Nearest eligible hand wins, with stream ID breaking ties. A held body
+follows that hand with the original grip offset. Host grabs are disabled
+while the guest holds it. Release, a tracking gap over 350 ms, a blocked
+path or incapacitation restores native physics and increments the epoch.
+An old request cannot reclaim the released object. Release speed is capped
+at 8 m/s. Storage removes the item from replication.
+
+This does not yet replicate native guest storage, melee damage attribution,
+compound items, attachments or magazine contents. Guests see a rigid
+representation and cannot use native item-specific controls.
 
 ## Guest fire
 

@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+
+namespace RetubedCoop
+{
+    public readonly struct Grip
+    {
+        public readonly uint Id, Epoch;
+        public Grip(uint id, uint epoch) { Id = id; Epoch = epoch; }
+        public bool Valid => (Id == 0) == (Epoch == 0);
+    }
+
+    public enum Side : uint { None, Left, Right }
+
+    // Each free-to-held cycle uses a different epoch. Old requests cannot grab a released item.
+    public sealed class ItemLease
+    {
+        public readonly uint Id;
+        public uint Epoch { get; private set; } = 1;
+        public ulong Owner { get; private set; }
+        public Side Hand { get; private set; }
+
+        public ItemLease(uint id)
+        {
+            if (id == 0) throw new ArgumentException();
+            Id = id;
+        }
+
+        public void Release()
+        {
+            if (Owner == 0) return;
+            Owner = 0;
+            Hand = Side.None;
+            if (++Epoch == 0) Epoch = 1;
+        }
+
+        public void HostGrab(ulong host, Side side)
+        {
+            if (host == 0 || side == Side.None || side > Side.Right) throw new ArgumentException();
+            if (Owner != host || Hand != side) Release();
+            Owner = host;
+            Hand = side;
+        }
+
+        public static float DistanceSquared(TrackedPose a, TrackedPose b)
+        {
+            float x = a.X - b.X, y = a.Y - b.Y, z = a.Z - b.Z;
+            return x*x + y*y + z*z;
+        }
+
+        private bool Wants(PoseFrame p, Side side)
+        {
+            bool left = side == Side.Left;
+            var grip = left ? p.LeftGrip : p.RightGrip;
+            var hand = left ? p.LeftHand : p.RightHand;
+            return grip.Id == Id && grip.Epoch == Epoch && DistanceSquared(hand, p.Head) <= 2.25f &&
+                (left ? p.LeftGun : p.RightGun).Item == 0;
+        }
+
+        public void Resolve(IReadOnlyDictionary<ulong, RemoteTrack> tracks, long now, TrackedPose item,
+            Func<ulong, bool> allowed, Func<TrackedPose, TrackedPose, bool> visible)
+        {
+            if (Owner != 0)
+            {
+                if (!tracks.TryGetValue(Owner, out var held) || now - held.ReceivedAt > 350 ||
+                    !allowed(Owner) || !Wants(held.Latest, Hand)) Release();
+                return;
+            }
+            float best = .3f * .3f;
+            foreach (var pair in tracks)
+            {
+                if (now - pair.Value.ReceivedAt > 250 || !allowed(pair.Key)) continue;
+                var p = pair.Value.Latest;
+                for (Side side = Side.Left; side <= Side.Right; side++)
+                {
+                    if (!Wants(p, side)) continue;
+                    float d = DistanceSquared(side == Side.Left ? p.LeftHand : p.RightHand, item);
+                    if (d > best || (d == best && Owner != 0 && pair.Key >= Owner) ||
+                        !visible(p.Head, item)) continue;
+                    Owner = pair.Key;
+                    Hand = side;
+                    best = d;
+                }
+            }
+        }
+    }
+}

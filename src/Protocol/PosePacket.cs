@@ -3,11 +3,11 @@ using System.Runtime.InteropServices;
 
 namespace RetubedCoop
 {
-    // Fixed-size v2 packet. All integers and IEEE 754 values are little endian.
+    // Fixed-size v3 packet. All integers and IEEE 754 values are little endian.
     public readonly struct PosePacket
     {
-        public const int Size = 244;
-        public const byte Version = 2;
+        public const int Size = 260;
+        public const byte Version = 3;
         public readonly ulong Player;
         public readonly PoseFrame Frame;
 
@@ -90,6 +90,10 @@ namespace RetubedCoop
             WritePose(buffer, 96, Frame.RightHand);
             WriteGun(buffer, 124, Frame.LeftGun);
             WriteGun(buffer, 184, Frame.RightGun);
+            Write(buffer, 244, Frame.LeftGrip.Id);
+            Write(buffer, 248, Frame.LeftGrip.Epoch);
+            Write(buffer, 252, Frame.RightGrip.Id);
+            Write(buffer, 256, Frame.RightGrip.Epoch);
             return true;
         }
 
@@ -127,7 +131,8 @@ namespace RetubedCoop
             if (!ReadHeader(buffer, length, session, room, 1, Size, out var player)) return false;
             var frame = new PoseFrame(Read(buffer, 32), Read(buffer, 36),
                 ReadPose(buffer, 40), ReadPose(buffer, 68), ReadPose(buffer, 96),
-                ReadGun(buffer, 124), ReadGun(buffer, 184));
+                ReadGun(buffer, 124), ReadGun(buffer, 184),
+                new Grip(Read(buffer, 244), Read(buffer, 248)), new Grip(Read(buffer, 252), Read(buffer, 256)));
             if (!frame.IsValid) return false;
             packet = new PosePacket(player, frame);
             return true;
