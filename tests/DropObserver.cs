@@ -175,6 +175,41 @@ static partial class Program
         Pump(92300);
         Check(!host.Parked(guest.LocalId),"replayed equipment receipt still acknowledges the anchor");
         Check(cleared=="9726311145","release right hand before belt, retain unresolved left tether");
+        // Same catalog ID and seed are legal for distinct instances. Reorder
+        // snapshots, repeat one, then reject the last child at spawn time.
+        Array.Clear(gear.PocketMasks);
+        Array.Clear(gear.WearTokens);
+        Array.Clear(gear.Worn);
+        gear.Count = gear.GridCount = 3;
+        gear.Worn[4] = 93;
+        gear.WearTokens[4] = 15;
+        gear.PocketMasks[4] = 7;
+        for (int i=0; i<3; i++) gear.Items[i] = 81;
+        guest.Publish(Frame(11,92500));
+        guest.PublishLook(gear,0);
+        foreach (int i in new[] { 2, 0, 0, 1 })
+            guest.PublishPersonal(gear,i,(uint)(16+i),81,new ExtractedItem(i==2 ? 222 : 111));
+        Pump(92510);
+        int copies = 0, declined = 0;
+        host.SpawnPersonal = (content,item,_) =>
+        {
+            Check(content==81 && item.Gun==null && item.Rounds==null,"simple stacked loot");
+            if (item.Seed==222) { declined++; return false; }
+            Check(item.Seed==111,"unexpected stack member");
+            copies++;
+            return true;
+        };
+        host.DropWearable = (_,_,_,_,_) => throw new Exception("pack escaped incomplete stack");
+        Pump(122510);
+        Pump(123020);
+        cleared = "";
+        guest.Publish(Frame(12,123100));
+        Pump(123100);
+        guest.Publish(Frame(13,123200));
+        Pump(123200);
+        Check(copies==2 && declined==1 && cleared=="1716" && !host.Parked(guest.LocalId),
+            "only successful stack members clear on rejoin");
+        Console.WriteLine("PASS equal-seed stack members, duplicate delivery and partial drop recovery");
         Console.WriteLine("PASS replayed drop receipts acknowledge without repeated item removal");
         Console.WriteLine("PASS drawn tether drop order, missing hand and overlapping carrier protection");
         Console.WriteLine("PASS declined loot keeps backpack and unconfirmed contents private");

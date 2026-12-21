@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 stacked backpack loot
+
+- The initial guest lost a loose coin after splitting a three-item stack. After separating loose items and clearing inherited motion, `RETUBED_COOP_TRIAL_STACK=1` passed on desktop (host `player_20261221_150105.log`, guest `player_20261221_150117.log`).
+- A repeat combined the stack and offline hand swap (host `player_20261221_150315.log`, guest `player_20261221_150327.log`). The host dropped coins 515158096 and 944988084 once each. The guest retained the offline addition −1915359156 and the new right-hand pickup. The confirmed pistol transferred once. Both processes exited with zero exceptions.
+- All 93 automated groups and build compatibility passed. Three-peer UDP delivered reordered and duplicate records with two identical seeds and one rejected spawn. Only the successful tokens cleared and the pack stayed private. Handheld and pocket stacks still need work.
+
 ## Protocol 52 tethered equipment
 
 - `RETUBED_COOP_TRIAL_DRAW_TETHER=Swap` used host `player_20261221_145211.log` and guest `player_20261221_145224.log`. With traffic paused, the guest transferred the pistol from right to left and picked up a metal container (seed `2001318720`) in the original hand. The host dropped the loaded pistol (seed `1523537778`) once. The guest released only the left grip on reconnect. The right-hand pickup remained held and absent from the host's drops. Both processes reported zero exceptions.

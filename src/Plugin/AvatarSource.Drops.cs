@@ -46,25 +46,40 @@ namespace RetubedCoop
             foreach (var grid in grids)
             {
                 if (!grid) return false;
-                int start = next;
+                int occupied = 0;
                 foreach (var entry in grid.GetStored())
                 {
-                    if (!entry || next >= Appearance.Capacity || !ReferenceEquals(entry.inStorage,grid)) return false;
-                    var item = SharedItems.Primary(entry.interactable);
-                    if (!item || System.Array.IndexOf(pocketRoots,item,0,next) >= 0 ||
-                        !item.TryGetComponent<SerializableObjectRoot>(out var root) ||
-                        !catalog.TryGetId(root.ItemDef.GetAsset(),out look.Items[next]) ||
-                        (!item.GetComponent<Magazine>() && !item.GetComponent<SelfLoadingFirearm>() &&
-                            !SimpleLoot(item.gameObject,root.ItemDef.GetAsset()))) return false;
-                    pocketRoots[next] = item;
-                    look.Mounts[next] = new TrackedPose(0,0,0,0,0,0,1);
-                    look.Scale[next] = 1;
-                    mask |= 1u << next++;
+                    if (!entry || !ReferenceEquals(entry.inStorage,grid)) return false;
+                    occupied++;
+                    if (entry.TryGetComponent<MultiGrabInstance>(out var stack))
+                    {
+                        if (stack.children.Count < 2) return false;
+                        foreach (var child in stack.children)
+                        {
+                            if (!child || child.parentMultiGrab != stack || !child.IsMultiGrabChild ||
+                                !AppendGridItem(child.interactable,ref next,ref mask)) return false;
+                        }
+                    }
+                    else if (!AppendGridItem(SharedItems.Primary(entry.interactable),ref next,ref mask)) return false;
                 }
-                if (next-start != grid.StoredCount) return false;
+                if (occupied != grid.StoredCount) return false;
             }
             look.GridCount = next-look.Count;
             look.Count = next;
+            return true;
+        }
+
+        private bool AppendGridItem(Interactable item, ref int next, ref uint mask)
+        {
+            if (!item || next >= Appearance.Capacity || System.Array.IndexOf(pocketRoots,item,0,next) >= 0 ||
+                !item.TryGetComponent<SerializableObjectRoot>(out var root) ||
+                !catalog.TryGetId(root.ItemDef.GetAsset(),out look.Items[next]) ||
+                (!item.GetComponent<Magazine>() && !item.GetComponent<SelfLoadingFirearm>() &&
+                    !SimpleLoot(item.gameObject,root.ItemDef.GetAsset(),true))) return false;
+            pocketRoots[next] = item;
+            look.Mounts[next] = new TrackedPose(0,0,0,0,0,0,1);
+            look.Scale[next] = 1;
+            mask |= 1u << next++;
             return true;
         }
 
@@ -137,9 +152,27 @@ namespace RetubedCoop
             look.WearSeeds[index] = stored.GetComponent<SerializableObjectRoot>().InstanceSeed;
         }
 
+        private void ReleaseRemainder(Storable item, int index)
+        {
+            var root = item.interactable.Root;
+            // Splitting a multi-grab can apply throw velocity. Place new gear
+            // clear of the player and separate the drops before resuming physics.
+            var facing = Quaternion.Euler(0,player.Head.eulerAngles.y,0);
+            var point = player.Head.position + facing * new Vector3((index%5-2)*.15f,-.5f+.12f*(index/5),.45f);
+            root.transform.position = point;
+            var body = root.Rigidbody;
+            if (body && !body.isKinematic)
+            {
+                body.position = point;
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+        }
+
         internal void RemoveWear(uint token)
         {
             if (!originals.TryGetValue(token,out var stored) || !stored) return;
+            int loose = 0;
             if (packGrids.TryGetValue(stored,out var grids))
             {
                 foreach (var grid in grids)
@@ -148,7 +181,7 @@ namespace RetubedCoop
                     foreach (var item in grid.GetStored().ToArray())
                     {
                         grid.Remove(item);
-                        item.interactable.Root.transform.position = player.Head.position + Vector3.down*.5f;
+                        ReleaseRemainder(item,loose++);
                     }
                     if (!grid.IsEmpty) return;
                 }
@@ -169,7 +202,7 @@ namespace RetubedCoop
                     var item = source.GetMainStored();
                     if (!item) continue;
                     source.Remove(item);
-                    item.interactable.Root.transform.position = player.Head.position + Vector3.down*.5f;
+                    ReleaseRemainder(item,loose++);
                 }
                 if (trialHat && sources.Length > 0 && grids == null)
                     Debug.Log($"[Disconnect] Cleared guest carrier {stored.name}");
@@ -188,6 +221,20 @@ namespace RetubedCoop
 
         private Interactable trialPackMag, trialPackLoot;
         private Storable offlineLoot;
+        private GridStorage trialStackGrid;
+        private Throwable firstCoin, secondCoin, offlineCoin;
+        private ItemDef trialCoinDef;
+
+        private Throwable AddTrialCoin(bool offline)
+        {
+            var obj = Items.SpawnItem(trialCoinDef,player.Head.position+Vector3.up,Quaternion.identity);
+            var coin = obj.GetComponent<Throwable>();
+            var serial = obj.GetComponent<SerializableObjectRoot>();
+            Debug.Log($"[Stack] {trialCoinDef.name} seed={serial.InstanceSeed} offline={offline} simple={SimpleLoot(obj,trialCoinDef)}");
+            if (!coin || !coin.multiGrabProfile || !trialStackGrid.DumpStore(coin.Storable,false))
+                throw new System.InvalidOperationException("Trial coin did not fit.");
+            return coin;
+        }
         private Interactable offlineHandItem;
         private int offlineSeed;
         private bool checkedOffline;
@@ -208,6 +255,13 @@ namespace RetubedCoop
                 if (!grids.Any(grid => grid.DumpStore(offlineLoot,false)) || !offlineLoot.IsInStorage)
                     throw new System.InvalidOperationException("Offline loot did not fit in trial pack.");
                 Debug.Log($"[Disconnect] Added offline loot seed={offlineSeed}");
+                if (trialStackGrid)
+                {
+                    offlineCoin = AddTrialCoin(true);
+                    if (!offlineCoin.IsMultiGrabChild || offlineCoin.parentMultiGrab != firstCoin.parentMultiGrab ||
+                        offlineCoin.parentMultiGrab.children.Count != 3)
+                        throw new System.InvalidOperationException("Offline coin failed to join the original pair.");
+                }
                 if (offlinePickup)
                 {
                     var hand = player.RightInteractionHand;
@@ -257,6 +311,13 @@ namespace RetubedCoop
                 Debug.Log("[Disconnect] PASS right hand kept offline pickup after left pistol removal.");
                 DownedFireGate.Release(hand);
             }
+            if (trialCoinDef)
+            {
+                if (firstCoin || secondCoin || !offlineCoin || !offlineCoin.gameObject.activeInHierarchy ||
+                    offlineCoin.IsMultiGrabChild || offlineCoin.Storable.IsInStorage)
+                    throw new System.InvalidOperationException("Confirmed stack originals or missing offline coin.");
+                Debug.Log("[Stack] PASS retained only the offline coin.");
+            }
             checkedOffline = true;
             Debug.Log("[Disconnect] PASS retained offline loot and released pack tether.");
         }
@@ -297,6 +358,17 @@ namespace RetubedCoop
             Debug.Log($"[Disconnect] Pack loot {defLoot.name} seed={serial.InstanceSeed} components={serial.Components.Length} simple={SimpleLoot(loot,defLoot)}");
             if (!grids.Any(grid => grid.DumpStore(loot.GetComponent<Storable>(),false)))
                 throw new System.InvalidOperationException("No backpack grid for trial loot.");
+            if (System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STACK") == "1")
+            {
+                trialCoinDef = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d =>
+                    d && d.TryGetProperty<ItemMoneyDef>(out var money) && money.Denomination == 1);
+                trialStackGrid = grids.OrderBy(g => g.StoredCount).First();
+                firstCoin = AddTrialCoin(false);
+                secondCoin = AddTrialCoin(false);
+                if (!firstCoin.IsMultiGrabChild || firstCoin.parentMultiGrab != secondCoin.parentMultiGrab)
+                    throw new System.InvalidOperationException("Two coins did not stack.");
+                Debug.Log("[Stack] PASS two confirmed candidates in one grid cell.");
+            }
         }
 
         private static bool HarnessTrial => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HARNESS") == "1";

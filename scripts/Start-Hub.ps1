@@ -643,6 +643,26 @@ try {
                         }
                     }
                 }
+                if ($env:RETUBED_COOP_TRIAL_STACK -eq '1') {
+                    $coins = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[Stack\] (\S+) seed=(-?\d+) offline=(True|False) simple=True')
+                    if ($coins.Count -ne 3 -or
+                        !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Stack] PASS retained only the offline coin.' -Quiet)) {
+                        throw 'Incomplete native stack recovery.'
+                    }
+                    $seenSeeds = @{}
+                    for ($i = 0; $i -lt $coins.Count; $i++) {
+                        $groups = $coins[$i].Matches[0].Groups
+                        $seed = $groups[2].Value
+                        $label = "Restored personal $($groups[1].Value) seed=$seed "
+                        $expected = if ($i -lt 2) { 1 } else { 0 }
+                        if ($seenSeeds.ContainsKey($seed) -or [bool]::Parse($groups[3].Value) -ne ($i -eq 2) -or
+                            @(Select-String -LiteralPath $log.FullName -SimpleMatch $label).Count -ne $expected) {
+                            throw "Wrong stacked item transfer for $seed"
+                        }
+                        $seenSeeds[$seed] = $true
+                    }
+                    Write-Host 'PASS two distinct stack drops and one unconfirmed addition retained'
+                }
                 $drawMode = $env:RETUBED_COOP_TRIAL_DRAW_TETHER
                 if ($drawMode -in '1','Left','Both','Swap') {
                     $index = if ($drawMode -in '1','Swap') { 25 } else { 24 }
@@ -941,8 +961,8 @@ try {
         $summary = Get-Item "$($log.FullName).summary.txt" -ErrorAction SilentlyContinue
         if (!$summary -or $summary.LastWriteTime -lt $started -or
             !(Select-String -LiteralPath $summary.FullName -Pattern '^exceptions: 0 ' -Quiet)) {
-            if ($env:RETUBED_COOP_TRIAL_DRAW_TETHER -in '1','Left','Both','Swap') {
-                throw "Drawn tether trial requires zero exceptions. Inspect $logs."
+            if ($env:RETUBED_COOP_TRIAL_DRAW_TETHER -in '1','Left','Both','Swap' -or $env:RETUBED_COOP_TRIAL_STACK -eq '1') {
+                throw "Gear trial requires zero exceptions. Inspect $logs."
             }
             Write-Warning "Inspect the game exception summary in $logs."
         }

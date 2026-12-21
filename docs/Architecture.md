@@ -1237,7 +1237,17 @@ An unrelated pickup in the other hand stays held.
 A physical wearable or pocket item can be tethered to its own occupied slot.
 Both ends of the tether must agree, including a virtual pocket linked to
 its physical source. A backpack's supported guns,
-magazines and simple loot occupy the final hidden slots. On reconnect the guest clears
+magazines and simple loot occupy the final hidden slots. Each supported
+child of a native backpack stack uses its own hidden slot and item token.
+The host restores each as a separate item with its original seed. Seeds
+can repeat. The transfer token distinguishes copies. A partial restore
+leaves the pack and missing children private. During cleanup the guest
+splits the confirmed child out of its current stack, then tries to return
+the remainder to storage. The last pair dissolves to individual items.
+Loose leftovers are separated in front of the guest with their inherited
+velocity cleared. This transfers physical items only. It creates no
+deposit, wallet credit or extra loose-cash recovery record.
+On reconnect the guest clears
 confirmed originals, releases any remaining contents locally, then detaches
 the wearable and pocket tethers before destroying the original. The host removes disconnected
 members from the travel list when changing levels or returning to the Hub.
@@ -1375,6 +1385,8 @@ and verify that cleanup releases the guest's hand on reconnect. Use
 `Left` for a left main grip with a new right-hand pickup during the outage.
 `Swap` starts with the right hand, moves the pistol to the left while
 offline and then picks up an unrelated item in the original hand.
+`RETUBED_COOP_TRIAL_STACK=1` adds a native two-coin stack to the pack
+before disconnect and a third coin while offline.
 
 An old request cannot reclaim the released object. Release speed is capped
 at 8 m/s. Native host storage suspends generated items, invalidates

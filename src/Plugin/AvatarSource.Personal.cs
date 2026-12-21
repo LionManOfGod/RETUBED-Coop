@@ -28,15 +28,18 @@ namespace RetubedCoop
             if (a != b) SendItem(session,recycler,Appearance.Capacity+1,b);
         }
 
-        // A seed alone is sufficient only for a standalone, stateless item.
+        // A seed alone is sufficient for a stateless item. A grid stack
+        // child is restored as a standalone item using the same prefab.
         // Check both the source and the host prefab before accepting a drop.
-        private static bool SimpleLoot(GameObject obj,ItemDef def)
+        private static bool SimpleLoot(GameObject obj,ItemDef def,bool allowStackChild=false)
         {
             return obj && def && def.HasProperty<ItemStorableDef>() &&
                 !def.HasProperty<ItemFirearmDef>() && !def.HasProperty<ItemRoundContainerDef>() &&
                 !def.HasProperty<ItemWearableDef>() && obj.GetComponent<Storable>() &&
                 obj.TryGetComponent<Interactable>(out var body) && !body.IsCompoundBody &&
-                !(body.virtualRigidbody && body.virtualRigidbody.parent) &&
+                (!(body.virtualRigidbody && body.virtualRigidbody.parent) ||
+                    (allowStackChild && body.throwable && body.throwable.IsMultiGrabChild &&
+                        body.throwable.parentMultiGrab && body.throwable.parentMultiGrab.compoundBody == body.virtualRigidbody.parent)) &&
                 !obj.GetComponent<Attachment>() && !obj.GetComponent<Magazine>() &&
                 !obj.GetComponent<FirearmBase>() && !obj.GetComponentInChildren<GridStorage>(true) &&
                 obj.TryGetComponent<SerializableObjectRoot>(out var serial) && serial.ItemDef.GetAsset() == def &&
@@ -50,7 +53,7 @@ namespace RetubedCoop
                 !catalog.TryGetId(serial.ItemDef.GetAsset(),out uint content)) return;
             if (index < Appearance.Capacity && look.Items[index] != content) return;
             if (!item.GetComponent<SelfLoadingFirearm>() && !item.GetComponent<Magazine>() &&
-                !SimpleLoot(item.gameObject,serial.ItemDef.GetAsset())) return;
+                !SimpleLoot(item.gameObject,serial.ItemDef.GetAsset(),index >= look.VisibleCount && index < look.Count)) return;
             if (!weaponTokens.TryGetValue(item,out var token))
             {
                 if (nextToken >= 1024) return;
@@ -67,11 +70,36 @@ namespace RetubedCoop
             }
         }
 
+        private void SplitTransferred(Throwable child)
+        {
+            var stack = child.parentMultiGrab;
+            var stored = stack.compoundBody.storable;
+            var storage = stored.inStorage;
+            if (trialCoinDef) Debug.Log($"[Stack] Split {stack.children.Count} seed={child.GetComponent<SerializableObjectRoot>().InstanceSeed} storage={storage}");
+            if (stored.IsHarnessed) stored.ClearHarnessed();
+            storage?.Remove(stored);
+            // With two children the game dissolves the wrapper. With three
+            // or more, the remaining items still share the original wrapper.
+            var rest = stack.children.Count == 2 ?
+                (stack.children[0] == child ? stack.children[1] : stack.children[0]).Storable : stored;
+            stack.RemoveChild(child);
+            if (child.IsMultiGrabChild || child.interactable.Root != child.interactable)
+                throw new InvalidOperationException("Confirmed drop is still attached to a stack.");
+            if (storage == null || !rest || rest.IsInStorage || rest.interactable.IsBeingHeld) return;
+            if (storage is GridStorage grid && grid.DumpStore(rest,false)) return;
+            if (storage is Pocket pocket && pocket.CanStore(rest)) { pocket.Store(rest,false); return; }
+            ReleaseRemainder(rest,0);
+        }
+
         internal void ClearOriginal(uint token,SharedItems shared)
         {
             if (!weaponOriginals.TryGetValue(token,out var item)) { RemoveWear(token); return; }
             if (item)
             {
+                // A confirmed item may have joined a different stack while offline.
+                // Split only that child before resolving the owning rigidbody.
+                if (item.throwable && item.throwable.parentMultiGrab)
+                    SplitTransferred(item.throwable);
                 var stored = item.Root.GetComponent<Storable>();
                 if (stored && stored.IsHarnessed)
                 {

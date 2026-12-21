@@ -338,7 +338,10 @@ Only extractions already accepted by the host stay in the guest's stash.
 On a facility disconnect the avatar stays in place until the level changes.
 After 30 seconds, supported equipment drops beside it. The host drops
 backpack magazines, supported self-loading firearms and simple loot
-such as small metal containers separately from the empty pack. The grid and visible pockets share a limit of 24 items.
+such as small metal containers separately from the empty pack.
+Each supported item in a backpack stack drops separately and counts
+toward the 24 items shared by the grid and visible pockets. Loose coins
+stay physical until a player deposits them.
 If a grid contains unsupported items, exceeds capacity or lacks a confirmed
 snapshot, the pack stays private. The host can match early weapon data to
 an outfit arriving up to half a second later. A player who takes a
