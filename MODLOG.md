@@ -478,3 +478,15 @@ The separate magazine trial passed on item 24, including a fired
 middle round. All 30 standalone groups passed. Native Throwable and
 VirtualJoint exceptions remain in scene cleanup. Other firearms, VR
 and permanent disconnect recovery remain unverified.
+
+## Campaign scene cleanup
+
+The paired desktop runs on seed -2000510018 at 22:00 (guest Hub exit),
+22:02 (next facility) and 22:03 (wipe) exited successfully with zero
+exceptions across six processes. The Hub exit host completed four
+deferred effect releases. The loaded pistol and hip retrieval checks
+passed in Offices. Both return paths restored health and private stashes.
+The launcher now rejects throwing, virtual joint and effect release
+exception frames and attempts to add components to a dying object.
+All 30 standalone test groups passed. Asset handle warnings remain in
+the game logs. Headset and multi-PC runs are still outstanding.

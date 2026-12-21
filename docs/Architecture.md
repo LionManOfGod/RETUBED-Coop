@@ -303,6 +303,22 @@ extractions serialize the dormant host body only after final confirmation.
 Grid withdrawals never append to the stash. Each run still starts with
 a fresh facility.
 
+## Scene cleanup
+
+The isolated co-op plugin tracks the departing scene from the game's
+BeforeSceneExit callback until Unity reports that scene unloaded. During
+application shutdown all scenes are departing. Destruction callbacks
+unlink multi-grab children without applying throws. Connected bodies in
+the departing scene detach without rebuilding local rigidbodies. The
+compound parent still unregisters each child, but skips adding inherited
+components during teardown.
+
+If the last visual effect reference is released during teardown while
+its asynchronous load is pending, the plugin retains that reference.
+LateUpdate releases it through the native API after the handle is ready.
+Campaign smoke tests check both logs for the corresponding exception
+frames and Unity's component creation warning.
+
 ## Guest gear during travel
 
 Immediately before clearing pose tracks the host saves native item

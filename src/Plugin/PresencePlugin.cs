@@ -70,6 +70,8 @@ namespace RetubedCoop
         private Player player;
         private Material markerMaterial;
 
+        private SceneCleanup cleanup;
+
         private void Awake()
         {
             string key = Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION");
@@ -89,6 +91,7 @@ namespace RetubedCoop
                     Application.targetFrameRate = 45;
                 }
                 launchId = Guid.Parse(key);
+                cleanup = new SceneCleanup();
                 profileFolder = expected;
                 clock.Start();
                 menu = Environment.GetEnvironmentVariable("RETUBED_COOP_MENU") == "1";
@@ -191,6 +194,7 @@ namespace RetubedCoop
         {
             try
             {
+                SceneCleanup.Drain();
                 long now = clock.ElapsedMilliseconds;
                 if (menu && session?.CampaignSeed == null) UpdateStation(now);
                 else CloseStation();
@@ -846,6 +850,6 @@ namespace RetubedCoop
             if (paused) voice?.StopMic();
         }
 
-        private void OnDestroy() { CloseStation(); StopSession(); }
+        private void OnDestroy() { CloseStation(); StopSession(); cleanup?.Dispose(); }
     }
 }

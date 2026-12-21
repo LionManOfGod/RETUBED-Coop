@@ -350,6 +350,13 @@ try {
         if (Select-String -LiteralPath $log.FullName -Pattern 'InternalErrorShader.*Co-op .*anchor' -Quiet) {
             throw 'Hub marker failed shader validation.'
         }
+        $cleanupErrors = @(
+            '^\s+at Footlong\.(Throwable\.(Throw|GetFinalThrowVelocity)|VirtualJoint\.ResetToLockedPose|Content\.VisualEffectDef\.ReleasePrefab)\s*\('
+            "^Can't add component to object that is being destroyed\."
+        )
+        if ($Campaign -and (Select-String -LiteralPath $log.FullName -Pattern $cleanupErrors -Quiet)) {
+            throw "Campaign scene cleanup failed. Inspect $($log.FullName)"
+        }
         $summary = Get-Item "$($log.FullName).summary.txt" -ErrorAction SilentlyContinue
         if (!$summary -or $summary.LastWriteTime -lt $started -or
             !(Select-String -LiteralPath $summary.FullName -Pattern '^exceptions: 0 ' -Quiet)) {
