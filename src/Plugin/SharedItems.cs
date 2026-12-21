@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 namespace RetubedCoop
 {
     // The sole physical body stays in the host's scene. Guests never instantiate item scripts.
-    internal sealed class SharedItems : IDisposable
+    internal sealed partial class SharedItems : IDisposable
     {
         private int Limit => session.Playing ? 512 : 24;
         private readonly PoseSession session;
@@ -310,6 +310,25 @@ namespace RetubedCoop
             }
             var remote = session.Tracks[lease.Owner];
             var frame = remote.Latest;
+            if (!body.Driven)
+            {
+                body.Locked = interaction;
+                interaction.grabAllowed = false;
+                item.grabAllowed = false;
+                item.virtualRigidbody.IsKinematic = true;
+                body.Driven = true;
+                body.LastPosition = item.transform.position;
+                body.LastMove = remote.ReceivedAt;
+                body.Velocity = Vector3.zero;
+                if (!lease.Stored)
+                {
+                    var start = lease.Hand == Side.Left ? frame.LeftHand : frame.RightHand;
+                    var inverse = Quaternion.Inverse(Rotation(start));
+                    body.Offset = inverse * (item.transform.position - Position(start));
+                    body.Rotation = inverse * item.transform.rotation;
+                    if (body.Gun) body.Control = triggers.Start(body.Gun, targets[lease.Owner]);
+                }
+            }
             if (lease.Stored)
             {
                 if (!body.OnBelt)
@@ -335,20 +354,6 @@ namespace RetubedCoop
                 body.OnBelt = false;
                 body.Offset = Vector3.zero;
                 body.Rotation = Quaternion.Inverse(rotation) * item.transform.rotation;
-                if (body.Gun) body.Control = triggers.Start(body.Gun, targets[lease.Owner]);
-            }
-            if (!body.Driven)
-            {
-                body.Offset = Quaternion.Inverse(rotation) * (item.transform.position - Position(hand));
-                body.Rotation = Quaternion.Inverse(rotation) * item.transform.rotation;
-                body.Velocity = Vector3.zero;
-                body.LastPosition = item.transform.position;
-                body.LastMove = remote.ReceivedAt;
-                body.Locked = interaction;
-                interaction.grabAllowed = false;
-                item.grabAllowed = false;
-                item.virtualRigidbody.IsKinematic = true;
-                body.Driven = true;
                 if (body.Gun) body.Control = triggers.Start(body.Gun, targets[lease.Owner]);
             }
             Vector3 point = Position(hand) + rotation * body.Offset;
@@ -503,6 +508,11 @@ namespace RetubedCoop
                     view.Sound.LoadSampleData();
                 PresencePlugin.Move(view.Root, state.Pose, 1);
                 views.Add(state.Id, view);
+                if (session.Playing && state.Owner == session.LocalId)
+                {
+                    if (state.Hand == Side.Left && left.Id == 0) left = new Grip(state.Id, state.Epoch);
+                    if (state.Hand == Side.Right && right.Id == 0) right = new Grip(state.Id, state.Epoch);
+                }
             }
             else if (view.State.Content != state.Content || unchecked((int)(state.Sequence - view.State.Sequence)) <= 0)
                 return;

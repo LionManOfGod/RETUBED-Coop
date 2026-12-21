@@ -247,6 +247,22 @@ extractions serialize the dormant host body only after final confirmation.
 Grid withdrawals never append to the stash. Each run still starts with
 a fresh facility.
 
+## Guest gear during travel
+
+Immediately before clearing pose tracks the host saves native item
+records for active guest grips and hip slots. Items in native storage,
+inactive bodies and unclaimed drops are excluded. Host equipment uses
+the native game transition. Guest records remain in memory during loading.
+
+After layout agreement and fresh tracking, each item gets a new body
+ID in the destination room. The host restores the grip offset or hip
+slot. A guest has 750 ms to acknowledge the new hand ID through a
+normal grip pose. Once acknowledged, ordinary release rules apply
+immediately. Hips stay attached until drawn. If the slot cannot be
+assigned or the owner lacks a usable pose for ten seconds after
+admission, the host saves the pending record to that player's stash.
+A crash or failed scene load can still lose in-flight records.
+
 ## Private Hub stash
 
 The host resolves the account from the sender's bound profile. Type 19

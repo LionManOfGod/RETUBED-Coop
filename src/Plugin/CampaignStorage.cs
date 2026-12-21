@@ -163,6 +163,12 @@ namespace RetubedCoop
             Append(player, new List<CompoundObjectState> { state });
         }
 
+        public void RecoverGear(ulong player, CompoundObjectState saved)
+        {
+            Append(player, new List<CompoundObjectState> { saved });
+            Debug.LogWarning("[Carry] Returned unavailable gear to its owner's stash.");
+        }
+
         private void Append(ulong player, List<CompoundObjectState> added)
         {
             var account = accounts[player];

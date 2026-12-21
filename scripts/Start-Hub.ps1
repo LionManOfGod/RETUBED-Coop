@@ -167,9 +167,28 @@ try {
                     throw "Incomplete stash round trip in $path"
                 }
                 if ($env:RETUBED_COOP_TRIAL_NEXT -eq '1' -and
-                    !(Select-String -LiteralPath $path -SimpleMatch 'PASS whole party reached next facility' -Quiet)) {
+                    (!(Select-String -LiteralPath $path -SimpleMatch 'PASS whole party reached next facility' -Quiet) -or
+                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS right hand retained and left hip retrieved' -Quiet))) {
                     throw "Incomplete stage transition in $path"
                 }
+            }
+            if ($env:RETUBED_COOP_TRIAL_NEXT -eq '1') {
+                $moves = Select-String -LiteralPath $log.FullName -Pattern '^\[Carry\] (Saved|Restored) (Right|LeftHip) content=(\d+) parts=(\d+)'
+                foreach ($slot in @('Right','LeftHip')) {
+                    $expected = if ($slot -eq 'Right') { 2 } else { 1 }
+                    $saved = @($moves | Where-Object { $_.Line.Contains("Saved $slot ") })
+                    $restored = @($moves | Where-Object { $_.Line.Contains("Restored $slot ") })
+                    if ($saved.Count -ne $expected -or $restored.Count -ne $expected) {
+                        throw "Missing or duplicated guest gear in $slot."
+                    }
+                    for ($i = 0; $i -lt $expected; $i++) {
+                        if ($saved[$i].Line.Replace('Saved','Restored') -ne $restored[$i].Line -or
+                            $saved[$i].LineNumber -ge $restored[$i].LineNumber) {
+                            throw "Changed gear during travel in $slot."
+                        }
+                    }
+                }
+                Write-Host 'PASS guest equipment travel from Hub and through next-level handle'
             }
             if ($menu) {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'Hosting from respawner station.' -Quiet) -or

@@ -40,6 +40,19 @@ namespace RetubedCoop
             Id = id;
         }
 
+        private long resumeUntil;
+
+        // New scene, new body ID. Give the owner time to see the replacement
+        // before requiring the new grip ID in their next pose.
+        public void Resume(ulong player, Side slot, long now)
+        {
+            if (Owner != 0 || player == 0 || slot < Side.Left || slot > Side.RightHip)
+                throw new ArgumentException("Invalid carry slot");
+            Owner = player;
+            Hand = slot;
+            resumeUntil = Stored ? 0 : now + 750;
+        }
+
         public void Release()
         {
             if (Owner != 0) Invalidate();
@@ -47,6 +60,7 @@ namespace RetubedCoop
 
         public void Invalidate()
         {
+            resumeUntil = 0;
             Owner = 0;
             Hand = Side.None;
             if (++Epoch == 0) Epoch = 1;
@@ -126,7 +140,8 @@ namespace RetubedCoop
                         break;
                     }
                 }
-                else if (!Wants(frame, Hand)) ReleaseOrStore(frame, item, available);
+                else if (Wants(frame, Hand)) resumeUntil = 0;
+                else if (now >= resumeUntil) ReleaseOrStore(frame, item, available);
                 return;
             }
             float best = .3f * .3f;

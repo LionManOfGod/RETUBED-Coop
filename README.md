@@ -4,7 +4,7 @@ An experimental, unofficial two-player VR co-op mod for [RETUBED](https://github
 
 **Experimental co-op.** The isolated lab supports Hub combat and synchronized
 campaign travel, individual stashes and wallets. Full campaign progression,
-gear carryover and internet matchmaking are pending.
+compound gear support and internet matchmaking are pending.
 
 ## Run the lab
 
@@ -124,8 +124,11 @@ Use Previous and Next to browse. Only single items are supported.
 Attached gear and guest-only native objects cannot be stored here.
 
 Withdrawals remove the saved copy immediately. Put gear back before
-leaving the Hub to keep it safe. Shared Hub drops and guest grips do
-not transfer to the facility. The desktop test uses disposable gear
+leaving the Hub to keep it safe. Guests can bring shared gear by
+holding it through the load. Keep gripping until the item reappears.
+Shared items on a guest's hips also travel between facilities. Loose
+items stay behind. The host uses the game's own equipment rules.
+The desktop test uses disposable gear
 and saves a panel image as `stash.png` in each test profile.
 
 ## ATMs

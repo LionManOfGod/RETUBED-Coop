@@ -80,8 +80,11 @@ namespace RetubedCoop
             BeginTravel(leader, CampaignSeed.Value, now);
         }
 
+        public event Action<long> Departing;
+
         private void BeginTravel(ulong owner, int seed, long now)
         {
+            if (host == null) Departing?.Invoke(now);
             leader = owner;
             CampaignSeed = seed;
             hub = room;

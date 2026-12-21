@@ -45,6 +45,26 @@ static partial class Program
         Check(item.Stored, "second storage");
         item.Resolve(tracks, 360, hip, _ => true, (_, _) => true);
         Check(item.Owner == 0 && item.Epoch == 5, "tracking timeout clears slot");
+        var resumed = new ItemLease(7);
+        resumed.Resume(1, Side.Right, 100);
+        owner.Accept(Pose(10, 0), 100);
+        resumed.Resolve(tracks, 120, hip, _ => true, (_, _) => true);
+        Check(resumed.Owner == 1 && resumed.Hand == Side.Right, "wait for guest to see new hand lease");
+        owner.Accept(Pose(11, 1), 130);
+        resumed.Resolve(tracks, 140, hip, _ => true, (_, _) => true);
+        owner.Accept(Pose(12, 0), 150);
+        resumed.Resolve(tracks, 160, hip, _ => true, (_, _) => true);
+        Check(resumed.Owner == 0 && resumed.Epoch == 2, "release immediately after acknowledgement");
+        resumed.Resume(1, Side.LeftHip, 200);
+        owner.Accept(new PoseFrame(13, 13, head, other, hip, leftGrip: new Grip(7, 2)), 210);
+        resumed.Resolve(tracks, 220, other, _ => true, (_, _) => true);
+        Check(resumed.Owner == 1 && resumed.Hand == Side.Left, "draw from restored hip");
+        resumed.Release();
+        resumed.Resume(1, Side.Right, 230);
+        owner.Accept(Pose(14, 0), 980);
+        resumed.Resolve(tracks, 990, hip, _ => true, (_, _) => true);
+        Check(resumed.Owner == 0, "unconfirmed hand returns to world");
+        Console.WriteLine("PASS resumed hand acknowledgement, release, hip draw and timeout");
         Console.WriteLine("PASS private hip storage, retrieval, contention, wire state and expiry");
     }
 

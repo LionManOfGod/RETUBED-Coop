@@ -81,12 +81,28 @@ namespace RetubedCoop
             return new PoseFrame(pose.Sequence, pose.TimeMilliseconds, head, head, head);
         }
 
-        private long exitTrialAt;
-        public void TestNext()
+        private long exitTrialAt, arrivedAt;
+        private bool supplied;
+        public void TestNext(SharedItems shared)
         {
             TrialExit = true;
-            if (!client) return;
             if (!nextGrinder) throw new InvalidOperationException("No next-level handle.");
+            if (!client)
+            {
+                if (supplied) return;
+                foreach (var peer in network.Tracks)
+                {
+                    var pose = peer.Value.Latest;
+                    if (ItemLease.DistanceSquared(pose.Head, ExitPose(pose).Head) > .01f) continue;
+                    shared.TrialGear(peer.Key, pose, time);
+                    supplied = true;
+                    Debug.Log("[Carry] Trial exit gear assigned.");
+                    break;
+                }
+                return;
+            }
+            if (!shared.States().Any(s => s.Owner == network.LocalId && s.Hand == Side.LeftHip) ||
+                !shared.States().Any(s => s.Owner == network.LocalId && s.Hand == Side.Right)) return;
             if (exitTrialAt == 0) exitTrialAt = time + 600;
             if (time >= exitTrialAt)
             {
@@ -94,6 +110,24 @@ namespace RetubedCoop
                 exitTrialAt = time + 1500;
                 Debug.Log("[Campaign] Guest pulled next-level handle.");
             }
+        }
+
+        public PoseFrame CarryPose(SharedItems shared, PoseFrame pose)
+        {
+            if (TrialExit) return shared.Request(ExitPose(pose), false, true);
+            var hip = ItemLease.Hip(pose.Head, Side.LeftHip);
+            return shared.Request(new PoseFrame(pose.Sequence, pose.TimeMilliseconds, pose.Head, hip, pose.RightHand),
+                arrivedAt != 0 && time - arrivedAt >= 1200, true);
+        }
+
+        public bool CheckCarry(SharedItems shared)
+        {
+            var held = shared.States().Where(s => s.Owner != 0 && (s.Owner == network.LocalId) == client).ToArray();
+            if (held.Length != 2 || !held.Any(s => s.Hand == Side.Right)) return false;
+            if (arrivedAt == 0 && held.Any(s => s.Hand == Side.LeftHip)) arrivedAt = time;
+            if (arrivedAt == 0 || time - arrivedAt < 1200 || !held.Any(s => s.Hand == Side.Left)) return false;
+            Debug.Log("[Carry] PASS right hand retained and left hip retrieved");
+            return true;
         }
 
         private static FacilityCampaign[] Campaigns() => ContentLoadManager.GetAssetsOfType<FacilityCampaign>()

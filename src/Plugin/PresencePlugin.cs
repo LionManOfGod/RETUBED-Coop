@@ -22,6 +22,7 @@ namespace RetubedCoop
         private PoseSession simulated;
         private CampaignTravel campaign;
         private CampaignStorage storage;
+        private readonly List<SharedItems.Carry> carried = new List<SharedItems.Carry>();
         private StashPanel stashPanel;
         private uint sequence;
         private long nextSend;
@@ -118,6 +119,7 @@ namespace RetubedCoop
                     slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
                 if (!guest) storage = new CampaignStorage(session, wallets, Path.Combine(data, "slot-" + slot), smoke);
                 session.SetProfile(CampaignAccount.Profile(data));
+                if (!guest) session.Departing += now => shared?.Pack(carried, now);
             }
             if (smoke && !pair && host == null && IPAddress.IsLoopback(local))
                 simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
@@ -259,8 +261,10 @@ namespace RetubedCoop
                             }
                         }
                         if (session.Playing && smoke && guest && session.StageNumber == 0)
-                            frame = campaign.TrialExit ? campaign.ExitPose(frame) : campaign.Loot.Verified ? recycler.Reach(frame) : campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
+                            frame = campaign.TrialExit ? campaign.CarryPose(shared, frame) : campaign.Loot.Verified ? recycler.Reach(frame) : campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
                                 campaign.Doors.Reach(frame);
+                        if (session.Playing && smoke && guest && session.StageNumber > 0)
+                            frame = campaign.CarryPose(shared, frame);
                         if (bankingTrial) frame = bank.Reach(frame, now);
                         if (revive != null) frame = revive.Reach(frame, session, guest);
                         if (combat && !guest) squad.Track(session.LocalId, frame, now);
@@ -291,6 +295,7 @@ namespace RetubedCoop
                             Path.Combine(RecompPaths.PersistentDataPath, "guest-view.png"));
                     }
                     SyncHealth(now);
+                    if (!guest && session.Playing && carried.Count > 0) shared.Unpack(carried, now, storage);
                     shared.Update(now);
                     bank.Update(now);
                     recycler?.Update(now);
@@ -313,14 +318,14 @@ namespace RetubedCoop
                     if (!guest && (probe == null || probe.Writes < 3)) return;
                     if (campaign != null && session.StageNumber > 0)
                     {
-                        if (!campaign.VerifyActors(guest, enemies)) return;
+                        if (!campaign.CheckCarry(shared) || !campaign.VerifyActors(guest, enemies)) return;
                         Logger.LogInfo("PASS whole party reached next facility");
                         Logger.LogInfo("PASS Hub capture with independent desktop peer");
                         StopSession();
                         StartCoroutine(QuitAfterCleanup());
                         return;
                     }
-                    if (campaign != null && campaign.TrialExit) { campaign.TestNext(); return; }
+                    if (campaign != null && campaign.TrialExit) { campaign.TestNext(shared); return; }
                     if (campaign != null && !guest && !campaign.Loot.CheckHostPocket(shared, now)) return;
                     if (campaign != null && !campaign.Doors.Verified) return;
                     if (campaign != null && !campaign.Loot.Verified)
@@ -384,7 +389,7 @@ namespace RetubedCoop
                     if (session.Playing) Logger.LogInfo("PASS campaign layout agreement and facility tracking");
                     if (session.Playing && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_NEXT") == "1")
                     {
-                        campaign.TestNext();
+                        campaign.TestNext(shared);
                         return;
                     }
                     Logger.LogInfo(pair ? "PASS Hub capture with independent desktop peer" :
@@ -656,6 +661,7 @@ namespace RetubedCoop
             simulated = null;
             session?.Dispose();
             session = null;
+            carried.Clear();
             sceneHandle = 0;
             local = null;
             appliedPhase = Life.Standing;

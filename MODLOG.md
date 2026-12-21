@@ -365,3 +365,21 @@ and private extraction tests then passed. Both processes exited with
 code zero. Existing Throwable and VirtualJoint cleanup exceptions remain.
 The trial simulated button touches. Physical headset reach and broadcast
 discovery across separate LAN devices still need testing.
+
+## Guest gear through Hub departure and the next-level handle
+
+The host snapshots active guest hand and hip leases with native object
+serialization before clearing tracking. Fresh destination poses determine
+where the replacement bodies appear. The new lease allows 750 ms for
+the first grip echo. Once acknowledged, normal release rules resume.
+
+All 27 standalone groups passed. Two disposable desktop clients used
+seed -2000510018 and RETUBED_COOP_TRIAL_NEXT=1. The guest gripped a
+redrawn Hub container. The host saved and restored its right-hand record
+in Upper Reach. The exit trial assigned two container fixtures to a
+right hand and left hip. Both peers reported a retained right grip
+and a successful left hip draw in Offices. The host log passed the
+additional count and content checks for all three transfers. Both
+games exited with code zero. Existing Throwable and VirtualJoint
+cleanup exceptions remain. Compound gear, interruption recovery and
+physical controller behavior still need testing.

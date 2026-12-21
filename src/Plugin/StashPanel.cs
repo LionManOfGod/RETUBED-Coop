@@ -19,7 +19,7 @@ namespace RetubedCoop
 
         public PoseFrame Reach(PoseFrame frame)
         {
-            if (trialItem == 0 || hidden) return frame;
+            if (trialItem == 0 || (hidden && !Verified)) return frame;
             var target = shared.States().FirstOrDefault(x => x.Id == trialItem);
             if (target.Id == 0) return frame;
             var p = target.Pose;
@@ -188,6 +188,11 @@ namespace RetubedCoop
                                 session.Choose(PoseSession.Deposit, now, item.Id, item.Epoch);
                     if (hidden && items.Length == 2 && items[1].Id > trialItem && session.StashCount == 0)
                     {
+                        if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_NEXT") == "1")
+                        {
+                            if (!guest && items[1].Owner == 0) return;
+                            trialItem = items[1].Id;
+                        }
                         Verified = true;
                         Debug.Log("[Stash] PASS shared redraw=" + items[1].Id);
                     }
