@@ -30,6 +30,10 @@ namespace RetubedCoop
         private static GrabPoint Handle(GameObject root)
         {
             if (root.TryGetComponent<SelfLoadingFirearm>(out var gun)) return gun.mainGrip;
+            if (root.TryGetComponent<HandGrenade>(out var grenade) &&
+                HarmonyLib.Traverse.Create(grenade).Field<GrabPoint[]>("mainGrab").Value is GrabPoint[] handles)
+                foreach (var point in handles)
+                    if (point && point.mainPose) return point;
             if (root.GetComponent<Attachment>()) return AccessoryGrip(root);
             if (root.TryGetComponent<Magazine>(out var magazine) && magazine.GrabPoints != null)
                 foreach (var entry in magazine.GrabPoints)

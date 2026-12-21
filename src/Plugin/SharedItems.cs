@@ -121,6 +121,7 @@ namespace RetubedCoop
             public bool Following;
             public GrabPoint Handle;
             public Transform Slide;
+            public GrenadeGrip Grenade;
             public GrabPoint[] SlideHandles;
             public GrabPoint SlideGrip, Support;
             public GrabPoint[] Fore;
@@ -145,6 +146,7 @@ namespace RetubedCoop
             public Magazine Inserted;
             public ReloadLatch Reload;
             public StoreBox Stock;
+            public GrenadeGrip Grenade;
             public PowerupCapsule Capsule;
             public TriggerLatch Crush;
             public uint CrushEpoch;
@@ -245,6 +247,7 @@ namespace RetubedCoop
                 !item.TryGetComponent<SerializableObjectRoot>(out var root)) return;
             var def = root.ItemDef.GetAsset();
             if (!def || !items.TryGetId(def, out uint content)) return;
+            var grenade = GrenadeGrip.For(item.gameObject);
             var capsule = item.GetComponent<PowerupCapsule>();
             var gun = item.GetComponent<SelfLoadingFirearm>();
             if (gun && gun.GetBarrels().Length == 1 && gun.GetBarrel(0).MuzzleTransform &&
@@ -255,10 +258,10 @@ namespace RetubedCoop
             else
             {
                 gun = null;
-                if (!loot && !capsule && !item.GetComponent<SecCard>() && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
+                if (!loot && grenade == null && !capsule && !item.GetComponent<SecCard>() && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
                     !(item.TryGetComponent<Attachment>(out var part) && !part.Attached && AccessoryGrip(item.gameObject))) return;
             }
-            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Capsule = capsule,
+            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Capsule = capsule, Grenade = grenade,
                 Mounted = gun ? new Attachment[ItemState.MaxParts] : null,
                 Fore = gun ? Foregrips(gun.gameObject,gun.mainGrip) : null,
                 Support = gun ? SupportPoint(gun.gameObject, gun.mainGrip) : null, Generated = loot });
@@ -415,6 +418,7 @@ namespace RetubedCoop
                 SharedTriggers.Stop(body.Control);
                 body.Control = null;
             }
+            body.Grenade?.Release();
             if (!body.Driven || !item) return;
             if (body.OnBelt && item.Rigidbody) item.Rigidbody.detectCollisions = body.Collisions;
             body.OnBelt = false;
@@ -476,7 +480,14 @@ namespace RetubedCoop
             }
             var previousHand = lease.Hand;
             var support = body.Support && body.Control != null ? PresencePlugin.Capture(body.Support.transform) : default;
-            lease.Resolve(session.Tracks, now, pose, Allowed, Clear, CanStow, required, support);
+            // A grenade's prefab origin can rest just below the supporting surface.
+            // Check reach and visibility at its physical center while it is loose.
+            if (old == 0 && body.Grenade != null)
+            {
+                var center = item.Rigidbody.worldCenterOfMass;
+                pose = new TrackedPose(center.x,center.y,center.z,0,0,0,1);
+            }
+            lease.Resolve(session.Tracks, now, pose, Allowed, Clear, body.Grenade?.Pulled == true ? null : CanStow, required, support);
             bool switched = old != 0 && old == lease.Owner && previousHand != lease.Hand &&
                 previousHand <= Side.Right && !lease.Stored;
             if (switched)
@@ -602,6 +613,7 @@ namespace RetubedCoop
                 body.LastMove = remote.ReceivedAt;
                 body.LastPosition = point;
             }
+            body.Grenade?.Track(frame,lease.Hand,now-remote.ReceivedAt,targets[lease.Owner],player);
             if (body.Control != null)
             {
                 var c = body.Control;
@@ -681,6 +693,7 @@ namespace RetubedCoop
                 if (!item || !item.gameObject.activeInHierarchy || !item.Rigidbody || item.IsCompoundBody ||
                     (item.Root.throwable && item.Root.throwable.Storable && item.Root.throwable.Storable.IsInStorage))
                 {
+                    if (!item && body.Grenade != null) NotifyConsumed(body.Lease.Id);
                     body.Thrower = null;
                     Restore(item, body, false);
                     if (body.Generated && item)
@@ -751,7 +764,7 @@ namespace RetubedCoop
                     lease.Hand, PresencePlugin.Capture(item.transform), chamber,
                     body.Shots, muzzle, magazine, rounds, magazinePose,
                     parts, magazine == 0 ? 0 : body.InsertedId,
-                    body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0,stock,displays);
+                    body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0,stock,displays,body.Grenade?.State ?? 0);
                 session.PublishItem(Last);
             }
             foreach (var item in gone) bodies.Remove(item);
@@ -817,9 +830,9 @@ namespace RetubedCoop
                 if (!loose && !item.HasProperty<ItemFirearmDef>()) return;
                 bool accessory = loose && !session.CampaignEnabled && !item.HasProperty<ItemRoundContainerDef>() &&
                     !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>();
-                if (accessory && !item.HasProperty<ItemStorableDef>()) return;
+                if (accessory && !item.HasProperty<ItemStorableDef>() && !item.name.StartsWith("Grenade_",StringComparison.Ordinal)) return;
                 var asset = item.Prefab.GetHandle();
-                if (accessory && (!asset.Object || !asset.Object.GetComponent<Attachment>()))
+                if (accessory && (!asset.Object || (!asset.Object.GetComponent<Attachment>() && !asset.Object.GetComponent<HandGrenade>())))
                 {
                     asset.Release();
                     return;
@@ -831,7 +844,8 @@ namespace RetubedCoop
                     view.Support = SupportPoint(view.Asset.Object, view.Handle);
                     view.Fore = Foregrips(view.Asset.Object, view.Handle);
                 }
-                var copies = state.Chamber == ChamberState.None ? null : new Dictionary<Renderer,Renderer>();
+                view.Grenade = GrenadeGrip.For(asset.Object);
+                var copies = state.Chamber == ChamberState.None && view.Grenade == null ? null : new Dictionary<Renderer,Renderer>();
                 if (state.Stock.Product != 0)
                 {
                     if (!session.CampaignEnabled || session.Sandbox || !items.TryGetValue(state.Stock.Product,out var product) ||
@@ -848,6 +862,7 @@ namespace RetubedCoop
                     view.Asset.Release();
                     return;
                 }
+                view.Grenade?.Bind(copies);
                 if (state.Chamber != ChamberState.None &&
                     view.Asset.Object.TryGetComponent<SelfLoadingFirearm>(out var gun) &&
                     AccessTools.Field(typeof(FirearmBase), "audio_shot")?.GetValue(gun) is
@@ -894,6 +909,7 @@ namespace RetubedCoop
                 return;
             if (view.Box != null && state.Stock.Price != view.State.Stock.Price) view.Box.SetPrice(state.Stock.Price);
             if (view.Slide) view.Slide.localPosition = Vector3.back * (view.Stroke * state.Bolt / 255f);
+            view.Grenade?.Show(state.Grenade);
             RenderAttachments(view, state);
             RenderDisplays(view, state);
             if (state.Magazine != view.State.Magazine)
@@ -996,6 +1012,8 @@ namespace RetubedCoop
                 view.State.Owner != session.LocalId || view.State.Epoch != main.Epoch ||
                 view.State.Hand != mainSide) return default;
             var position = Position(off);
+            if (view.Grenade != null && view.Grenade.Near(view.Root,position,view.State.Grenade))
+                return new Contact { Main = main };
             float slide = view.Slide ? (position-view.Slide.TransformPoint(view.SlideOrigin)).sqrMagnitude
                 : float.PositiveInfinity;
             if (view.Fore != null || view.Mounted.Count > 0)

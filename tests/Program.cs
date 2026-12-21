@@ -880,6 +880,17 @@ static partial class Program
             PosePacket.Write(offer,at,at == ItemState.Size ? 0 : uint.MaxValue);
             Check(!ItemState.Decode(offer,offerSize,room.ToByteArray(),1,out _), "invalid store offer");
         }
+        foreach (byte bits in new byte[] { 0,1,2,3,6,7 })
+        {
+            var grenade = new ItemState(8,22,4,9,guest.LocalId,Side.Right,point,grenade:bits);
+            int grenadeSize = grenade.Encode(offer,room.ToByteArray(),1);
+            Check(grenade.Valid && ItemState.Decode(offer,grenadeSize,room.ToByteArray(),1,out var copyPin) &&
+                copyPin.Grenade == bits && copyPin.Chamber == ChamberState.None,"grenade safety and lever snapshot");
+        }
+        foreach (byte bits in new byte[] { 4,5,8 })
+            Check(!new ItemState(8,22,4,9,guest.LocalId,Side.Right,point,grenade:bits).Valid,"invalid grenade sequence");
+        Check(!new ItemState(8,22,4,9,guest.LocalId,Side.Right,point,ChamberState.Live,0,point,grenade:2).Valid,
+            "mixed grenade and gun snapshot");
         var state = new ItemState(8, 22, 4, 9, guest.LocalId, Side.Right, point);
         var gun = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point, ChamberState.Spent, 1, point);
         var loaded = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point,

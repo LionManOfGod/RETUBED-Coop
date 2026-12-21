@@ -8,6 +8,11 @@ namespace RetubedCoop
 {
     internal sealed partial class HandoffTrial
     {
+        private readonly bool pinTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") is "1" or "M84";
+        private readonly bool twoPins = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") == "M84";
+        private bool safetyOut;
+        private PoseSession pinSession;
+        private bool ringOut, leverOut, blastSeen;
         private readonly bool pistol;
         private readonly bool reload;
         private Magazine magazine, spare;
@@ -182,6 +187,11 @@ namespace RetubedCoop
                 Debug.Log($"[CoopTrial] Pistol grip={grip} compound={grip.IsCompoundBody} body={grip.Rigidbody} throwable={grip.throwable}");
                 return grip;
             }
+            if (pinTrial)
+            {
+                var def = ContentLoadManager.GetAssetsOfType<ItemDef>().First(x => x.name == (twoPins ? "Grenade_M84Stun" : "Grenade_M67"));
+                return Items.SpawnItem(def,floor.point+Vector3.up*.25f,Quaternion.identity).GetComponent<Interactable>();
+            }
             var candidates = ContentLoadManager.GetAssetsOfType<ItemDef>()
                 .Where(x => x.HasProperty<ItemMeleeWeaponDef>() && !x.HasProperty<ItemFirearmDef>())
                 .OrderBy(x => x.name.ToLowerInvariant().Contains("hammer") ? 0 : 1)
@@ -261,6 +271,21 @@ namespace RetubedCoop
             var hand = new TrackedPose(p.X, p.Y + lift, p.Z, 0, 0, 0, 1);
             var offHand = frame.LeftHand;
             long elapsed = now - granted;
+            if (pinTrial)
+            {
+                bool second = twoPins && elapsed >= 1800;
+                if (second) elapsed -= 950;
+                bool pull = granted != 0 && elapsed > 850 && elapsed < 1650 && state.Grenade == (second ? 1 : 0);
+                if (pull)
+                {
+                    var pin = shared.TrialPin(state) + Vector3.left*.24f*Mathf.Clamp01((elapsed-1100)/400f);
+                    offHand = new TrackedPose(pin.x,pin.y,pin.z,0,0,0,1);
+                }
+                if (granted != 0 && elapsed > 2100)
+                    hand = new TrackedPose(hand.X,hand.Y,hand.Z-.55f*Mathf.Clamp01((elapsed-2100)/200f),0,0,0,1);
+                released = granted != 0 && elapsed > 2300;
+                return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,offHand,hand),pull,!released);
+            }
             if (rifle && granted != 0)
                 return ReachRifle(shared,frame,state,head,hand,elapsed);
             if (TestBelt && granted != 0 && elapsed >= 650)
@@ -380,6 +405,11 @@ namespace RetubedCoop
             if (started == 0)
             {
                 started = now;
+                if (pinTrial)
+                {
+                    if (guest) { pinSession = session; session.BlastReceived += SawBlast; }
+                    else Footlong.PortCompat.PortGameEvents.Explosion += NativeBlast;
+                }
                 if (!guest) item = Spawn(player.Head.position);
             }
             if (now - started > (rifle ? 20000 : 15000))
@@ -435,6 +465,33 @@ namespace RetubedCoop
                 return false;
             }
             var s = GunState(shared);
+            if (pinTrial)
+            {
+                if (s.Owner != 0 && (s.Owner == session.LocalId) == guest)
+                {
+                    if (granted == 0) { granted = now; initial = s.Pose; Debug.Log("[Pins] Guest acquired grenade"); }
+                    if (twoPins && s.Grenade == 1 && !safetyOut)
+                    {
+                        safetyOut = true;
+                        Debug.Log("[Pins] First safety removed.");
+                    }
+                    if (s.Grenade == (twoPins ? 3 : 2) && !ringOut && now-granted >= (twoPins ? 2750 : 1800))
+                    {
+                        if (!guest && HarmonyLib.Traverse.Create(item.GetComponent<HandGrenade>()).Field<bool>("fuzeEngaged").Value)
+                            throw new InvalidOperationException("Early grenade ignition");
+                        ringOut = true;
+                        Debug.Log("[Pins] Ring pulled, lever held.");
+                    }
+                }
+                else if (ringOut && s.Owner == 0 && s.Grenade == (twoPins ? 7 : 6) && !leverOut)
+                {
+                    leverOut = true;
+                    Debug.Log("[Pins] Lever detached after release.");
+                }
+                if ((twoPins && !safetyOut) || !leverOut || !blastSeen || shared.Count != 0) return false;
+                Debug.Log("[Pins] PASS shared item handoff, grenade pull, release, explosion and retirement");
+                return true;
+            }
             if (s.Id == 0) return false;
             if (id == 0) id = s.Id;
             if (id != s.Id || (!reload && !rifle && shared.Count != 1)) throw new InvalidOperationException($"Shared identity changed id={s.Id}, count={shared.Count}.");
@@ -691,8 +748,14 @@ namespace RetubedCoop
             finally { hand.collider = collider; }
         }
 
+        private void SawBlast(BlastKind kind, float x, float y, float z) => blastSeen = true;
+        private void NativeBlast(Vector3 position, UnityEngine.Object source) => blastSeen = true;
+
         public void Cleanup()
         {
+            if (pinSession != null) pinSession.BlastReceived -= SawBlast;
+            pinSession = null;
+            Footlong.PortCompat.PortGameEvents.Explosion -= NativeBlast;
             if (!item) return;
             if (item.Root.IsBeingHeld) Drop();
             if (verticalPart)

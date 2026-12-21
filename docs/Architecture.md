@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v31 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v32 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -312,7 +312,18 @@ The receiver combines cues within 10 cm and 80 ms, allowing a specific
 effect to replace a generic force tint. Up to twelve pooled particle bursts
 play within 65 m using a generated mono clip and spatial audio. No cue
 spawns a native grenade payload or changes health. Both copies can be lost.
-Grenade handling and native payload visuals are separate work.
+Shared HandGrenade items with a spoon and spoon pin keep their physical
+instance on the host. The guest uses the free-hand squeeze while holding
+the main grip. Contact starts within 12 cm of the visible pin, allowing
+16 cm on the host for tracking lag. The host requires a 10 cm pull relative
+to the grenade, a final separation of at least 12 cm, a clear path and
+a pose no older than 150 ms. Each pin needs a separate squeeze.
+A guest grip temporarily holds the native spoon until release, including
+when tracking expires. The native game handles spring motion, fuse,
+detonation and payload. Type 8 stores safety, ring and lever removal
+in bits 5–7 of the word at offset 84. Guests hide the corresponding
+meshes and retire the grenade on consumption. Detached pins have no
+independent shared pickup. Cap and ribbon mechanisms remain open.
 
 Remote hitboxes derive from PlayerHitbox for native melee overlap queries.
 A session hook redirects MeleeHit for these volumes to the corresponding

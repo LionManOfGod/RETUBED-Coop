@@ -571,6 +571,15 @@ try {
         if ($Rifle -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS rifle aim and release' -Quiet)) {
             throw 'Missing rifle foregrip verification.'
         }
+        if ($Handoff -and $env:RETUBED_COOP_TRIAL_PIN -in '1','M84') {
+            foreach ($proof in @('[Pins] Ring pulled, lever held.', '[Pins] Lever detached after release.',
+                    '[Pins] PASS shared item handoff, grenade pull, release, explosion and retirement')) {
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
+            }
+            if ($env:RETUBED_COOP_TRIAL_PIN -eq 'M84' -and !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Pins] First safety removed.' -Quiet)) {
+                throw 'M84 safety removal missing'
+            }
+        }
         if ($Handoff -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared item handoff' -Quiet)) {
             throw 'Missing shared item transfer confirmation.'
         }
