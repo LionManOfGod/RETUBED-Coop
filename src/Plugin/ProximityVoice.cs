@@ -85,7 +85,11 @@ namespace RetubedCoop
 
         private void Receive(ulong id, uint sequence, byte[] data, int offset, long now)
         {
-            if (!trial && !focus.CanListen(Application.isFocused)) return;
+            if (!trial && !focus.CanListen(Application.isFocused))
+            {
+                Suspend();
+                return;
+            }
             try { Queue(id, sequence, data, offset, now); }
             catch (Exception error) when (!trial)
             {
@@ -169,7 +173,7 @@ namespace RetubedCoop
             var input = Singleton<Input>.I;
             bool eligible = allowed && session.Tracks.Count != 0 && head && input;
             if (!focus.CanSpeak(Application.isFocused, eligible,
-                eligible && input.GetButton(Input.XRKeyCode.StickButton, Input.XRHand.Left)))
+                eligible && input.GetButton(Input.XRKeyCode.StickButton, Input.XRHand.Left), now))
             {
                 StopMic();
                 return;
@@ -229,20 +233,26 @@ namespace RetubedCoop
         private void Suspend()
         {
             focus.Disarm();
-            mute.Hide();
             StopMic();
+            mute.Hide();
             foreach (var speaker in speakers.Values) speaker.Dispose();
             speakers.Clear();
         }
 
         private void StopMic()
         {
-            if (!mic) return;
-            Microphone.End(null);
-            Object.Destroy(mic);
+            if (ReferenceEquals(mic,null)) return;
+            var clip = mic;
             mic = null;
             encoder = null;
             Array.Clear(pcm, 0, pcm.Length);
+            try { Microphone.End(null); }
+            catch (Exception error)
+            {
+                pushToTalk = false;
+                Debug.LogWarning("Co-op voice transmission disabled after microphone shutdown failed. " + error.Message);
+            }
+            finally { if (clip) Object.Destroy(clip); }
         }
 
         public void Dispose()

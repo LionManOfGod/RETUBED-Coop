@@ -5,6 +5,10 @@ namespace RetubedCoop
     internal sealed class VoiceFocusGate
     {
         private bool focused = true, paused, armed;
+        private long lastInput;
+        // Do not trust the previous button state after a half-second without
+        // sampling input. Unity can stall or skip updates without a pause event.
+        internal const int InputTimeoutMs = 500;
         internal void Disarm() => armed = false;
 
         internal void SetFocused(bool value)
@@ -19,10 +23,18 @@ namespace RetubedCoop
             if (paused) armed = false;
         }
 
-        internal bool CanListen(bool appFocused) => focused && !paused && appFocused;
-
-        internal bool CanSpeak(bool appFocused, bool eligible, bool pressed)
+        internal bool CanListen(bool appFocused)
         {
+            // A receive callback can observe lost focus between input updates.
+            if (focused && !paused && appFocused) return true;
+            Disarm();
+            return false;
+        }
+
+        internal bool CanSpeak(bool appFocused, bool eligible, bool pressed, long now)
+        {
+            if (now < lastInput || now - lastInput >= InputTimeoutMs) Disarm();
+            lastInput = now;
             if (!CanListen(appFocused) || !eligible)
             {
                 armed = false;

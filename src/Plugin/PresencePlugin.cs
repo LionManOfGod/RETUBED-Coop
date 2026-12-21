@@ -53,6 +53,7 @@ namespace RetubedCoop
         private bool guest;
         private readonly Dictionary<ulong, RemoteTarget> targets = new Dictionary<ulong, RemoteTarget>();
         private ProximityVoice voice;
+        private bool appFocused = true, appPaused;
         private PingTrial pingTrial;
         private PingDisplay pings;
         private SharedItems shared;
@@ -438,8 +439,12 @@ namespace RetubedCoop
                     }
                     string mode = Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE");
                     if (pingTrial != null || (!smoke && mode != "Off"))
+                    {
                         voice = new ProximityVoice(session, avatars, !smoke && mode == "PushToTalk",
                             pingTrial != null, guest);
+                        voice.SetFocused(appFocused);
+                        voice.SetPaused(appPaused);
+                    }
                     if (items == null) items = new CombatItems();
                     appearance = new AvatarSource(player, items);
                     session.RestoreAppearanceCounters(appearance.ResumeCounters);
@@ -1435,11 +1440,13 @@ namespace RetubedCoop
 
         private void OnApplicationFocus(bool focused)
         {
+            appFocused = focused;
             voice?.SetFocused(focused);
         }
 
         private void OnApplicationPause(bool paused)
         {
+            appPaused = paused;
             voice?.SetPaused(paused);
         }
 
