@@ -380,6 +380,11 @@ namespace RetubedCoop
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
                         shared = new SharedItems(session, items, player, guest, targets);
+                        if (!guest && (reply != null || handoff?.TestBelt == true))
+                        {
+                            orderCredit = new OrderCredit(targets,shared);
+                            if (handoff != null) handoff.ShotTrial = new OrderCreditTrial();
+                        }
                         if (session.Sandbox)
                         {
                             orders?.TestRangeIsolation();
@@ -1190,7 +1195,7 @@ namespace RetubedCoop
                         viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers));
                     if (combat && !guest) targets[entry.Key].Armor.Update(items, look);
                     view.Update(look, blend, combat ? guns[entry.Key] : null, BodyFor(entry.Key));
-                    if (combat && !guest) view.AlignHands(targets[entry.Key], frame, look);
+                    if (combat && !guest) view.AlignHands(targets[entry.Key], frame, look, shared.SupportHand(entry.Key,frame));
                     if (trialLook && !capturedLook && pauseAt != 0 && clock.ElapsedMilliseconds > resumeAt + 500)
                     {
                         if (frame.LeftSlot.Capacity != Holster.Occupied && frame.RightSlot.Capacity != Holster.Occupied)

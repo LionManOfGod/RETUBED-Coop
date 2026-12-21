@@ -55,11 +55,17 @@ namespace RetubedCoop
         {
             var tracker = Singleton<EventTracker>.I;
             if (!tracker) return;
+            TrackActor(tracker,squad != null && squad.TryGetValue(player,out var actor) ? actor : null,kind,source,data);
+        }
+
+        internal static void TrackActor(EventTracker tracker,RemoteTarget actor,EventTracker.EventType kind,
+            object source,object[] data)
+        {
             var previous = dispatch;
             try
             {
                 if (data.Length == 0) data = new object[0];
-                dispatch = (kind,data,squad != null && squad.TryGetValue(player,out var actor) ? actor : null);
+                dispatch = (kind,data,actor);
                 tracker.Track(kind,source,data);
             }
             finally { dispatch = previous; }

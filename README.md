@@ -615,6 +615,7 @@ to fire 00 buck from the Coach Gun’s second barrel instead. The test compares
 all nine pellet directions and speeds. The host checks that one discharge
 credited to the guest caused damage and advanced a disposable native
 shooting objective exactly once, including for the nine-pellet shell.
+The host tests a health condition unique to the guest on that event.
 The host also checks the guest pistol appears in its AI targeting state and
 clears when holstered. The guest checks its receipt and the guard's replicated
 damage state. The scripted shot and guard are confined to desktop tests.
@@ -699,7 +700,9 @@ The desktop trials use a scripted guest hand. Handoff passes a hammer,
 Pistol switches hands twice with a live chamber and the receiving trigger
 held down. It checks that the round stays chambered through both transfers,
 fires one round after a fresh press and checks storage and draws from the
-Rookie belt’s right holster and the Operator Light chest rig. It translates the native mount into the scripted
+Rookie belt’s right holster and the Operator Light chest rig. The host checks
+the guest health filter and a single objective increment, then invokes the
+objective handler with host health after handback. It translates the native mount into the scripted
 hand's space. The host checks the pocket origin within 1.5 cm and 2 degrees
 and checks grip alignment in the right hand and on a left-hand draw
 rotated 60 degrees. The host checks the rendered fingers against the

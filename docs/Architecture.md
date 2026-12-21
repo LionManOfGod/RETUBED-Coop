@@ -54,10 +54,14 @@ On the host, generic and procedural kill handlers accept the host or any
 tracked squad entity after the game's filters run. The damage source
 stays unchanged. A kill uses the source entity to select the shooter’s
 health, head position and host-managed capsule effects. For guest grabs,
-capsule use, personal discharges and both confirmed tube events the host
+capsule use, personal and shared discharges and both confirmed tube events the host
 binds the contributor to the native event kind and exact argument array
 for the synchronous dispatch. A distinct payload cannot inherit this
 context, and the previous binding is restored even on listener failure.
+For a shared gun, SharedTriggers routes the existing FirearmBase.Fire
+event through this binding only when the event source is the firing
+control's gun. Host shots keep the original tracker and payload. No
+second event is emitted for the guest.
 Guest movement and worn-item conditions are evaluated against the actor
 before the remaining native filters run. Missing movement samples and
 missing or stale outfits cannot satisfy a positive or negative condition.
@@ -1344,7 +1348,9 @@ offhand choice is bound to the primary item ID and epoch until release.
 Support sends neither a slide request nor a second pickup. The support
 glove follows the firearm within 16 cm and the main glove applies the
 native TWOHANDED layer alongside trigger layers. Both poses travel in
-the hand packets. The main hand controls aim. Releasing it while the other hand still
+the hand packets. For a matching main-hand lease and epoch, the host
+aligns the opposite hitbox to the rendered palm within 16 cm of the
+support point. Proximity alone grants no ownership. The main hand controls aim. Releasing it while the other hand still
 supports the pistol sends the same ID and epoch on the receiving grip
 in one ordered pose. The host requires an empty previous grip, a matching
 owner and epoch, a pose at most 150 ms old, normal arm reach and a

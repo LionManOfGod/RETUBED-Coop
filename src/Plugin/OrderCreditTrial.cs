@@ -93,7 +93,7 @@ namespace RetubedCoop
 
         private void Observe(Event kind, object source, object[] data)
         {
-            if (actorTrial && kind != Event.Kill) CheckContributor(kind,source,data);
+            if (kind == Event.Shoot || (actorTrial && kind != Event.Kill)) CheckContributor(kind,source,data);
             if (kind == Event.Grab || kind == Event.UsePowerup || (kind == Event.Shoot && source is FirearmBase))
             {
                 handle(kind, source, data);
@@ -106,9 +106,21 @@ namespace RetubedCoop
             handle(kind, source, data);
         }
 
-        internal void VerifyShot()
+        internal void VerifyShot(SelfLoadingFirearm returned = null)
         {
+            if (!contributors.ContainsKey(Event.Shoot)) throw new InvalidOperationException("Missing guest shooter.");
             if (shots.progress != 1) throw new InvalidOperationException($"Expected one Shoot objective increment, got {shots.progress}.");
+            if (returned)
+            {
+                if (SharedTriggers.Holder(returned) != null || OrderCredit.Actor(Event.Shoot,Array.Empty<object>()) != null)
+                    throw new InvalidOperationException("Guest shooter survived handback.");
+                var health = new EventFilter { objectType=EventFilter.ObjectType.Health,
+                    preposition=EventFilter.Preposition.Is, health=Singleton<Player>.I.CurrentHealth };
+                shots.constraints.Add(health);
+                handle(Event.Shoot,returned,Array.Empty<object>());
+                if (shots.progress != 2) throw new InvalidOperationException("Host health rejected on handback.");
+                Debug.Log("[Orders] PASS host health after shared pistol handback.");
+            }
             Debug.Log("[Orders] PASS one guest shooting objective increment per volley.");
         }
 

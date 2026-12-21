@@ -2,6 +2,11 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 shooter credit
+
+- **Shared pistol.** The first host log `player_20261221_131934.log` passed guest Shoot attribution but failed support alignment. The supporting hand has no second lease. After aligning its hitbox near the owned pistol’s support grip, `-Pair -Pistol` passed on host `player_20261221_132135.log` and guest `player_20261221_132147.log`. Both support wrists and palms matched. One native discharge passed a guest-only health condition and advanced a disposable objective once. After the host regained the pistol the trial invoked the objective handler with a host health condition. It did not fire a second live round.
+- **Personal pistol.** `-Pair -ReturnFire` passed on host `player_20261221_132240.log` and guest `player_20261221_132253.log`. The host saw the guest contributor, one objective increment, matching projectile direction and speed and damage to the guard. Both successful pairs reported zero exceptions. These trials use disposable desktop Hub profiles with facility order hooks enabled for the test.
+
 ## Protocol 52 ownership and cash review
 
 - **Three-peer UDP.** Extended `tests/ReorderedGear.cs` after the 30-second drop and third-player pickup. The returning guest could neither displace the holder nor register the transferred token with a fresh outfit. The old grip failed after release. A new grip succeeded.

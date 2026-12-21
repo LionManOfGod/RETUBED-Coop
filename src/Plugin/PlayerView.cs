@@ -294,11 +294,11 @@ namespace RetubedCoop
         }
 
         private RemoteTarget handTarget;
-        internal void AlignHands(RemoteTarget target, PoseFrame frame, Appearance look)
+        internal void AlignHands(RemoteTarget target, PoseFrame frame, Appearance look, Side support)
         {
             handTarget = target;
-            AlignHand(target.LeftBox, 0, frame.LeftGrip.Id != 0 || frame.LeftGun.Item != 0, look);
-            AlignHand(target.RightBox, 1, frame.RightGrip.Id != 0 || frame.RightGun.Item != 0, look);
+            AlignHand(target.LeftBox, 0, frame.LeftGrip.Id != 0 || frame.LeftGun.Item != 0 || support == Side.Left, look);
+            AlignHand(target.RightBox, 1, frame.RightGrip.Id != 0 || frame.RightGun.Item != 0 || support == Side.Right, look);
         }
 
         private void AlignHand(RemoteHitbox box, int side, bool gripping, Appearance look)

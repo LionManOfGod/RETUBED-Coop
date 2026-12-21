@@ -26,6 +26,7 @@ namespace RetubedCoop
         private long spareHeld, chamberedAt;
         private TrackedPose spareStart;
         private bool swapped, startedEmpty, pulled, nearbySpare, alignedSpare;
+        internal OrderCreditTrial ShotTrial;
         public bool TestBelt => pistol && !reload;
         private long stowed, drawn, rigStored, rigDrawn;
         private const Side RiflePocket = Side.FirstPocket + 8;
@@ -792,6 +793,7 @@ namespace RetubedCoop
                 }
                 else
                 {
+                    ShotTrial?.VerifyShot(item.GetComponent<SelfLoadingFirearm>());
                     if (!switchedBack) throw new InvalidOperationException("Missing pistol hand transfers.");
                     if (drawn == 0 || rigDrawn == 0 || (!guest && (!aligned || !rigAligned || !restoredGrip)))
                         throw new InvalidOperationException($"Guest belt failed draw={drawn} aligned={aligned} rig={rigStored}/{rigDrawn}/{rigAligned} restored={restoredGrip}");
@@ -822,6 +824,8 @@ namespace RetubedCoop
 
         public void Cleanup()
         {
+            ShotTrial?.Dispose();
+            ShotTrial = null;
             if (pinSession != null) pinSession.BlastReceived -= SawBlast;
             pinSession = null;
             Footlong.PortCompat.PortGameEvents.Explosion -= NativeBlast;

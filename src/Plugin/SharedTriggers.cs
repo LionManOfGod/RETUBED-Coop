@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection.Emit;
 using Footlong;
 using Footlong.Content;
 using Footlong.FirearmModules;
@@ -43,6 +44,7 @@ namespace RetubedCoop
                     prefix: new HarmonyMethod(typeof(SharedTriggers), nameof(Grip)));
                 patch.Patch(AccessTools.Method(typeof(FirearmBase), nameof(FirearmBase.Fire)),
                     prefix: new HarmonyMethod(typeof(SharedTriggers), nameof(Begin)),
+                    transpiler: new HarmonyMethod(typeof(SharedTriggers), nameof(RouteShot)),
                     finalizer: new HarmonyMethod(typeof(SharedTriggers), nameof(End)));
                 patch.Patch(AccessTools.Method(typeof(Player), nameof(Player.GetDamageSource)),
                     postfix: new HarmonyMethod(typeof(SharedTriggers), nameof(Credit)));
@@ -109,6 +111,33 @@ namespace RetubedCoop
             __state = firing;
             firing = __instance is SelfLoadingFirearm gun && active.TryGetValue(gun.FireControlGroup, out var c)
                 ? c : null;
+        }
+
+        // Replace only the native dispatch in Fire. Other events, including
+        // nested callbacks from listeners, must not inherit the trigger owner.
+        private static IEnumerable<CodeInstruction> RouteShot(IEnumerable<CodeInstruction> code)
+        {
+            var track = AccessTools.Method(typeof(EventTracker), nameof(EventTracker.Track));
+            var relay = AccessTools.Method(typeof(SharedTriggers), nameof(TrackShot));
+            int replaced = 0;
+            foreach (var instruction in code)
+            {
+                if (instruction.Calls(track))
+                {
+                    instruction.opcode = OpCodes.Call;
+                    instruction.operand = relay;
+                    replaced++;
+                }
+                yield return instruction;
+            }
+            if (replaced != 1) throw new InvalidOperationException("Unrecognized firearm event dispatch.");
+        }
+
+        private static void TrackShot(EventTracker tracker, EventTracker.EventType kind, object source, object[] data)
+        {
+            if (kind == EventTracker.EventType.Shoot && firing != null && ReferenceEquals(source,firing.Gun))
+                OrderCredit.TrackActor(tracker,firing.Shooter,kind,source,data);
+            else tracker.Track(kind,source,data);
         }
 
         private static void End(Control __state) => firing = __state;

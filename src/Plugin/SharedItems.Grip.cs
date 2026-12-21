@@ -194,6 +194,22 @@ namespace RetubedCoop
             return true;
         }
 
+        // The supporting hand has no lease of its own. Match the same reach
+        // as FollowSupport before aligning its hitbox to the rendered palm.
+        internal Side SupportHand(ulong owner, PoseFrame frame)
+        {
+            if ((frame.LeftGrip.Id == 0) == (frame.RightGrip.Id == 0)) return Side.None;
+            bool left = frame.LeftGrip.Id == 0;
+            var main = left ? frame.RightGrip : frame.LeftGrip;
+            var item = FindBody(main.Id);
+            if (!item || !bodies.TryGetValue(item,out var body) || body.Suspended || !body.Support ||
+                body.Lease.Owner != owner || body.Lease.Epoch != main.Epoch ||
+                body.Lease.Hand != (left ? Side.Right : Side.Left)) return Side.None;
+            var off = left ? frame.LeftHand : frame.RightHand;
+            return (Position(off)-body.Support.transform.position).sqrMagnitude <= .16f*.16f
+                ? (left ? Side.Left : Side.Right) : Side.None;
+        }
+
         private bool FollowSupport(View view, bool offLeft, bool scripted)
         {
             var controller = offLeft ? player.LeftInteractionHand : player.RightInteractionHand;
