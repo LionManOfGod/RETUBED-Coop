@@ -606,6 +606,7 @@ try {
         if ($Threat -and $Pair -and $env:RETUBED_COOP_TRIAL_ARMOR -eq '1') {
             if (!$HostAddress) {
                 foreach ($proof in @('[Armor] PASS guest torso melee reduced','[Armor] PASS both guest hands and melee ownership.',
+                    '[Armor] PASS native overpressure range, cover, source and falloff',
                     '[Armor] Hit Co-op left hand hitbox','[Armor] PASS host shot guest hand damage=')) {
                     if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
                 }

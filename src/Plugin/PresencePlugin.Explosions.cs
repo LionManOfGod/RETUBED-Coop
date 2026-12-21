@@ -1,0 +1,36 @@
+using Footlong;
+using Footlong.AI;
+using Footlong.Content;
+using HarmonyLib;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    public sealed partial class PresencePlugin
+    {
+        // Only the host subscribes. The native explosion still handles its local Player.
+        private void OnExplosion(Vector3 origin, UnityEngine.Object source)
+        {
+            if (source is not ForceExplosion blast || !blast || targets.Count == 0) return;
+            var fields = Traverse.Create(blast);
+            if (!fields.Field<bool>("DoesOverpressureDamage").Value) return;
+            var radius = fields.Field<Vector2>("forceRadiusMinMax").Value;
+            var damage = fields.Field<Vector2>("damageMinMax").Value;
+            bool checkCover = fields.Field<bool>("raycastLineOfSight").Value;
+            var attacker = fields.Field<DamageSource>("damageSource").Value.entity;
+            float scale = fields.Field<float>("playerDamageScale").Value * Player.PlayerDamageScale;
+            if (!Singleton<Platform>.I.IsDevice) scale *= 3;
+            foreach (var target in targets.Values)
+            {
+                if (!target.Active) continue;
+                // Player.Update_TorsoTransform puts the native torso at head height.
+                // Its two half-strength overpressure samples therefore coincide.
+                var head = target.HeadPosition;
+                float distance = Vector3.Distance(origin, head);
+                if (distance >= radius.y || (checkCover && Singleton<AIManager>.I.EnvironmentLineCast(origin, head))) continue;
+                float falloff = 1 - Mathf.InverseLerp(radius.x, radius.y, distance);
+                target.RecordHit(attacker, scale * Mathf.Lerp(damage.x, damage.y, falloff * falloff), "overpressure");
+            }
+        }
+    }
+}

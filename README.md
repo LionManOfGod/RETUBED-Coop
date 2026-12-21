@@ -420,6 +420,8 @@ simulated guest and checks its received health snapshot.
 Set `$env:RETUBED_COOP_TRIAL_ARMOR = '1'` before `-ReturnFire` to equip
 the guest with protective gear, compare coverage to native slots, and check
 guard fire, melee contacts, a friendly-fire hand hit and live armor removal.
+The same trial checks guest damage from a host blast and verifies that
+cover, range and force-only explosions prevent overpressure damage.
 
 ReturnFire launches two isolated desktop clients. After the guard lands two
 hits, the test stops its attack and fires a native guest pistol at the guard.

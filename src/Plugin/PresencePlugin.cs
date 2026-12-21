@@ -324,6 +324,7 @@ namespace RetubedCoop
                             return true;
                         };
                         if (!guest) nativeHealing = new NativeHealing(player, local);
+                        if (!guest) PortGameEvents.Explosion += OnExplosion;
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
                         shared = new SharedItems(session, items, player, guest, targets);
@@ -1068,6 +1069,7 @@ namespace RetubedCoop
             ammo?.Dispose();
             ammo = null;
             if (session != null) session.ApplyHazard = null;
+            PortGameEvents.Explosion -= OnExplosion;
             gate?.Dispose();
             gate = null;
             stashPanel?.Dispose();

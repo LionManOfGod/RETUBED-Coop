@@ -14,6 +14,7 @@ namespace RetubedCoop
         private readonly Transform head;
         private readonly Entity entity;
         private bool disposed;
+        internal Vector3 HeadPosition => head.position;
         public Entity Id => entity;
         public bool Active => !disposed && head && Health > 0;
         public Squad.Member Member { get; }
@@ -38,14 +39,14 @@ namespace RetubedCoop
             RightBox = RemoteHitbox.Attach(this, right, rightBox, false, "right hand");
         }
 
-        public void RecordHit(Entity attacker, float damage, bool melee = false)
+        public void RecordHit(Entity attacker, float damage, string kind = "ballistic")
         {
             if (!Active || !(damage > 0) || float.IsInfinity(damage)) return;
             damage *= 1f - Resistance;
             Member.Damage(damage);
             LastAttacker = attacker;
             HitCount++;
-            Debug.Log($"[CoopTrial] Remote {(melee ? "melee" : "ballistic")} hit from {attacker}, damage={damage}, health={Health}");
+            Debug.Log($"[CoopTrial] Remote {kind} hit from {attacker}, damage={damage}, health={Health}");
         }
         public ArmedComp Arms;
         public int ArmedWrites { get; private set; }

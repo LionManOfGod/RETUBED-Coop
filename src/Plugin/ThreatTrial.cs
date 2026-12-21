@@ -81,6 +81,7 @@ namespace RetubedCoop
 
         internal void FireAtHand(Player player, RemoteTarget target, CombatItems items)
         {
+            TestBlast(player, target);
             beforeHand = target.Health;
             beforeHits = target.HitCount;
             var round = items.TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911").GetProperty<ItemRoundDef>();
@@ -95,6 +96,56 @@ namespace RetubedCoop
                 !(target.Health < beforeHand && target.Health > 0))
                 throw new InvalidOperationException($"Expected one hand hit, got {target.HitCount-beforeHits}.");
             Debug.Log($"[Armor] PASS host shot guest hand damage={beforeHand-target.Health}.");
+        }
+
+        private static void TestBlast(Player player, RemoteTarget target)
+        {
+            var obj = new GameObject("Trial native overpressure");
+            var cover = new GameObject("Trial blast cover");
+            try
+            {
+                var head = target.HeadPosition;
+                var axis = (head-player.Head.position).normalized;
+                if (axis.sqrMagnitude < .9f) throw new InvalidOperationException("Coincident blast targets.");
+                float host = player.CurrentHealth, before = target.Health;
+                int hits = target.HitCount;
+                var blast = obj.AddComponent<ForceExplosion>();
+                blast.SetDamageSource(player.GetDamageSource());
+                var fields = Traverse.Create(blast);
+                fields.Field("explodeOnStart").SetValue(false);
+                fields.Field("forceRadiusMinMax").SetValue(new Vector2(.1f,.5f));
+                fields.Field("damageMinMax").SetValue(new Vector2(1,5));
+                fields.Field("playerDamageScale").SetValue(.5f);
+                obj.transform.position = head + axis*.3f;
+                blast.Explode();
+                fields.Field("DoesOverpressureDamage").SetValue(true);
+                obj.transform.position = head + axis*.65f;
+                blast.Explode();
+                obj.transform.position = head + axis*.3f;
+                int mask = Singleton<AIManager>.I.environmentLayerMask.value;
+                cover.layer = Enumerable.Range(0,32).First(i => (mask & (1 << i)) != 0);
+                cover.transform.position = head + axis*.15f;
+                var wall = cover.AddComponent<BoxCollider>();
+                wall.size = Vector3.one*.08f;
+                Physics.SyncTransforms();
+                if (!Singleton<AIManager>.I.EnvironmentLineCast(obj.transform.position,head))
+                    throw new InvalidOperationException("Missing blast cover.");
+                blast.Explode();
+                if (target.HitCount != hits) throw new InvalidOperationException("Force-only, distant or blocked blast hit guest.");
+                wall.enabled = false;
+                Physics.SyncTransforms();
+                blast.Explode();
+                float expected = 3 * Player.PlayerDamageScale * (1-target.Resistance);
+                if (target.HitCount != hits+1 || target.LastAttacker != player.AIEntity ||
+                    Mathf.Abs(before-target.Health-expected) > .001f || host != player.CurrentHealth)
+                    throw new InvalidOperationException($"Unexpected blast damage {before-target.Health}, expected {expected}.");
+                Debug.Log($"[Armor] PASS native overpressure range, cover, source and falloff damage={before-target.Health}.");
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(cover);
+                UnityEngine.Object.Destroy(obj);
+            }
         }
 
         private void TestMelee(Player player, RemoteTarget target)

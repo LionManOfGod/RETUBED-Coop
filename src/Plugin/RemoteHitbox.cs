@@ -91,7 +91,7 @@ namespace RetubedCoop
             var local = transform.InverseTransformPoint(hit.position);
             var armor = owner.Armor.At(regions, local);
             float damage = DamageCalculator.CalculateMeleePlayerDamage(hit,armor,out _);
-            owner.RecordHit(hit.source.entity,damage,true);
+            owner.RecordHit(hit.source.entity,damage,"melee");
         }
 
         void IGetHit.OnHit(in HitSummary hit)

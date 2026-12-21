@@ -295,6 +295,15 @@ select coverage at the local impact point. The native ballistic calculator
 applies protection before the body multiplier, lower torso scaling and
 Shield. Worn IDs are reported by trusted guests.
 
+The host listens for PortGameEvents.Explosion during combat. For a
+ForceExplosion with overpressure enabled it checks each standing guest
+against the outer radius and the game's optional environment line cast.
+The native head and torso transforms share a position, so one sample at
+the tracked head combines both half-strength contributions. The calculation
+uses squared falloff, the blast's player scale, difficulty, platform and
+guest resistance. Self-inflicted overpressure counts. Only host explosions
+drive this path. It does not replicate grenade handling, effects or sounds.
+
 Remote hitboxes derive from PlayerHitbox for native melee overlap queries.
 A session hook redirects MeleeHit for these volumes to the corresponding
 squad member. The melee calculator receives the armor region at the
