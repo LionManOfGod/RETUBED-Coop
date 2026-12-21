@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v29 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v30 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -124,7 +124,9 @@ Header offsets are in bytes.
 | 264, 292 | Left and right holster world poses, zero if absent, otherwise within 1.5 m of head |
 | 320 | Bits 0–27 mark additional pockets. Bits 28 and 29 indicate left and right empty-hand slide grips. Bits 30 and 31 indicate left and right grip references |
 | 324 | Foregrip selection. Zero is idle, 1–127 select built-in grips, 128–151 select mounted parts |
-| 325+ | In increasing set-bit order, one nonzero capacity byte and one world pose per pocket |
+| 325 | Rescue hand, 0 idle, 1 left, 2 right |
+| 326 | If rescuing, the other player's nonzero 64-bit ID |
+| After rescue field | In increasing set-bit order, one nonzero capacity byte and one world pose per pocket |
 | After pockets | Optional left then right controller-relative references. Each requires a grip request for that hand and a position within 25 cm of the controller |
 
 Empty slots are zeroed. Firearm roots and muzzles must lie within 2.5 m of
@@ -391,13 +393,18 @@ carryover is skipped. Each client replaces its socket and squad, then
 binds the original player profile to the same campaign slot. Station
 hosts resume discovery using the same six-digit code.
 
-To revive, hold a hand without a firearm within 30 cm of the teammate's
-upper chest, 32 cm below their head. Both poses must be fresh within 250 ms,
-the helper's hand must be within 1.5 m of their head, and the environment
-must allow line of sight. Contact by the same standing helper for five
-seconds restores 30 percent of maximum health. Losing contact, changing
-helpers, or a tracking stall resets the timer. The original bleed deadline
-continues through tracking loss.
+The host simulates four linked body sections under gravity with distance
+and bend constraints, sweeping each section against the level. Type 44
+sends the fallen player's ID, sequence and four world poses (148 bytes)
+to other participants every 50 ms. The mirror skeleton follows these links.
+The downed player's headset remains under local tracking.
+
+To revive, hold grip on any section with a free hand for three seconds.
+The host checks the selected player, 25 cm contact, 1.5 m arm reach,
+line of sight and fresh tracking within 250 ms. Only one helper counts.
+Releasing, switching hands or helpers, losing contact or stale tracking
+resets progress. Revival gives 1 HP. The original bleed deadline continues
+through tracking loss.
 
 On departure to a new facility, the host packs eligible gear before
 resetting life states. With a connected survivor, the host restores downed

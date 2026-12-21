@@ -9,6 +9,7 @@ namespace RetubedCoop
     // Disposable two-process test. Script desktop poses and damage.
     internal sealed class ReviveTrial
     {
+        internal bool Squeezing, Captured;
         private int stage;
         private long started;
         private long settled;
@@ -130,8 +131,9 @@ namespace RetubedCoop
             Debug.Log("[CoopTrial] PASS downed movement and pickup blocked, grab restored on revive.");
         }
 
-        public PoseFrame Reach(PoseFrame frame, PoseSession session, bool guest)
+        public PoseFrame Reach(PoseFrame frame, PoseSession session, bool guest, Func<ulong,TrackedPose[]> bodyFor)
         {
+            Squeezing = false;
             // Desktop camera height may put the chest under the raised spawn platform.
             var origin = new Vector3(frame.Head.X, frame.Head.Y, frame.Head.Z);
             var point = origin + (guest ? new Vector3(-.6f, 0, -.53f) : Vector3.zero);
@@ -142,9 +144,14 @@ namespace RetubedCoop
             frame = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, head, head);
             foreach (var entry in session.Tracks)
             {
-                var h = entry.Value.Latest.Head;
-                var hand = new TrackedPose(h.X, h.Y - .32f, h.Z, 0, 0, 0, 1);
-                return new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head, hand, frame.RightHand);
+                var body = bodyFor(entry.Key);
+                if (body == null) continue;
+                var h = body[2];
+                if (h.Y > point.y - .95f) continue;
+                var crouched = new TrackedPose(point.x, point.y - .65f, point.z, 0,0,0,1);
+                var hand = new TrackedPose(h.X, h.Y, h.Z, 0, 0, 0, 1);
+                Squeezing = true;
+                return new PoseFrame(frame.Sequence, frame.TimeMilliseconds, crouched, hand, crouched);
             }
             return frame;
         }
@@ -161,7 +168,7 @@ namespace RetubedCoop
             if (started == 0) started = now;
             if (now - started > 30000) throw new TimeoutException($"Revive trial stalled at {stage}");
             if (player.IsDead) throw new InvalidOperationException("Solo death triggered.");
-            float restored = player.MaxHealth * .3f;
+            float restored = 1;
             if (remote == null)
             {
                 foreach (var entry in session.Tracks)
@@ -169,9 +176,9 @@ namespace RetubedCoop
                     if (!session.LocalHealth.HasValue ||
                         !session.HealthStates.TryGetValue(entry.Key, out var host)) return false;
                     var mine = session.LocalHealth.Value;
-                    sawHostProgress |= host.Phase == Life.Down && host.Progress >= 4000;
-                    sawGuestProgress |= mine.Phase == Life.Down && mine.Progress >= 4000 && player.CurrentHealth == 1;
-                    sawHostRecovery |= sawHostProgress && host.Health == restored;
+                    sawHostProgress |= host.Phase == Life.Down && host.Progress >= 2400;
+                    sawGuestProgress |= mine.Phase == Life.Down && mine.Progress >= 2400 && player.CurrentHealth == 1;
+                    sawHostRecovery |= sawHostProgress && host.Phase == Life.Standing && host.Health == restored;
                     if (sawHostRecovery && !triggered && mine.Phase == Life.Standing)
                     {
                         triggered = true;
@@ -181,7 +188,7 @@ namespace RetubedCoop
                             throw new InvalidOperationException("Guest scripted kill bypassed squad.");
                         Debug.Log("[CoopTrial] PASS guest scripted kill reported.");
                     }
-                    sawGuestRecovery |= sawGuestProgress && mine.Health == restored && player.CurrentHealth == restored;
+                    sawGuestRecovery |= sawGuestProgress && mine.Phase == Life.Standing && mine.Health == restored && player.CurrentHealth == restored;
                     if (mine.Phase != Life.Wiped || host.Phase != Life.Wiped) return false;
                     if (!sawHostRecovery || !sawGuestRecovery || !fallChecked || player.CurrentHealth != 1)
                         throw new InvalidOperationException("Missing guest-side recovery or wipe.");

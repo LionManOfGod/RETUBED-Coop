@@ -72,6 +72,13 @@ namespace RetubedCoop
         public readonly Holster[] Pockets;
         public readonly bool LeftSqueeze, RightSqueeze;
         public readonly byte Foregrip;
+        public readonly ulong Patient;
+        public readonly Side RescueHand;
+
+        public PoseFrame GrabBody(ulong patient, Side side) =>
+            new PoseFrame(Sequence, TimeMilliseconds, Head, LeftHand, RightHand, LeftGun, RightGun,
+                LeftGrip, RightGrip, LeftSlot, RightSlot, Pockets, LeftSqueeze, RightSqueeze,
+                LeftReference, RightReference, Foregrip, patient, side);
         public readonly TrackedPose LeftReference, RightReference;
         internal static bool NearController(TrackedPose p) => p.IsValid &&
             p.X*p.X + p.Y*p.Y + p.Z*p.Z <= .25f*.25f;
@@ -110,7 +117,7 @@ namespace RetubedCoop
                          Grip leftGrip = default, Grip rightGrip = default,
                          Holster leftSlot = default, Holster rightSlot = default, Holster[] pockets = null,
                          bool leftSqueeze = false, bool rightSqueeze = false,
-                         TrackedPose leftReference = default, TrackedPose rightReference = default, byte foregrip = 0)
+                         TrackedPose leftReference = default, TrackedPose rightReference = default, byte foregrip = 0, ulong patient = 0, Side rescueHand = Side.None)
         {
             Sequence = sequence;
             TimeMilliseconds = timeMilliseconds;
@@ -119,6 +126,8 @@ namespace RetubedCoop
             LeftGrip = leftGrip; RightGrip = rightGrip;
             LeftSlot = leftSlot; RightSlot = rightSlot; Pockets = pockets;
             Foregrip = foregrip;
+            Patient = patient;
+            RescueHand = rescueHand;
             LeftSqueeze = leftSqueeze; RightSqueeze = rightSqueeze;
             LeftReference = leftReference; RightReference = rightReference;
         }
@@ -131,7 +140,11 @@ namespace RetubedCoop
              ((LeftReference.Empty && ValidSupport(LeftGrip) && !RightReference.Empty) ||
               (RightReference.Empty && ValidSupport(RightGrip) && !LeftReference.Empty)));
 
-        public bool IsValid => ValidForegrip && ValidReference(LeftReference, LeftGrip, LeftGun) &&
+        private bool ValidRescue => Patient == 0 ? RescueHand == Side.None :
+            (RescueHand == Side.Left && !LeftSqueeze && LeftGun.Item == 0 && LeftGrip.Id == 0 ||
+             RescueHand == Side.Right && !RightSqueeze && RightGun.Item == 0 && RightGrip.Id == 0);
+
+        public bool IsValid => ValidRescue && ValidForegrip && ValidReference(LeftReference, LeftGrip, LeftGun) &&
             ValidReference(RightReference, RightGrip, RightGun) && (!LeftSqueeze || (LeftGrip.Id == 0 && LeftGun.Item == 0)) &&
             (!RightSqueeze || (RightGrip.Id == 0 && RightGun.Item == 0)) && Head.IsValid && LeftHand.IsValid && RightHand.IsValid &&
             LeftGun.ValidFor(Head) && RightGun.ValidFor(Head) && LeftGrip.Valid && RightGrip.Valid &&

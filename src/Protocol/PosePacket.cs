@@ -6,14 +6,14 @@ namespace RetubedCoop
     // V13 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
     public readonly struct PosePacket
     {
-        public const int Size = 325;
+        public const int Size = 326;
         public const int Maximum = Size + Holster.Count * 29 + 56;
-        public const byte Version = 29;
+        public const byte Version = 30;
         public int Length
         {
             get
             {
-                int size = Size + (Frame.LeftReference.Empty ? 0 : 28) + (Frame.RightReference.Empty ? 0 : 28);
+                int size = Size + (Frame.Patient == 0 ? 0 : 8) + (Frame.LeftReference.Empty ? 0 : 28) + (Frame.RightReference.Empty ? 0 : 28);
                 if (Frame.Pockets != null)
                     foreach (var slot in Frame.Pockets) if (slot.Capacity != 0) size += 29;
                 return size;
@@ -91,7 +91,7 @@ namespace RetubedCoop
         public bool Encode(byte[] buffer, byte[] session, uint room)
         {
             if (buffer == null || buffer.Length < Length || session == null ||
-                session.Length != 16 || Player == 0 || !Frame.IsValid) return false;
+                session.Length != 16 || Player == 0 || Frame.Patient == Player || !Frame.IsValid) return false;
 
             WriteHeader(buffer, session, room, 1, Player);
             Write(buffer, 32, Frame.Sequence);
@@ -113,6 +113,13 @@ namespace RetubedCoop
             WritePose(buffer, 292, Frame.RightSlot.Anchor);
             uint mask = 0;
             int cursor = Size;
+            buffer[325] = (byte)Frame.RescueHand;
+            if (Frame.Patient != 0)
+            {
+                Write(buffer, cursor, (uint)Frame.Patient);
+                Write(buffer, cursor + 4, (uint)(Frame.Patient >> 32));
+                cursor += 8;
+            }
             if (Frame.Pockets != null)
                 for (int i = 0; i < Holster.Count; i++)
                 {
@@ -176,9 +183,13 @@ namespace RetubedCoop
             uint mask = flags & ((1u << Holster.Count) - 1);
             bool leftRef = (flags & (1u << 30)) != 0, rightRef = (flags & (1u << 31)) != 0;
             int end = length - (leftRef ? 28 : 0) - (rightRef ? 28 : 0);
-            if (end < Size || (end-Size)%29 != 0) return false;
+            var side = (Side)buffer[325];
+            int start = Size + (side == Side.None ? 0 : 8);
+            if (end < start || (end-start)%29 != 0) return false;
+            ulong patient = side == Side.None ? 0 : Read(buffer, Size) | ((ulong)Read(buffer, Size+4) << 32);
+            if (patient == player) return false;
             var pockets = mask == 0 ? null : new Holster[Holster.Count];
-            int cursor = Size;
+            int cursor = start;
             for (int i = 0; mask != 0; i++, mask >>= 1)
             {
                 if ((mask & 1) == 0) continue;
@@ -195,7 +206,7 @@ namespace RetubedCoop
                 ReadGun(buffer, 124), ReadGun(buffer, 184),
                 new Grip(Read(buffer, 244), Read(buffer, 248), buffer[260]), new Grip(Read(buffer, 252), Read(buffer, 256), buffer[261]),
                 new Holster(buffer[262], ReadPose(buffer, 264)), new Holster(buffer[263], ReadPose(buffer, 292)), pockets,
-                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right, buffer[324]);
+                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right, buffer[324], patient, side);
             if (!frame.IsValid) return false;
             packet = new PosePacket(player, frame);
             return true;

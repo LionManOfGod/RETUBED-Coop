@@ -8,6 +8,7 @@ namespace RetubedCoop
     {
         private RemoteTarget owner;
         private float multiplier;
+        private Collider hitVolume;
 
         public static void Attach(RemoteTarget target, Transform head, PlayerHitbox template, bool torso)
         {
@@ -33,6 +34,7 @@ namespace RetubedCoop
                 sphere.radius = .13f;
                 volume = sphere;
             }
+            receiver.hitVolume = volume;
             volume.isTrigger = template.Collider.isTrigger;
             volume.sharedMaterial = template.Collider.sharedMaterial;
             var body = part.AddComponent<Rigidbody>();
@@ -43,6 +45,7 @@ namespace RetubedCoop
 
         private void LateUpdate()
         {
+            if (hitVolume.enabled != owner.Active) hitVolume.enabled = owner.Active;
             if (!owner.Active) return;
             if (transform.localPosition.sqrMagnitude > .01f)
                 transform.SetPositionAndRotation(transform.parent.position - Vector3.up * .52f, Quaternion.identity);

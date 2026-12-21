@@ -578,6 +578,9 @@ try {
             if ($HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS death plane returned guest within reach.' -Quiet)) {
                 throw 'Missing guest fall recovery.'
             }
+            if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS fallen mirror body and sustained grab.' -Quiet)) {
+                throw 'Missing ragdoll grab verification.'
+            }
             $proof = if ($HostAddress) { 'PASS guest scripted kill reported.' } else { 'PASS host scripted death intercepted.' }
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
         }

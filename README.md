@@ -272,7 +272,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 29. Magazines preserve up to
+seconds. Both peers need protocol version 30. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -584,14 +584,16 @@ length and up to four compatible muzzle devices in sequence. Guest-local
 ammo and attachment ownership reconciliation remain pending. The headset path
 does not spawn a guard.
 
-In combat, a red head marker means a teammate is down. Hold a hand without
-a firearm about 32 cm below their head for five seconds. The marker turns
-green as revival progresses. Going down releases held equipment and
+In combat, a downed teammate collapses into a ragdoll. Grab the fallen
+body with an empty hand and keep the same grip for three seconds. The
+red marker turns green as you hold. Releasing, losing contact or switching
+hands resets progress. A successful revive restores **1 HP**.
+Going down releases held equipment and
 disables controller locomotion, jumping, teleporting and grabbing.
 Head and hand tracking, pings and proximity voice remain available
 while downed. Scripted kills also go through the squad revive system.
 After a lethal fall the mod attempts to return the downed player to
-a recent grounded position with room to stand. A revive restores 30% health. After 60 seconds
+a recent grounded position with room to stand. After 60 seconds
 the player is out. Gray means eliminated or wiped. If a survivor advances
 to the next facility, downed and eliminated teammates return at 30% health.
 Standing players keep their current health. Respawning does not recover

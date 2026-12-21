@@ -221,6 +221,7 @@ namespace RetubedCoop
                 routes.Remove(id);
                 looks.Remove(id);
                 healthStates.Remove(id);
+                Bodies.Remove(id);
                 pings.Remove(id);
             }
 
@@ -271,6 +272,7 @@ namespace RetubedCoop
             if (CampaignSeed.HasValue && !Playing) return false;
             if (host == null && length >= 4 && incoming[3] == 4) return ReceiveShot(source, length, now);
             if (length >= 4 && incoming[3] == 12) return ReceiveBalance(length);
+            if (length >= 4 && incoming[3] == 44) return ReceiveBody(length,now);
             if (length >= 4 && incoming[3] == 43) return ReceiveHazard(source, length, now);
             if (length >= 4 && incoming[3] == 42) return ReceiveOrders(length);
             if (length >= 4 && incoming[3] == 41) return ReceiveSlowdown(length);
@@ -328,6 +330,7 @@ namespace RetubedCoop
                     unchecked((int)(health.Revision - prior.Revision)) <= 0)
                     return false;
                 healthStates[subject] = health;
+                if (health.Phase == Life.Standing) Bodies.Remove(subject);
                 if (subject == LocalId) LocalHealth = health;
                 return true;
             }

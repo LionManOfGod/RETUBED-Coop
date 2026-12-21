@@ -503,7 +503,9 @@ static partial class Program
         var guest = squad.Join(2, 150);
         var h = new TrackedPose(0, 1.7f, 0, 0, 0, 0, 1);
         var hand = new TrackedPose(0, 1.38f, 0, 0, 0, 0, 1);
-        var pose = new PoseFrame(1, 1, h, hand, hand);
+        var idle = new PoseFrame(1, 1, h, hand, hand);
+        var pose = idle;
+        guest.Body = new[] { hand };
         void Step(long now, bool clear = true)
         {
             squad.Track(1, pose, now);
@@ -513,16 +515,41 @@ static partial class Program
         guest.Damage(float.NaN);
         Check(guest.Health == 150, "ignore invalid damage");
         guest.Damage(200);
-        for (int i = 0; i <= 4900; i += 100) Step(i);
-        Check(guest.State.Progress == 4900 && guest.Phase == Life.Down, "revive takes five seconds");
+        for (int i = 0; i < 1000; i += 100) Step(i);
+        Check(guest.State.Progress == 0, "hover cannot revive");
+        pose = idle.GrabBody(2,Side.Right);
+        Step(1000);
+        Step(1100);
+        Check(guest.State.Progress == 100,"right hand grip");
+        var sessionKey = Guid.NewGuid().ToByteArray();
+        var grabPacket = new PosePacket(1,pose);
+        var grabBytes = new byte[grabPacket.Length];
+        Check(grabPacket.Encode(grabBytes,sessionKey,7) &&
+            PosePacket.TryDecode(grabBytes,grabBytes.Length,sessionKey,7,out var grab) &&
+            grab.Frame.Patient == 2 && grab.Frame.RescueHand == Side.Right,"body and hand identity on wire");
+        Check(!PosePacket.TryDecode(grabBytes,grabBytes.Length-1,sessionKey,7,out _),"truncated grab");
+        grabBytes[326] = 1;
+        Check(!PosePacket.TryDecode(grabBytes,grabBytes.Length,sessionKey,7,out _),"self revive rejected");
+        Check(!new PoseFrame(1,1,h,hand,hand,rightGrip:new Grip(7,1)).GrabBody(2,Side.Right).IsValid,
+            "occupied hand cannot grab body");
+        pose = idle.GrabBody(2,Side.Left);
+        Step(1200);
+        Check(guest.State.Progress == 0,"switching hands resets");
+        Step(1300);
+        pose = idle;
+        Step(1400);
+        Check(guest.State.Progress == 0,"release resets");
+        pose = idle.GrabBody(2,Side.Left);
+        for (int i = 2000; i <= 4900; i += 100) Step(i);
+        Check(guest.State.Progress == 2900 && guest.Phase == Life.Down, "revive takes three seconds");
         Step(5000, false);
         Check(guest.State.Progress == 0, "obstruction cancels");
         Step(5100);
         Step(5200);
         squad.Tick(5500);
         Check(guest.State.Progress == 0, "tracking stall cancels");
-        for (int i = 5600; i <= 10600; i += 100) Step(i);
-        Check(guest.Health == 150 * .3f && guest.Phase == Life.Standing, "30 percent health");
+        for (int i = 5600; i <= 8600; i += 100) Step(i);
+        Check(guest.Health == 1 && guest.Phase == Life.Standing, "one HP after revive");
         guest.Damage(100);
         Step(11000);
         squad.Leave(2);
@@ -570,22 +597,24 @@ static partial class Program
         Check(travel.Wiped, "disconnected survivor cannot avert wipe");
         Check(!new HealthSnapshot(1, 0).IsValid && !new HealthSnapshot(1, 1, Life.Out).IsValid &&
             !new HealthSnapshot(1, 0, Life.Down, 60001).IsValid &&
-            !new HealthSnapshot(1, 0, Life.Down, 1, 5000).IsValid, "invalid states");
+            !new HealthSnapshot(1, 0, Life.Down, 1, 3000).IsValid, "invalid states");
         var four = new Squad();
         var patient = four.Join(1, 100);
         var first = four.Join(2, 100);
         four.Join(3, 100);
         four.Join(4, 100);
         patient.Damage(100);
+        patient.Body = new[] { hand };
+        pose = idle.GrabBody(1,Side.Left);
         void FourStep(int t)
         {
             for (ulong id = 1; id <= 4; id++) four.Track(id, pose, t);
             four.Tick(t);
         }
-        for (int i = 0; i <= 3000; i += 100) FourStep(i);
-        Check(patient.State.Progress == 3000, "helpers cannot stack");
+        for (int i = 0; i <= 2800; i += 100) FourStep(i);
+        Check(patient.State.Progress == 2800, "helpers cannot stack");
         first.Damage(100);
-        FourStep(3100);
+        FourStep(2900);
         Check(patient.State.Progress == 0, "switching helper resets timer");
         var armed = new HeldGun(1, hand, hand);
         var both = new PoseFrame(2, 2, h, hand, hand, armed, armed);
@@ -1139,6 +1168,7 @@ static partial class Program
         Pings();
         Healing();
         Revives();
+        FallenBodies();
         Codec();
         Replay();
         Loopback();

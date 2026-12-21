@@ -418,6 +418,14 @@ namespace RetubedCoop
                             frame = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head,
                                 frame.LeftHand, frame.RightHand, leftGun, rightGun);
                         }
+                        if (!smoke && combat)
+                        {
+                            var lh = player.LeftInteractionHand;
+                            var rh = player.RightInteractionHand;
+                            bool live = appliedPhase == Life.Standing;
+                            SelectRescue(frame,live && lh.GripInput && !lh.IsHoldingSomething && shared.FreeToRescue(Side.Left),
+                                live && rh.GripInput && !rh.IsHoldingSomething && shared.FreeToRescue(Side.Right));
+                        }
                         if (shared != null && guest)
                         {
                             if (smoke && sandboxItems != null) frame = sandboxItems.Reach(frame, now);
@@ -429,8 +437,8 @@ namespace RetubedCoop
                                 var lh = player.LeftInteractionHand;
                                 var rh = player.RightInteractionHand;
                                 bool active = appliedPhase == Life.Standing;
-                                frame = shared.Request(appearance.Mounts(frame), active && lh.GripInput && !lh.IsHoldingSomething,
-                                    active && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
+                                frame = shared.Request(appearance.Mounts(frame), active && helpingHand != Side.Left && lh.GripInput && !lh.IsHoldingSomething,
+                                    active && helpingHand != Side.Right && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
                             }
                         }
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0)
@@ -446,7 +454,16 @@ namespace RetubedCoop
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber > 0)
                             frame = campaign.CarryPose(shared, appearance.Mounts(frame));
                         if (bankingTrial) frame = bank.Reach(frame, now);
-                        if (revive != null) frame = revive.Reach(frame, session, guest);
+                        if (revive != null)
+                        {
+                            frame = revive.Reach(frame, session, guest, BodyFor);
+                            SelectRescue(frame,revive.Squeezing,false);
+                        }
+                        if ((!smoke || revive != null) && combat && helping != 0)
+                        {
+                            var grab = frame.GrabBody(helping, helpingHand);
+                            if (grab.IsValid) frame = grab;
+                        }
                         if (combat && !guest) squad.Track(session.LocalId, frame, now);
                         if (!pair || !guest || !Paused(now))
                         {
@@ -693,7 +710,7 @@ namespace RetubedCoop
         private bool ClearReach(TrackedPose from, TrackedPose to)
         {
             var eye = new Vector3(from.X, from.Y, from.Z);
-            var delta = new Vector3(to.X, to.Y - .32f, to.Z) - eye;
+            var delta = new Vector3(to.X, to.Y, to.Z) - eye;
             int hits = Physics.RaycastNonAlloc(eye, delta.normalized, reachHits, delta.magnitude,
                 Singleton<AIManager>.I.environmentLayerMask & ~(1 << 11), QueryTriggerInteraction.Ignore);
             if (hits == reachHits.Length) return false;
@@ -724,6 +741,8 @@ namespace RetubedCoop
             {
                 foreach (var entry in session.Tracks)
                     squad.Track(entry.Key, entry.Value.Latest, entry.Value.ReceivedAt);
+                SimulateBody(session.LocalId,local,now);
+                foreach (var entry in targets) SimulateBody(entry.Key,entry.Value.Member,now);
                 squad.Tick(now, ClearReach, session.WaitingForPartyPoses(now));
                 if (revive != null && now - lastReport >= 1500)
                 {
@@ -767,12 +786,19 @@ namespace RetubedCoop
                 var head = entry.Value[0];
                 var renderer = head.GetChild(0).GetComponent<Renderer>();
                 var color = teammate.Phase == Life.Standing ? new Color(.05f, .8f, .95f) :
-                    teammate.Phase == Life.Down ? Color.Lerp(Color.red, Color.green, teammate.Progress / 5000f) :
+                    teammate.Phase == Life.Down ? Color.Lerp(Color.red, Color.green, teammate.Progress / (float)Squad.ReviveMs) :
                     Color.gray;
                 if (viewsByPlayer.TryGetValue(entry.Key, out var avatar) && avatar.HasBody)
                 {
                     renderer.enabled = teammate.Phase != Life.Standing;
-                    renderer.transform.localPosition = Vector3.up * .36f;
+                    var links = BodyFor(entry.Key);
+                    if (revive != null && !revive.Captured && teammate.Progress >= 2000 && links != null)
+                    {
+                        avatar.CaptureFall();
+                        revive.Captured = true;
+                    }
+                    if (links == null) renderer.transform.localPosition = Vector3.up * .36f;
+                    else renderer.transform.position = new Vector3(links[2].X,links[2].Y+.38f,links[2].Z);
                     renderer.transform.localScale = Vector3.one * .095f;
                 }
                 tint.SetColor("_BaseColor", color);
@@ -888,7 +914,7 @@ namespace RetubedCoop
                 {
                     if (!viewsByPlayer.TryGetValue(entry.Key, out var view))
                         viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers));
-                    view.Update(look, blend, combat ? guns[entry.Key] : null);
+                    view.Update(look, blend, combat ? guns[entry.Key] : null, BodyFor(entry.Key));
                     if (trialLook && !capturedLook && pauseAt != 0 && clock.ElapsedMilliseconds > resumeAt + 500)
                     {
                         if (frame.LeftSlot.Capacity != Holster.Occupied && frame.RightSlot.Capacity != Holster.Occupied)
@@ -931,6 +957,7 @@ namespace RetubedCoop
             }
             foreach (var marker in avatars[id]) if (marker) Destroy(marker.gameObject);
             avatars.Remove(id);
+            fallen.Remove(id);
             Logger.LogInfo("Remote tracking removed.");
         }
 
@@ -996,6 +1023,9 @@ namespace RetubedCoop
 
         private void LeaveScene()
         {
+            fallen.Clear();
+            helping = 0;
+            helpingHand = Side.None;
             if (player && local != null) player.OnTakeDamage -= Damaged;
             orderCredit?.Dispose();
             orderCredit = null;

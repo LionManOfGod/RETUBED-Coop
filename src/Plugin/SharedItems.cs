@@ -43,6 +43,8 @@ namespace RetubedCoop
         private uint nextId;
         private long nextSend;
         private Grip left, right;
+        internal bool FreeToRescue(Side side) => side == Side.Left
+            ? left.Id == 0 && !contactLeft.Active : right.Id == 0 && !contactRight.Active;
         public uint Flashes { get; private set; }
         public bool HasMagazineView(uint id) => views.TryGetValue(id, out var view) &&
             view.Magazine && view.Magazine.GetComponentInChildren<MeshRenderer>();

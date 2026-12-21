@@ -119,6 +119,7 @@ namespace RetubedCoop
             pending.Clear();
             enemies.Clear();
             healthStates.Clear();
+            Bodies.Clear();
             LocalHealth = null;
             hazardUntil = 0;
             effectsReceived = false;

@@ -372,7 +372,7 @@ namespace RetubedCoop
             }
         }
 
-        public void Update(Appearance state, float blend, HeldGunView[] hands)
+        public void Update(Appearance state, float blend, HeldGunView[] hands, TrackedPose[] fallen = null)
         {
             var head = markers[0];
             var yaw = Quaternion.Euler(0, head.eulerAngles.y, 0);
@@ -385,6 +385,20 @@ namespace RetubedCoop
                 var rotation = Quaternion.Slerp(yaw, head.rotation, i == 2 ? .25f : 0) *
                     Quaternion.Euler(bend * (i == 1 ? -78 : 55),0,0);
                 bones[i].SetPositionAndRotation(upper.position - .2f*(upper.up + rotation*Vector3.up), rotation);
+            }
+            if (fallen != null)
+            {
+                var chest = fallen[2];
+                var orientation = new Quaternion(chest.Qx,chest.Qy,chest.Qz,chest.Qw);
+                root.SetPositionAndRotation(new Vector3(chest.X,chest.Y,chest.Z) +
+                    orientation * new Vector3(0,.5f,.1f), orientation);
+                for (int i = 0; i < 4; i++) PresencePlugin.Move(bones[i],fallen[i],1);
+                for (int side=0; side<2; side++)
+                {
+                    var at = bones[1];
+                    markers[side+1].SetPositionAndRotation(at.position + at.right*(side == 0 ? -.27f : .27f),
+                        at.rotation * Quaternion.Euler(90,0,0));
+                }
             }
             if (!built || last != state.Sequence[0])
             {
@@ -421,6 +435,28 @@ namespace RetubedCoop
             {
                 r.bounds = bounds;
                 r.SetPropertyBlock(matrices);
+            }
+        }
+
+        internal void CaptureFall()
+        {
+            var focus = Child(root,"Fallen focus");
+            focus.position = (bones[1].position + bones[2].position)*.5f;
+            var renderers = root.GetComponentsInChildren<Renderer>().Concat(markers[1].GetComponentsInChildren<Renderer>())
+                .Concat(markers[2].GetComponentsInChildren<Renderer>()).ToArray();
+            var layers = renderers.Select(r => r.gameObject.layer).ToArray();
+            try
+            {
+                if (!HasBody || bones[3].position.y - bones[0].position.y > .85f)
+                    throw new InvalidOperationException("Fallen mirror body did not topple.");
+                foreach (var r in renderers) r.gameObject.layer = 30;
+                StashPanel.Capture(focus.position + root.right*1.55f + Vector3.up*1.5f,focus,"fallen.png",1<<30);
+                Debug.Log("[CoopTrial] PASS fallen mirror body and sustained grab.");
+            }
+            finally
+            {
+                for (int i=0; i<renderers.Length; i++) renderers[i].gameObject.layer = layers[i];
+                Object.Destroy(focus.gameObject);
             }
         }
 

@@ -7,7 +7,7 @@ namespace RetubedCoop
 
     public sealed class Squad
     {
-        public const int BleedMs = 60000, ReviveMs = 5000;
+        public const int BleedMs = 60000, ReviveMs = 3000;
         public sealed class Member
         {
             public readonly float Maximum;
@@ -16,6 +16,8 @@ namespace RetubedCoop
             public bool Connected { get; internal set; }
             internal long Deadline, Started, LastContact;
             internal ulong Helper;
+            internal Side HelpingHand;
+            internal TrackedPose[] Body;
             internal uint Revision;
             internal PoseFrame Pose;
             internal long Seen;
@@ -27,10 +29,11 @@ namespace RetubedCoop
                 State = new HealthSnapshot(0, maximum);
             }
 
-            internal void Revive()
+            internal void Revive(bool nextStage = false)
             {
                 Phase = Life.Standing;
-                Health = Maximum * .3f;
+                Health = nextStage ? Maximum * .3f : Math.Min(1f, Maximum);
+                Body = null;
                 Helper = 0;
                 Started = LastContact = Deadline = 0;
             }
@@ -67,7 +70,7 @@ namespace RetubedCoop
             {
                 m.Pose = default;
                 if (m.Phase != Life.Down && m.Phase != Life.Out) continue;
-                m.Revive();
+                m.Revive(true);
                 m.State = new HealthSnapshot(++m.Revision, m.Health);
             }
         }
@@ -105,9 +108,9 @@ namespace RetubedCoop
             float x = hand.X - head.X, y = hand.Y - head.Y, z = hand.Z - head.Z;
             if (x*x + y*y + z*z > 2.25f) return false;
             x = hand.X - patient.X;
-            y = hand.Y - patient.Y + .32f;
+            y = hand.Y - patient.Y;
             z = hand.Z - patient.Z;
-            return x*x + y*y + z*z <= .09f;
+            return x*x + y*y + z*z <= .25f * .25f;
         }
 
         private static bool Fresh(Member m, long now) =>
@@ -115,17 +118,20 @@ namespace RetubedCoop
 
         private ulong FindHelper(Member patient, long now, Func<TrackedPose, TrackedPose, bool> clear)
         {
-            if (!Fresh(patient, now)) return 0;
+            if (!Fresh(patient, now) || patient.Body == null) return 0;
             ulong candidate = 0;
             foreach (var entry in members)
             {
                 var helper = entry.Value;
                 if (helper.Phase != Life.Standing || !Fresh(helper, now)) continue;
                 var p = helper.Pose;
-                var chest = patient.Pose.Head;
-                if (!(p.LeftGun.Item == 0 && p.LeftGrip.Id == 0 && Touch(p.LeftHand, p.Head, chest)) &&
-                    !(p.RightGun.Item == 0 && p.RightGrip.Id == 0 && Touch(p.RightHand, p.Head, chest))) continue;
-                if (clear != null && !clear(p.Head, chest)) continue;
+                if (!p.IsValid || p.Patient == 0 || !members.TryGetValue(p.Patient, out var selected) || selected != patient) continue;
+                var hand = p.RescueHand == Side.Left ? p.LeftHand : p.RightHand;
+                bool touching = false;
+                foreach (var point in patient.Body)
+                    if (Touch(hand, p.Head, point) && (clear == null || clear(p.Head, point)))
+                    { touching = true; break; }
+                if (!touching) continue;
                 if (entry.Key == patient.Helper) return entry.Key;
                 if (candidate == 0 || entry.Key < candidate) candidate = entry.Key;
             }
@@ -153,7 +159,9 @@ namespace RetubedCoop
                     else
                     {
                         ulong id = FindHelper(m, now, clear);
-                        if (id != m.Helper || now - m.LastContact > 250) m.Started = now;
+                        var side = id == 0 ? Side.None : members[id].Pose.RescueHand;
+                        if (id != m.Helper || side != m.HelpingHand || now - m.LastContact > 250) m.Started = now;
+                        m.HelpingHand = side;
                         m.Helper = id;
                         m.LastContact = now;
                         if (id != 0) progress = (uint)(now - m.Started);
