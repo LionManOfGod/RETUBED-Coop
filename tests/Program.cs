@@ -1202,6 +1202,7 @@ static partial class Program
         Handoff();
         Voice();
         VoiceFocus();
+        VoiceMute();
         OrderCheckpointTests();
         RangeKitPackets();
         Pings();

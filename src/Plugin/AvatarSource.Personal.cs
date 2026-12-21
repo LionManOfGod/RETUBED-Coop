@@ -56,6 +56,7 @@ namespace RetubedCoop
             {
                 var stored = item.Root.GetComponent<Storable>();
                 if (stored && stored.IsInStorage) stored.inStorage.Remove(stored);
+                if (item == trialPackMag) Debug.Log("[Disconnect] PASS removed guest backpack magazine.");
                 if (item == trialWeapon) Debug.Log("[Disconnect] PASS removed guest pistol assembly.");
                 shared.ConsumeAssembly(item);
                 weaponTokens.Remove(item);

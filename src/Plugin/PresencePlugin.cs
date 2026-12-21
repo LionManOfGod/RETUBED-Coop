@@ -229,7 +229,7 @@ namespace RetubedCoop
                 if (!guest && !rewardTriggered)
                 {
                     if (now < hubVerifiedAt) return;
-                    storage.TrialReward(items);
+                    storage.TrialReward(items, orders);
                     rewardTriggered = true;
                     hubVerifiedAt = now + 2000;
                 }
@@ -564,7 +564,7 @@ namespace RetubedCoop
                 if (publishAppearance) appearance.Publish(session, now, shared);
                 if (voice != null && player.Head)
                 {
-                    try { voice.Update(player.Head, appliedPhase <= Life.Down, now); }
+                    try { voice.Update(player.Head, appliedPhase <= Life.Down, now, player.RightInteractionHand); }
                     catch (Exception error) when (!smoke)
                     {
                         Logger.LogWarning("Voice unavailable. " + error.Message);

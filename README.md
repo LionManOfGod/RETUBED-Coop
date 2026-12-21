@@ -276,7 +276,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 35. Magazines preserve up to
+seconds. All players need protocol version 41. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -301,6 +301,14 @@ The host keeps unextracted gear private for 30 seconds after the last
 tracking update. After that, it returns to the level for anyone to pick
 up. If the connection recovers, the guest's grid clears the stale copy.
 Only extractions already accepted by the host stay in the guest's stash.
+
+On a facility disconnect the avatar stays in place until the level changes.
+After 30 seconds, supported equipment drops beside it. The host drops
+backpack magazines and supported self-loading firearms separately from
+the empty pack. The grid and visible pockets share a limit of 24 items.
+If a grid contains unsupported items, exceeds capacity or lacks a confirmed
+snapshot, the pack stays private. On reconnect, confirmed originals are
+removed and any new contents of a dropped pack are released locally.
 
 ## Campaign accounts
 
@@ -339,8 +347,9 @@ to preserve its spending history. Unsupported stash assemblies can still
 be unavailable for withdrawal.
 
 To test equal rewards use `RETUBED_COOP_TRIAL_REWARD=1` with the paired
-Hub exit trial. It completes the same task twice in the disposable host
-profile, reloads both accounts and compares the exact item records and
+Hub exit trial. It replays a procedural assignment after a checkpoint reload,
+starts a fresh assignment from the same template and completes a story task
+twice in the disposable host profile. It reloads both accounts and compares the exact item records and
 the change in each player's money, XP and resources. On Hub return the
 host also writes a separate test checkpoint containing a procedural
 assignment, truncates the test primary and verifies backup recovery,
@@ -581,6 +590,11 @@ the launcher and hold the left stick button to send the default microphone.
 Release to stop. Use `-Voice Off` to disable local playback and capture.
 A host still relays guest audio. The host receives all transmitted audio.
 Other guests receive it within 20 m. Room traffic is unencrypted.
+
+To mute one teammate, bring your empty right controller to your right ear,
+look at their head and press the right primary button when the prompt
+appears. Repeat to unmute. The setting applies only to your playback for
+this session. Muting someone as host leaves their voice audible to others.
 
 Plain Pair exchanges synthetic tones without microphone access or playback.
 On two headsets check that speech follows the speaker's head, fades with

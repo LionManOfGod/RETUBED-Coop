@@ -59,6 +59,7 @@ namespace RetubedCoop
         private readonly List<ulong> removed = new List<ulong>();
         private readonly bool trial, guest;
         private readonly VoiceFocusGate focus = new VoiceFocusGate();
+        private readonly VoiceMutePrompt mute = new VoiceMutePrompt();
         private bool pushToTalk;
         private readonly float[] pcm = new float[VoicePacket.Samples];
         private VoiceEncoder encoder;
@@ -105,7 +106,7 @@ namespace RetubedCoop
             speaker.Stream.Insert(sequence, data, offset, now);
         }
 
-        public void Update(Transform head, bool allowed, long now)
+        public void Update(Transform head, bool allowed, long now, InteractionHand right = null)
         {
             if (!trial && !focus.CanListen(Application.isFocused))
             {
@@ -118,10 +119,12 @@ namespace RetubedCoop
                 if (!Object.FindFirstObjectByType<AudioListener>())
                     listener = head.gameObject.AddComponent<AudioListener>();
             }
+            if (!trial) mute.Update(session, avatars, head, right, now);
             removed.Clear();
             foreach (var pair in speakers)
             {
-                if (!session.Tracks.TryGetValue(pair.Key, out var track) || now - pair.Value.Last > 1000 ||
+                if (session.IsVoiceMuted(pair.Key) || !session.Tracks.TryGetValue(pair.Key, out var track) ||
+                    now - pair.Value.Last > 1000 ||
                     !VoicePacket.Audible(PresencePlugin.Capture(head), track.Latest.Head))
                 {
                     pair.Value.Dispose();
@@ -226,6 +229,7 @@ namespace RetubedCoop
         private void Suspend()
         {
             focus.Disarm();
+            mute.Hide();
             StopMic();
             foreach (var speaker in speakers.Values) speaker.Dispose();
             speakers.Clear();
@@ -245,6 +249,7 @@ namespace RetubedCoop
         {
             session.VoiceReceived -= Receive;
             Suspend();
+            mute.Dispose();
             if (listener) Object.Destroy(listener);
         }
     }

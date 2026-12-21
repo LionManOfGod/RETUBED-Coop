@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Footlong;
 using Footlong.Content;
 using Footlong.Serialization;
@@ -22,13 +23,44 @@ namespace RetubedCoop
                 ItemWearableDef.IsCosmetic(item.wearable.Def.slot) || !item.interactable ||
                 item.interactable.IsCompoundBody || !item.TryGetComponent(out root) ||
                 item.GetComponentsInChildren<SerializableObjectRoot>(true).Length != 1 ||
-                item.GetComponentInChildren<Bag>(true) || item.GetComponentInChildren<GridStorage>(true)) return false;
+                (slot != 4 && (item.GetComponentInChildren<Bag>(true) || item.GetComponentInChildren<GridStorage>(true)))) return false;
             foreach (var component in root.Components)
-                if (!(component.Target is Pocket)) return false;
+                if (!(component.Target is Pocket) && !(slot == 4 && component.Target is GridStorage)) return false;
             return true;
         }
 
         private readonly Dictionary<Storable,Pocket[]> carrierPockets = new();
+
+        private readonly Dictionary<Storable,GridStorage[]> packGrids = new();
+
+        private bool AppendPack(Storable pack,ref uint mask)
+        {
+            if (!packGrids.TryGetValue(pack,out var grids))
+                packGrids.Add(pack, grids=pack.GetComponentsInChildren<GridStorage>(true));
+            int next = look.Count;
+            foreach (var grid in grids)
+            {
+                if (!grid) return false;
+                int start = next;
+                foreach (var entry in grid.GetStored())
+                {
+                    if (!entry || next >= Appearance.Capacity || !ReferenceEquals(entry.inStorage,grid)) return false;
+                    var item = SharedItems.Primary(entry.interactable);
+                    if (!item || System.Array.IndexOf(pocketRoots,item,0,next) >= 0 ||
+                        (!item.GetComponent<Magazine>() && !item.GetComponent<SelfLoadingFirearm>()) ||
+                        !item.TryGetComponent<SerializableObjectRoot>(out var root) ||
+                        !catalog.TryGetId(root.ItemDef.GetAsset(),out look.Items[next])) return false;
+                    pocketRoots[next] = item;
+                    look.Mounts[next] = new TrackedPose(0,0,0,0,0,0,1);
+                    look.Scale[next] = 1;
+                    mask |= 1u << next++;
+                }
+                if (next-start != grid.StoredCount) return false;
+            }
+            look.GridCount = next-look.Count;
+            look.Count = next;
+            return true;
+        }
 
         private bool TryPocketMask(Storable stored,int slot,out uint mask)
         {
@@ -56,9 +88,11 @@ namespace RetubedCoop
         private void RememberWear(int index)
         {
             var slot = slots[index];
-            if (!slot || slot.IsHarnessing || look.Worn[index] == 0) return;
+            if (!slot || look.Worn[index] == 0) return;
             var stored = slot.GetMainStored();
-            if (!stored || !TryPocketMask(stored,index,out uint mask)) return;
+            if (!stored || (slot.IsHarnessing && (index != 4 || slot.GetHarnessed() != stored)) ||
+                !TryPocketMask(stored,index,out uint mask)) return;
+            if (index == 4 && (nextToken >= 1024 && !tokens.ContainsKey(stored) || !AppendPack(stored,ref mask))) return;
             if (!tokens.TryGetValue(stored,out uint token))
             {
                 if (nextToken >= 1024) return;
@@ -73,6 +107,21 @@ namespace RetubedCoop
         internal void RemoveWear(uint token)
         {
             if (!originals.TryGetValue(token,out var stored) || !stored) return;
+            if (packGrids.TryGetValue(stored,out var grids))
+            {
+                foreach (var grid in grids)
+                {
+                    if (!grid) continue;
+                    foreach (var item in grid.GetStored().ToArray())
+                    {
+                        grid.Remove(item);
+                        item.interactable.Root.transform.position = player.Head.position + Vector3.down*.5f;
+                    }
+                    if (!grid.IsEmpty) return;
+                }
+                packGrids.Remove(stored);
+                if (trialHat) Debug.Log("[Disconnect] Cleared guest backpack grids.");
+            }
             if (carrierPockets.TryGetValue(stored,out var sources))
             {
                 // A guest may have changed pockets during the outage. Release
@@ -85,10 +134,11 @@ namespace RetubedCoop
                     source.Remove(item);
                     item.interactable.Root.transform.position = player.Head.position + Vector3.down*.5f;
                 }
-                if (trialHat && sources.Length > 0)
+                if (trialHat && sources.Length > 0 && grids == null)
                     Debug.Log($"[Disconnect] Cleared guest carrier {stored.name}");
                 carrierPockets.Remove(stored);
             }
+            if (stored.IsHarnessed) stored.ClearHarnessed();
             stored.inStorage?.Remove(stored);
             if (stored.interactable.IsBeingHeld) stored.interactable.ForceDrop();
             stored.gameObject.SetActive(false);
@@ -99,6 +149,40 @@ namespace RetubedCoop
             gearAt = 0;
         }
 
+        private Interactable trialPackMag;
+
+        private void EquipTrialPack()
+        {
+            var mag = Items.SpawnItem(catalog.TrialItem("extref://footlong.base/M1911A1_7rd_Magazine"),
+                player.Head.position+Vector3.up,Quaternion.identity);
+            var ammo = catalog.TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911");
+            if (!mag.GetComponent<Magazine>().LoadWithRound(ammo,2)) throw new System.InvalidOperationException("Trial pack ammo.");
+            var stored = mag.GetComponent<Storable>();
+            trialPackMag = stored.interactable;
+            if (!slots[4].Occupied)
+            {
+                foreach (var def in ContentLoadManager.GetAssetsOfType<ItemDef>())
+                {
+                    if (!def || !def.TryGetProperty<ItemWearableDef>(out var wear) || (int)wear.slot != 4 ||
+                        !catalog.TryGetId(def,out _)) continue;
+                    var obj = Items.SpawnItem(def,player.Head.position+Vector3.up,Quaternion.identity);
+                    var pack = obj.GetComponent<Storable>();
+                    Debug.Log($"[Disconnect] Pack candidate {def.name} components={string.Join(",",pack.GetComponent<SerializableObjectRoot>().Components.Select(c => c.Target?.GetType().Name))}");
+                    if (SupportedWear(pack,4,out _) && pack.GetComponentInChildren<GridStorage>(true))
+                    {
+                        slots[4].Store(pack,false);
+                        break;
+                    }
+                    Object.Destroy(obj);
+                }
+            }
+            var equipped = slots[4].GetMainStored();
+            if (equipped)
+                foreach (var grid in equipped.GetComponentsInChildren<GridStorage>(true))
+                    if (grid.DumpStore(stored,false)) return;
+            throw new System.InvalidOperationException("No backpack grid for trial magazine.");
+        }
+
         internal void EquipDisconnectTrial()
         {
             if (!slots[0].Occupied)
@@ -107,12 +191,13 @@ namespace RetubedCoop
             trialHat = slots[0].GetMainStored();
             EquipTrialPistol();
             EquipTrialMagazine();
+            EquipTrialPack();
             Gear();
-            foreach (int i in new[]{2,3})
+            foreach (int i in new[]{2,3,4})
             {
                 var stored = slots[i].GetMainStored();
                 var components = stored.GetComponent<SerializableObjectRoot>().Components;
-                Debug.Log($"[Disconnect] Rig slot={i} mask={look.PocketMasks[i]} token={look.WearTokens[i]} components={string.Join(",",System.Array.ConvertAll(components,c => c.Target?.GetType().Name))}");
+                Debug.Log($"[Disconnect] Rig slot={i} harness={slots[i].IsHarnessing} worn={look.Worn[i]} supported={SupportedWear(stored,i,out _)} mask={look.PocketMasks[i]} token={look.WearTokens[i]} components={string.Join(",",System.Array.ConvertAll(components,c => c.Target?.GetType().Name))}");
             }
             if (!SupportedWear(trialHat,0,out _)) throw new System.InvalidOperationException("Unsupported trial headwear.");
         }

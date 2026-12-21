@@ -108,13 +108,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v40 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v41 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 28 |
+| 2 | Version 41 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -260,11 +260,13 @@ inventory scripts, physics or interactions are instantiated.
 Players send a complete appearance snapshot at most every 100 ms. It
 includes sequence, pose timestamp, height, pocket count, nine wearable
 IDs, three gear mounts, six pairs of wearable tokens and instance seeds
-and up to 24 visible pocket items. Each pair occupies eight bytes starting
+and up to 24 pocket and backpack items. Each pair occupies eight bytes starting
 at offset 168. Six 32-bit pocket masks follow at offset 216. A zero token excludes that slot from physical drops. Each pocket item
 uses 36 bytes for catalog ID, pose relative to head yaw and scale.
-The low byte of the count stores the number of pockets and the upper
-bits count trailing 40-byte fittings. Each fitting identifies a pocket
+The low count byte stores total item slots, the next counts trailing
+40-byte fittings and the upper half counts hidden grid items at the end
+of the item list. Hidden slots must belong to the backpack mask and may
+not be visual fitting parents. Each fitting identifies a pocket
 or hand, base item, fitted item and local pose. Pockets use the native
 pocket origin and hands use the firearm transform. A new snapshot
 replaces the entire list, with up to 24 fittings even at full pocket capacity.
@@ -869,6 +871,12 @@ ignore snapshots with the wrong reader count.
 
 ## Proximity voice
 
+Each session keeps a local set of muted player IDs. The host relays
+eligible voice before applying its own mute filter. Muting discards queued
+playback. The right-ear gesture selects the closest head to the direction
+of gaze within ten degrees. A button release on that target arms the next
+press. Moving away, changing targets or losing focus disarms the control.
+
 The build uses Concentus 1.1.6 from NuGet. Its net35 assembly only requires
 mscorlib and System.Core. The 1.1.7 netstandard build required an assembly
 absent from the tested Unity runtime. Get-Codec checks the archive hash
@@ -1027,13 +1035,17 @@ validates the catalog slot and reconstructs one physical item with the
 same seed. Only successful registrations clear the visual. Type 50
 (40 bytes) repeats the appearance sequence and dropped-slot mask to the
 remaining observers every 500 ms. Bits 0 through 5 represent physical
-wearables, 6 through 29 are visible pockets and the last two bits are
+wearables, 6 through 29 are pockets and grid contents and the last two bits are
 the left and right hands. Cosmetic clothing stays on the avatar.
-Belts and chest rigs can drop as separate physical items after the host
+Belts, chest rigs and backpacks can drop as separate physical items after the host
 successfully registers every occupied pocket in the carrier's mask.
 Guest cleanup removes confirmed contents first. The host rejects
 overlapping masks or references to missing pockets. Unmapped contents,
-harnessed gear and bag grids prevent carrier transfer. The host removes disconnected
+over-capacity grids and other harnessed gear prevent carrier transfer.
+A pack tethered to its own occupied slot is eligible. Its supported guns
+and magazines occupy the final hidden slots. On reconnect the guest clears
+confirmed originals, releases any remaining contents locally, then detaches
+the pack tether before destroying the original. The host removes disconnected
 members from the travel list when changing levels or returning to the Hub.
 
 Guests send the host type 51 for supported personal self-loading firearms
@@ -1095,7 +1107,7 @@ the guest's personal inventory. In addition to two primary holsters, selectors 5
 pockets, 13–22 chest pockets and 23–32 backpack pockets. Order follows the
 wearable hierarchy including inactive entries, with primary holsters skipped.
 Only active pockets are sent. The base game backpack definitions inspected
-use invisible wear mode. No backpack storage has been verified.
+use invisible wear mode. Backpack grid contents do not use visible pocket leases.
 The host chooses the nearest free native pocket that fits. A missing
 additional pocket releases its lease. Only primary holsters have a
 headset-relative fallback in levels. The Hub requires an equipped mount.
@@ -1252,8 +1264,8 @@ VR performance.
   compound storage and extraction. Test item counts across trading,
   holstering, death, scene changes and reconnects.
 - Complete physical teammate interactions and incapacitation restrictions.
-  Resolve spectator controls, individual voice mute and fixed-kit restarts
-  in sandbox.
+  Resolve spectator controls and fixed-kit restarts in sandbox. Verify the
+  individual mute gesture on headsets.
 - Finish session admission, identity protection, content and settings
   compatibility, clock synchronization and buffered movement. Account for
   packet loss and client restarts. Private internet rooms currently require

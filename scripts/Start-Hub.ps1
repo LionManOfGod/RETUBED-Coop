@@ -181,6 +181,10 @@ try {
                 }
                 if (Test-Path -LiteralPath $orders) { throw 'Guest created a host work order file.' }
             } else {
+                if ($env:RETUBED_COOP_TRIAL_REWARD -eq '1' -and
+                    !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS generated assignment replay and same-template repeat paid exactly twice.' -Quiet)) {
+                    throw 'Missing generated assignment replay confirmation.'
+                }
                 if (!(Test-Path -LiteralPath $orders)) { throw 'Host work order checkpoint missing.' }
                 if ((Select-String -LiteralPath $log.FullName -Pattern 'Reopened co-op Hub|PASS sandbox return' -Quiet) -and
                     (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS native host work order checkpoint restored.' -Quiet) -or
@@ -474,7 +478,12 @@ try {
                     @(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] PASS removed original guest headwear.').Count -ne 1) {
                     throw 'Expected one physical headwear drop and one guest removal.'
                 }
-                foreach ($expected in @('Dropped wearable slot=2 item=OperatorLightRig ', 'Dropped wearable slot=3 item=Belt_Tac_Rookie ',
+                if (@(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] Cleared guest backpack grids.').Count -ne 1 -or
+                    @(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] PASS removed guest backpack magazine.').Count -ne 1) {
+                    throw 'Expected one guest backpack and magazine cleanup.'
+                }
+                foreach ($expected in @('Dropped wearable slot=4 ', 'Restored personal M1911A1_7rd_Magazine seed=-?\d+ chamber= rounds=2 ',
+                        'Dropped wearable slot=2 item=OperatorLightRig ', 'Dropped wearable slot=3 item=Belt_Tac_Rookie ',
                         'Restored personal M1911A1_7rd_Magazine seed=-?\d+ chamber= rounds=5 ')) {
                     if (@(Select-String -LiteralPath $log.FullName -Pattern $expected).Count -ne 1) { throw "Missing unique rig drop $expected" }
                 }

@@ -38,6 +38,8 @@ namespace RetubedCoop
         public readonly TrackedPose[] Mounts = new TrackedPose[Capacity];
         public readonly float[] Scale = new float[Capacity];
         public int Count;
+        internal int GridCount;
+        internal int VisibleCount => Count - GridCount;
         public float Height;
         public readonly TrackedPose[][] Hands = { new TrackedPose[Fingers+1], new TrackedPose[Fingers+1] };
         public readonly uint[] Sequence = new uint[3];
@@ -60,7 +62,7 @@ namespace RetubedCoop
             PosePacket.WriteFloat(b, 40, Height);
             int end = Header + Count * 36;
             int fitted = FittingCount;
-            PosePacket.Write(b, 44, (uint)(Count | (fitted << 8)));
+            PosePacket.Write(b, 44, (uint)(Count | (fitted << 8) | (GridCount << 16)));
             for (int i = 0; i < Slots; i++) PosePacket.Write(b, 48 + 4*i, Worn[i]);
             for (int i=0; i<3; i++) PosePacket.WritePose(b,84+i*28,Gear[i]);
             for (int i=0; i<PhysicalSlots; i++)
@@ -147,7 +149,9 @@ namespace RetubedCoop
             {
                 float height = PosePacket.ReadFloat(b, 40);
                 uint counts = PosePacket.Read(b, 44);
-                int n = (int)(counts & 255), fitted = (int)(counts >> 8);
+                int n = (int)(counts & 255), fitted = (int)((counts >> 8) & 255);
+                int hidden = (int)(counts >> 16);
+                if (hidden > n) return false;
                 int end = Header + n * 36;
                 if (!(height >= .2f && height <= 3f) || n > Capacity || fitted > MaxFittings ||
                     length != end + fitted * FittingSize) return false;
@@ -160,13 +164,15 @@ namespace RetubedCoop
                         PosePacket.Read(b,168+i*8) == 0 || PosePacket.Read(b,48+i*4) == 0) return false;
                     assigned |= mask;
                 }
+                uint grid = ((1u << hidden) - 1) << (n-hidden);
+                if ((PosePacket.Read(b,MaskOffset+4*4) & grid) != grid) return false;
                 for (int i=0; i<fitted; i++)
                 {
                     int at = end + i*FittingSize;
                     uint parent = PosePacket.Read(b, at);
                     uint baseId = PosePacket.Read(b, at+4);
                     if (parent > Capacity+1 || baseId == 0 || PosePacket.Read(b, at+8) == 0 ||
-                        (parent < Capacity && (parent >= n || baseId != PosePacket.Read(b, Header+(int)parent*36))) ||
+                        (parent < Capacity && (parent >= n-hidden || baseId != PosePacket.Read(b, Header+(int)parent*36))) ||
                         !Local(PosePacket.ReadPose(b, at+12), 2f)) return false;
                 }
                 for (int i = 0; i < n; i++)
@@ -191,6 +197,7 @@ namespace RetubedCoop
                 RemovedGear = 0;
                 Height = height;
                 Count = (int)n;
+                GridCount = hidden;
                 for (int i = 0; i < Slots; i++) Worn[i] = PosePacket.Read(b, 48 + 4*i);
                 FittingCount = fitted;
                 for (int i=0; i<fitted; i++)

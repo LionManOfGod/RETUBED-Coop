@@ -64,7 +64,7 @@ namespace RetubedCoop
             look.Height = height < .3f ? 1.65f : Mathf.Min(height,3f);
             var inv = Quaternion.Inverse(Quaternion.Euler(0, player.Head.eulerAngles.y, 0));
             System.Array.Clear(look.Gear, 0, look.Gear.Length);
-            look.Count = 0;
+            look.Count = look.GridCount = 0;
             look.FittingCount = 0;
             void Held(InteractionHand hand, uint side)
             {

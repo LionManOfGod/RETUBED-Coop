@@ -203,7 +203,7 @@ namespace RetubedCoop
         private void Pocket(int index, Appearance state, float blend)
         {
             int i = index + Appearance.Slots;
-            if (index >= state.Count) { Remove(i); return; }
+            if (index >= state.VisibleCount) { Remove(i); return; }
             uint id = state.Items[index];
             if (parts[i]?.Id != id)
             {

@@ -52,7 +52,7 @@ namespace RetubedCoop
             finally { UnityEngine.Object.Destroy(root); }
         }
 
-        internal void TrialReward(CombatItems items)
+        internal void TrialReward(CombatItems items, CampaignOrders orders)
         {
             if (!trial) throw new InvalidOperationException("Disposable campaign required.");
             var manager = Singleton<WorkOrderManager>.I;
@@ -60,7 +60,7 @@ namespace RetubedCoop
             var data = new WorkOrderDefinition.WorkOrderData {
                 workOrderName = "Squad payout trial", woRef = source.woRef, showToastOnCompletion = false,
                 reward = new WorkOrderDefinition.WorkOrderReward {
-                    money = 23, meat = 3, metal = 4, mustard = 5, experienceReward = 11
+                    money = 13, meat = 3, metal = 4, mustard = 5, experienceReward = 7
                 }
             };
             data.reward.rewardItemdefs.Add((ExternalReference<ItemDef>)items.TrialItem("extref://footlong.base/MetalContainer_Small").RefId);
@@ -68,6 +68,7 @@ namespace RetubedCoop
                 new CampaignAccount(Folder(id), owners[id]));
             if (before.Count != 2) throw new InvalidOperationException("Missing reward participant.");
             int solo = EconomyManager.CurrentMoney;
+            TrialGeneratedRewards(orders, before);
             manager.CompleteWorkOrder(data);
             manager.CompleteWorkOrder(data);
             if (solo != EconomyManager.CurrentMoney) throw new InvalidOperationException("Duplicate native payout.");
