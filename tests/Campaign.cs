@@ -223,6 +223,18 @@ static partial class Program
         Thread.Sleep(20);
         guest.Pump(78);
         Check(guest.TargetCount == 0, "bullseye reset");
+        targets[0].X = 1;
+        targets[0].Kind = 4;
+        targets[1].Kind = 8 + 1 + 4 + 64;
+        targets[2].Kind = 7;
+        targets[3].Kind = RangeTarget.Hidden;
+        Check(host.PublishTargets(targets,4), "practical paper and fallen steel");
+        targets[1].Kind = 8 + 3;
+        Check(!host.PublishTargets(targets,4), "invalid third zone hit");
+        Thread.Sleep(20);
+        guest.Pump(79);
+        Check(guest.TargetCount == 4 && guest.Targets[3].Kind == RangeTarget.Hidden && guest.Targets[0].Kind == 4 &&
+            guest.Targets[1].Kind == 77 && guest.Targets[2].Kind == 7, "practical target state");
         Console.WriteLine("PASS host-only range results, detailed scores, stale revision, invalid time and timer updates");
         int calls = 0;
         host.SpawnRequested = (owner, pose, device, content, count) =>

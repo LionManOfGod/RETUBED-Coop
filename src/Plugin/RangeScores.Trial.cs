@@ -85,9 +85,10 @@ namespace RetubedCoop
                     return false;
                 }
                 Debug.Log("[Sandbox] PASS same bay restart");
+                Debug.Log("[Sandbox] Practical courses=" + courses.Count);
                 inBay = true;
             }
-            if (!HitTrial(now)) return false;
+            if (!HitTrial(now) || !CourseTrial(now)) return false;
             var card = manager.scoreCard;
             if (step == -1)
             {

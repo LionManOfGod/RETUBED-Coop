@@ -73,6 +73,7 @@ namespace RetubedCoop
             Ballistics.Instance.Spawn(round.ProjectileDef.Baked(), velocity)
                 .WithPosition(muzzle).WithSource(source);
             Spawned++;
+            if (session.Sandbox) RangeScores.GuestShot(eye);
         }
 
         public void Dispose()

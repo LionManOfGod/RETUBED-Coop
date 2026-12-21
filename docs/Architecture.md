@@ -125,6 +125,24 @@ without running local movement or collision scripts. Guest shots use
 the existing host projectile path. The host's native challenge runner
 owns hit detection, points and group progression.
 
+Practical courses reuse type 34. The first entry identifies a course
+by a stable hash of its definition name. Its kind is 3 for setup,
+4 for running or 5 for finished. The header uses its X scale field
+for the entrance laser grid type. Targets follow in scene hierarchy
+order, paper first and then steel. Kinds 6 and 7 represent upright
+and scored steel. For paper, subtract 8 to obtain two bits each for
+A, C and D hit counts plus bit 6 for the miss indicator. Kind 136
+hides an inactive or invalid target without changing other indices.
+The guest applies poses and glow changes to existing course objects
+and restores their prior transforms and physics on course exit.
+
+A guest projectile accepted by the host advances the running course's
+shot count and last-shot clock once. The host tests the shooter's
+tracked head against course bounds for penalties. Native hit zones,
+steel scoring and final score calculation stay on the host. The
+co-op hooks bypass the solo global firearm and magazine cleanup and
+open-carry inventory restore. Fixed kit grants still run on the host.
+
 ## Remote player appearance
 
 The Hub mirror supplies the body mesh, materials and four bind poses.

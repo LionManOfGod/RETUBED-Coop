@@ -15,6 +15,29 @@ namespace RetubedCoop
         private bool fired, hitPassed;
         private FirearmBase pistol;
 
+        private bool ShootTrial(Vector3 point)
+        {
+            var eye = Singleton<Player>.I.Head.position;
+            var catalog = new CombatItems();
+            if (!pistol)
+            {
+                pistol = Items.SpawnItem(catalog.TrialItem("extref://footlong.base/M1911A1"),
+                    eye, Quaternion.identity).GetComponent<FirearmBase>();
+                return false;
+            }
+            var barrel = pistol.GetBarrels()[0];
+            var ammo = catalog.TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911");
+            if (!barrel.chamber.Loaded()) barrel.chamber.LoadRound(new RoundData(ammo), true);
+            var muzzle = barrel.MuzzleTransform;
+            var dir = (point-eye).normalized;
+            pistol.transform.rotation = Quaternion.LookRotation(dir)*Quaternion.Inverse(muzzle.rotation)*pistol.transform.rotation;
+            pistol.transform.position += eye + dir*.55f - muzzle.position;
+            Physics.SyncTransforms();
+            Debug.Log($"[Sandbox] Guest firing from {muzzle.position} at {point}");
+            pistol.Fire(barrel.chamber,barrel);
+            return true;
+        }
+
         private bool HitTrial(long now)
         {
             if (hitPassed) return true;
@@ -81,24 +104,7 @@ namespace RetubedCoop
                     settled = now;
                 }
                 if (Vector3.Distance(origin,point) < .25f || now-settled < 400) return false;
-                var eye = Singleton<Player>.I.Head.position;
-                var catalog = new CombatItems();
-                if (!pistol)
-                {
-                    pistol = Items.SpawnItem(catalog.TrialItem("extref://footlong.base/M1911A1"),
-                        eye, Quaternion.identity).GetComponent<FirearmBase>();
-                    return false;
-                }
-                var barrel = pistol.GetBarrels()[0];
-                var ammo = catalog.TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911");
-                if (!barrel.chamber.Loaded()) barrel.chamber.LoadRound(new RoundData(ammo), true);
-                var muzzle = barrel.MuzzleTransform;
-                var dir = (point-eye).normalized;
-                pistol.transform.rotation = Quaternion.LookRotation(dir)*Quaternion.Inverse(muzzle.rotation)*pistol.transform.rotation;
-                pistol.transform.position += eye + dir*.55f - muzzle.position;
-                Physics.SyncTransforms();
-                Debug.Log($"[Sandbox] Guest firing from {muzzle.position} at {point}");
-                pistol.Fire(barrel.chamber,barrel);
+                if (!ShootTrial(point)) return false;
                 fired = true;
                 Object.Destroy(pistol.gameObject,.5f);
                 return false;

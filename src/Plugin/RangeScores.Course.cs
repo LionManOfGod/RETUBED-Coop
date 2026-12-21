@@ -1,0 +1,145 @@
+using System.Collections.Generic;
+using Footlong;
+using HarmonyLib;
+using UnityEngine;
+using Course = Footlong.PracticalShootingChallenge;
+
+namespace RetubedCoop
+{
+    internal sealed partial class RangeScores
+    {
+        private readonly Dictionary<uint,Course> courses = new Dictionary<uint,Course>();
+        private Course course;
+        private ComplexTarget[] paper;
+        private PopTarget[] steel;
+        private uint[] glows;
+        private uint courseId, coursePhase;
+        private readonly Stack<System.Action> restoreCourse = new Stack<System.Action>();
+
+        private void BindCourses()
+        {
+            foreach (var c in Object.FindObjectsByType<Course>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (c.challengeDefinition) courses[CourseId(c)] = c;
+            foreach (var method in new[] { "Setup", "StartChallenge", "EndChallenge", "DisableChallenge" })
+                hooks.Patch(AccessTools.Method(typeof(Course), method),
+                    prefix: new HarmonyMethod(typeof(RangeScores), nameof(HostCourse)));
+            hooks.Patch(AccessTools.Method(typeof(Course), "Setup"),
+                postfix: new HarmonyMethod(typeof(RangeScores), nameof(Prepared)));
+            hooks.Patch(AccessTools.Method(typeof(Course), "DisableChallenge"),
+                postfix: new HarmonyMethod(typeof(RangeScores), nameof(Disabled)));
+            hooks.Patch(AccessTools.Method(typeof(PopTarget), "OnHit"),
+                prefix: new HarmonyMethod(typeof(RangeScores), nameof(SteelHit)));
+            hooks.Patch(AccessTools.Method(typeof(PracticalChallengeHandPanel), "Update"),
+                prefix: new HarmonyMethod(typeof(RangeScores), nameof(HostCourse)));
+            // The solo reset enumerates and destroys every firearm and magazine in the scene.
+            hooks.Patch(AccessTools.Method(typeof(Course), "ResetPlayerKit"),
+                prefix: new HarmonyMethod(typeof(RangeScores), nameof(SoloKit)));
+            hooks.Patch(AccessTools.Method(typeof(Course), "GiveKit"),
+                prefix: new HarmonyMethod(typeof(RangeScores), nameof(AllowKit)));
+        }
+
+        private static bool HostCourse() => active == null || !active.guest;
+        private static bool SteelHit(PopTarget __instance) =>
+            active == null || !active.guest || !active.course || __instance.GetComponentInParent<Course>() != active.course;
+        private static bool SoloKit() => active == null;
+        private static bool AllowKit(int ____ipsecMode) => active == null || (!active.guest && ____ipsecMode == 1);
+
+        private static uint CourseId(Course c)
+        {
+            uint hash = 2166136261;
+            foreach (char ch in c.challengeDefinition.name) hash = unchecked((hash ^ ch)*16777619);
+            return hash;
+        }
+
+        private static void Prepared(Course __instance)
+        {
+            if (active != null && !active.guest) active.SelectCourse(__instance);
+        }
+
+        private static void Disabled(Course __instance)
+        {
+            if (active != null && !active.guest && active.course == __instance) active.ClearCourse();
+        }
+
+        private void ClearCourse()
+        {
+            while (restoreCourse.Count > 0) restoreCourse.Pop()();
+            course = null;
+            courseId = coursePhase = 0;
+        }
+
+        private void Remember(Transform t)
+        {
+            bool wasActive = t.gameObject.activeSelf;
+            restoreCourse.Push(() => { if (t) t.gameObject.SetActive(wasActive); });
+            var p = t.localPosition;
+            var q = t.localRotation;
+            var scale = t.localScale;
+            restoreCourse.Push(() => { if (t) { t.SetLocalPositionAndRotation(p,q); t.localScale = scale; } });
+        }
+
+        private void SelectCourse(Course c)
+        {
+            ClearCourse();
+            course = c;
+            courseId = CourseId(c);
+            nextTargets = 0;
+            paper = c.GetComponentsInChildren<ComplexTarget>(true);
+            steel = c.GetComponentsInChildren<PopTarget>(true);
+            if (!guest) return;
+            glows = new uint[paper.Length];
+            if (c.doorLaser)
+            {
+                var laser = c.doorLaser;
+                var original = laser.ActiveType;
+                restoreCourse.Push(() => { if (laser) laser.SetActiveGrid(original); });
+            }
+            foreach (var obj in c.gosToEnable) Toggle(obj, true);
+            foreach (var obj in c.gosToDisableAfterStart) Toggle(obj, true);
+            foreach (var p in paper)
+            {
+                Remember(p.transform);
+                p.Reset();
+                restoreCourse.Push(() => { if (p) p.Reset(); });
+            }
+            foreach (var s in steel)
+            {
+                var rb = s.GetComponent<Rigidbody>();
+                bool kinematic = rb.isKinematic, enabled = s.enabled;
+                rb.isKinematic = true;
+                s.enabled = false;
+                restoreCourse.Push(() => {
+                    if (rb) rb.isKinematic = kinematic;
+                    if (s) { s.scored = false; s.enabled = enabled; }
+                });
+                Remember(s.transform);
+            }
+        }
+
+        private void Toggle(GameObject obj, bool on)
+        {
+            if (!obj) return;
+            bool old = obj.activeSelf;
+            restoreCourse.Push(() => { if (obj) obj.SetActive(old); });
+            obj.SetActive(on);
+        }
+
+        internal static void GuestShot(Vector3 eye)
+        {
+            var r = active;
+            if (r == null || r.guest || !r.course || !r.course.running || !r.manager.challengeSceneRunner.IsRunning) return;
+            var c = r.course;
+            bool outside = true;
+            foreach (var bounds in (ChallengeBounds[])AccessTools.Field(typeof(Course),"bounds").GetValue(c))
+                if (bounds && bounds.IsInside(eye)) { outside = false; break; }
+            void Increment(string field)
+            {
+                var f = AccessTools.Field(typeof(Course),field);
+                f.SetValue(c,(int)f.GetValue(c)+1);
+            }
+            Increment("shotsFired");
+            if (outside) Increment("shotsOOB");
+            AccessTools.Field(typeof(Course),"timeOfLastShot").SetValue(c,r.manager.challengeSceneRunner.totalTime);
+        }
+    }
+}

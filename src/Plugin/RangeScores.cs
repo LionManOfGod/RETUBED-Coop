@@ -22,6 +22,7 @@ namespace RetubedCoop
             this.guest = guest;
             manager = Object.FindFirstObjectByType<Challenge_Manager>(FindObjectsInactive.Include);
             active = this;
+            BindCourses();
             hooks.Patch(AccessTools.Method(typeof(Player), "Teleport", new[] { typeof(Transform), typeof(bool) }),
                 postfix: new HarmonyMethod(typeof(RangeScores), nameof(Teleported)));
             hooks.Patch(AccessTools.Method(typeof(global::Challenge), "Reset"),
@@ -182,6 +183,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            ClearCourse();
             foreach (var disc in discs) if (disc) Object.Destroy(disc.gameObject);
             if (moving) ViewFade.FadeToColor(default, .2f);
             if (active == this) active = null;

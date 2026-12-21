@@ -39,7 +39,7 @@ namespace RetubedCoop
             if (!guest)
             {
                 if (now < nextTargets) return;
-                int count = 0;
+                int count = runner.IsRunning ? 0 : CaptureCourse();
                 if (runner.IsRunning)
                 {
                     foreach (var disc in NativeTargets)
@@ -54,8 +54,9 @@ namespace RetubedCoop
                         if (count == PoseSession.TargetLimit) break;
                     }
                 }
-                if (count > 0 || hadTargets || session.BayRevision != 0)
-                    session.PublishTargets(session.Targets, count);
+                if ((count > 0 || hadTargets || session.BayRevision != 0) &&
+                    !session.PublishTargets(session.Targets, count) && fixture)
+                    throw new System.Exception("Invalid target snapshot in range trial.");
                 hadTargets = count > 0;
                 nextTargets = now + (hadTargets || runner.IsRunning ? 50 : 250);
                 return;
@@ -64,7 +65,8 @@ namespace RetubedCoop
             // Only the host runs target motion, collisions, group transitions and scoring.
             var prefab = runner.ConfigurableRespawningBullseyePrefab;
             float blend = 1 - Mathf.Exp(-32 * Time.unscaledDeltaTime);
-            for (int i=0; i<session.TargetCount; i++)
+            int standard = CourseView(blend);
+            for (int i=0; i<standard; i++)
             {
                 var target = session.Targets[i];
                 if (i == discs.Count)
@@ -81,7 +83,7 @@ namespace RetubedCoop
                 displayed[i] = target.Id;
                 r.enabled = true;
             }
-            for (int i=session.TargetCount; i<discs.Count && displayed[i]!=0; i++)
+            for (int i=standard; i<discs.Count && displayed[i]!=0; i++)
             {
                 discs[i].enabled = false;
                 displayed[i] = 0;

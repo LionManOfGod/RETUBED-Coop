@@ -2,10 +2,19 @@ namespace RetubedCoop
 {
     public struct RangeTarget
     {
+        public const uint Hidden = 136;
         public uint Id, Kind;
         public TrackedPose Pose;
         public float X, Y, Z;
-        internal bool Valid => Id != 0 && Kind <= 2 && Pose.IsValid &&
+        // 0..2 standard, 3..5 course phase, 6..7 steel. Paper carries two
+        // bits per scoring zone plus a miss flag. Only the two best hits count.
+        internal static bool ValidKind(uint kind)
+        {
+            if (kind < 8 || kind == Hidden) return true;
+            uint flags = kind - 8;
+            return flags < 128 && (flags & 3) + ((flags >> 2) & 3) + ((flags >> 4) & 3) <= 2;
+        }
+        internal bool Valid => Id != 0 && ValidKind(Kind) && Pose.IsValid &&
             System.Math.Abs(X) <= 100 && System.Math.Abs(Y) <= 100 && System.Math.Abs(Z) <= 100;
     }
 

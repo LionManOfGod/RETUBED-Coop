@@ -162,6 +162,9 @@ try {
                         Sort-Object LastWriteTime -Descending | Select-Object -First 1
                     if (!$peer -or $peer.LastWriteTime -lt $started) { throw 'Missing current guest log.' }
                 }
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Sandbox] PASS practical guest shot A=1 steel=1 shots=1' -Quiet)) {
+                    throw 'Missing shared practical course shot and steel score.'
+                }
                 foreach ($device in 'gun', 'magazine', 'vending', 'round batch') {
                     $line = Select-String -LiteralPath $log.FullName -SimpleMatch "[Sandbox] PASS guest $device spawner" |
                         Select-Object -Last 1

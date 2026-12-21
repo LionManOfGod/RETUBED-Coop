@@ -103,8 +103,17 @@ targets. The host simulates guest projectiles and scores impacts.
 The two-client test moves a target, waits for it to settle, fires a
 guest pistol and checks for 100 points on both screens. It also checks
 standard and practical cards and failure handling with known inputs.
-Practical shooting targets still need separate synchronization. Shots
-at targets in motion still need testing under network delay.
+Practical courses share the entrance grid, paper target hit zones,
+steel movement and the host's result card. The host counts accepted
+guest shots and checks each shooter's position for boundary penalties.
+Players keep their range guns when a course resets. Fixed kits are
+issued to the host only. The large-range desktop test uses the first
+onboarding course. It moves a paper target into the firing bay, tips
+a steel plate on the host, then fires a guest pistol through the
+paper A zone. Both peers check the glow, plate, shot count and
+result card. Live steel impacts, other course layouts, breakable
+props and shots at moving targets under network delay still need
+verification.
 
 To test the large range set `$env:RETUBED_COOP_TRIAL_SANDBOX = '1'`
 and run `./scripts/Start-Hub.ps1 -Pair -Campaign`. Also set
