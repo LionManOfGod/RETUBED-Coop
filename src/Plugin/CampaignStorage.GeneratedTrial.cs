@@ -28,6 +28,51 @@ namespace RetubedCoop
                 ?? throw new InvalidOperationException("Generated assignment failed to start.");
         }
 
+        private static void PayTrial(CombatItems items,Data order)
+        {
+            order.showToastOnCompletion = false;
+            order.reward = new WorkOrderDefinition.WorkOrderReward {
+                money = 5, experienceReward = 2, meat = 3, metal = 4, mustard = 1
+            };
+            order.reward.rewardItemdefs.Add((ExternalReference<ItemDef>)items.TrialItem("extref://footlong.base/MetalContainer_Small").RefId);
+            Singleton<WorkOrderManager>.I.CompleteWorkOrder(order);
+        }
+
+        private string parkedTemplate;
+
+        internal void StartParkedAssignment()
+        {
+            if (!trial || parkedTemplate != null) throw new InvalidOperationException("Expected a fresh disposable Hub.");
+            parkedTemplate = Utils.RefId(StartTrialAssignment().procGenTemplate).RefId;
+        }
+
+        internal void PayParkedAssignment(CombatItems items)
+        {
+            if (!trial || parkedTemplate == null) throw new InvalidOperationException("Missing trial assignment.");
+            var guest = session.RewardGuests().Single();
+            if (!session.Parked(guest)) throw new InvalidOperationException("Guest is still connected.");
+            var order = Singleton<WorkOrderManager>.I.runningWorkOrders.Single(o => o.procGenTemplate &&
+                Utils.RefId(o.procGenTemplate).RefId == parkedTemplate);
+            CampaignAccount Read(ulong id) => new CampaignAccount(Folder(id),owners[id]);
+            var before = new[] { session.LocalId,guest }.ToDictionary(id => id,Read);
+            PayTrial(items,order);
+            PayTrial(items,order);
+            string loot = null;
+            foreach (var pair in before)
+            {
+                var prior = pair.Value;
+                var account = Read(pair.Key);
+                if (account.Balance != prior.Balance + 5 || account.Experience != prior.Experience + 2 ||
+                    account.Meat != prior.Meat + 3 || account.Metal != prior.Metal + 4 ||
+                    account.Mustard != prior.Mustard + 1 || account.Stash.Count != prior.Stash.Count + 1 ||
+                    (loot != null && account.Stash.Last() != loot))
+                    throw new InvalidDataException("Parked squad payment mismatch.");
+                loot = account.Stash.Last();
+            }
+            var saved = Read(guest);
+            Debug.Log($"[Orders] PASS parked reward cash={saved.Balance} xp={saved.Experience} meat={saved.Meat} metal={saved.Metal} mustard={saved.Mustard}");
+        }
+
         private FileStream blockedReward;
 
         // In disposable profiles, fail the real guest account write after the host
@@ -41,15 +86,6 @@ namespace RetubedCoop
             var evidence = Path.Combine(slot,"trial-assignment.txt");
             CampaignAccount Read(ulong id) => new CampaignAccount(Folder(id),owners[id]);
             int initialHostXp = recover ? int.Parse(File.ReadAllLines(evidence)[2]) : Read(host).Experience;
-            void Pay(Data order)
-            {
-                order.showToastOnCompletion = false;
-                order.reward = new WorkOrderDefinition.WorkOrderReward {
-                    money = 5, experienceReward = 2, meat = 3, metal = 4, mustard = 1
-                };
-                order.reward.rewardItemdefs.Add((ExternalReference<ItemDef>)items.TrialItem("extref://footlong.base/MetalContainer_Small").RefId);
-                manager.CompleteWorkOrder(order);
-            }
             CampaignAccount Check(ulong id,int count,string receipt)
             {
                 var account = Read(id);
@@ -65,7 +101,7 @@ namespace RetubedCoop
                 string template = Utils.RefId(first.procGenTemplate).RefId;
                 string pending = Path.Combine(Folder(guest),owners[guest].ToString("N") + ".account.new");
                 blockedReward = new FileStream(pending,FileMode.CreateNew,FileAccess.Write,FileShare.None);
-                Pay(first);
+                PayTrial(items,first);
                 if (File.Exists(PendingReward))
                 {
                     var payout = Newtonsoft.Json.JsonConvert.DeserializeObject<Payout>(File.ReadAllText(PendingReward));
@@ -94,10 +130,10 @@ namespace RetubedCoop
             Verify(1);
             var npc = replay.assignedNPC;
             var templateAgain = replay.procGenTemplate;
-            Pay(replay);
+            PayTrial(items,replay);
             Verify(1);
             var repeat = Singleton<ProcGenWorkOrderManager>.I.CreateRandomWorkOrderForNPC(npc,10000,true,templateAgain);
-            Pay(repeat);
+            PayTrial(items,repeat);
             Verify(2);
             Debug.Log("[Orders] PASS restart recovered one payout and paid the next assignment once.");
         }

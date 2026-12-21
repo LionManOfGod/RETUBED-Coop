@@ -1,9 +1,10 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $variables = @{
     RETUBED_COOP_TRIAL_REJOIN = 'write'
+    RETUBED_COOP_TRIAL_PARKED_REWARD = [int]$ParkedReward.IsPresent
     RETUBED_COOP_TRIAL_REJOIN_SECOND = [int]$SecondFacility.IsPresent
     RETUBED_COOP_TRIAL_MENU = '0'
     RETUBED_COOP_TRIAL_REJOIN_GRID = [int]$PrivateGrid.IsPresent
@@ -44,6 +45,16 @@ try {
         if (!(Select-String -LiteralPath $logs[$i].FullName -SimpleMatch $required[$i] -Quiet)) {
             throw "Missing $($required[$i]) in $($logs[$i].Name)"
         }
+    }
+    if ($ParkedReward) {
+        $totals = ' (cash=\d+ xp=\d+ meat=\d+ metal=\d+ mustard=\d+)'
+        $paid = @(Select-String -LiteralPath $logs[0].FullName -Pattern ('PASS parked reward' + $totals))
+        $resumed = @(Select-String -LiteralPath $logs[2].FullName -Pattern ('PASS resumed reward' + $totals))
+        if ($paid.Count -ne 1 -or $resumed.Count -ne 1 -or
+            $paid[0].Matches[0].Groups[1].Value -ne $resumed[0].Matches[0].Groups[1].Value) {
+            throw 'Rejoined guest reward differs from the parked account.'
+        }
+        Write-Host 'PASS rejoined guest received the full parked reward once.'
     }
     if ($PrivateGrid) {
         $parked = @(Select-String -LiteralPath $logs[1].FullName -Pattern '\[Tube\] PASS parked private pistol id=(\d+)')

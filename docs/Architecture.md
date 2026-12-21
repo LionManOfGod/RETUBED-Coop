@@ -599,9 +599,12 @@ the seed and uses byte 40 for the previous map's exit ID, zero on first
 launch. Ready (2) echoes it with the guest fingerprint. The host sends
 Play (3) only after every admitted endpoint agrees, or Reject (4) on
 mismatch. Load, Ready and Play retry every 200 ms while awaiting progress.
-A first valid facility pose confirms Play. If a guest confirms the layout
-but misses every Play before departure, the next Load from the same host
-can advance that guest directly. It must name the confirmed gameplay
+A first valid facility pose confirms Play. The host keeps the entire
+deployed party eligible for rewards through the current facility. At an
+exit it removes parked guests and any guest who never sent a first pose
+after the three-second grace period. The same rule applies to a Hub return
+after extraction or a wipe. Within the grace period a guest who confirmed
+the layout but missed Play can advance directly on the next Load. It must name the confirmed gameplay
 room, seed, campaign options and a nonzero exit. Old control packets
 cannot advance the same stage twice. Loading times out after 120 s.
 A resumed campaign's first Load is 68 bytes. The host includes a 16-byte

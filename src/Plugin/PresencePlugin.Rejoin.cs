@@ -63,6 +63,9 @@ namespace RetubedCoop
         }
         private bool AdvanceBeforeRestart => RejoinTrial == "write" && session.StageNumber == 0 &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_SECOND") == "1";
+        private bool ParkedRewardTrial => RejoinTrial != null &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PARKED_REWARD") == "1";
+        private bool parkedRewardPaid;
         private bool injuredGuest;
         private bool gridStored;
         private bool GridRestartTrial => RejoinTrial == "write" && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_GRID") == "1";

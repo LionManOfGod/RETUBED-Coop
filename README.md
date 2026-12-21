@@ -390,6 +390,7 @@ NPC conversations and other guest-only actions still need integration.
 Each member gets the **full** task reward. In the Hub this includes the host
 and connected guests with loaded profiles. In a facility it includes the
 whole deployed party, even downed players and players who lose connection.
+A disconnected guest keeps rewards earned until the party changes levels.
 Joining later does not grant earlier rewards. The host rolls the loot once.
 Every recipient gets the same saved items in their private stash, full cash
 in their wallet, personal resources and XP. Resources beyond native storage
@@ -403,6 +404,10 @@ Other players still get paid. The host retries pending payments every five
 seconds and when the slot reopens. Keep `work-order*.pending` files with
 the host save. A failed initial write of the payment record still requires
 attention to the host's storage.
+
+Run `./tests/GuestRestart.ps1 -ParkedReward` to complete a generated task
+while the guest is disconnected, then compare the reopened wallet and
+reward totals against the host account.
 
 Run `./tests/PayoutRestart.ps1` to block a guest save, restart both games
 and verify recovery, duplicate suppression and a new assignment in desktop mode.

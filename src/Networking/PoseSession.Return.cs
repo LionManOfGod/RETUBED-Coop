@@ -27,8 +27,7 @@ namespace RetubedCoop
 
         private void BeginReturn(Guid key, long now, bool extracted)
         {
-            if (host == null)
-                foreach (var id in inactive.Keys) party.Remove(id);
+            RemoveAbsentAtExit(now);
             Extracted = extracted;
             ReturnSession = key;
             Playing = false;

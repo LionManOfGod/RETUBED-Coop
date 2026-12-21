@@ -349,6 +349,7 @@ namespace RetubedCoop
                         if (!guest)
                         {
                             orders.Open(beforeGuest, returned);
+                            if (ParkedRewardTrial) storage.StartParkedAssignment();
                             beforeGuest = null;
                         }
                     }
@@ -690,11 +691,24 @@ namespace RetubedCoop
                         StartCoroutine(QuitAfterCleanup());
                         return;
                     }
+                    if (ParkedRewardTrial && !guest && sawDisconnect && !parkedRewardPaid &&
+                        session.RewardGuests().Any(session.Parked))
+                    {
+                        storage.PayParkedAssignment(items);
+                        parkedRewardPaid = true;
+                    }
                     if (RejoinTrial == "read" || (!guest && sawDisconnect))
                     {
                         if (session.Tracks.Count == 0 || (guest ? !session.LocalHealth.HasValue :
                             session.RouteChanges == 0 || session.Accepted < resumedPackets + 20)) return;
                         if (guest && now < 1000 + rejoinedAt) return;
+                        if (ParkedRewardTrial && guest)
+                        {
+                            if (session.RewardId == Guid.Empty || session.LocalBalance < 5 || session.EarnedXP < 2 ||
+                                EconomyManager.CurrentMeat < 3 || EconomyManager.CurrentMetal < 4 ||
+                                EconomyManager.CurrentMustard < 1 || ExperienceManager.CurrentExperience < 2) return;
+                            Logger.LogInfo($"[Orders] PASS resumed reward cash={session.LocalBalance} xp={session.EarnedXP} meat={session.Earned.Meat} metal={session.Earned.Metal} mustard={session.Earned.Mustard}");
+                        }
                         if (guest)
                         {
                             if (player.CurrentHealth != player.MaxHealth - 27 || session.LocalHealth.Value.Health != player.CurrentHealth)

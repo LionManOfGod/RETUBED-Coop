@@ -153,6 +153,7 @@ static partial class Program
         Stock();
         Rewards();
         RewardJournalTests();
+        PartyRewards();
         PrivateRooms();
         var key = Guid.NewGuid();
         using (var room = new HubDiscovery(IPAddress.Loopback, 91, 654321, key))

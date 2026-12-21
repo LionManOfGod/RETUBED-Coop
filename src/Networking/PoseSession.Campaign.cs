@@ -86,10 +86,21 @@ namespace RetubedCoop
             return true;
         }
 
+        private void RemoveAbsentAtExit(long now)
+        {
+            if (host != null) return;
+            // A peer may confirm the layout and disappear before its first
+            // pose. It has no track to time out. Preserve its current-level
+            // rewards and the initial Play retry window, then release its seat
+            // at the boundary so the party can finish travel without it.
+            foreach (var id in new List<ulong>(party.Keys))
+                if (inactive.ContainsKey(id) || (now >= firstPoseDeadline && !entered.Contains(id)))
+                    party.Remove(id);
+        }
+
         private void Advance(long now, uint handle)
         {
-            if (host == null)
-                foreach (var id in inactive.Keys) party.Remove(id);
+            RemoveAbsentAtExit(now);
             TravelExit = handle;
             triedExit.Clear();
             Playing = false;
