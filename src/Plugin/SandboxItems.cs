@@ -9,7 +9,8 @@ namespace RetubedCoop
     internal sealed class SandboxItems : System.IDisposable
     {
         private readonly SandboxSpawners devices;
-        public void Dispose() => devices.Dispose();
+        private readonly RangeScores scores;
+        public void Dispose() { scores.Dispose(); devices.Dispose(); }
         private readonly SharedItems shared;
         private readonly bool guest;
         private readonly List<SpawnedItem> spawned;
@@ -27,6 +28,7 @@ namespace RetubedCoop
             if (!guest) spawned = (List<SpawnedItem>)AccessTools.Field(typeof(Items), "_spawnedObjects")
                 .GetValue(Singleton<Items>.I);
             Debug.Log("[Sandbox] Initial shared objects=" + shared.Count);
+            scores = new RangeScores(session, guest);
             devices = new SandboxSpawners(session, items, shared, guest, targets);
             if (trial && !guest)
                 HandoffTrial.TravelPistol(items, player.Head.position + new Vector3(.6f, 0, .6f));
@@ -47,6 +49,7 @@ namespace RetubedCoop
 
         public void Update(long now)
         {
+            scores.Update(now);
             devices.Update(now);
             if (guest || now < scanAt) return;
             scanAt = now + 350;
@@ -71,7 +74,7 @@ namespace RetubedCoop
             if (checkStart == 0) checkStart = now;
             if (now - checkStart > 25000)
                 throw new System.TimeoutException($"Sandbox pickup failed items={shared.Count} pistol={pistol} granted={granted}");
-            if (!devices.CheckTrial(now)) return;
+            if (!devices.CheckTrial(now) || !scores.CheckTrial(now)) return;
             foreach (var s in shared.States())
             {
                 if (!HandoffTrial.Equipped(s) || (pistol != 0 && pistol != s.Id)) continue;

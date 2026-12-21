@@ -125,6 +125,38 @@ static partial class Program
         host.Pump(60);
         Thread.Sleep(20);
         guest.Pump(70);
+        var score = new RangeScore { Phase = RangePhase.Practical, Revision = 2, Points = -5, Total = 3250,
+            Time = 4.75f, Shots = 9, Missed = 2, AHits = 3, CHits = 2, DHits = 1, APercent = 60, CPercent = 32,
+            DPercent = 8, APoints = 5, CPoints = 4, DPoints = 2, Penalties = 30, HitPoints = 25 };
+        Check(!guest.PublishScore(score) && host.PublishScore(score), "only host can score");
+        Thread.Sleep(20);
+        guest.Pump(71);
+        Check(!guest.LatestScore.HasValue, "no range route before first pose");
+        guest.Publish(Frame(1, 71));
+        Thread.Sleep(20);
+        host.Pump(72);
+        host.PublishScore(score);
+        Thread.Sleep(20);
+        guest.Pump(73);
+        var received = guest.LatestScore;
+        Check(received.HasValue && received.Value.Equals(score), "practical score roundtrip");
+        score.Time = float.NaN;
+        Check(!host.PublishScore(score), "reject malformed timer");
+        score.Time = 42;
+        score.Phase = RangePhase.Running;
+        score.Revision = 1;
+        host.PublishScore(score);
+        Thread.Sleep(20);
+        guest.Pump(74);
+        Check(guest.LatestScore.Value.Equals(received.Value), "ignore stale revision");
+        score.Revision = 3;
+        host.PublishScore(score);
+        score.Time = 41;
+        host.PublishScore(score);
+        Thread.Sleep(20);
+        guest.Pump(76);
+        Check(guest.LatestScore.Value.Time == 41, "timer update");
+        Console.WriteLine("PASS host-only range results, detailed scores, stale revision, invalid time and timer updates");
         int calls = 0;
         host.SpawnRequested = (owner, pose, device, content, count) =>
         {

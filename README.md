@@ -84,7 +84,13 @@ Guest vending uses the local screen. The host dispenses shared items
 even with its screen closed. The desktop test activates the guest
 screen and presses the game's single-item and eight-round buttons.
 It compares shared IDs on both clients and checks for local duplicates.
-Range challenge scores are not yet synchronized.
+The host controls challenges on the current range. Guests receive
+the host's clock, points and native result card. Each player dismisses
+their own card. Co-op results skip solo leaderboards, medals, XP and
+work orders. The two-client trial uses known score inputs to check
+standard and practical cards and failure handling. Shared target
+movement, challenge bay travel and scoring live guest hits still need
+end-to-end testing and integration.
 
 To test the large range set `$env:RETUBED_COOP_TRIAL_SANDBOX = '1'`
 and run `./scripts/Start-Hub.ps1 -Pair -Campaign`. Also set

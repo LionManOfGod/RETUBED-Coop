@@ -86,6 +86,21 @@ option can be ordered eight at a time. The host extends the shelf,
 queues up to 32 items and dispenses one every 125 ms after an initial
 300 ms delay. Leaving the range discards pending orders.
 
+Type 32 carries a 136-byte range score snapshot from the host. The
+sequence orders packets and the revision identifies a change of phase.
+Clock and point updates run at 10 Hz. Idle, failed and completed states
+repeat every 400 ms so a missed transition recovers. Guests apply a
+result once per revision and dismiss their cards independently. The
+practical result includes hit counts and percentages, misses, points,
+penalties and per-zone weights.
+
+During a range session the mod intercepts Challenge_Manager.CompleteChallenge
+before solo scoring, online submission or profile changes. It uses the
+native card and the host's usual dismissal coroutine. The desktop trial
+feeds known values into ChallengeScene and checks the displayed text.
+The trial skips teleportation after dismissal. It does not simulate
+a complete two-shooter course.
+
 ## Remote player appearance
 
 The Hub mirror supplies the body mesh, materials and four bind poses.
