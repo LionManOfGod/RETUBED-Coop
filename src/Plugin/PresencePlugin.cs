@@ -436,7 +436,7 @@ namespace RetubedCoop
                                 appearance.RestoreRetained(retained);
                                 campaign.Rejoining = null;
                             }
-                            if (DisconnectTrial && RejoinTrial != "read") appearance.EquipDisconnectTrial();
+                            if (DisconnectTrial && !AdvanceBeforeRestart && RejoinTrial != "read") appearance.EquipDisconnectTrial();
                         }
                         else
                         {
@@ -537,7 +537,7 @@ namespace RetubedCoop
                             else if (effectTrial != null) frame = effectTrial.Reach(frame,now);
                             else frame = campaign.Loot.Reach(shared, frame, now);
                         }
-                        if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber > 0)
+                        if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber > 0 && RejoinTrial == null)
                             frame = campaign.CarryPose(shared, appearance.Mounts(frame));
                         if (bankingTrial) frame = bank.Reach(frame, now);
                         if (revive != null)
@@ -641,6 +641,11 @@ namespace RetubedCoop
                 }
                 if (RejoinTrial != null && session.Playing)
                 {
+                    if (AdvanceBeforeRestart)
+                    {
+                        if (!guest && session.Tracks.Count > 0) campaign.AdvanceRestartTrial();
+                        return;
+                    }
                     if (!guest && !injuredGuest && targets.Count == 1)
                     {
                         foreach (var remote in targets.Values) remote.Member.Damage(27);

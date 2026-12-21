@@ -44,7 +44,7 @@ namespace RetubedCoop
             {
                 bool restart = incoming[3] == 55;
                 if (!PosePacket.ReadHeader(incoming,length,session,room,restart ? (byte)55 : (byte)47,
-                    restart ? 80 : 44,out var id) ||
+                    restart ? 96 : 44,out var id) ||
                     !party.TryGetValue(id,out var peer) || !peer.Equals(source) ||
                     !inactive.TryGetValue(id,out var track) || track.NextResume == 0 ||
                     PosePacket.Read(incoming,32) != track.Latest.Sequence) return false;
@@ -55,13 +55,15 @@ namespace RetubedCoop
                 if (restart)
                 {
                     if (!routeKeys.TryGetValue(id,out var key)) return false;
-                    var proof = RouteProof(key,incoming);
+                    using var mac = new System.Security.Cryptography.HMACSHA256(key);
+                    var proof = mac.ComputeHash(incoming,0,64);
                     int diff = 0;
-                    for (int i=0;i<proof.Length;i++) diff |= proof[i] ^ incoming[48+i];
+                    for (int i=0;i<proof.Length;i++) diff |= proof[i] ^ incoming[64+i];
                     if (diff != 0) return false;
                     bool hasTransfer = transfers.TryGetValue(id,out var operation);
                     if ((hasTransfer && FinishPack == null) ||
                         PosePacket.Read(incoming,44) != (operation?.Sequence ?? 0)) return false;
+                    track.RestartReceipt = proof;
                     track.RestartingGuest = true;
                 }
                 else if (track.RestartingGuest) return false;
@@ -90,9 +92,12 @@ namespace RetubedCoop
             if (restoringAnchor)
             {
                 PosePacket.Write(resumePacket,44,outgoingTransfer.Sequence);
-                RouteProof(routeKeys[LocalId],resumePacket).CopyTo(resumePacket,48);
+                Buffer.BlockCopy(probe,32,resumePacket,48,16);
+                using var mac = new System.Security.Cryptography.HMACSHA256(routeKeys[LocalId]);
+                restartReceipt = mac.ComputeHash(resumePacket,0,64);
+                restartReceipt.CopyTo(resumePacket,64);
             }
-            Send(resumePacket,host,restoringAnchor ? 80 : 44);
+            Send(resumePacket,host,restoringAnchor ? 96 : 44);
             return true;
         }
     }

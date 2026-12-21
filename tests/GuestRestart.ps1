@@ -1,9 +1,10 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$PrivateGrid, [switch]$OfflineHost)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $variables = @{
     RETUBED_COOP_TRIAL_REJOIN = 'write'
+    RETUBED_COOP_TRIAL_REJOIN_SECOND = [int]$SecondFacility.IsPresent
     RETUBED_COOP_TRIAL_MENU = '0'
     RETUBED_COOP_TRIAL_REJOIN_GRID = [int]$PrivateGrid.IsPresent
     RETUBED_COOP_TRIAL_KEEP = [int]$KeepEquipment.IsPresent
@@ -53,10 +54,24 @@ try {
         }
         Write-Host 'PASS private extractor returned original loaded pistol on guest restart.'
     }
+    $first = $null
     $layouts = foreach ($log in $logs) {
+        if ($SecondFacility -and (Select-String -LiteralPath $log.FullName -SimpleMatch 'at Footlong.FacilitySpawnRoom.WaitAndGiveEquipment' -Quiet)) {
+            throw "Starter equipment was still loading during travel in $log"
+        }
         $matchesInLog = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Campaign\] Generated seed=')
-        if ($matchesInLog.Count -ne 1) { throw "Unexpected facility generation in $log" }
-        $matchesInLog[0].Line
+        $count = if ($SecondFacility -and $log.FullName -ne $logs[2].FullName) { 2 } else { 1 }
+        if ($matchesInLog.Count -ne $count) { throw "Unexpected facility generation in $log" }
+        if ($count -eq 2) {
+            if (!$first) { $first = $matchesInLog[0].Line }
+            if ($matchesInLog[0].Line -ne $first -or $matchesInLog[1].Line -eq $first) {
+                throw 'Peers did not travel together to a distinct second facility.'
+            }
+        }
+        $matchesInLog[-1].Line
+    }
+    if ($SecondFacility -and @(Select-String -LiteralPath $logs[1].FullName -SimpleMatch 'Saved guest return ticket.').Count -ne 2) {
+        throw 'Guest failed to replace the original ticket.'
     }
     if (@($layouts | Sort-Object -Unique).Count -ne 1) { throw 'Restart generated a different level.' }
     $drops = @(Select-String -LiteralPath $logs[0].FullName -Pattern '^\[Disconnect\] (Restored personal|Dropped wearable).* seed=(-?\d+)')

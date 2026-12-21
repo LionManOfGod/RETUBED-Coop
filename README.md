@@ -114,6 +114,18 @@ unencrypted session key. Keep `build/lab/coop/guest.ticket` private and
 exclude it from backups, shared logs and support bundles. Delete it
 while the game is closed to forget the previous level.
 
+With the game closed, run these commands from the co-op project directory.
+Choose a new filename for each export.
+
+```powershell
+./scripts/Export-Coop.ps1 -Mode Backup -Destination ./private-backup.zip
+./scripts/Export-Coop.ps1 -Mode Support -Destination ./support.zip
+```
+
+Keep the backup private. It includes accounts and campaign saves. The support
+archive contains event counts from up to three recent logs. Both skip return
+tickets. Configure any separate backup service to exclude `guest.ticket*`.
+
 ## Private internet rooms with Tailscale
 
 Each player needs the Windows [Tailscale client](https://tailscale.com/download/windows)
@@ -297,7 +309,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 47. Magazines preserve up to
+seconds. All players need protocol version 48. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 

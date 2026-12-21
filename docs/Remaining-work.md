@@ -8,17 +8,17 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 The host stays online. A lost connection with the guest process still running already supports a port change and position restore. Restarting both games at a saved scoreboard is a separate C1 recovery path. The experimental station now offers Rejoin level to a guest with a matching ticket. Verify on two PCs before release.
 
-| Owner | Completed in this pass | Next assignment |
+| Workstream | Completed in this pass | Next assignment |
 | --- | --- | --- |
-| Network helper | Added an optional Rejoin level button in the Hub | N1b, then N2 admission and N3 packet loss |
-| Storage helper | Added local ticket storage, expiry and validation tests | N1c with G1 and G2, then C4 interrupted transactions |
-| Recovery reviewer | Identified replay, duplicate gear and later-stage loading risks | Challenge N1b–d with failure cases, then C2 payout replay after restart |
-| Integration | Restored a guest in a running desktop facility | N1a, N1d and N1e, then C1 campaign progression |
+| Network | Unified disconnect and restart checks for shared grips and stale hand data | N1b and G1, then N2 admission and N3 packet loss |
+| Storage | Excluded tickets from co-op backup and support exports | N1c and G2, then C4 interrupted transactions |
+| Recovery review | Found that delayed health could activate a guest before the host accepted its pose | Challenge N1b–d with repeated restarts, then C2 payout replay |
+| Integration | Bound activation to the post-load challenge and host confirmation. Added a second-facility restart trial | N1d and N1e, then C1 campaign progression |
 
 Keep one integration owner for packet numbers, startup, scene teardown and test registration. Run desktop pairs sequentially because the lab shares ports and profiles. V1, N4 and P2 require hardware or network evidence in addition to local tests.
 
-- [ ] **N1a • Verify ticket lifecycle.** The station checks profile, build, expiry, network mode and private peer membership. Confirm removal during travel and on return to the Hub in a headset session. Exclude the unencrypted ticket from support bundles and backups.
-- [ ] **N1b • Prove identity and reject old traffic.** The host verifies a parked player and matching room, stage and layout before and after loading. The guest then answers the route challenge and resumes counter values supplied by the host. Reject replay, wrong profile, changed host, occupied seat and previous stage without moving the original player. Separate old and new pose, shot, appearance, voice and transaction sequences on every peer.
+- [ ] **N1a • Verify ticket lifecycle.** The station checks profile, build, expiry, network mode and private peer membership. Confirm removal during travel and on return to the Hub in a headset session. The project exports exclude the unencrypted ticket. Check third-party backups separately.
+- [ ] **N1b • Prove identity and reject old traffic.** The host verifies a parked player and matching room, stage and layout before and after loading. The guest answers the route challenge, resumes host counters and waits for signed confirmation of the post-teleport pose and drop receipts. Reject replay, wrong profile, changed host, occupied seat and previous stage without moving the original player. Separate old and new pose, shot, appearance, voice and transaction sequences on every peer.
 - [ ] **N1c • Reconcile possessions before accepting actions.** The host returns supported items by token, filters confirmed world transfers and supersedes earlier snapshots with newer drop receipts. A restarted guest now relinquishes unfinished grid operations once its new pose is accepted. Reconcile missing snapshots and interrupted payment records. Before 30 seconds restore retained gear. From 30 seconds onward leave confirmed drops in the world or with whoever picked them up. Preserve unconfirmed contents and prevent a second starter kit.
 - [ ] **N1d • Restore the exact facility.** Rebuild the saved campaign stage, level and seed, including later stages. Check layout before enabling input. Restore position, health and downed state, then apply host enemies, items and objectives. Return safely to the Hub on timeout, level change or host shutdown.
 - [ ] **N1e • Prove it with a fresh guest process.** Leave the host running. Quit and relaunch the guest on both sides of the 30-second cutoff. Repeat with a third observer, a picked-up weapon, an outstanding extraction, a repeated disconnect and a level change. Compare gear IDs and balances, check the standing avatar disappears at travel and retain both logs.
@@ -62,7 +62,14 @@ Keep one integration owner for packet numbers, startup, scene teardown and test 
 - [ ] **Four-player load.** Repeat with four players and measure host CPU, frame times, packet rates, bandwidth, interaction delay and voice quality. Include a crowded fight and a guest leaving mid-level.
 - [ ] **Distribution.** Verify a clean install, upgrade, rollback, disabled-mod solo launch, dependencies, version mismatch and save backup instructions. Review the package for game assets and personal files. Publishing requires direction from the project owner.
 
-## Latest checks • protocol 47
+## Latest checks • protocol 48
+
+- **Build and automated checks passed.** All 76 test groups and the checkout compatibility test passed. Both peers must use protocol 48.
+- **Second-facility restart passed on desktop.** `./tests/GuestRestart.ps1 -SecondFacility` advanced both players from Upper Reach to Offices, replaced the guest ticket and relaunched only the guest. Host `player_20261221_111439.log` and guests `player_20261221_111451.log` and `player_20261221_111636.log` recorded zero exceptions. Offices matched layout `5A65406F`. The guest returned to the parked position with 73 health, eight confirmed public drops and zero private copies. The script waits for native starter equipment before travel. Very early travel while the spawn room is still giving equipment remains unverified in normal play.
+- **Activation and hand ownership passed locally.** A delayed health snapshot and a damaged restart confirmation left gear unavailable. The next authenticated confirmation restored the downed guest. A shared hand and an expired hand visual produced no personal drops or false receipts.
+- **Export privacy passed.** `./tests/ExportCoop.ps1` verified nested ticket exclusions, save retention, summary-only diagnostics, overwrite protection and unchanged source tickets.
+
+### Previous checks • protocol 47 and earlier
 
 - **Build and automated checks passed.** The plugin compiled, checkout compatibility passed and 76 test groups passed. These include interrupted carrier transfers, microphone focus transitions, work-order checkpoint selection and fixed-kit packet validation.
 - **Live retained gear passed.** `./tests/GuestRestart.ps1 -KeepEquipment` deliberately declined all host drops to exercise the retained path despite process loading time. Host `player_20261221_104956.log` and guests `player_20261221_105009.log` and `player_20261221_105234.log` show an identical facility, 73 health, eight items restored in native carriers, no loose pickups and no host drops. The trial checks weapon and attachment state, ammunition, item seeds, original tokens and carrier membership. A timed sub-30-second desktop restart, exact pocket positions, interrupted transactions and unsupported items still need work.

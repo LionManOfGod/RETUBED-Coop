@@ -126,10 +126,38 @@ static partial class Program
         Check(host.RouteChanges == 1 && host.Parked(valid.Player) && !guest.Playing, "challenged new endpoint");
         Sample(4200);
         Check(teleports == 1 && host.Parked(valid.Player) && !guest.Playing, "teleport before activation");
-        Sample(4400);
+        // Delay the first post-teleport pose at the host while old health
+        // from its genuine socket arrives at the new endpoint.
+        guest.TrackRejoin(4400,anchor.Head,anchor.LeftHand,anchor.RightHand);
+        var delayed = new byte[HealthSnapshot.Size];
+        Check(new HealthSnapshot(8,100).Encode(delayed,key.ToByteArray(),valid.Room,valid.Player),"old health");
+        var socket = (System.Net.Sockets.Socket)typeof(PoseSession).GetField("socket",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(host);
+        socket.SendTo(delayed,guest.LocalEndpoint);
+        Pump(guest,4405);
+        Check(host.Parked(valid.Player) && !guest.Playing && guest.TakeRetained() == null &&
+              !guest.LocalHealth.HasValue,"old health cannot activate a parked guest");
+        Pump(host,4410);
+        Pump(guest,4420);
         Check(host.Tracks[valid.Player].Latest.Head.X == anchor.Head.X && !guest.Playing &&
               guest.RejoinSequence == 36 && guest.RejoinTime > 200, "post-teleport pose before health");
         Check(host.PublishHealth(valid.Player,new HealthSnapshot(9,0,Life.Down,27000)), "send original downed state");
+        // Lose the first confirmation and deliver a damaged copy from the
+        // same host. A later health publication must be enough to recover.
+        var receiver = (System.Net.Sockets.Socket)typeof(PoseSession).GetField("socket",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(guest);
+        var datagram = new byte[2048];
+        int length;
+        do
+        {
+            Check(receiver.Poll(1000000,System.Net.Sockets.SelectMode.SelectRead),"restart confirmation sent");
+            length = receiver.Receive(datagram);
+        } while (datagram[3] != 56);
+        datagram[length-1] ^= 1;
+        socket.SendTo(datagram,length,System.Net.Sockets.SocketFlags.None,guest.LocalEndpoint);
+        Pump(guest,4440);
+        Check(!guest.Playing && guest.TakeRetained() == null,"damaged confirmation cannot unlock gear");
+        Check(host.PublishHealth(valid.Player,new HealthSnapshot(9,0,Life.Down,27000)), "repeat restart confirmation");
         Pump(guest,4450);
         Check(guest.Playing && guest.LocalHealth?.Phase == Life.Down && guest.LocalHealth?.Remaining == 27000 &&
             teleports == 1 && !guest.TravelFailed, "downed guest resumes without free revive");

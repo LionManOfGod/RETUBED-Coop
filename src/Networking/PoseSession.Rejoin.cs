@@ -127,17 +127,53 @@ namespace RetubedCoop
             Send(outgoing, host, packet.Length);
         }
 
+        // The receipt covers the fresh post-load nonce, anchor, through-sequence,
+        // drop mask and extractor sequence. Repeat the confirmation with health
+        // updates so a lost datagram cannot strand a restarted guest.
+        private byte[] restartReceipt;
+        private const int RestartTag = HealthSnapshot.Size + 4;
+        private const int RestartSize = RestartTag + 32;
+        private byte[] RestartProof(ulong id,byte[] receipt,byte[] packet)
+        {
+            using var mac = new HMACSHA256(routeKeys[id]);
+            mac.TransformBlock(receipt,0,receipt.Length,null,0);
+            mac.TransformFinalBlock(packet,0,RestartTag);
+            return mac.Hash;
+        }
+
+        private void ConfirmRestart(ulong id,RemoteTrack track)
+        {
+            if (track.ReceivedAt >= track.RestartUntil)
+            {
+                track.RestartReceipt = null;
+                return;
+            }
+            var reply = new byte[RestartSize];
+            Buffer.BlockCopy(healthBuffer,0,reply,0,HealthSnapshot.Size);
+            reply[3] = 56;
+            PosePacket.Write(reply,HealthSnapshot.Size,track.AcceptedRestartPose);
+            RestartProof(id,track.RestartReceipt,reply).CopyTo(reply,RestartTag);
+            Send(reply,routes[id],reply.Length);
+        }
+
         private bool ReceiveAnchor(IPEndPoint source, int length, long now)
         {
             if (!restoringAnchor || TravelFailed || now >= probeDeadline || length < 4) return false;
             if (incoming[3] == 48) return ReceiveRoute(source, length, now);
             if (incoming[3] == 46 && length == resumePacket.Length && PosePacket.Read(incoming,32) == AnchorSequence)
                 return ReceiveResume(source, length);
-            // Only a routed guest receives its own health. Do not enable play
-            // until the host accepts a sample captured after the teleport.
-            if (restoredSequence != AnchorSequence || RejoinSequence == restoredThrough ||
-                !HealthSnapshot.TryDecode(incoming, length, session, room, out var subject, out var health) ||
+            if (length != RestartSize || incoming[3] != 56 || restartReceipt == null ||
+                restoredSequence != AnchorSequence) return false;
+            var tag = RestartProof(LocalId,restartReceipt,incoming);
+            int difference = 0;
+            for (int i=0;i<tag.Length;i++) difference |= tag[i] ^ incoming[RestartTag+i];
+            uint accepted = PosePacket.Read(incoming,HealthSnapshot.Size);
+            if (difference != 0 || unchecked((int)(accepted-restoredThrough)) <= 0 ||
+                unchecked((int)(RejoinSequence-accepted)) < 0) return false;
+            incoming[3] = 2;
+            if (!HealthSnapshot.TryDecode(incoming,HealthSnapshot.Size,session,room,out var subject,out var health) ||
                 subject != LocalId) return false;
+            restartReceipt = null;
             LocalHealth = health;
             healthStates[subject] = health;
             timeOffset = unchecked(RejoinTime + 1 - (uint)now);

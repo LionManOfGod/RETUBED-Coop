@@ -92,6 +92,7 @@ namespace RetubedCoop
             track.NextResume = 0;
             track.ResumedThrough = null;
             track.RestartingGuest = false;
+            track.RestartReceipt = null;
             return true;
         }
 

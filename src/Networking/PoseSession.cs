@@ -162,6 +162,8 @@ namespace RetubedCoop
             if (host != null || (player != LocalId && !routes.ContainsKey(player)) ||
                 !state.Encode(healthBuffer, session, room, player)) return false;
             Broadcast(healthBuffer, 0, HealthSnapshot.Size);
+            if (tracks.TryGetValue(player,out var track) && track.RestartReceipt != null)
+                ConfirmRestart(player,track);
             return true;
         }
 
@@ -217,6 +219,7 @@ namespace RetubedCoop
                 if (entry.Value.Expired(now)) expired.Add(entry.Key);
             foreach (ulong id in expired)
             {
+                tracks[id].RestartReceipt = null;
                 inactive[id] = tracks[id];
                 tracks.Remove(id);
                 routes.Remove(id);
@@ -376,6 +379,8 @@ namespace RetubedCoop
                     // Only uncommitted originals are still in the host ledger.
                     RecallPlayer(id);
                     recalls.Remove(id);
+                    track.AcceptedRestartPose = packet.Frame.Sequence;
+                    track.RestartUntil = now + 15000;
                     track.RestartingGuest = false;
                 }
                 track.NextResume = 0;

@@ -117,13 +117,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v47 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v48 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 47 |
+| 2 | Version 48 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -1111,16 +1111,27 @@ acknowledges with type 47 (44 bytes), including the anchor sequence,
 last pre-teleport sequence and cleared-slot mask. Retries repeat the acknowledgment. The host accepts movement
 again only after a newer pose. There is no host migration.
 
-A fresh process rejoining from the Hub sends type 55 (80 bytes) in
+A fresh process rejoining from the Hub sends type 55 (96 bytes) in
 place of type 47. It includes the same anchor, last pre-teleport pose
-and mask, plus the last host extraction sequence at offset 44. The last
-32 bytes are HMAC-SHA256 of the first 48 bytes using the guest route key.
+and mask, plus the last host extraction sequence at offset 44 and the
+16-byte post-load nonce at offset 48. The last 32 bytes are HMAC-SHA256
+of the first 64 bytes using the guest route key.
 The host checks the parked player, current endpoint, anchor, mask,
 sequence and signature. Only after accepting the new post-teleport pose
 does it return the old private grid's uncommitted originals to the level.
 A committed deposit stays in the guest account and a completed draw
 stays public. The fresh process has no stale previews to clear. An
 ordinary socket reconnect keeps the original grid during the grace period.
+
+For a restarted guest the host sends type 56 (88 bytes) alongside health
+updates for up to 15 seconds of tracking after the first accepted pose.
+The first 52 bytes follow the health format with the new packet type.
+The accepted pose sequence follows at offset 52. The final 32 bytes are
+HMAC-SHA256 using the route key over the type 55 tag and the first 56
+bytes of this response. The guest verifies the tag and checks that the
+accepted pose came after teleportation and was already sent. Only then
+can it enter play and claim retained equipment. Ordinary health snapshots
+cannot activate a restarted guest.
 
 After six seconds without previously established host tracking, a guest
 tries a fresh UDP socket on the same local interface. Further attempts

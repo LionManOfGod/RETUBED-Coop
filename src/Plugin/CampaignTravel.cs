@@ -184,6 +184,17 @@ namespace RetubedCoop
 
         public bool TrialStashDone, TrialExit, TrialHub;
 
+        private float restartTravelAt;
+        internal void AdvanceRestartTrial()
+        {
+            // The native starter kit waits in the spawn volume on the game clock.
+            // Give both peers time to finish before unloading its scene.
+            if (restartTravelAt == 0) restartTravelAt = Time.time + 12f;
+            if (Time.time < restartTravelAt) return;
+            var exit = TrialTarget(false) ?? throw new InvalidOperationException("No next-level handle.");
+            exit.Grinder.GrindPlayer();
+        }
+
         public void TestHub()
         {
             TrialHub = true;

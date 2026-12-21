@@ -61,6 +61,8 @@ namespace RetubedCoop
                 FLSceneManager.SceneTransitionAsync(CommonSceneDefs.Hub,false,false);
             returningAfterFailure = false;
         }
+        private bool AdvanceBeforeRestart => RejoinTrial == "write" && session.StageNumber == 0 &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_SECOND") == "1";
         private bool injuredGuest;
         private bool gridStored;
         private bool GridRestartTrial => RejoinTrial == "write" && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_GRID") == "1";

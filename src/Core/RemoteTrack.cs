@@ -5,6 +5,9 @@ namespace RetubedCoop
         internal long NextResume;
         internal uint? ResumedThrough;
         internal bool RestartingGuest;
+        internal byte[] RestartReceipt;
+        internal uint AcceptedRestartPose;
+        internal long RestartUntil;
         internal ulong LastRotatedEnemy;
         internal uint? LastPing, LastPress;
         internal long PressedAt, WithdrewAt;
