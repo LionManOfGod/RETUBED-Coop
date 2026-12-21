@@ -120,6 +120,50 @@ static partial class Program
         var gear = fresh.TakeRetained();
         Check(gear != null && gear[0]?.Token == 5 && gear[3] == null && teleports == 1 &&
             fresh.TakeRetained() == null && drops == 1,"only the declined hat returns");
+        // Crash after the accepted anchor and before the first live outfit.
+        // The belt is public, but the hat was never spawned in the world.
+        var nextTicket = fresh.CaptureGuestTicket(build,0,0,"level",124);
+        fresh.Dispose();
+        Pump(host,34000);
+        Check(host.Parked(ticket.Player),"second loss parks the restarted guest");
+        using var again = new PoseSession(key,hub,bind,host.LocalEndpoint) { CampaignEnabled=true };
+        again.SetProfile(profile);
+        again.RestorePosition = (_,_) => teleports++;
+        again.BeginRejoin(nextTicket,34100);
+        again.Pump(34100);
+        Pump(host,34110);
+        Pump(again,34120);
+        again.CheckLoadedFacility(90,34130);
+        again.Pump(34130);
+        Pump(host,34140);
+        Pump(again,34150);
+        for (int now=34200; now<=35000 && host.Parked(ticket.Player); now+=200)
+        {
+            again.TrackRejoin(now,pose.Head,pose.LeftHand,pose.RightHand);
+            Pump(host,now+10);
+            Pump(again,now+20);
+            Pump(host,now+30);
+        }
+        Check(host.PublishHealth(ticket.Player,new HealthSnapshot(4,73)),"second restart accepted");
+        Pump(again,35100);
+        var second = again.TakeRetained();
+        Check(second != null && second[0]?.Token == 5 && second[3] == null && drops == 1 && teleports == 2,
+            "second loss before outfit refresh preserves the private hat without restoring the public belt");
+        again.RestoreAppearanceCounters((parts,highest) => {
+            Check(highest == 6,"second restart reserves both prior tokens");
+            Array.Copy(parts,look.Sequence,3);
+        });
+        again.Publish(new PoseFrame(again.RejoinSequence+1,again.PacketTime(35200),
+            pose.Head,pose.LeftHand,pose.RightHand).WithMovement(PoseFrame.MovementSample));
+        look.Worn[0] = look.Worn[3] = 0;
+        look.WearTokens[0] = look.WearTokens[3] = 0;
+        again.PublishLook(look,0);
+        Pump(host,35210);
+        Check(host.Looks[ticket.Player].Sequence[0]==2,"fresh empty outfit accepted");
+        host.DropWearable = (_,_,_,_,_) => throw new Exception("stale item reached the world");
+        Pump(host,65210);
+        Check(drops==1 && host.Parked(ticket.Player),"live empty outfit supersedes retained equipment");
+        Console.WriteLine("PASS repeated guest restart preserves untransferred gear until the first live outfit");
         Console.WriteLine("PASS guest rejoin crossing equipment deadline retains only untransferred gear");
     }
 }

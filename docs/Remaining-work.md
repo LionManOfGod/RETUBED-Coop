@@ -12,7 +12,7 @@ Protocol 52 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release chec
 
 1. **C2 • Live task credit.** [Desktop pistol trials](Test-history.md#protocol-52-shooter-credit) passed guest attribution for personal and shared shots. Use opposite health and equipment conditions with physical controllers. Return a loaded gun to the host and fire again. Include dry fire, a rejected shot and a missing shooter.
 2. **C4/E1 • ATM transactions.** Verify partial bundle deposits and holder changes. Loose coins follow ordinary game behavior after pickup. Only outstanding withdrawals and committed deposits get transaction recovery.
-3. **N1/G1 • Equipment recovery.** Delay drop receipts through a second disconnect. Check the original owner cannot fire, deposit or extract a transferred item. Extend drop support to the remaining gear listed under G1.
+3. **N1/G1 • Equipment recovery.** Test delayed and lost outfit updates through a second disconnect on separate PCs. Check the original owner cannot fire, deposit or extract a transferred item. Extend drop support to the remaining gear listed under G1.
 
 ### Current assignments
 
@@ -103,6 +103,7 @@ The host stays online. A lost connection with the guest process still running al
 
 - **[Protocol 52 shooter credit](Test-history.md#protocol-52-shooter-credit)** • Guest pistol shots advanced a native objective once in each trial. The shared gun passed left and right support palm alignment and a host handler check after handback.
 - **[Protocol 52 ownership and cash](Test-history.md#protocol-52-ownership-and-cash-review)** • Three-peer UDP rejected stale grips and re-registration of a transferred weapon. Overlapping withdrawal claims preserved unclaimed receipts through a journal failure and reopen.
+- **[Repeated restart](Test-history.md#protocol-52-repeated-restart)** • UDP tests cover a second loss before the first live outfit, retained and transferred items, a second weapon drop and two relayed outfits arriving together. Repeat on separate PCs with real tracking and packet loss.
 - **[Partial deposits](Test-history.md#protocol-52-partial-atm-deposit)** • A scripted native bundle paid the holder 50 and retained the second coin during a save lock. Retry paid the remaining 50 once. The guest account stayed unchanged.
 - **Recovery review** • [Protocol 49 automated checks](Test-history.md#protocol-49-recovery-review) cover stale tickets, wallet retries, interrupted payouts and changed offers. The [ATM restart trial](Test-history.md#protocol-49-atm-deposit-restart) also exercised native deposit retries. A locked deposit recovered after interruption following credit. [Recovery before wallet replacement](Test-history.md#protocol-52-deposit-recovery) and locked native grabs passed. Headset input and real network loss still need coverage.
 

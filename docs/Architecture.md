@@ -1259,6 +1259,19 @@ accepted pose came after teleportation and was already sent. Only then
 can it enter play and claim retained equipment. Ordinary health snapshots
 cannot activate a restarted guest.
 
+The first accepted restart pose contains only tracking. For equipment
+checks the host keeps the pose and time of the previous live sample
+during confirmation. A second disconnect in this window can still
+recover untransferred gear. The host continues using the latest position
+and disconnect time for the avatar and 30-second deadline. A live
+movement sample, interaction, complete outfit or tracking beyond the
+confirmation window retires the previous equipment sample. Earlier drops
+remain excluded. The host combines removal masks for observers of the
+same outfit but acknowledges only newly transferred tokens with the owner.
+Guests accept consecutive valid outfits relayed in a single receive pass
+because the host already applied the sender rate limit. Sequence checks
+and two-page validation still apply.
+
 After six seconds without previously established host tracking, a guest
 tries a fresh UDP socket on the same local interface. Further attempts
 are spaced 15 seconds apart. If binding fails the original socket stays

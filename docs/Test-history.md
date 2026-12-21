@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 repeated restart
+
+- **Two guests in succession.** The new `RetainedDeadline` case first failed because a second restart lost a hat the host could not spawn. It now preserves the private hat and excludes the belt already dropped in the world. A new empty outfit prevents later drops from the previous loadout.
+- **Three-player UDP.** `ReorderedGear` kept the original gun with a third player while its previous owner disconnected with a different gun. The returning process exited after the host accepted its neutral pose and before it received confirmation. The second gun stayed private through 29,999 ms, dropped once at 30,000 ms and stayed cleared on the repeated notice. Two forwarded outfits arrived in one receive pass. The observer originally kept the older outfit and missed the removal. It now uses the newer sequence. These are simulated poses and spawn callbacks.
+- **Desktop regression.** `./tests/GuestRestart.ps1 -PrivateGrid` passed with host `player_20261221_134945.log`, guest `player_20261221_134958.log` and restarted guest `player_20261221_135112.log`. The live host restored the original loaded pistol from the private grid and recorded eight distinct drops. All three logs had zero exceptions. This trial covers one restart.
+- **Verification.** All 89 automated groups passed, as did the plugin build and compatibility check.
+
 ## Protocol 52 partial ATM deposit
 
 - **Two coins.** `./tests/StoreRestart.ps1 -Partial` resumed a copy of a saved two-withdrawal fixture. Host `player_20261221_133519.log` and guest `player_20261221_133531.log` reported zero exceptions. The host picked up both coins in one native multi-grab. The test passed its rigidbody to the multiplayer deposit handler directly because the desktop fixture had no matching child collider at grab time. It does not prove VR slot contact.

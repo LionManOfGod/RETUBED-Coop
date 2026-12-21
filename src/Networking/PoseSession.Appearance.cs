@@ -47,20 +47,29 @@ namespace RetubedCoop
             int age = unchecked((int)(track.Latest.TimeMilliseconds - PosePacket.Read(incoming, 36)));
             if (age < -200 || age > 750) return false;
             if (!looks.TryGetValue(id, out var look)) looks.Add(id, look = new Appearance());
+            // The host has already rate-limited this guest. If forwarded
+            // snapshots arrive together, retain the newest valid sequence
+            // so later drop masks refer to the correct pocket layout.
+            bool relayed = host != null && Playing && id != leader;
             if (incoming[3] == Appearance.First || incoming[3] == Appearance.Last)
             {
-                if (!look.ReceivePage(incoming, length, now, out int complete)) return false;
+                if (!look.ReceivePage(incoming, length, now, out int complete, relayed)) return false;
                 if (host == null && complete != 0)
                 {
+                    track.OutfitReceived();
                     ConfirmPendingPersonal(id,look,track,now);
                     SendLook(look.Pending, complete, id);
                 }
                 return true;
             }
-            if (!look.Accept(incoming, length, incoming[3] - 27, now)) return false;
+            if (!look.Accept(incoming, length, incoming[3] - 27, now, relayed)) return false;
             if (host == null)
             {
-                if (incoming[3] == 27) ConfirmPendingPersonal(id,look,track,now);
+                if (incoming[3] == 27)
+                {
+                    track.OutfitReceived();
+                    ConfirmPendingPersonal(id,look,track,now);
+                }
                 Broadcast(incoming, id, length);
             }
             return true;

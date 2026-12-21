@@ -155,6 +155,71 @@ static partial class Program
         Pump(host,31180);
         Resolve(31180);
         Check(lease.Owner==buyer.LocalId,"new epoch still allows legitimate pickup");
+        // A second weapon is private when the owner loses the connection
+        // again. Lose the first confirmation after the host accepts the
+        // restart, then hold the connection down until the new deadline.
+        var other = new ExtractedItem(-20,null,new ExtractedItem.Weapon { Chamber=25 });
+        var handGun = new HeldGun(79,pose.Head,pose.Head);
+        fresh.Publish(new PoseFrame(fresh.RejoinSequence+2,fresh.PacketTime(31200),
+            pose.Head,pose.LeftHand,pickup,leftGun:handGun));
+        look.Count = 0;
+        fresh.PublishLook(look,0);
+        fresh.PublishPersonal(look,Appearance.Capacity,8,79,other);
+        Pump(host,31210);
+        Pump(buyer,31220);
+        Check(buyer.Looks[ticket.Player].Sequence[0]==3,"observer keeps newest relayed outfit in a burst");
+        var secondTicket = fresh.CaptureGuestTicket(build,0,0,"level",124);
+        fresh.Dispose();
+        void Hold(uint t)
+        {
+            buyer.Publish(new PoseFrame(t,t,pose.Head,pose.LeftHand,pickup,rightGrip:new Grip(7,lease.Epoch)));
+            Pump(host,t);
+            Resolve(t);
+            Pump(buyer,t+1);
+            Check(lease.Owner==buyer.LocalId,"third player retains the original gun");
+        }
+        Hold(33000);
+        Hold(35000);
+        using var retry = new PoseSession(key,hub,bind,host.LocalEndpoint) { CampaignEnabled=true };
+        retry.SetProfile(owner);
+        retry.RestorePosition = (_,_) => restored++;
+        retry.BeginRejoin(secondTicket,35100);
+        retry.Pump(35100);
+        Pump(host,35110);
+        Pump(retry,35120);
+        retry.CheckLoadedFacility(90,35130);
+        retry.Pump(35130);
+        Pump(host,35140);
+        Pump(retry,35150);
+        Check(retry.RejoinLayoutVerified,"second loaded probe succeeded");
+        for (int t=35200;t<=36000 && host.Parked(ticket.Player);t+=200)
+        {
+            retry.TrackRejoin(t,pose.Head,pose.LeftHand,pose.RightHand);
+            Pump(host,t+10);
+            Pump(retry,t+20);
+            Pump(host,t+30);
+        }
+        Check(!host.Parked(ticket.Player) && !retry.Playing && restored==2,
+            "host accepted second anchor before guest received confirmation");
+        uint deadline = (uint)host.Tracks[ticket.Player].ReceivedAt+PoseSession.EquipmentGraceMs;
+        Check(host.Tracks[ticket.Player].EquipmentFrame.LeftGun.Item==79,
+            "neutral restart tracking retains the prior hand snapshot");
+        retry.Dispose();
+        host.SpawnPersonal = (content,item,_) =>
+        {
+            Check(content==79 && item.Seed==-20 && item.Gun.Chamber==25,"only the new held gun can drop");
+            drops++;
+            return true;
+        };
+        for (uint t=37000;t<deadline-1;t+=2000) Hold(t);
+        Hold(deadline-1);
+        Check(drops==1 && host.Parked(ticket.Player),"fresh grace period belongs to the second loss");
+        Hold(deadline);
+        Hold(deadline+500);
+        Check(drops==2 && (buyer.Looks[ticket.Player].RemovedGear &
+            (1u << (Appearance.PhysicalSlots+Appearance.Capacity))) != 0,
+            "interrupted restart drops the original hand snapshot once and clears the observer");
+        Console.WriteLine("PASS interrupted second restart drops new hand gun once while third player keeps original");
         Console.WriteLine("PASS reordered holster, deadline pickup, guest restart and stale grip and gear rejection");
     }
 }

@@ -8,6 +8,14 @@ namespace RetubedCoop
         internal byte[] RestartReceipt;
         internal uint AcceptedRestartPose;
         internal long RestartUntil;
+
+        // TrackRejoin sends only head and hands while awaiting confirmation.
+        // Keep the last real sample for equipment validation if the new
+        // process dies in that window. Never reuse it for input or position.
+        private (PoseFrame Frame,long Time)? restartEquipment;
+        internal PoseFrame EquipmentFrame => restartEquipment?.Frame ?? Latest;
+        internal long EquipmentTime => restartEquipment?.Time ?? ReceivedAt;
+        internal void OutfitReceived() => restartEquipment = null;
         internal ulong LastRotatedEnemy;
         internal uint? LastPing, LastPress;
         internal long PressedAt, WithdrewAt;
@@ -33,6 +41,11 @@ namespace RetubedCoop
                 int elapsed = unchecked((int)(frame.TimeMilliseconds - Latest.TimeMilliseconds));
                 if (advance <= 0 || elapsed < 0 || now < ReceivedAt) return false;
             }
+            if (RestartingGuest && Initialized) restartEquipment ??= (Latest,ReceivedAt);
+            if (restartEquipment.HasValue && ((!RestartingGuest && now >= RestartUntil) ||
+                frame.Movement != 0 || frame.Patient != 0 || frame.LeftGrip.Id != 0 || frame.RightGrip.Id != 0 ||
+                frame.LeftGun.Item != 0 || frame.RightGun.Item != 0))
+                restartEquipment = null;
             Latest = frame;
             ReceivedAt = now;
             Initialized = true;

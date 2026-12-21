@@ -25,7 +25,7 @@ namespace RetubedCoop
                 ulong id = pair.Key;
                 var track = pair.Value;
                 if (now-track.ReceivedAt < EquipmentGraceMs || !looks.TryGetValue(id,out var look) ||
-                    !look.Seen[0] || track.ReceivedAt-look.Received[0] > 1000) continue;
+                    !look.Seen[0] || track.EquipmentTime-look.Received[0] > 1000) continue;
                 if (!droppedWear.TryGetValue(id,out var receipt))
                 {
                     receipt = new WearReceipt { Sequence=look.Sequence[0] };
@@ -35,7 +35,7 @@ namespace RetubedCoop
                     {
                         // Do not remove a carrier while any of its contents remain private.
                         uint required = look.PocketMasks[i] << Appearance.PhysicalSlots;
-                        if ((receipt.Mask & required) != required) continue;
+                        if (((receipt.Mask | look.RemovedGear) & required) != required) continue;
                         uint token = look.WearTokens[i];
                         if (token == 0 || token > 1024 || transferredWear.Contains((id,token)) ||
                             !DropWearable(id,i,look.Worn[i],look.WearSeeds[i],track.Latest.Head)) continue;
@@ -44,15 +44,18 @@ namespace RetubedCoop
                         receipt.Mask |= 1u << i;
                         look.Worn[i] = 0;
                     }
-                    look.RemovedGear = receipt.Mask;
+                    // A repeated restart may still be using the same outfit.
+                    // Keep previous removals visible without asking the owner
+                    // to acknowledge a second transfer of those tokens.
+                    look.RemovedGear |= receipt.Mask;
                     // A handshake crossing the deadline needs the new receipts.
                     if (receipt.Mask != 0) { track.ResumedThrough = null; track.NextResume = 0; }
                 }
-                if (receipt.Mask == 0 || now < receipt.Next) continue;
+                if (look.RemovedGear == 0 || now < receipt.Next) continue;
                 receipt.Next = now+500;
                 PosePacket.WriteHeader(wearPacket,session,room,50,id);
                 PosePacket.Write(wearPacket,32,receipt.Sequence);
-                PosePacket.Write(wearPacket,36,receipt.Mask);
+                PosePacket.Write(wearPacket,36,look.RemovedGear);
                 Broadcast(wearPacket,id,40);
             }
         }
@@ -64,7 +67,7 @@ namespace RetubedCoop
                 unchecked((int)(PosePacket.Read(incoming,32)-look.Sequence[0])) < 0) return false;
             uint mask = PosePacket.Read(incoming,36);
             if (mask == 0) return false;
-            if (PosePacket.Read(incoming,32) == look.Sequence[0]) look.RemovedGear = mask;
+            if (PosePacket.Read(incoming,32) == look.Sequence[0]) look.RemovedGear |= mask;
             for (int i=0; i<Appearance.PhysicalSlots; i++)
                 if ((mask & (1u << i)) != 0) look.Worn[i] = 0;
             return true;

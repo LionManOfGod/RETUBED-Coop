@@ -92,14 +92,14 @@ namespace RetubedCoop
         // rescue or gun can supersede a personal item before the next hand visual.
         private static bool ConfirmedPersonal(Appearance look,RemoteTrack track,int index,PersonalItem item)
         {
-            var frame = track.Latest;
+            var frame = track.EquipmentFrame;
             if (item.Snapshot == null || item.Sequence != look.Sequence[0] || item.Stamp != look.EquipmentStamp || item.Content == 0 ||
                 !MatchesPersonal(look,frame,index,item.Content)) return false;
             if (index < Appearance.Capacity) return true;
             int part = index == Appearance.Capacity ? 1 : 2;
             bool gun = (part == 1 ? frame.LeftGun : frame.RightGun).Item != 0;
             if (gun != (item.Snapshot.Gun != null)) return false;
-            return gun || (look.Seen[part] && track.ReceivedAt-look.Received[part] <= 500);
+            return gun || (look.Seen[part] && track.EquipmentTime-look.Received[part] <= 500);
         }
 
         private void DropPersonal(ulong id,RemoteTrack track,Appearance look,WearReceipt receipt)

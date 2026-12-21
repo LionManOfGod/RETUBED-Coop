@@ -95,14 +95,14 @@ namespace RetubedCoop
 
         // Keep the last complete outfit on screen until both pages pass validation.
         // A new sequence replaces an incomplete one without mixing pocket indexes.
-        internal bool ReceivePage(byte[] b, int length, long now, out int complete)
+        internal bool ReceivePage(byte[] b, int length, long now, out int complete, bool relayed = false)
         {
             complete = 0;
             bool first = b[3] == First;
             if (first ? length != MaxSize : b[3] != Last || length <= Prefix ||
                 length > Prefix + MaxSnapshot - MaxSize) return false;
             uint seq = PosePacket.Read(b, 32), stamp = PosePacket.Read(b, 36);
-            if (Seen[0] && (unchecked((int)(seq - Sequence[0])) <= 0 || now - Received[0] < 20)) return false;
+            if (Seen[0] && (unchecked((int)(seq - Sequence[0])) <= 0 || (!relayed && now - Received[0] < 20))) return false;
             if (pendingParts == 0 || unchecked((int)(seq - pendingSequence)) > 0)
             {
                 pendingParts = 0;
@@ -124,15 +124,15 @@ namespace RetubedCoop
             pendingParts |= bit;
             if (pendingParts != 3) return true;
             pendingParts = 0;
-            if (!Accept(Pending, pendingLength, 0, now)) return false;
+            if (!Accept(Pending, pendingLength, 0, now, relayed)) return false;
             complete = pendingLength;
             return true;
         }
 
-        internal bool Accept(byte[] b, int length, int part, long now)
+        internal bool Accept(byte[] b, int length, int part, long now, bool relayed = false)
         {
             uint seq = PosePacket.Read(b, 32);
-            if (Seen[part] && (unchecked((int)(seq - Sequence[part])) <= 0 || now - Received[part] < 20)) return false;
+            if (Seen[part] && (unchecked((int)(seq - Sequence[part])) <= 0 || (!relayed && now - Received[part] < 20))) return false;
             if (part != 0)
             {
                 if (length != HandSize && length != HandSize + 32) return false;
