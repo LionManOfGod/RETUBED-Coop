@@ -69,6 +69,8 @@ namespace RetubedCoop
         }
         internal ulong LastRotatedEnemy;
         internal uint? LastPing, LastPress;
+        internal uint? LastGreeting;
+        internal long GreetingAt = -400;
         // A rejected sequence is remembered without starting a cooldown.
         internal long PressedAt = -350, WithdrewAt = -400;
         internal uint? LastWithdrawal, LastScan;
@@ -92,6 +94,14 @@ namespace RetubedCoop
                 int advance = unchecked((int)(frame.Sequence - Latest.Sequence));
                 int elapsed = unchecked((int)(frame.TimeMilliseconds - Latest.TimeMilliseconds));
                 if (advance <= 0 || elapsed < 0 || now < ReceivedAt) return false;
+            }
+            // A restarted guest resumes this clock. Even an unseen request from
+            // before the disconnect must not run against the restored pose.
+            if (Expired(now))
+            {
+                uint cutoff = unchecked(frame.TimeMilliseconds-1);
+                if (!LastGreeting.HasValue || unchecked((int)(cutoff-LastGreeting.Value)) > 0)
+                    LastGreeting = cutoff;
             }
             if (RestartingGuest && Initialized) restartEquipment ??= (Latest,ReceivedAt);
             if (restartEquipment.HasValue && ((!RestartingGuest && now >= RestartUntil) ||

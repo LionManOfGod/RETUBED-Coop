@@ -315,7 +315,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 56. Magazines preserve up to
+seconds. All players need protocol version 57. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -450,7 +450,14 @@ guest's reported controller state. Equipment conditions use their worn
 items, and hand checks use their personal gear or a confirmed shared grip.
 If a guest leaves, delayed actions from their old character cannot advance
 tasks as the host. Worn-item checks wait for a complete current outfit.
-NPC conversations and other guest-only actions still need integration.
+Greeting a nearby NPC can advance the host's matching discovery task.
+The host checks that the same NPC is available, close to the guest and
+visible in front of them. Dialogue choices, accepting assignments and
+turning in tasks through a guest's conversation remain local.
+
+To test NPC discovery in the Hub, set `RETUBED_COOP_TRIAL_GREETING=1`
+and `RETUBED_COOP_TRIAL_SEED=-2000510018` before running
+`./scripts/Start-Hub.ps1 -Pair -Campaign`. Clear both after the trial.
 
 For the desktop attribution test, set `RETUBED_COOP_TRIAL_ACTOR=1`,
 `RETUBED_COOP_TRIAL_HEAL=1` and `RETUBED_COOP_TRIAL_SEED=-2000510018`

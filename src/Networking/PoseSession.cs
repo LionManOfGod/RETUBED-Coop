@@ -162,7 +162,7 @@ namespace RetubedCoop
             LocalHealth = health;
             if (health.Phase == Life.Standing) return;
             // Down and revival can both arrive before this pump retries input.
-            exitUntil = requestUntil = scanUntil = 0;
+            exitUntil = requestUntil = scanUntil = greetingUntil = 0;
             pressing = false;
             Waiting = ResourceAction.None;
         }
@@ -278,6 +278,7 @@ namespace RetubedCoop
             RetryResources(now);
             RetryWithdrawal(now);
             RetryScan(now);
+            RetryGreeting(now);
             RetryPress(now);
             TickTravel(now);
             TickBay(now);
@@ -296,6 +297,7 @@ namespace RetubedCoop
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
             if ((length == TravelSize || length == TravelSize+20) && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (length >= 4 && incoming[3] == 59) return ReceiveGreeting(source,length,now);
             if (host == null && length >= 4 && incoming[3] == 4) return ReceiveShot(source, length, now);
             if (length >= 4 && incoming[3] == 12) return ReceiveBalance(length);
             if (length >= 4 && (incoming[3] == 51 || incoming[3] == 57 || incoming[3] == 58)) return ReceivePersonal(source,length,now);

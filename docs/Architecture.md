@@ -78,6 +78,23 @@ accepted guest actions. A committed guest tube deposit emits both native
 extraction events per serialized part. Opening a grid, withdrawing from
 it and rejected transfers give no extraction credit.
 
+Protocol 57 relays guest NPC discovery in the campaign Hub and facilities.
+The guest listens for the native FindSosig event and matches the supplied
+identity with the conversation's spawner. Type 59 carries the last pose
+timestamp at byte 32, health revision at 36 and 1–192 bytes of strict UTF-8
+NPC reference text from byte 40. Retries run every 90 ms for 350 ms.
+The guest waits 500 ms between greetings. The host checks the registered
+route, pose age, life revision, interaction permission and a 400 ms cooldown.
+Each pose timestamp gets one decision. On reconnect the first accepted pose
+sets a lower bound on future requests.
+
+The host looks up a living, available NPC with that reference and checks
+the tracked guest's head against the NPC's interaction radius with 0.5 m
+tolerance, the native facing test and an environment line cast. The host
+passes its own conversation component and identity to the task tracker
+with the guest as contributor. It does not open a host dialogue, select a
+response, accept an assignment or grant a reward directly.
+
 The host intercepts the native completion payout after the loot roll.
 It serializes each reward once and writes a pending payout in the slot
 before paying anyone. Each account update includes the full payout and
@@ -164,7 +181,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 56 |
+| 2 | Version 57 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |

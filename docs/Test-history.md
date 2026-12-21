@@ -6,6 +6,12 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 57 guest greetings
+
+- **Desktop Hub.** Host `player_20261221_171025.log` and guest `player_20261221_171039.log` passed `Start-Hub.ps1 -Pair -Campaign` with `RETUBED_COOP_TRIAL_GREETING=1` and seed −2000510018. The guest used a scripted pose and entered the native StartInteracting routine after the wave recognition step. The host received the Foremeat identity once and resolved its own NPC. A disposable generic discovery objective advanced once with the matching identity and stayed unchanged with the identity filter cleared. Both processes completed the facility trial with zero exceptions.
+- **Loopback.** The greeting tests covered a lost first request, invalid text and route, duplicate sends, life changes, a denied interaction, stale input after reconnect, a fresh greeting after reconnect, and sandbox exclusion. All 109 automated groups and build compatibility passed.
+- **Limits.** Physical gesture recognition, live facility NPC availability, obstructed views and dialogue choices were not tested. Discovery does not synchronize quest acceptance or turn-in.
+
 ## Protocol 56 task contributors
 
 - **Paired campaign.** Host `player_20261221_170354.log` and guest `player_20261221_170406.log` passed `Start-Hub.ps1 -Pair -Campaign` with seed −2000510018 and the ACTOR, HEAL, HUB_EXIT and REWARD trials enabled. Guest grabs, capsule use and both pneumatic events reached the native objective handler with the correct contributor. Removing the guest from the actor registry blocked missing-ID and stale-reference dispatch for those four event types and shooting. A newer incomplete outfit blocked both positive and negative hard hat conditions.

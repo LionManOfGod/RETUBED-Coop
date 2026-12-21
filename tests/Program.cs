@@ -1254,6 +1254,7 @@ static partial class Program
         FallenBodies();
         BlastCues();
         RouteRecovery();
+        Greetings();
         PersonalRepair();
         OutfitBackup();
         DelayedHandRecovery();

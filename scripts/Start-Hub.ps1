@@ -378,6 +378,14 @@ try {
         if ($facilityTrial -and !$HostAddress) {
             $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($env:RETUBED_COOP_TRIAL_GREETING -eq '1') {
+                $greeted = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[Orders\] Guest greeted (.+)$')
+                $credited = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Orders\] PASS guest discovery objective (.+)$')
+                if ($greeted.Count -ne 1 -or $credited.Count -ne 1 -or
+                    $greeted[0].Matches[0].Groups[1].Value -cne $credited[0].Matches[0].Groups[1].Value) {
+                    throw 'Missing unique guest greeting and matching host objective.'
+                }
+            }
             if ($env:RETUBED_COOP_TRIAL_ACTOR -eq '1') {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS shared grip, movement and native health constraints together.' -Quiet)) {
                     throw 'Missing combined guest grip and movement check.'

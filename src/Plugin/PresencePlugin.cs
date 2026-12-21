@@ -29,6 +29,7 @@ namespace RetubedCoop
         private CampaignStorage storage;
         private CampaignOrders orders;
         private OrderCredit orderCredit;
+        private OrderGreetings greetings;
         private OrderRewards rewards;
         private PersonalRewards personal;
         private bool rewardTriggered;
@@ -391,6 +392,9 @@ namespace RetubedCoop
                             orderCredit = new OrderCredit(targets,shared);
                             if (handoff != null) handoff.ShotTrial = new OrderCreditTrial();
                         }
+                        if (campaign != null && !session.Sandbox)
+                            greetings = new OrderGreetings(session,clock,targets,smoke && !session.Playing && !returned &&
+                                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GREETING") == "1");
                         if (session.Sandbox)
                         {
                             orders?.TestRangeIsolation();
@@ -496,7 +500,7 @@ namespace RetubedCoop
                 wrist?.Tick(session, now);
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && !returned && stashPanel != null)
-                    campaign.TrialStashDone = !TradeTrial && StoreRestart == null && PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
+                    campaign.TrialStashDone = (guest || greetings?.Ready != false) && !TradeTrial && StoreRestart == null && PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
                         shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
                             s.Hand == Side.Right && HandoffTrial.Equipped(s) &&
                             session.Tracks.TryGetValue(s.Owner, out var peer) && now - peer.ReceivedAt <= 150 &&
@@ -604,6 +608,8 @@ namespace RetubedCoop
                             if (trialLook) frame = appearance.Mounts(frame);
                             if (guest && session.Playing && !session.Sandbox)
                                 frame = frame.WithMovement(OrderCredit.Movement(player));
+                            if (smoke && guest && stashPanel?.Verified == true && greetings != null)
+                                frame = greetings.TrialPose(frame,now);
                             session.Publish(frame);
                             publishAppearance = true;
                             if (trialLook && guest) appearance.CheckDraw(frame.RightGun);
@@ -1381,6 +1387,8 @@ namespace RetubedCoop
             helping = 0;
             helpingHand = Side.None;
             if (player && local != null) player.OnTakeDamage -= Damaged;
+            greetings?.Dispose();
+            greetings = null;
             orderCredit?.Dispose();
             orderCredit = null;
             wrist?.Dispose();

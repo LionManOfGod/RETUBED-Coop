@@ -17,7 +17,7 @@ namespace RetubedCoop
     {
         private readonly GameObject root = new GameObject("Co-op work order test");
         private readonly UnityAction<Event, object, object[]> handle;
-        private readonly Objective tube, extracted, kills, grabs, capsules, shots;
+        private readonly Objective tube, extracted, kills, grabs, capsules, shots, greeting;
         private readonly List<ItemDef> items = new List<ItemDef>();
         private readonly List<ItemDef> sent = new List<ItemDef>();
 
@@ -39,6 +39,7 @@ namespace RetubedCoop
                 order.objectives.Add(goal);
                 return goal;
             }
+            greeting = Add(Event.FindSosig);
             grabs = Add(Event.Grab);
             capsules = Add(Event.UsePowerup);
             kills = Add(Event.Kill);
@@ -154,6 +155,20 @@ namespace RetubedCoop
                 Debug.Log("[Orders] PASS host health after shared pistol handback.");
             }
             Debug.Log("[Orders] PASS one guest shooting objective increment per volley.");
+        }
+
+        internal void VerifyGreeting(SosigNPCConversationRuntime source,ExternalReference<NPCIdentity> identity,object[] data)
+        {
+            var expected = identity.GetAsset();
+            if (!expected) throw new InvalidOperationException("Unresolved guest NPC.");
+            var filter = new EventFilter { objectType=EventFilter.ObjectType.SosigIdentity,
+                preposition=EventFilter.Preposition.Is, sosigIdentity=expected };
+            greeting.constraints.Add(filter);
+            handle(Event.FindSosig,source,data);
+            if (greeting.progress != 1) throw new InvalidOperationException("Guest discovery did not advance the matching objective.");
+            filter.sosigIdentity = null;
+            handle(Event.FindSosig,source,data);
+            if (greeting.progress != 1) throw new InvalidOperationException("Guest discovery advanced another objective.");
         }
 
         internal void VerifyTube(int parts)
