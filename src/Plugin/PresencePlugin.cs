@@ -773,6 +773,11 @@ namespace RetubedCoop
                                 appearance.CheckRetainedTrial();
                                 Logger.LogInfo("[Rejoin] PASS preserved guest damage and retained equipment.");
                             }
+                            else if (AvatarSource.RestartStacks)
+                            {
+                                if (trialDrops.Count != 12) throw new InvalidOperationException("Expected twelve guest drops, got " + trialDrops.Count);
+                                Logger.LogInfo("[Rejoin] PASS preserved guest damage and twelve drop receipts.");
+                            }
                             else if (trialDrops.Count != 8) throw new InvalidOperationException("Expected eight confirmed guest drops, got " + trialDrops.Count);
                             else Logger.LogInfo("[Rejoin] PASS preserved guest damage and eight drop receipts.");
                         }

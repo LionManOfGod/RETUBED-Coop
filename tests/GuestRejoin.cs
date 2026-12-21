@@ -36,16 +36,28 @@ static partial class Program
         int shots = 0;
         host.ShotReceived += _ => shots++;
         original.RequestShot(101,202,Frame(33,200).RightHand,200);
-        var originalLook = new Appearance { Height = 1.8f, Count = 1 };
+        var originalLook = new Appearance { Height = 1.8f, Count = 5, GridCount = 2 };
         originalLook.Worn[3] = 95;
         originalLook.WearTokens[3] = 20;
         originalLook.WearSeeds[3] = -330;
-        originalLook.PocketMasks[3] = 1;
+        originalLook.PocketMasks[3] = 7;
+        originalLook.Worn[4] = 96;
+        originalLook.WearTokens[4] = 22;
+        originalLook.PocketMasks[4] = 24;
+        for (int i=1; i<5; i++)
+        {
+            originalLook.Items[i] = 78;
+            originalLook.Scale[i] = 1;
+            originalLook.Mounts[i] = new TrackedPose(0,0,0,0,0,0,1);
+        }
         originalLook.Items[0] = 77;
         originalLook.Scale[0] = 1;
         originalLook.Mounts[0] = new TrackedPose(0,-.4f,0,0,0,0,1);
         original.PublishLook(originalLook,0);
         original.PublishPersonal(originalLook,0,21,77,new ExtractedItem(-440,new[] {(31u,false),(32u,true)}));
+        // Equal seeds across two stacks must keep their distinct tokens and carriers.
+        foreach (int i in new[] {4,1,3,1,2})
+            original.PublishPersonal(originalLook,i,(uint)(22+i),78,new ExtractedItem(-450));
         original.Ping(PingKind.Location,1,2,3,200);
         original.SendVoice(new byte[VoicePacket.Payload],200);
         original.SendVoice(new byte[VoicePacket.Payload],201);
@@ -166,6 +178,13 @@ static partial class Program
             kept[Appearance.PhysicalSlots]?.Carrier == 3 && kept[Appearance.PhysicalSlots].Snapshot.Seed == -440 &&
             kept[Appearance.PhysicalSlots].Snapshot.Rounds[1].Fired && guest.TakeRetained() == null,
             "pre-deadline restart returns belt and exact ammunition once");
+        for (int i=1; i<5; i++)
+        {
+            var member = kept[Appearance.PhysicalSlots+i];
+            Check(member?.Token == (uint)(22+i) && member.Snapshot.Seed == -450 && member.Content == 78 &&
+                member.Carrier == (i<3 ? 3 : 4) && member.Grid == (i>=3),"stack owner before drop deadline");
+        }
+        Console.WriteLine("PASS pre-deadline restart preserves equal-seed belt and grid members");
         guest.Publish(Frame(37,guest.PacketTime(4480)));
         guest.RequestShot(101,202,anchor.RightHand,4480);
         var resumedLook = new Appearance { Height = 1.75f };

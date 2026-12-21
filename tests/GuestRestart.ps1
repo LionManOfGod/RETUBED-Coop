@@ -1,8 +1,9 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $variables = @{
+    RETUBED_COOP_TRIAL_REJOIN_STACKS = [int]$Stacks.IsPresent
     RETUBED_COOP_TRIAL_REJOIN = 'write'
     RETUBED_COOP_TRIAL_PARKED_REWARD = [int]$ParkedReward.IsPresent
     RETUBED_COOP_TRIAL_REJOIN_SECOND = [int]$SecondFacility.IsPresent
@@ -40,6 +41,7 @@ try {
         '[Rejoin] PASS quitting original guest.',
         '[Rejoin] PASS preserved guest damage and eight drop receipts.'
     )
+    if ($Stacks) { $required[2] = '[Rejoin] PASS preserved guest damage and twelve drop receipts.' }
     if ($KeepEquipment) { $required[2] = '[Rejoin] PASS preserved guest damage and retained equipment.' }
     for ($i=0; $i -lt $logs.Count; $i++) {
         if (!(Select-String -LiteralPath $logs[$i].FullName -SimpleMatch $required[$i] -Quiet)) {
@@ -100,7 +102,32 @@ try {
     }
     if ($KeepEquipment) {
         if ($drops.Count) { throw 'Retained equipment also dropped in the world.' }
+        if ($Stacks) {
+            $before = @(Select-String -LiteralPath $logs[1].FullName -Pattern '^\[Stack\] \S+ seed=(-?\d+) offline=False simple=True')
+            $after = @(Select-String -LiteralPath $logs[2].FullName -Pattern '^\[Rejoin\] Stack seed=(-?\d+) carrier=([234]) grid=(True|False)')
+            if ($before.Count -ne 4 -or $after.Count -ne 4) { throw 'Missing stack members.' }
+            for ($i=0; $i -lt 4; $i++) {
+                $seed = $before[$i].Matches[0].Groups[1].Value
+                $match = @($after | Where-Object { $_.Matches[0].Groups[1].Value -eq $seed })
+                if ($match.Count -ne 1 -or ($match[0].Matches[0].Groups[2].Value -eq '4') -ne ($i -ge 2) -or
+                    [bool]::Parse($match[0].Matches[0].Groups[3].Value) -ne ($i -ge 2)) { throw "Incorrect placement of $seed" }
+            }
+            Write-Host 'PASS two intact native stacks with all four original seeds.'
+        }
         Write-Host 'PASS live guest restart with retained equipment and no host drops.'
+        return
+    }
+    if ($Stacks) {
+        $before = @(Select-String -LiteralPath $logs[1].FullName -Pattern '^\[Stack\] \S+ seed=(-?\d+) offline=False simple=True')
+        $seeds = @($drops | ForEach-Object { $_.Matches[0].Groups[2].Value })
+        if ($before.Count -ne 4 -or $drops.Count -ne 12 -or @($seeds | Sort-Object -Unique).Count -ne 12 -or
+            !(Select-String -LiteralPath $logs[2].FullName -SimpleMatch '[Rejoin] Restored private gear count=0 loose=0' -Quiet)) {
+            throw 'Expected twelve distinct drops and no retained gear.'
+        }
+        foreach ($member in $before) {
+            if ($member.Matches[0].Groups[1].Value -notin $seeds) { throw 'Missing stack member.' }
+        }
+        Write-Host 'PASS all four stack members among twelve drops, no restored duplicates.'
         return
     }
     if ($drops.Count -ne 8 -or @($drops | ForEach-Object { $_.Matches[0].Groups[2].Value } | Sort-Object -Unique).Count -ne 8) {

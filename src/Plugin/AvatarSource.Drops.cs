@@ -263,7 +263,7 @@ namespace RetubedCoop
         private Throwable firstCoin, secondCoin, offlineCoin;
         private ItemDef trialCoinDef;
 
-        private Throwable AddTrialCoin(bool offline)
+        private Throwable AddTrialCoin(bool offline,bool gridOnly=false)
         {
             var obj = Items.SpawnItem(trialCoinDef,player.Head.position+Vector3.up,Quaternion.identity);
             var coin = obj.GetComponent<Throwable>();
@@ -274,7 +274,7 @@ namespace RetubedCoop
                 coin.interactable.disableHandlingAudio.Set(60);
                 if (offline) firstCoin.parentMultiGrab.AddChild(coin,false);
             }
-            else if (PocketStackTrial && coin && coin.multiGrabProfile)
+            else if (!gridOnly && (PocketStackTrial || RestartStacks) && coin && coin.multiGrabProfile)
             {
                 if (!trialStackPocket)
                     trialStackPocket = mounts.Take(18).FirstOrDefault(p => p && !p.Occupied && p.CanStore(coin.Storable));
@@ -412,7 +412,7 @@ namespace RetubedCoop
             Debug.Log($"[Disconnect] Pack loot {defLoot.name} seed={serial.InstanceSeed} components={serial.Components.Length} simple={SimpleLoot(loot,defLoot)}");
             if (!grids.Any(grid => grid.DumpStore(loot.GetComponent<Storable>(),false)))
                 throw new System.InvalidOperationException("No backpack grid for trial loot.");
-            if (PocketStackTrial || System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STACK") == "1")
+            if (RestartStacks || PocketStackTrial || System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STACK") == "1")
             {
                 trialCoinDef = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d =>
                     d && d.TryGetProperty<ItemMoneyDef>(out var money) && money.Denomination == 1);
@@ -423,6 +423,14 @@ namespace RetubedCoop
                     throw new System.InvalidOperationException("Two coins did not stack.");
                 Debug.Log(trialStackPocket ? "[Stack] PASS two candidates in pocket " + trialStackPocket.name :
                     "[Stack] PASS two confirmed candidates in one grid cell.");
+                if (RestartStacks)
+                {
+                    var a = AddTrialCoin(false,true);
+                    var b = AddTrialCoin(false,true);
+                    if (!a.IsMultiGrabChild || a.parentMultiGrab != b.parentMultiGrab ||
+                        a.parentMultiGrab == firstCoin.parentMultiGrab)
+                        throw new System.InvalidOperationException("Missing second stack in backpack.");
+                }
             }
         }
 

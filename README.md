@@ -854,6 +854,11 @@ libraries, test saves and logs.
 
 ## Next multiplayer milestone
 
+Run `./tests/GuestRestart.ps1 -Stacks` to check the 30-second drop with
+one pocket stack and one backpack stack. Add `-KeepEquipment` to simulate
+declined drops and verify that the returning guest recovers both stacks.
+The latter trial deliberately suppresses world spawns during the restart.
+
 Test a guest restart during a live facility with the host still playing. The avatar stays in place until the level changes. Before 30 seconds the guest should recover retained gear. At or after 30 seconds confirmed drops must stay with the world or their new owner. Check the returning player's position, health, stash and wallet against the host's records.
 
 See the [work list](docs/Remaining-work.md) for test assignments and the [test history](docs/Test-history.md) for completed trials.

@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 53 guest restart with stacks
+
+- With the test host declining drops, the returning guest restored twelve private items including two coins in one belt pocket and two in a backpack grid. All four seeds matched and the game rebuilt both native stacks. Host `player_20261221_151732.log`, original guest `player_20261221_151744.log`, returning guest `player_20261221_151854.log`. Reproduce with `./tests/GuestRestart.ps1 -Stacks -KeepEquipment`.
+- With the ordinary grace period, `./tests/GuestRestart.ps1 -Stacks` produced twelve distinct host drops including all four original coins. The returning guest acknowledged twelve tokens, restored zero private items and kept the original damage. Host `player_20261221_151937.log`, original guest `player_20261221_151949.log`, returning guest `player_20261221_152059.log`. Both runs exited with zero exceptions.
+- A separate timed UDP test resumed before the deadline with four identical seeds and one repeated message. The correct four tokens and carriers survived. The desktop tests covered guest restart in the same level. Moving across levels with stacks still needs verification.
+
 ## Protocol 53 handheld stacks
 
 - The first handheld test transferred the coins but raised two desktop exceptions on the guest. The native split now skips resetting an uninitialized hand collider and the trial releases the remaining coin after checking the grip.

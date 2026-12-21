@@ -1368,7 +1368,10 @@ through the ordinary route challenge. It waits for a teleport, a newer
 sample and its own host health snapshot before enabling gameplay. The
 new process continues the saved packet clock and counters. Supported
 private gear is rebuilt once, with wearable carriers before their contents.
-A compatible pocket or grid in the original carrier is preferred. Held
+A compatible pocket or grid in the original carrier is preferred. The game
+checks whether an item fits a stack in an occupied pocket before the mod
+tries an empty pocket. The original pocket number and stack boundaries
+are not transmitted, so compatible items may regroup within a carrier. Held
 or unmatched items become local pickups near the player's feet. Missing
 snapshots and unresolved transactions can still lose state.
 

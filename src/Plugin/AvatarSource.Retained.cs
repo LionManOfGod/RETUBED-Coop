@@ -12,6 +12,7 @@ namespace RetubedCoop
     internal sealed partial class AvatarSource
     {
         private RetainedGear[] retainedEntries;
+        internal static bool RestartStacks => Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_STACKS") == "1";
 
         internal void RestoreRetained(RetainedGear[] entries)
         {
@@ -96,19 +97,24 @@ namespace RetubedCoop
             // gun holsters for firearms and leave them free for other items.
             var pockets = carrierPockets[carrier];
             foreach (var pocket in pockets.Where(p => p && !p.virtualPocket)
-                .OrderByDescending(p => p.name.Contains("Holster") == (entry.Snapshot.Gun != null)))
+                .OrderByDescending(p => p.Occupied)
+                .ThenByDescending(p => p.name.Contains("Holster") == (entry.Snapshot.Gun != null)))
             {
-                if (pocket.Occupied || pocket.IsHarnessing || !pocket.CanStore(item)) continue;
+                // CanStore checks stack compatibility and remaining capacity.
+                // Merged children live inside the stored wrapper.
+                if (pocket.IsHarnessing || !pocket.CanStore(item)) continue;
                 pocket.Store(item,false);
-                if (item.IsInStorage) return true;
+                if (item.IsInStorage || (item.interactable.throwable && item.interactable.throwable.IsMultiGrabChild))
+                    return true;
             }
             return false;
         }
 
         internal void CheckRetainedTrial()
         {
-            if (retainedEntries == null || retainedEntries.Count(e => e != null) != 8)
-                throw new InvalidOperationException("Expected eight retained entries.");
+            int expected = RestartStacks ? 12 : 8;
+            if (retainedEntries == null || retainedEntries.Count(e => e != null) != expected)
+                throw new InvalidOperationException($"Expected {expected} retained entries.");
             Gear();
             foreach (int i in new[] {0,2,3,4})
             {
@@ -118,6 +124,7 @@ namespace RetubedCoop
                     throw new InvalidOperationException("Missing retained wearable at slot " + i);
             }
             int pistol = 0, chest = 0, pack = 0, loot = 0;
+            var stacks = new Dictionary<int,MultiGrabInstance>();
             foreach (var entry in retainedEntries.Skip(Appearance.PhysicalSlots))
             {
                 if (entry == null) continue;
@@ -134,6 +141,16 @@ namespace RetubedCoop
                 var b = new byte[ExtractedItem.Maximum];
                 if (actual == null || actual.Write(a) != entry.Snapshot.Write(b) || !a.SequenceEqual(b))
                     throw new InvalidOperationException("Retained item seed, ammunition or attachments changed.");
+                if (RestartStacks && body.throwable && body.throwable.IsMultiGrabChild)
+                {
+                    var stack = body.throwable.parentMultiGrab;
+                    if (!stack || stack.children.Count != 2 || !stack.children.Contains(body.throwable) ||
+                        (stacks.TryGetValue(entry.Carrier,out var prior) && prior != stack))
+                        throw new InvalidOperationException("Split or incomplete retained stack.");
+                    stacks[entry.Carrier] = stack;
+                    Debug.Log($"[Rejoin] Stack seed={actual.Seed} carrier={entry.Carrier} grid={entry.Grid}");
+                    continue;
+                }
                 if (entry.Carrier == 3 && actual.Gun != null && actual.Gun.Chamber != 0 && !actual.Gun.Fired &&
                     actual.Gun.Mounts.Length == 1 && actual.Rounds?.Length == 3) pistol++;
                 if (entry.Carrier == 2 && actual.Gun == null && actual.Rounds?.Length == 5) chest++;
@@ -142,7 +159,10 @@ namespace RetubedCoop
             }
             if (pistol != 1 || chest != 1 || pack != 1 || loot != 1)
                 throw new InvalidOperationException("Incomplete retained trial loadout.");
-            Debug.Log("[Rejoin] PASS restored eight private items with populated belt, rig, pack and headwear.");
+            if (RestartStacks && (stacks.Count != 2 || !stacks.ContainsKey(4) ||
+                !(stacks.ContainsKey(3) || stacks.ContainsKey(2))))
+                throw new InvalidOperationException("Expected pocket and backpack stacks.");
+            Debug.Log($"[Rejoin] PASS restored {expected} private items with populated belt, rig, pack and headwear.");
         }
     }
 }
