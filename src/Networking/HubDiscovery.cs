@@ -39,21 +39,27 @@ namespace RetubedCoop
             catch { socket.Dispose(); throw; }
         }
 
+        private void Send(byte[] bytes, IPEndPoint target)
+        {
+            // The guest probes again at the existing 600 ms interval.
+            try { socket.SendTo(bytes, target); }
+            catch (SocketException error) when (DatagramErrors.Transient(error.SocketErrorCode)) { }
+        }
+
         public IPEndPoint Poll(long now, out Guid id)
         {
             id = Guid.Empty;
             if (!hosting && now >= next)
             {
                 next = now + 600;
-                socket.SendTo(request, destination);
+                Send(request, destination);
             }
             EndPoint sender = new IPEndPoint(IPAddress.Any, 0);
             for (int i = 0; i < 16 && socket.Poll(0, SelectMode.SelectRead); i++)
             {
                 int n;
                 try { n = socket.ReceiveFrom(buffer, ref sender); }
-                catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionReset ||
-                    e.SocketErrorCode == SocketError.MessageSize || e.SocketErrorCode == SocketError.WouldBlock) { continue; }
+                catch (SocketException e) when (DatagramErrors.DroppableReceive(e.SocketErrorCode)) { continue; }
                 var peer = (IPEndPoint)sender;
                 if (network != null && (!network.Allows(peer.Address) ||
                     (!hosting && !peer.Address.Equals(destination.Address)))) continue;
@@ -67,7 +73,7 @@ namespace RetubedCoop
                     var response = compatible ? reply : incompatible;
                     Array.Copy(request, response, 12);
                     Array.Copy(buffer, 12, response, 12, 4);
-                    socket.SendTo(response, peer);
+                    Send(response, peer);
                 }
                 else if (peer.Port == Port && PosePacket.Read(buffer, 12) == PosePacket.Read(request, 12))
                 {

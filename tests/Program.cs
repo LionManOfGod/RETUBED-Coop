@@ -1129,6 +1129,7 @@ static partial class Program
         Avatars();
         Accounts();
         OrderTests();
+        DatagramRecovery();
         CampaignRetries();
         Campaign(true);
         Campaign(false);

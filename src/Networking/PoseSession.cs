@@ -203,9 +203,7 @@ namespace RetubedCoop
             {
                 socket.SendTo(buffer, length, SocketFlags.None, target);
             }
-            catch (SocketException error) when (error.SocketErrorCode == SocketError.WouldBlock ||
-                                                error.SocketErrorCode == SocketError.NoBufferSpaceAvailable ||
-                                                error.SocketErrorCode == SocketError.ConnectionReset)
+            catch (SocketException error) when (DatagramErrors.Transient(error.SocketErrorCode))
             {
                 Dropped++;
             }
@@ -238,9 +236,7 @@ namespace RetubedCoop
                 {
                     length = socket.ReceiveFrom(incoming, ref sender);
                 }
-                catch (SocketException error) when (error.SocketErrorCode == SocketError.MessageSize ||
-                                                    error.SocketErrorCode == SocketError.ConnectionReset ||
-                                                    error.SocketErrorCode == SocketError.WouldBlock)
+                catch (SocketException error) when (DatagramErrors.DroppableReceive(error.SocketErrorCode))
                 {
                     Dropped++;
                     continue;
