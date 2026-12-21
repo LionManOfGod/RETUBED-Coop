@@ -9,6 +9,12 @@ namespace RetubedCoop
         // Trusted LAN only. Keep persistent identifiers out of relayed pose traffic.
         private readonly byte[] profilePacket = new byte[80];
         private readonly Dictionary<ulong, Guid> profiles = new Dictionary<ulong, Guid>();
+        // Hub routes expire before profile bindings. A pose alone must not move
+        // someone else's account to a new endpoint during that interval.
+        private readonly Dictionary<ulong, IPEndPoint> profileRoutes = new();
+        private bool AllowsHubProfileRoute(ulong id, IPEndPoint source) =>
+            host != null || CampaignSeed.HasValue || !profileRoutes.TryGetValue(id, out var bound) ||
+            bound.Equals(source);
         private long nextProfile;
         public event Action<ulong, Guid> ProfileJoined;
         internal IEnumerable<ulong> RewardGuests()
@@ -77,6 +83,7 @@ namespace RetubedCoop
             healthStates.Remove(id);
             pings.Remove(id);
             profiles.Remove(id);
+            profileRoutes.Remove(id);
             routeKeys.Remove(id);
             plans.Remove(id);
             return true;
@@ -85,13 +92,27 @@ namespace RetubedCoop
         private bool ReceiveProfile(IPEndPoint source, int length)
         {
             if (host != null || profiles.Count == 0 || CampaignSeed.HasValue ||
-                !PosePacket.ReadHeader(incoming, length, session, room, 18, profilePacket.Length, out ulong id) ||
-                !routes.TryGetValue(id, out var endpoint) || !endpoint.Equals(source)) return false;
+                !PosePacket.ReadHeader(incoming, length, session, room, 18, profilePacket.Length, out ulong id)) return false;
+            bool active = routes.TryGetValue(id, out var endpoint);
+            if (active ? !endpoint.Equals(source) : !inactive.ContainsKey(id) || !AvailableRoute(source)) return false;
             var bytes = new byte[16];
             Array.Copy(incoming, 32, bytes, 0, 16);
             Guid profile = new Guid(bytes);
-            if (profiles.TryGetValue(id, out var current)) return current == profile;
-            if (profile == Guid.Empty || profiles.Count >= 257) return false;
+            if (profiles.TryGetValue(id, out var current))
+            {
+                // The normal periodic registration can restore a timed-out Hub
+                // route. Do not replace its key or re-run the account callback.
+                if (profile != current || !routeKeys.TryGetValue(id, out var expected)) return false;
+                int difference = 0;
+                for (int i = 0; i < expected.Length; i++) difference |= expected[i] ^ incoming[48+i];
+                if (difference != 0) return false;
+                if (!active) profileRoutes[id] = source;
+                return true;
+            }
+            if (!active || profile == Guid.Empty || profiles.Count >= 257) return false;
+            var key = new byte[32];
+            Array.Copy(incoming,48,key,0,key.Length);
+            if (Array.TrueForAll(key, b => b == 0)) return false;
             // Allow the same campaign account back after a lost disconnect datagram.
             ulong previous = 0;
             foreach (var pair in profiles)
@@ -102,13 +123,13 @@ namespace RetubedCoop
                 departed.Add(previous);
                 inactive.Remove(previous);
                 profiles.Remove(previous);
+                profileRoutes.Remove(previous);
                 routeKeys.Remove(previous);
                 plans.Remove(previous);
             }
             ProfileJoined?.Invoke(id, profile);
-            var key = new byte[32];
-            Array.Copy(incoming,48,key,0,key.Length);
             routeKeys.Add(id,key);
+            profileRoutes.Add(id,source);
             profiles.Add(id, profile);
             return true;
         }

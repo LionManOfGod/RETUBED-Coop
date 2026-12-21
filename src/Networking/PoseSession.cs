@@ -352,6 +352,7 @@ namespace RetubedCoop
             if (!PosePacket.TryDecode(incoming, length, session, room, out var packet)) return false;
             ulong id = packet.Player;
             if (id == LocalId || departed.Contains(id)) return false;
+            if (!AllowsHubProfileRoute(id, source)) return false;
             if (Playing && host == null)
             {
                 if (!party.TryGetValue(id,out var admitted)) return false;

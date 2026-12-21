@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Threading;
 using RetubedCoop;
 
@@ -148,8 +149,81 @@ static partial class Program
         Console.WriteLine("PASS full four-player rewards, interrupted payout replay and failed writes");
     }
 
+    static void HubProfileAdmission()
+    {
+        var room = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(room, 1, bind);
+        using var original = new UdpClient(bind);
+        using var replacement = new UdpClient(bind);
+        using var second = new PoseSession(room, 1, bind, host.LocalEndpoint);
+        using var third = new PoseSession(room, 1, bind, host.LocalEndpoint);
+        host.SetProfile(Guid.NewGuid());
+        int joins = 0;
+        host.ProfileJoined += (_, _) => joins++;
+        var account = new byte[80];
+        PosePacket.WriteHeader(account, room.ToByteArray(), 1, 18, 42);
+        var profile = Guid.NewGuid();
+        profile.ToByteArray().CopyTo(account, 32);
+        void Pose(UdpClient sender, ulong id, uint sequence)
+        {
+            var packet = new PosePacket(id, Frame(sequence, sequence * 10));
+            var bytes = new byte[PosePacket.Maximum];
+            Check(packet.Encode(bytes, room.ToByteArray(), 1), "Hub admission pose");
+            sender.Send(bytes, packet.Length, host.LocalEndpoint);
+        }
+        void Pump(long now) { Thread.Sleep(20); host.Pump(now); }
+
+        Pose(original, 42, 1);
+        original.Send(account, account.Length, host.LocalEndpoint);
+        Pump(10);
+        Check(joins == 0 && !host.ProfilesReady, "empty route key cannot bind a profile");
+        account[48] = 7;
+        original.Send(account, account.Length, host.LocalEndpoint);
+        second.Publish(Frame(1, 10));
+        third.Publish(Frame(1, 10));
+        Pump(20);
+        Pose(replacement, 43, 1);
+        Pump(30);
+        Check(host.Tracks.Count == PoseSession.MaxPeers && !host.Tracks.ContainsKey(43) &&
+            joins == 1 && host.RewardGuests().Single() == 42, "full Hub preserves original party");
+
+        Pump(RemoteTrack.TimeoutMs + 30);
+        Check(host.Tracks.Count == 0 && !host.RewardGuests().Any(), "inactive Hub profile has no live route");
+        account[48] = 8;
+        replacement.Send(account, account.Length, host.LocalEndpoint);
+        Pose(replacement, 42, 2);
+        Pump(RemoteTrack.TimeoutMs + 40);
+        Check(host.Tracks.Count == 0 && !host.RewardGuests().Any() && joins == 1,
+            "changed endpoint cannot inherit an expired Hub account with a different key");
+        account[48] = 7;
+        replacement.Send(account, account.Length, host.LocalEndpoint);
+        Pose(replacement, 42, 2);
+        Pump(RemoteTrack.TimeoutMs + 50);
+        Check(host.Tracks[42].Latest.Sequence == 2 && host.ProfilesReady && joins == 1 &&
+            host.RewardGuests().Single() == 42, "matching registration restores account without another join");
+        original.Send(account, account.Length, host.LocalEndpoint);
+        Pose(original, 42, 3);
+        Pump(RemoteTrack.TimeoutMs + 60);
+        Check(host.Tracks[42].Latest.Sequence == 2, "old endpoint cannot displace an active guest");
+        // A restarted guest has a new session ID, key and socket, and may have
+        // lost the disconnect notice. Preserve the existing trusted Hub flow.
+        Pump(2 * RemoteTrack.TimeoutMs + 60);
+        using var restarted = new PoseSession(room, 1, bind, host.LocalEndpoint);
+        restarted.SetProfile(profile);
+        restarted.Publish(Frame(1, 10));
+        restarted.Pump(2 * RemoteTrack.TimeoutMs + 70);
+        Pump(2 * RemoteTrack.TimeoutMs + 80);
+        Pose(replacement, 42, 3);
+        Pump(2 * RemoteTrack.TimeoutMs + 90);
+        Check(host.Tracks.Count == 1 && host.ProfilesReady && joins == 2 &&
+            host.RewardGuests().Single() == restarted.LocalId, "fresh guest ID supersedes the expired binding");
+        Console.WriteLine("PASS full Hub, timed-out profile ownership and valid route recovery");
+    }
+
     static void Accounts()
     {
+        HubProfileAdmission();
         Stock();
         Rewards();
         RewardJournalTests();
