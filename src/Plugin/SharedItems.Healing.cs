@@ -96,12 +96,14 @@ namespace RetubedCoop
             var shield = patient.Read(CommonStatusEffects.DamageResistance);
             var ammo = patient.Read(CommonStatusEffects.InfiniteAmmo);
             var quad = patient.Read(CommonStatusEffects.QuadDamage);
+            var muscle = patient.Read(CommonStatusEffects.MuscleMeat);
+            target.Muscle = muscle.Magnitude;
             target.QuadDamage = quad.Seconds > 0;
             target.InfiniteAmmo = ammo.Seconds > 0;
             target.Ghost = ghost.Seconds > 0;
             target.Resistance = shield.Magnitude;
             if (now < patient.NextSend) return;
-            session.PublishEffects(patient.Owner,patient.Cleanse,ghost,shield,patient.Read(CommonStatusEffects.LowGravity),ammo,quad);
+            session.PublishEffects(patient.Owner,patient.Cleanse,ghost,shield,patient.Read(CommonStatusEffects.LowGravity),ammo,quad,muscle);
             patient.NextSend = now + 150;
         }
 
@@ -135,7 +137,7 @@ namespace RetubedCoop
             Type type = (SerializableType<StatusEffect>)behavior.GetValue(capsule);
             bool slow = !clear && type == typeof(SlowmoStatusEffect);
             if (!clear && (!key.TryGetAsset(out def) || !def ||
-                (!slow && def != CommonStatusEffects.Healing && def != CommonStatusEffects.Ghost &&
+                (!slow && def != CommonStatusEffects.MuscleMeat && def != CommonStatusEffects.Healing && def != CommonStatusEffects.Ghost &&
                  def != CommonStatusEffects.DamageResistance && def != CommonStatusEffects.InfiniteAmmo &&
                  def != CommonStatusEffects.QuadDamage && def != CommonStatusEffects.LowGravity))) return false;
             bool healing = !clear && def == CommonStatusEffects.Healing;
@@ -145,7 +147,7 @@ namespace RetubedCoop
             var scaling = Singleton<DifficultyManager>.I.GetCurrentDifficulty().powerupDuration;
             if (scaling == DifficultyManager.PowerupDuration.Shorter) seconds *= .5f;
             if (scaling == DifficultyManager.PowerupDuration.Longer) seconds *= 1.5f;
-            if (!clear && (!(seconds > 0 && seconds <= 600 && amount > 0) || (!healing && !slow && amount > 1))) return false;
+            if (!clear && (!(seconds > 0 && seconds <= 600 && amount > 0) || (!healing && !slow && amount > (def == CommonStatusEffects.MuscleMeat ? 16 : 1)))) return false;
             if (slow)
             {
                 var manager = Singleton<TimeManager>.I;

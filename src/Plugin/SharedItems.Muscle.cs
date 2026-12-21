@@ -1,0 +1,87 @@
+using System.Collections.Generic;
+using System.Reflection.Emit;
+using Footlong;
+using Footlong.Content;
+using HarmonyLib;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    internal sealed partial class SharedItems
+    {
+        private static SharedItems muscleHost;
+        private Harmony muscleHooks;
+
+        private void BindStrength()
+        {
+            muscleHooks = new Harmony("org.retubed.coop.strength");
+            try
+            {
+                var route = new HarmonyMethod(typeof(SharedItems),nameof(RouteMelee));
+                muscleHooks.Patch(AccessTools.Method(typeof(MeleeWeapon),"OnCollisionEnter"),transpiler:route);
+                muscleHooks.Patch(AccessTools.Method(typeof(MeleeWeapon),"GetBluntDamageMultiplier"),transpiler:route);
+                muscleHooks.Patch(AccessTools.Method(typeof(MeleeWeapon),nameof(MeleeWeapon.GetCutEffectivenessMultiplier)),transpiler:route);
+                muscleHooks.Patch(AccessTools.Method(typeof(MeleeWeapon),nameof(MeleeWeapon.IsBeingUsedByPlayer)),
+                    postfix:new HarmonyMethod(typeof(SharedItems),nameof(Used)));
+                muscleHooks.Patch(AccessTools.Method(typeof(MeleeWeapon),nameof(MeleeWeapon.GetDamageSource)),
+                    postfix:new HarmonyMethod(typeof(SharedItems),nameof(CreditMelee)));
+                muscleHost = this;
+            }
+            catch { muscleHooks.UnpatchSelf(); throw; }
+        }
+
+        private static RemoteTarget MeleeHolder(MeleeWeapon weapon)
+        {
+            var host = muscleHost;
+            if (host == null || !weapon) return null;
+            var item = Primary(weapon.Interactable);
+            if (!item || item.Root.IsBeingHeld || !host.bodies.TryGetValue(item,out var body) ||
+                !body.Driven || body.Lease.Stored || !host.targets.TryGetValue(body.Lease.Owner,out var target) ||
+                !target.Active) return null;
+            return target;
+        }
+
+        private static void Used(MeleeWeapon __instance, ref bool __result) =>
+            __result |= MeleeHolder(__instance) != null;
+
+        private static void CreditMelee(MeleeWeapon __instance, ref DamageSource __result)
+        {
+            var holder = MeleeHolder(__instance);
+            if (holder != null) __result.entity = holder.Id;
+        }
+
+        // The guest drives a kinematic host body with MovePosition. Allow its
+        // native contact handler without changing physics on the actual body.
+        private static bool IgnoreKinematic(Rigidbody body, MeleeWeapon weapon) =>
+            body.isKinematic && MeleeHolder(weapon) == null;
+
+        private static bool ReadStrength(IStatusEffectCollection effects, StatusEffectDef def,
+            out StatusEffect effect, MeleeWeapon weapon)
+        {
+            var holder = MeleeHolder(weapon);
+            if (holder == null || def != CommonStatusEffects.MuscleMeat)
+                return effects.TryGetStatusEffect(def,out effect);
+            effect = null;
+            return muscleHost.patients.TryGetValue(holder.Member,out var patient) &&
+                patient.Effects.TryGetStatusEffect(def,out effect);
+        }
+
+        private static IEnumerable<CodeInstruction> RouteMelee(IEnumerable<CodeInstruction> instructions)
+        {
+            var kinematic = AccessTools.PropertyGetter(typeof(Rigidbody),nameof(Rigidbody.isKinematic));
+            var lookup = AccessTools.Method(typeof(IStatusEffectCollection),nameof(IStatusEffectCollection.TryGetStatusEffect));
+            int edits = 0;
+            foreach (var op in instructions)
+            {
+                if (!op.Calls(kinematic) && !op.Calls(lookup)) { yield return op; continue; }
+                edits++;
+                yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(op);
+                yield return CodeInstruction.Call(typeof(SharedItems),op.Calls(kinematic) ? nameof(IgnoreKinematic) : nameof(ReadStrength));
+            }
+            if (edits != 1) throw new System.InvalidOperationException("Unknown melee collision or status path.");
+        }
+
+        internal static Vector3 ReleaseVelocity(Vector3 measured, float muscle) =>
+            Vector3.ClampMagnitude(measured,8f) * Mathf.Sqrt(Mathf.Max(1f,muscle));
+    }
+}

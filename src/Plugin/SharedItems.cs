@@ -179,7 +179,11 @@ namespace RetubedCoop
                 session.EffectsChanged += ApplyEffects;
                 session.SlowdownChanged += MirrorSlowdown;
             }
-            else PortGameEvents.Shot += OnShot;
+            else
+            {
+                BindStrength();
+                PortGameEvents.Shot += OnShot;
+            }
         }
 
         private void OnShot(Vector3 position, Object source)
@@ -398,7 +402,7 @@ namespace RetubedCoop
             !Physics.Linecast(Position(head), Position(item), Singleton<AIManager>.I.environmentLayerMask &
                 ~(1 << 11), QueryTriggerInteraction.Ignore);
 
-        private static void Restore(Interactable item, Body body, bool throwing)
+        private static void Restore(Interactable item, Body body, bool throwing, float muscle = 0)
         {
             if (body.Control != null)
             {
@@ -418,7 +422,7 @@ namespace RetubedCoop
             if (item.virtualRigidbody) item.virtualRigidbody.IsKinematic = false;
             else if (item.Rigidbody) item.Rigidbody.isKinematic = false;
             if (item.Rigidbody && !item.Rigidbody.isKinematic)
-                item.Rigidbody.linearVelocity = throwing ? Vector3.ClampMagnitude(body.Velocity, 8f) : Vector3.zero;
+                item.Rigidbody.linearVelocity = throwing ? ReleaseVelocity(body.Velocity, muscle) : Vector3.zero;
         }
 
         private bool FreeSlot(ulong owner, Side slot)
@@ -473,7 +477,8 @@ namespace RetubedCoop
             if (lease.Owner == 0)
             {
                 Restore(item, body, old != 0 && session.Tracks.TryGetValue(old, out var track) &&
-                    now - track.ReceivedAt < 150 && Allowed(old));
+                    now - track.ReceivedAt < 150 && Allowed(old),
+                    targets.TryGetValue(old, out var previous) ? previous.Muscle : 0);
                 return;
             }
             var remote = session.Tracks[lease.Owner];
@@ -1055,6 +1060,8 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            if (muscleHost == this) muscleHost = null;
+            muscleHooks?.UnpatchSelf();
             PortGameEvents.Shot -= OnShot;
             session.ItemReceived -= Receive;
             session.ItemConsumed -= RetireLoose;

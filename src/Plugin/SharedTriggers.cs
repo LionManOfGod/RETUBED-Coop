@@ -33,6 +33,8 @@ namespace RetubedCoop
         {
             try
             {
+                patch.Patch(AccessTools.Method(typeof(Recoil), "GetMuscleMeatStrength"),
+                    postfix: new HarmonyMethod(typeof(SharedTriggers), nameof(Strength)));
                 patch.Patch(AccessTools.Method(typeof(FireControlGroup), nameof(FireControlGroup.UpdateInput)),
                     postfix: new HarmonyMethod(typeof(SharedTriggers), nameof(Apply)));
                 patch.Patch(AccessTools.Method(typeof(MagazineWell), "TryInsertMagazine"),
@@ -46,6 +48,16 @@ namespace RetubedCoop
                     postfix: new HarmonyMethod(typeof(SharedTriggers), nameof(Credit)));
             }
             catch { Dispose(); throw; }
+        }
+
+        private static void Strength(Recoil __instance, ref float __result)
+        {
+            foreach (var control in active.Values)
+                if (control.Gun && control.Gun.Recoil == __instance)
+                {
+                    __result = control.Shooter.Active ? Mathf.Clamp01(control.Shooter.Muscle / 6f) : 0;
+                    return;
+                }
         }
 
         internal static RemoteTarget Holder(SelfLoadingFirearm gun) =>

@@ -506,13 +506,13 @@ static partial class Program
             !host.PublishSlowdown(0) && !host.PublishSlowdown(1.1f) && host.PublishSlowdown(.25f),
             "only host can send bounded world slowdown");
         int effectUpdates = 0, misdirected = 0;
-        other.EffectsChanged += (_,_,_,_,_,_) => misdirected++;
-        guest.EffectsChanged += (cleanse,ghost,shield,gravity,ammo,quad) =>
+        other.EffectsChanged += (_,_,_,_,_,_,_) => misdirected++;
+        guest.EffectsChanged += (cleanse,ghost,shield,gravity,ammo,quad,muscle) =>
         {
             Check(cleanse == 34 && ghost.Seconds == 15 && ghost.Magnitude == 1 &&
                 shield.Seconds == 10 && shield.Magnitude == .9f &&
                 gravity.Seconds == 5 && gravity.Magnitude == .5f && ammo.Seconds == 8 && ammo.Magnitude == 1 &&
-                quad.Seconds == 11 && quad.Magnitude == 1, "capsule state values");
+                quad.Seconds == 11 && quad.Magnitude == 1 && muscle.Seconds == 9 && muscle.Magnitude == 6, "capsule state values");
             effectUpdates++;
         };
         Check(!guest.PublishEffects(other.LocalId,0,default,default,default) &&
@@ -523,8 +523,11 @@ static partial class Program
             Check(!host.PublishEffects(guest.LocalId,0,default,bad,default) &&
                 !host.PublishEffects(guest.LocalId,0,default,default,default,bad) &&
                 !host.PublishEffects(guest.LocalId,0,default,default,default,default,bad), "invalid timed effect");
+        foreach (var invalid in new[] {float.NaN, -1, 17, float.PositiveInfinity})
+            Check(!host.PublishEffects(guest.LocalId,0,default,default,default,
+                muscle:new PoseSession.TimedEffect(9,invalid)), "invalid muscle effect");
         Check(host.PublishEffects(guest.LocalId,34,new PoseSession.TimedEffect(15,1),
-            new PoseSession.TimedEffect(10,.9f),new PoseSession.TimedEffect(5,.5f),new PoseSession.TimedEffect(8,1),new PoseSession.TimedEffect(11,1)), "send personal effects");
+            new PoseSession.TimedEffect(10,.9f),new PoseSession.TimedEffect(5,.5f),new PoseSession.TimedEffect(8,1),new PoseSession.TimedEffect(11,1),new PoseSession.TimedEffect(9,6)), "send personal effects");
         int consumedCount = 0;
         guest.ItemConsumed += id =>
         {

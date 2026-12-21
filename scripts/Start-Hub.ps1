@@ -219,9 +219,13 @@ try {
                 throw 'Missing paid co-op loadout verification.'
             }
             if ($env:RETUBED_COOP_TRIAL_EFFECTS -eq '1' -and
-                (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'Verified guest damage x4 ' -Quiet) -or
+                (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS physical hammer hit strength=' -Quiet) -or
+                 !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest hammer attribution and impulse=3' -Quiet) -or
+                 !(Select-String -LiteralPath $log.FullName -SimpleMatch 'Verified guest strength=3 recoil=0.5' -Quiet) -or
+                 !(Select-String -LiteralPath $log.FullName -SimpleMatch 'Verified guest strength=0 recoil=0 throw=8' -Quiet) -or
+                 !(Select-String -LiteralPath $log.FullName -SimpleMatch 'Verified guest damage x4 ' -Quiet) -or
                  !(Select-String -LiteralPath $log.FullName -SimpleMatch 'Verified guest damage x1 ' -Quiet))) {
-                throw 'Missing guest Quad Damage or Cleanse verification.'
+                throw 'Missing guest Muscle Meat, melee, Quad Damage or Cleanse verification.'
             }
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS native host extraction and saved wallet=40' -Quiet)) {
                 throw 'Missing host save reload confirmation.'
