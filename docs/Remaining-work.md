@@ -8,7 +8,7 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 | Workstream | Latest integrated change | Next assignment |
 | --- | --- | --- |
-| Campaign helper | Work-order backup recovery with quarantine of a damaged primary | C2 stable procedural payout IDs, then NPC credit |
+| Campaign helper | Native checkpoint recovery and persisted procedural payout IDs | C2 replay a generated assignment across a process restart, then verify NPC credit |
 | Network and voice helper | Fresh push-to-talk press after focus or pause, with playback queue reset | V1 per-player mute and headset checks |
 | Sandbox helper | Fixed-kit signal and guarded guest restoration | S1 verify a native fixed-kit course and retry rules |
 | Integration | Loaded belt and chest rig drops, content checks, joint build and trials | G1 backpack inventory safety, then C1 and N1 session persistence |
@@ -20,7 +20,7 @@ Keep one owner for shared packet numbers, session startup, scene teardown and te
 | ID | State | Work and acceptance test |
 | --- | --- | --- |
 | C1 | Open | Finish the host's separate co-op campaign progression. Persist unlocked levels, story state, checkpoints and the next playable destination. Close and reopen the host slot and resume through the final facility. Keep a new slot and solo campaign independent. |
-| C2 | Open | Cover every host work order, NPC conversation and guest-only objective. Keep procedural reward IDs stable after reload, track the actor, reject duplicate credit, and award the same full loot, money, resources and XP to every eligible party member exactly once. Test a disconnect during completion and a restart halfway through payout. |
+| C2 | Open | Cover every host work order, NPC conversation and guest-only objective. Verify procedural reward IDs during an interrupted payout across a process restart, track the actor, reject duplicate credit, and award the same full loot, money, resources and XP to every eligible party member exactly once. Test a disconnect during completion and a restart halfway through payout. |
 | C3 | Open | Finish scripted level interactions, alternate routes, puzzles and terminal effects. Verify the host starts naturally without a ready check and any eligible player can move the party through each exit. Confirm stale or locked handles have no effect. |
 | C4 | Open | Define and test crash recovery for ATM debits before cash appears, undelivered trades, compound withdrawals and interrupted travel. Check item IDs, wallets and stash counts before and after each failure. Restore backups safely and preserve solo saves. |
 | C5 | Verify | Run extraction, wipe and successful completion back to the Hub. Verify completed deposits remain private and unextracted world items receive no credit. Repeat after a fresh process and compare every account and order counter. |
@@ -59,7 +59,8 @@ Keep one owner for shared packet numbers, session startup, scene teardown and te
 - **Build and automated checks passed.** The plugin compiled, checkout compatibility passed and 65 test groups passed. These include interrupted carrier transfers, microphone focus transitions, work-order checkpoint selection and fixed-kit packet validation.
 - **Two-client facility trial passed.** After 30 seconds the host registered the chest rig, belt, loaded pistol, five-round spare magazine and hard hat separately. Reconnect removed the guest originals. The automated missing-snapshot test kept an unconfirmed carrier private.
 - **Two-client large sandbox trial passed.** Both games exited cleanly after 15 practical layouts, scoring, spinner reset and Hub return. The trial did not trigger a native fixed-kit grant.
-- **Still unverified in game.** Damaged work-order recovery with a native save, fixed-kit delivery and restarts, headset voice input, WAN play and four-player load.
+- **Two-client reward and Hub return trial passed.** Host log `player_20261221_094256.log` and guest log `player_20261221_094308.log` show a clean return. Duplicate story completion paid both players once. A separate native checkpoint recovered its objective and generated assignment ID from backup and preserved the truncated primary byte for byte.
+- **Still unverified in game.** Interrupted procedural payment across process restart, fixed-kit delivery and restarts, headset voice input, WAN play and four-player load.
 
 ## Regression checks to keep passing
 

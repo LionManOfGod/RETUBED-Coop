@@ -183,8 +183,9 @@ try {
             } else {
                 if (!(Test-Path -LiteralPath $orders)) { throw 'Host work order checkpoint missing.' }
                 if ((Select-String -LiteralPath $log.FullName -Pattern 'Reopened co-op Hub|PASS sandbox return' -Quiet) -and
-                    !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS native host work order checkpoint restored.' -Quiet)) {
-                    throw 'Host work order restore failed.'
+                    (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS native host work order checkpoint restored.' -Quiet) -or
+                     !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS damaged checkpoint recovered with procedural receipts and quarantine.' -Quiet))) {
+                    throw 'Host work order restore or backup recovery failed.'
                 }
             }
         }

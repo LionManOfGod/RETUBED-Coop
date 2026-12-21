@@ -341,7 +341,10 @@ be unavailable for withdrawal.
 To test equal rewards use `RETUBED_COOP_TRIAL_REWARD=1` with the paired
 Hub exit trial. It completes the same task twice in the disposable host
 profile, reloads both accounts and compares the exact item records and
-the change in each player's money, XP and resources.
+the change in each player's money, XP and resources. On Hub return the
+host also writes a separate test checkpoint containing a procedural
+assignment, truncates the test primary and verifies backup recovery,
+payout ID preservation and quarantine of the exact damaged bytes.
 
 Each player has a private stash panel in the Hub. Hold a shared item
 over Store for half a second to put it in your stash. Other players

@@ -53,8 +53,13 @@ It serializes each reward once and writes a pending payout in the slot
 before paying anyone. Each account update includes the full payout and
 its receipt. A restart replays remaining recipients before wallet binding.
 Named story receipts use the work order reference. Generated orders use
-a receipt per live assignment. Recreating a generated assignment after
-a crash can lose this association. Campaign unlock flags stay host-side.
+one receipt per saved assignment. The co-op checkpoint stores a parallel
+array of receipt IDs in native template list order. The host validates its
+length, format and uniqueness before loading. A new assignment using a
+previous template gets a new ID. The host saves before paying a generated
+task. Older checkpoints lack this history and receive IDs on the next
+save. Tasks without a persistent template have only a session receipt.
+Campaign unlock flags stay host-side.
 
 The account's optional reward section stores a marker, ledger GUID, four
 nonnegative totals and length-prefixed receipt strings. Earlier accounts

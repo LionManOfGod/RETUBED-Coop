@@ -16,12 +16,14 @@ namespace RetubedCoop
         private static OrderRewards current;
         private readonly PoseSession session;
         private readonly CampaignStorage storage;
+        private readonly CampaignOrders orders;
         private readonly Dictionary<Data,string> instances = new Dictionary<Data,string>();
 
-        internal OrderRewards(PoseSession session, CampaignStorage storage)
+        internal OrderRewards(PoseSession session, CampaignStorage storage, CampaignOrders orders)
         {
             this.session = session;
             this.storage = storage;
+            this.orders = orders;
             current = this;
             try
             {
@@ -63,7 +65,7 @@ namespace RetubedCoop
             if (order.isProcGen || string.IsNullOrEmpty(receipt))
             {
                 if (!owner.instances.TryGetValue(order, out receipt))
-                    owner.instances.Add(order, receipt = "generated/" + Guid.NewGuid().ToString("N"));
+                    owner.instances.Add(order, receipt = owner.orders.PreparePayout(order));
             }
             owner.storage.Award(receipt, order.reward, loot);
         }

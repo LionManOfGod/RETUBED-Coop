@@ -161,7 +161,7 @@ namespace RetubedCoop
                 };
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage?.Stock);
                 session.SetProfile(CampaignAccount.Profile(data));
-                rewards = new OrderRewards(session, storage);
+                rewards = new OrderRewards(session, storage, orders);
                 personal = new PersonalRewards(data);
                 if (!guest) session.Departing += now =>
                 {
