@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
@@ -17,8 +18,41 @@ namespace RetubedCoop
         }
 
         private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
-        internal static byte[] Pack(OrderCard[] cards)
+        private const int MaxOffers = 64, MaxReferenceBytes = 192;
+
+        // References are identifiers, not rich text. Preserve their exact bytes.
+        private static bool ValidReference(string value)
         {
+            if (string.IsNullOrEmpty(value) || value.Length > MaxReferenceBytes) return false;
+            foreach (char c in value) if (char.IsControl(c)) return false;
+            return true;
+        }
+
+        private static bool WriteReference(BinaryWriter writer,string value)
+        {
+            if (!ValidReference(value)) return false;
+            byte[] data;
+            try { data = Utf8.GetBytes(value); }
+            catch (EncoderFallbackException) { return false; }
+            if (data.Length > MaxReferenceBytes) return false;
+            writer.Write((byte)data.Length);
+            writer.Write(data);
+            return true;
+        }
+
+        private static string ReadReference(BinaryReader reader)
+        {
+            int size = reader.ReadByte();
+            if (size == 0 || size > MaxReferenceBytes) return null;
+            var data = reader.ReadBytes(size);
+            if (data.Length != size) return null;
+            string value = Utf8.GetString(data);
+            return ValidReference(value) ? value : null;
+        }
+
+        internal static byte[] Pack(OrderCard[] cards, Dictionary<string,string> offers = null)
+        {
+            if (offers != null && offers.Count > MaxOffers) return null;
             using (var stream = new MemoryStream())
             using (var writer = new BinaryWriter(stream, Utf8))
             {
@@ -45,12 +79,24 @@ namespace RetubedCoop
                         writer.Write(step.Target);
                     }
                 }
+                writer.Write((ushort)(offers?.Count ?? 0));
+                if (offers != null)
+                {
+                    // Stable bytes keep identical boards on the same page revision.
+                    var names = new List<string>(offers.Keys);
+                    names.Sort(StringComparer.Ordinal);
+                    foreach (string npc in names)
+                        if (!WriteReference(writer,npc) || !WriteReference(writer,offers[npc])) return null;
+                }
                 return stream.ToArray();
             }
         }
 
-        internal static OrderCard[] Unpack(byte[] bytes)
+        internal static OrderCard[] Unpack(byte[] bytes) => Unpack(bytes,out _);
+
+        internal static OrderCard[] Unpack(byte[] bytes,out Dictionary<string,string> offers)
         {
+            offers = null;
             if (bytes == null || bytes.Length > PoseSession.MaxOrderBytes) return null;
             try
             {
@@ -75,7 +121,19 @@ namespace RetubedCoop
                                 Unlocked = reader.ReadBoolean(), Completed = reader.ReadBoolean(), Counter = reader.ReadBoolean(),
                                 Current = reader.ReadInt32(), Target = reader.ReadInt32() };
                     }
-                    return stream.Position == stream.Length ? cards : null;
+                    int offerCount = reader.ReadUInt16();
+                    if (offerCount > MaxOffers) return null;
+                    var decoded = new Dictionary<string,string>(offerCount,StringComparer.Ordinal);
+                    for (int i=0;i<offerCount;i++)
+                    {
+                        string npc = ReadReference(reader);
+                        string story = ReadReference(reader);
+                        if (npc == null || story == null || decoded.ContainsKey(npc)) return null;
+                        decoded.Add(npc,story);
+                    }
+                    if (stream.Position != stream.Length) return null;
+                    offers = decoded;
+                    return cards;
                 }
             }
             catch (Exception e) when (e is IOException || e is FormatException || e is ArgumentException) { return null; }

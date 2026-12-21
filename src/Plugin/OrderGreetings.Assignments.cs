@@ -40,6 +40,8 @@ namespace RetubedCoop
             hooks = new Harmony("org.retubed.coop.assignments");
             hooks.Patch(AccessTools.Method(typeof(Node),nameof(Node.Evaluate)),
                 prefix:new HarmonyMethod(typeof(OrderGreetings),nameof(Choose)));
+            hooks.Patch(AccessTools.Method(typeof(Conversation),"TryGetNextAvailableStoryWorkOrder"),
+                prefix:new HarmonyMethod(typeof(OrderGreetings),nameof(GuestStory)));
             guestRelay = this;
             session.AssignmentResult = Decision;
         }
@@ -88,7 +90,7 @@ namespace RetubedCoop
         private string laterStory;
         private void WithStoryOffers(Action discover)
         {
-            if (!storyTrial) { discover(); return; }
+            if (!storyTrial || session.HostEndpoint != null) { discover(); return; }
             var table = Singleton<StoryWorkOrderManager>.I.workOrderMatrix;
             var original = table.Matrix;
             var matrix = (WorkOrderDefinition[,])original.Clone();
@@ -203,14 +205,23 @@ namespace RetubedCoop
                 var node = storyTrial ?
                     AccessTools.FieldRefAccess<Conversation,List<SosigNPCConversation>>("runtimeConversations")(selected)
                         .SelectMany(dialog => dialog.nodes).OfType<Node>()
-                        .First(n => n.source == Node.Source.Data && n.data == offer) :
+                        .First(n => n.source == Node.Source.Data && n.data != null && n.data.woRef.RefId == trialStory) :
                     new Node { source=Node.Source.Data, data=offer, nextNodeID="accepted" };
+                if (storyTrial)
+                {
+                    var local = AccessTools.FieldRefAccess<Conversation,List<ExternalReference<WorkOrderDefinition>>>("workOrders")(selected);
+                    if (local == null || local.Count != 0 || node.data == offer.woRef.GetAsset().workOrderData)
+                        throw new InvalidOperationException("Expected a detached host offer on a guest still in the tutorial.");
+                    Debug.Log("[Orders] PASS guest saw host story despite empty local offers.");
+                }
                 EvaluateTrial(node);
                 Debug.Log($"[Orders] Guest selected assignment {trialStory ?? Utils.RefId(offer.procGenTemplate).RefId}");
             }
             if (requested && !displayed && acknowledged && session.OrderBoard != null &&
                 OrderCard.Unpack(session.OrderBoard)?.Any(o => storyTrial ? !o.Procedural && o.Title == trialOwner : o.Procedural && o.Owner == trialOwner) == true)
             {
+                if (storyTrial && NextStory(selected)?.woRef.RefId == trialStory)
+                    throw new InvalidOperationException("Guest still offered the accepted story.");
                 displayed = true;
                 if (Singleton<WorkOrderManager>.I.runningWorkOrders.Any(o => storyTrial ? o.woRef.RefId == trialStory : o.isProcGen && o.assignedNPC == selected.npc.identity.GetAsset()))
                     throw new InvalidOperationException("Unexpected local guest assignment.");

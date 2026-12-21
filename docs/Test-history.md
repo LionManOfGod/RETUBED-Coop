@@ -6,6 +6,12 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 59 host story offers
+
+- **Desktop pair.** Host `player_20261221_173714.log` and guest `player_20261221_173727.log` ran the story trial with seed −2000510018. Only the host temporarily omitted Foremeat's tutorial rows. The guest confirmed an empty native offer list, selected a detached `wo_gatherSomeResources1` through the native dialogue assignment node and saw that offer disappear after acceptance. The guest had no local running copy. The host rejected `wo_sandboxsurvey` in the eligibility check and saved one matching resource assignment. Both wrist lists advanced from one to two tasks after travel. Both processes exited cleanly.
+- **Loopback.** Reordered pages delivered all 64 story offers together. Tests checked stable ordering, 192-byte references, invalid UTF-8, duplicate NPCs, controls, truncation and extra bytes. All 111 automated groups and build compatibility passed.
+- **Limits.** The pair used a scripted pose and a simulated host unlock. Natural progression, a guest ahead of the host, simultaneous choices by multiple guests, other NPCs and live headset input remain unverified.
+
 ## Protocol 58 guest assignments
 
 - **Desktop pair.** Host `player_20261221_171742.log` and guest `player_20261221_171755.log` ran the greeting trial with `RETUBED_COOP_TRIAL_ASSIGNMENT=1` and seed −2000510018. The guest selected Foremeat's `WOT_Augmeatations_Tech`. The host saved one matching entry and the guest created no local copy. Both wrist lists showed two orders after facility travel. Both logs were free of exceptions. The added save assertion also passed against this checkpoint.

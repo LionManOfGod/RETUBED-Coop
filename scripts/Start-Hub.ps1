@@ -402,6 +402,9 @@ try {
                     finally { $reader.Dispose() }
                 } finally { $stream.Dispose() }
                 if ($env:RETUBED_COOP_TRIAL_ASSIGNMENT -ceq 'story') {
+                    if (!(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Orders] PASS guest saw host story despite empty local offers.' -Quiet)) {
+                        throw 'Missing proof that guest story offers followed the host campaign.'
+                    }
                     $later = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Orders\] PASS rejected later story (.+)$')
                     if (@($saved.RunningWorkOrdersRefs | Where-Object { $_ -ceq $created[0].Matches[0].Groups[1].Value }).Count -ne 1 -or
                         $later.Count -ne 1 -or $saved.RunningWorkOrdersRefs -contains $later[0].Matches[0].Groups[1].Value) {

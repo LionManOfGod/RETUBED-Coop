@@ -102,7 +102,6 @@ namespace RetubedCoop
             }
             if (!selected)
             {
-                if (storyTrial) WithStoryOffers(Singleton<StoryWorkOrderManager>.I.FillNPCQuests);
                 selected = Object.FindObjectsByType<Conversation>(FindObjectsSortMode.None)
                     .Where(c => Available(c) && (!assignmentTrial || (storyTrial ?
                         c.npc.identity.GetAsset().Name == "Fore Meat" && Offers(c) && NextStory(c) != null :
@@ -122,7 +121,7 @@ namespace RetubedCoop
             if (!sent && now-began >= 300)
             {
                 sent = true;
-                WithStoryOffers(() => AccessTools.Method(typeof(Conversation),"StartInteracting").Invoke(selected,null));
+                AccessTools.Method(typeof(Conversation),"StartInteracting").Invoke(selected,null);
                 AccessTools.Method(typeof(Conversation),"EndInteraction").Invoke(selected,new object[] {false});
             }
             if (assignmentTrial && sent)

@@ -41,6 +41,21 @@ reuse their revision, so retransmission fills missing pages. A new
 revision discards incomplete pages. The last complete list stays visible
 until the next one decodes. Travel resets assembly for the new room.
 
+Protocol 59 appends a little-endian unsigned 16-bit offer count after
+the last card. Up to 64 pairs of NPC and story references follow in
+ordinal NPC order. Each reference has a one-byte length and 1–192 bytes
+of strict UTF-8 with no control characters. Duplicate NPCs, malformed
+references or trailing bytes invalidate the entire revision. If offers
+cannot fit, the host sends the cards with zero offers.
+
+The host scans each NPC's story matrix column for the first unfinished
+group and skips active tasks within it. Negative groups block offers.
+The guest resolves the host reference only within the matching NPC's
+local column and supplies a detached copy when the game builds dialogue.
+A missing reference hides the offer. A refreshed board changes future
+dialogues. The host rechecks an already open choice against the game's
+current list before unlocking anything.
+
 OrderCard carries display strings, NPC name, completion and unlock
 states, and each objective's progress and target. The guest uses detached
 rows in the native wrist list and detail dialog. It keeps read marks
@@ -201,7 +216,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 58 |
+| 2 | Version 59 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |

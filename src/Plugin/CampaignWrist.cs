@@ -150,7 +150,7 @@ namespace RetubedCoop
             }
         }
 
-        public void Tick(PoseSession session, long now)
+        public void Tick(PoseSession session, long now, OrderGreetings greetings)
         {
             if (hooks == null)
             {
@@ -162,7 +162,9 @@ namespace RetubedCoop
                 try
                 {
                     cards = manager.runningWorkOrders.Distinct().Select(Capture).ToArray();
-                    var encoded = OrderCard.Pack(cards);
+                    var encoded = OrderCard.Pack(cards,greetings?.CaptureStories(manager));
+                    if (encoded == null || encoded.Length > PoseSession.MaxOrderBytes)
+                        encoded = OrderCard.Pack(cards);
                     if (encoded.Length > PoseSession.MaxOrderBytes)
                         throw new InvalidOperationException("Work order display exceeds packet budget.");
                     session.PublishOrders(encoded);
@@ -182,8 +184,9 @@ namespace RetubedCoop
             }
             if (session.OrderBoard == null || session.OrderBoard == shown) return;
             shown = session.OrderBoard;
-            var incoming = OrderCard.Unpack(shown);
+            var incoming = OrderCard.Unpack(shown,out var offers);
             if (incoming == null) return;
+            greetings?.ShowStories(offers);
             rows.Clear();
             foreach (var card in incoming)
             {

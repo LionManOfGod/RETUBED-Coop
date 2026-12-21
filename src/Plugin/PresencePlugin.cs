@@ -497,7 +497,7 @@ namespace RetubedCoop
                     return;
                 }
 
-                wrist?.Tick(session, now);
+                wrist?.Tick(session, now, greetings);
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && !returned && stashPanel != null)
                     campaign.TrialStashDone = (guest || greetings?.Ready != false) && !TradeTrial && StoreRestart == null && PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||

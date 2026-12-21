@@ -315,7 +315,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 58. Magazines preserve up to
+seconds. All players need protocol version 59. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -453,7 +453,9 @@ tasks as the host. Worn-item checks wait for a complete current outfit.
 Greeting a nearby NPC can advance the host's matching discovery task.
 The host checks that the same NPC is available, close to the guest and
 visible in front of them. Guests can accept eligible NPC assignments for
-the party. The host checks story progression and generates procedural
+the party. Guests see the host's next available story when they open an
+NPC conversation. An empty host list hides local story offers. The host
+rechecks story progression at acceptance and generates procedural
 objectives and rewards. These can differ from the guest's preview. Check
 the shared wrist list for the final task, especially after a timeout.
 Other dialogue choices and guest turn-in remain local.
@@ -463,7 +465,8 @@ and `RETUBED_COOP_TRIAL_SEED=-2000510018` before running
 `./scripts/Start-Hub.ps1 -Pair -Campaign`. Add
 `RETUBED_COOP_TRIAL_ASSIGNMENT=1` for procedural acceptance or set it to
 `story` to exercise Foremeat's first post-tutorial offer. The story trial
-temporarily hides tutorial rows while the game builds its offer list.
+temporarily hides tutorial rows on the host only. The guest keeps the
+fresh tutorial profile and must still see the host’s story.
 Clear the trial variables afterward.
 
 For the desktop attribution test, set `RETUBED_COOP_TRIAL_ACTOR=1`,
