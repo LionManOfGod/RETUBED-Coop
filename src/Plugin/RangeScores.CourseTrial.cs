@@ -6,7 +6,8 @@ namespace RetubedCoop
 {
     internal sealed partial class RangeScores
     {
-        private bool courseDone, shotPaper, tipped;
+        private bool courseDone, shotPaper, shotSteel;
+        private long approached;
         private long preparedAt, courseEnd;
         private ChallengeDefinition oldScene;
         private MeshCollider zone;
@@ -21,7 +22,7 @@ namespace RetubedCoop
                 var first = session.Targets[0];
                 Debug.Log($"[Sandbox] Practical waiting active={course} running={course && course.running} id={courseId} phase={coursePhase} size={session.TargetCount} head={first.Id}/{first.Kind} score={state.Phase} ack={session.AcknowledgedShots}");
                 if (!guest && sheet)
-                    Debug.Log($"[Sandbox] Paper hits={sheet.totalHits} misses={sheet.totalMisses} at={Center(zone)} shots={HarmonyLib.AccessTools.Field(typeof(PracticalShootingChallenge),"shotsFired").GetValue(course)}");
+                    Debug.Log($"[Sandbox] Steel hits={steel[0].hits} rot={steel[0].transform.eulerAngles} scored={steel[0].scored} paper hits={sheet.totalHits} misses={sheet.totalMisses} at={Center(zone)} shots={HarmonyLib.AccessTools.Field(typeof(PracticalShootingChallenge),"shotsFired").GetValue(course)}");
                 lastCheck = now;
             }
             if (preparedAt == 0)
@@ -65,41 +66,48 @@ namespace RetubedCoop
                 Debug.Log($"[Sandbox] Course trial {course.name} paper={paper.Length} steel={steel.Length} zone={Center(zone)}");
                 preparedAt = now;
             }
-            if (!guest && now-preparedAt > 500 && !tipped)
-            {
-                // Let the native reset finish its queued physics step before tipping the plate.
-                var pop = steel[0];
-                var rb = pop.GetComponent<Rigidbody>();
-                Debug.Log($"[Sandbox] Steel reset {rb.position} default={pop.defaultPos}");
-                rb.isKinematic = true;
-                restoreCourse.Push(() => { if (rb) rb.isKinematic = false; });
-                Remember(pop.transform);
-                var pose = Quaternion.Euler(-72,0,0);
-                rb.position = pop.defaultPos;
-                rb.rotation = pose;
-                pop.hits = 1;
-                tipped = true;
-            }
+            var pop = steel[0];
             if (guest && !shotPaper)
             {
-                if (!steel[0].scored || now-preparedAt < 800 ||
-                    Quaternion.Angle(steel[0].transform.rotation,Quaternion.Euler(-72,0,0)) > 2f) return false;
-                if (!ShootTrial(Center(zone))) return false;
+                if (now-preparedAt < 800 || !ShootTrial(Center(zone))) return false;
                 shotPaper = true;
                 Object.Destroy(pistol.gameObject,.5f);
                 return false;
             }
-            if (!guest && course.running && sheet.hits.Count > 0)
+            if (guest && !shotSteel)
+            {
+                if (!sheet.aZoneGlowMesh.enabled || session.AcknowledgedShots < 2) return false;
+                var player = Singleton<Player>.I;
+                if (approached == 0)
+                {
+                    var forward = Destination(testedBay).forward;
+                    player.Teleport(pop.transform.position - forward*2.5f, forward);
+                    approached = now;
+                    return false;
+                }
+                // Give the host the new head pose before it checks muzzle reach.
+                if (now-approached < 1000) return false;
+                var bounds = pop.GetComponent<Collider>().bounds;
+                var aim = bounds.center + Vector3.up * (bounds.extents.y * .55f);
+                if (!ShootTrial(aim)) return false;
+                shotSteel = true;
+                Debug.Log($"[Sandbox] Guest aimed at steel {bounds} rot={pop.transform.eulerAngles}");
+                Object.Destroy(pistol.gameObject,.5f);
+                return false;
+            }
+            if (!guest && course.running && sheet.hits.Count > 0 && pop.hits > 0 && pop.scored)
             {
                 if (courseEnd == 0) courseEnd = now;
                 if (now-courseEnd > 500) course.EndChallenge();
             }
             if (state.Phase != RangePhase.Practical) return false;
-            if (state.Shots != 1 || state.AHits != 1 || state.Time <= 0 || state.Reactive != 1 ||
-                !sheet.aZoneGlowMesh.enabled || !steel[0].scored || !manager.scoreCard.ipscCard.activeSelf)
+            var angle = Mathf.DeltaAngle(0, pop.transform.eulerAngles.x);
+            if (guest && angle >= pop.scoreAxisThreshhold) return false;
+            if (state.Shots != 2 || state.AHits != 1 || state.Time <= 0 || state.Reactive != 1 ||
+                !sheet.aZoneGlowMesh.enabled || !pop.scored || (guest && (!shotSteel || session.AcknowledgedShots < 3)) || !manager.scoreCard.ipscCard.activeSelf)
                 throw new System.Exception($"Practical mismatch shots={state.Shots} A={state.AHits} steel={state.Reactive} time={state.Time} glow={sheet.aZoneGlowMesh.enabled}");
             if (!guest && now-courseEnd < 1800) return false;
-            Debug.Log($"[Sandbox] PASS practical guest shot A={state.AHits} steel={state.Reactive} shots={state.Shots} time={state.Time}");
+            Debug.Log($"[Sandbox] PASS practical guest shot A={state.AHits} steel={state.Reactive} shots={state.Shots} time={state.Time} angle={angle:F1}");
             manager.scoreCard.DismissCard();
             if (!guest)
             {

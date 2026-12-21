@@ -108,12 +108,14 @@ steel movement and the host's result card. The host counts accepted
 guest shots and checks each shooter's position for boundary penalties.
 Players keep their range guns when a course resets. Fixed kits are
 issued to the host only. The large-range desktop test uses the first
-onboarding course. It moves a paper target into the firing bay, tips
-a steel plate on the host, then fires a guest pistol through the
-paper A zone. Both peers check the glow, plate, shot count and
-result card. Live steel impacts, other course layouts, breakable
-props and shots at moving targets under network delay still need
-verification.
+onboarding course. The guest shoots a paper target moved into the
+firing bay, waits for the A-zone glow, then teleports near the
+original steel plate and shoots it. The host checks the native hit
+and hinge response. Both peers check the fallen plate, two shots,
+one A hit, one steel score and the result card. The guest then fires at
+a three-gun spinner plate. Both peers check that the plate disappears,
+the spinner rotates and the plate resets. Other course layouts
+and shots at moving targets under network delay still need verification.
 
 To test the large range set `$env:RETUBED_COOP_TRIAL_SANDBOX = '1'`
 and run `./scripts/Start-Hub.ps1 -Pair -Campaign`. Also set

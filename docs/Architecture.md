@@ -133,6 +133,10 @@ order, paper first and then steel. Kinds 6 and 7 represent upright
 and scored steel. For paper, subtract 8 to obtain two bits each for
 A, C and D hit counts plus bit 6 for the miss indicator. Kind 136
 hides an inactive or invalid target without changing other indices.
+The three-gun course appends spinner hubs (139) and plates (137 intact,
+138 broken). Guests follow the host's hinge and plate transforms and
+hide broken plates. Native course reset restores the plate model and
+mass. The mod also restores its health for the next round.
 The guest applies poses and glow changes to existing course objects
 and restores their prior transforms and physics on course exit.
 

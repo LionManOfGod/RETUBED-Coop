@@ -228,12 +228,17 @@ static partial class Program
         targets[1].Kind = 8 + 1 + 4 + 64;
         targets[2].Kind = 7;
         targets[3].Kind = RangeTarget.Hidden;
-        Check(host.PublishTargets(targets,4), "practical paper and fallen steel");
+        targets[4].Kind = RangeTarget.Spinner;
+        targets[5].Kind = RangeTarget.Plate;
+        targets[6].Kind = RangeTarget.BrokenPlate;
+        Check(host.PublishTargets(targets,7), "practical paper, steel and spinner");
         targets[1].Kind = 8 + 3;
         Check(!host.PublishTargets(targets,4), "invalid third zone hit");
         Thread.Sleep(20);
         guest.Pump(79);
-        Check(guest.TargetCount == 4 && guest.Targets[3].Kind == RangeTarget.Hidden && guest.Targets[0].Kind == 4 &&
+        Check(guest.TargetCount == 7 && guest.Targets[3].Kind == RangeTarget.Hidden && guest.Targets[0].Kind == 4 &&
+            guest.Targets[4].Kind == RangeTarget.Spinner && guest.Targets[5].Kind == RangeTarget.Plate &&
+            guest.Targets[6].Kind == RangeTarget.BrokenPlate &&
             guest.Targets[1].Kind == 77 && guest.Targets[2].Kind == 7, "practical target state");
         Console.WriteLine("PASS host-only range results, detailed scores, stale revision, invalid time and timer updates");
         int calls = 0;

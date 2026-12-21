@@ -2,7 +2,7 @@ namespace RetubedCoop
 {
     public struct RangeTarget
     {
-        public const uint Hidden = 136;
+        public const uint Hidden = 136, Plate = 137, BrokenPlate = 138, Spinner = 139;
         public uint Id, Kind;
         public TrackedPose Pose;
         public float X, Y, Z;
@@ -10,7 +10,7 @@ namespace RetubedCoop
         // bits per scoring zone plus a miss flag. Only the two best hits count.
         internal static bool ValidKind(uint kind)
         {
-            if (kind < 8 || kind == Hidden) return true;
+            if (kind < 8 || (kind >= Hidden && kind <= Spinner)) return true;
             uint flags = kind - 8;
             return flags < 128 && (flags & 3) + ((flags >> 2) & 3) + ((flags >> 4) & 3) <= 2;
         }

@@ -8,7 +8,7 @@ namespace RetubedCoop
         private bool reportedInvalid;
         private int CaptureCourse()
         {
-            if (!course || paper.Length + steel.Length >= PoseSession.TargetLimit) return 0;
+            if (!course || StageTargets >= PoseSession.TargetLimit) return 0;
             int count = 0;
             void Add(Transform t, uint kind)
             {
@@ -44,7 +44,18 @@ namespace RetubedCoop
                 Add(p.transform, 8 + zones);
             }
             foreach (var s in steel) Add(s.transform, s.scored ? 7u : 6u);
+            foreach (var hub in spinners) Add(hub, RangeTarget.Spinner);
+            foreach (var plate in plates) Add(plate.transform, plate.Broken ? RangeTarget.BrokenPlate : RangeTarget.Plate);
             return count;
+        }
+
+        private bool MatchesTarget(int index, uint kind)
+        {
+            if (kind == RangeTarget.Hidden) return true;
+            if (index < paper.Length) return kind >= 8 && kind < RangeTarget.Hidden;
+            if (index < paper.Length + steel.Length) return kind == 6 || kind == 7;
+            if (index < StageTargets - plates.Length) return kind == RangeTarget.Spinner;
+            return kind == RangeTarget.Plate || kind == RangeTarget.BrokenPlate;
         }
 
         private int CourseView(float blend)
@@ -59,10 +70,9 @@ namespace RetubedCoop
             var header = entries[0];
             if (header.Kind > 5 || !courses.TryGetValue(header.Id,out var selected)) return 0;
             if (course != selected) SelectCourse(selected);
-            if (count != paper.Length + steel.Length + 1) return 0;
+            if (count != StageTargets + 1) return 0;
             for (int i=1; i<count; i++)
-                if (entries[i].Id != i || (entries[i].Kind != RangeTarget.Hidden && (i <= paper.Length ? entries[i].Kind < 8 :
-                    entries[i].Kind != 6 && entries[i].Kind != 7))) return 0;
+                if (entries[i].Id != i || !MatchesTarget(i-1,entries[i].Kind)) return 0;
             if (course.doorLaser && header.X >= 0 && header.X <= (int)LaserGrid.Type.Barrier &&
                 (float)course.doorLaser.ActiveType != header.X)
                 course.doorLaser.SetActiveGrid((LaserGrid.Type)(int)header.X);
@@ -76,8 +86,12 @@ namespace RetubedCoop
             {
                 var entry = entries[i];
                 int index = i-1;
-                var t = index < paper.Length ? paper[index].transform : steel[index-paper.Length].transform;
-                bool visible = entry.Kind != RangeTarget.Hidden;
+                int firstHub = paper.Length + steel.Length;
+                int firstPlate = firstHub + spinners.Count;
+                var t = index < paper.Length ? paper[index].transform :
+                    index < firstHub ? steel[index-paper.Length].transform :
+                    index < firstPlate ? spinners[index-firstHub] : plates[index-firstPlate].transform;
+                bool visible = entry.Kind != RangeTarget.Hidden && entry.Kind != RangeTarget.BrokenPlate;
                 if (t.gameObject.activeSelf != visible) t.gameObject.SetActive(visible);
                 if (!visible) continue;
                 if (index < paper.Length)
@@ -95,7 +109,7 @@ namespace RetubedCoop
                         if (p.missGlowMesh) p.missGlowMesh.enabled = (zones & 64) != 0;
                     }
                 }
-                else
+                else if (index < firstHub)
                 {
                     var s = steel[index-paper.Length];
                     s.scored = entry.Kind == 7;

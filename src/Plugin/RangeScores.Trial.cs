@@ -88,7 +88,7 @@ namespace RetubedCoop
                 Debug.Log("[Sandbox] Practical courses=" + courses.Count);
                 inBay = true;
             }
-            if (!HitTrial(now) || !CourseTrial(now)) return false;
+            if (!HitTrial(now) || !CourseTrial(now) || !SpinnerTrial(now)) return false;
             var card = manager.scoreCard;
             if (step == -1)
             {

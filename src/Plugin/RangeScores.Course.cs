@@ -12,6 +12,9 @@ namespace RetubedCoop
         private Course course;
         private ComplexTarget[] paper;
         private PopTarget[] steel;
+        private BreakableProp[] plates;
+        private readonly List<Transform> spinners = new List<Transform>();
+        private int StageTargets => paper.Length + steel.Length + spinners.Count + plates.Length;
         private uint[] glows;
         private uint courseId, coursePhase;
         private readonly Stack<System.Action> restoreCourse = new Stack<System.Action>();
@@ -27,6 +30,17 @@ namespace RetubedCoop
                 postfix: new HarmonyMethod(typeof(RangeScores), nameof(Prepared)));
             hooks.Patch(AccessTools.Method(typeof(Course), "DisableChallenge"),
                 postfix: new HarmonyMethod(typeof(RangeScores), nameof(Disabled)));
+            hooks.Patch(AccessTools.Method(typeof(BreakableProp), "Reset"),
+                postfix: new HarmonyMethod(typeof(RangeScores), nameof(ResetPlate)));
+            // Projectile dispatch uses the explicit interface method. Blocking Break
+            // alone would leave damage from the guest's local projectile in health.
+            var allowDamage = new HarmonyMethod(typeof(RangeScores), nameof(AllowBreak));
+            foreach (var method in new[] { "OnHit", "TakeDamage", "Break" })
+                hooks.Patch(AccessTools.Method(typeof(BreakableProp), method), prefix: allowDamage);
+            foreach (var method in AccessTools.GetDeclaredMethods(typeof(BreakableProp)))
+                if (method.Name.EndsWith(".OnHit", System.StringComparison.Ordinal) ||
+                    method.Name.EndsWith(".BluntHit", System.StringComparison.Ordinal))
+                    hooks.Patch(method, prefix: allowDamage);
             hooks.Patch(AccessTools.Method(typeof(PopTarget), "OnHit"),
                 prefix: new HarmonyMethod(typeof(RangeScores), nameof(SteelHit)));
             hooks.Patch(AccessTools.Method(typeof(PracticalChallengeHandPanel), "Update"),
@@ -39,6 +53,14 @@ namespace RetubedCoop
         }
 
         private static bool HostCourse() => active == null || !active.guest;
+        // Native Hide mode restores mass and visibility but leaves depleted health.
+        private static void ResetPlate(BreakableProp __instance, ref float ___health, float ___maxHealth)
+        {
+            if (active != null && __instance.GetComponentInParent<Course>()) ___health = ___maxHealth;
+        }
+
+        private static bool AllowBreak(BreakableProp __instance) =>
+            active == null || !active.guest || !__instance.GetComponentInParent<Course>();
         private static bool SteelHit(PopTarget __instance) =>
             active == null || !active.guest || !active.course || __instance.GetComponentInParent<Course>() != active.course;
         private static bool SoloKit() => active == null;
@@ -86,7 +108,17 @@ namespace RetubedCoop
             nextTargets = 0;
             paper = c.GetComponentsInChildren<ComplexTarget>(true);
             steel = c.GetComponentsInChildren<PopTarget>(true);
+            plates = c.GetComponentsInChildren<BreakableProp>(true);
+            spinners.Clear();
+            foreach (var plate in plates)
+            {
+                var joint = plate.GetComponent<Joint>();
+                var hub = joint && joint.connectedBody ? joint.connectedBody : plate.transform.parent.GetComponent<Rigidbody>();
+                if (hub && !spinners.Contains(hub.transform)) spinners.Add(hub.transform);
+            }
             if (!guest) return;
+            foreach (var hub in spinners) Freeze(hub);
+            foreach (var plate in plates) Freeze(plate.transform);
             glows = new uint[paper.Length];
             if (c.doorLaser)
             {
@@ -114,6 +146,18 @@ namespace RetubedCoop
                 });
                 Remember(s.transform);
             }
+        }
+
+        private void Freeze(Transform t)
+        {
+            var body = t.GetComponent<Rigidbody>();
+            if (body)
+            {
+                bool kinematic = body.isKinematic;
+                body.isKinematic = true;
+                restoreCourse.Push(() => { if (body) body.isKinematic = kinematic; });
+            }
+            Remember(t);
         }
 
         private void Toggle(GameObject obj, bool on)
