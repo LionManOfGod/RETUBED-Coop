@@ -11,6 +11,7 @@ namespace RetubedCoop
         private bool loading, reported;
         private long joined;
         private Facility generated;
+        public FacilityLoot Loot { get; private set; }
         public FacilityDoors Doors { get; private set; }
         private int removed;
         private bool clear;
@@ -104,6 +105,7 @@ namespace RetubedCoop
                 }
             }
             Doors = new FacilityDoors(Add);
+            Loot = new FacilityLoot(Add);
             Debug.Log($"[Campaign] Generated seed={run.seed} level={run.GetCurrentLevel().level.RefId} rooms={map.rooms.Count} layout={fingerprint:X8}");
             session.ConfirmLayout(fingerprint);
             generated = facility;

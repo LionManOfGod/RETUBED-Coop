@@ -161,6 +161,7 @@ namespace RetubedCoop
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
                         shared = new SharedItems(session, items, player, guest, targets);
+                        if (session.Playing) campaign.Loot.Bind(shared, guest);
                         enemies = new EnemyReplication(session, guest, items);
                         fire = new GuestFire(session, items, targets, clock, guest);
                     }
@@ -214,7 +215,9 @@ namespace RetubedCoop
                                     active && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
                             }
                         }
-                        if (session.Playing) frame = campaign.Doors.Reach(frame);
+                        if (session.Playing && smoke && guest)
+                            frame = campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
+                                campaign.Doors.Reach(frame);
                         if (revive != null) frame = revive.Reach(frame, session, guest);
                         if (combat && !guest) squad.Track(session.LocalId, frame, now);
                         if (!pair || !guest || !Paused(now)) session.Publish(frame);
@@ -262,7 +265,13 @@ namespace RetubedCoop
                     RemoteTarget probe = null;
                     foreach (var target in targets.Values) probe = target;
                     if (!guest && (probe == null || probe.Writes < 3)) return;
+                    if (campaign != null && !guest && !campaign.Loot.CheckHostPocket(shared, now)) return;
                     if (campaign != null && !campaign.Doors.Verified) return;
+                    if (campaign != null && !campaign.Loot.Verified)
+                    {
+                        campaign.Loot.Check(shared, session, guest, now);
+                        return;
+                    }
                     if (pauseAt == 0)
                     {
                         pauseAt = now + 1000;

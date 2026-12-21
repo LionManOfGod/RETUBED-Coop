@@ -13,7 +13,7 @@ namespace RetubedCoop
     // The sole physical body stays in the host's scene. Guests never instantiate item scripts.
     internal sealed class SharedItems : IDisposable
     {
-        private const int Limit = 24;
+        private int Limit => session.Playing ? 512 : 24;
         private readonly PoseSession session;
         private readonly CombatItems items;
         private readonly Player player;
@@ -36,6 +36,7 @@ namespace RetubedCoop
             return primary && bodies.ContainsKey(primary);
         }
         private readonly Dictionary<Interactable, Body> bodies = new Dictionary<Interactable, Body>();
+        private readonly HashSet<uint> generatedContent = new HashSet<uint>();
         private readonly Dictionary<uint, View> views = new Dictionary<uint, View>();
         private readonly List<Interactable> gone = new List<Interactable>();
         private readonly List<uint> expired = new List<uint>();
@@ -65,9 +66,11 @@ namespace RetubedCoop
         {
             public ItemLease Lease;
             public uint Content, Sequence, Shots;
+            public ItemState Snapshot;
+            public long Refresh;
             public SelfLoadingFirearm Gun;
             public SharedTriggers.Control Control;
-            public bool Driven;
+            public bool Driven, OnBelt, Collisions, Generated, Suspended;
             public Interactable Locked;
             public Vector3 Offset, Velocity, LastPosition;
             public Quaternion Rotation;
@@ -97,7 +100,28 @@ namespace RetubedCoop
             }
         }
 
-        public void Register(Interactable item)
+        public IEnumerable<ItemState> States()
+        {
+            if (guest)
+            {
+                foreach (var view in views.Values) yield return view.State;
+            }
+            else
+            {
+                foreach (var body in bodies.Values) if (!body.Suspended) yield return body.Snapshot;
+            }
+        }
+
+        public void BindLoot(Interactable item)
+        {
+            var def = item.GetComponent<SerializableObjectRoot>().ItemDef.GetAsset();
+            if (!items.TryGetId(def, out var id)) throw new InvalidOperationException("Unknown generated loot.");
+            generatedContent.Add(id);
+            if (guest) item.gameObject.SetActive(false);
+            else Register(item, true);
+        }
+
+        public void Register(Interactable item, bool loot = false)
         {
             item = Primary(item);
             if (guest || !item || bodies.Count >= Limit || bodies.ContainsKey(item) ||
@@ -106,14 +130,17 @@ namespace RetubedCoop
             var def = root.ItemDef.GetAsset();
             if (!def || !items.TryGetId(def, out uint content)) return;
             var gun = item.GetComponent<SelfLoadingFirearm>();
-            if (def.HasProperty<ItemFirearmDef>())
+            if (gun && gun.GetBarrels().Length == 1 && gun.GetBarrel(0).MuzzleTransform &&
+                gun.GetBarrel(0).chamber != null && gun.FireControlGroup != null)
             {
-                if (!gun || gun.GetBarrels().Length != 1 || !gun.GetBarrel(0).MuzzleTransform ||
-                    gun.GetBarrel(0).chamber == null || gun.FireControlGroup == null) return;
                 if (triggers == null) triggers = new SharedTriggers();
             }
-            else if (!def.HasProperty<ItemMeleeWeaponDef>()) return;
-            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun });
+            else
+            {
+                gun = null;
+                if (!loot && !def.HasProperty<ItemMeleeWeaponDef>()) return;
+            }
+            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Generated = loot });
             Debug.Log($"[Coop] Sharing {def.name} as item {nextId}");
         }
 
@@ -132,6 +159,8 @@ namespace RetubedCoop
                 body.Control = null;
             }
             if (!body.Driven || !item) return;
+            if (body.OnBelt && item.Rigidbody) item.Rigidbody.detectCollisions = body.Collisions;
+            body.OnBelt = false;
             body.Driven = false;
             if (body.Locked) body.Locked.grabAllowed = true;
             body.Locked = null;
@@ -139,6 +168,13 @@ namespace RetubedCoop
             if (item.virtualRigidbody) item.virtualRigidbody.IsKinematic = false;
             if (item.Rigidbody && !item.Rigidbody.isKinematic)
                 item.Rigidbody.linearVelocity = throwing ? Vector3.ClampMagnitude(body.Velocity, 8f) : Vector3.zero;
+        }
+
+        private bool FreeSlot(ulong owner, Side slot)
+        {
+            foreach (var other in bodies.Values)
+                if (other.Lease.Owner == owner && other.Lease.Hand == slot) return false;
+            return true;
         }
 
         private void Drive(Interactable item, Body body, long now)
@@ -155,7 +191,7 @@ namespace RetubedCoop
             if (lease.Owner == session.LocalId) lease.Release();
             if (!body.Driven && (!interaction.grabAllowed || !item.grabAllowed || item.Rigidbody.isKinematic)) return;
             ulong old = lease.Owner;
-            lease.Resolve(session.Tracks, now, pose, Allowed, Clear);
+            lease.Resolve(session.Tracks, now, pose, Allowed, Clear, session.Playing ? FreeSlot : (Func<ulong, Side, bool>)null);
             if (lease.Owner == 0)
             {
                 Restore(item, body, old != 0 && session.Tracks.TryGetValue(old, out var track) &&
@@ -164,8 +200,33 @@ namespace RetubedCoop
             }
             var remote = session.Tracks[lease.Owner];
             var frame = remote.Latest;
+            if (lease.Stored)
+            {
+                if (!body.OnBelt)
+                {
+                    SharedTriggers.Stop(body.Control);
+                    body.Control = null;
+                    body.Collisions = item.Rigidbody.detectCollisions;
+                    item.Rigidbody.detectCollisions = false;
+                    body.OnBelt = true;
+                    body.Velocity = Vector3.zero;
+                }
+                var hip = Position(ItemLease.Hip(frame.Head, lease.Hand));
+                item.Rigidbody.MovePosition(hip + (item.Rigidbody.position - item.transform.position));
+                body.LastPosition = hip;
+                body.LastMove = remote.ReceivedAt;
+                return;
+            }
             var hand = lease.Hand == Side.Left ? frame.LeftHand : frame.RightHand;
             var rotation = Rotation(hand);
+            if (body.OnBelt)
+            {
+                item.Rigidbody.detectCollisions = body.Collisions;
+                body.OnBelt = false;
+                body.Offset = Vector3.zero;
+                body.Rotation = Quaternion.Inverse(rotation) * item.transform.rotation;
+                if (body.Gun) body.Control = triggers.Start(body.Gun, targets[lease.Owner]);
+            }
             if (!body.Driven)
             {
                 body.Offset = Quaternion.Inverse(rotation) * (item.transform.position - Position(hand));
@@ -232,7 +293,7 @@ namespace RetubedCoop
                 foreach (var pair in views)
                 {
                     var view = pair.Value;
-                    if (now - view.Seen > 600)
+                    if (now - view.Seen > (session.Playing && view.State.Owner == 0 ? 1600 : 600))
                     {
                         Object.Destroy(view.Root.gameObject);
                         if (view.Sound) view.Sound.ReleaseSampleData();
@@ -252,6 +313,7 @@ namespace RetubedCoop
             Register(player.LeftInteractionHand.HoldingInteractable);
             Register(player.RightInteractionHand.HoldingInteractable);
             gone.Clear();
+            int refreshBudget = 16;
             foreach (var pair in bodies)
             {
                 var item = pair.Key;
@@ -260,14 +322,28 @@ namespace RetubedCoop
                     (item.Root.throwable && item.Root.throwable.Storable && item.Root.throwable.Storable.IsInStorage))
                 {
                     Restore(item, body, false);
-                    gone.Add(item);
+                    if (body.Generated && item)
+                    {
+                        if (!body.Suspended) body.Lease.Invalidate();
+                        body.Suspended = true;
+                    }
+                    else gone.Add(item);
                     continue;
                 }
+                bool resumed = body.Suspended;
+                body.Suspended = false;
                 var lease = body.Lease;
                 var oldOwner = lease.Owner;
                 var oldHand = lease.Hand;
                 Drive(item, body, now);
-                if (now < nextSend && oldOwner == lease.Owner && oldHand == lease.Hand) continue;
+                bool changed = resumed || oldOwner != lease.Owner || oldHand != lease.Hand;
+                if (!changed && now < nextSend) continue;
+                if (session.Playing && !changed && lease.Owner == 0 && item.Rigidbody.IsSleeping())
+                {
+                    if (now < body.Refresh || refreshBudget == 0) continue;
+                    refreshBudget--;
+                    body.Refresh = now + 350 + (lease.Id * 37 % 100);
+                }
                 uint magazine = 0, rounds = 0;
                 TrackedPose magazinePose = default;
                 ChamberState chamber = ChamberState.None;
@@ -287,7 +363,7 @@ namespace RetubedCoop
                     chamber = !barrel.chamber.Loaded() ? ChamberState.Empty :
                         barrel.chamber.LoadedRound().fired ? ChamberState.Spent : ChamberState.Live;
                 }
-                Last = new ItemState(lease.Id, body.Content, lease.Epoch, ++body.Sequence, lease.Owner,
+                body.Snapshot = Last = new ItemState(lease.Id, body.Content, lease.Epoch, ++body.Sequence, lease.Owner,
                     lease.Hand, PresencePlugin.Capture(item.transform), chamber,
                     body.Shots, muzzle, magazine, rounds, magazinePose);
                 session.PublishItem(Last);
@@ -301,7 +377,7 @@ namespace RetubedCoop
             if (!views.TryGetValue(state.Id, out var view))
             {
                 if (views.Count >= Limit || !items.TryGetValue(state.Content, out var item) ||
-                    (state.Chamber == ChamberState.None ? !item.HasProperty<ItemMeleeWeaponDef>() :
+                    (state.Chamber == ChamberState.None ? !generatedContent.Contains(state.Content) && !item.HasProperty<ItemMeleeWeaponDef>() :
                         !item.HasProperty<ItemFirearmDef>())) return;
                 view = new View { Asset = item.Prefab.GetHandle(), Root = new GameObject("Shared " + item.name).transform };
                 if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root) == 0)
@@ -378,7 +454,8 @@ namespace RetubedCoop
             foreach (var view in views.Values)
             {
                 var state = view.State;
-                if (state.Owner != 0 || state.Id == other.Id) continue;
+                bool stored = state.Owner == session.LocalId && state.Hand >= Side.LeftHip;
+                if ((state.Owner != 0 && !stored) || state.Id == other.Id) continue;
                 float distance = ItemLease.DistanceSquared(hand, state.Pose);
                 if (distance > best) continue;
                 best = distance;

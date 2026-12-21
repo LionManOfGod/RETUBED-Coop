@@ -6,8 +6,51 @@ using RetubedCoop;
 
 static partial class Program
 {
+    static void Belt()
+    {
+        var item = new ItemLease(7);
+        var owner = new RemoteTrack();
+        var rival = new RemoteTrack();
+        var tracks = new System.Collections.Generic.Dictionary<ulong, RemoteTrack> { [1] = owner, [2] = rival };
+        var head = new TrackedPose(1, 1.6f, 0, 0, 0, 0, 1);
+        var hip = ItemLease.Hip(head, Side.RightHip);
+        var other = ItemLease.Hip(head, Side.LeftHip);
+        PoseFrame Pose(uint seq, uint epoch, bool far = false) =>
+            new PoseFrame(seq, seq, head, other, far ? other : hip,
+                rightGrip: epoch == 0 ? default : new Grip(7, epoch));
+        void Step(uint seq, uint epoch, bool full = false, bool far = false)
+        {
+            owner.Accept(Pose(seq, epoch, far), seq);
+            item.Resolve(tracks, seq, hip, _ => true, (_, _) => true, (_, _) => !full);
+        }
+        Step(1, 1);
+        Step(2, 0);
+        Check(item.Stored && item.Hand == Side.RightHip && item.Owner == 1 && item.Epoch == 2, "store at hip");
+        rival.Accept(Pose(3, 2), 3);
+        Step(3, 1);
+        Step(4, 2, far: true);
+        Check(item.Stored && item.Owner == 1, "stale, distant and rival draws rejected");
+        var snapshot = new ItemState(7, 1, 2, 4, 1, item.Hand, hip);
+        var key = Guid.NewGuid().ToByteArray();
+        var packet = new byte[ItemState.Size];
+        snapshot.Encode(packet, key, 4);
+        Check(ItemState.Decode(packet, packet.Length, key, 4, out var belt) &&
+            belt.Hand == Side.RightHip && belt.Owner == 1, "hip replication");
+        Step(5, 2);
+        Check(item.Hand == Side.Right && item.Owner == 1, "owner draw");
+        Step(6, 0, full: true);
+        Check(!item.Stored && item.Owner == 0 && item.Epoch == 3, "occupied hip drops item");
+        Step(7, 3);
+        Step(8, 0);
+        Check(item.Stored, "second storage");
+        item.Resolve(tracks, 360, hip, _ => true, (_, _) => true);
+        Check(item.Owner == 0 && item.Epoch == 5, "tracking timeout clears slot");
+        Console.WriteLine("PASS private hip storage, retrieval, contention, wire state and expiry");
+    }
+
     static void CampaignRetries()
     {
+        Belt();
         var id = Guid.NewGuid();
         var bind = new IPEndPoint(IPAddress.Loopback, 0);
         using var host = new PoseSession(id, 20, bind) { CampaignEnabled = true };

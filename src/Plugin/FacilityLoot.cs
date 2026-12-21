@@ -1,0 +1,199 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Footlong;
+using Footlong.PCG;
+using Footlong.Serialization;
+using HarmonyLib;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace RetubedCoop
+{
+    internal sealed class FacilityLoot
+    {
+        private static IEnumerable<Transform> Generated()
+        {
+            var layout = AccessTools.Field(typeof(LootPoint), "_currentLayout");
+            var entry = AccessTools.Inner(typeof(LootPoint), "LayoutItem");
+            var loot = AccessTools.Property(entry, "LootItem");
+            var transform = AccessTools.Field(entry, "Transform");
+            var seen = new HashSet<Transform>();
+            foreach (var point in Object.FindObjectsByType<LootPoint>(FindObjectsSortMode.None))
+            {
+                foreach (var item in (IEnumerable)layout.GetValue(point))
+                {
+                    if (loot.GetValue(item, null) == null) continue;
+                    var root = (Transform)transform.GetValue(item);
+                    if (root && seen.Add(root)) yield return root;
+                }
+            }
+        }
+
+        private readonly List<Interactable> drops = new List<Interactable>();
+        private readonly HashSet<uint> attempted = new HashSet<uint>();
+        private long started, attempt, granted;
+        private uint id, epoch;
+        private TrackedPose initial;
+        private bool lifted;
+        private long stored, drawn;
+        public bool Verified { get; private set; }
+
+        public FacilityLoot(System.Action<int> add)
+        {
+            var content = new List<string>();
+            foreach (var root in Generated())
+            {
+                if (!root.TryGetComponent<Interactable>(out var item) || !item.throwable ||
+                    !item.virtualRigidbody || !item.Rigidbody || item.IsCompoundBody ||
+                    !root.TryGetComponent<SerializableObjectRoot>(out var serial) ||
+                    (item.throwable.Storable && item.throwable.Storable.IsInStorage)) continue;
+                drops.Add(item);
+                content.Add(serial.ItemDef.GetAsset().RefId.ToString());
+            }
+            content.Sort(System.StringComparer.Ordinal);
+            add(content.Count);
+            foreach (var key in content)
+            {
+                add(key.Length);
+                foreach (var c in key) add(c);
+            }
+            Debug.Log("[Loot] Eligible generated items=" + content.Count);
+        }
+
+        public void Bind(SharedItems shared, bool guest)
+        {
+            if (drops.Count > 480) throw new System.InvalidOperationException("Facility loot exceeds capacity.");
+            foreach (var item in drops)
+            {
+                if (!item || item.IsBeingHeld)
+                    throw new System.InvalidOperationException("Generated loot changed during admission.");
+                shared.BindLoot(item);
+            }
+            if (!guest && shared.Count != drops.Count)
+                throw new System.InvalidOperationException("Could not register all generated loot.");
+            Debug.Log("[Loot] " + (guest ? "Suppressed guest copies=" : "Registered host bodies=") + drops.Count);
+        }
+
+        private Pocket pocket;
+        private Storable storedItem;
+        private uint storedId;
+        private long putAway;
+        private bool checkedPocket;
+
+        public bool CheckHostPocket(SharedItems shared, long now)
+        {
+            if (checkedPocket) return true;
+            if (!pocket)
+            {
+                var pockets = Object.FindObjectsByType<Pocket>(FindObjectsSortMode.None)
+                    .Where(p => p.IsPlayerStorage() && !p.Occupied && !p.virtualPocket).ToArray();
+                for (int i = 0; i < drops.Count; i++)
+                {
+                    var storage = drops[i].throwable.Storable;
+                    if (!storage || storage.IsInStorage) continue;
+                    pocket = pockets.FirstOrDefault(p => p.CanStore(storage));
+                    if (!pocket) continue;
+                    storedId = (uint)i + 1;
+                    storedItem = storage;
+                    pocket.Store(storage, false);
+                    if (!storage.IsInStorage) throw new System.InvalidOperationException("Pocket did not store loot.");
+                    putAway = now;
+                    return false;
+                }
+                Debug.Log("[Loot] No compatible empty native pocket in this loadout.");
+                return checkedPocket = true;
+            }
+            if (storedItem.IsInStorage)
+            {
+                if (now - putAway < 400) return false;
+                if (shared.States().Any(s => s.Id == storedId))
+                    throw new System.InvalidOperationException("Pocket still publishes loose item.");
+                pocket.Remove(storedItem);
+                return false;
+            }
+            if (shared.States().Any(s => s.Id == storedId && s.Epoch > 1))
+            {
+                Debug.Log("[Loot] PASS native host pocket return id=" + storedId);
+                return checkedPocket = true;
+            }
+            if (now - putAway > 3500) throw new System.TimeoutException("Pocket loot never resumed.");
+            return false;
+        }
+
+        public PoseFrame Reach(SharedItems shared, PoseFrame frame, long now)
+        {
+            if (id == 0 || Verified) return frame;
+            var p = initial;
+            float lift = granted == 0 ? 0 : .38f * Mathf.Clamp01((now - granted) / 600f);
+            bool belt = lifted && (drawn == 0 || now - drawn < 200);
+            var head = belt ? new TrackedPose(p.X - .26f, p.Y + lift + .62f, p.Z, 0, 0, 0, 1) :
+                new TrackedPose(p.X, p.Y + .65f, p.Z, 0, 0, 0, 1);
+            var hand = new TrackedPose(p.X, p.Y + lift, p.Z, 0, 0, 0, 1);
+            return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, hand, hand),
+                false, !lifted || now - granted < 950 ||
+                (stored != 0 && now - stored >= 650 && (drawn == 0 || now - drawn < 550)));
+        }
+
+        public void Check(SharedItems shared, PoseSession session, bool guest, long now)
+        {
+            if (Verified) return;
+            if (started == 0) started = now;
+            if (now - started > 18000)
+                throw new System.TimeoutException($"Loot trial stalled at id={id} count={shared.Count}/{drops.Count} lifted={lifted}");
+            if (guest && id == 0)
+            {
+                if (shared.Count < drops.Count && now - started < 2500) return;
+                foreach (var state in shared.States())
+                {
+                    if (state.Owner != 0 || state.Id > drops.Count || attempted.Contains(state.Id)) continue;
+                    var p = state.Pose;
+                    var origin = new Vector3(p.X, p.Y, p.Z);
+                    if (Physics.Raycast(origin, Vector3.up, .7f, Singleton<AIManager>.I.environmentLayerMask &
+                        ~(1 << 11), QueryTriggerInteraction.Ignore)) continue;
+                    id = state.Id;
+                    attempted.Add(id);
+                    attempt = now;
+                    initial = p;
+                    Debug.Log($"[Loot] Requesting id={id} views={shared.Count}");
+                    break;
+                }
+                return;
+            }
+            foreach (var state in shared.States())
+            {
+                if (state.Id == 0 || state.Id > drops.Count || (id != 0 && state.Id != id)) continue;
+                if (granted == 0)
+                {
+                    if (state.Owner == 0 || (guest ? state.Owner != session.LocalId : state.Owner == session.LocalId)) continue;
+                    id = state.Id;
+                    epoch = state.Epoch;
+                    initial = state.Pose;
+                    granted = now;
+                }
+                if (state.Owner != 0 && state.Pose.Y > initial.Y + .24f) lifted = true;
+                if (state.Hand == Side.RightHip && stored == 0)
+                {
+                    stored = now;
+                    Debug.Log("[Loot] Stored on right hip id=" + id);
+                }
+                if (stored != 0 && drawn == 0 && state.Hand == Side.Right)
+                {
+                    drawn = now;
+                    Debug.Log("[Loot] Retrieved from right hip id=" + id);
+                }
+                if (!lifted || drawn == 0 || state.Owner != 0 || state.Epoch != epoch + 2) continue;
+                if (guest && drops.Any(d => d && d.gameObject.activeInHierarchy))
+                    throw new System.InvalidOperationException("Guest duplicate reactivated.");
+                Verified = true;
+                Debug.Log($"[Loot] PASS generated pickup storage retrieval and release id={id} content={state.Content} epoch={state.Epoch}");
+                return;
+            }
+            if (guest && granted == 0 && now - attempt > 950)
+            {
+                shared.Request(default, false, false);
+                id = 0;
+            }
+        }
+    }
+}

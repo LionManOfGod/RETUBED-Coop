@@ -144,6 +144,13 @@ try {
                 $sent.Matches[0].Groups[1].Value -ne $seen.Matches[0].Groups[1].Value) {
                 throw 'Facility enemy replication counts did not converge.'
             }
+            $loot = 'PASS generated pickup storage retrieval and release (id=\d+ content=\d+ epoch=\d+)'
+            $body = Select-String -LiteralPath $log.FullName -Pattern $loot | Select-Object -Last 1
+            $view = Select-String -LiteralPath $peer.FullName -Pattern $loot | Select-Object -Last 1
+            if (!$body -or !$view -or $body.Matches[0].Groups[1].Value -ne $view.Matches[0].Groups[1].Value) {
+                throw 'Generated loot ownership diverged.'
+            }
+            Write-Host "PASS matching loot $($body.Matches[0].Groups[1].Value)"
             Write-Host "PASS matching facility actors $($seen.Matches[0].Groups[1].Value)"
         }
         if ($Pair -and !$Combat -and !$Threat -and !$Revive) {

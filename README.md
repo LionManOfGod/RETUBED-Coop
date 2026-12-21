@@ -45,8 +45,16 @@ resumes after matching the campaign stages and generated map. This test
 uses fresh disposable profiles. The host synchronizes door targets and locks.
 Guests can use nearby unlocked open, close and toggle buttons by hand. The
 desktop trial checks both animations, rejects an attempt while locked and
-verifies the unlock. Guest card and coin payments, loose loot, objectives,
-extraction and later levels can diverge. Exit both clients to end the test.
+verifies the unlock. Guest card and coin payments, objectives, extraction
+and later levels can diverge.
+
+Generated physical drops are shared in the facility. Use grip within
+25 cm of a drop to pick it up. Guests can release near either hip to store
+one shared item per side, then grip the item again to retrieve it. Slots
+follow headset orientation, about 26 cm to either side and 62 cm below
+the headset. Losing tracking for over 350 ms drops the item. These slots
+last only in the current scene. Individual item actions such as consuming
+a pickup or spending coins are still pending. Exit both clients to end the test.
 
 ## Live enemy trial
 
@@ -92,7 +100,7 @@ to fire. The native chamber, magazine and selector remain on the host.
 The desktop trials use a scripted guest hand. Handoff passes a hammer,
 Pistol fires one chambered round and Magazine adds one round in a seated
 magazine and checks the second shot. Only the M1911A1 has been tested.
-Guest reloading, inventory storage, attachment controls, grip alignment
+Guest reloading, native inventory integration, attachment controls, grip alignment
 and melee damage credit still need work.
 
 ## Teammate pings

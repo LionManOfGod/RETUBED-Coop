@@ -188,3 +188,21 @@ request while locked, and unlocking. Both clients saw 11 replicated actors.
 Both exited normally with the previously observed Throwable and VirtualJoint
 exceptions during teardown. Scripted hand input does not establish VR
 alignment, and guest payments, keycards and ranged activation remain open.
+
+## Generated facility loot and guest hip storage
+
+The campaign compares eligible physical loot content including duplicate
+counts before admission. Guests deactivate their generated copies and use
+host IDs. A host storage transition suspends the generated body and advances
+its ownership epoch. Guests can keep a shared item at each hip until drawn,
+incapacitated or tracking is lost. These are session-only slots.
+
+All fourteen standalone groups passed, including competing grip requests,
+stale ownership, full slots, timeout and slot serialization. Desktop pairs
+showed 40, 47 and 49 matching loot views. The first trial moved a generated
+scanner. The last two stored, retrieved and released a generated item on
+both clients at epoch 3. The last host also stored and removed a Squoin_50
+from a native pocket with the same ID. The final run matched 20 actors.
+Both clients exited with code zero and logged Throwable and VirtualJoint
+exceptions during shutdown. Guest item-specific behavior, native pockets,
+currency transactions, persistent inventory and headset testing remain open.

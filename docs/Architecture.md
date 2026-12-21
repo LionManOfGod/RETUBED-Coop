@@ -198,10 +198,13 @@ mesh markers with no physics or scripts attached to the marker objects.
 
 ## Shared items
 
-Combat mode tracks up to 24 melee objects and single-barrel self-loading
-firearms first picked up by the host. The original native body stays on the
-host. Type 8 uses a 156-byte
-snapshot. Its header holds a session-local item ID. Offsets 32, 36 and 40
+Hub combat tracks up to 24 melee objects and single-barrel self-loading
+firearms first picked up by the host. Campaign mode allows 512 shared
+objects including up to 480 initial drops. Each client reads spawned loot
+from active loot points and includes a sorted list of eligible content IDs
+with multiplicity in its layout check. Structural containers are excluded.
+After admission the guest deactivates its copies. The host registers the
+physical bodies before anyone grabs them. Type 8 uses a 156-byte snapshot. Its header holds a session-local item ID. Offsets 32, 36 and 40
 are uint32 content ID, ownership epoch and sequence. Offset 44 is a uint64
 owner stream (zero if loose). Offset 52 is a uint32 hand selector. Offset
 56 is a world pose. Offsets 84 and 88 are chamber state (none, empty,
@@ -210,7 +213,9 @@ Offsets 120 and 124 contain magazine content ID and round count. The
 magazine pose starts at 128. Unused fields are zero.
 The host publishes ownership changes immediately and
 repeats complete state at up to 20 Hz. Guests discard old sequences and
-remove visual copies after 600 ms without an update.
+remove visual copies after 600 ms without an update. Sleeping loose
+facility bodies refresh every 350–449 ms with a budget of 16 per tick,
+and loose views in the facility expire after 1.6 s.
 
 Grips travel with poses. A guest requests the nearest loose object within
 25 cm of each free controller. The host checks the epoch, standing state,
@@ -220,7 +225,16 @@ follows that hand with the original grip offset. Host grabs are disabled
 while the guest holds it. Release, a tracking gap over 350 ms, a blocked
 path or incapacitation restores native physics and increments the epoch.
 An old request cannot reclaim the released object. Release speed is capped
-at 8 m/s. Storage removes the item from replication.
+at 8 m/s. Native host storage suspends generated items, invalidates
+outstanding grips and retains their IDs for later retrieval.
+
+For a guest in the campaign, releasing within 14 cm of an available hip
+slot transfers the lease to that slot and advances the epoch. The host
+checks the physical item is within 42 cm of the slot. Hand selectors 3 and
+4 indicate left and right hip. Stored items are kinematic with collisions
+disabled and shared trigger control removed. Only the owner can draw one
+by gripping near it. Slots are temporary and drop items on tracking loss.
+They approximate the waist from the headset and do not use native pockets.
 
 While a guest holds a shared firearm, scoped Harmony patches supply the
 trigger and grip inputs to the host's native fire control and attribute

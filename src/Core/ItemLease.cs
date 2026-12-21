@@ -24,7 +24,7 @@ namespace RetubedCoop
         }
     }
 
-    public enum Side : uint { None, Left, Right }
+    public enum Side : uint { None, Left, Right, LeftHip, RightHip }
 
     // Each free-to-held cycle uses a different epoch. Old requests cannot grab a released item.
     public sealed class ItemLease
@@ -42,7 +42,11 @@ namespace RetubedCoop
 
         public void Release()
         {
-            if (Owner == 0) return;
+            if (Owner != 0) Invalidate();
+        }
+
+        public void Invalidate()
+        {
             Owner = 0;
             Hand = Side.None;
             if (++Epoch == 0) Epoch = 1;
@@ -71,13 +75,58 @@ namespace RetubedCoop
                 (left ? p.LeftGun : p.RightGun).Item == 0;
         }
 
+        public bool Stored => Hand == Side.LeftHip || Hand == Side.RightHip;
+
+        public static TrackedPose Hip(TrackedPose head, Side slot)
+        {
+            float x = 1 - 2 * (head.Qy * head.Qy + head.Qz * head.Qz);
+            float z = 2 * (head.Qx * head.Qz - head.Qw * head.Qy);
+            float length = (float)Math.Sqrt(x * x + z * z);
+            if (length < .01f) { x = 1; z = 0; length = 1; }
+            float distance = (slot == Side.LeftHip ? -.26f : .26f) / length;
+            return new TrackedPose(head.X + x * distance, head.Y - .62f, head.Z + z * distance,
+                0, 0, 0, 1);
+        }
+
+        private void ReleaseOrStore(PoseFrame frame, TrackedPose item, Func<ulong, Side, bool> available)
+        {
+            if (available != null && (Hand == Side.Left ? frame.LeftGrip : frame.RightGrip).Id == 0)
+            {
+                var hand = Hand == Side.Left ? frame.LeftHand : frame.RightHand;
+                for (Side slot = Side.LeftHip; slot <= Side.RightHip; slot++)
+                {
+                    var hip = Hip(frame.Head, slot);
+                    if (DistanceSquared(hand, hip) > .14f * .14f ||
+                        DistanceSquared(item, hip) > .42f * .42f || !available(Owner, slot)) continue;
+                    Hand = slot;
+                    if (++Epoch == 0) Epoch = 1;
+                    return;
+                }
+            }
+            Release();
+        }
+
         public void Resolve(IReadOnlyDictionary<ulong, RemoteTrack> tracks, long now, TrackedPose item,
-            Func<ulong, bool> allowed, Func<TrackedPose, TrackedPose, bool> visible)
+            Func<ulong, bool> allowed, Func<TrackedPose, TrackedPose, bool> visible,
+            Func<ulong, Side, bool> available = null)
         {
             if (Owner != 0)
             {
                 if (!tracks.TryGetValue(Owner, out var held) || now - held.ReceivedAt > 350 ||
-                    !allowed(Owner) || !Wants(held.Latest, Hand)) Release();
+                    !allowed(Owner)) { Release(); return; }
+                var frame = held.Latest;
+                if (Stored)
+                {
+                    for (Side side = Side.Left; side <= Side.Right; side++)
+                    {
+                        if (!Wants(frame, side)) continue;
+                        var hand = side == Side.Left ? frame.LeftHand : frame.RightHand;
+                        if (DistanceSquared(hand, Hip(frame.Head, Hand)) > .3f * .3f) continue;
+                        Hand = side;
+                        break;
+                    }
+                }
+                else if (!Wants(frame, Hand)) ReleaseOrStore(frame, item, available);
                 return;
             }
             float best = .3f * .3f;
