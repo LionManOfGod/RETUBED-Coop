@@ -120,7 +120,7 @@ namespace RetubedCoop
                 if (!stored) continue;
                 var proxy = (GameObject)Proxy.GetValue(pocket);
                 if (!proxy) continue;
-                if (stored.TryGetComponent<MultiGrabInstance>(out var stack))
+                if (StoredStack(stored,out var stack))
                 {
                     AppendPocketStack(stored,stack,proxy.transform,inv);
                     continue;

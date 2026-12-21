@@ -1246,6 +1246,9 @@ magazines and simple loot occupy the final hidden slots. Each supported
 child of a native backpack stack uses its own hidden slot and item token.
 A pocket stack uses one visible slot per child, aligned to the pocket proxy.
 The carrier can only transfer when all members fit and have confirmed drops.
+A restored native grid can index the stack by one member. Capture resolves
+that member to its full group. Splitting first removes the entry actually
+indexed by the grid, even if a different child is being transferred.
 The host restores each as a separate item with its original seed. Seeds
 can repeat. The transfer token distinguishes copies. A partial restore
 leaves the carrier and missing children private. During cleanup the guest

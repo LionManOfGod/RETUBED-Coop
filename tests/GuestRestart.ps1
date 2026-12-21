@@ -86,6 +86,23 @@ try {
         }
         $matchesInLog[-1].Line
     }
+    if ($SecondFacility -and $Stacks) {
+        foreach ($peer in $logs[0..1]) {
+            $rows = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[TravelStack\] stage=([01]) (carrier=[34] seed=-?\d+ members=-?\d+,-?\d+)$')
+            if ($rows.Count -ne 4) { throw "Missing travel stacks in $peer" }
+            foreach ($i in 0,1) {
+                $start = $rows[$i].Matches[0].Groups
+                $end = $rows[$i+2].Matches[0].Groups
+                if ($start[1].Value -ne '0' -or $end[1].Value -ne '1' -or $start[2].Value -ne $end[2].Value) {
+                    throw "Stack changed during travel in $peer"
+                }
+            }
+        }
+        if (!$KeepEquipment -and !(Select-String -LiteralPath $logs[0].FullName -SimpleMatch '[TravelStack] PASS single receipt preserved the other backpack coin.' -Quiet)) {
+            throw 'Missing partial cleanup proof.'
+        }
+        Write-Host 'PASS both players carried their original belt and backpack stacks to the second facility.'
+    }
     if ($SecondFacility -and @(Select-String -LiteralPath $logs[1].FullName -SimpleMatch 'Saved guest return ticket.').Count -ne 2) {
         throw 'Guest failed to replace the original ticket.'
     }

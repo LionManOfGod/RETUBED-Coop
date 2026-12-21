@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 53 cross-level stacks
+
+- Initial desktop run `player_20261221_152250.log` and `player_20261221_152303.log` reported one backpack coin per player after loading Offices. Native grid restoration can index a stack by one child. Reading its parent recovered both members.
+- `./tests/GuestRestart.ps1 -Stacks -SecondFacility -KeepEquipment` preserved all eight coins and the four carrier identities across Upper Reach to Offices. With drops declined, the returning guest restored twelve items including the two native stacks. Host `player_20261221_152507.log`, guests `player_20261221_152519.log` and `player_20261221_152703.log`. All three exited with zero exceptions.
+- `./tests/GuestRestart.ps1 -Stacks -SecondFacility` repeated the travel checks. A simulated single transfer on the host left its other coin in the backpack. After the actual guest quit, the host dropped all twelve guest items once, including all four coins. The returning guest restored zero private items. Host `player_20261221_152753.log`, guests `player_20261221_152805.log` and `player_20261221_152949.log`. All three exited with zero exceptions. Handheld stacks across levels and headset placement remain unverified.
+
 ## Protocol 53 guest restart with stacks
 
 - With the test host declining drops, the returning guest restored twelve private items including two coins in one belt pocket and two in a backpack grid. All four seeds matched and the game rebuilt both native stacks. Host `player_20261221_151732.log`, original guest `player_20261221_151744.log`, returning guest `player_20261221_151854.log`. Reproduce with `./tests/GuestRestart.ps1 -Stacks -KeepEquipment`.

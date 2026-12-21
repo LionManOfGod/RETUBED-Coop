@@ -100,10 +100,21 @@ namespace RetubedCoop
         {
             var stack = child.parentMultiGrab;
             var stored = stack.compoundBody.storable;
-            var storage = stored.inStorage;
+            // Remove exactly the Storable that the native grid indexed.
+            // A restored grid can store one child on behalf of the wrapper.
+            var entry = stored;
+            if (!stored.IsInStorage)
+                foreach (var member in stack.children)
+                    if (member && member.Storable && member.Storable.IsInStorage)
+                    {
+                        entry = member.Storable;
+                        break;
+                    }
+            var storage = entry.inStorage;
             if (trialCoinDef) Debug.Log($"[Stack] Split {stack.children.Count} seed={child.GetComponent<SerializableObjectRoot>().InstanceSeed} storage={storage}");
             if (stored.IsHarnessed) stored.ClearHarnessed();
-            storage?.Remove(stored);
+            if (entry != stored && entry.IsHarnessed) entry.ClearHarnessed();
+            storage?.Remove(entry);
             // With two children the game dissolves the wrapper. With three
             // or more, the remaining items still share the original wrapper.
             var rest = stack.children.Count == 2 ?

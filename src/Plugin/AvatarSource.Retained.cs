@@ -110,6 +110,60 @@ namespace RetubedCoop
             return false;
         }
 
+        internal void CheckTravelStacks(int stage)
+        {
+            Gear();
+            foreach (int carrier in new[] {3,4})
+            {
+                var members = new List<int>();
+                MultiGrabInstance stack = null;
+                for (int i=0; i<look.Count; i++)
+                {
+                    if ((look.PocketMasks[carrier] & (1u << i)) == 0) continue;
+                    var body = pocketRoots[i];
+                    if (!body.throwable || !body.throwable.IsMultiGrabChild) continue;
+                    var group = body.throwable.parentMultiGrab;
+                    if (!group || group.children.Count != 2 || !group.children.Contains(body.throwable) ||
+                        (stack && stack != group) || (carrier == 4) != (i >= look.VisibleCount))
+                        throw new InvalidOperationException("Invalid stack placement in carrier " + carrier);
+                    stack = group;
+                    members.Add(body.GetComponent<Footlong.Serialization.SerializableObjectRoot>().InstanceSeed);
+                }
+                members.Sort();
+                Debug.Log($"[TravelStack] stage={stage} carrier={carrier} seed={look.WearSeeds[carrier]} members={string.Join(",",members)}");
+                if (members.Count != 2) throw new InvalidOperationException("Missing travel stack in carrier " + carrier);
+            }
+        }
+
+        // Exercise the live receipt path on the disposable host's restored
+        // grid while the guest tests dropping its own gear on restart.
+        internal void CheckTravelSplit(SharedItems shared)
+        {
+            var grid = packGrids[slots[4].GetMainStored()].Single(g =>
+                g.GetStored().Any(item => StoredStack(item,out _)));
+            var entry = grid.GetStored().Single(item => StoredStack(item,out _));
+            if (!StoredStack(entry,out var stack) || stack.children.Count != 2)
+                throw new InvalidOperationException("Expected a restored pair.");
+            var first = stack.children[0];
+            var second = stack.children[1];
+            // Prefer splitting the child that isn't the stored representative.
+            var remove = entry == first.Storable ? second : first;
+            var keep = remove == first ? second : first;
+            var removedBody = remove.interactable;
+            var token = ++nextToken;
+            weaponOriginals.Add(token,removedBody);
+            weaponTokens.Add(removedBody,token);
+            ClearOriginal(token,shared);
+            Gear();
+            int index = Array.IndexOf(pocketRoots,keep.interactable,0,look.Count);
+            if (keep.IsMultiGrabChild || !grid.GetStored().Contains(keep.Storable) ||
+                index < look.VisibleCount || (look.PocketMasks[4] & (1u << index)) == 0 ||
+                Array.IndexOf(pocketRoots,removedBody,0,look.Count) >= 0 ||
+                weaponOriginals.ContainsKey(token))
+                throw new InvalidOperationException("Stack remainder lost during cleanup.");
+            Debug.Log("[TravelStack] PASS single receipt preserved the other backpack coin.");
+        }
+
         internal void CheckRetainedTrial()
         {
             int expected = RestartStacks ? 12 : 8;

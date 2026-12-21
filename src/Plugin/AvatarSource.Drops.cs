@@ -38,6 +38,17 @@ namespace RetubedCoop
 
         private readonly Dictionary<Storable,GridStorage[]> packGrids = new();
 
+        // During native deserialization the storage entry may be the first
+        // child, while the object displayed by the grid is the whole stack.
+        private static bool StoredStack(Storable entry,out MultiGrabInstance stack)
+        {
+            if (entry.TryGetComponent(out stack)) return true;
+            var child = entry.interactable ? entry.interactable.throwable : null;
+            if (!child || !child.IsMultiGrabChild || !child.parentMultiGrab) return false;
+            stack = child.parentMultiGrab;
+            return stack.children.Contains(child);
+        }
+
         private bool AppendPack(Storable pack,ref uint mask)
         {
             if (!packGrids.TryGetValue(pack,out var grids))
@@ -51,7 +62,7 @@ namespace RetubedCoop
                 {
                     if (!entry || !ReferenceEquals(entry.inStorage,grid)) return false;
                     occupied++;
-                    if (entry.TryGetComponent<MultiGrabInstance>(out var stack))
+                    if (StoredStack(entry,out var stack))
                     {
                         if (stack.children.Count < 2) return false;
                         foreach (var child in stack.children)
@@ -145,7 +156,7 @@ namespace RetubedCoop
                 if (!OwnTether(source)) return false;
                 var entry = source.GetMainStored();
                 if (!entry || slot < 2 || slot > 4) return false;
-                if (entry.TryGetComponent<MultiGrabInstance>(out var stack))
+                if (StoredStack(entry,out var stack))
                 {
                     if (stack.children.Count < 2) return false;
                     foreach (var child in stack.children)

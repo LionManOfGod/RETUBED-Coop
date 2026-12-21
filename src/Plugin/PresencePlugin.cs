@@ -444,6 +444,14 @@ namespace RetubedCoop
                     session.RestoreAppearanceCounters(appearance.ResumeCounters);
                     if (session.Playing)
                     {
+                        bool travelStacks = RejoinTrial == "write" && AvatarSource.RestartStacks &&
+                            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_SECOND") == "1";
+                        if (travelStacks)
+                        {
+                            if (AdvanceBeforeRestart) appearance.EquipDisconnectTrial();
+                            appearance.CheckTravelStacks(session.StageNumber);
+                            if (!guest && !AdvanceBeforeRestart && !KeepTrial) appearance.CheckTravelSplit(shared);
+                        }
                         if (guest)
                         {
                             session.RemoveWearable = token => appearance.ClearOriginal(token,shared);
@@ -453,7 +461,7 @@ namespace RetubedCoop
                                 appearance.RestoreRetained(retained);
                                 campaign.Rejoining = null;
                             }
-                            if (DisconnectTrial && !AdvanceBeforeRestart && RejoinTrial != "read") appearance.EquipDisconnectTrial();
+                            if (DisconnectTrial && !travelStacks && !AdvanceBeforeRestart && RejoinTrial != "read") appearance.EquipDisconnectTrial();
                         }
                         else
                         {
