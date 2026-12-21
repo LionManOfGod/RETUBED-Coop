@@ -3,6 +3,7 @@ param(
     [switch]$Smoke,
     [switch]$Threat,
     [switch]$ReturnFire,
+    [switch]$Revive,
     [switch]$Combat,
     [switch]$Pair,
     [ipaddress]$BindAddress = '127.0.0.1',
@@ -14,6 +15,11 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
 $Root = (Resolve-Path -LiteralPath $Root).Path
+if ($Revive) {
+    if ($Threat -or $ReturnFire) { throw 'Run -Revive separately from guard trials.' }
+    $Pair = $true
+    $Combat = $true
+}
 if ($ReturnFire) {
     $Pair = $true
     $Threat = $true
@@ -52,6 +58,7 @@ $variables = @{
     RETUBED_COOP_DATA = $profile
     RETUBED_COOP_SMOKE = [int]$Smoke.IsPresent
     RETUBED_COOP_COMBAT = [int]$Combat.IsPresent
+    RETUBED_COOP_REVIVE = [int]$Revive.IsPresent
     RETUBED_COOP_REPLY = [int]$ReturnFire.IsPresent
     RETUBED_COOP_THREAT = [int]$Threat.IsPresent
     RETUBED_COOP_PAIR = [int]$Pair.IsPresent
@@ -77,11 +84,11 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install, $withThreat, $withReply)
+            param($script, $id, $install, $withThreat, $withReply, $withRevive)
             # Stagger both Unity asset loads to limit peak disk and memory pressure.
             Start-Sleep -Seconds 12
-            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -HostAddress '127.0.0.1' -Session $id -Root $install
-        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent
+            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -HostAddress '127.0.0.1' -Session $id -Root $install
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent
     }
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
@@ -93,6 +100,9 @@ try {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if (!$log -or $log.LastWriteTime -lt $started -or !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS Hub capture' -Quiet)) {
             throw 'Missing Hub smoke-test confirmation. Inspect the lab logs.'
+        }
+        if ($Revive -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'saw both revives and wipe' -Quiet)) {
+            throw 'Missing revival or wipe evidence.'
         }
         $proof = if ($HostAddress) { 'PASS native guest health' } else { 'PASS live Sosig' }
         if ($Threat -and !(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) {

@@ -142,20 +142,21 @@ static class Program
         Thread.Sleep(20);
         host.Pump(500);
         Check(host.Rejected >= 5 && host.Tracks[a.LocalId].Latest.Sequence == 11, "invalid senders");
-        Check(!a.PublishHealth(host.LocalId, new HealthSnapshot(1, 0)), "guest cannot publish health");
+        Check(!a.PublishHealth(host.LocalId, new HealthSnapshot(1, 0, Life.Out)), "guest cannot publish health");
         Check(!host.PublishHealth(a.LocalId, new HealthSnapshot(1, float.NaN)), "nonfinite health");
         Check(host.PublishHealth(a.LocalId, new HealthSnapshot(5, 70)), "host damage");
         host.PublishHealth(a.LocalId, new HealthSnapshot(4, 80));
         host.PublishHealth(a.LocalId, new HealthSnapshot(5, 60));
         var spoofHealth = new byte[HealthSnapshot.Size];
-        new HealthSnapshot(6, 0).Encode(spoofHealth, id.ToByteArray(), 1, a.LocalId);
+        new HealthSnapshot(6, 0, Life.Out).Encode(spoofHealth, id.ToByteArray(), 1, a.LocalId);
         spoof.Send(spoofHealth, spoofHealth.Length, a.LocalEndpoint);
         Thread.Sleep(20);
         a.Pump(600);
         b.Pump(600);
-        Check(a.LocalHealth?.Health == 70 && a.Rejected >= 3 && !b.LocalHealth.HasValue,
+        Check(a.LocalHealth?.Health == 70 && a.Rejected >= 3 && !b.LocalHealth.HasValue &&
+            b.HealthStates[a.LocalId].Health == 70,
             "health recipient, revision and host validation");
-        Console.WriteLine("PASS host-only targeted health and duplicate suppression");
+        Console.WriteLine("PASS host-only squad health and duplicate suppression");
         EnemyPackets(host, a, b, c, id, spoof);
         host.Pump(4000);
         Check(host.Tracks.Count == 0, "timeout cleanup");
@@ -282,8 +283,82 @@ static class Program
         Console.WriteLine("PASS shot retry, acknowledgement, endpoint, rate, age and replay checks");
     }
 
+    static void Revives()
+    {
+        var squad = new Squad();
+        var host = squad.Join(1, 100);
+        var guest = squad.Join(2, 150);
+        var h = new TrackedPose(0, 1.7f, 0, 0, 0, 0, 1);
+        var hand = new TrackedPose(0, 1.38f, 0, 0, 0, 0, 1);
+        var pose = new PoseFrame(1, 1, h, hand, hand);
+        void Step(long now, bool clear = true)
+        {
+            squad.Track(1, pose, now);
+            squad.Track(2, pose, now);
+            squad.Tick(now, (_, _) => clear);
+        }
+        guest.Damage(float.NaN);
+        Check(guest.Health == 150, "ignore invalid damage");
+        guest.Damage(200);
+        for (int i = 0; i <= 4900; i += 100) Step(i);
+        Check(guest.State.Progress == 4900 && guest.Phase == Life.Down, "revive takes five seconds");
+        Step(5000, false);
+        Check(guest.State.Progress == 0, "obstruction cancels");
+        Step(5100);
+        Step(5200);
+        squad.Tick(5500);
+        Check(guest.State.Progress == 0, "tracking stall cancels");
+        for (int i = 5600; i <= 10600; i += 100) Step(i);
+        Check(guest.Health == 150 * .3f && guest.Phase == Life.Standing, "30 percent health");
+        guest.Damage(100);
+        Step(11000);
+        squad.Leave(2);
+        squad.Tick(70999);
+        Check(guest.State.Remaining == 1, "disconnect keeps deadline");
+        Check(squad.Join(2, 150) == guest, "same stream preserves life");
+        Step(71000);
+        Check(guest.Phase == Life.Out && !squad.Wiped, "bleed out with teammate");
+        host.Damage(100);
+        Step(71100);
+        Check(squad.Wiped && host.Phase == Life.Wiped && guest.Phase == Life.Wiped, "wipe");
+        squad.Join(3, 100);
+        Step(71200);
+        Check(squad.Wiped, "wipe is terminal");
+        Check(!new HealthSnapshot(1, 0).IsValid && !new HealthSnapshot(1, 1, Life.Out).IsValid &&
+            !new HealthSnapshot(1, 0, Life.Down, 60001).IsValid &&
+            !new HealthSnapshot(1, 0, Life.Down, 1, 5000).IsValid, "invalid states");
+        var four = new Squad();
+        var patient = four.Join(1, 100);
+        var first = four.Join(2, 100);
+        four.Join(3, 100);
+        four.Join(4, 100);
+        patient.Damage(100);
+        void FourStep(int t)
+        {
+            for (ulong id = 1; id <= 4; id++) four.Track(id, pose, t);
+            four.Tick(t);
+        }
+        for (int i = 0; i <= 3000; i += 100) FourStep(i);
+        Check(patient.State.Progress == 3000, "helpers cannot stack");
+        first.Damage(100);
+        FourStep(3100);
+        Check(patient.State.Progress == 0, "switching helper resets timer");
+        var armed = new HeldGun(1, hand, hand);
+        var both = new PoseFrame(2, 2, h, hand, hand, armed, armed);
+        for (int i = 3200; i <= 3500; i += 100)
+        {
+            four.Track(1, pose, i);
+            four.Track(3, both, i);
+            four.Track(4, both, i);
+            four.Tick(i);
+        }
+        Check(patient.State.Progress == 0, "armed hands cannot revive");
+        Console.WriteLine("PASS revival, interruption, stale contact, bleed-out, reconnect and wipe");
+    }
+
     static void Main()
     {
+        Revives();
         Codec();
         Replay();
         Loopback();

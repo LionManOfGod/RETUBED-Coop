@@ -32,6 +32,7 @@ namespace RetubedCoop
 
         private void OnLocalShot(Vector3 position, UnityEngine.Object source)
         {
+            if (session.LocalHealth.HasValue && session.LocalHealth.Value.Phase != Life.Standing) return;
             if (!(source is FirearmBase firearm) || !firearm.itemDef) return;
             var barrels = firearm.GetBarrels();
             if (barrels.Length != 1 || !barrels[0].MuzzleTransform) return;

@@ -31,6 +31,7 @@ namespace RetubedCoop
         private bool sawDisconnect;
         private bool guest;
         private readonly Dictionary<ulong, RemoteTarget> targets = new Dictionary<ulong, RemoteTarget>();
+        private ReviveTrial revive;
         private ThreatTrial trial;
         private ReturnFireTrial reply;
         private EnemyReplication enemies;
@@ -39,7 +40,13 @@ namespace RetubedCoop
         private bool combat;
         private bool combatTest;
         private bool captured;
+        private readonly Squad squad = new Squad();
+        private Squad.Member local;
+        private DownedFireGate gate;
+        private Life appliedPhase;
+        private MaterialPropertyBlock tint;
         private uint? appliedRevision;
+        private long lastReport;
         private long lastHealthSend;
         private long confirmedHitAt;
         private long lastAppliedAt;
@@ -76,6 +83,8 @@ namespace RetubedCoop
                     simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
                 combatTest = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_THREAT") == "1";
                 combat = combatTest || Environment.GetEnvironmentVariable("RETUBED_COOP_COMBAT") == "1";
+                if (pair && combat && !combatTest && Environment.GetEnvironmentVariable("RETUBED_COOP_REVIVE") == "1")
+                    revive = new ReviveTrial();
                 if (combatTest && pair && Environment.GetEnvironmentVariable("RETUBED_COOP_REPLY") == "1")
                     reply = new ReturnFireTrial();
                 if (combatTest && !guest)
@@ -117,6 +126,10 @@ namespace RetubedCoop
                     sceneHandle = SceneManager.GetActiveScene().handle;
                     if (combat)
                     {
+                        tint = new MaterialPropertyBlock();
+                        local = squad.Join(session.LocalId, player.MaxHealth);
+                        gate = new DownedFireGate(player);
+                        player.OnTakeDamage += Damaged;
                         items = new CombatItems();
                         enemies = new EnemyReplication(session, guest, items);
                         fire = new GuestFire(session, items, targets, clock, guest);
@@ -154,6 +167,8 @@ namespace RetubedCoop
                             frame = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head,
                                 frame.LeftHand, frame.RightHand, leftGun, rightGun);
                         }
+                        if (revive != null) frame = revive.Reach(frame, session, guest);
+                        if (combat && !guest) squad.Track(session.LocalId, frame, now);
                         if (!pair || !guest || !Paused(now)) session.Publish(frame);
                         if (simulated != null && !Paused(now))
                         {
@@ -188,6 +203,7 @@ namespace RetubedCoop
                     }
                     if (now < resumeAt + (guest ? 2500 : 1000)) return;
                     if (!guest && (!sawDisconnect || session.Accepted < resumedPackets + 10)) return;
+                    if (revive != null && !revive.Done(now, player, local, probe, session)) return;
                     if (trial != null)
                     {
                         if (confirmedHitAt == 0)
@@ -236,31 +252,106 @@ namespace RetubedCoop
             }
         }
 
+        private void Damaged(Footlong.Damage.DamageSummary hit)
+        {
+            // Player.Damage invokes this event before deciding whether to start solo death.
+            if (!guest && local.Phase == Life.Standing)
+                local.Damage(Mathf.Max(0, local.Health - player.CurrentHealth));
+            if (player.CurrentHealth <= 0) player.SetHealth(1);
+        }
+
+        private readonly RaycastHit[] reachHits = new RaycastHit[32];
+        private string obstruction;
+
+        private bool ClearReach(TrackedPose from, TrackedPose to)
+        {
+            var eye = new Vector3(from.X, from.Y, from.Z);
+            var delta = new Vector3(to.X, to.Y - .32f, to.Z) - eye;
+            int hits = Physics.RaycastNonAlloc(eye, delta.normalized, reachHits, delta.magnitude,
+                Singleton<AIManager>.I.environmentLayerMask & ~(1 << 11), QueryTriggerInteraction.Ignore);
+            if (hits == reachHits.Length) return false;
+            for (int i = 0; i < hits; i++)
+            {
+                var c = reachHits[i].collider;
+                if (!c || c.transform.IsChildOf(player.transform) || c.GetComponentInParent<PlayerHitbox>() ||
+                    c.GetComponentInParent<RemoteHitbox>()) continue;
+                if (revive != null && obstruction != c.name)
+                {
+                    obstruction = c.name;
+                    Debug.Log($"[CoopTrial] Reach blocked by {c.name} layer={c.gameObject.layer} root={c.transform.root.name}");
+                }
+                return false;
+            }
+            return true;
+        }
+
         private void SyncHealth(long now)
         {
+            HealthSnapshot state;
             if (guest)
             {
-                var state = session.LocalHealth;
-                if (!state.HasValue || state.Value.Revision == appliedRevision) return;
-                appliedRevision = state.Value.Revision;
-                lastAppliedAt = now;
-                player.SetHealth(state.Value.Health);
-                Logger.LogInfo($"Applied host health revision {appliedRevision}: {player.CurrentHealth:R}");
-                return;
+                if (!session.LocalHealth.HasValue) return;
+                state = session.LocalHealth.Value;
             }
-
-            foreach (var entry in targets)
+            else
             {
-                var target = entry.Value;
-                if (target.HitCount == 0 && !health.ContainsKey(entry.Key)) continue;
-                bool changed = !health.TryGetValue(entry.Key, out var previous) ||
-                               previous.Health != target.Health;
-                if (changed)
-                    health[entry.Key] = new HealthSnapshot(unchecked(previous.Revision + 1), target.Health);
-                if (changed || now - lastHealthSend >= 150)
-                    session.PublishHealth(entry.Key, health[entry.Key]);
+                foreach (var entry in session.Tracks)
+                    squad.Track(entry.Key, entry.Value.Latest, entry.Value.ReceivedAt);
+                squad.Tick(now, ClearReach);
+                if (revive != null && now - lastReport >= 1500)
+                {
+                    lastReport = now;
+                    foreach (var entry in targets)
+                    {
+                        var other = entry.Value.Member;
+                        var head = local.Pose.Head;
+                        var hand = other.Pose.LeftHand;
+                        Debug.Log($"[CoopTrial] Reach {new Vector3(head.X,head.Y,head.Z)} from {new Vector3(hand.X,hand.Y,hand.Z)} ages={now-local.Seen}/{now-other.Seen} clear={ClearReach(other.Pose.Head,head)} progress={local.State.Progress}/{other.State.Progress}");
+                    }
+                }
+                state = local.State;
+                bool resend = now - lastHealthSend >= 150;
+                SendHealth(session.LocalId, state, resend);
+                foreach (var entry in targets)
+                    SendHealth(entry.Key, entry.Value.Member.State, resend);
+                if (resend) lastHealthSend = now;
             }
-            if (now - lastHealthSend >= 150) lastHealthSend = now;
+            gate.Set(state.Phase);
+            float native = state.Phase == Life.Standing ? state.Health : 1;
+            if (player.CurrentHealth != native) player.SetHealth(native);
+            if (appliedRevision != state.Revision)
+            {
+                if (state.Phase != Life.Down || appliedPhase != Life.Down)
+                    Logger.LogInfo($"Applied host health revision {state.Revision}: {state.Health} ({state.Phase})");
+                appliedRevision = state.Revision;
+                appliedPhase = state.Phase;
+                lastAppliedAt = now;
+            }
+            foreach (var entry in avatars)
+            {
+                HealthSnapshot teammate;
+                if (guest)
+                {
+                    if (!session.HealthStates.TryGetValue(entry.Key, out teammate)) continue;
+                }
+                else teammate = targets[entry.Key].Member.State;
+                var head = entry.Value[0];
+                var renderer = head.GetChild(0).GetComponent<Renderer>();
+                var color = teammate.Phase == Life.Standing ? new Color(.05f, .8f, .95f) :
+                    teammate.Phase == Life.Down ? Color.Lerp(Color.red, Color.green, teammate.Progress / 5000f) :
+                    Color.gray;
+                tint.SetColor("_BaseColor", color);
+                renderer.SetPropertyBlock(tint);
+            }
+        }
+
+        private void SendHealth(ulong id, HealthSnapshot state, bool resend)
+        {
+            if (!resend && health.TryGetValue(id, out var previous) &&
+                (previous.Revision == state.Revision || (previous.Phase == Life.Down && state.Phase == Life.Down)))
+                return;
+            health[id] = state;
+            session.PublishHealth(id, state);
         }
 
         private bool Paused(long now) => pauseAt != 0 && now >= pauseAt && now < resumeAt;
@@ -331,11 +422,10 @@ namespace RetubedCoop
                     if (combat) guns.Add(entry.Key, new[] { new HeldGunView(), new HeldGunView() });
                     if (!guest)
                     {
-                        var target = new RemoteTarget(player, markers[0]);
+                        var target = new RemoteTarget(player, markers[0], squad.Join(entry.Key, player.MaxHealth));
                         targets.Add(entry.Key, target);
                         if (combat)
                         {
-                            if (health.TryGetValue(entry.Key, out var saved)) target.RestoreHealth(saved.Health);
                             target.AttachHitboxes(player);
                         }
                     }
@@ -366,6 +456,7 @@ namespace RetubedCoop
         {
             if (targets.TryGetValue(id, out var target))
             {
+                squad.Leave(id);
                 target.Dispose();
                 targets.Remove(id);
             }
@@ -396,6 +487,9 @@ namespace RetubedCoop
 
         private void StopSession()
         {
+            if (player && local != null) player.OnTakeDamage -= Damaged;
+            gate?.Dispose();
+            gate = null;
             fire?.Dispose();
             fire = null;
             enemies?.Dispose();

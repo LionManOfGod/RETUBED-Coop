@@ -46,7 +46,7 @@ Use a fresh session GUID for each new run.
 
 ## Test boundaries
 
-Each guest gets one unarmed AI entity on the host. Its native writer follows
+Each guest gets one AI entity on the host. Its native writer follows
 the remote head. Tracking expiry disposes that player's entity and markers.
 Combat mode adds separate head and torso colliders, configured from native
 PlayerHitbox layers, materials and multipliers. Native IGetHit callbacks use
@@ -54,13 +54,36 @@ the game's unarmored damage calculation. The desktop threat test requires
 the hostile guard's visible MainThreat and the projectile source to match
 the tracked target and guard respectively.
 
-Health snapshots are 40 bytes. They share the first 32 header bytes with poses
-except type 2 denotes health and the stream ID is the recipient. Offsets 32 and
-36 hold a uint32 revision and binary32 absolute health. Only the host sends
-these, on change and every 150 ms afterwards. A guest checks endpoint,
-session, room, recipient, value and revision before calling Player.SetHealth.
-Host health state persists across tracking stalls for the same stream ID.
-There is no cross-session identity, armor, healing reconciliation or revive yet.
+Health snapshots are 52 bytes. Type 2 uses the stream ID of the player whose
+health is reported. Offsets 32 and 36 hold a uint32 revision and binary32
+absolute health. Offsets 40, 44 and 48 hold uint32 life phase, bleed time
+remaining and revive progress in milliseconds. Only the host broadcasts
+these, on phase or health change and every 150 ms. Guests check the host
+endpoint, session, room, tracked subject, values and per-player revision.
+The host retains health across tracking stalls for the same stream ID.
+
+## Downing and recovery
+
+The host decides life state. Standing (0) becomes downed (1) on lethal
+damage. A 60-second timeout leads to elimination (2). If no connected
+player is standing, the whole squad enters a terminal wipe (3). The Hub
+lab keeps the wiped session open for observation until the players exit.
+
+To revive, hold a hand without a firearm within 30 cm of the teammate's
+upper chest, 32 cm below their head. Both poses must be fresh within 250 ms,
+the helper's hand must be within 1.5 m of their head, and the environment
+must allow line of sight. Contact by the same standing helper for five
+seconds restores 30 percent of maximum health. Losing contact, changing
+helpers, or a tracking stall resets the timer. The original bleed deadline
+continues through tracking loss.
+
+Player.Damage raises OnTakeDamage before it starts solo death. The plugin
+uses this callback and a one-hit-point native floor while incapacitated.
+The host blocks guest shots from downed players. A session-scoped Harmony
+prefix stops FirearmBase.Fire on locally held guns while incapacitated.
+Direct scripted death paths, movement restrictions, item use, spectator
+mode, next-level respawn, campaign termination and save cleanup remain open.
+The test uses unarmored hitboxes and a common maximum health for all players.
 
 ## Enemy replication
 
@@ -111,5 +134,5 @@ multiple-projectile rounds and latency compensation are pending.
 4. Prototype shared item ownership, ammunition and authoritative shots.
 5. Compare generated rooms and mods before facility entry.
 6. Add online rooms and relay after provider eligibility and SDK checks.
-7. Complete voice, pings, revival, economy, isolated campaign saves and sandbox.
+7. Complete voice, pings, spectator and respawn handling, economy, isolated campaign saves and sandbox.
 8. Measure four-player performance and test full campaigns before release.

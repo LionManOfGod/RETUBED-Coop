@@ -76,3 +76,21 @@ shutdown. This remains intermittent. The final paired run required an unarmed
 AI write after six armed writes. It passed with matching health 46.6935959
 and zero exceptions on both sides. The scripted trial uses a captured pistol
 pose, so real VR grip detection and visual alignment still need headset tests.
+
+## Host-controlled revives and wipe
+
+Type 2 now broadcasts each teammate's health, life phase, remaining bleed
+time and progress. Combat mode intercepts lethal Player.Damage through its
+native event. A scoped fire gate covers locally held firearms. Red teammate
+markers turn green during rescue. Wipes remain terminal in the Hub lab.
+
+Seven standalone groups passed, including four-member rescue arbitration,
+tracking interruption, bleed-out and same-stream reconnect. Initial desktop
+revive attempts correctly refused contact through Hub geometry. The desktop
+head was 20 cm above the raised floor and the scripted chest was below it.
+The Revive trial now places each test head 1.65 m above measured ground.
+Both clients reported 100 standing, zero down, 30 standing and zero wiped.
+Both exited with zero exceptions. Damage to the guest and hand movement
+are scripted. Native host lethal damage uses Player.Damage. The trial
+does not verify VR grip detection, locomotion limits or campaign teardown.
+The ReturnFire regression also passed with matching health 66.7507553 and zero exceptions on both clients.

@@ -31,6 +31,7 @@ Inspect the BepInEx logs and game summaries under `build/lab` for exceptions.
 ./scripts/Start-Hub.ps1 -Threat
 ./scripts/Start-Hub.ps1 -Pair -Threat
 ./scripts/Start-Hub.ps1 -ReturnFire
+./scripts/Start-Hub.ps1 -Revive
 ```
 
 Threat mode spawns one hostile guard in a disposable desktop Hub. The guard
@@ -47,8 +48,11 @@ ReturnFire launches two isolated desktop clients. After the guard lands two
 hits, the test stops its attack and fires a native guest pistol at the guard.
 The host checks that a single projectile credited to the guest caused damage.
 The host also checks the guest pistol appears in its AI targeting state and
-clears when holstered. The guest checks its receipt and the guard's replicated damage state. The
-scripted shot and guard are confined to desktop tests.
+clears when holstered. The guest checks its receipt and the guard's replicated
+damage state. The scripted shot and guard are confined to desktop tests.
+
+Revive runs a separate desktop pair with scripted head and hand poses. It checks
+lethal damage to the host, a guest rescue, a host rescue and a squad wipe.
 
 ## Two-PC headset check
 
@@ -78,8 +82,14 @@ held firearm meshes and the host supplies each guest's aim to native AI. Host-si
 enemies appear as visual proxies on guests, using the guest's local game assets.
 Guest fire currently supports single-barrel, single-projectile rounds. Host
 ballistics use the round's base velocity. Shared ammo accounting, weapon
-attachments, revives and synchronized deaths remain pending. The headset path
+attachments and campaign death handling remain pending. The headset path
 does not spawn a guard.
+
+In combat, a red head marker means a teammate is down. Hold a hand without
+a firearm about 32 cm below their head for five seconds. The marker turns
+green as revival progresses. A revive restores 30% health. After 60 seconds
+the player is out. Gray means eliminated or wiped. A wipe is final for
+that lab session. Exit both clients and launch a fresh session to restart.
 Only share source or the plugin DLL. The ignored lab contains local runtime
 libraries, test saves and logs.
 

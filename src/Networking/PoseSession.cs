@@ -20,6 +20,8 @@ namespace RetubedCoop
         public const int MaxEnemies = 32;
         public IReadOnlyDictionary<ulong, EnemyTrack> Enemies => enemies;
         private readonly byte[] healthBuffer = new byte[HealthSnapshot.Size];
+        private readonly Dictionary<ulong, HealthSnapshot> healthStates = new Dictionary<ulong, HealthSnapshot>();
+        public IReadOnlyDictionary<ulong, HealthSnapshot> HealthStates => healthStates;
         public HealthSnapshot? LocalHealth { get; private set; }
         private readonly byte[] outgoing = new byte[PosePacket.Size];
         private readonly Dictionary<ulong, RemoteTrack> tracks = new Dictionary<ulong, RemoteTrack>();
@@ -145,9 +147,9 @@ namespace RetubedCoop
 
         public bool PublishHealth(ulong player, HealthSnapshot state)
         {
-            if (host != null || !routes.TryGetValue(player, out var destination) ||
+            if (host != null || (player != LocalId && !routes.ContainsKey(player)) ||
                 !state.Encode(healthBuffer, session, room, player)) return false;
-            Send(healthBuffer, destination, HealthSnapshot.Size);
+            Broadcast(healthBuffer, 0, HealthSnapshot.Size);
             return true;
         }
 
@@ -188,6 +190,7 @@ namespace RetubedCoop
                 inactive[id] = tracks[id];
                 tracks.Remove(id);
                 routes.Remove(id);
+                healthStates.Remove(id);
             }
 
             expired.Clear();
@@ -233,11 +236,14 @@ namespace RetubedCoop
             }
             if (host != null && length == HealthSnapshot.Size)
             {
-                if (!HealthSnapshot.TryDecode(incoming, length, session, room, LocalId, out var health))
+                if (!HealthSnapshot.TryDecode(incoming, length, session, room, out var subject, out var health) ||
+                    (subject != LocalId && !tracks.ContainsKey(subject)))
                     return false;
-                if (LocalHealth.HasValue && unchecked((int)(health.Revision - LocalHealth.Value.Revision)) <= 0)
+                if (healthStates.TryGetValue(subject, out var prior) &&
+                    unchecked((int)(health.Revision - prior.Revision)) <= 0)
                     return false;
-                LocalHealth = health;
+                healthStates[subject] = health;
+                if (subject == LocalId) LocalHealth = health;
                 return true;
             }
             if (!PosePacket.TryDecode(incoming, length, session, room, out var packet)) return false;

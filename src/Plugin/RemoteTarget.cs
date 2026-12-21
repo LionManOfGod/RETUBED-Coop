@@ -16,15 +16,10 @@ namespace RetubedCoop
         private bool disposed;
         public Entity Id => entity;
         public bool Active => !disposed && head && Health > 0;
-        public float Health { get; private set; }
+        public Squad.Member Member { get; }
+        public float Health => Member.Health;
         public Entity LastAttacker { get; private set; }
         public int HitCount { get; private set; }
-
-        public void RestoreHealth(float value)
-        {
-            Health = Mathf.Clamp(value, 0, Health);
-            if (Health == 0) system.MarkDestroy(entity);
-        }
 
         public void AttachHitboxes(Player player)
         {
@@ -37,20 +32,19 @@ namespace RetubedCoop
         public void RecordHit(Entity attacker, float damage)
         {
             if (!Active || !(damage > 0) || float.IsInfinity(damage)) return;
-            Health = Mathf.Max(0, Health - damage);
+            Member.Damage(damage);
             LastAttacker = attacker;
             HitCount++;
             Debug.Log($"[CoopTrial] Remote ballistic hit from {attacker}, damage={damage}, health={Health}");
-            if (Health == 0) system.MarkDestroy(entity);
         }
         public ArmedComp Arms;
         public int ArmedWrites { get; private set; }
         public bool Holstered { get; private set; }
         public int Writes { get; private set; }
 
-        public RemoteTarget(Player player, Transform head)
+        public RemoteTarget(Player player, Transform head, Squad.Member member)
         {
-            Health = player.MaxHealth;
+            Member = member;
             Entity nativePlayer = player.AIEntity;
             system = AISystem.Instance;
             this.head = head;
@@ -85,7 +79,14 @@ namespace RetubedCoop
         {
             if (disposed || !head || target != entity) return;
             system.UpdateTransform(entity, head);
-            if (!Active) return;
+            var perception = manager.GetComponentData<AIEntity>(entity);
+            perception.MaxPerceivedRange = Active ? float.PositiveInfinity : 0;
+            manager.SetComponentData(entity, perception);
+            if (!Active)
+            {
+                manager.SetComponentData(entity, default(ArmedComp));
+                return;
+            }
             manager.SetComponentData(entity, Arms);
             if (Arms.armedFirearm)
             {
