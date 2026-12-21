@@ -339,7 +339,7 @@ On a facility disconnect the avatar stays in place until the level changes.
 After 30 seconds, supported equipment drops beside it. The host drops
 backpack magazines, supported self-loading firearms and simple loot
 such as small metal containers separately from the empty pack.
-Each supported item in a backpack stack drops separately and counts
+Each supported item in a backpack or pocket stack drops separately and counts
 toward the 24 items shared by the grid and visible pockets. Loose coins
 stay physical until a player deposits them.
 If a grid contains unsupported items, exceeds capacity or lacks a confirmed

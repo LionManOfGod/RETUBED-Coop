@@ -643,7 +643,7 @@ try {
                         }
                     }
                 }
-                if ($env:RETUBED_COOP_TRIAL_STACK -eq '1') {
+                if ($env:RETUBED_COOP_TRIAL_STACK -eq '1' -or $env:RETUBED_COOP_TRIAL_POCKET_STACK -eq '1') {
                     $coins = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[Stack\] (\S+) seed=(-?\d+) offline=(True|False) simple=True')
                     if ($coins.Count -ne 3 -or
                         !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Stack] PASS retained only the offline coin.' -Quiet)) {
@@ -961,7 +961,7 @@ try {
         $summary = Get-Item "$($log.FullName).summary.txt" -ErrorAction SilentlyContinue
         if (!$summary -or $summary.LastWriteTime -lt $started -or
             !(Select-String -LiteralPath $summary.FullName -Pattern '^exceptions: 0 ' -Quiet)) {
-            if ($env:RETUBED_COOP_TRIAL_DRAW_TETHER -in '1','Left','Both','Swap' -or $env:RETUBED_COOP_TRIAL_STACK -eq '1') {
+            if ($env:RETUBED_COOP_TRIAL_DRAW_TETHER -in '1','Left','Both','Swap' -or $env:RETUBED_COOP_TRIAL_STACK -eq '1' -or $env:RETUBED_COOP_TRIAL_POCKET_STACK -eq '1') {
                 throw "Gear trial requires zero exceptions. Inspect $logs."
             }
             Write-Warning "Inspect the game exception summary in $logs."

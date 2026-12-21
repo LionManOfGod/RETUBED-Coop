@@ -53,7 +53,7 @@ namespace RetubedCoop
                 !catalog.TryGetId(serial.ItemDef.GetAsset(),out uint content)) return;
             if (index < Appearance.Capacity && look.Items[index] != content) return;
             if (!item.GetComponent<SelfLoadingFirearm>() && !item.GetComponent<Magazine>() &&
-                !SimpleLoot(item.gameObject,serial.ItemDef.GetAsset(),index >= look.VisibleCount && index < look.Count)) return;
+                !SimpleLoot(item.gameObject,serial.ItemDef.GetAsset(),index < look.Count)) return;
             if (!weaponTokens.TryGetValue(item,out var token))
             {
                 if (nextToken >= 1024) return;

@@ -118,14 +118,19 @@ namespace RetubedCoop
                 if (pocket.virtualPocket && !pocket.virtualPocketSource) continue;
                 var stored = pocket.GetMainStored();
                 if (!stored) continue;
+                var proxy = (GameObject)Proxy.GetValue(pocket);
+                if (!proxy) continue;
+                if (stored.TryGetComponent<MultiGrabInstance>(out var stack))
+                {
+                    AppendPocketStack(stored,stack,proxy.transform,inv);
+                    continue;
+                }
                 // Native storage can hold a compound wrapper without a catalog
                 // entry. Its primary child owns the actual definition and mounts.
                 var primary = SharedItems.Primary(stored.interactable);
                 if (primary && primary != stored.interactable && primary.TryGetComponent<Storable>(out var child))
                     stored = child;
                 if (!stored.Def || !stored.Def.Item) continue;
-                var proxy = (GameObject)Proxy.GetValue(pocket);
-                if (!proxy) continue;
                 var t = proxy.transform;
                 var offset = inv * (t.position - player.Head.position);
                 float scale = Mathf.Abs(t.lossyScale.x);

@@ -209,6 +209,36 @@ static partial class Program
         Pump(123200);
         Check(copies==2 && declined==1 && cleared=="1716" && !host.Parked(guest.LocalId),
             "only successful stack members clear on rejoin");
+        Array.Clear(gear.PocketMasks);
+        Array.Clear(gear.WearTokens);
+        Array.Clear(gear.Worn);
+        gear.Count = 2;
+        gear.GridCount = 0;
+        gear.Worn[2] = 92;
+        gear.WearTokens[2] = 19;
+        gear.PocketMasks[2] = 3;
+        guest.Publish(Frame(14,123500));
+        guest.PublishLook(gear,0);
+        foreach (int i in new[] { 1, 1, 0 })
+            guest.PublishPersonal(gear,i,(uint)(20+i),81,new ExtractedItem(111));
+        Pump(123510);
+        int rigs = 0;
+        host.DropWearable = (_,slot,_,_,_) =>
+        {
+            Check(slot==2 && copies==4,"rig waits for both visible members");
+            rigs++;
+            return true;
+        };
+        Pump(153510);
+        Pump(154020);
+        cleared = "";
+        guest.Publish(Frame(15,154100));
+        Pump(154100);
+        guest.Publish(Frame(16,154200));
+        Pump(154200);
+        Check(copies==4 && rigs==1 && cleared=="212019" && !host.Parked(guest.LocalId),
+            "visible stack members clear once before the rig");
+        Console.WriteLine("PASS visible pocket stack with duplicate member delivery");
         Console.WriteLine("PASS equal-seed stack members, duplicate delivery and partial drop recovery");
         Console.WriteLine("PASS replayed drop receipts acknowledge without repeated item removal");
         Console.WriteLine("PASS drawn tether drop order, missing hand and overlapping carrier protection");

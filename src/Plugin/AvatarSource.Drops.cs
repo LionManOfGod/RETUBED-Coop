@@ -57,10 +57,10 @@ namespace RetubedCoop
                         foreach (var child in stack.children)
                         {
                             if (!child || child.parentMultiGrab != stack || !child.IsMultiGrabChild ||
-                                !AppendGridItem(child.interactable,ref next,ref mask)) return false;
+                                !AppendStoredItem(child.interactable,ref next,ref mask)) return false;
                         }
                     }
-                    else if (!AppendGridItem(SharedItems.Primary(entry.interactable),ref next,ref mask)) return false;
+                    else if (!AppendStoredItem(SharedItems.Primary(entry.interactable),ref next,ref mask)) return false;
                 }
                 if (occupied != grid.StoredCount) return false;
             }
@@ -69,7 +69,7 @@ namespace RetubedCoop
             return true;
         }
 
-        private bool AppendGridItem(Interactable item, ref int next, ref uint mask)
+        private bool AppendStoredItem(Interactable item, ref int next, ref uint mask)
         {
             if (!item || next >= Appearance.Capacity || System.Array.IndexOf(pocketRoots,item,0,next) >= 0 ||
                 !item.TryGetComponent<SerializableObjectRoot>(out var root) ||
@@ -80,6 +80,38 @@ namespace RetubedCoop
             look.Mounts[next] = new TrackedPose(0,0,0,0,0,0,1);
             look.Scale[next] = 1;
             mask |= 1u << next++;
+            return true;
+        }
+
+        private void AppendPocketStack(Storable entry,MultiGrabInstance stack,Transform proxy,Quaternion inv)
+        {
+            int next = look.Count;
+            uint mask = 0;
+            float scale = Mathf.Abs(proxy.lossyScale.x);
+            if (stack.children.Count < 2 || stack.children.Count > Appearance.Capacity-next ||
+                !(scale > 0 && scale <= 3)) return;
+            var origin = entry.PocketOrigin.WorldPosition(entry.transform);
+            var undo = Quaternion.Inverse(entry.PocketOrigin.WorldRotation(entry.transform));
+            foreach (var child in stack.children)
+            {
+                if (!child || !child.IsMultiGrabChild || child.parentMultiGrab != stack || !child.Storable ||
+                    !AppendStoredItem(child.interactable,ref next,ref mask)) return;
+                var point = child.Storable.PocketOrigin;
+                var local = undo * (point.WorldPosition(child.transform)-origin);
+                var offset = inv * (proxy.TransformPoint(local)-player.Head.position);
+                if (offset.sqrMagnitude > 9) return;
+                look.Mounts[next-1] = Pose(offset,inv*proxy.rotation*undo*point.WorldRotation(child.transform));
+                look.Scale[next-1] = scale;
+            }
+            look.Count = next;
+        }
+
+        private bool MarkPocket(Interactable root,ref uint mask)
+        {
+            if (!root) return false;
+            int index = System.Array.IndexOf(pocketRoots,root,0,look.Count);
+            if (index < 0 || (mask & (1u << index)) != 0) return false;
+            mask |= 1u << index;
             return true;
         }
 
@@ -113,11 +145,14 @@ namespace RetubedCoop
                 if (!OwnTether(source)) return false;
                 var entry = source.GetMainStored();
                 if (!entry || slot < 2 || slot > 4) return false;
-                var root = SharedItems.Primary(entry.interactable);
-                if (!root) return false;
-                int index = System.Array.IndexOf(pocketRoots,root,0,look.Count);
-                if (index < 0 || (mask & (1u << index)) != 0) return false;
-                mask |= 1u << index;
+                if (entry.TryGetComponent<MultiGrabInstance>(out var stack))
+                {
+                    if (stack.children.Count < 2) return false;
+                    foreach (var child in stack.children)
+                        if (!child || !child.IsMultiGrabChild || child.parentMultiGrab != stack ||
+                            !MarkPocket(child.interactable,ref mask)) return false;
+                }
+                else if (!MarkPocket(SharedItems.Primary(entry.interactable),ref mask)) return false;
             }
             return true;
         }
@@ -222,6 +257,8 @@ namespace RetubedCoop
         private Interactable trialPackMag, trialPackLoot;
         private Storable offlineLoot;
         private GridStorage trialStackGrid;
+        private Pocket trialStackPocket;
+        private static bool PocketStackTrial => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_POCKET_STACK") == "1";
         private Throwable firstCoin, secondCoin, offlineCoin;
         private ItemDef trialCoinDef;
 
@@ -231,7 +268,15 @@ namespace RetubedCoop
             var coin = obj.GetComponent<Throwable>();
             var serial = obj.GetComponent<SerializableObjectRoot>();
             Debug.Log($"[Stack] {trialCoinDef.name} seed={serial.InstanceSeed} offline={offline} simple={SimpleLoot(obj,trialCoinDef)}");
-            if (!coin || !coin.multiGrabProfile || !trialStackGrid.DumpStore(coin.Storable,false))
+            if (PocketStackTrial && coin && coin.multiGrabProfile)
+            {
+                if (!trialStackPocket)
+                    trialStackPocket = mounts.Take(18).FirstOrDefault(p => p && !p.Occupied && p.CanStore(coin.Storable));
+                if (!trialStackPocket || !trialStackPocket.CanStore(coin.Storable))
+                    throw new System.InvalidOperationException("No eligible coin pocket.");
+                trialStackPocket.Store(coin.Storable,false);
+            }
+            else if (!coin || !coin.multiGrabProfile || !trialStackGrid.DumpStore(coin.Storable,false))
                 throw new System.InvalidOperationException("Trial coin did not fit.");
             return coin;
         }
@@ -255,7 +300,7 @@ namespace RetubedCoop
                 if (!grids.Any(grid => grid.DumpStore(offlineLoot,false)) || !offlineLoot.IsInStorage)
                     throw new System.InvalidOperationException("Offline loot did not fit in trial pack.");
                 Debug.Log($"[Disconnect] Added offline loot seed={offlineSeed}");
-                if (trialStackGrid)
+                if (trialCoinDef)
                 {
                     offlineCoin = AddTrialCoin(true);
                     if (!offlineCoin.IsMultiGrabChild || offlineCoin.parentMultiGrab != firstCoin.parentMultiGrab ||
@@ -358,7 +403,7 @@ namespace RetubedCoop
             Debug.Log($"[Disconnect] Pack loot {defLoot.name} seed={serial.InstanceSeed} components={serial.Components.Length} simple={SimpleLoot(loot,defLoot)}");
             if (!grids.Any(grid => grid.DumpStore(loot.GetComponent<Storable>(),false)))
                 throw new System.InvalidOperationException("No backpack grid for trial loot.");
-            if (System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STACK") == "1")
+            if (PocketStackTrial || System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STACK") == "1")
             {
                 trialCoinDef = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d =>
                     d && d.TryGetProperty<ItemMoneyDef>(out var money) && money.Denomination == 1);
@@ -367,7 +412,8 @@ namespace RetubedCoop
                 secondCoin = AddTrialCoin(false);
                 if (!firstCoin.IsMultiGrabChild || firstCoin.parentMultiGrab != secondCoin.parentMultiGrab)
                     throw new System.InvalidOperationException("Two coins did not stack.");
-                Debug.Log("[Stack] PASS two confirmed candidates in one grid cell.");
+                Debug.Log(trialStackPocket ? "[Stack] PASS two candidates in pocket " + trialStackPocket.name :
+                    "[Stack] PASS two confirmed candidates in one grid cell.");
             }
         }
 

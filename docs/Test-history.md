@@ -2,6 +2,11 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 stacked pocket loot
+
+- `RETUBED_COOP_TRIAL_POCKET_STACK=1` passed on desktop (host `player_20261221_150732.log`, guest `player_20261221_150744.log`). The guest stacked two coins in belt pocket `Pocket_Medium_L2` and added a third during the outage. After 30 seconds the host restored seeds −435775581 and −819878210 once each and dropped the belt. The guest kept only the offline coin 1796939518 on reconnect. Both processes exited with zero exceptions.
+- Three-peer UDP delivered a repeated member of a visible chest pocket stack with matching seeds. Both distinct items dropped before the rig and cleared once. VR alignment, handheld stacks and scene changes remain open.
+
 ## Protocol 52 stacked backpack loot
 
 - The initial guest lost a loose coin after splitting a three-item stack. After separating loose items and clearing inherited motion, `RETUBED_COOP_TRIAL_STACK=1` passed on desktop (host `player_20261221_150105.log`, guest `player_20261221_150117.log`).

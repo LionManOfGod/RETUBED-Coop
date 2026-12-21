@@ -1239,9 +1239,11 @@ Both ends of the tether must agree, including a virtual pocket linked to
 its physical source. A backpack's supported guns,
 magazines and simple loot occupy the final hidden slots. Each supported
 child of a native backpack stack uses its own hidden slot and item token.
+A pocket stack uses one visible slot per child, aligned to the pocket proxy.
+The carrier can only transfer when all members fit and have confirmed drops.
 The host restores each as a separate item with its original seed. Seeds
 can repeat. The transfer token distinguishes copies. A partial restore
-leaves the pack and missing children private. During cleanup the guest
+leaves the carrier and missing children private. During cleanup the guest
 splits the confirmed child out of its current stack, then tries to return
 the remainder to storage. The last pair dissolves to individual items.
 Loose leftovers are separated in front of the guest with their inherited
@@ -1386,7 +1388,8 @@ and verify that cleanup releases the guest's hand on reconnect. Use
 `Swap` starts with the right hand, moves the pistol to the left while
 offline and then picks up an unrelated item in the original hand.
 `RETUBED_COOP_TRIAL_STACK=1` adds a native two-coin stack to the pack
-before disconnect and a third coin while offline.
+before disconnect and a third coin while offline. Use
+`RETUBED_COOP_TRIAL_POCKET_STACK=1` instead for the same trial in a rig pocket.
 
 An old request cannot reclaim the released object. Release speed is capped
 at 8 m/s. Native host storage suspends generated items, invalidates
