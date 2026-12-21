@@ -84,7 +84,9 @@ namespace RetubedCoop
             if (picked != 0) p = Vector3.Lerp(p, slotPoint, (now - picked)/500f);
             var hand = new TrackedPose(p.x,p.y,p.z,0,0,0,1);
             var head = new TrackedPose(p.x,p.y+.05f,p.z,0,0,0,1);
-            return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,hand,hand),false,true);
+            // Release after each deposit before reaching for another coin.
+            bool grip = previous == 0 || (previous < 2*denomination && now-paidAt > 600);
+            return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,hand,hand),false,grip);
         }
     }
 }

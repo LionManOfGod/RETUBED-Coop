@@ -179,8 +179,14 @@ one shared item. The nearest free pocket large enough wins. Grip near it
 to draw. Levels provide a fallback hip slot 26 cm to either side and
 62 cm below the headset where no holster is equipped. In the Hub only
 equipped pockets accept shared items.
-Losing tracking for over 350 ms drops the item. Individual item actions such as consuming
-a pickup or paying a vendor are still pending. Exit both clients to end the test.
+Losing tracking for over 350 ms drops the item.
+
+To use a shared health capsule in a facility, hold it to your mouth or
+release and squeeze the trigger while gripping it. The holder heals over
+time. A downed teammate still needs a revive. Other guest powerups and
+vendor payments remain open. For the desktop campaign trial use
+`RETUBED_COOP_TRIAL_HEAL=1` for the trigger or
+`RETUBED_COOP_TRIAL_HEAL=mouth` for eating, with seed `-2000510018`.
 
 ## Recyclers and extraction
 

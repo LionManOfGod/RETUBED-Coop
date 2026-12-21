@@ -137,6 +137,10 @@ namespace RetubedCoop
             public uint Content, Sequence, Shots, InsertedId;
             public Magazine Inserted;
             public ReloadLatch Reload;
+            public PowerupCapsule Capsule;
+            public TriggerLatch Crush;
+            public uint CrushEpoch;
+            public Side CrushHand;
             public DetachLatch Detach;
             public ItemState Snapshot;
             public Attachment[] Mounted;
@@ -167,6 +171,7 @@ namespace RetubedCoop
                 hands = player.gameObject.AddComponent<SharedHands>();
                 hands.Bind(player);
                 session.ItemReceived += Receive;
+                session.ItemConsumed += RetireLoose;
             }
             else PortGameEvents.Shot += OnShot;
         }
@@ -224,6 +229,7 @@ namespace RetubedCoop
                 !item.TryGetComponent<SerializableObjectRoot>(out var root)) return;
             var def = root.ItemDef.GetAsset();
             if (!def || !items.TryGetId(def, out uint content)) return;
+            var capsule = item.GetComponent<PowerupCapsule>();
             var gun = item.GetComponent<SelfLoadingFirearm>();
             if (gun && gun.GetBarrels().Length == 1 && gun.GetBarrel(0).MuzzleTransform &&
                 gun.GetBarrel(0).chamber != null && gun.FireControlGroup != null)
@@ -233,10 +239,10 @@ namespace RetubedCoop
             else
             {
                 gun = null;
-                if (!loot && !item.GetComponent<SecCard>() && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
+                if (!loot && !capsule && !item.GetComponent<SecCard>() && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
                     !(item.TryGetComponent<Attachment>(out var part) && !part.Attached && MountedGrip(item.gameObject))) return;
             }
-            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun,
+            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Capsule = capsule,
                 Mounted = gun ? new Attachment[ItemState.MaxParts] : null,
                 Fore = gun ? Foregrips(gun.gameObject,gun.mainGrip) : null,
                 Support = gun ? SupportPoint(gun.gameObject, gun.mainGrip) : null, Generated = loot });
@@ -352,6 +358,7 @@ namespace RetubedCoop
             {
                 if (member.TryGetComponent<Interactable>(out var other) && bodies.TryGetValue(other, out var body))
                 {
+                    NotifyConsumed(body.Lease.Id);
                     Restore(other, body, false);
                     bodies.Remove(other);
                 }
@@ -368,6 +375,7 @@ namespace RetubedCoop
         {
             if (bodies.TryGetValue(item, out var body))
             {
+                NotifyConsumed(body.Lease.Id);
                 Restore(item, body, false);
                 bodies.Remove(item);
             }
@@ -626,6 +634,7 @@ namespace RetubedCoop
             }
             Register(player.LeftInteractionHand.HoldingInteractable);
             Register(player.RightInteractionHand.HoldingInteractable);
+            RepeatNotices(now);
             gone.Clear();
             int refreshBudget = 16;
             foreach (var pair in bodies)
@@ -650,6 +659,7 @@ namespace RetubedCoop
                 var oldOwner = lease.Owner;
                 var oldHand = lease.Hand;
                 Drive(item, body, now);
+                if (body.Capsule && TryHeal(item, body, now)) continue;
                 bool changed = resumed || oldOwner != lease.Owner || oldHand != lease.Hand;
                 if (!changed && now < nextSend) continue;
                 if (session.Playing && !changed && lease.Owner == 0 && item.Rigidbody.IsSleeping())
@@ -690,10 +700,34 @@ namespace RetubedCoop
                 session.PublishItem(Last);
             }
             foreach (var item in gone) bodies.Remove(item);
+            foreach (var item in consumed) Consume(item);
+            consumed.Clear();
             DetachForegrips(now);
             ReloadHeldGuns(now);
             if (now >= nextSend) nextSend = now + 50;
         }
+
+        private readonly List<(uint Id,int Remaining)> notices = new List<(uint,int)>();
+        private long resendAt;
+
+        private void NotifyConsumed(uint id)
+        {
+            if (session.PublishConsumed(id)) notices.Add((id,3));
+        }
+
+        private void RepeatNotices(long now)
+        {
+            if (notices.Count == 0 || now < resendAt) return;
+            resendAt = now + 100;
+            for (int i = notices.Count-1; i >= 0; --i)
+            {
+                var notice = notices[i];
+                if (!session.PublishConsumed(notice.Id) || --notice.Remaining == 0) notices.RemoveAt(i);
+                else notices[i] = notice;
+            }
+        }
+
+        internal bool Retired(uint id) => insertedIds.Contains(id);
 
         private readonly HashSet<uint> insertedIds = new HashSet<uint>();
         private bool waitLeft, waitRight;
@@ -988,6 +1022,7 @@ namespace RetubedCoop
         {
             PortGameEvents.Shot -= OnShot;
             session.ItemReceived -= Receive;
+            session.ItemConsumed -= RetireLoose;
             foreach (var pair in bodies) Restore(pair.Key, pair.Value, false);
             foreach (var view in views.Values)
             {

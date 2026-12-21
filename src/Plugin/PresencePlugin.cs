@@ -61,6 +61,8 @@ namespace RetubedCoop
         private Squad squad = new Squad();
         private Squad.Member local;
         private DownedFireGate gate;
+        private NativeHealing nativeHealing;
+        private HealingTrial healingTrial;
         private Life appliedPhase;
         private MaterialPropertyBlock tint;
         private uint? appliedRevision;
@@ -239,6 +241,7 @@ namespace RetubedCoop
                         local = squad.Join(session.LocalId, player.MaxHealth);
                         if (!guest) session.AllowVoice = session.AllowPing = CanPing;
                         gate = new DownedFireGate(player);
+                        if (!guest) nativeHealing = new NativeHealing(player, local);
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
                         shared = new SharedItems(session, items, player, guest, targets);
@@ -247,6 +250,9 @@ namespace RetubedCoop
                         {
                             campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0, targets, shared);
                             campaign.Loot.Bind(shared, guest);
+                            if (smoke && session.StageNumber == 0 &&
+                                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HEAL") is "1" or "mouth")
+                                healingTrial = new HealingTrial(session, shared, guest, player);
                             storage?.BeginFacility();
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && session.StageNumber == 0, storage);
                         }
@@ -330,8 +336,14 @@ namespace RetubedCoop
                             }
                         }
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0)
-                            frame = campaign.TrialHub ? campaign.ExitPose(frame) : campaign.TrialExit ? campaign.CarryPose(shared, appearance.Mounts(frame)) : campaign.Loot.Verified ? recycler.Reach(frame) : campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
-                                campaign.Doors.Reach(frame);
+                        {
+                            if (campaign.TrialHub) frame = campaign.ExitPose(frame);
+                            else if (campaign.TrialExit) frame = campaign.CarryPose(shared, appearance.Mounts(frame));
+                            else if (campaign.Loot.Verified) frame = recycler.Reach(frame);
+                            else if (!campaign.Doors.Verified) frame = campaign.Doors.Reach(frame);
+                            else if (healingTrial != null) frame = healingTrial.Reach(frame, now);
+                            else frame = campaign.Loot.Reach(shared, frame, now);
+                        }
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber > 0)
                             frame = campaign.CarryPose(shared, appearance.Mounts(frame));
                         if (bankingTrial) frame = bank.Reach(frame, now);
@@ -383,6 +395,7 @@ namespace RetubedCoop
                         captured = enemies.CaptureTrialView(new Vector3(eye.X, eye.Y, eye.Z),
                             Path.Combine(RecompPaths.PersistentDataPath, "guest-view.png"));
                     }
+                    if (!guest) shared.TickHealing();
                     SyncHealth(now);
                     if (!guest && session.Playing && squad.Wiped)
                     {
@@ -440,6 +453,11 @@ namespace RetubedCoop
                     if (campaign != null && campaign.TrialExit) { campaign.TestNext(shared); return; }
                     if (campaign != null && !guest && !campaign.Loot.CheckHostPocket(shared, now)) return;
                     if (campaign != null && !campaign.Doors.Verified) return;
+                    if (healingTrial != null)
+                    {
+                        if (healingTrial.Check(now, local, probe)) healingTrial = null;
+                        return;
+                    }
                     if (campaign != null && !campaign.Loot.Verified)
                     {
                         campaign.Loot.Check(shared, session, guest, now);
@@ -851,6 +869,9 @@ namespace RetubedCoop
             voice = null;
             pings?.Dispose();
             pings = null;
+            nativeHealing?.Dispose();
+            nativeHealing = null;
+            healingTrial = null;
             gate?.Dispose();
             gate = null;
             stashPanel?.Dispose();

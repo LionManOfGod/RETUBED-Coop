@@ -499,6 +499,14 @@ static partial class Program
         };
         Check(!host.PressDoor(7, 5900) && !guest.PressDoor(200, 5900) &&
             guest.PressDoor(7, 5900) && !guest.PressDoor(7, 5901), "door role, bounds and cooldown");
+        int consumedCount = 0;
+        guest.ItemConsumed += id =>
+        {
+            Check(id == 42, "consumed item identity");
+            consumedCount++;
+        };
+        Check(!guest.PublishConsumed(42) && !host.PublishConsumed(0) && host.PublishConsumed(42),
+            "only the host removes nonzero item IDs");
         int updates = 0;
         guest.ReadersReceived += (readers,count) =>
         {
@@ -533,6 +541,7 @@ static partial class Program
         guest.Pump(5990);
         Thread.Sleep(20);
         host.Pump(6000);
+        Check(consumedCount == 1, "consumed item delivery");
         Check(updates == 1, "invalid or oversized keycard snapshot");
         Check(presses == 1 && states == 1 && payments == 1, "door state validation and duplicate suppression");
         Check(guest.PressDoor(8, 6300), "new press");

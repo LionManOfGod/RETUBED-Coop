@@ -35,6 +35,12 @@ namespace RetubedCoop
                 Started = LastContact = Deadline = 0;
             }
 
+            public void Heal(float amount)
+            {
+                if (!Connected || Phase != Life.Standing || !(amount > 0) || float.IsInfinity(amount)) return;
+                Health = Math.Min(Maximum, Health + amount);
+            }
+
             public void Damage(float amount)
             {
                 if (Phase != Life.Standing || !(amount > 0) || float.IsInfinity(amount)) return;

@@ -157,6 +157,18 @@ namespace RetubedCoop
             return true;
         }
 
+        // Item IDs are unique for the lifetime of a facility room.
+        public event Action<uint> ItemConsumed;
+        private readonly byte[] consumedPacket = new byte[36];
+        public bool PublishConsumed(uint id)
+        {
+            if (host != null || !Playing || Sandbox || id == 0) return false;
+            PosePacket.WriteHeader(consumedPacket, session, room, 38, LocalId);
+            PosePacket.Write(consumedPacket, 32, id);
+            Broadcast(consumedPacket, 0, consumedPacket.Length);
+            return true;
+        }
+
         public bool PublishItem(ItemState item)
         {
             if (host != null || !item.Valid) return false;
@@ -251,6 +263,16 @@ namespace RetubedCoop
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (length >= 4 && incoming[3] == 38)
+            {
+                if (host == null || !Playing || Sandbox ||
+                    !PosePacket.ReadHeader(incoming,length,session,room,38,consumedPacket.Length,out var sender) ||
+                    sender != leader) return false;
+                uint consumed = PosePacket.Read(incoming,32);
+                if (consumed == 0) return false;
+                ItemConsumed?.Invoke(consumed);
+                return true;
+            }
             if (length >= 4 && incoming[3] == 37) return ReceiveReaders(length);
             if (length >= 4 && incoming[3] == 34) return ReceiveTargets(length);
             if (length >= 4 && incoming[3] == 33) return ReceiveBay(length);

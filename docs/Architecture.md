@@ -215,6 +215,23 @@ these, on phase or health change and every 150 ms. Guests check the host
 endpoint, session, room, tracked subject, values and per-player revision.
 The host retains health across tracking stalls for the same stream ID.
 
+## Health capsules
+
+The host records the actual gain from Player.Heal. Each guest has a separate
+native status effect collection on the host for HealingStatusEffect. The
+host reads duration, magnitude and difficulty scaling from the game.
+Only a standing guest with a matching grip, item epoch and pose no older
+than 150 ms can use a capsule. The trigger must first be released and
+then exceed 80 percent. Alternatively the held item must come within
+10 cm of the mouth, estimated from the host rig's headset-to-mouth offset.
+Effects clear on disconnection, incapacitation or scene teardown.
+
+For an explicitly consumed facility item, the host sends type 38 with
+the item ID at offset 32. The 36-byte message repeats three times.
+Guests discard the loose view, suppress further updates for that ID
+in this scene and require grip release before another pickup. Lost
+messages still allow the ordinary item view timeout.
+
 ## Downing and recovery
 
 The host decides life state. Standing (0) becomes downed (1) on lethal

@@ -363,6 +363,42 @@ static partial class Program
         Console.WriteLine("PASS shot retry, acknowledgement, endpoint, rate, age and replay checks");
     }
 
+    static void Healing()
+    {
+        var squad = new Squad();
+        var owner = squad.Join(1,100);
+        var teammate = squad.Join(2,150);
+        teammate.Damage(50);
+        owner.Damage(40);
+        squad.Tick(0);
+        uint before = teammate.State.Revision;
+        foreach (float amount in new[] { -5f, float.NaN, float.PositiveInfinity, 0f }) teammate.Heal(amount);
+        squad.Tick(1);
+        Check(teammate.State.Revision == before && teammate.Health == 100, "invalid heals ignored");
+        teammate.Heal(12.5f);
+        squad.Tick(2);
+        Check(teammate.State.Revision > before && teammate.State.Health == 112.5f &&
+            owner.State.Health == 60, "healing updates only its recipient");
+        teammate.Heal(100);
+        Check(teammate.Health == 150, "heal capped by recipient maximum");
+        squad.Leave(1);
+        owner.Heal(40);
+        Check(owner.Health == 60, "no healing offline");
+        squad.Join(1,100);
+        teammate.Damage(150);
+        teammate.Heal(150);
+        squad.Tick(3);
+        Check(teammate.Phase == Life.Down && teammate.Health == 0, "heal cannot bypass revive");
+        squad.Tick(3 + Squad.BleedMs);
+        teammate.Heal(150);
+        Check(teammate.Phase == Life.Out && teammate.Health == 0, "heal cannot undo elimination");
+        owner.Damage(60);
+        squad.Tick(4 + Squad.BleedMs);
+        owner.Heal(100);
+        Check(owner.Phase == Life.Wiped && owner.Health == 0, "heal cannot undo squad wipe");
+        Console.WriteLine("PASS healing recipient, health revision, maximum, disconnection and incapacitation");
+    }
+
     static void Revives()
     {
         var squad = new Squad();
@@ -915,6 +951,7 @@ static partial class Program
         Handoff();
         Voice();
         Pings();
+        Healing();
         Revives();
         Codec();
         Replay();

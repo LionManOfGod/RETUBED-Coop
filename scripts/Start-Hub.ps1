@@ -225,6 +225,10 @@ try {
                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS shared redraw=' -Quiet)) {
                     throw "Incomplete stash round trip in $path"
                 }
+                if ($env:RETUBED_COOP_TRIAL_HEAL -in '1','mouth' -and
+                    !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest capsule consumed once and native host healing persisted' -Quiet)) {
+                    throw "Health capsule trial failed in $path"
+                }
                 if ($env:RETUBED_COOP_TRIAL_CARD -eq '1' -and
                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest keycard rejected then accepted once' -Quiet)) {
                     throw "Keycard trial failed in $path"
@@ -248,6 +252,13 @@ try {
                      !(Select-String -LiteralPath $path -SimpleMatch 'PASS loaded pistol with magazine and suppressor' -Quiet) -or
                      !(Select-String -LiteralPath $path -SimpleMatch 'PASS right hand retained and left hip retrieved' -Quiet))) {
                     throw "Incomplete stage transition in $path"
+                }
+            }
+            if ($env:RETUBED_COOP_TRIAL_HEAL -in '1','mouth') {
+                $heal = @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Healing] Guest used capsule id=')
+                $trigger = $env:RETUBED_COOP_TRIAL_HEAL -eq '1'
+                if ($heal.Count -ne 1 -or !$heal[0].Line.EndsWith("trigger=$trigger")) {
+                    throw 'Expected one use by the selected capsule input.'
                 }
             }
             if ($env:RETUBED_COOP_TRIAL_NEXT -eq '1') {
