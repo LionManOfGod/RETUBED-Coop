@@ -118,8 +118,7 @@ namespace RetubedCoop
                 if (active != this || !Matches(till,box,scanner) || box.PriceWithDiscount != price ||
                     box.Contents != product || box.ContentsQuantity != quantity || !shared.Matches(item,epoch) ||
                     shared.CurrentHolder(item,now) != buyer || !session.ProfilesReady) yield break;
-                bool paid = !box.store.DisallowCheckout() &&
-                    (price == 0 ? Deliver(box) : wallets.Withdraw(buyer,price,() => Deliver(box)));
+                bool paid = price <= wallets.Balance(buyer) && !box.store.DisallowCheckout() && Deliver(box,buyer,price);
                 if (!paid)
                 {
                     Play(till,"errorSound");
@@ -149,7 +148,7 @@ namespace RetubedCoop
 
         // Deliver the contents directly. A partial batch is rolled back before
         // the next item broadcast, so nobody can collect an unpaid item.
-        private bool Deliver(StoreBox box)
+        private bool Deliver(StoreBox box,ulong buyer,int price)
         {
             var made = new List<GameObject>();
             bool complete = false;
@@ -165,10 +164,9 @@ namespace RetubedCoop
                         obj.GetComponentInChildren<Magazine>()?.LoadWithRound(ammo.DefaultRound);
                     if (!shared.DeliverProduct(obj.GetComponent<Interactable>(),box.Contents)) return false;
                 }
-                PersistSale(box);
-                return complete = true;
+                return complete = PersistSale(box,buyer,price);
             }
-            catch (System.IO.IOException error)
+            catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
             {
                 Debug.LogError($"[Store] Sale cancelled, stock save failed: {error.Message}");
                 return false;

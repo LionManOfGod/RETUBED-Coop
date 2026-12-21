@@ -15,6 +15,10 @@ namespace RetubedCoop
         private readonly List<string> stash = new List<string>();
         public IReadOnlyList<string> Stash => stash;
         public int Balance { get; private set; }
+        internal Guid Owner => profile;
+        internal bool Exists => File.Exists(path);
+        internal bool InFolder(string directory) => string.Equals(Path.GetFullPath(path),
+            Path.GetFullPath(Path.Combine(directory, profile.ToString("N") + ".account")), StringComparison.OrdinalIgnoreCase);
 
         public static Guid Profile(string directory)
         {

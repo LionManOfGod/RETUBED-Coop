@@ -281,7 +281,10 @@ follows its native restock rule. Some refresh every visit, some after a
 successful level or when sold out, and some never refresh. A wipe
 preserves stock at shops that require a successful level. When the slot
 has no stock record, the host's current shelves seed the co-op shop.
-Disconnecting reveals the original solo boxes.
+Disconnecting reveals the original solo boxes. If the host closes during
+a Hub payment, reopening the slot refunds an unfinished debit. Completed
+purchases stay charged. Store purchased gear in your stash before leaving
+to keep it across sessions.
 
 Use `RETUBED_COOP_TRIAL_STORE=1` for the fixed scanner or
 `RETUBED_COOP_TRIAL_STORE=handheld` for the handheld scanner with

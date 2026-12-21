@@ -224,6 +224,7 @@ namespace RetubedCoop
                 if (smoke && now > (campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (session == null) return;
+                storage?.Stock.RequireClean();
                 if (campaign != null && sceneHandle != 0)
                 {
                     if (session.Playing && player && sceneHandle != SceneManager.GetActiveScene().handle)

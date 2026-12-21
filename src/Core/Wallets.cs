@@ -9,6 +9,8 @@ namespace RetubedCoop
         private readonly HashSet<uint> deposits = new HashSet<uint>();
 
         private readonly Dictionary<ulong, CampaignAccount> accounts = new Dictionary<ulong, CampaignAccount>();
+        internal CampaignAccount Account(ulong player) => accounts.TryGetValue(player,out var account) ? account : null;
+
         public void Bind(ulong player, CampaignAccount account)
         {
             if (player == 0 || account == null || balances.ContainsKey(player))

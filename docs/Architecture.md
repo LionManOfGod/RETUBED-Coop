@@ -673,10 +673,21 @@ level event clears AfterCompletingFacilityLevel records in the host slot.
 Neither peer applies that event to solo store saves during co-op.
 Stores within generated levels use their own scene stock.
 
-The host stages a replacement file and keeps the previous version as
-a backup. A failed stock write rolls back the spawned goods and wallet
-debit. Account and store files are separate, so a process crash between
-the writes can still leave a debit without a delivery.
+The host prepares the merchandise before charging. For a paid Hub sale
+it first replaces `stores.bin` with the previous shelf records and a pending
+payment. This temporary format uses the STK2 header and a 25-byte suffix
+containing the profile GUID, a host flag and the two expected balances.
+After the account debit, one atomic replacement writes the new stock and
+clears the payment by returning to STK1. Only then can the goods enter the
+next world broadcast. Free Hub sales have no account debit.
+
+When opening a slot, the host resolves a pending payment before binding
+wallets. The post-debit balance triggers a refund. The original balance
+requires no change. If recovery stops after refunding, the next open sees
+the original balance and only clears the marker. A missing account,
+unexpected balance or malformed record stops loading. The store backup
+keeps the last clean inventory. Like other loose items, purchased goods
+are not persisted in the shared world after the sale commits.
 
 ## Shared items
 

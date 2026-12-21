@@ -992,6 +992,7 @@ static partial class Program
 
     static void Main()
     {
+        CheckoutRecovery();
         StoreScans();
         Avatars();
         Accounts();

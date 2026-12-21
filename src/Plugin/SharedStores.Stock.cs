@@ -90,15 +90,14 @@ namespace RetubedCoop
             }
         }
 
-        private void PersistSale(StoreBox sold)
+        private bool PersistSale(StoreBox sold,ulong buyer,int price)
         {
-            if (session.Playing) return;
+            if (session.Playing) return price == 0 || wallets.Withdraw(buyer,price,() => true);
             var shop = sold.store;
             var remaining = shelves.Where(pair => pair.Key && pair.Key != sold && pair.Key.store == shop)
                 .Select(pair => pair.Value).ToArray();
             var rule = Rule(shop);
-            records.Save(Key(shop),rule,remaining);
-            if (trial) Debug.Log($"[Store] Saved stock rule={rule} remaining={remaining.Length}");
+            return records.Purchase(wallets,buyer,buyer == session.LocalId,price,Key(shop),rule,remaining);
         }
 
         private void RestoreSolo(bool reload = false)
