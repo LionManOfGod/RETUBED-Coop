@@ -33,6 +33,26 @@ compares location and danger ping coordinates and waits for expiry. Look for
 exercise native AI registration and team filtering on the host.
 Inspect the BepInEx logs and game summaries under `build/lab` for exceptions.
 
+## Multiplayer station
+
+On each PC, launch `./scripts/Start-Hub.ps1` with matching builds on a
+trusted LAN. This opens the isolated Hub offline. Find the multiplayer
+screen beside the central respawner. Touch buttons with the right
+controller tip and squeeze the trigger.
+
+1. Choose **Host** and share the six-digit code with friends.
+2. Friends choose **Join**, enter that code, then touch **Join** again.
+   Back deletes a digit or closes the empty keypad. Once admitted, each
+   guest emerges from the central respawner.
+3. Choose **Disconnect** to leave the room. If the host disconnects,
+   the room closes. The menu stays available for another session.
+
+The station uses campaign mode, with a private stash beside the menu.
+It needs IPv4 broadcast on the same LAN and UDP ports 28761 and 28762.
+Room codes are plaintext and provide no authentication. Keep these
+ports off the public internet. Explicit bind and host launch options
+below still allow direct connections without discovery.
+
 ## Campaign entry
 
 Run `./scripts/Start-Hub.ps1 -Pair -Campaign` to test two desktop clients.
@@ -193,7 +213,8 @@ Actual microphone capture, audible output and button conflicts need live tests.
 ## Two-PC headset check
 
 Use the same game build and copy the same built `build/RetubedCoop.dll` into
-both checkouts. Run Get-Codec on both PCs. Choose each PC's own LAN address for BindAddress. Start the host
+both checkouts. Run Get-Codec on both PCs. Try the multiplayer station
+first. For a direct connection, choose each PC's own LAN address for BindAddress. Start the host
 first and share its printed session GUID privately with the guest.
 
 ```powershell
@@ -211,7 +232,7 @@ authentication or encryption. Keep the port off the public internet.
 Both players enter the Hub with fresh lab profiles. Check marker positions
 against the same fixed landmark, then turn, crouch, teleport and move each
 hand independently. Check that closing a guest removes its markers within
-three seconds and rejoining restores them. Exit and relaunch for a new room.
+three seconds and rejoining restores them. Direct connections need a relaunch for a new room.
 For projectile tests add `-Combat` on both PCs. This enables unarmored
 head and torso hitboxes on the host and applies health to guests. Peers show
 held firearm meshes and the host supplies each guest's aim to native AI. Host-side

@@ -1,0 +1,72 @@
+using System;
+using System.Net;
+using System.Net.Sockets;
+
+namespace RetubedCoop
+{
+    // Room codes select a session on a trusted IPv4 LAN. They do not authenticate peers.
+    internal sealed class HubDiscovery : IDisposable
+    {
+        private readonly Socket socket;
+        private readonly byte[] request = new byte[16], reply = new byte[32], buffer = new byte[64];
+        private readonly bool hosting;
+        private readonly IPEndPoint destination;
+        private long next;
+        public const int Port = 28762;
+        public HubDiscovery(IPAddress bind, uint build, uint code, Guid session)
+        {
+            hosting = session != Guid.Empty;
+            destination = new IPEndPoint(IPAddress.IsLoopback(bind) ? IPAddress.Loopback : IPAddress.Broadcast, Port);
+            PosePacket.Write(request, 0, 0x31425548);
+            PosePacket.Write(request, 4, build);
+            PosePacket.Write(request, 8, code);
+            if (hosting) session.ToByteArray().CopyTo(reply, 16);
+            else Array.Copy(Guid.NewGuid().ToByteArray(), 0, request, 12, 4);
+            socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            try
+            {
+                socket.Blocking = false;
+                socket.EnableBroadcast = !hosting;
+                socket.Bind(new IPEndPoint(bind, hosting ? Port : 0));
+            }
+            catch { socket.Dispose(); throw; }
+        }
+
+        public IPEndPoint Poll(long now, out Guid id)
+        {
+            id = Guid.Empty;
+            if (!hosting && now >= next)
+            {
+                next = now + 600;
+                socket.SendTo(request, destination);
+            }
+            EndPoint sender = new IPEndPoint(IPAddress.Any, 0);
+            for (int i = 0; i < 16 && socket.Poll(0, SelectMode.SelectRead); i++)
+            {
+                int n;
+                try { n = socket.ReceiveFrom(buffer, ref sender); }
+                catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionReset ||
+                    e.SocketErrorCode == SocketError.MessageSize || e.SocketErrorCode == SocketError.WouldBlock) { continue; }
+                var peer = (IPEndPoint)sender;
+                if (n != (hosting ? request.Length : reply.Length) ||
+                    PosePacket.Read(buffer, 0) != PosePacket.Read(request, 0) ||
+                    PosePacket.Read(buffer, 4) != PosePacket.Read(request, 4) ||
+                    PosePacket.Read(buffer, 8) != PosePacket.Read(request, 8)) continue;
+                if (hosting)
+                {
+                    Array.Copy(buffer, reply, 16);
+                    socket.SendTo(reply, peer);
+                }
+                else if (peer.Port == Port && PosePacket.Read(buffer, 12) == PosePacket.Read(request, 12))
+                {
+                    var key = new byte[16];
+                    Array.Copy(buffer, 16, key, 0, 16);
+                    id = new Guid(key);
+                    if (id != Guid.Empty) return new IPEndPoint(peer.Address, 28761);
+                }
+            }
+            return null;
+        }
+        public void Dispose() => socket.Dispose();
+    }
+}

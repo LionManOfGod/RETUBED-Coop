@@ -93,9 +93,9 @@ namespace RetubedCoop
             labels[10].fontSizeMax = 18;
         }
 
-        private void Capture(Vector3 eye)
+        internal static void Capture(Vector3 eye, Transform panel, string filename)
         {
-            var camera = new GameObject("Trial stash view").AddComponent<Camera>();
+            var camera = new GameObject("Trial panel view").AddComponent<Camera>();
             camera.enabled = false;
             var texture = RenderTexture.GetTemporary(640, 540, 24);
             var previous = RenderTexture.active;
@@ -113,7 +113,7 @@ namespace RetubedCoop
                 frame.ReadPixels(new Rect(0, 0, 640, 540), 0, 0);
                 frame.Apply();
                 System.IO.File.WriteAllBytes(System.IO.Path.Combine(
-                    Footlong.PortCompat.RecompPaths.PersistentDataPath, "stash.png"), frame.EncodeToPNG());
+                    Footlong.PortCompat.RecompPaths.PersistentDataPath, filename), frame.EncodeToPNG());
             }
             finally
             {
@@ -141,7 +141,7 @@ namespace RetubedCoop
             pressed = trigger;
         }
 
-        public void Update(Player player, long now)
+        public void Update(Player player, long now, Transform station)
         {
             if (!session.HasPage || !player.Head) return;
             if (!panel) Create();
@@ -150,14 +150,17 @@ namespace RetubedCoop
             var center = player.Head.position + forward * .5f - Vector3.up * .21f;
             if (trialAt == 0)
             {
-                panel.SetPositionAndRotation(center, Quaternion.LookRotation(center - player.Head.position, Vector3.up));
+                if (station && !trial)
+                    panel.SetPositionAndRotation(station.position + station.right * .55f, station.rotation);
+                else
+                    panel.SetPositionAndRotation(center, Quaternion.LookRotation(center - player.Head.position, Vector3.up));
                 trialAt = now + 700;
             }
             if (trial)
             {
                 if (now >= trialAt && !session.Choosing && !trialDrawn)
                 {
-                    Capture(player.Head.position);
+                    Capture(player.Head.position, panel, "stash.png");
                     Select(backgrounds[0].transform.position, true, now);
                     Select(backgrounds[0].transform.position, false, now);
                     trialDrawn = true;

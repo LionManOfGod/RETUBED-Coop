@@ -46,7 +46,7 @@ namespace RetubedCoop
 
         public void OpenHub(CombatItems items, Player player, SharedItems shared)
         {
-            var initialized = new HashSet<ulong>();
+            var initialized = new HashSet<Guid>();
             session.MoveStashItem = (id, index, body, epoch, now) =>
             {
                 if (index < 0)
@@ -72,7 +72,7 @@ namespace RetubedCoop
             session.ReadStash = id =>
             {
                 var account = accounts[id];
-                if (trial && initialized.Add(id))
+                if (trial && initialized.Add(owners[id]))
                 {
                     if (account.Stash.Count != 0) throw new InvalidOperationException("Expected fresh lab profile.");
                     var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),

@@ -241,6 +241,7 @@ namespace RetubedCoop
         private bool Process(IPEndPoint source, int length, long now)
         {
             if (host != null && !host.Equals(source)) return false;
+            if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
             if (length >= 4 && (incoming[3] == 19 || incoming[3] == 20)) return ReceiveStash(source, length, now);
@@ -286,7 +287,7 @@ namespace RetubedCoop
             }
             if (!PosePacket.TryDecode(incoming, length, session, room, out var packet)) return false;
             ulong id = packet.Player;
-            if (id == LocalId) return false;
+            if (id == LocalId || departed.Contains(id)) return false;
             if (Playing && host == null && (!party.TryGetValue(id, out var admitted) ||
                 !admitted.Equals(source))) return false;
 

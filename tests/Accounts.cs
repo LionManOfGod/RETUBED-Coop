@@ -8,6 +8,23 @@ static partial class Program
 {
     static void Accounts()
     {
+        var key = Guid.NewGuid();
+        using (var room = new HubDiscovery(IPAddress.Loopback, 91, 654321, key))
+        using (var match = new HubDiscovery(IPAddress.Loopback, 91, 654321, Guid.Empty))
+        using (var wrongCode = new HubDiscovery(IPAddress.Loopback, 91, 654320, Guid.Empty))
+        using (var wrongBuild = new HubDiscovery(IPAddress.Loopback, 92, 654321, Guid.Empty))
+        {
+            match.Poll(0, out _);
+            wrongBuild.Poll(0, out _);
+            wrongCode.Poll(0, out _);
+            Thread.Sleep(20);
+            room.Poll(20, out _);
+            Thread.Sleep(20);
+            Check(match.Poll(40, out var found)?.Port == 28761 && found == key &&
+                wrongCode.Poll(40, out _) == null && wrongBuild.Poll(40, out _) == null, "LAN room selection");
+        }
+        Console.WriteLine("PASS LAN station discovery, wrong code and build mismatch");
+
         var path = Directory.CreateTempSubdirectory("retubed-account-");
         try
         {
@@ -60,7 +77,7 @@ static partial class Program
             int joins = 0;
             host.ProfileJoined += (player, owner) =>
             {
-                Check(player == guest.LocalId && owner == profile, "private binding");
+                Check(player == (joins == 0 ? guest.LocalId : rival.LocalId) && owner == profile, "private binding");
                 joins++;
             };
             guest.Publish(Frame(1, 0));
@@ -117,6 +134,20 @@ static partial class Program
             host.Pump(970);
             Check(!host.ProfilesReady && joins == 1, "reject duplicate profile");
             Console.WriteLine("PASS private campaign profile binding, retries and duplicate refusal");
+            guest.DisconnectHub();
+            guest.Publish(Frame(2, 1000));
+            Thread.Sleep(20);
+            host.Pump(1010);
+            Check(!host.Tracks.ContainsKey(guest.LocalId), "disconnected pose ignored");
+            rival.Pump(1400);
+            Thread.Sleep(20);
+            host.Pump(1410);
+            Check(joins == 2 && host.ProfilesReady, "same profile rejoined after disconnect");
+            host.DisconnectHub();
+            Thread.Sleep(20);
+            rival.Pump(1420);
+            Check(rival.HubClosed, "host disconnect closes room");
+            Console.WriteLine("PASS Hub disconnect, stale pose, profile rejoin and host close");
         }
         finally { path.Delete(true); }
     }

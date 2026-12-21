@@ -12,7 +12,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 namespace RetubedCoop
 {
     [BepInPlugin("org.retubed.coop", "RETUBED Co-op", "0.1.0")]
-    public sealed class PresencePlugin : BaseUnityPlugin
+    public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
         private readonly Dictionary<ulong, Transform[]> avatars = new Dictionary<ulong, Transform[]>();
@@ -38,7 +38,7 @@ namespace RetubedCoop
         private PingTrial pingTrial;
         private PingDisplay pings;
         private SharedItems shared;
-        private readonly Wallets wallets = new Wallets();
+        private Wallets wallets = new Wallets();
         private SharedAtms bank;
         private LevelRecycler recycler;
         private bool bankingTrial;
@@ -52,7 +52,7 @@ namespace RetubedCoop
         private bool combat;
         private bool combatTest;
         private bool captured;
-        private readonly Squad squad = new Squad();
+        private Squad squad = new Squad();
         private Squad.Member local;
         private DownedFireGate gate;
         private Life appliedPhase;
@@ -84,49 +84,57 @@ namespace RetubedCoop
                     Application.runInBackground = true;
                     Application.targetFrameRate = 45;
                 }
+                launchId = Guid.Parse(key);
+                profileFolder = expected;
+                clock.Start();
+                menu = Environment.GetEnvironmentVariable("RETUBED_COOP_MENU") == "1";
+                if (menu)
+                {
+                    trialGuest = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_HOST"));
+                    return;
+                }
                 var local = IPAddress.Parse(Environment.GetEnvironmentVariable("RETUBED_COOP_BIND"));
                 string target = Environment.GetEnvironmentVariable("RETUBED_COOP_HOST");
                 var host = string.IsNullOrEmpty(target) ? null : new IPEndPoint(IPAddress.Parse(target), 28761);
-                guest = host != null;
-                Guid id = Guid.Parse(key);
-                bool depart = Environment.GetEnvironmentVariable("RETUBED_COOP_CAMPAIGN") == "1";
-                uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
-                session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host);
-                if (depart)
-                {
-                    campaign = new CampaignTravel(session, guest, smoke);
-                    session.CampaignEnabled = true;
-                    var folder = new DirectoryInfo(expected);
-                    if (folder.Parent?.Name != "profiles" || !Guid.TryParse(folder.Name, out var folderId) ||
-                        folderId != id) throw new InvalidOperationException("Unexpected campaign data path.");
-                    string data = Path.Combine(smoke ? folder.FullName : folder.Parent.Parent.FullName, "coop");
-                    if (!int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT"), out int slot) ||
-                        slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
-                    if (!guest) storage = new CampaignStorage(session, wallets, Path.Combine(data, "slot-" + slot), smoke);
-                    session.SetProfile(CampaignAccount.Profile(data));
-                }
-                if (smoke && !pair && host == null && IPAddress.IsLoopback(local))
-                    simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
-                combatTest = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_THREAT") == "1";
-                combat = combatTest || Environment.GetEnvironmentVariable("RETUBED_COOP_COMBAT") == "1";
-                bankingTrial = pair && combat && Environment.GetEnvironmentVariable("RETUBED_COOP_BANK") == "1";
-                if (pair && !combat) pingTrial = new PingTrial();
-                if (pair && combat && !combatTest && Environment.GetEnvironmentVariable("RETUBED_COOP_REVIVE") == "1")
-                    revive = new ReviveTrial();
-                if (pair && combat && !combatTest && Environment.GetEnvironmentVariable("RETUBED_COOP_HANDOFF") == "1")
-                    handoff = new HandoffTrial(Environment.GetEnvironmentVariable("RETUBED_COOP_PISTOL") == "1",
-                        Environment.GetEnvironmentVariable("RETUBED_COOP_MAGAZINE") == "1");
-                if (combatTest && pair && Environment.GetEnvironmentVariable("RETUBED_COOP_REPLY") == "1")
-                    reply = new ReturnFireTrial();
-                if (combatTest && !guest)
-                    trial = new ThreatTrial();
-                clock.Start();
-                Logger.LogInfo("Co-op ready with isolated data. Waiting for the Hub.");
+                Connect(local, host, launchId, Environment.GetEnvironmentVariable("RETUBED_COOP_CAMPAIGN") == "1");
             }
-            catch (Exception error)
+            catch (Exception error) { Fail(error); }
+        }
+
+        private void Connect(IPAddress local, IPEndPoint host, Guid id, bool depart)
+        {
+            guest = host != null;
+            uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
+            session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host);
+            if (depart)
             {
-                Fail(error);
+                campaign = new CampaignTravel(session, guest, smoke);
+                session.CampaignEnabled = true;
+                var folder = new DirectoryInfo(profileFolder);
+                if (folder.Parent?.Name != "profiles" || !Guid.TryParse(folder.Name, out var folderId) ||
+                    folderId != launchId) throw new InvalidOperationException("Unexpected campaign data path.");
+                string data = Path.Combine(smoke ? folder.FullName : folder.Parent.Parent.FullName, "coop");
+                if (!int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT"), out int slot) ||
+                    slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
+                if (!guest) storage = new CampaignStorage(session, wallets, Path.Combine(data, "slot-" + slot), smoke);
+                session.SetProfile(CampaignAccount.Profile(data));
             }
+            if (smoke && !pair && host == null && IPAddress.IsLoopback(local))
+                simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
+            combatTest = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_THREAT") == "1";
+            combat = depart || combatTest || Environment.GetEnvironmentVariable("RETUBED_COOP_COMBAT") == "1";
+            bankingTrial = pair && combat && Environment.GetEnvironmentVariable("RETUBED_COOP_BANK") == "1";
+            if (pair && !combat) pingTrial = new PingTrial();
+            if (pair && combat && !combatTest && Environment.GetEnvironmentVariable("RETUBED_COOP_REVIVE") == "1")
+                revive = new ReviveTrial();
+            if (pair && combat && !combatTest && Environment.GetEnvironmentVariable("RETUBED_COOP_HANDOFF") == "1")
+                handoff = new HandoffTrial(Environment.GetEnvironmentVariable("RETUBED_COOP_PISTOL") == "1",
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_MAGAZINE") == "1");
+            if (combatTest && pair && Environment.GetEnvironmentVariable("RETUBED_COOP_REPLY") == "1")
+                reply = new ReturnFireTrial();
+            if (combatTest && !guest)
+                trial = new ThreatTrial();
+            Logger.LogInfo("Co-op ready with isolated data. Waiting for the Hub.");
         }
 
         private static uint RoomFingerprint()
@@ -142,12 +150,15 @@ namespace RetubedCoop
 
         private void LateUpdate()
         {
-            if (session == null) return;
             try
             {
                 long now = clock.ElapsedMilliseconds;
+                if (menu && session?.CampaignSeed == null) UpdateStation(now);
+                else CloseStation();
+                if (session == null && (!smoke || !menu)) return;
                 if (smoke && now > (campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
+                if (session == null) return;
                 if (campaign != null && sceneHandle != 0)
                 {
                     if (session.Playing && player && sceneHandle != SceneManager.GetActiveScene().handle)
@@ -206,7 +217,7 @@ namespace RetubedCoop
                     return;
                 }
 
-                stashPanel?.Update(player, now);
+                if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && stashPanel != null) campaign.TrialStashDone = stashPanel.Verified;
                 if (campaign == null) session.Pump(now);
                 simulated?.Pump(now);
@@ -638,12 +649,22 @@ namespace RetubedCoop
         {
             LeaveScene();
             campaign?.Dispose();
+            campaign = null;
             storage?.Dispose();
             storage = null;
             simulated?.Dispose();
             simulated = null;
             session?.Dispose();
             session = null;
+            sceneHandle = 0;
+            local = null;
+            appliedPhase = Life.Standing;
+            squad = new Squad();
+            wallets = new Wallets();
+            sequence = 0;
+            arrived = spawning = false;
+            discovery?.Dispose();
+            discovery = null;
         }
 
         private void LeaveScene()
@@ -688,6 +709,6 @@ namespace RetubedCoop
             if (paused) voice?.StopMic();
         }
 
-        private void OnDestroy() => StopSession();
+        private void OnDestroy() { CloseStation(); StopSession(); }
     }
 }

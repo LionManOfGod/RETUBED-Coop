@@ -6,6 +6,23 @@ compiler and managed assemblies. The launcher copies the loader core, codec and
 this plugin to an ignored lab directory. Every fresh session has a separate
 userdata path. Pair mode also separates host and guest loaders, profiles and logs.
 
+## Hub station
+
+The default launch creates no network sockets until Host or Join.
+The local menu uses the Hub manager's main extruder transform and
+ground plane. Host creates a fresh session GUID and a six-digit LAN
+selector. Join broadcasts 16 bytes on UDP 28762 with a marker, build
+fingerprint, selector and request ID. The host echoes a matching
+request with the session GUID appended while space remains. A guest
+uses the responder's IP on UDP 28761. The LAN transport is plaintext.
+
+After receiving a private stash page and a live pose, the guest calls
+the native extruder once. An explicit Hub disconnect sends type 22
+with just the session header three times. The host retires the stream
+ID and releases its profile for rejoin. The host can also reclaim a
+profile after its previous route expires. A host disconnect closes
+the room. Discovery stops when the campaign begins.
+
 ## Wire format
 
 Each v5 pose datagram is exactly 262 bytes. All numbers are little endian.

@@ -349,3 +349,19 @@ next-level handle and both reached Offices with layout C62E434A and
 30 enemies. Both exited with code zero. Native Throwable and VirtualJoint
 exceptions were logged during cleanup. Guest grips and Hub drops still
 do not carry to the next scene. Compound gear remains unsupported.
+
+## Multiplayer station beside the Hub respawner
+
+Default isolated launches begin offline. The local panel beside the main
+extruder hosts a campaign, joins by six-digit LAN code or disconnects.
+Guests use the native extruder on admission and rejoin. Explicit direct
+connection flags still work.
+
+All 26 standalone groups passed. The station trial used two desktop
+clients over loopback with RETUBED_COOP_TRIAL_MENU=1 and seed -2000510018.
+The guest entered the code, emerged, disconnected, rejoined with one
+saved item and emerged again. The stash, campaign, public dispensing
+and private extraction tests then passed. Both processes exited with
+code zero. Existing Throwable and VirtualJoint cleanup exceptions remain.
+The trial simulated button touches. Physical headset reach and broadcast
+discovery across separate LAN devices still need testing.

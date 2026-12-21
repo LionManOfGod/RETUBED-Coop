@@ -82,7 +82,9 @@ New-Item -ItemType Directory -Force -Path "$loader\core","$loader\plugins",$logs
 Copy-Item "$Root\recompdata\mods\BepInEx\core\*.dll" "$loader\core" -Force
 Copy-Item "$project\build\RetubedCoop.dll" "$loader\plugins" -Force
 Copy-Item "$project\build\Concentus.dll" "$loader\plugins" -Force
+$menu = (!$Smoke -and !$HostAddress -and !$PSBoundParameters.ContainsKey('Session') -and !$PSBoundParameters.ContainsKey('BindAddress') -and (!$Combat -or $Campaign)) -or ($Pair -and $Campaign -and $env:RETUBED_COOP_TRIAL_MENU -eq '1')
 $variables = @{
+    RETUBED_COOP_MENU = [int]$menu
     RETUBED_COOP_BANK = [int]$Bank.IsPresent
     RETUBED_COOP_SLOT = "$CampaignSlot"
     RETUBED_COOP_CAMPAIGN = [int]$Campaign.IsPresent
@@ -108,6 +110,8 @@ $previous = @{}
 $flags = @('--hub')
 if ($Smoke) {
     $flags += '--desktop','--no-sound'
+} elseif ($menu) {
+    Write-Host "Use the multiplayer station next to the central Hub respawner."
 } elseif (!$HostAddress) {
     Write-Host "Hub session $Session"
 }
@@ -166,6 +170,14 @@ try {
                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS whole party reached next facility' -Quiet)) {
                     throw "Incomplete stage transition in $path"
                 }
+            }
+            if ($menu) {
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'Hosting from respawner station.' -Quiet) -or
+                    !(Select-String -LiteralPath $peer.FullName -SimpleMatch 'PASS guest rejoined with original stash.' -Quiet) -or
+                    @(Select-String -LiteralPath $peer.FullName -SimpleMatch 'PASS guest emerged from central respawner.').Count -ne 2) {
+                    throw 'Station join, respawn or reconnect failed.'
+                }
+                Write-Host 'PASS station host, guest spawn, disconnect and rejoin'
             }
             $loaded = 'PASS loadout views=([0-9,]+)'
             $hostItems = Select-String -LiteralPath $log.FullName -Pattern $loaded | Select-Object -Last 1

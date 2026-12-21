@@ -39,6 +39,36 @@ namespace RetubedCoop
             nextProfile = now + 350;
         }
 
+        private readonly HashSet<ulong> departed = new HashSet<ulong>();
+        public bool HubClosed { get; private set; }
+
+        public void DisconnectHub()
+        {
+            if (CampaignSeed.HasValue) return;
+            var packet = new byte[32];
+            PosePacket.WriteHeader(packet, session, room, 22, LocalId);
+            for (int i = 0; i < 3; i++)
+                if (host == null) Broadcast(packet, 0, packet.Length);
+                else Send(packet, host, packet.Length);
+        }
+
+        private bool ReceiveDisconnect(IPEndPoint source, int length)
+        {
+            if (CampaignSeed.HasValue ||
+                !PosePacket.ReadHeader(incoming, length, session, room, 22, 32, out var id)) return false;
+            if (host != null) return HubClosed = true;
+            if (!routes.TryGetValue(id, out var peer) || !peer.Equals(source)) return false;
+            if (departed.Count >= 256) return false;
+            departed.Add(id);
+            routes.Remove(id);
+            tracks.Remove(id);
+            healthStates.Remove(id);
+            pings.Remove(id);
+            profiles.Remove(id);
+            plans.Remove(id);
+            return true;
+        }
+
         private bool ReceiveProfile(IPEndPoint source, int length)
         {
             if (host != null || profiles.Count == 0 || CampaignSeed.HasValue ||
@@ -48,7 +78,19 @@ namespace RetubedCoop
             Array.Copy(incoming, 32, bytes, 0, 16);
             Guid profile = new Guid(bytes);
             if (profiles.TryGetValue(id, out var current)) return current == profile;
-            if (profile == Guid.Empty || profiles.ContainsValue(profile) || profiles.Count >= 257) return false;
+            if (profile == Guid.Empty || profiles.Count >= 257) return false;
+            // Allow the same campaign account back after a lost disconnect datagram.
+            ulong previous = 0;
+            foreach (var pair in profiles)
+                if (pair.Value == profile) previous = pair.Key;
+            if (previous != 0)
+            {
+                if (previous == LocalId || routes.ContainsKey(previous) || departed.Count >= 256) return false;
+                departed.Add(previous);
+                inactive.Remove(previous);
+                profiles.Remove(previous);
+                plans.Remove(previous);
+            }
             ProfileJoined?.Invoke(id, profile);
             profiles.Add(id, profile);
             return true;
