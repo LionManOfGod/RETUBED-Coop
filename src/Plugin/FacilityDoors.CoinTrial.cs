@@ -15,6 +15,30 @@ namespace RetubedCoop
         private long coinStarted, paidAt, picked;
         private int previous = -1, spawned, denomination, unlockEvents;
 
+        private bool checkedCoin, checkingCoin;
+
+        private void CheckDownedCoin(ulong payer, int index, Rigidbody body, Interactable held)
+        {
+            if (checkingCoin) throw new InvalidOperationException("Downed player reached coin consumption.");
+            var member = targets[payer].Member;
+            var before = member.Phase;
+            var gate = locks[index];
+            int paid = (int)balance.GetValue(gate);
+            long ready = cooldown[index];
+            checkingCoin = true;
+            try
+            {
+                member.Phase = Life.Down;
+                Deposit(index,body);
+                if (!held || shared.CurrentHolder(held,now) != payer || gate.Unlocked || unlockEvents != 0 ||
+                    (int)balance.GetValue(gate) != paid || cooldown[index] != ready)
+                    throw new InvalidOperationException("Downed contact spent the coin or changed the lock.");
+            }
+            finally { member.Phase = before; checkingCoin = false; }
+            checkedCoin = true;
+            Debug.Log("[CoinTrial] PASS downed guest blocked with coin intact");
+        }
+
         private void PreparePayment()
         {
             var gate = locks.First(l => l.isActiveAndEnabled && !l.Unlocked);
@@ -54,7 +78,7 @@ namespace RetubedCoop
             {
                 if (!guest && unlockEvents == 0) return;
                 if (unlockEvents != (guest ? 0 : 1)) throw new InvalidOperationException("Duplicate unlock event.");
-                if (gate.depositSlot.enabled || (!guest && spawned != 2)) throw new InvalidOperationException("Invalid slot state.");
+                if (gate.depositSlot.enabled || (!guest && (spawned != 2 || !checkedCoin))) throw new InvalidOperationException("Invalid slot state.");
                 if (shared.States().Any(s => s.Id == handled && handled != 0)) return;
                 gate.onUnlock.RemoveListener(CountUnlock);
                 testPayment = false;

@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 53 downed slot contacts
+
+Paired desktop campaign trials use seed `-2000510018`. At the physical slot the host temporarily sets the guest's phase to Down for a second call to the same handler, preserving the live grip and health so that the phase check alone must reject it. The host restores the original phase in the same callback. This isolates the contact before hand release. It does not exercise ragdoll physics or revival timing.
+
+- **Keycard.** `RETUBED_COOP_TRIAL_CARD=1` passed on host `player_20261221_160943.log` and guest `player_20261221_160955.log`. The low-clearance card stayed in hand. The downed contact with the valid card left the reader locked, with no insertion or acceptance event. The standing guest then inserted it successfully and only the host raised the event. Both peers exited with zero exceptions.
+
+- **Coin lock.** `RETUBED_COOP_TRIAL_COIN_LOCK=1` passed on host `player_20261221_161108.log` and guest `player_20261221_161120.log`. The downed contact preserved the held coin, balance and cooldown. Both clients then recorded 0, 50 and 100 in order. The host fired one unlock event and the guest fired none. Both exited with zero exceptions.
+
 ## Protocol 53 competing grips
 
 The `CompetingCashGrips` test uses two simulated guest tracks, the host item lease and disk-backed campaign wallets. Equal reach with the higher player ID processed first selected the lower player ID. A 201 ms gap, a matching grip outside arm reach and a released grip each failed to pay. A locked wallet left the coin available. An older pose arriving after release could not reclaim it and the second guest needed the new grip epoch. After the retry delay the second guest received 50 once. Reopening both accounts confirmed balances of zero and 50. This test injects sequence gaps and reordered input directly. It does not model a physical slot or real network loss.

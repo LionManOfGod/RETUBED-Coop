@@ -579,7 +579,7 @@ controls also check incapacitation. The native animation can finish
 if the lever was pulled before the player went down.
 
 The host checks the initiating member for facility and Hub exits, door
-presses, coin locks, ATM deposits and withdrawals, checkout, recycling,
+presses, keycard readers, coin locks, ATM deposits and withdrawals, checkout, recycling,
 dispensing and new private grid requests. Static and handheld checkout
 recheck the buyer after the scan delay, before delivery and debit. A standing
 guest can still operate controls while the host is down. Rejected guest
@@ -1045,7 +1045,8 @@ side effects remain open.
 ### Security cards
 
 The layout check includes the position, yaw and lock definition of each
-reader. The host checks native trigger contact and current grip. A guest
+reader. The host checks native trigger contact, current grip and whether
+the holder is standing before the reader can accept or reject a card. A guest
 card that fails the game's clearance check stays in hand. A valid card
 uses native automatic insertion. Only the host runs the acceptance event.
 The guest renders the seated card at the insertion endpoint, removes its

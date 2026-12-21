@@ -72,7 +72,9 @@ namespace RetubedCoop
                 !__0.attachedRigidbody.TryGetComponent<SecCard>(out var card)) return false;
             var item = card.Interactable;
             var holder = owner.shared.CurrentHolder(item,owner.now);
-            if (holder == 0) return false;
+            if (holder == 0 || !owner.session.CanInteract(holder)) return false;
+            if (owner.testCards && i == owner.readerIndex && item == owner.right && !owner.checkedCard)
+                owner.CheckDownedCard(holder, __instance, __0);
             // An invalid remote card stays gripped so the guest can pull it away.
             if (holder != owner.session.LocalId && !(bool)canUnlock.Invoke(__instance,new object[] { card }))
             {

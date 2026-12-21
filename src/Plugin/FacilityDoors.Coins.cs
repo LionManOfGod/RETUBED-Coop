@@ -90,8 +90,10 @@ namespace RetubedCoop
             var money = SerializableObjectRoot.GetItemDefProperty<ItemMoneyDef>(coin.gameObject);
             if (!money || money.Denomination <= 0 || gate.depositSlot.onDeposit == null) return;
             if (testPayment && payer == session.LocalId) throw new InvalidOperationException("Expected guest payment.");
+            if (testPayment && !checkedCoin) CheckDownedCoin(payer,index,body,held);
             cooldown[index] = now + 200;
-            if (bundle) bundle.RemoveChild(bundle.children[0]);
+            if (bundle)
+                DownedFireGate.WithHandCollider(held.MainHoldingHand, () => bundle.RemoveChild(bundle.children[0]));
             shared.Consume(coin);
             deposit.Invoke(gate.depositSlot, new object[] { money });
         }

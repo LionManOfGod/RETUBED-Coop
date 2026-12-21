@@ -17,6 +17,27 @@ namespace RetubedCoop
         private uint lowId, highId, heldId;
         private Interactable wrong, right;
 
+        private bool checkedCard, checkingCard;
+
+        private void CheckDownedCard(ulong holder, SecCardSlot reader, Collider contact)
+        {
+            if (checkingCard) throw new InvalidOperationException("Downed player reached card insertion.");
+            var member = targets[holder].Member;
+            // Isolate the phase check while the tracked hand and its grip are still live.
+            var before = member.Phase;
+            checkingCard = true;
+            try
+            {
+                member.Phase = Life.Down;
+                if (shared.CurrentHolder(right,now) != holder || InsertCard(reader,contact) ||
+                    reader.Unlocked || accepts != 0 || cardIds[readerIndex] != 0)
+                    throw new InvalidOperationException("Downed card contact changed the reader.");
+            }
+            finally { member.Phase = before; checkingCard = false; }
+            checkedCard = true;
+            Debug.Log("[CardTrial] PASS downed guest blocked with valid held card");
+        }
+
         private void PrepareCards()
         {
             readerIndex = Array.FindIndex(readers, r => TrialExitReaders
@@ -89,6 +110,7 @@ namespace RetubedCoop
             if (guest && (!visuals[readerIndex] || !visuals[readerIndex].GetComponentInChildren<MeshRenderer>() ||
                 cards[readerIndex].LooseId != heldId || shared.States().Any(s => s.Id == heldId))) return;
             if (!guest && (!right || right.gameObject.activeSelf)) return;
+            if (!guest && !checkedCard) throw new InvalidOperationException("Missing downed card check.");
             reader.onAcceptCard.RemoveListener(OnAccept);
             testCards = false;
             Debug.Log("[CardTrial] PASS guest keycard rejected then accepted once");

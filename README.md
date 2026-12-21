@@ -263,12 +263,15 @@ verifies the unlock. For a coin lock, hold a physical coin in the slot.
 Players can contribute to the same balance. The host consumes each coin
 and shares the balance and unlock state. The desktop campaign trial with
 `RETUBED_COOP_TRIAL_COIN_LOCK=1` and seed `-2000510018` sets the first
-lock to 100 for two guest deposits of 50.
+lock to 100 for two guest deposits of 50. The host also checks that a
+downed guest keeps the coin and leaves the lock balance unchanged.
 
 Hold a shared keycard against a facility reader. For a guest, a matching
 card slides in automatically. A rejected card stays in the guest's grip.
 The host uses the game's hand-operated slider. To exercise both cases
 for a guest, use `RETUBED_COOP_TRIAL_CARD=1` with seed `-2000510018`.
+The test repeats the valid contact with the guest marked down before
+allowing the standing guest to insert the card.
 Objectives, extraction and later levels can diverge.
 
 Generated physical drops are shared in the facility. Use grip within
