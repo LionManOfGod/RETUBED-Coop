@@ -21,7 +21,7 @@ namespace RetubedCoop
                     fixture = true;
                     manager.challengeSceneRunner.challengeDefinition = c.challengeDefinition;
                     c.Setup(-1);
-                    if (!c.running) c.StartChallenge();
+                    ReleasePanel();
                 }
                 if (!course || course.name != "3GunChallenge" || guest && coursePhase != 4) return false;
                 var plate = plates[0];

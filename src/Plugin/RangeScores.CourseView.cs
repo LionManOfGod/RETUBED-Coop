@@ -33,8 +33,10 @@ namespace RetubedCoop
             if (course.running) coursePhase = 4;
             else coursePhase = coursePhase >= 4 ? 5u : 3u;
             Add(course.transform, coursePhase);
-            // The course header has no target scale. Its first scalar carries the entrance grid.
+            // The header's three scale fields carry the optional grid and start panel.
             session.Targets[0].X = course.doorLaser ? (float)course.doorLaser.ActiveType : 0;
+            session.Targets[0].Y = PanelFlags();
+            session.Targets[0].Z = PanelProgress();
             foreach (var p in paper)
             {
                 uint zones = 0;
@@ -82,6 +84,7 @@ namespace RetubedCoop
                 foreach (var obj in course.gosToDisableAfterStart) if (obj) obj.SetActive(coursePhase == 3);
                 blend = 1;
             }
+            ApplyPanel((int)header.Y,header.Z);
             for (int i=1; i<count; i++)
             {
                 var entry = entries[i];

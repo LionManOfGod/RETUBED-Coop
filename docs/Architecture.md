@@ -128,7 +128,11 @@ owns hit detection, points and group progression.
 Practical courses reuse type 34. The first entry identifies a course
 by a stable hash of its definition name. Its kind is 3 for setup,
 4 for running or 5 for finished. The header uses its X scale field
-for the entrance laser grid type. Targets follow in scene hierarchy
+for the optional entrance laser grid type. Y holds four visibility bits
+for the hand panel, start page, timer page and end page. Z holds the
+hold timer fraction from 0 to 1. The panel includes a physical barrier.
+Guests apply the panel state without firing local start events. Targets
+follow in scene hierarchy
 order, paper first and then steel. Kinds 6 and 7 represent upright
 and scored steel. For paper, subtract 8 to obtain two bits each for
 A, C and D hit counts plus bit 6 for the miss indicator. Kind 136

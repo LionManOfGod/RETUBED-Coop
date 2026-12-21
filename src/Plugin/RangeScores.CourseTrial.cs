@@ -34,8 +34,7 @@ namespace RetubedCoop
                     oldScene = manager.challengeSceneRunner.challengeDefinition;
                     manager.challengeSceneRunner.challengeDefinition = c.challengeDefinition;
                     c.Setup(-1);
-                    if (!c.running) c.StartChallenge();
-                    // The desktop fixture starts directly, bypassing the start panel's grid event.
+                    ReleasePanel();
                     if (c.doorLaser) c.doorLaser.TurnOffGrid();
                 }
                 if (!course || (guest && coursePhase != 4)) return false;
@@ -50,8 +49,8 @@ namespace RetubedCoop
                         size.y < size.z ? Vector3.up : Vector3.forward;
                     sheet.transform.rotation = Quaternion.FromToRotation(zone.transform.TransformDirection(axis),
                         -anchor.forward) * sheet.transform.rotation;
-                    // Keep the fixture on the firing side of the onboarding barrier.
-                    var aim = origin - anchor.forward * 1.7f;
+                    // The line of fire crosses the panel's former barrier.
+                    var aim = origin;
                     sheet.transform.position += aim - Center(zone);
                     Physics.SyncTransforms();
                     foreach (var track in session.Tracks.Values)

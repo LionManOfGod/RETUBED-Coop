@@ -10,6 +10,35 @@ namespace RetubedCoop
     {
         private readonly Dictionary<uint,Course> courses = new Dictionary<uint,Course>();
         private Course course;
+        private PracticalChallengeHandPanel panel;
+
+        private int PanelFlags()
+        {
+            if (!panel) return 0;
+            return (panel.gameObject.activeSelf ? 1 : 0) |
+                (panel.startPage && panel.startPage.activeSelf ? 2 : 0) |
+                (panel.timerPage && panel.timerPage.activeSelf ? 4 : 0) |
+                (panel.endPage && panel.endPage.activeSelf ? 8 : 0);
+        }
+
+        private float PanelProgress() => panel && panel.leftTimerImage ? panel.leftTimerImage.fillAmount : 0;
+
+        private void ApplyPanel(int flags, float progress)
+        {
+            if (!panel) return;
+            void ShowPage(GameObject obj, int bit)
+            {
+                bool visible = (flags & bit) != 0;
+                if (obj && obj.activeSelf != visible) obj.SetActive(visible);
+            }
+            // The physical entrance barrier is a child of this object.
+            ShowPage(panel.gameObject,1);
+            ShowPage(panel.startPage,2);
+            ShowPage(panel.timerPage,4);
+            ShowPage(panel.endPage,8);
+            if (panel.leftTimerImage) panel.leftTimerImage.fillAmount = progress;
+            if (panel.rightTimerImage) panel.rightTimerImage.fillAmount = progress;
+        }
         private ComplexTarget[] paper;
         private PopTarget[] steel;
         private BreakableProp[] plates;
@@ -87,6 +116,7 @@ namespace RetubedCoop
         {
             while (restoreCourse.Count > 0) restoreCourse.Pop()();
             course = null;
+            panel = null;
             courseId = coursePhase = 0;
         }
 
@@ -104,6 +134,7 @@ namespace RetubedCoop
         {
             ClearCourse();
             course = c;
+            panel = c.GetComponentInChildren<PracticalChallengeHandPanel>(true);
             courseId = CourseId(c);
             nextTargets = 0;
             paper = c.GetComponentsInChildren<ComplexTarget>(true);
@@ -125,6 +156,12 @@ namespace RetubedCoop
                 var laser = c.doorLaser;
                 var original = laser.ActiveType;
                 restoreCourse.Push(() => { if (laser) laser.SetActiveGrid(original); });
+            }
+            if (panel)
+            {
+                var flags = PanelFlags();
+                var progress = PanelProgress();
+                restoreCourse.Push(() => ApplyPanel(flags,progress));
             }
             foreach (var obj in c.gosToEnable) Toggle(obj, true);
             foreach (var obj in c.gosToDisableAfterStart) Toggle(obj, true);

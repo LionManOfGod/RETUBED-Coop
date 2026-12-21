@@ -15,6 +15,8 @@ namespace RetubedCoop
             return flags < 128 && (flags & 3) + ((flags >> 2) & 3) + ((flags >> 4) & 3) <= 2;
         }
         internal bool Valid => Id != 0 && ValidKind(Kind) && Pose.IsValid &&
+            (Kind < 3 || Kind > 5 || (X >= 0 && X <= 4 && X == (int)X &&
+                Y >= 0 && Y <= 15 && Y == (int)Y && Z >= 0 && Z <= 1)) &&
             System.Math.Abs(X) <= 100 && System.Math.Abs(Y) <= 100 && System.Math.Abs(Z) <= 100;
     }
 

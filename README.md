@@ -103,7 +103,7 @@ targets. The host simulates guest projectiles and scores impacts.
 The two-client test moves a target, waits for it to settle, fires a
 guest pistol and checks for 100 points on both screens. It also checks
 standard and practical cards and failure handling with known inputs.
-Practical courses share the entrance grid, paper target hit zones,
+Practical courses share the host’s start panel, entrance barrier, paper hit zones,
 steel movement and the host's result card. The host counts accepted
 guest shots and checks each shooter's position for boundary penalties.
 Players keep their range guns when a course resets. Fixed kits are
@@ -114,8 +114,11 @@ original steel plate and shoots it. The host checks the native hit
 and hinge response. Both peers check the fallen plate, two shots,
 one A hit, one steel score and the result card. The guest then fires at
 a three-gun spinner plate. Both peers check that the plate disappears,
-the spinner rotates and the plate resets. Other course layouts
-and shots at moving targets under network delay still need verification.
+the spinner rotates and the plate resets. The desktop test then runs
+the native hold and release events on all 15 layouts. It checks the
+barrier before and after release and compares visible target counts
+between peers. Full VR runs and moving shots under network delay
+still need verification.
 
 To test the large range set `$env:RETUBED_COOP_TRIAL_SANDBOX = '1'`
 and run `./scripts/Start-Hub.ps1 -Pair -Campaign`. Also set

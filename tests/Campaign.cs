@@ -225,6 +225,12 @@ static partial class Program
         Check(guest.TargetCount == 0, "bullseye reset");
         targets[0].X = 1;
         targets[0].Kind = 4;
+        targets[0].Y = 16;
+        Check(!host.PublishTargets(targets,1), "unsupported hand panel page");
+        targets[0].Y = 5;
+        targets[0].Z = 1.01f;
+        Check(!host.PublishTargets(targets,1), "invalid hand panel progress");
+        targets[0].Z = .625f;
         targets[1].Kind = 8 + 1 + 4 + 64;
         targets[2].Kind = 7;
         targets[3].Kind = RangeTarget.Hidden;
@@ -237,6 +243,7 @@ static partial class Program
         Thread.Sleep(20);
         guest.Pump(79);
         Check(guest.TargetCount == 7 && guest.Targets[3].Kind == RangeTarget.Hidden && guest.Targets[0].Kind == 4 &&
+            guest.Targets[0].Y == 5 && guest.Targets[0].Z == .625f &&
             guest.Targets[4].Kind == RangeTarget.Spinner && guest.Targets[5].Kind == RangeTarget.Plate &&
             guest.Targets[6].Kind == RangeTarget.BrokenPlate &&
             guest.Targets[1].Kind == 77 && guest.Targets[2].Kind == 7, "practical target state");

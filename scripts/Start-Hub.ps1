@@ -168,6 +168,17 @@ try {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Sandbox] PASS guest spinner hit and reset' -Quiet)) {
                     throw 'Missing guest spinner impact, movement or reset.'
                 }
+                $layouts = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Sandbox\] Layout ' | ForEach-Object Line)
+                if ($layouts.Count -ne 15 -or ($layouts | Sort-Object -Unique).Count -ne 15 -or
+                    !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Sandbox] PASS practical layouts=15' -Quiet)) {
+                    throw 'Missing practical course layout checks.'
+                }
+                if (!$HostAddress) {
+                    $guestLayouts = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[Sandbox\] Layout ' | ForEach-Object Line)
+                    if (($layouts -join "`n") -cne ($guestLayouts -join "`n")) {
+                        throw 'Host and guest disagree about practical course objects.'
+                    }
+                }
                 foreach ($device in 'gun', 'magazine', 'vending', 'round batch') {
                     $line = Select-String -LiteralPath $log.FullName -SimpleMatch "[Sandbox] PASS guest $device spawner" |
                         Select-Object -Last 1
