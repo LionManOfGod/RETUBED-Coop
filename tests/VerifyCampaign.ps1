@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][guid]$Session,[int]$First = 0)
+param([Parameter(Mandatory)][guid]$Session,[int]$First = 0,[switch]$Shortcut)
 $ErrorActionPreference = 'Stop'
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
 $baseline = $null
@@ -14,6 +14,13 @@ foreach ($role in @('Host','Guest')) {
     $route = @($lines -match '^\[Route\] step=')
     $layouts = @($lines -match '^\[Campaign\] Generated seed=')
     if (!$route.Count -or $route.Count -ne $layouts.Count) { throw "Unverified $role facility layout." }
+    if ($Shortcut) {
+        if ($First -ne 0 -or $route.Count -ne 5 -or $route[1] -notmatch 'biome=0 floor=2 .*Warehouses$' -or
+            @($lines -match '^\[Campaign\] PASS alternate route 0/2 .*Warehouses$').Count -ne 1 -or
+            ($role -eq 'Host' -and @($lines -match '^\[CardTrial\] PASS guest keycard rejected then accepted once').Count -ne 1)) {
+            throw "Missing guest shortcut to Warehouses in $role."
+        }
+    }
     $proof = @()
     $locations = @{}
     for ($i=0; $i -lt $route.Count; $i++) {
@@ -26,7 +33,8 @@ foreach ($role in @('Host','Guest')) {
         $floor = [int]$Matches[4]
         $last = $Matches[5] -eq 'True'
         $location = "$biome/$floor"
-        if ($step -ne $First+$i -or $count -ne $First+$route.Count -or $locations.ContainsKey($location) -or
+        if ($Shortcut -and ($biome -ne 0 -or $floor -ne ($i+[int]($i -gt 0)))) { throw "Wrong shortcut stage at $step." }
+        if ($step -ne $First+$i -or $count -ne $First+$route.Count+[int]$Shortcut.IsPresent -or $locations.ContainsKey($location) -or
             $last -ne ($i -eq $route.Count-1)) { throw "Skipped or repeated $role stage $step at $location." }
         $locations[$location] = $true
         if ($step -gt 0 -and @($lines -like "*PASS whole party reached next facility step=$step *").Count -ne 1) {

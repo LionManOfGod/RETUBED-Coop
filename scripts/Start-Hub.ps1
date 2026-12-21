@@ -41,7 +41,7 @@ if ($Bank) {
 if ($ResumeCampaign -and (!$Campaign -or $HostAddress)) { throw 'Use -ResumeCampaign on the campaign host only.' }
 if ($Campaign) {
     if ($Pair -and $env:RETUBED_COOP_TRIAL_CHAIN -eq '1' -and
-        ($env:RETUBED_COOP_TRIAL_NEXT -ne '1' -or $env:RETUBED_COOP_TRIAL_ALTERNATE -eq '1' -or
+        ($env:RETUBED_COOP_TRIAL_NEXT -ne '1' -or ($env:RETUBED_COOP_TRIAL_ALTERNATE -eq '1' -and $env:RETUBED_COOP_TRIAL_FULL -ne '1') -or
          $env:RETUBED_COOP_TRIAL_HUB_EXIT -eq '1' -or $env:RETUBED_COOP_TRIAL_WIPE -eq '1')) {
         throw 'The three-facility trial needs TRIAL_NEXT=1 with alternate, early Hub exit and wipe trials off.'
     }

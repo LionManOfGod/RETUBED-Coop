@@ -257,7 +257,7 @@ namespace RetubedCoop
                     Logger.LogInfo("PASS shared task payout and private stash.");
                 }
             }
-            else if (session.StashCount != (sandboxReturn ? 0 : 1) || appliedPhase != Life.Standing || player.CurrentHealth != player.MaxHealth ||
+            else if (session.StashCount != (sandboxReturn ? 0 : 1 + CampaignStorage.PriorTrialItems) || appliedPhase != Life.Standing || player.CurrentHealth != player.MaxHealth ||
                 (!guest && wallets.Balance(session.LocalId) != (sandboxReturn ? 0 : 40)))
                 throw new InvalidOperationException("Unexpected account or health after Hub return.");
             if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 1200 : menu ? 3800 : 2500);

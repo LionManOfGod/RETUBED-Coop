@@ -105,7 +105,7 @@ namespace RetubedCoop
         private bool AlternateTrial => smoke && HandoffTrial.TravelTrial &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ALTERNATE") == "1";
         private Exit TrialTarget(bool hub) => exits.FirstOrDefault(e => e.Available &&
-            (hub ? e.Level == null : e.Level != null && (e.Level != Facility.Run.GetNextLevel()) == AlternateTrial));
+            (hub ? e.Level == null : e.Level != null && (e.Level != Facility.Run.GetNextLevel()) == (AlternateTrial && currentStage == 0)));
         private FacilityRun.Level expectedLevel;
         private uint cardExitId;
         private int currentStage;
@@ -568,7 +568,8 @@ namespace RetubedCoop
                 if (!generated || next == null) throw new InvalidOperationException("Missing next stage.");
                 if (cardExitId != 0 && session.TravelExit != cardExitId)
                     throw new InvalidOperationException("Guest took a different exit from the unlocked reader.");
-                if (AlternateTrial && next == Facility.Run.GetNextLevel())
+                cardExitId = 0;
+                if (AlternateTrial && currentStage == 1 && next == Facility.Run.GetNextLevel())
                     throw new InvalidOperationException("Alternate handle selected the default route.");
                 expectedLevel = next;
                 TrialExit = checkedStage = respawnChecked = false;
@@ -608,7 +609,7 @@ namespace RetubedCoop
             {
                 // Only the desktop fixture acts on the host's behalf.
                 if (!smoke || guest || (!RestartTrial && !TrialStashDone) || launched || session.Tracks.Count == 0 || !session.ProfilesReady ||
-                    (!RestartTrial && session.StashCount != 0) || !session.HasPage) return false;
+                    (!RestartTrial && session.StashCount != CampaignStorage.PriorTrialItems) || !session.HasPage) return false;
                 if (joined == 0)
                 {
                     joined = now;
@@ -647,7 +648,7 @@ namespace RetubedCoop
                     run.currentStage.stage != expectedLevel.pointer.stage || actual.seed != expectedLevel.seed ||
                     actual.level.RefId != expectedLevel.level.RefId)
                     throw new InvalidOperationException("Facility loaded a different destination from the selected exit.");
-                if (AlternateTrial) Debug.Log($"[Campaign] PASS alternate route {run.currentStage.biome}/{run.currentStage.stage} {actual.level.RefId}");
+                if (AlternateTrial && currentStage == 1) Debug.Log($"[Campaign] PASS alternate route {run.currentStage.biome}/{run.currentStage.stage} {actual.level.RefId}");
                 expectedLevel = null;
             }
             var map = facility.levelGen.level.layout;

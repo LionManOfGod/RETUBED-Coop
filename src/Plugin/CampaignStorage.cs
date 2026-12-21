@@ -59,6 +59,9 @@ namespace RetubedCoop
 
         private bool RepeatTrial => trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPEAT") == "1";
 
+        internal static int PriorTrialItems => CampaignTravel.FullTrial &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPEAT") == "1" ? 1 : 0;
+
         public void OpenHub(CombatItems items, Player player, SharedItems shared, bool returning)
         {
             var initialized = new HashSet<Guid>();
@@ -118,16 +121,17 @@ namespace RetubedCoop
             session.ReadStash = id =>
             {
                 var account = accounts[id];
-                if (RepeatTrial && !returning && initialized.Add(owners[id]))
+                bool seed = trial && !returning && initialized.Add(owners[id]);
+                if (seed && RepeatTrial)
                 {
                     if (account.Stash.Count != 1 || account.Balance != (id == session.LocalId ? 40 : 0) ||
                         Load(account.Stash[0]).Objects[0].ItemDef.GetAsset() != items.TrialItem("extref://footlong.base/MetalContainer_Small"))
                         throw new InvalidDataException("Prior extraction or wallet missing.");
                     Debug.Log($"[Stash] Reusing previous extraction host={id == session.LocalId} balance={account.Balance}");
                 }
-                if (trial && !RepeatTrial && !returning && initialized.Add(owners[id]))
+                if (seed && (!RepeatTrial || PriorTrialItems > 0))
                 {
-                    if (account.Stash.Count != 0) throw new InvalidOperationException("Expected fresh lab profile.");
+                    if (account.Stash.Count != PriorTrialItems) throw new InvalidOperationException("Unexpected starting stash.");
                     bool trading = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1";
                     var fixture = HandoffTrial.TravelTrial || (trading && id == session.LocalId) ? HandoffTrial.TravelPistol(items, player.Head.position) :
                         Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),
@@ -136,10 +140,10 @@ namespace RetubedCoop
                     {
                         var state = ObjectSerialization.SaveObjectState(fixture);
                         Debug.Log($"[Stash] Fixture objects={state.Objects.Count} groups={state.Affixments.Count} supported={Supported(state)}");
-                        account.Save(trading && id != session.LocalId ? 30 : 0, JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings()));
+                        account.Save(trading && id != session.LocalId ? 30 : account.Balance, JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings()));
                         wallets.Refresh(id);
                         account = new CampaignAccount(Folder(id), owners[id]);
-                        if (account.Stash.Count != 1) throw new InvalidDataException("Missing trial loadout.");
+                        if (account.Stash.Count != PriorTrialItems+1) throw new InvalidDataException("Missing trial loadout.");
                     }
                     finally { shared.ConsumeAssembly(fixture.GetComponent<Interactable>()); }
                 }
@@ -206,7 +210,7 @@ namespace RetubedCoop
             }
             try { account.Remove(index); }
             catch { shared.ConsumeAssembly(item); throw; }
-            if (trial && new CampaignAccount(Folder(id), owners[id]).Stash.Count != 0)
+            if (trial && new CampaignAccount(Folder(id), owners[id]).Stash.Count != PriorTrialItems)
                 throw new InvalidOperationException("Missing stash debit.");
             Debug.Log("[Stash] Public Hub withdrawal host=" + (id == session.LocalId));
             return true;
@@ -355,7 +359,7 @@ namespace RetubedCoop
             if (!trial) throw new InvalidOperationException("Account fixture requires a disposable profile.");
             var id = session.LocalId;
             var host = accounts[id];
-            if (host.Stash.Count != 0 || host.Balance != (RepeatTrial ? 40 : 0)) throw new InvalidOperationException("Unexpected host state.");
+            if (host.Stash.Count != PriorTrialItems || host.Balance != (RepeatTrial ? 40 : 0)) throw new InvalidOperationException("Unexpected host state.");
             var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),
                 position, Quaternion.identity);
             try
@@ -365,22 +369,22 @@ namespace RetubedCoop
                     FileMode.OpenOrCreate,FileAccess.Write,FileShare.None) : null)
                 {
                     Singleton<Facility>.I.ExtractLoot(new List<Storable> { fixture.GetComponent<Storable>() });
-                    if (lockHost && (host.Stash.Count != 0 || hostExtraction.Count != 1))
+                    if (lockHost && (host.Stash.Count != PriorTrialItems || hostExtraction.Count != 1))
                         throw new InvalidOperationException("Expected deferred host stash.");
                 }
                 if (lockHost)
                 {
                     hostExtraction = new HostExtraction(Folder(id), host, message => Debug.LogWarning(message));
-                    if (hostExtraction.Count != 0 || host.Stash.Count != 1 ||
-                        Load(host.Stash[0]).Objects[0].ItemDef.GetAsset() != items.TrialItem("extref://footlong.base/MetalContainer_Small"))
+                    if (hostExtraction.Count != 0 || host.Stash.Count != PriorTrialItems+1 ||
+                        Load(host.Stash[PriorTrialItems]).Objects[0].ItemDef.GetAsset() != items.TrialItem("extref://footlong.base/MetalContainer_Small"))
                         throw new InvalidDataException("Missing recovered host item.");
                     Debug.Log("[Tube] PASS locked host stash recovered from disk.");
                 }
-                if (host.Stash.Count != 1 || (!RepeatTrial && (!wallets.Deposit(id, uint.MaxValue, 50) ||
+                if (host.Stash.Count != PriorTrialItems+1 || (!RepeatTrial && (!wallets.Deposit(id, uint.MaxValue, 50) ||
                     wallets.Withdraw(id, 30, () => false) || !wallets.Withdraw(id, 10, () => true))))
                     throw new InvalidOperationException("Host storage fixture failed.");
                 var reopened = new CampaignAccount(Folder(id), owners[id]);
-                if (reopened.Balance != 40 || reopened.Stash.Count != 1 || reopened.Stash[0] != host.Stash[0])
+                if (reopened.Balance != 40 || reopened.Stash.Count != PriorTrialItems+1 || !reopened.Stash.SequenceEqual(host.Stash))
                     throw new InvalidDataException("Host wallet changed stash.");
                 Debug.Log("[Stash] PASS native host extraction and saved wallet=40");
             }

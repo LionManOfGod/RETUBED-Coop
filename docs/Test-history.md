@@ -2,6 +2,15 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 second campaign
+
+Both completion trials used independent copies of the same completed six-facility profile with seed `-2000510018`. Each preserved the original 4,505-point entry. The host reopened two successful runs and the guest wrote no separate history. Both players drew a loaded pistol from row two, leaving row one untouched. After extraction, each account contained its original serialized container byte for byte and one newly extracted container. Host and guest balances remained 40 and 0 respectively. The reward ledger bytes matched, completed orders remained present and recorded flags and objective counters did not regress.
+
+- **Default route.** `RepeatCampaign.ps1 -Complete` passed with host `player_20261221_135808.log` and guest `player_20261221_135820.log`. Both visited six matching facilities from Infected Reach through Bridge. The second score was 4,505.
+- **Keycard shortcut.** `RepeatCampaign.ps1 -Shortcut` passed with host `player_20261221_140534.log` and guest `player_20261221_140546.log`. Both saw the low-level card rejected and the correct card unlock the reader once. The guest took the Warehouses exit. Both followed floors 0, 2, 3, 4 and 5. The second score was 3,955.
+- **Wipe regression.** The original repeat test passed with host `player_20261221_140924.log` and guest `player_20261221_140936.log`. It drew the original items, made new deposits and wiped on the first floor. The host reopened the earlier success and the 1,155-point wipe with both wallets, one private extraction per player and prior order progress intact.
+- **Scope.** All six logs reported zero exceptions. Both completion routes compared generated layouts, travel checkpoints and three carried item identities after the first exit. These are scripted desktop trials with fixture equipment. They do not verify natural story completion or new reward payouts. The plugin build, compatibility check and all 89 automated groups passed.
+
 ## Protocol 52 repeated restart
 
 - **Two guests in succession.** The new `RetainedDeadline` case first failed because a second restart lost a hat the host could not spawn. It now preserves the private hat and excludes the belt already dropped in the world. A new empty outfit prevents later drops from the previous loadout.

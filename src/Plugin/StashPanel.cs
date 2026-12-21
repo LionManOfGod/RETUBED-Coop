@@ -185,19 +185,20 @@ namespace RetubedCoop
             }
             else if (trial)
             {
+                int prior = CampaignStorage.PriorTrialItems;
                 // A stale hand pose can reject the first withdrawal. Retry
                 // only after the host reports that the fixture is still there.
-                if (trialDrawn && !trialLogged && !session.Choosing && session.StashCount == 1 &&
+                if (trialDrawn && !trialLogged && !session.Choosing && session.StashCount == prior+1 &&
                     now >= trialAt + 1500)
                 {
                     trialDrawn = false;
                     trialAt = now;
                 }
-                if (now >= trialAt && !session.Choosing && !trialDrawn && session.StashCount == 1)
+                if (now >= trialAt && !session.Choosing && !trialDrawn && session.StashCount == prior+1)
                 {
                     Capture(player.Head.position, panel, "stash.png");
-                    Select(backgrounds[0].transform.position, true, now);
-                    Select(backgrounds[0].transform.position, false, now);
+                    Select(backgrounds[prior].transform.position, true, now);
+                    Select(backgrounds[prior].transform.position, false, now);
                     trialDrawn = true;
                 }
                 if (!guest && Verified && HandoffTrial.TravelTrial && now >= reportGripAt)
@@ -211,25 +212,25 @@ namespace RetubedCoop
                 {
                     var items = shared.States().Where(s => s.Id != 0 && catalog[s.Content].name == (HandoffTrial.TravelTrial ? "M1911A1" : "MetalContainer_Small"))
                         .OrderBy(s => s.Id).ToArray();
-                    if (!trialLogged && items.Length == 2 && session.StashCount == 0)
+                    if (!trialLogged && items.Length == 2 && session.StashCount == prior)
                     {
                         trialItem = items[1].Id;
                         trialLogged = true;
                         Debug.Log("[Stash] PASS loadout views=" + string.Join(",", items.Select(s => s.Id)));
                     }
                     if (!trialLogged || session.Choosing) return;
-                    if (!hidden && items.Length == 1 && items[0].Id != trialItem && session.StashCount == (guest ? 1 : 0))
+                    if (!hidden && items.Length == 1 && items[0].Id != trialItem && session.StashCount == prior + (guest ? 1 : 0))
                     {
                         hidden = true;
                         releaseTrialGrip = guest;
                         Debug.Log("[Stash] PASS private deposit");
-                        if (guest) session.Choose(0, now);
+                        if (guest) session.Choose(prior, now);
                     }
-                    if (guest && !hidden && session.StashCount == 0)
+                    if (guest && !hidden && session.StashCount == prior)
                         foreach (var item in items)
                             if (item.Id == trialItem && item.Owner == session.LocalId)
                                 session.Choose(PoseSession.Deposit, now, item.Id, item.Epoch);
-                    if (hidden && items.Length == 2 && items[1].Id > trialItem && session.StashCount == 0)
+                    if (hidden && items.Length == 2 && items[1].Id > trialItem && session.StashCount == prior)
                     {
                         if (HandoffTrial.TravelTrial)
                         {

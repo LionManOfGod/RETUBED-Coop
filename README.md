@@ -396,6 +396,14 @@ facility. It checks both history entries, balances, stash contents, reward
 ledgers, campaign flags and objective progress. The host selects the
 facility variants even when the guest has different unlocks.
 
+Add `-Complete` to finish a second scripted campaign instead of wiping.
+The test leaves each first-run extraction in place and adds a loaded
+trial pistol in the second row. Both players draw from that row. The
+test compares the original stash records byte for byte after Hub return.
+Use `-Shortcut` for the second-run variant where the guest unlocks
+the Warehouses exit with a keycard and skips Offices. Both modes use
+copies of the same completed profile and seed `-2000510018`.
+
 The host saves native work orders, objective counters and campaign flags to
 `slot-N/WorkOrders.json.gz` every five seconds during active campaign play,
 on departure and on disconnect. The previous snapshot uses the .bak suffix.

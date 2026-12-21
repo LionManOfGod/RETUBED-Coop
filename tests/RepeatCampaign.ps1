@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][guid]$CompletedProfile)
+param([Parameter(Mandatory)][guid]$CompletedProfile,[switch]$Complete,[switch]$Shortcut)
+if ($Shortcut) { $Complete = [switch]$true }
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
@@ -18,7 +19,7 @@ function Read-Orders {
     $reader = [IO.StreamReader]::new($stream)
     try { ($reader.ReadToEnd() | ConvertFrom-Json).Data } finally { $reader.Dispose() }
 }
-function Read-Accounts {
+function Read-Accounts([int]$count=1) {
     foreach ($role in @('host','guests')) {
         $files = @(Get-ChildItem "$slot/$role/*.account")
         if ($files.Count -ne 1) { throw "Expected one $role account." }
@@ -26,19 +27,34 @@ function Read-Accounts {
         try {
             $reader.BaseStream.Position = 20
             $balance = $reader.ReadInt32()
-            if ($reader.ReadInt32() -ne 1) { throw "Expected one $role extraction." }
-            $item = [Text.Encoding]::UTF8.GetString($reader.ReadBytes($reader.ReadInt32())) | ConvertFrom-Json
-            if ($item.Objects.Count -ne 1 -or $item.Objects[0].ItemDef -ne 'extref://footlong.base/MetalContainer_Small') {
-                throw "Unexpected $role item."
+            if ($reader.ReadInt32() -ne $count) { throw "Expected $count $role extractions." }
+            $priorItem = ''
+            for ($i=0; $i -lt $count; $i++) {
+                $bytes = $reader.ReadBytes($reader.ReadInt32())
+                if (!$i -and $Complete) { $priorItem = [Convert]::ToBase64String($bytes) }
+                $item = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+                if ($item.Objects.Count -ne 1 -or $item.Objects[0].ItemDef -ne 'extref://footlong.base/MetalContainer_Small') {
+                    throw "Unexpected $role item at $i."
+                }
             }
             $ledger = [Convert]::ToBase64String($reader.ReadBytes([int]($reader.BaseStream.Length-$reader.BaseStream.Position)))
-            "$role $($files[0].Name) $balance $ledger"
+            "$role $($files[0].Name) $balance $ledger $priorItem"
         } finally { $reader.Dispose() }
     }
 }
 $accounts = @(Read-Accounts)
 $orders = Read-Orders
-$vars = @{ RETUBED_COOP_TRIAL_WIPE='1'; RETUBED_COOP_TRIAL_REPEAT='1'; RETUBED_COOP_TRIAL_SEED='-2000510018' }
+$vars = @{
+    RETUBED_COOP_TRIAL_WIPE = [int](!$Complete)
+    RETUBED_COOP_TRIAL_REPEAT = '1'
+    RETUBED_COOP_TRIAL_SEED = '-2000510018'
+    RETUBED_COOP_TRIAL_CHAIN = [int]$Complete.IsPresent
+    RETUBED_COOP_TRIAL_FULL = [int]$Complete.IsPresent
+    RETUBED_COOP_TRIAL_NEXT = [int]$Complete.IsPresent
+    RETUBED_COOP_TRIAL_ALTERNATE = [int]$Shortcut.IsPresent
+    RETUBED_COOP_TRIAL_CARD = [int]$Shortcut.IsPresent
+    RETUBED_COOP_TRIAL_TRANSIT = $null
+}
 $prior = @{}
 try {
     foreach ($name in $vars.Keys) {
@@ -47,11 +63,13 @@ try {
     }
     Write-Host "Second campaign profile $session"
     & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session
+    if ($Complete) { & "$PSScriptRoot/VerifyCampaign.ps1" -Session $session -Shortcut:$Shortcut }
     $runs = @(Get-Content -LiteralPath $history -Raw | ConvertFrom-Json)
-    if ($runs.Count -ne 2 -or !$runs[1].died -or ($runs[0] | ConvertTo-Json -Compress) -cne ($first[0] | ConvertTo-Json -Compress)) {
-        throw 'Previous run changed or wipe missing.'
+    if ($runs.Count -ne 2 -or $runs[1].died -eq $Complete.IsPresent -or ($runs[0] | ConvertTo-Json -Compress) -cne ($first[0] | ConvertTo-Json -Compress)) {
+        throw 'Previous run changed or unexpected second outcome.'
     }
-    if (Compare-Object $accounts @(Read-Accounts) -SyncWindow 0) { throw 'Wallet, owner or reward ledger changed.' }
+    $expected = if ($Complete) { 2 } else { 1 }
+    if (Compare-Object $accounts @(Read-Accounts $expected) -SyncWindow 0) { throw 'Wallet, owner or reward ledger changed.' }
     $after = Read-Orders
     foreach ($ref in $orders.CompletedWorkOrdersRefs) {
         if ($ref -notin $after.CompletedWorkOrdersRefs) { throw "Lost completed order $ref" }
@@ -61,6 +79,10 @@ try {
             $value = $after.$group.PSObject.Properties[$field.Name]
             if (!$value -or $value.Value -lt $field.Value) { throw "Lost $group $($field.Name)" }
         }
+    }
+    if ($Complete) {
+        Write-Host 'PASS two extractions, unchanged first history and stash entries, both wallets, ledgers and order progress.'
+        return
     }
     Write-Host 'PASS earlier extraction and new wipe, both wallets, private stashes, reward ledgers, flags and order progress.'
 } finally {
