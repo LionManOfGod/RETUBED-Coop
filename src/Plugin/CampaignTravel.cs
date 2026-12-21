@@ -51,7 +51,7 @@ namespace RetubedCoop
             if (session.Playing) return false;
             if (!session.CampaignSeed.HasValue)
             {
-                if (guest || session.Tracks.Count == 0) { joined = 0; return false; }
+                if (guest || session.Tracks.Count == 0 || !session.ProfilesReady) { joined = 0; return false; }
                 if (joined == 0) joined = now;
                 if (now - joined < 3000) return false;
                 int seed = BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0);

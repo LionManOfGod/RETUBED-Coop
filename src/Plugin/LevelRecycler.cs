@@ -51,7 +51,7 @@ namespace RetubedCoop
             { Meat = r.Meat, Metal = r.Metal, Mustard = r.Mustard };
 
         public LevelRecycler(PoseSession session, SharedItems shared, CombatItems items,
-            Dictionary<ulong, RemoteTarget> targets, bool guest, bool trial)
+            Dictionary<ulong, RemoteTarget> targets, bool guest, bool trial, CampaignStorage storage)
         {
             this.session = session;
             this.shared = shared;
@@ -81,7 +81,7 @@ namespace RetubedCoop
                 }
             }
             Debug.Log($"[Recycler] Terminals={stations.Count} pack types={modules.Count}");
-            extraction = new PrivateExtraction(session, shared, items, modules, guest);
+            extraction = new PrivateExtraction(session, shared, items, modules, guest, storage);
             if (stations.Count == 0) return;
             fixture = stations.OrderBy(pair => pair.Key).First().Value;
             try

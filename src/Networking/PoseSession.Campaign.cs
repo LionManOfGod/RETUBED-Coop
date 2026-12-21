@@ -24,7 +24,7 @@ namespace RetubedCoop
 
         public void StartCampaign(int seed, long now)
         {
-            if (!CampaignEnabled || host != null || CampaignSeed.HasValue || routes.Count == 0)
+            if (!CampaignEnabled || host != null || CampaignSeed.HasValue || routes.Count == 0 || !ProfilesReady)
                 throw new InvalidOperationException("Campaign departure requires a host and connected guests.");
             foreach (var route in routes) party.Add(route.Key, route.Value);
             BeginTravel(LocalId, seed, now);

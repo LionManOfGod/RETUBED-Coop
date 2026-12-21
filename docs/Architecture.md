@@ -199,9 +199,31 @@ denomination and funds. Payout failures refund the debit.
 
 Only the host processes physical ATM contacts. It checks the native host
 hand or a fresh matching guest grip and consumes the coin once. Dropped
-and hip-stored coins cannot credit an account. The wallet survives the
-Hub departure but lacks durable player identity and save integration.
+and hip-stored coins cannot credit an account. Campaign wallets survive
+Hub departure and relaunch. Other modes use session wallets.
 Balances are sent to individual clients over the trusted lab transport.
+
+## Host campaign accounts
+
+Type 18 is a 49-byte private profile announcement with the 16-byte GUID
+at offset 32 and a reserved byte at 48. Guests send this every 350 ms
+in the Hub until departure. The host requires a matching tracked endpoint,
+binds a profile once per session and waits for all active bindings before
+departure. The host keeps its own account in a separate namespace.
+IDs are plaintext and unauthenticated. Use trusted LAN peers only.
+
+The host maintains one account per profile per campaign slot. A record
+contains the format marker, profile GUID, balance, stash count and
+length-prefixed UTF-8 native item records. Each change flushes a temporary
+file before replacement and keeps the previous revision as a backup.
+Limits are 10,000 items and 32 MiB per account. Invalid accounts stop
+loading. Backups require manual restoration. A crash between a wallet
+debit and physical payout can still lose the debit.
+
+Host extractions append the game's new facility loot records. Guest
+extractions serialize the dormant host body only after final confirmation.
+Grid withdrawals never append to the stash. The game still starts with
+a fresh facility and the stash cannot yet be retrieved in the Hub.
 
 ## Facility doors
 

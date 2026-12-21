@@ -228,6 +228,7 @@ namespace RetubedCoop
                 else Rejected++;
             }
             if (host != null) RetryShots(now);
+            PublishProfile(now);
             RetryPack(now);
             RetryResources(now);
             RetryWithdrawal(now);
@@ -241,6 +242,7 @@ namespace RetubedCoop
             if (host != null && !host.Equals(source)) return false;
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (length == profilePacket.Length) return ReceiveProfile(source, length);
             if (length == withdrawal.Length) return ReceiveWithdrawal(source, length, now);
             if (length >= TubeSize && (incoming[3] == 16 || incoming[3] == 17)) return ReceivePack(source, length, now);
             if (length == ResourceSize) return ReceiveResources(source, length, now);

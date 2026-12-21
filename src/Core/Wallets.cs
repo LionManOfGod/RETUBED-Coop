@@ -8,23 +8,39 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, int> balances = new Dictionary<ulong, int>();
         private readonly HashSet<uint> deposits = new HashSet<uint>();
 
+        private readonly Dictionary<ulong, CampaignAccount> accounts = new Dictionary<ulong, CampaignAccount>();
+        public void Bind(ulong player, CampaignAccount account)
+        {
+            if (player == 0 || account == null || balances.ContainsKey(player))
+                throw new System.InvalidOperationException("Invalid wallet binding.");
+            accounts.Add(player, account);
+            balances.Add(player, account.Balance);
+        }
+
+        private void Set(ulong player, int value)
+        {
+            if (accounts.TryGetValue(player, out var account)) account.Save(value);
+            balances[player] = value;
+        }
+
         public int Balance(ulong player) => balances.TryGetValue(player, out var value) ? value : 0;
 
         public bool Deposit(ulong player, uint item, int denomination)
         {
             if (player == 0 || item == 0 || denomination <= 0 ||
                 Balance(player) > int.MaxValue - denomination || !deposits.Add(item)) return false;
-            balances[player] = Balance(player) + denomination;
+            try { Set(player, Balance(player) + denomination); }
+            catch { deposits.Remove(item); throw; }
             return true;
         }
 
         public bool Withdraw(ulong player, int amount, System.Func<bool> spawn)
         {
             if (player == 0 || amount <= 0 || amount > Balance(player)) return false;
-            balances[player] -= amount;
+            Set(player, balances[player] - amount);
             bool paid = false;
             try { return paid = spawn(); }
-            finally { if (!paid) balances[player] += amount; }
+            finally { if (!paid) Set(player, balances[player] + amount); }
         }
     }
 }

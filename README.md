@@ -74,10 +74,23 @@ the shared world while stored. A full grid returns it to the level.
 Pull an item out to make it visible and available to everyone again.
 Keep gripping and move it clear of the grid before storing it again.
 Use the local send lever to extract the contents for yourself.
-Guest transfers of compound gear and other stateful items, plus
-persistent personal stashes are still pending.
+Guest transfers of compound gear and other stateful items are pending.
 If the guest disconnects mid-transfer and never returns, the pack may
 remain reserved until the level ends.
+
+## Campaign accounts
+
+The host can add `-CampaignSlot 2` to `-Campaign` to use a different set of
+wallets and stashes. Slots range from 1 to 99 and default to 1. Keep the
+same host and slot to resume those accounts. Each PC keeps a local
+`build/lab/coop/player.id` file. Back up the entire `build/lab/coop` folder
+before clearing build output. Smoke tests use disposable profiles instead.
+
+Only use this prototype with trusted friends. Profile IDs travel directly
+to the host in plaintext and do not authenticate players. The host saves
+wallet changes and completed extractions separately for each player.
+Stash browsing, taking saved loot into a new run, and resuming level
+progress are pending. Solo saves stay separate.
 
 ## ATMs
 
@@ -85,8 +98,8 @@ Use `-Combat` on both clients or enter the campaign. Each player operates
 the ATM menu locally. Keep holding the coin as it touches the slot. The
 current holder gets the deposit, even if a teammate withdrew the coin.
 Unheld coins receive no credit. Each withdrawal creates one shared physical
-coin. Session wallets start empty and are separate from solo money.
-Persistent accounts and purchases from these balances are pending.
+coin. Campaign wallets persist on the host. Standalone combat wallets
+start empty on each launch. Purchases from these balances are pending.
 
 Run `./scripts/Start-Hub.ps1 -Bank` for a paired desktop test. Only the
 trial funds a 50-unit host withdrawal. The guest takes that coin, deposits

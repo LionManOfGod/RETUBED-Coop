@@ -305,3 +305,24 @@ fired flags in the game's extracted loot after sending the container.
 Only the guest gained an extracted item. Both processes exited normally
 with the existing shutdown exceptions. This used simulated hands.
 All 20 standalone groups passed, including a 200-round UDP transfer.
+
+## Host-owned campaign accounts
+
+Added a persistent local player ID, host campaign slots, per-player
+wallet and stash files, atomic replacement with one backup, and a
+private profile announcement on the trusted LAN transport. Desktop
+profiles keep all trial accounts under their session directory.
+
+All 22 standalone groups passed. Tests included file reopen under a new
+stream ID, slot and player isolation, duplicate profile refusal, failed
+writes, truncated data and payout refunds. The first pair trial saved a
+guest HPoint magazine to the host account directory. The saved JSON held
+three ordered rounds, including the spent middle round. The second run
+reopened the guest's resource pack and separately called native host
+extraction with a fixture item. Both account files reopened with one
+item each. The host wallet reopened at 40 after a deposit of 50, failed
+payout of 30 and successful withdrawal of 10. Both clients exited with
+code zero and existing shutdown exceptions.
+
+The Hub still needs stash retrieval and level progression. LAN profile
+IDs are unauthenticated. No live player profiles or solo saves were used.

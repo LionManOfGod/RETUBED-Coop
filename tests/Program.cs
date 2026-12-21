@@ -603,6 +603,7 @@ static partial class Program
 
     static void Main()
     {
+        Accounts();
         CampaignRetries();
         Campaign(true);
         Campaign(false);

@@ -13,6 +13,7 @@ namespace RetubedCoop
 {
     internal sealed class PrivateExtraction : IDisposable
     {
+        private readonly CampaignStorage storage;
         private readonly PoseSession session;
         private readonly SharedItems shared;
         private readonly CombatItems items;
@@ -35,8 +36,9 @@ namespace RetubedCoop
         private bool finalized, drew, sawDraw;
 
         public PrivateExtraction(PoseSession session, SharedItems shared, CombatItems items,
-            HashSet<ItemDef> modules, bool guest)
+            HashSet<ItemDef> modules, bool guest, CampaignStorage storage)
         {
+            this.storage = storage;
             this.session = session;
             this.shared = shared;
             this.items = items;
@@ -143,6 +145,7 @@ namespace RetubedCoop
             if (!item) throw new InvalidOperationException("Missing reserved item.");
             if (sentAway)
             {
+                storage.ExtractGuest(player, item);
                 shared.Consume(item);
                 finalized = true;
             }

@@ -21,6 +21,7 @@ namespace RetubedCoop
         private PoseSession session;
         private PoseSession simulated;
         private CampaignTravel campaign;
+        private CampaignStorage storage;
         private uint sequence;
         private long nextSend;
         private int sceneHandle;
@@ -94,6 +95,14 @@ namespace RetubedCoop
                 {
                     campaign = new CampaignTravel();
                     session.CampaignEnabled = true;
+                    var folder = new DirectoryInfo(expected);
+                    if (folder.Parent?.Name != "profiles" || !Guid.TryParse(folder.Name, out var folderId) ||
+                        folderId != id) throw new InvalidOperationException("Unexpected campaign data path.");
+                    string data = Path.Combine(smoke ? folder.FullName : folder.Parent.Parent.FullName, "coop");
+                    if (!int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT"), out int slot) ||
+                        slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
+                    if (!guest) storage = new CampaignStorage(session, wallets, Path.Combine(data, "slot-" + slot), smoke);
+                    session.SetProfile(CampaignAccount.Profile(data));
                 }
                 if (smoke && !pair && host == null && IPAddress.IsLoopback(local))
                     simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
@@ -169,10 +178,12 @@ namespace RetubedCoop
                         if (session.Playing)
                         {
                             campaign.Loot.Bind(shared, guest);
-                            recycler = new LevelRecycler(session, shared, items, targets, guest, smoke);
+                            storage?.BeginFacility();
+                            recycler = new LevelRecycler(session, shared, items, targets, guest, smoke, storage);
                         }
                         bank = new SharedAtms(session, wallets, shared, player,
                             id => id == session.LocalId ? local.Phase == Life.Standing :
+                            session.ProfilesReady &&
                             targets.TryGetValue(id, out var peer) && peer.Active, guest, bankingTrial);
                         enemies = new EnemyReplication(session, guest, items);
                         fire = new GuestFire(session, items, targets, clock, guest);
@@ -339,6 +350,7 @@ namespace RetubedCoop
                         probe.VerifyFilter(player.AIEntity);
                         Logger.LogInfo("PASS native AI writer and opposing-team threat filter for both targets");
                     }
+                    if (session.Playing && !guest) storage.VerifyHost(items, player.Head.position);
                     if (session.Playing) Logger.LogInfo("PASS campaign layout agreement and facility tracking");
                     Logger.LogInfo(pair ? "PASS Hub capture with independent desktop peer" :
                         "PASS Hub capture, two-way loopback and avatar creation");
@@ -601,6 +613,8 @@ namespace RetubedCoop
         private void StopSession()
         {
             LeaveScene();
+            storage?.Dispose();
+            storage = null;
             simulated?.Dispose();
             simulated = null;
             session?.Dispose();

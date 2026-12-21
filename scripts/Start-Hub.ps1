@@ -4,6 +4,8 @@ param(
     [string]$Voice = 'Listen',
     [switch]$Smoke,
     [switch]$Campaign,
+    [ValidateRange(1,99)]
+    [int]$CampaignSlot = 1,
     [switch]$Bank,
     [switch]$Threat,
     [switch]$ReturnFire,
@@ -82,6 +84,7 @@ Copy-Item "$project\build\RetubedCoop.dll" "$loader\plugins" -Force
 Copy-Item "$project\build\Concentus.dll" "$loader\plugins" -Force
 $variables = @{
     RETUBED_COOP_BANK = [int]$Bank.IsPresent
+    RETUBED_COOP_SLOT = "$CampaignSlot"
     RETUBED_COOP_CAMPAIGN = [int]$Campaign.IsPresent
     RETUBED_COOP_VOICE = $Voice
     RETUBED_COOP_SESSION = "$Session"
@@ -148,6 +151,9 @@ try {
         if ($Campaign -and !$HostAddress) {
             $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS native host extraction and saved wallet=40' -Quiet)) {
+                throw 'Missing host save reload confirmation.'
+            }
             $actors = 'PASS facility actors replicated=([1-9][0-9]*) guestCopiesRemoved=([0-9]+)'
             $sent = Select-String -LiteralPath $log.FullName -Pattern $actors | Select-Object -Last 1
             $seen = Select-String -LiteralPath $peer.FullName -Pattern $actors | Select-Object -Last 1
@@ -191,6 +197,9 @@ try {
                     if (!(Select-String -LiteralPath $path -SimpleMatch "PASS shared grid withdrawal $packId" -Quiet)) {
                         throw 'Missing public item after grid withdrawal.'
                     }
+                }
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS reload host=False items=1' -Quiet)) {
+                    throw 'Missing guest stash reload confirmation.'
                 }
                 Write-Host "PASS public withdrawal and private pneumatic extraction $packId"
             } else {
