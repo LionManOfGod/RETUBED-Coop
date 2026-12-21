@@ -255,6 +255,11 @@ namespace RetubedCoop
                     if (!network.CanAdvance(peer.Key, pose, exit.Id))
                         throw new InvalidOperationException("Unlocked exit unavailable.");
                     Debug.Log("[Campaign] PASS locked exit rejected for host and guest.");
+                    if (network.CanInteract(network.LocalId) || !network.CanInteract(peer.Key))
+                        throw new InvalidOperationException("Wrong player eligible to operate exit.");
+                    exit.Grinder.GrindPlayer();
+                    if (!network.Playing) throw new InvalidOperationException("Downed host advanced the party.");
+                    Debug.Log("[Campaign] PASS downed host cannot use unlocked exit.");
                     shared.TrialGear(peer.Key, pose, time);
                     supplied = true;
                     Debug.Log("[Carry] Trial exit gear assigned.");

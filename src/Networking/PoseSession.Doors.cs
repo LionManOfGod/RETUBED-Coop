@@ -34,7 +34,7 @@ namespace RetubedCoop
 
         public bool PressDoor(int index, long now)
         {
-            if (host == null || !Playing || index < 0 || index >= MaxDoors ||
+            if (host == null || !Playing || !CanInteract(LocalId) || index < 0 || index >= MaxDoors ||
                 !localFrame.Head.IsValid || (pressing && now - pressedAt < 350)) return false;
             PosePacket.WriteHeader(pressBuffer, session, room, 11, LocalId);
             PosePacket.Write(pressBuffer, 32, ++pressSequence);
@@ -49,7 +49,7 @@ namespace RetubedCoop
         private void RetryPress(long now)
         {
             if (!pressing) return;
-            if (now - pressedAt >= 350) pressing = false;
+            if (!CanInteract(LocalId) || now - pressedAt >= 350) pressing = false;
             else if (now - repeatAt >= 80)
             {
                 repeatAt = now;
@@ -89,6 +89,7 @@ namespace RetubedCoop
                 (track.LastPress.HasValue && (unchecked((int)(request - track.LastPress.Value)) <= 0 ||
                 now - track.PressedAt < 350))) return false;
             track.LastPress = request;
+            if (!CanInteract(player)) return false;
             track.PressedAt = now;
             DoorPressed?.Invoke(player, (int)index, track.Latest);
             return true;

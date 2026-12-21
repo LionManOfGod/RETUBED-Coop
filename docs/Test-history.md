@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 downed controls
+
+- Desktop campaign pair, seed `-2000510018`, host log `player_20261221_141354.log` and guest log `player_20261221_141406.log`. The downed host pulled the unlocked exit without advancing. The standing guest advanced both players to Offices. Both peers reported 30 actors. Neither log showed exceptions.
+- Desktop revive pair, host log `player_20261221_141549.log` and guest log `player_20261221_141602.log`. Both players had movement and pickup blocked while down, regained grab on revival and returned to standing at 1 HP. Neither log showed exceptions.
+- UDP tests covered rejected downed actions, delayed retries, returning an extractor item once and guest-led travel. All 90 groups and the build compatibility check passed. Physical VR controls and downed guest machine interactions still need live testing.
+
 ## Protocol 52 second campaign
 
 Both completion trials used independent copies of the same completed six-facility profile with seed `-2000510018`. Each preserved the original 4,505-point entry. The host reopened two successful runs and the guest wrote no separate history. Both players drew a loaded pistol from row two, leaving row one untouched. After extraction, each account contained its original serialized container byte for byte and one newly extracted container. Host and guest balances remained 40 and 0 respectively. The reward ledger bytes matched, completed orders remained present and recorded flags and objective counters did not regress.

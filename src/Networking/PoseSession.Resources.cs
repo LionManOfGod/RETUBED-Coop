@@ -56,7 +56,7 @@ namespace RetubedCoop
 
         public bool RequestResources(uint machine, ResourceAction action, Resources3 amount, long now)
         {
-            if (host == null || Sandbox || !Playing || (Waiting != ResourceAction.None && Waiting != ResourceAction.Open) || machine == 0 ||
+            if (host == null || Sandbox || !Playing || !CanInteract(LocalId) || (Waiting != ResourceAction.None && Waiting != ResourceAction.Open) || machine == 0 ||
                 action < ResourceAction.Open || action > ResourceAction.Dispense || !amount.Valid ||
                 (action == ResourceAction.Dispense && !amount.Any)) return false;
             Waiting = action;
@@ -73,7 +73,9 @@ namespace RetubedCoop
 
         private void RetryResources(long now)
         {
-            if (Waiting == ResourceAction.None || now < retryResources) return;
+            if (Waiting == ResourceAction.None) return;
+            if (!CanInteract(LocalId)) { Waiting = ResourceAction.None; return; }
+            if (now < retryResources) return;
             Send(resourceRequest, host, ResourceSize);
             retryResources = now + 150;
         }
@@ -127,7 +129,7 @@ namespace RetubedCoop
             if (unchecked((int)(seq - reply.Id)) <= 0) return false;
             var track = tracks[id];
             int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
-            bool valid = age >= -150 && age <= 1500 && now - track.ReceivedAt <= 350 &&
+            bool valid = CanInteract(id) && age >= -150 && age <= 1500 && now - track.ReceivedAt <= 350 &&
                 (action != ResourceAction.Dispense || value.Any) && (action == ResourceAction.Open ||
                 now - reply.LastAction >= 350);
             if (valid && action != ResourceAction.Open) reply.LastAction = now;

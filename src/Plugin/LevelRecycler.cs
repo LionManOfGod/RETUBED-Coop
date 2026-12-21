@@ -94,8 +94,6 @@ namespace RetubedCoop
                     session.MachineStatus += Apply;
                     patch.Patch(AccessTools.Method(typeof(RecyclR), "Update"),
                         postfix: new HarmonyMethod(typeof(LevelRecycler), nameof(Panel)));
-                    patch.Patch(AccessTools.Method(typeof(ResourceExtractionSection), "DoPoop"),
-                        prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(Dispense)));
                 }
                 else
                 {
@@ -103,6 +101,8 @@ namespace RetubedCoop
                     patch.Patch(AccessTools.Method(typeof(Items), "SetupSpawnedItem"),
                         postfix: new HarmonyMethod(typeof(LevelRecycler), nameof(OnSpawn)));
                 }
+                patch.Patch(AccessTools.Method(typeof(ResourceExtractionSection), "DoPoop"),
+                    prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(Dispense)));
                 patch.Patch(AccessTools.Method(typeof(RecyclR), nameof(RecyclR.DoRecycle)),
                     prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(Recycle)));
             }
@@ -154,6 +154,7 @@ namespace RetubedCoop
         {
             var r = active;
             if (r == null || !r.terminals.TryGetValue(____vendOS, out var s)) return true;
+            if (!r.guest) return r.session.CanInteract(r.session.LocalId);
             r.session.RequestResources(s.Id, ResourceAction.Dispense, __0.HasValue ? Read(__0.Value) :
                 r.session.Pool, r.now);
             return false;
@@ -168,6 +169,7 @@ namespace RetubedCoop
                 r.session.RequestResources(s.Id, ResourceAction.Recycle, default, r.now);
                 return false;
             }
+            if (r.remoteRecycle != __instance && !r.session.CanInteract(r.session.LocalId)) return false;
             // Re-scan the native sensor even when the host has a different app open.
             var sensor = s.Machine.RecycleChuteSensor;
             AccessTools.Method(typeof(VendoObjectSensor), "SenseObjects").Invoke(sensor, null);
@@ -180,6 +182,7 @@ namespace RetubedCoop
             return true;
         }
 
+        private RecyclR remoteRecycle;
         private int lastRecycle = -1;
 
         private bool Handle(ulong player, uint id, ResourceAction action, Resources3 amount, PoseFrame pose)
@@ -192,7 +195,9 @@ namespace RetubedCoop
             else if (action == ResourceAction.Recycle)
             {
                 if (!s.Machine.RecycleChuteOpened) return false;
-                s.App.DoRecycle();
+                remoteRecycle = s.App;
+                try { s.App.DoRecycle(); }
+                finally { remoteRecycle = null; }
             }
             else if (action == ResourceAction.Dispense)
             {

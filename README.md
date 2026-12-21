@@ -824,6 +824,9 @@ red marker turns green as you hold. Releasing, losing contact or switching
 hands resets progress. A successful revive restores **1 HP**.
 Going down releases held equipment and
 disables controller locomotion, jumping, teleporting and grabbing.
+Only standing teammates can use facility exits, door buttons, recycler
+controls and pneumatic levers. A standing guest can still advance the
+party while the host is down.
 Head and hand tracking, pings and proximity voice remain available
 while downed. Scripted kills also go through the squad revive system.
 After a lethal fall the mod attempts to return the downed player to

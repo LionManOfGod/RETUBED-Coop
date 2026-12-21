@@ -451,6 +451,9 @@ try {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Campaign] PASS locked exit rejected for host and guest.' -Quiet)) {
                     throw 'Missing locked next-level handle verification.'
                 }
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Campaign] PASS downed host cannot use unlocked exit.' -Quiet)) {
+                    throw 'Missing downed host exit rejection.'
+                }
                 if ($env:RETUBED_COOP_TRIAL_ALTERNATE -eq '1') {
                     $pattern = '^\[Campaign\] PASS alternate route \d+/\d+ .+'
                     $hostRoute = @(Select-String -LiteralPath $log.FullName -Pattern $pattern)

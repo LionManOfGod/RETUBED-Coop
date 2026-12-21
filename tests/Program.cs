@@ -1204,6 +1204,7 @@ static partial class Program
         Accounts();
         GuestTicketTests();
         GuestRejoinTests();
+        DownedInteractions();
         RetainedDeadline();
         ExtractorRestart();
         CashPayout();

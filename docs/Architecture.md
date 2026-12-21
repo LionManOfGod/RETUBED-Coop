@@ -550,9 +550,18 @@ The local hand drops held items and blocks direct and distance grabs.
 While incapacitated, the local locomotion controller skips input and
 clears the teleport release latch, arm swing momentum and move vector.
 Headset tracking, gravity and scene-directed travel continue. Returning
-to Standing restores normal input. These local restrictions assume
-cooperative clients. Interactions that bypass hand grabs,
-spectator mode and save cleanup remain open.
+to Standing restores normal input. Local pneumatic summon and send
+controls also check incapacitation. The native animation can finish
+if the lever was pulled before the player went down.
+
+The host checks the initiating member for facility and Hub exits, door
+presses, recycling, dispensing and new private grid requests. A standing
+guest can still operate controls while the host is down. Rejected guest
+requests consume their sequence or exit timestamp so a retry after
+revival cannot reuse the same action. A denied grid draw or send after
+the preview disappears returns the original to the world. An accepted
+save can finish retrying. Spectator controls, scripted interactions
+and native machine paths still need in-game coverage.
 
 The local Player.Died prefix intercepts Kill and SetHealth(0) during
 co-op combat. It keeps native health at one and suppresses the solo

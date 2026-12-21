@@ -44,6 +44,12 @@ namespace RetubedCoop
         }
 
         public int StageNumber { get; private set; }
+        internal Func<ulong,bool> AllowInteraction;
+        internal bool CanInteract(ulong player) =>
+            (player != LocalId || host == null || (!AwaitingHazard &&
+                (!LocalHealth.HasValue || LocalHealth.Value.Phase == Life.Standing))) &&
+            (AllowInteraction == null || AllowInteraction(player));
+
         public Func<ulong, PoseFrame, uint, bool> CanAdvance, CanExtract;
         public uint TravelExit { get; private set; }
         private readonly Dictionary<ulong,uint> triedExit = new Dictionary<ulong,uint>();
@@ -52,7 +58,7 @@ namespace RetubedCoop
 
         public void PullExit(long now, bool toHub = false, uint handle = 0)
         {
-            if (!Playing || (Sandbox ? !toHub || handle != 0 : handle == 0)) return;
+            if (!Playing || !CanInteract(LocalId) || (Sandbox ? !toHub || handle != 0 : handle == 0)) return;
             if (host == null)
             {
                 if (toHub) EndRun(now, true);
@@ -81,8 +87,10 @@ namespace RetubedCoop
                 (triedExit.TryGetValue(id, out var last) && unchecked((int)(stamp - last)) <= 0)) return false;
             // A rejected pull must not become valid when a door opens during UDP retries.
             triedExit[id] = stamp;
-            if ((toHub ? CanExtract : CanAdvance)?.Invoke(id, track.Latest, handle) != true) return false;
-            PullExit(now, toHub, handle);
+            if (!CanInteract(id) || (toHub ? CanExtract : CanAdvance)?.Invoke(id, track.Latest, handle) != true) return false;
+            // A standing guest can carry a downed host through the exit.
+            if (toHub) EndRun(now,true);
+            else Advance(now,handle);
             return true;
         }
 
@@ -246,6 +254,7 @@ namespace RetubedCoop
 
         private void TickTravel(long now)
         {
+            if (host != null && exitUntil != 0 && !CanInteract(LocalId)) exitUntil = 0;
             if (host != null && Playing && now < exitUntil && now >= nextExit)
             {
                 Send(exitRequest, host, exitRequest.Length);

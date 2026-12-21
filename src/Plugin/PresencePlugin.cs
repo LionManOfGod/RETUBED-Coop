@@ -362,7 +362,12 @@ namespace RetubedCoop
                     {
                         tint = new MaterialPropertyBlock();
                         local = squad.Join(session.LocalId, player.MaxHealth);
-                        if (!guest) session.AllowVoice = session.AllowPing = CanPing;
+                        if (!guest)
+                        {
+                            session.AllowVoice = session.AllowPing = CanPing;
+                            session.AllowInteraction = id => id == session.LocalId ? local.Phase == Life.Standing :
+                                targets.TryGetValue(id,out var actor) && actor.Active && actor.Member.Phase == Life.Standing;
+                        }
                         gate = new DownedFireGate(player, () =>
                         {
                             if (guest) session.ReportHazard(clock.ElapsedMilliseconds);
@@ -1329,7 +1334,11 @@ namespace RetubedCoop
             quadDamage = null;
             ammo?.Dispose();
             ammo = null;
-            if (session != null) session.ApplyHazard = null;
+            if (session != null)
+            {
+                session.ApplyHazard = null;
+                session.AllowInteraction = null;
+            }
             PortGameEvents.Explosion -= OnExplosion;
             gate?.Dispose();
             gate = null;

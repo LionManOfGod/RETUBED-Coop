@@ -1,0 +1,92 @@
+using System;
+using System.Net;
+using System.Threading;
+using RetubedCoop;
+
+static partial class Program
+{
+    static void DownedInteractions()
+    {
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(id,20,bind) { CampaignEnabled = true };
+        using var guest = new PoseSession(id,20,bind,host.LocalEndpoint) { CampaignEnabled = true };
+        void Pump(PoseSession peer,long now) { Thread.Sleep(15); peer.Pump(now); }
+        guest.Publish(Frame(1,10));
+        Pump(host,20);
+        host.StartCampaign(501,30);
+        Pump(guest,40);
+        host.ConfirmLayout(97);
+        guest.ConfirmLayout(97);
+        guest.Pump(50);
+        Pump(host,60);
+        Pump(guest,70);
+        guest.Publish(Frame(2,80));
+        Pump(host,90);
+        bool live = true;
+        host.AllowInteraction = who => who == guest.LocalId && live;
+        host.CanExtract = host.CanAdvance = (_,_,_) => true;
+        int presses=0, machines=0, saved=0, returned=0, held=0, reserved=0;
+        host.DoorPressed += (_,_,_) => presses++;
+        host.ResourceHandler = (_,_,_,_,_) => { machines++; return true; };
+        host.ReservePack = (_,_,_,_,_) => { reserved++; return new ExtractedItem(9); };
+        host.FinishPack = (_,stored) => { if (stored) held++; else returned++; };
+        host.ReleaseItem = (_,_,_,_,_) => { saved++; return true; };
+        guest.StorePack = (_,_,_) => true;
+        Check(guest.RequestPack(3,1,77,100),"reserve private item while standing");
+        Pump(host,110);
+        Pump(guest,120);
+        Pump(host,130);
+        Pump(guest,140);
+        Check(held==1 && !guest.Transferring,"preview in private grid");
+
+        // These requests left a standing client before the host processed damage.
+        Check(guest.LeaveGrid(3,1,77,145,Side.None,true) && guest.PressDoor(1,145) &&
+            guest.RequestResources(1,ResourceAction.Recycle,default,145),"queue standing interactions");
+        guest.PullExit(145,handle:3);
+        guest.Pump(146);
+        live=false;
+        Pump(host,155);
+        Check(host.Playing && !host.Returning && presses==0 && machines==0 && returned==1 && saved==0,
+            "host rejects downed actions and returns the uncredited original");
+        host.PullExit(160,true,3);
+        Check(!host.Returning,"downed host cannot extract");
+        live=true;
+        guest.Pump(300);
+        Pump(host,310);
+        Check(host.Playing && presses==0 && machines==0 && saved==0 && returned==1,
+            "revival cannot authorize old door, exit, machine or extraction retries");
+
+        live=false;
+        Check(guest.RequestPack(4,1,77,320),"client still unaware of down");
+        guest.Publish(Frame(3,320));
+        guest.PullExit(320,true,3);
+        guest.Pump(321);
+        Pump(host,330);
+        Check(host.Playing && !host.Returning && reserved==1,"downed guest cannot pack or extract party");
+        Check(host.PublishHealth(guest.LocalId,new HealthSnapshot(1,0,Life.Down,30000)),"publish down");
+        Pump(guest,340);
+        Check(!guest.Transferring && guest.Waiting==ResourceAction.None &&
+            !guest.PressDoor(2,350) && !guest.RequestPack(4,1,77,350) &&
+            !guest.RequestResources(1,ResourceAction.Open,default,350),"downed controls stop locally");
+        foreach (var phase in new[] { Life.Out, Life.Wiped })
+        {
+            Check(host.PublishHealth(guest.LocalId,new HealthSnapshot((uint)phase,0,phase)),"publish elimination");
+            Pump(guest,340+10*(int)phase);
+            Check(!guest.CanInteract(guest.LocalId),"eliminated player cannot operate controls");
+        }
+        live=true;
+        Check(host.PublishHealth(guest.LocalId,new HealthSnapshot(4,1)),"publish one-health revive");
+        Pump(guest,610);
+        guest.Publish(Frame(4,620));
+        Check(guest.PressDoor(1,620) && guest.RequestResources(1,ResourceAction.Recycle,default,620),
+            "fresh presses after revive");
+        Pump(host,630);
+        Check(presses==1 && machines==1 && host.Playing,"standing guest operates while host is down");
+        guest.PullExit(640,handle:3);
+        guest.Pump(641);
+        Pump(host,650);
+        Check(!host.Playing && host.StageNumber==1,"fresh pull carries downed host");
+        Console.WriteLine("PASS downed interaction rejection, private grid return, stale retries and guest-led travel");
+    }
+}

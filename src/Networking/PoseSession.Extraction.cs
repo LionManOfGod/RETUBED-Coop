@@ -37,7 +37,7 @@ namespace RetubedCoop
         public bool Transferring => outgoingTransfer.State != Step.Idle;
 
         public bool RequestPack(uint item, uint epoch, uint content, long now) =>
-            StartTransfer(item, epoch, content, now, Step.Request);
+            CanInteract(LocalId) && StartTransfer(item, epoch, content, now, Step.Request);
 
         public bool LeaveGrid(uint item, uint epoch, uint content, long now, Side hand, bool extracted) =>
             StartTransfer(item, epoch, content, now, extracted ? Step.Extract :
@@ -179,7 +179,15 @@ namespace RetubedCoop
                         if (ReleaseItem != null && privateItems.TryGetValue(item, out var stored) &&
                             stored.Player == player && stored.Epoch == epoch && stored.Content == content)
                         {
-                            if (step == Step.Extract)
+                            // The preview has already disappeared. A denied draw
+                            // or send must release the original, never strand it.
+                            if (!CanInteract(player))
+                            {
+                                if (FinishPack == null) return false;
+                                FinishPack(item,false);
+                                privateItems.Remove(item);
+                            }
+                            else if (step == Step.Extract)
                             {
                                 t.State = Step.Extract;
                                 t.SaveFailures = 0;
@@ -193,7 +201,7 @@ namespace RetubedCoop
                             }
                         }
                     }
-                    else if (!privateItems.ContainsKey(item) && FinishPack != null &&
+                    else if (CanInteract(player) && !privateItems.ContainsKey(item) && FinishPack != null &&
                         ReservePack?.Invoke(player, item, epoch, content, now) is ExtractedItem snapshot)
                     {
                         t.Snapshot = snapshot;

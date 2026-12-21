@@ -20,7 +20,8 @@ namespace RetubedCoop
         private readonly Entry[] entries;
         private readonly byte[] flags;
         private readonly Harmony patch = new Harmony("org.retubed.coop.doors");
-        private static FacilityDoors client;
+        private static FacilityDoors active;
+        private DoorControlButton remoteButton;
         private PoseSession session;
         private Dictionary<ulong, RemoteTarget> targets;
         private bool guest, trial, received, opened, done, closed, lockSeen, denied;
@@ -73,25 +74,24 @@ namespace RetubedCoop
             testCards = trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CARD") == "1";
             if (testCards) PrepareCards();
             StartLocks(items);
-            if (guest)
-            {
-                client = this;
-                session.DoorsReceived += Apply;
-                patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
-                    prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
-            }
+            active = this;
+            patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
+                prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
+            if (guest) session.DoorsReceived += Apply;
             else session.DoorPressed += Handle;
         }
 
         private static bool Press(DoorControlButton __instance)
         {
-            if (client == null || __instance.Locked || !__instance.door) return true;
-            for (int i = 0; i < client.entries.Length; i++)
+            var doors = active;
+            if (doors == null || doors.remoteButton == __instance || __instance.Locked || !__instance.door) return true;
+            for (int i = 0; i < doors.entries.Length; i++)
             {
-                var entry = client.entries[i];
+                var entry = doors.entries[i];
                 if (entry.Door != __instance.door) continue;
+                if (!doors.guest) return doors.session.CanInteract(doors.session.LocalId);
                 if (Array.IndexOf(entry.Buttons, __instance) >= 0)
-                    client.session.PressDoor(i, client.now);
+                    doors.session.PressDoor(i, doors.now);
                 return false;
             }
             return true;
@@ -128,7 +128,9 @@ namespace RetubedCoop
                 selected = index;
                 Debug.Log("[Campaign] Host accepted guest door press " + selected);
             }
-            nearest.Press();
+            remoteButton = nearest;
+            try { nearest.Press(); }
+            finally { remoteButton = null; }
         }
 
         private void Apply(byte[] packet, int offset, int count)
@@ -236,7 +238,7 @@ namespace RetubedCoop
             if (session == null) return;
             session.DoorPressed -= Handle;
             session.DoorsReceived -= Apply;
-            if (client == this) client = null;
+            if (active == this) active = null;
             StopReaders();
             StopLocks();
             patch.UnpatchSelf();

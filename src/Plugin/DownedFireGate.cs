@@ -28,6 +28,8 @@ namespace RetubedCoop
             try
             {
                 Prefix(typeof(Player), "Died", nameof(AllowDeath));
+                Prefix(typeof(PneumaticStation), nameof(PneumaticStation.LeaveLeverPulled), nameof(AllowLever));
+                Prefix(typeof(PneumaticStation), nameof(PneumaticStation.SummonContainer), nameof(AllowLever));
                 Prefix(typeof(PlayerHitbox), nameof(PlayerHitbox.MeleeHit), nameof(Melee));
                 Prefix(typeof(CloseDoorsWhenPlayerEnters), "OnTriggerEnter", nameof(LocalTrigger));
                 Prefix(typeof(EventOnPlayerEnter), "OnTriggerEnter", nameof(LocalTrigger));
@@ -87,6 +89,9 @@ namespace RetubedCoop
             try { hand.collider = null; hand.ForceDrop(); }
             finally { hand.collider = collider; }
         }
+
+        // Gate player input only. A tube already in flight must finish.
+        private static bool AllowLever() => !blocked || !owner;
 
         private static bool AllowGrab(InteractionHand __instance) =>
             !blocked || !owner || (__instance != owner.LeftInteractionHand && __instance != owner.RightInteractionHand);
