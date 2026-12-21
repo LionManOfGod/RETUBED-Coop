@@ -16,6 +16,22 @@ namespace RetubedCoop
         private long nextRenewal;
         internal int RouteChanges { get; private set; }
 
+        // Capture only a confirmed facility. A ticket identifies a candidate for
+        // rejoin and never authorizes a route change on its own.
+        internal GuestTicket CaptureGuestTicket(uint build, int biome, int floor, string level, int levelSeed)
+        {
+            if (host == null || !Playing || Returning || Sandbox || TravelFailed || !CampaignSeed.HasValue ||
+                layout == 0 || !profiles.TryGetValue(LocalId, out var profile) ||
+                !routeKeys.TryGetValue(LocalId, out var key)) return null;
+            return new GuestTicket {
+                Profile = profile, Session = new Guid(session), Player = LocalId, Leader = leader,
+                RouteKey = (byte[])key.Clone(), Host = host.Address.ToString(), Port = host.Port,
+                Room = room, Layout = layout, Options = CampaignOptions, Build = build,
+                Stage = StageNumber, Seed = CampaignSeed.Value, Biome = biome, Floor = floor,
+                Level = level, LevelSeed = levelSeed
+            };
+        }
+
         private sealed class RouteCheck
         {
             internal IPEndPoint Candidate;

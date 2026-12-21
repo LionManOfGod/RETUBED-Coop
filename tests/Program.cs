@@ -1193,6 +1193,7 @@ static partial class Program
         StoreScans();
         Avatars();
         Accounts();
+        GuestTicketTests();
         OrderTests();
         DatagramRecovery();
         HazardTests();

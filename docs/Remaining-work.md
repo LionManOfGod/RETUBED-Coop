@@ -4,16 +4,24 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 **How to read this list** — Open means a feature or failure case still needs implementation. Verify means the code exists but the specified evidence is missing. A desktop trial proves only its scripted path. Check off an item when its acceptance test passes and record the build and evidence. The numbers indicate order within each workstream.
 
-## Parallel work assignments
+## Current priority • Guest restart during a live level (N1)
 
-| Workstream | Latest integrated change | Next assignment |
+The host stays online. A lost connection with the guest process still running already supports a port change and position restore. Restarting both games at a saved scoreboard is a separate C1 recovery path. Neither test proves a fresh guest can rejoin mid-level.
+
+| Owner | Completed in this pass | Next assignment |
 | --- | --- | --- |
-| Campaign helper | Native checkpoint recovery, persisted procedural payout IDs and replay trial | C2 replay a generated assignment across a process restart, then verify NPC credit |
-| Network and voice helper | Local per-player mute and push-to-talk reset on focus loss | V1 headset and controller checks |
-| Sandbox helper | Fixed-kit signal and guarded guest restoration | S1 verify a native fixed-kit course and retry rules |
-| Integration | Loaded belt, chest rig and backpack drops, content checks and joint trials | C1 campaign progression and N1 session persistence |
+| Network helper | Added an optional Rejoin level button in the Hub | N1b, then N2 admission and N3 packet loss |
+| Storage helper | Added local ticket storage, expiry and validation tests | N1c with G1 and G2, then C4 interrupted transactions |
+| Recovery reviewer | Identified replay, duplicate gear and later-stage loading risks | Challenge N1b–d with failure cases, then C2 payout replay after restart |
+| Integration | Capture the active guest session and verify stage changes over UDP | N1a, N1d and N1e, then C1 campaign progression |
 
-Keep one owner for shared packet numbers, session startup, scene teardown and test registration. The helpers can work independently on the listed areas. Run desktop pairs sequentially because the lab shares ports and profiles.
+Keep one integration owner for packet numbers, startup, scene teardown and test registration. Run desktop pairs sequentially because the lab shares ports and profiles. V1, N4 and P2 require hardware or network evidence in addition to local tests.
+
+- [ ] **N1a • Connect the local ticket.** Save only after the guest confirms a campaign facility. Read only for the same profile and build. Keep the route key out of logs, backups and source control. The ticket currently stores it unencrypted. Clear on travel or return to Hub, keep through guest process loss, and expire after 24 hours. Keep the button hidden until N1b–d work.
+- [ ] **N1b • Prove identity and reject old traffic.** Require a fresh host challenge for a parked player in the matching room, stage and layout. Reject replay, wrong profile, changed host, occupied seat and previous stage without moving the original player. Separate old and new pose, shot, appearance, voice and transaction sequences on every peer.
+- [ ] **N1c • Reconcile possessions before accepting actions.** Match stable gear IDs to host drop receipts and outstanding private extraction or payment records. Before 30 seconds restore retained gear. From 30 seconds onward leave confirmed drops in the world or with whoever picked them up. Preserve unconfirmed contents and prevent a second starter kit.
+- [ ] **N1d • Restore the exact facility.** Rebuild the saved campaign stage, level and seed, including later stages. Check layout before enabling input. Restore position, health and downed state, then apply host enemies, items and objectives. Return safely to the Hub on timeout, level change or host shutdown.
+- [ ] **N1e • Prove it with a fresh guest process.** Leave the host running. Quit and relaunch the guest on both sides of the 30-second cutoff. Repeat with a third observer, a picked-up weapon, an outstanding extraction, a repeated disconnect and a level change. Compare gear IDs and balances, check the standing avatar disappears at travel and retain both logs.
 
 ## P0 • Protect progress and make the campaign finishable
 
@@ -56,7 +64,8 @@ Keep one owner for shared packet numbers, session startup, scene teardown and te
 
 ## Latest checks • protocol 43
 
-- **Build and automated checks passed.** The plugin compiled, checkout compatibility passed and 71 test groups passed. These include interrupted carrier transfers, microphone focus transitions, work-order checkpoint selection and fixed-kit packet validation.
+- **Build and automated checks passed.** The plugin compiled, checkout compatibility passed and 72 test groups passed. These include interrupted carrier transfers, microphone focus transitions, work-order checkpoint selection and fixed-kit packet validation.
+- **Guest restart components passed local tests.** The route test captures only a playing guest, isolates the live key, rejects capture during travel and checks the next room and layout. File tests cover replacement, expiry, invalid data and cleanup. Gameplay does not yet write a ticket or offer the button.
 - **Fresh-process unlock trial passed.** `./tests/CampaignProgress.ps1` set the native Bunker 2 Offices flag in a disposable host profile. The second host restored that unlock from only `WorkOrders.json.gz`. Both pairs exited cleanly. See host logs `player_20261221_100245.log` and `player_20261221_100401.log`. The trial did not resume an interrupted run.
 - **Scoreboard restart passed.** Host and guest quit at the first scoreboard in logs `player_20261221_101233.log` and `player_20261221_101246.log`. Fresh profiles with only co-op data resumed Bunker 2 Offices. Logs `player_20261221_101529.log` and `player_20261221_101541.log` confirm the matching layout, 30% host health, original guest rig and belt, both equipped pistols and hip item. Use `./tests/TravelRestart.ps1`. Mid-level reconnect after process loss remains open under N1.
 - **Two-client facility trial passed on protocol 42.** Host log `player_20261221_095856.log` and guest log `player_20261221_095908.log` show the 30-second drop of a Bandito backpack, chest rig, belt, loaded pistol, two-round backpack magazine, metal container, five-round chest magazine and hard hat. Reconnect removed the confirmed originals and released the tether. A second metal container added while offline survived locally without a host duplicate. A simulated failed item restore kept the unconfirmed item and carrier private.

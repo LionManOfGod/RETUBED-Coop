@@ -17,7 +17,10 @@ static partial class Program
         int bound = 0;
         host.SetProfile(Guid.NewGuid());
         host.ProfileJoined += (_,_) => bound++;
-        guest.SetProfile(Guid.NewGuid());
+        var profile = Guid.NewGuid();
+        guest.SetProfile(profile);
+        GuestTicket Ticket() => guest.CaptureGuestTicket(19, 0, 0, "facility", -123);
+        Check(Ticket() == null, "no return ticket for a Hub");
         guest.Publish(Frame(1,10));
         guest.Pump(10);
         Host(20);
@@ -33,6 +36,14 @@ static partial class Program
         Host(90);
         host.Publish(Frame(2,90));
         Guest(90);
+        var ticket = Ticket();
+        Check(ticket != null && ticket.Profile == profile && ticket.Session == key &&
+            ticket.Player == guest.LocalId && ticket.Leader == host.LocalId && ticket.Layout == 97 &&
+            ticket.Seed == 501 && ticket.Stage == 0 && ticket.Port == host.LocalEndpoint.Port &&
+            ticket.Room == (20u ^ 0x43414D50u) && host.CaptureGuestTicket(19,0,0,"facility",-123) == null,
+            "only the guest captures the active facility");
+        ticket.RouteKey[0] ^= 1;
+        Check(ticket.RouteKey[0] != Ticket().RouteKey[0], "ticket cannot change live key");
         var original = guest.LocalEndpoint;
         Guest(6089);
         Check(original.Equals(guest.LocalEndpoint),"no premature socket renewal");
@@ -76,12 +87,15 @@ static partial class Program
         Host(7110);
         Guest(7120);
         Check(guest.StageNumber==1 && !guest.Playing,"travel follows the new endpoint");
+        Check(Ticket() == null, "no return ticket during travel");
         host.ConfirmLayout(98);
         guest.ConfirmLayout(98);
         guest.Pump(7130);
         Host(7140);
         Guest(7150);
         Check(host.Playing && guest.Playing,"both peers enter next level");
+        Check(Ticket().Stage == 1 && Ticket().Room != ticket.Room && Ticket().Layout == 98,
+            "next facility has a separate ticket");
         Console.WriteLine("PASS guest port renewal, private route confirmation, position restore and level travel");
     }
 }
