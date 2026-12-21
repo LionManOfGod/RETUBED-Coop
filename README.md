@@ -167,7 +167,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 5. Magazines preserve up to
+seconds. Both peers need protocol version 6. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -267,12 +267,19 @@ The host simulates the physical object. Prepare the firearm on the host
 before handing it over. Release the trigger after pickup, then squeeze
 to fire. The native chamber, magazine and selector remain on the host.
 
+To reload, hold a compatible shared magazine in the opposite hand.
+Keep the gun trigger released. Bring the magazine center within 18 cm
+of the well, then release and squeeze the magazine hand's trigger while
+holding grip. The old magazine drops into the shared world. Release the
+offhand grip before grabbing again. A locked bolt can feed an empty
+chamber on insertion. A closed bolt still needs manual cycling.
+
 The desktop trials use a scripted guest hand. Handoff passes a hammer,
 Pistol fires one chambered round and Magazine adds one round in a seated
-magazine and checks the second shot. The Magazine trial also checks a
+magazine, checks the second shot, then swaps in a spare and fires a third. The Magazine trial also checks a
 Magma45 suppressor through guest pickup, release and host recovery.
 Only the M1911A1 has been tested.
-Guest reloading, native inventory integration, attachment controls, grip alignment
+Guest slide controls, native inventory integration, attachment controls, grip alignment
 and melee damage credit still need work.
 
 ## Teammate pings

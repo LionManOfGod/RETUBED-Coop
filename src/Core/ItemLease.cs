@@ -24,6 +24,33 @@ namespace RetubedCoop
         }
     }
 
+    // An offhand press belongs to one particular pair of item leases.
+    internal struct ReloadLatch
+    {
+        private Grip gun, spare;
+        private bool armed;
+
+        internal bool Pressed(Grip main, Grip other, uint id, uint epoch, long age)
+        {
+            if (age < 0 || age > 150 || main.Id != id || main.Epoch != epoch ||
+                other.Id == 0 || other.Id == id || other.Epoch == 0)
+            {
+                this = default;
+                return false;
+            }
+            if (gun.Id != id || gun.Epoch != epoch || spare.Id != other.Id || spare.Epoch != other.Epoch)
+            {
+                gun = main;
+                spare = other;
+                armed = false;
+            }
+            if (other.Trigger <= 10) armed = true;
+            if (!armed || other.Trigger < 180) return false;
+            armed = false;
+            return main.Trigger <= 10;
+        }
+    }
+
     public enum Side : uint { None, Left, Right, LeftHip, RightHip }
 
     // Each free-to-held cycle uses a different epoch. Old requests cannot grab a released item.

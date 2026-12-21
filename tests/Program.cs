@@ -516,6 +516,21 @@ static partial class Program
     {
         var head = new TrackedPose(0, 1.5f, 0, 0, 0, 0, 1);
         var point = new TrackedPose(0, 1, .4f, 0, 0, 0, 1);
+        var swap = new ReloadLatch();
+        var primary = new Grip(10,1);
+        var spare = new Grip(20,2);
+        var press = spare.WithTrigger(255);
+        Check(!swap.Pressed(primary,press,10,1,0) && !swap.Pressed(primary,spare,10,1,0) &&
+            swap.Pressed(primary,press,10,1,50) && !swap.Pressed(primary,press,10,1,55),
+            "one reload per released offhand press");
+        swap.Pressed(primary,spare,10,1,0);
+        Check(!swap.Pressed(primary,new Grip(20,3,255),10,1,10), "new magazine lease must rearm");
+        swap.Pressed(primary,spare,10,1,0);
+        Check(!swap.Pressed(primary,press,10,1,151) && !swap.Pressed(primary,press,10,1,0),
+            "stale tracking disarms reload");
+        swap.Pressed(primary,spare,10,1,0);
+        Check(!swap.Pressed(primary.WithTrigger(255),press,10,1,10) && !swap.Pressed(primary,press,10,1,10),
+            "firing hand blocks reload until next press");
         var latch = new TriggerLatch();
         Check(latch.Read(255, 0) == 0 && latch.Read(0, 0) == 0 && latch.Read(128, 10) > .5f,
             "release trigger before trigger use");
@@ -570,11 +585,14 @@ static partial class Program
         var state = new ItemState(8, 22, 4, 9, guest.LocalId, Side.Right, point);
         var gun = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point, ChamberState.Spent, 1, point);
         var loaded = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point,
-            ChamberState.Live, 0, point, 11, 7, point);
+            ChamberState.Live, 0, point, 11, 7, point, insertedId: 17);
         var wire = new byte[ItemState.Size];
         loaded.Encode(wire, room.ToByteArray(), 1);
         Check(ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out var inserted) &&
             inserted.Equals(loaded), "inserted magazine and round count");
+        PosePacket.Write(wire, 156, 8);
+        Check(!ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out _), "cannot retire gun itself");
+        loaded.Encode(wire, room.ToByteArray(), 1);
         PosePacket.Write(wire, 120, 0);
         Check(!ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out _), "missing magazine reference");
         loaded.Encode(wire, room.ToByteArray(), 1);

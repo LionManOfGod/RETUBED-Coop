@@ -121,7 +121,9 @@ namespace RetubedCoop
         private sealed class Body
         {
             public ItemLease Lease;
-            public uint Content, Sequence, Shots;
+            public uint Content, Sequence, Shots, InsertedId;
+            public Magazine Inserted;
+            public ReloadLatch Reload;
             public ItemState Snapshot;
             public long Refresh;
             public SelfLoadingFirearm Gun;
@@ -206,7 +208,7 @@ namespace RetubedCoop
             else
             {
                 gun = null;
-                if (!loot && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>()) return;
+                if (!loot && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>()) return;
             }
             bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Generated = loot });
             Debug.Log($"[Coop] Sharing {def.name} as item {nextId}");
@@ -363,6 +365,7 @@ namespace RetubedCoop
             if (body.OnBelt && item.Rigidbody) item.Rigidbody.detectCollisions = body.Collisions;
             body.OnBelt = false;
             body.Driven = false;
+            body.Reload = default;
             if (body.Locked) body.Locked.grabAllowed = true;
             body.Locked = null;
             item.grabAllowed = true;
@@ -557,6 +560,11 @@ namespace RetubedCoop
                 if (body.Gun)
                 {
                     var well = body.Gun.GetMagazineWell(0);
+                    if (!well || !body.Inserted || well.CurrentMagazine != body.Inserted)
+                    {
+                        body.Inserted = null;
+                        body.InsertedId = 0;
+                    }
                     if (well && well.CurrentMagazine &&
                         well.CurrentMagazine.TryGetComponent<SerializableObjectRoot>(out var root) &&
                         items.TryGetId(root.ItemDef.GetAsset(), out magazine))
@@ -572,19 +580,34 @@ namespace RetubedCoop
                 body.Snapshot = Last = new ItemState(lease.Id, body.Content, lease.Epoch, ++body.Sequence, lease.Owner,
                     lease.Hand, PresencePlugin.Capture(item.transform), chamber,
                     body.Shots, muzzle, magazine, rounds, magazinePose,
-                    body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts) : null);
+                    body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts) : null, magazine == 0 ? 0 : body.InsertedId);
                 session.PublishItem(Last);
             }
             foreach (var item in gone) bodies.Remove(item);
+            ReloadHeldGuns(now);
             if (now >= nextSend) nextSend = now + 50;
         }
 
+        private readonly HashSet<uint> insertedIds = new HashSet<uint>();
+        private bool waitLeft, waitRight;
+
         private void Receive(ItemState state, long now)
         {
+            if (insertedIds.Contains(state.Id)) return;
+            if (state.InsertedId != 0 && insertedIds.Add(state.InsertedId))
+            {
+                if (left.Id == state.InsertedId) waitLeft = true;
+                if (right.Id == state.InsertedId) waitRight = true;
+                if (views.TryGetValue(state.InsertedId,out var loose))
+                {
+                    loose.Dispose();
+                    views.Remove(state.InsertedId);
+                }
+            }
             if (!views.TryGetValue(state.Id, out var view))
             {
                 if (views.Count >= Limit || !items.TryGetValue(state.Content, out var item) ||
-                    (state.Chamber == ChamberState.None ? !session.CampaignEnabled && !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>() :
+                    (state.Chamber == ChamberState.None ? !session.CampaignEnabled && !item.HasProperty<ItemRoundContainerDef>() && !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>() :
                         !item.HasProperty<ItemFirearmDef>())) return;
                 view = new View { Asset = item.Prefab.GetHandle(), Root = new GameObject("Shared " + item.name).transform };
                 if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root) == 0)
@@ -679,8 +702,10 @@ namespace RetubedCoop
 
         public PoseFrame Request(PoseFrame p, bool gripLeft, bool gripRight, byte leftTrigger = 0, byte rightTrigger = 0)
         {
-            left = Select(p.LeftHand, gripLeft, left, right);
-            right = Select(p.RightHand, gripRight, right, left);
+            waitLeft &= gripLeft;
+            waitRight &= gripRight;
+            left = Select(p.LeftHand, gripLeft && !waitLeft, left, right);
+            right = Select(p.RightHand, gripRight && !waitRight, right, left);
             return new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
                 p.LeftGun, p.RightGun, left.WithTrigger(leftTrigger), right.WithTrigger(rightTrigger));
         }

@@ -31,7 +31,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 5 |
+| 2 | Version 6 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -520,14 +520,14 @@ objects including up to 480 initial drops. Each client reads spawned loot
 from active loot points and checks a sorted catalog of item IDs at
 admission. Spawn counts can differ. Only host drops are replicated. Structural containers are excluded.
 After admission the guest deactivates its copies. The host registers the
-physical bodies before anyone grabs them. Type 8 uses a 156-byte base snapshot. Its header holds a session-local item ID. Offsets 32, 36 and 40
+physical bodies before anyone grabs them. Type 8 uses a 160-byte base snapshot. Its header holds a session-local item ID. Offsets 32, 36 and 40
 are uint32 content ID, ownership epoch and sequence. Offset 44 is a uint64
 owner stream (zero if loose). Offset 52 is a uint32 hand selector. Offset
 56 is a world pose. Offset 84 stores chamber state (none, empty,
 live or spent) in the low byte and a mounted part count in the upper
 24 bits. Offset 88 holds cumulative shots. Offset 92 holds the muzzle pose.
 Offsets 120 and 124 contain magazine content ID and round count. The
-magazine pose starts at 128. Up to 24 attachments follow at offset 156.
+magazine pose starts at 128. Offset 156 holds the former shared ID of a guest-inserted magazine so peers can retire its loose view, or zero. Up to 24 attachments follow at offset 160.
 Each uses a 4-byte catalog ID and a 28-byte pose relative to the base
 weapon. Submounts use that same frame. Guests replace the full list on
 each accepted update and release unused models. Unused fields are zero.
@@ -564,7 +564,7 @@ chamber, bolt and first magazine well determine the result. Guest views
 render rigid meshes, magazine pose, muzzle flashes and base gunshot audio.
 Host-held shared guns are excluded from the ordinary hand mesh stream.
 Attachment modifiers, per-round magazine composition on guests, guest
-reload controls, native storage and melee damage attribution remain open.
+manual cycling, native storage and melee damage attribution remain open.
 
 ## Guest-local fire
 
@@ -589,7 +589,7 @@ multiple-projectile rounds and latency compensation are pending.
 2. Add explicit join negotiation, authenticated identities, reliable events,
    host admission, clock synchronization and buffered interpolation.
 3. Validate alarms, pursuit, multiple weapon types and damage in facilities.
-4. Extend shared items to reloading, storage, loot and attachments.
+4. Extend shared items to internal magazines, storage, loot and attachments.
 5. Compare content manifests and coordinate successive levels and extraction.
 6. Add online rooms and relay after provider eligibility and SDK checks.
 7. Verify live voice and ping controls in VR. Add individual mute, spectator

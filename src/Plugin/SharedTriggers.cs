@@ -34,6 +34,8 @@ namespace RetubedCoop
             {
                 patch.Patch(AccessTools.Method(typeof(FireControlGroup), nameof(FireControlGroup.UpdateInput)),
                     postfix: new HarmonyMethod(typeof(SharedTriggers), nameof(Apply)));
+                patch.Patch(AccessTools.Method(typeof(MagazineWell), "TryInsertMagazine"),
+                    prefix: new HarmonyMethod(typeof(SharedTriggers), nameof(Insert)));
                 patch.Patch(AccessTools.Method(typeof(FCGGripSafety), "Update"),
                     prefix: new HarmonyMethod(typeof(SharedTriggers), nameof(Grip)));
                 patch.Patch(AccessTools.Method(typeof(FirearmBase), nameof(FirearmBase.Fire)),
@@ -56,6 +58,12 @@ namespace RetubedCoop
         {
             if (control != null) active.Remove(control.Gun.FireControlGroup);
         }
+
+        // Native proximity triggers must not attach a magazine before the
+        // guest's offhand press. Explicit insertions still run through the well.
+        private static bool Insert(MagazineWell __instance, float forceInsertPos) =>
+            forceInsertPos >= 0 || !(__instance.Firearm is SelfLoadingFirearm gun) ||
+            gun.FireControlGroup == null || !active.ContainsKey(gun.FireControlGroup);
 
         private static bool Grip(SelfLoadingFirearm ___firearm, FireControlGroup.FCGSelector ___selector,
             float ___selectTime, ref float ___posNrm)

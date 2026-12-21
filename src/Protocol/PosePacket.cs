@@ -7,7 +7,7 @@ namespace RetubedCoop
     public readonly struct PosePacket
     {
         public const int Size = 262;
-        public const byte Version = 5;
+        public const byte Version = 6;
         public readonly ulong Player;
         public readonly PoseFrame Frame;
 
