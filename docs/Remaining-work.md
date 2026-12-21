@@ -8,23 +8,41 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 Protocol 52 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release checks** below. N1a–e break down N1. These counts describe scope, not estimated effort. P0 protects progress and core play. P1 completes the other multiplayer systems. P2 requires release evidence.
 
-### Next assignments
+### First fixes
 
-| Area | Passed in this review | Next action and acceptance test |
+1. **C2 • Shared gun task credit.** [SharedTriggers](../src/Plugin/SharedTriggers.cs) assigns the guest damage source. The native Shoot event lacks the actor binding used by [personal shots](../src/Plugin/GuestFire.cs), so [order conditions](../src/Plugin/OrderCredit.cs) can read host state. Bind the actual shooter without sending a second event. Check handback to the host and missing actors.
+2. **C4/E1 • Cash recovery.** Reproduce a stop after a receipt is removed but before deposit credit is saved. Confirm a failed native grab cannot pay out. Require the money to be recoverable exactly once.
+3. **N1/G1 • Equipment recovery.** Delay drop receipts through a second disconnect. Check the original owner cannot fire, deposit or extract a transferred item. Extend drop support to the remaining gear listed under G1.
+
+### Current assignments
+
+Baseline `ef7c0ca` • [Protocol 52 trial evidence](Test-history.md#protocol-52-movement-and-equipment). Keep each workstream open until its in-game checks pass.
+
+| Owner | Immediate work | Next in-game check |
 | --- | --- | --- |
-| Storage helper • C4/E1 | A locked guest deposit retried on desktop. The host stopped after credit and before physical removal. Fresh peers saw only the guest’s 50 and no coin. | Test partial bundle deposits, two competing holders and packet loss. Check that a failed pickup cannot reach the ATM. Track loose cash lost if the host stops after pickup but before a successful save. |
-| Network helper • N1b/N1c/G1 | A previous facility ticket failed while the same parked player’s current ticket succeeded. | Loopback passed a reordered holster update and third-player pickup at the deadline. Repeat with a live third player before, at and after 30 seconds. Delay drop receipts, repeat the disconnect and check the previous owner cannot use stale actions. |
-| Campaign helper • C1/C2/C5 | A journal interrupted after two of four account writes recovered the two missing payments exactly once. | A fresh pair wiped after a previous six-facility extraction and retained history, wallets and order progress. Next, finish a second full campaign with alternate exits and earn a new shared reward. |
-| Integration • C4/G2 | A replacement weapon assembly in the same row at the same price invalidated the original offer. | The loaded pistol preview matched the purchase. Test long reviews, empty and spent chambers and mixed magazine contents in VR. Repeat with competing buyers and a guest seller. |
+| Network helper • N1b–e, G1 | Extend stale grip and token checks to firing and extraction after a second disconnect. | Disconnect twice, delay receipts and try pickups just before, at and after 30 seconds with a live third player. Verify one owner and no duplicate after restart. |
+| Storage helper • C4, E1 | Check a partially deposited cash bundle, handoff and failed pickup. | Race two holders under packet loss. Interrupt the host between collection and credit. Compare the remaining cash and both wallets after restart. |
+| Campaign helper • C1–3, C5 | Fix shared shot attribution. Complete two successful campaigns in one slot using alternate exits. | Give host and guest opposite task conditions. Fire each weapon once and verify the guest advances the host’s task exactly once. Repeat with a rejected shot and expect no progress. |
+| Integration • C4, G2 | Run the combined suite and coordinate the restart scenario below. | Check extended trade reviews, spent and mixed ammunition, a guest seller and competing buyers. Compare the exact weapon assembly on both sides. |
 
-Keep one integration owner for packet numbers, startup, scene teardown and test registration. Run desktop pairs sequentially because the lab shares ports. Run the combined restart scenario after the independent checks pass.
+One integration owner handles packet numbers, startup, scene teardown and test registration. Run desktop pairs sequentially because the lab shares ports. Use separate disposable profiles. Keep the same protocol and build on every peer.
+
+### Test environments
+
+- **Local automation** covers message ordering, ownership, save failures and replay. Run this before opening the game.
+- **Desktop lab** covers native interaction and restart paths. Start with two processes. Add a third for pickup and observer checks. Record the host and each guest separately.
+- **Two PCs with headsets** are needed for physical controls, voice and movement. Check LAN first, then private Tailscale rooms across separate networks. Keep WAN qualification open until both direct and relayed connections have measurements.
+- **Four live players** are needed for payout, simultaneous trade and performance sign-off. Local sockets cover protocol behavior only.
 
 ### Combined restart scenario
 
+- [ ] Use a fresh co-op slot and record solo save state. Agree on a unique ID for each test item and log every change of owner. Keep a copy of the starting slot.
 - [ ] Record the host and guest balances, stash entries, gear IDs, stage, position and health. Trade a loaded weapon, withdraw it and place it on the guest.
 - [ ] Disconnect once through the menu and once by cutting the connection. Confirm the avatar stays put. Rejoin before 30 seconds and check the same retained weapon, health and position.
+- [ ] Confirm the disconnected avatar stays at the last position through the drop. At 30 seconds verify each supported item drops once and the avatar remains until rejoin or travel.
 - [ ] Repeat with a fresh guest process after 30 seconds. Let another player take the dropped weapon. Check that the returning player gets no duplicate. Repeat with a pending private extraction.
 - [ ] Travel while the guest is absent. Verify the old avatar clears, the old ticket fails and the next stage loads for the party. Reopen the slot and compare every transfer, payment and extraction against the starting records.
+- [ ] Repeat with a forced save failure. Reopen both profiles twice. Require one copy of each surviving item, one credit per completed transfer, no credit for abandoned loot and unchanged solo progress.
 
 ### After restart coverage
 
@@ -59,7 +77,7 @@ The host stays online. A lost connection with the guest process still running al
 | G1 | Open | Extend the 30-second drop to other harnessed gear, stacked loot and unsupported pocket contents. A tethered pack with supported guns, magazines and simple loot can drop within the 24-slot limit. Loaded belts and chest rigs drop separately from their confirmed contents. Verify an exact-once transfer under packet loss. Keep unconfirmed contents safe, including changes made while disconnected. |
 | G2 | Open | Reconcile personal ammunition, magazines, attachments and loadout ownership with the host. Test both directions of handoff, trade, theft prevention, holster, draw, reload, removal, death and reconnect. Ensure a guest cannot spend or fire another player's inventory. |
 | G3 | Open | Extend shared weapon and stash support past the tested pistol and rifle. Cover internal magazines, multi-barrel actions, charging handles, accessory modifiers, compound objects, native pockets and bag grids. Round-trip rounds and attachments through travel, extraction and withdrawal. |
-| G4 | Open | Finish teammate contact and carrying, downed input restrictions and spectator controls. Check that grabs, remote panels and scripted actions cannot bypass incapacitation. Validate friendly fire, interruption of a three-second revive, one-health return, bleed-out and squad wipe. |
+| G4 | Open | Finish teammate contact and carrying, downed input restrictions and spectator controls. Check that grabs, remote panels and scripted actions cannot bypass incapacitation. Check that a downed body ragdolls and a teammate must maintain a continuous grab. Validate friendly fire, interruption of a three-second revive, one-health return, bleed-out and squad wipe. |
 | N1 | Open | Finish the guest restart cases in N1a–e above. Restore the same player, position and health without duplicating dropped gear or accepting another player's identity. Reject a previous level's rejoin and handle host shutdown cleanly. |
 
 ## P1 • Complete multiplayer systems
@@ -68,7 +86,7 @@ The host stays online. A lost connection with the guest process still running al
 | --- | --- | --- |
 | N2 | Open | Harden room admission and compatibility checks for builds, content and settings. Protect player identity and persistent profiles. Reject stale invitations and give explicit full-room feedback. Prevent a new player ID from reclaiming a timed-out profile using its identifier alone. Current LAN sessions require trusted peers. |
 | N3 | Open | Finish clock synchronization, buffered poses and latency compensation. Exercise packet loss, jitter, duplication and reordering while moving, firing, using shared machines and changing levels. |
-| N4 | Verify | Test private codes on separate networks with free Tailscale accounts and no forwarded ports. Measure direct and relayed play. Track built-in internet matchmaking separately if the installation should work without Tailscale. |
+| N4 | Verify | Test private codes on separate networks with free Tailscale accounts and no forwarded ports. Measure direct and relayed play. Track built-in internet matchmaking separately as a follow-up if Tailscale-free play is required. |
 | V1 | Open | Check the right-ear mute gesture on two headsets and resolve controller conflicts. Check focus and pause handling and fresh push-to-talk presses after interruptions. Verify microphone privacy, spatial attenuation, ping selection and resuming after focus loss on two headsets. |
 | S1 | Open | Verify a native fixed kit on an empty guest, protect occupied gear on both sides, and finish restarts and full target pages. Verify separate equipment per player, shared target scores, spinners, boundaries, no-shoot penalties and reset without solo rewards. |
 | E1 | Open | Complete remaining vending applications and scripted machine effects. Verify personal Hub recycler, resources and stash, shared level pool and public dispenser, private extractor grids and handles, public withdrawals, and deposits credited to the cash holder. Race two users against the same item and balance. |
@@ -83,7 +101,8 @@ The host stays online. A lost connection with the guest process still running al
 
 ## What is already covered
 
-- **Recovery review** • [Protocol 49 automated checks](Test-history.md#protocol-49-recovery-review) cover stale tickets, wallet retries, interrupted payouts and changed offers. The [ATM restart trial](Test-history.md#protocol-49-atm-deposit-restart) also exercised native deposit retries. Native ATM interruption, headset input and real network loss still need separate trials.
+- **[Protocol 52 ownership and cash](Test-history.md#protocol-52-ownership-and-cash-review)** • Three-peer UDP rejected stale grips and re-registration of a transferred weapon. Overlapping withdrawal claims preserved unclaimed receipts through a journal failure and reopen.
+- **Recovery review** • [Protocol 49 automated checks](Test-history.md#protocol-49-recovery-review) cover stale tickets, wallet retries, interrupted payouts and changed offers. The [ATM restart trial](Test-history.md#protocol-49-atm-deposit-restart) also exercised native deposit retries. A locked deposit recovered after interruption following credit. Interruption before credit, headset input and real network loss still need separate trials.
 
 - **N1 and G1** • Local desktop pairs rejoined before and after the equipment deadline. Tests include a private extraction in progress, a new guest process in the second facility and a parked guest earning rewards. Third-observer coverage is still limited to simulation.
 - **C1 and C5** • A desktop pair traversed all six default facilities from the Hub and extracted with zero exceptions. A copied Warehouses checkpoint also restored scores and gear through Bridge with zero exceptions. A separate wipe checked host history isolation between slots. Protocol 50 also passed a same-slot wipe after a previous extraction using the host’s unlocked Infected Reach variant. Scripted travel alone cannot establish story completion.

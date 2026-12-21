@@ -125,6 +125,36 @@ static partial class Program
             ChamberState.Live,muzzle:pickup,magazine:26,rounds:2,magazinePose:pickup)),"publish new owner");
         Pump(fresh,31110);
         Check(seen.Owner==buyer.LocalId && seen.Id==7 && seen.Magazine==26,"returning guest sees new owner");
-        Console.WriteLine("PASS reordered holster snapshot, exact drop deadline, third-player pickup and fresh guest return");
+
+        // Give both hands a live pose within reach. The returning guest still
+        // has a cached grip and a personal snapshot of the transferred gun.
+        var oldGrip = new Grip(seen.Id,lease.Epoch,255);
+        buyer.Publish(new PoseFrame(31120,31120,pose.Head,pose.LeftHand,pickup,rightGrip:oldGrip));
+        fresh.Publish(new PoseFrame(fresh.RejoinSequence+1,fresh.PacketTime(31120),
+            pose.Head,pose.LeftHand,pickup,rightGrip:oldGrip));
+        fresh.RestoreAppearanceCounters((parts,_) => Array.Copy(parts,look.Sequence,3));
+        fresh.PublishLook(look,0);
+        Pump(host,31130);
+        Check(host.Tracks[ticket.Player].Latest.RightGrip.Id == seen.Id &&
+            host.Looks[ticket.Player].Sequence[0] == 2,"resumed grip and outfit reached host");
+        void Resolve(long now) => lease.Resolve(host.Tracks,now,pickup,_=>true,(_,_)=>true);
+        Resolve(31130);
+        Check(lease.Owner==buyer.LocalId,"returning guest cannot displace the holder");
+        long rejected = host.Rejected;
+        fresh.PublishPersonal(look,0,5,77,gun);
+        Pump(host,31140);
+        Check(host.Rejected==rejected+1,"current outfit cannot re-register a transferred token");
+
+        buyer.Publish(new PoseFrame(31150,31150,pose.Head,pose.LeftHand,pickup));
+        Pump(host,31160);
+        Resolve(31160);
+        Resolve(31161);
+        Check(lease.Owner==0 && lease.Epoch!=oldGrip.Epoch,
+            "held trigger with old grip cannot claim the newly released gun");
+        buyer.Publish(new PoseFrame(31170,31170,pose.Head,pose.LeftHand,pickup,rightGrip:new Grip(7,lease.Epoch)));
+        Pump(host,31180);
+        Resolve(31180);
+        Check(lease.Owner==buyer.LocalId,"new epoch still allows legitimate pickup");
+        Console.WriteLine("PASS reordered holster, deadline pickup, guest restart and stale grip and gear rejection");
     }
 }

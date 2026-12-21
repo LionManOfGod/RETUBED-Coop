@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 ownership and cash review
+
+- **Three-peer UDP.** Extended `tests/ReorderedGear.cs` after the 30-second drop and third-player pickup. The returning guest could neither displace the holder nor register the transferred token with a fresh outfit. The old grip failed after release. A new grip succeeded.
+- **Storage.** Extended `tests/CashPayout.cs` with four withdrawal receipts. After a locked journal blocked one pair, a competing pair collected an overlapping coin. Reopening and retrying stale claims preserved both remaining receipts. Each could be collected once. This exercises persistence only. Native grabs and deposits still need separate tests.
+- **Result.** All 86 automated groups and build compatibility passed. No new headset or WAN trial in this review.
+
 ## Protocol 52 movement and equipment
 
 - **Desktop conditions.** Host `player_20261221_131200.log` and guest `player_20261221_131212.log` passed `RETUBED_COOP_TRIAL_ACTOR=1` with trigger healing and seed `-2000510018`. After checking that a guest movement sample and outfit arrived, the host supplied opposite movement flags for six conditions to the native kill objective. It also tested missing movement, hard hat addition and removal, stale outfit rejection and a personal item appearing and disappearing from a guest hand. Both logs reported zero exceptions. These scripted cases do not establish physical VR input accuracy.

@@ -136,6 +136,32 @@ static partial class Program
                     "failed multi-grab keeps both receipts");
             }
             Check(group.Collect(a.Id,b.Id) && group.Reopen().Deliveries.Count == 0,"multi-grab accepted once");
+            // Two partial grabs overlap. The first retry after a disk failure
+            // must not take the remaining coin after another holder wins.
+            var c = new CampaignStock.Delivery(Guid.NewGuid(),key,201,a.Pose);
+            var d = new CampaignStock.Delivery(Guid.NewGuid(),key,201,a.Pose);
+            var e = new CampaignStock.Delivery(Guid.NewGuid(),key,201,a.Pose);
+            var f = new CampaignStock.Delivery(Guid.NewGuid(),key,201,a.Pose);
+            Check(group.Purchase(wallet,7,true,0,key,CampaignStock.Restock.Always,
+                Array.Empty<CampaignStock.Box>(),new[] { c,d,e,f }),"stage overlapping public cash grabs");
+            using (group.LockPickupTrial())
+            {
+                bool blocked = false;
+                try { group.Collect(c.Id,d.Id); } catch (IOException) { blocked = true; }
+                Check(blocked,"first claimant blocked by pickup journal");
+            }
+            Check(group.Collect(d.Id,e.Id),"second claimant collects two of four receipts");
+            group = group.Reopen();
+            // The valid ID comes first. Enough receipts remain to get past
+            // the count guard, so a failed lookup must roll back its removal.
+            Check(!group.Collect(c.Id,d.Id) && !group.Collect(e.Id,d.Id) &&
+                group.Deliveries.Select(x => x.Id).ToHashSet().SetEquals(new[] { c.Id,f.Id }) &&
+                group.Reopen().Deliveries.Select(x => x.Id).ToHashSet().SetEquals(new[] { c.Id,f.Id }),
+                "stale overlapping retry preserves the unclaimed coin and unrelated receipt");
+            Check(group.Collect(c.Id) && group.Reopen().Deliveries.Single().Id == f.Id &&
+                group.Collect(f.Id) && !group.Reopen().Deliveries.Any(),
+                "remaining coins can each be claimed once after the failed overlap");
+
             Console.WriteLine("PASS durable host and guest ATM withdrawals, reservation, lock, retry and collection");
             Console.WriteLine("PASS cash payout creation, staged debit, failed save cleanup and durable balance");
         }
