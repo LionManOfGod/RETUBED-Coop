@@ -186,6 +186,16 @@ controller and 26 local bone poses each. Hosts validate sender route,
 freshness, local bounds and ordering before relaying. Full snapshots
 replace previous state and expired tracks lose their appearance.
 
+For a confirmed guest grip, SharedHands copies the native grab pose for
+the correct hand and transforms the wrist from the grab point into
+the local animator frame. Trigger pressure above 10/255 approximates
+touch. Pressure drives the press layer with the game's masks and
+handedness. The guest samples these bones after shared-item updates
+and sends them in the existing hand packets. A late animation pass
+reapplies the pose to the same glove rig. Each frame restores only
+bones that still match the override. Native grabs take priority.
+Releasing, holstering or losing the grip stops the override.
+
 ## Test boundaries
 
 Each guest gets one AI entity on the host. Its native writer follows

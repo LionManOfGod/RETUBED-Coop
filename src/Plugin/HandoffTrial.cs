@@ -20,6 +20,58 @@ namespace RetubedCoop
         private bool rigAligned;
         private bool aligned, restoredGrip, nativeGrip, leftGrip;
         private Quaternion heldRotation;
+        private bool rightFingers, leftFingers, triggerFingers, freedFingers;
+
+        private bool Matches(GrabPoint point, Appearance look, int side, bool pressing)
+        {
+            if (!point || !point.mainPose || !look.Seen[side+1]) return false;
+            var which = side == 0 ? Footlong.Input.XRHand.Left : Footlong.Input.XRHand.Right;
+            var source = point.mainPose.GetHandPose(which);
+            var sample = source;
+            if (pressing)
+            {
+                var press = point.alternatePoses.FirstOrDefault(a => a.poseAsset &&
+                    a.poseAsset.name == "M1911A1_MainGrab_TriggerPress");
+                if (!press.poseAsset) return false;
+                sample = press.poseAsset.GetHandPose(which);
+            }
+            bool changed = false;
+            for (int i=pressing ? 6 : 2; i<(pressing ? 11 : HandPose.boneCount); i++)
+            {
+                var actual = look.Hands[side][i+1];
+                var rotation = new Quaternion(actual.Qx,actual.Qy,actual.Qz,actual.Qw);
+                if (Quaternion.Angle(rotation,sample.boneRotations[i]) > 1) return false;
+                if (Quaternion.Angle(rotation,source.boneRotations[i]) > 3) changed = true;
+            }
+            return !pressing || changed;
+        }
+
+        private void CheckHands(PoseSession session, ItemState s, PlayerView avatar)
+        {
+            if (!session.Looks.TryGetValue(s.Owner,out var look)) return;
+            var gun = item.GetComponent<SelfLoadingFirearm>().mainGrip;
+            if (s.Hand == Side.Right)
+            {
+                if (!rightFingers && Matches(gun,look,1,false) && avatar.TrialFingers(1,look))
+                {
+                    rightFingers = true;
+                    Debug.Log("[CoopTrial] Matched right glove fingers");
+                }
+                if (!triggerFingers && Matches(gun,look,1,true) && avatar.TrialFingers(1,look))
+                {
+                    triggerFingers = true;
+                    if (TestBelt) avatar.CaptureGrip(item.transform);
+                    Debug.Log("[CoopTrial] Matched pressed trigger fingers");
+                }
+            }
+            if (rightFingers && s.Hand == Side.RightHip && !Matches(gun,look,1,false) && !Matches(gun,look,1,true))
+                freedFingers = true;
+            if (leftFingers || !avatar.TrialFingers(0,look)) return;
+            if (TestBelt && s.Hand == Side.Left) leftFingers = Matches(gun,look,0,false);
+            if (reload && spare && !spare.IsInserted && spare.GrabPoints.Length > 0)
+                leftFingers = Matches(spare.GrabPoints[0].grabPoint,look,0,false);
+            if (leftFingers) Debug.Log("[CoopTrial] Matched left glove fingers");
+        }
 
         private ItemState GunState(SharedItems shared) => reload ?
             shared.States().FirstOrDefault(s => s.Chamber != ChamberState.None) : shared.Last;
@@ -196,7 +248,8 @@ namespace RetubedCoop
             return shared.Request(pose, pick, granted == 0 || (reload ? chamberedAt == 0 || after < 1350 : elapsed < 1600), seat, trigger);
         }
 
-        public bool Done(SharedItems shared, Player player, PoseSession session, bool guest, long now)
+        public bool Done(SharedItems shared, Player player, PoseSession session, bool guest, long now,
+            System.Collections.Generic.Dictionary<ulong, PlayerView> avatars)
         {
             if (started == 0)
             {
@@ -260,6 +313,7 @@ namespace RetubedCoop
             if (id != s.Id || (!reload && shared.Count != 1)) throw new InvalidOperationException($"Shared identity changed id={s.Id}, count={shared.Count}.");
             if (s.Owner != 0 && (s.Owner == session.LocalId) == guest)
             {
+                if (!guest && pistol && avatars.TryGetValue(s.Owner,out var avatar)) CheckHands(session,s,avatar);
                 if (granted == 0)
                 {
                     granted = now;
@@ -397,6 +451,12 @@ namespace RetubedCoop
             if (!guest && (!item.Root.IsBeingHeld || now - recovered < 1200)) return false;
             if (pistol)
             {
+                if (!guest)
+                {
+                    if (!rightFingers || !leftFingers || !triggerFingers || (TestBelt && !freedFingers))
+                        throw new InvalidOperationException($"Glove pose right={rightFingers} left={leftFingers} press={triggerFingers} released={freedFingers}");
+                    Debug.Log("[CoopTrial] PASS shared glove fingers and trigger");
+                }
                 if (!nativeGrip || (TestBelt && !leftGrip))
                     throw new InvalidOperationException($"Missing grip alignment right={nativeGrip} left={leftGrip}.");
                 Debug.Log("[CoopTrial] PASS native grip alignment");

@@ -39,7 +39,9 @@ Teammates use the Hub mirror's body mesh. Each player sends their worn
 outfit, headgear, face and ear items, chest rig, belt, backpack, gloves
 and visible pocket contents. Mirror clothing details that hide beneath
 other gear follow the wearer’s occupied slots. Both glove rigs follow the wearer's hand
-and finger poses. If one glove slot is occupied, both hands use that
+and finger poses. Guests use the game’s grip poses for supported shared
+pistols and magazines. Squeezing the trigger moves the index finger on
+both the guest’s hand and the teammate’s view. If one glove slot is occupied, both hands use that
 glove as they do in the game. An occupied native holster displays its
 item until the owner draws it. These visuals grant no access to another
 player's pockets. Guests can stow shared items in equipped belt and chest rig
@@ -296,7 +298,10 @@ Pistol fires one chambered round and checks storage and draws from the
 Rookie belt’s right holster and the Operator Light chest rig. It translates the native mount into the scripted
 hand's space. The host checks the pocket origin within 1.5 cm and 2 degrees
 and checks grip alignment in the right hand and on a left-hand draw
-rotated 60 degrees. Magazine starts with a
+rotated 60 degrees. The host checks the rendered fingers against the
+guest's transmitted poses and saves a close-up as `grip.png` in its
+disposable profile. Magazine checks the opposite hand's grip on the
+loose magazine. It starts with a
 closed slide, empty chamber and two rounds in a seated magazine. The guest
 racks the slide beside a loose magazine, fires twice, then swaps in the
 spare and fires a third time. The Magazine trial also checks a

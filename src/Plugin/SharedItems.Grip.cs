@@ -75,6 +75,7 @@ namespace RetubedCoop
             var target = Position(pose) + q*offset;
             if (!pose.IsValid || (target-Position(state.Pose)).sqrMagnitude > .35f*.35f) return false;
             view.Root.SetPositionAndRotation(target, q*rotation);
+            hands.Hold(state.Hand,view.Handle,view.Asset.Object.transform,offset,rotation,request.Trigger);
             return true;
         }
 

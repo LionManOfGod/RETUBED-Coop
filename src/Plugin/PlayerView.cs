@@ -251,6 +251,37 @@ namespace RetubedCoop
             Debug.Log($"[Look] Glove {which} {glove.name} bones={fingers[side].Length}");
         }
 
+        internal bool TrialFingers(int side, Appearance look)
+        {
+            var joints = fingers[side];
+            if (joints == null || joints.Length != HandPose.boneCount) return false;
+            for (int i = 2; i < joints.Length; i++)
+            {
+                var q = look.Hands[side][i+1];
+                if (!joints[i] || Quaternion.Angle(joints[i].localRotation,
+                    new Quaternion(q.Qx,q.Qy,q.Qz,q.Qw)) > 4) return false;
+            }
+            return true;
+        }
+
+        internal void CaptureGrip(Transform gun)
+        {
+            var renderers = markers[2].GetComponentsInChildren<Renderer>()
+                .Concat(gun.GetComponentsInChildren<Renderer>()).ToArray();
+            var layers = renderers.Select(r => r.gameObject.layer).ToArray();
+            try
+            {
+                foreach (var r in renderers) r.gameObject.layer = 30;
+                StashPanel.Capture(gun.position + gun.right*.39f + gun.up*.11f + gun.forward*.13f,
+                    gun, "grip.png", 1 << 30);
+            }
+            finally
+            {
+                for (int i=0; i<renderers.Length; i++)
+                    if (renderers[i]) renderers[i].gameObject.layer = layers[i];
+            }
+        }
+
         private const int FirstFitting = Appearance.Slots + Appearance.Capacity;
         private bool TrialParts(Appearance state, Transform root)
         {

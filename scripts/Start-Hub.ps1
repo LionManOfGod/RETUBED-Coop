@@ -368,6 +368,9 @@ try {
         if ($Pistol -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS native grip alignment' -Quiet)) {
             throw 'Missing guest grip alignment verification.'
         }
+        if ($Pistol -and !$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared glove fingers and trigger' -Quiet)) {
+            throw 'Missing remote glove grip and trigger verification.'
+        }
         if ($Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared Magma45 through pickup and return' -Quiet)) {
             throw 'Missing shared attachment verification.'
         }

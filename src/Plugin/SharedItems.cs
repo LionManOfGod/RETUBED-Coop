@@ -20,6 +20,7 @@ namespace RetubedCoop
         private readonly bool guest;
         private readonly Dictionary<ulong, RemoteTarget> targets;
         private SharedTriggers triggers;
+        private readonly SharedHands hands;
         private bool Allowed(ulong id) => targets.TryGetValue(id, out var target) && target.Active;
         public float PeakPressure { get; private set; }
         public uint CreditedShots { get; private set; }
@@ -149,7 +150,12 @@ namespace RetubedCoop
             this.player = player;
             this.guest = guest;
             this.targets = targets;
-            if (guest) session.ItemReceived += Receive;
+            if (guest)
+            {
+                hands = player.gameObject.AddComponent<SharedHands>();
+                hands.Bind(player);
+                session.ItemReceived += Receive;
+            }
             else PortGameEvents.Shot += OnShot;
         }
 
@@ -807,6 +813,7 @@ namespace RetubedCoop
                 view.Dispose();
             }
             views.Clear();
+            if (hands) hands.Dispose();
             triggers?.Dispose();
             bodies.Clear();
         }

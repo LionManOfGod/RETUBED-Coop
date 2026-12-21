@@ -277,6 +277,7 @@ namespace RetubedCoop
                 if (smoke && !returned && stashPanel != null) campaign.TrialStashDone = stashPanel.Verified;
                 if (campaign == null) session.Pump(now);
                 simulated?.Pump(now);
+                bool publishAppearance = false;
                 if (now >= nextSend && player.Head && player.LeftInteractionHand && player.RightInteractionHand)
                 {
                     Transform left = player.LeftInteractionHand.ControllerRefTransform();
@@ -341,7 +342,7 @@ namespace RetubedCoop
                             }
                             if (trialLook) frame = appearance.Mounts(frame);
                             session.Publish(frame);
-                            appearance.Publish(session, now);
+                            publishAppearance = true;
                             if (trialLook && guest) appearance.CheckDraw(frame.RightGun);
                         }
                         if (simulated != null && !Paused(now))
@@ -381,6 +382,7 @@ namespace RetubedCoop
                     bank?.Update(now);
                     recycler?.Update(now);
                 }
+                if (publishAppearance) appearance.Publish(session, now);
                 if (voice != null && player.Head)
                 {
                     try { voice.Update(player.Head, appliedPhase <= Life.Down, now); }
@@ -447,7 +449,7 @@ namespace RetubedCoop
                     if (!guest && (!sawDisconnect || session.Accepted < resumedPackets + 10)) return;
                     if (pingTrial != null && (!voice.Verified || pings == null ||
                         !pingTrial.Done(session, pings, player.Head.position, guest, now))) return;
-                    if (handoff != null && !handoff.Done(shared, player, session, guest, now)) return;
+                    if (handoff != null && !handoff.Done(shared, player, session, guest, now, viewsByPlayer)) return;
                     if (revive != null && !revive.Done(now, player, local, probe, session)) return;
                     if (trial != null)
                     {
