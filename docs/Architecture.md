@@ -147,7 +147,10 @@ navigation stays local. Guests signal an open chute, recycling or dispensing
 with type 14. The host checks the endpoint, sequence, player state, pose age,
 distance, machine and available resources. A fresh chute scan excludes held
 shared items. Only the host executes recycling and spawns physical packs.
-Shelf sensors add resource packs to the ordinary shared item stream.
+The host registers resource packs in the shared item stream when the
+native spawn completes near an active dispenser. Shelf scans retry
+registration by object identity. Any player can take the pack, regardless
+of who used the dispenser.
 
 Types 14 and 15 are 64 bytes. The request has sequence, pose timestamp,
 station ID, action and three resource amounts at offsets 32 through 56.

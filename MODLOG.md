@@ -237,3 +237,13 @@ Both processes exited normally with previously observed Throwable and
 VirtualJoint exceptions on teardown. Sixteen standalone groups passed.
 Guest transfers into native private extractors, other VendOS apps and
 persistent personal savings still need implementation and verification.
+
+## Public pack pickup across players
+
+The host registers native resource packs on spawn near a running dispenser.
+The shelf scan remains a fallback. In the two-client campaign replay with
+seed -2000510018, the guest dispensed and recycled pack 36. The host then
+spent the restored 200 metal and the guest lifted pack 37. Both clients
+reported the same pack and zero metal. The runner compares those results.
+Both processes exited successfully with the existing shutdown exceptions.
+All 16 standalone test groups passed. The pickup used simulated hand poses.

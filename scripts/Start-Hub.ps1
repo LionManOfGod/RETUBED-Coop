@@ -168,6 +168,13 @@ try {
             if (!$credited -or !$displayed -or $credited.Matches[0].Groups[1].Value -ne $displayed.Matches[0].Groups[1].Value) {
                 throw 'Recycler output and balances diverged.'
             }
+            $pickup = 'PASS guest lifted host-dispensed public pack (id=\d+ metal=0)$'
+            $actual = Select-String -LiteralPath $log.FullName -Pattern $pickup | Select-Object -Last 1
+            $remote = Select-String -LiteralPath $peer.FullName -Pattern $pickup | Select-Object -Last 1
+            if (!$actual -or !$remote -or $actual.Matches[0].Groups[1].Value -ne $remote.Matches[0].Groups[1].Value) {
+                throw 'Public dispenser pickup or final balance diverged.'
+            }
+            Write-Host "PASS matching public pickup $($actual.Matches[0].Groups[1].Value)"
             Write-Host "PASS matching recycler $($credited.Matches[0].Groups[1].Value)"
             Write-Host "PASS matching loot $($body.Matches[0].Groups[1].Value)"
             Write-Host "PASS matching facility actors $($seen.Matches[0].Groups[1].Value)"

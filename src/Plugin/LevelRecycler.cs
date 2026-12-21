@@ -40,7 +40,7 @@ namespace RetubedCoop
         private bool requested, moved, recycling;
         private uint content;
         private long nextOpen;
-        private uint pack;
+        private uint pack, firstPack;
         private readonly CombatItems items;
         public bool Verified { get; private set; }
 
@@ -92,11 +92,32 @@ namespace RetubedCoop
                     patch.Patch(AccessTools.Method(typeof(ResourceExtractionSection), "DoPoop"),
                         prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(Dispense)));
                 }
-                else session.ResourceHandler = Handle;
+                else
+                {
+                    session.ResourceHandler = Handle;
+                    patch.Patch(AccessTools.Method(typeof(Items), "SetupSpawnedItem"),
+                        postfix: new HarmonyMethod(typeof(LevelRecycler), nameof(OnSpawn)));
+                }
                 patch.Patch(AccessTools.Method(typeof(RecyclR), nameof(RecyclR.DoRecycle)),
                     prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(Recycle)));
             }
             catch { Dispose(); throw; }
+        }
+
+        // A fast pickup can leave the shelf before its first sensor update.
+        private static void OnSpawn(GameObject __0, ItemDef __2)
+        {
+            var r = active;
+            if (r == null || !__0 || !r.modules.Contains(__2)) return;
+            foreach (var station in r.stations.Values)
+            {
+                if (!station.App || !station.Machine || !station.Machine.Pooper.IsPooping ||
+                    Vector3.Distance(station.Machine.SpawnPosition.position, __0.transform.position) > 1.6f) continue;
+                var item = __0.GetComponent<Interactable>();
+                r.shared.Register(item, true);
+                if (r.trial && item) r.spawned = item;
+                return;
+            }
         }
 
         private void Apply(uint id, uint status)
@@ -203,9 +224,21 @@ namespace RetubedCoop
             }
         }
 
+        private Interactable spawned;
+        private bool second;
+        private TrackedPose pickup;
+        private long held;
+
         public PoseFrame Reach(PoseFrame frame)
         {
             if (!trial || !guest || fixture == null || Verified) return frame;
+            if (second && pack != 0)
+            {
+                var p = pickup;
+                var eye = new TrackedPose(p.X, p.Y + .45f, p.Z, 0, 0, 0, 1);
+                var hand = new TrackedPose(p.X, p.Y + (held == 0 ? 0 : .2f), p.Z, 0, 0, 0, 1);
+                return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, eye, hand, hand), false, true);
+            }
             var pos = fixture.Machine.SpawnPosition.position + Vector3.up * .45f;
             var head = new TrackedPose(pos.x, pos.y, pos.z, 0, 0, 0, 1);
             return new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, head, head);
@@ -220,7 +253,38 @@ namespace RetubedCoop
                 Debug.Log("[Recycler] Testing machine " + fixture.Id);
                 if (!guest) fixture.Terminal.AddCurrency(new Currencies { Metal = 200 });
             }
-            if (now - started > 20000) throw new TimeoutException($"Recycler test failed. Pool={session.Pool.Metal} requested={requested} pack={pack}");
+            if (now - started > 30000) throw new TimeoutException($"Recycler test failed. Pool={session.Pool.Metal} requested={requested} pack={pack}");
+            if (second)
+            {
+                // Let the guest expire the recycled loose view (1.6 s) before spending again.
+                if (!guest && !requested && now - completed > 2400)
+                {
+                    var panel = (ResourceExtractionSection)AccessTools.Field(typeof(RecyclR), "_resourceExtractionSection").GetValue(fixture.App);
+                    panel.PoopMetal();
+                    requested = true;
+                }
+                if (session.Pool.Metal != 0) return;
+                foreach (var state in shared.States())
+                {
+                    if (state.Content != content || state.Id <= firstPack) continue;
+                    if (pack == 0)
+                    {
+                        if (!guest && (!spawned || shared.TrialBody(state.Id) != spawned))
+                            throw new InvalidOperationException("Missed resource pack at spawn.");
+                        pack = state.Id;
+                        pickup = state.Pose;
+                    }
+                    if (state.Id != pack) throw new InvalidOperationException("Duplicate dispenser output.");
+                    if (state.Owner == 0 || (state.Owner == session.LocalId) != guest || state.Hand != Side.Right) continue;
+                    if (held == 0) held = now;
+                    if (state.Pose.Y > pickup.Y + .12f && now - held > (guest ? 500 : 200))
+                    {
+                        Debug.Log($"[Recycler] PASS guest lifted host-dispensed public pack id={pack} metal={session.Pool.Metal}");
+                        Verified = true;
+                    }
+                }
+                return;
+            }
             if (guest && !requested && session.Pool.Metal == 200 && now - started > 600)
             {
                 var section = (ResourceExtractionSection)AccessTools.Field(typeof(RecyclR), "_resourceExtractionSection").GetValue(fixture.App);
@@ -260,7 +324,12 @@ namespace RetubedCoop
                 if (session.Pool.Metal > 0 && !shared.States().Any(s => s.Id == pack))
                 {
                     Debug.Log($"[Recycler] PASS shared recycle id={pack} content={content} metal={session.Pool.Metal}");
-                    Verified = true;
+                    firstPack = pack;
+                    pack = 0;
+                    spawned = null;
+                    completed = now;
+                    second = true;
+                    requested = false;
                 }
                 return;
             }
