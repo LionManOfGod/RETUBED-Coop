@@ -114,7 +114,7 @@ namespace RetubedCoop
             public GrabPoint Handle;
             public Transform Slide;
             public GrabPoint[] SlideHandles;
-            public GrabPoint SlideGrip, Support;
+            public GrabPoint SlideGrip, Support, Fore;
             public float Stroke;
             public Vector3 SlideOrigin;
             public ItemState State;
@@ -137,7 +137,7 @@ namespace RetubedCoop
             public ItemState Snapshot;
             public long Refresh;
             public SelfLoadingFirearm Gun;
-            public GrabPoint Support;
+            public GrabPoint Support, Fore;
             public SharedTriggers.Control Control;
             public bool Driven, OnBelt, HasGripPose, Collisions, Generated, Suspended;
             public Interactable Locked;
@@ -227,6 +227,7 @@ namespace RetubedCoop
                 if (!loot && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>()) return;
             }
             bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun,
+                Fore = gun ? Foregrip(gun.gameObject,gun.mainGrip) : null,
                 Support = gun ? SupportPoint(gun.gameObject, gun.mainGrip) : null, Generated = loot });
             Debug.Log($"[Coop] Sharing {def.name} as item {nextId}");
         }
@@ -516,7 +517,7 @@ namespace RetubedCoop
                 }
                 if (body.Gun) body.Control = triggers.Start(body.Gun, targets[lease.Owner]);
             }
-            AlignGrip(item, body, frame);
+            AlignGrip(item, body, frame, now-remote.ReceivedAt);
             Vector3 point = Position(hand) + rotation * body.Offset;
             if ((point - body.LastPosition).sqrMagnitude > 1 ||
                 Physics.Linecast(body.LastPosition, point, Singleton<AIManager>.I.environmentLayerMask &
@@ -695,7 +696,11 @@ namespace RetubedCoop
                         !item.HasProperty<ItemFirearmDef>())) return;
                 view = new View { Asset = item.Prefab.GetHandle(), Root = new GameObject("Shared " + item.name).transform };
                 view.Handle = Handle(view.Asset.Object);
-                if (view.Handle) view.Support = SupportPoint(view.Asset.Object, view.Handle);
+                if (view.Handle)
+                {
+                    view.Support = SupportPoint(view.Asset.Object, view.Handle);
+                    view.Fore = Foregrip(view.Asset.Object, view.Handle);
+                }
                 var copies = state.Chamber == ChamberState.None ? null : new Dictionary<Renderer,Renderer>();
                 if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root, copies: copies) == 0)
                 {
@@ -809,7 +814,7 @@ namespace RetubedCoop
         private struct Contact
         {
             public Grip Main;
-            public bool Support;
+            public bool Support, Fore;
             public bool Active => Main.Id != 0;
             public bool Matches(Grip main) => Active && Main.Id == main.Id && Main.Epoch == main.Epoch;
         }
@@ -835,6 +840,12 @@ namespace RetubedCoop
             var position = Position(off);
             float slide = view.Slide ? (position-view.Slide.TransformPoint(view.SlideOrigin)).sqrMagnitude
                 : float.PositiveInfinity;
+            if (view.Fore)
+            {
+                var anchor = view.Asset.Object.transform.InverseTransformPoint(view.Fore.transform.position);
+                if ((view.Root.InverseTransformPoint(position)-anchor).sqrMagnitude < .12f*.12f)
+                    return new Contact { Main = main, Fore = true };
+            }
             if (view.Support)
             {
                 var template = view.Asset.Object.transform;
@@ -882,10 +893,13 @@ namespace RetubedCoop
             else if (!contactRight.Active && right.Id == 0) contactRight = ContactAt(p.RightHand,left,Side.Left);
             left = Select(p, p.LeftHand, gripLeft && !waitLeft && !contactLeft.Active, left, right);
             right = Select(p, p.RightHand, gripRight && !waitRight && !contactRight.Active, right, left);
+            bool braceLeft = contactLeft.Fore && contactLeft.Matches(right) && p.LeftGun.Item == 0;
+            bool braceRight = contactRight.Fore && contactRight.Matches(left) && p.RightGun.Item == 0;
             return requested = new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
-                p.LeftGun, p.RightGun, left.WithTrigger(leftTrigger), right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot, p.Pockets,
-                contactLeft.Matches(right) && !contactLeft.Support && p.LeftGun.Item == 0,
-                contactRight.Matches(left) && !contactRight.Support && p.RightGun.Item == 0,
+                p.LeftGun, p.RightGun, braceLeft ? right.WithTrigger(0) : left.WithTrigger(leftTrigger),
+                braceRight ? left.WithTrigger(0) : right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot, p.Pockets,
+                !braceLeft && contactLeft.Matches(right) && !contactLeft.Support && p.LeftGun.Item == 0,
+                !braceRight && contactRight.Matches(left) && !contactRight.Support && p.RightGun.Item == 0,
                 Reference(left, player.LeftInteractionHand), Reference(right, player.RightInteractionHand));
         }
 

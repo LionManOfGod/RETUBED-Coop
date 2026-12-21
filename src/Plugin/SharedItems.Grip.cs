@@ -55,6 +55,37 @@ namespace RetubedCoop
             return offset.sqrMagnitude <= .65f*.65f;
         }
 
+        internal static GrabPoint Foregrip(GameObject root, GrabPoint main)
+        {
+            if (!main) return null;
+            foreach (var grip in root.GetComponentsInChildren<Footlong.Grip>(true))
+            {
+                var point = grip.grabPoint;
+                if (!grip.enabled || grip.type != Footlong.Grip.GripType.Aimable ||
+                    !point || point == main || !point.mainPose) continue;
+                var axis = root.transform.InverseTransformDirection(point.transform.position-main.transform.position);
+                if (axis.z > .12f && axis.sqrMagnitude < .8f*.8f) return point;
+            }
+            return null;
+        }
+
+        // Rotate about the main grip so steering never pulls it away from the controller.
+        private static bool Steer(Transform root, GrabPoint main, GrabPoint fore, TrackedPose primary,
+            TrackedPose off, ref Vector3 offset, ref Quaternion rotation)
+        {
+            if (!fore || !off.IsValid || !primary.IsValid) return false;
+            var rear = root.InverseTransformPoint(main.transform.position);
+            var front = root.InverseTransformPoint(fore.transform.position);
+            var pivot = offset + rotation * rear;
+            var axis = rotation * (front-rear);
+            var goal = Quaternion.Inverse(Rotation(primary)) * (Position(off)-Position(primary)) - pivot;
+            if (goal.sqrMagnitude < .01f || Mathf.Abs(goal.magnitude-axis.magnitude) > .14f ||
+                Vector3.Angle(axis,goal) > 65) return false;
+            rotation = Quaternion.FromToRotation(axis,goal) * rotation;
+            offset = pivot - rotation * rear;
+            return true;
+        }
+
         private PoseFrame requested;
         private bool FollowHand(View view, long now, bool scripted)
         {
@@ -71,14 +102,27 @@ namespace RetubedCoop
             var center = controller.ControllerRefTransform();
             if (!scripted && (!center || !controller.GripInput || controller.IsHoldingSomething)) return false;
             var pose = scripted ? (isLeft ? requested.LeftHand : requested.RightHand) : PresencePlugin.Capture(center);
+            var contact = isLeft ? contactRight : contactLeft;
+            var off = isLeft ? requested.RightHand : requested.LeftHand;
+            var other = isLeft ? player.RightInteractionHand : player.LeftInteractionHand;
+            var second = isLeft ? requested.RightGrip : requested.LeftGrip;
+            bool aiming = contact.Fore && contact.Matches(request) && contact.Matches(second) && !other.IsHoldingSomething &&
+                (scripted || other.GripInput);
+            if (aiming && !scripted) off = PresencePlugin.Capture(other.ControllerRefTransform());
+            aiming = aiming && Steer(view.Asset.Object.transform,view.Handle,view.Fore,pose,off,ref offset,ref rotation);
             var q = Rotation(pose);
             var target = Position(pose) + q*offset;
             if (!pose.IsValid || (target-Position(state.Pose)).sqrMagnitude > .35f*.35f) return false;
             view.Root.SetPositionAndRotation(target, q*rotation);
-            var contact = isLeft ? contactRight : contactLeft;
+            if (aiming)
+            {
+                var inverse = Quaternion.Inverse(Rotation(off));
+                hands.Hold(isLeft ? Side.Right : Side.Left,view.Fore,view.Asset.Object.transform,
+                    inverse*(target-Position(off)),inverse*view.Root.rotation,0);
+            }
             bool supported = contact.Support && contact.Matches(request) && view.Support &&
                 FollowSupport(view, !isLeft, scripted);
-            hands.Hold(state.Hand,view.Handle,view.Asset.Object.transform,offset,rotation,request.Trigger,supported);
+            hands.Hold(state.Hand,view.Handle,view.Asset.Object.transform,offset,rotation,request.Trigger,supported || aiming);
             if (view.Slide && request.Trigger <= 10) FollowSlide(view, !isLeft, scripted);
             else view.SlideGrip = null;
             return true;
@@ -145,12 +189,20 @@ namespace RetubedCoop
             Vector3.Distance(view.Root.position,Position(view.State.Pose)) < .015f &&
             Quaternion.Angle(view.Root.rotation,Rotation(view.State.Pose)) < 2;
 
-        private static void AlignGrip(Interactable item, Body body, PoseFrame frame)
+        private static void AlignGrip(Interactable item, Body body, PoseFrame frame, long age)
         {
             Side side = body.Lease.Hand;
             var reference = side == Side.Left ? frame.LeftReference : frame.RightReference;
             if (!reference.IsValid || !GripOffset(item.transform, Handle(item.gameObject), side, reference,
                 out var offset, out var rotation)) return;
+            var other = side == Side.Left ? frame.RightGrip : frame.LeftGrip;
+            var off = side == Side.Left ? frame.RightHand : frame.LeftHand;
+            if (body.Fore && age >= 0 && age <= 150 && other.Id == body.Lease.Id &&
+                other.Epoch == body.Lease.Epoch && other.Trigger == 0 &&
+                (side == Side.Left ? frame.RightGun : frame.LeftGun).Item == 0 &&
+                ItemLease.DistanceSquared(frame.Head,off) <= 2.25f && Clear(frame.Head,off))
+                Steer(item.transform,body.Gun.mainGrip,body.Fore,
+                    side == Side.Left ? frame.LeftHand : frame.RightHand,off,ref offset,ref rotation);
             body.Offset = offset;
             body.Rotation = rotation;
             body.HasGripPose = true;

@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace RetubedCoop
 {
-    internal sealed class HandoffTrial
+    internal sealed partial class HandoffTrial
     {
         private readonly bool pistol;
         private readonly bool reload;
@@ -168,6 +168,9 @@ namespace RetubedCoop
             if (!Physics.Raycast(point, Vector3.down, out var floor, 3f,
                 Singleton<AIManager>.I.environmentLayerMask & ~(1 << 11), QueryTriggerInteraction.Ignore))
                 throw new InvalidOperationException("No handoff surface.");
+            if (rifle)
+                return Items.SpawnItem(new CombatItems().TrialItem("extref://footlong.base/M4A1"),
+                    floor.point + Vector3.up * .3f, Quaternion.identity).GetComponent<Interactable>();
             if (pistol)
             {
                 var catalog = new CombatItems();
@@ -227,6 +230,8 @@ namespace RetubedCoop
             var hand = new TrackedPose(p.X, p.Y + lift, p.Z, 0, 0, 0, 1);
             var offHand = frame.LeftHand;
             long elapsed = now - granted;
+            if (rifle && granted != 0)
+                return ReachRifle(shared,frame,state,head,hand,elapsed);
             if (TestBelt && granted != 0 && elapsed >= 650)
             {
                 if (elapsed < 1050)
@@ -366,6 +371,7 @@ namespace RetubedCoop
                 item.Rigidbody.rotation = orientation;
                 item.Rigidbody.linearVelocity = Vector3.zero;
                 item.Rigidbody.angularVelocity = Vector3.zero;
+                if (rifle) PrepareRifle();
                 if (pistol)
                 {
                     var gun = item.GetComponent<SelfLoadingFirearm>();
@@ -409,6 +415,7 @@ namespace RetubedCoop
                     epoch = s.Epoch;
                     Debug.Log($"[CoopTrial] Guest acquired item {id}");
                 }
+                if (rifle) CheckRifle(shared,s,guest,now-granted,session,avatars);
                 if (TestBelt && stowed == 0 && !switchedBack)
                 {
                     if (s.Epoch != epoch || s.Shots != 0 || s.Chamber != ChamberState.Live)
@@ -550,6 +557,12 @@ namespace RetubedCoop
             }
             if (!released || s.Owner == 0 || (s.Owner == session.LocalId) == guest) return false;
             if (!guest && (!item.Root.IsBeingHeld || now - recovered < 1200)) return false;
+            if (rifle)
+            {
+                if (!steered || !returnedAim || s.Shots != 1 || (guest ? shared.Flashes != 1 : shared.CreditedShots != 1))
+                    throw new InvalidOperationException($"Rifle turned={steered} returned={returnedAim} shots={s.Shots} flashes={shared.Flashes} credited={shared.CreditedShots}");
+                Debug.Log("[CoopTrial] PASS rifle aim and release");
+            }
             if (pistol)
             {
                 if (!guest)

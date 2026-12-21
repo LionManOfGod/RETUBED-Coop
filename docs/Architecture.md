@@ -618,6 +618,17 @@ throw velocity, releases slide and reload state and disarms the trigger
 until the receiving hand sends a released trigger. Slide pulls cannot
 promote a hand on the guest.
 
+For a rifle, the guest selects the first native Aimable grip at least
+12 cm forward of the main grip and less than 80 cm away. Squeezing
+within 12 cm repeats the existing item ID and epoch in the other grip
+with zero trigger pressure. The original hand retains its lease and
+calibration. There is no second pickup or slide request. Both peers
+rotate the authored grip axis toward the support hand around the main
+grip pivot. The host requires a clear path to a free support hand within
+1.5 m of the head and a pose at most 150 ms old. Steering rejects
+angles over 65 degrees, spans below 10 cm and length errors above 14 cm.
+When the support grip disappears, main-hand calibration restores aim.
+
 An empty hand can grip a single spring-loaded slide within 16 cm.
 The host checks the active gun lease, pose age, reach, clear path and
 released gun trigger. Hand displacement along the gun axis drives native

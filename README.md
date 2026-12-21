@@ -248,6 +248,7 @@ it into their own account and withdraws it again.
 ./scripts/Start-Hub.ps1 -Handoff
 ./scripts/Start-Hub.ps1 -Pistol
 ./scripts/Start-Hub.ps1 -Magazine
+./scripts/Start-Hub.ps1 -Rifle
 ```
 
 Threat mode spawns one hostile guard in a disposable desktop Hub. The guard
@@ -291,6 +292,11 @@ trigger was squeezed, release and squeeze again to fire. Release the
 support grip first to pull the slide, pick up another item or holster
 the pistol with the original hand.
 
+On a shared rifle, squeeze an empty hand within 12 cm of the built-in
+foregrip. Move that hand to aim while keeping the rear grip closed.
+Release the front grip to return to one-handed aim. The first eligible
+aimable foregrip is used. On the M4A1 this is the handguard.
+
 To reload, hold a compatible shared magazine in the opposite hand.
 Keep the gun trigger released. Bring the magazine center within 18 cm
 of the well, then release and squeeze the magazine hand's trigger while
@@ -319,8 +325,11 @@ uses a native slide pose at full pull, saves `slide.png` and checks that
 the glove releases before firing. The guest fires twice, then swaps in the
 spare and fires a third time. The Magazine trial also checks a
 Magma45 suppressor through guest pickup, release and host recovery.
-Only the M1911A1 has been tested.
-Custom charging handles, native inventory integration, attachment controls, rifle support grips
+Rifle uses the M4A1. The guest moves the foregrip through a 25-degree
+turn, fires, releases the foregrip and returns the rifle to the host.
+The host checks both wrists and saves `rifle.png`. Desktop firearm tests
+cover the M1911A1 and M4A1. Custom charging handles, native inventory
+integration, attachment controls, alternate foregrips
 and melee damage credit still need work.
 
 ## Teammate pings

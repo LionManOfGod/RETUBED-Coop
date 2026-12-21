@@ -10,6 +10,7 @@ param(
     [switch]$Threat,
     [switch]$ReturnFire,
     [switch]$Magazine,
+    [switch]$Rifle,
     [switch]$Pistol,
     [switch]$Handoff,
     [switch]$Revive,
@@ -24,6 +25,10 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
 $Root = (Resolve-Path -LiteralPath $Root).Path
+if ($Rifle) {
+    if ($Magazine -or $Pistol) { throw 'Run -Rifle separately from pistol trials.' }
+    $Handoff = $true
+}
 if ($Bank) {
     if ($Campaign -or $Threat -or $ReturnFire -or $Magazine -or $Pistol -or $Handoff -or $Revive) {
         throw 'Run -Bank separately from other trials.'
@@ -96,6 +101,7 @@ $variables = @{
     RETUBED_COOP_SMOKE = [int]$Smoke.IsPresent
     RETUBED_COOP_COMBAT = [int]$Combat.IsPresent
     RETUBED_COOP_MAGAZINE = [int]$Magazine.IsPresent
+    RETUBED_COOP_RIFLE = [int]$Rifle.IsPresent
     RETUBED_COOP_PISTOL = [int]$Pistol.IsPresent
     RETUBED_COOP_HANDOFF = [int]$Handoff.IsPresent
     RETUBED_COOP_REVIVE = [int]$Revive.IsPresent
@@ -126,11 +132,11 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign, $withBank)
+            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign, $withBank, $withRifle)
             # Stagger both Unity asset loads to limit peak disk and memory pressure.
             Start-Sleep -Seconds 12
-            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Bank:$withBank -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
-        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent
+            & $script -Pair -Rifle:$withRifle -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Bank:$withBank -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent, $Rifle.IsPresent
     }
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
@@ -394,6 +400,9 @@ try {
         }
         if ($Pistol -and !$Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest chest rig storage and draw' -Quiet)) {
             throw 'Missing shared chest rig verification.'
+        }
+        if ($Rifle -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS rifle aim and release' -Quiet)) {
+            throw 'Missing rifle foregrip verification.'
         }
         if ($Handoff -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared item handoff' -Quiet)) {
             throw 'Missing shared item transfer confirmation.'
