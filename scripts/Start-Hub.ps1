@@ -176,6 +176,9 @@ try {
         if ($Campaign) {
             $orders = Join-Path $profile "coop/slot-$CampaignSlot/WorkOrders.json.gz"
             if ($HostAddress) {
+                if ($menu -and !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS guest read-only wrist detail.' -Quiet)) {
+                    throw 'Guest wrist detail check missing.'
+                }
                 if (Test-Path -LiteralPath $orders) { throw 'Guest created a host work order file.' }
             } else {
                 if (!(Test-Path -LiteralPath $orders)) { throw 'Host work order checkpoint missing.' }

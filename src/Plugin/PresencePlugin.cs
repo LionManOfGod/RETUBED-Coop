@@ -27,6 +27,7 @@ namespace RetubedCoop
         private CampaignTravel campaign;
         private CampaignStorage storage;
         private CampaignOrders orders;
+        private CampaignWrist wrist;
         private WorkOrderManager.WorkOrderSaveData beforeGuest;
         private readonly List<SharedItems.Carry> carried = new List<SharedItems.Carry>();
         private StashPanel stashPanel;
@@ -262,6 +263,7 @@ namespace RetubedCoop
                     player = UnityEngine.Object.FindFirstObjectByType<Player>();
                     if (!player) return;
                     sceneHandle = SceneManager.GetActiveScene().handle;
+                    if (campaign != null && !session.Sandbox) wrist = new CampaignWrist(guest, smoke);
                     if (campaign != null && !session.Playing)
                     {
                         if (guest && beforeGuest == null)
@@ -336,6 +338,7 @@ namespace RetubedCoop
                     return;
                 }
 
+                wrist?.Tick(session, now);
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && !returned && stashPanel != null)
                     campaign.TrialStashDone = stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
@@ -939,6 +942,8 @@ namespace RetubedCoop
         private void LeaveScene()
         {
             if (player && local != null) player.OnTakeDamage -= Damaged;
+            wrist?.Dispose();
+            wrist = null;
             campaign?.Doors?.Dispose();
             voice?.Dispose();
             voice = null;

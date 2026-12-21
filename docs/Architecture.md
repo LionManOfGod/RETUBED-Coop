@@ -22,6 +22,23 @@ Desktop campaign trials insert an objective counter in disposable host
 data. Returning to the Hub requires reading the counter from disk.
 This checks persistence separately from gameplay event attribution.
 
+### Guest wrist menu
+
+Type 42 carries a read-only display snapshot from the host once per
+second in the Hub and facilities. Bytes 32, 36 and 40 hold the revision,
+total byte length and page offset as unsigned 32-bit values. Up to 64
+pages carry 1156 bytes each except the final page. Identical snapshots
+reuse their revision, so retransmission fills missing pages. A new
+revision discards incomplete pages. The last complete list stays visible
+until the next one decodes. Travel resets assembly for the new room.
+
+OrderCard carries display strings, NPC name, completion and unlock
+states, and each objective's progress and target. The guest uses detached
+rows in the native wrist list and detail dialog. It keeps read marks
+in memory for the scene, hides and blocks abandonment, and never adds
+display rows to the guest's running orders. The host remains the only
+source of campaign progress. Guest gameplay credit is a separate task.
+
 ## Hub station
 
 The default launch creates no network sockets until Host or Join.
@@ -58,13 +75,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v26 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v27 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 26 |
+| 2 | Version 27 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |

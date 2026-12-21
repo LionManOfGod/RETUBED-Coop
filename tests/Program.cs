@@ -1128,6 +1128,7 @@ static partial class Program
         StoreScans();
         Avatars();
         Accounts();
+        OrderTests();
         CampaignRetries();
         Campaign(true);
         Campaign(false);

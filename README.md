@@ -272,7 +272,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 26. Magazines preserve up to
+seconds. Both peers need protocol version 27. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -304,8 +304,12 @@ Each run starts at the first facility. Solo saves stay separate.
 The host saves native work orders and objective counters to
 `slot-N/WorkOrders.json.gz` every five seconds during active campaign play,
 on departure and on disconnect. The previous snapshot uses the .bak suffix.
-Storage is local to the host. Guests still see their local work-order UI.
-Guest objective credit and synchronized NPC conversations remain unfinished.
+Guests see the host's active work orders in their wrist menus in the Hub
+and facilities. The list refreshes about once a second and includes
+objectives, progress, help text and rewards in the host's language.
+Reading these entries leaves the guest's saved history alone. Only the
+host can abandon an order. Guest objective credit and synchronized NPC
+conversations remain unfinished.
 
 Each player has a private stash panel in the Hub. Hold a shared item
 over Store for half a second to put it in your stash. Other players
