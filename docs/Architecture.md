@@ -279,10 +279,12 @@ The three-gun course appends spinner hubs (139) and plates (137 intact,
 hide broken plates. Native course reset restores the plate model and
 mass. The mod also restores its health for the next round.
 An optional last entry of kind 140 carries a fixed-kit grant serial while
-a practical course is active. The guest uses the local course definition
-once after arriving with free hands, pockets and noncosmetic slots.
-Occupied or tethered equipment skips the grant. At the 240-entry limit
-there is no room for this extra entry.
+a practical course is active. The host announces a grant even if already
+equipped. Each peer restores equipment from its local course definition
+at most once per grant. The guest waits for arrival. Occupied hands,
+noncosmetic slots, pockets or tethered equipment skip the grant. A course
+header and 239 targets can fill ten pages. Only a final grant on an active
+course can use an eleventh page.
 The guest applies poses and glow changes to existing course objects
 and restores their prior transforms and physics on course exit.
 
@@ -1105,6 +1107,10 @@ capture only when enabled and focused with a peer present. Release, pause,
 focus loss, incapacitation beyond downed state or session disposal ends it.
 Pause and focus loss clear local speaker queues. After interruption the
 stick must be released and pressed again before capture resumes.
+The plugin remembers focus and pause across voice recreation. A gap of
+500 ms or more between input samples disarms the microphone on the next
+poll and discards buffered capture. A microphone shutdown error disables
+transmission for that voice instance.
 
 ## Teammate pings
 

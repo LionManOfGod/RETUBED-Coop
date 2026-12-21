@@ -191,10 +191,11 @@ standard and practical cards and failure handling with known inputs.
 Practical courses share the host’s start panel, entrance barrier, paper hit zones,
 steel movement and the host's result card. The host counts accepted
 guest shots and checks each shooter's position for boundary penalties.
-Players keep their range guns when a course resets. When the host receives
-a fixed kit, guests attempt to equip the same local kit once after arrival.
-Occupied hands, noncosmetic slots, pockets or tethered gear skip the grant.
-Native guest kit restoration still needs a dedicated in-game check. The large-range desktop test uses the first
+Players keep their range guns when a course resets. On a fixed-kit
+course, the host and guest each get one chance to equip their local kit.
+Occupied hands, noncosmetic slots, pockets or tethered gear skip the grant
+for that player. The guest waits until arrival.
+The large-range desktop test uses the first
 onboarding course. The guest shoots a paper target moved into the
 firing bay, waits for the A-zone glow, then teleports near the
 original steel plate and shoots it. The host checks the native hit
@@ -210,7 +211,9 @@ still need verification.
 To test the large range set `$env:RETUBED_COOP_TRIAL_SANDBOX = '1'`
 and run `./scripts/Start-Hub.ps1 -Pair -Campaign`. Also set
 `$env:RETUBED_COOP_RANGE = 'small'` to test the other range.
-Clear both variables before running facility trials.
+For the large range, also set `$env:RETUBED_COOP_TRIAL_KIT = '1'`
+to check the first kit and subsequent gear preservation on both peers.
+Clear the trial variables before running facility trials.
 
 ## Campaign entry
 

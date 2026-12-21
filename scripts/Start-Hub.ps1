@@ -336,6 +336,14 @@ try {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Sandbox] PASS guest spinner hit and reset' -Quiet)) {
                     throw 'Missing guest spinner impact, movement or reset.'
                 }
+                if ($env:RETUBED_COOP_TRIAL_KIT -eq '1') {
+                    foreach ($pattern in '^\[Sandbox\] Fixed kit layouts=\d+ empty=True$', '^\[Sandbox\] Applied fixed kit 1 ',
+                        '^\[Sandbox\] Skipped fixed kit 2:', '^\[Sandbox\] PASS fixed kits=\d+ preserved=[1-9]\d*$') {
+                        if (!(Select-String -LiteralPath $log.FullName -Pattern $pattern -Quiet)) {
+                            throw "Missing fixed kit evidence matching $pattern."
+                        }
+                    }
+                }
                 $layouts = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Sandbox\] Layout ' | ForEach-Object Line)
                 if ($layouts.Count -ne 15 -or ($layouts | Sort-Object -Unique).Count -ne 15 -or
                     !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Sandbox] PASS practical layouts=15' -Quiet)) {

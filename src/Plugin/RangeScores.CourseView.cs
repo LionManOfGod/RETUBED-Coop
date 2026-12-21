@@ -48,7 +48,7 @@ namespace RetubedCoop
             foreach (var s in steel) Add(s.transform, s.scored ? 7u : 6u);
             foreach (var hub in spinners) Add(hub, RangeTarget.Spinner);
             foreach (var plate in plates) Add(plate.transform, plate.Broken ? RangeTarget.BrokenPlate : RangeTarget.Plate);
-            if (courseKit != 0 && coursePhase != 5 && count < PoseSession.TargetLimit)
+            if (courseKit != 0 && coursePhase != 5)
                 session.Targets[count++] = new RangeTarget {
                     Kind = RangeTarget.FixedKit, Id = courseKit, Pose = session.Targets[0].Pose
                 };

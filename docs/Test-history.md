@@ -6,6 +6,12 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 54 fixed kits
+
+With `RETUBED_COOP_TRIAL_SANDBOX=1` and `RETUBED_COOP_TRIAL_KIT=1`, `Start-Hub.ps1 -Pair -Campaign` passed on host `player_20261221_164140.log` and guest `player_20261221_164154.log`. Both began empty, applied the first course kit, and retained the same eight native objects through 14 subsequent grants. Both returned to the Hub with unchanged accounts and zero exceptions. This checks successive layouts on desktop. A same-course restart and a party with only one empty loadout still need verification.
+
+`RangeKitPackets` passed on loopback with 240 regular entries, an optional grant on page 11, rejection of an ordinary extra target and removal of the trailer. The 103 automated groups also include push-to-talk checks for receive-side focus loss, pause, and input gaps immediately below and at 500 ms. Live headset capture remains unverified.
+
 ## Protocol 54 loaded handback
 
 - **Personal pistol.** `Start-Hub.ps1 -Pair -ReturnFire` passed on host `player_20261221_163538.log` and guest `player_20261221_163550.log`. The first request used the gun's catalog ID in place of its ammunition ID. The host acknowledged receipt, spawned no projectile and recorded no task progress. The guest then fired a valid native shot. One projectile damaged the guard and the disposable shooting objective advanced once. Both peers agreed on the trajectory and final health. Zero exceptions.

@@ -1,7 +1,6 @@
 using Footlong;
 using Footlong.Save;
 using Footlong.Serialization;
-using HarmonyLib;
 using Newtonsoft.Json;
 using UnityEngine;
 
@@ -11,17 +10,20 @@ namespace RetubedCoop
     {
         private uint kitSerial, courseKit;
 
-        // Setup schedules GiveKit several frames later. Advertise only a completed
-        // fixed-kit call on the current course, never a skipped Harmony prefix.
-        private static void KitIssued(PracticalShootingChallenge __instance, bool __runOriginal, int ____ipsecMode)
+        // The delayed native GiveKit restores a whole player save. Advertise
+        // the grant even if the host has gear so each player decides locally.
+        private static bool IssueKit(PracticalShootingChallenge __instance, int ____ipsecMode)
         {
             var r = active;
-            if (!__runOriginal || r == null || r.guest || r.course != __instance || ____ipsecMode != 1) return;
+            if (r == null) return true;
+            if (r.guest || r.course != __instance || ____ipsecMode != 1 || r.courseKit != 0) return false;
             var kits = __instance.challengeDefinition.kitDef;
-            if (kits == null || kits.Length == 0 || !kits[0]) return;
+            if (kits == null || kits.Length == 0 || !kits[0]) return false;
             if (++r.kitSerial == 0) r.kitSerial++;
             r.courseKit = r.kitSerial;
             r.nextTargets = 0;
+            r.ApplyKit(r.courseKit, Singleton<Player>.I);
+            return false;
         }
 
         // The native restore functions clear even slots absent from the kit.
@@ -46,6 +48,12 @@ namespace RetubedCoop
             // Consume before restoration. A partial restore or declined grant must
             // never reissue when the player empties a slot during the round.
             kitSerial = grant;
+            ApplyKit(grant, player);
+        }
+
+        private void ApplyKit(uint grant, Player player)
+        {
+            if (!player || !player.LeftInteractionHand || !player.RightInteractionHand) return;
             try
             {
                 var kits = course.challengeDefinition.kitDef;
@@ -63,11 +71,11 @@ namespace RetubedCoop
                 player.RestorePockets(state.Pockets);
                 player.RestoreHolding(Footlong.Input.XRHand.Left, state.HoldingInHandLeft);
                 player.RestoreHolding(Footlong.Input.XRHand.Right, state.HoldingInHandRight);
-                Debug.Log($"[Sandbox] Applied guest fixed kit {grant} for course {courseId}.");
+                Debug.Log($"[Sandbox] Applied fixed kit {grant} for course {courseId}.");
             }
             catch (System.Exception e)
             {
-                Debug.LogWarning($"[Sandbox] Guest fixed kit {grant} failed: {e.Message}");
+                Debug.LogWarning($"[Sandbox] Fixed kit {grant} failed: {e.Message}");
             }
         }
     }

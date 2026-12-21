@@ -51,6 +51,49 @@ static partial class Program
         Check(host.PublishTargets(entries, 24), "running course kit");
         Pump(guest, 110);
         Check(guest.TargetCount == 24 && guest.Targets[23].Id == 13, "new grant replaces old trailer");
+
+        var full = host.Targets;
+        Check(PoseSession.TargetLimit == 240 && full.Length == 241, "one reserved grant slot");
+        full[0] = entries[0];
+        for (int i = 1; i < full.Length; i++)
+            full[i] = new RangeTarget { Id = (uint)i, Kind = 7, Pose = pose };
+        Check(!host.PublishTargets(full, 241) && host.PublishTargets(full, 240),
+            "240 entries fit but entry 241 cannot be an ordinary target");
+        Pump(guest, 120);
+        Check(guest.TargetCount == 240 && guest.Targets[239].Id == 239, "all ten target pages arrive");
+        full[240] = entries[24];
+        full[0].Kind = 5;
+        Check(!host.PublishTargets(full, 241), "completed full course denies grant");
+        full[0].Kind = 4;
+        Check(!host.PublishTargets(new RangeTarget[242], 242) && host.PublishTargets(full, 241),
+            "full running course allows one grant only");
+        Pump(guest, 130);
+        Check(guest.TargetCount == 241 && guest.Targets[239].Id == 239 &&
+            guest.Targets[240].Kind == RangeTarget.FixedKit && guest.Targets[240].Id == 13,
+            "eleventh page preserves the last target and carries only the kit");
+
+        // A malformed extra page must not displace a complete snapshot, even
+        // when it arrives before the first page of the new sequence.
+        var sender = (System.Net.Sockets.Socket)typeof(PoseSession).GetField("socket",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(host);
+        var tail = new byte[96];
+        PosePacket.WriteHeader(tail,id.ToByteArray(),20u ^ 0x43414D50u,34,host.LocalId);
+        PosePacket.Write(tail,32,100);
+        PosePacket.Write(tail,36,host.BayRevision);
+        PosePacket.Write(tail,40,241);
+        PosePacket.Write(tail,44,240);
+        PosePacket.Write(tail,48,240);
+        PosePacket.Write(tail,52,7);
+        PosePacket.WritePose(tail,56,pose);
+        long rejected = guest.Rejected;
+        sender.SendTo(tail,guest.LocalEndpoint);
+        Pump(guest, 140);
+        Check(guest.Rejected == rejected+1 && guest.TargetCount == 241 && guest.Targets[240].Id == 13,
+            "guest rejects an ordinary target in the reserved grant slot");
+        Check(host.PublishTargets(full, 240), "remove trailer on the next full update");
+        Pump(guest, 150);
+        Check(guest.TargetCount == 240 && guest.Targets[239].Id == 239,
+            "malformed future page cannot block the next valid course");
         Console.WriteLine("PASS host-only fixed kit trailer and course phase checks");
     }
 }

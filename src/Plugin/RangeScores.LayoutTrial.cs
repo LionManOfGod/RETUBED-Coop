@@ -11,6 +11,13 @@ namespace RetubedCoop
         private long layoutAt;
         private bool layoutRunning, layoutsDone;
 
+        private readonly bool trialKits = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_KIT") == "1";
+        private int kitChecks;
+        private Storable[] firstGear;
+
+        private static bool HasKit(PracticalShootingChallenge c) =>
+            c.challengeDefinition.kitDef?.Length > 0 && c.challengeDefinition.kitDef[0];
+
         private bool BarrierClosed()
         {
             var barrier = panel.transform.Find("Barrier");
@@ -27,13 +34,14 @@ namespace RetubedCoop
         }
 
         // Exercise every native layout, including a transition from the setup
-        // barrier to the open shooting area, without granting or replacing kits.
+        // barrier to the open shooting area, optionally exercising the native delayed fixed-kit path.
         private bool LayoutTrial(long now)
         {
             if (layoutsDone || courses.Count == 0) return true;
             if (layouts == null)
             {
                 layouts = courses.Values.OrderBy(c => c.challengeDefinition.name, System.StringComparer.Ordinal).ToArray();
+                if (trialKits) Debug.Log($"[Sandbox] Fixed kit layouts={layouts.Count(HasKit)} empty={EmptyLoadout(Singleton<Player>.I)}");
                 layoutAt = now;
             }
             if (layoutIndex == layouts.Length)
@@ -46,11 +54,17 @@ namespace RetubedCoop
                     manager.challengeSceneRunner.challengeDefinition = oldScene;
                     Change(RangePhase.Idle);
                 }
+                if (trialKits)
+                {
+                    if (kitChecks < 2) throw new System.Exception("Insufficient fixed kit coverage");
+                    Debug.Log($"[Sandbox] PASS fixed kits={kitChecks} preserved={firstGear.Length}");
+                }
                 Debug.Log($"[Sandbox] PASS practical layouts={layoutIndex}");
                 layoutsDone = true;
                 return true;
             }
             var expected = layouts[layoutIndex];
+            bool fixedKit = trialKits && HasKit(expected);
             if (!guest)
             {
                 if (!course)
@@ -58,7 +72,7 @@ namespace RetubedCoop
                     if (now-layoutAt < (layoutIndex == 0 ? 700 : 200)) return false;
                     fixture = true;
                     manager.challengeSceneRunner.challengeDefinition = expected.challengeDefinition;
-                    expected.Setup(-1);
+                    expected.Setup(fixedKit ? 1 : -1);
                     layoutAt = now;
                     return false;
                 }
@@ -74,7 +88,7 @@ namespace RetubedCoop
             }
             else
             {
-                if (course != expected || session.TargetCount != StageTargets+1) return false;
+                if (course != expected || session.TargetCount != StageTargets+1+(fixedKit ? 1 : 0)) return false;
                 if (course.doorLaser && (float)course.doorLaser.ActiveType != session.Targets[0].X) return false;
                 if (!layoutRunning)
                 {
@@ -103,6 +117,16 @@ namespace RetubedCoop
                 visible++;
             }
             if (visible == 0) return false;
+            if (fixedKit)
+            {
+                if (kitSerial != kitChecks+1 || session.Targets[StageTargets+1].Kind != RangeTarget.FixedKit ||
+                    session.Targets[StageTargets+1].Id != kitSerial) return false;
+                var gear = Singleton<Player>.I.GetAllStorables().ToArray();
+                if (gear.Length == 0 || (firstGear != null && !firstGear.SequenceEqual(gear)))
+                    throw new System.Exception("Missing or replaced fixed kit gear");
+                firstGear = gear;
+                kitChecks++;
+            }
             Debug.Log($"[Sandbox] Layout {course.name} paper={paper.Length} steel={steel.Length} visible={visible} enable={course.gosToEnable.Length} disable={course.gosToDisableAfterStart.Length} open={!BarrierClosed()}");
             if (!guest)
             {

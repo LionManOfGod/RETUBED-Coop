@@ -28,27 +28,34 @@ namespace RetubedCoop
     {
         private const int TargetsPerPage = 24, TargetSize = 48, HeaderSize = 48;
         public const int TargetLimit = TargetsPerPage * 10;
+        // The course header counts toward TargetLimit. Only a grant can use
+        // the extra entry, sent as a one-record page on a full course.
+        private const int TargetCapacity = TargetLimit + 1;
         private readonly byte[] targetPacket = new byte[HeaderSize + TargetsPerPage * TargetSize];
-        public RangeTarget[] Targets { get; private set; } = new RangeTarget[TargetLimit];
+        public RangeTarget[] Targets { get; private set; } = new RangeTarget[TargetCapacity];
         public int TargetCount { get; private set; }
-        private RangeTarget[] staging = new RangeTarget[TargetLimit];
+        private RangeTarget[] staging = new RangeTarget[TargetCapacity];
         private uint targetSequence;
         private int pages, expected;
 
-        private static bool ValidKitPlacement(RangeTarget[] values, int count)
+        private static bool ActiveCourse(uint kind) => kind == 3 || kind == 4;
+
+        private static bool ValidEntry(RangeTarget entry, int index, int count)
         {
-            for (int i = 0; i < count; i++)
-                if (values[i].Kind == RangeTarget.FixedKit)
-                    return i > 0 && i == count - 1 && (values[0].Kind == 3 || values[0].Kind == 4);
-            return true;
+            if (!entry.Valid) return false;
+            if (entry.Kind == RangeTarget.FixedKit) return index > 0 && index == count - 1;
+            return index < TargetLimit && (index != 0 || count <= TargetLimit || ActiveCourse(entry.Kind));
         }
+
+        private static bool ValidKitPlacement(RangeTarget[] values, int count) =>
+            count == 0 || values[count-1].Kind != RangeTarget.FixedKit || ActiveCourse(values[0].Kind);
 
         public bool PublishTargets(RangeTarget[] values, int count)
         {
             if (!Sandbox || !Playing || host != null || values == null || count < 0 ||
-                count > TargetLimit || count > values.Length) return false;
+                count > TargetCapacity || count > values.Length) return false;
             if (!ValidKitPlacement(values, count)) return false;
-            for (int i=0; i<count; i++) if (!values[i].Valid) return false;
+            for (int i=0; i<count; i++) if (!ValidEntry(values[i], i, count)) return false;
             var b = targetPacket;
             PosePacket.WriteHeader(b, session, room, 34, LocalId);
             if (++targetSequence == 0) targetSequence++;
@@ -86,14 +93,14 @@ namespace RetubedCoop
             uint seq = PosePacket.Read(b, 32);
             int total = (int)PosePacket.Read(b, 40), start = (int)PosePacket.Read(b, 44);
             if (seq == 0 || (targetSequence != 0 && unchecked((int)(seq - targetSequence)) < 0) ||
-                total < 0 || total > TargetLimit || start < 0 || start % TargetsPerPage != 0 ||
+                total < 0 || total > TargetCapacity || start < 0 || start % TargetsPerPage != 0 ||
                 start >= System.Math.Max(1,total)) return false;
             int n = System.Math.Min(TargetsPerPage, total-start);
             int bit = 1 << (start/TargetsPerPage);
             if (length != HeaderSize + n*TargetSize ||
                 (seq == targetSequence && (expected != total || (pages & bit) != 0))) return false;
             // Validate before touching another sequence's pending pages.
-            for (int i=0; i<n; i++) if (!ReadTarget(b, i).Valid) return false;
+            for (int i=0; i<n; i++) if (!ValidEntry(ReadTarget(b, i), start+i, total)) return false;
             if (seq != targetSequence)
             {
                 targetSequence = seq;
