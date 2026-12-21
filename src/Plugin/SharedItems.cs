@@ -129,6 +129,7 @@ namespace RetubedCoop
             public Light Flash;
             public AudioProfileGunShot Sound;
             public long FlashUntil;
+            public List<RoundDisplay> Displays;
             public Transform Magazine;
             public ObjectHandle<GameObject> MagazineAsset;
         }
@@ -678,6 +679,7 @@ namespace RetubedCoop
                     refreshBudget--;
                     body.Refresh = now + 350 + (lease.Id * 37 % 100);
                 }
+                var visibleMagazine = body.Gun ? null : item.GetComponent<Magazine>();
                 uint magazine = 0, rounds = 0;
                 TrackedPose magazinePose = default;
                 ChamberState chamber = ChamberState.None;
@@ -694,6 +696,7 @@ namespace RetubedCoop
                         well.CurrentMagazine.TryGetComponent<SerializableObjectRoot>(out var root) &&
                         items.TryGetId(root.ItemDef.GetAsset(), out magazine))
                     {
+                        visibleMagazine = well.CurrentMagazine;
                         rounds = (uint)well.CurrentMagazine.RoundCount();
                         magazinePose = PresencePlugin.Capture(well.CurrentMagazine.transform);
                     }
@@ -708,11 +711,13 @@ namespace RetubedCoop
                     if (!body.Stock.Contents || !items.TryGetId(body.Stock.Contents,out uint product)) continue;
                     stock = new ItemState.Offer(product,body.Stock.ContentsQuantity,body.Stock.PriceWithDiscount);
                 }
+                var parts = body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts, body.Mounted, body.Installed) : null;
+                var displays = CaptureDisplays(item.transform, body.Gun, visibleMagazine, parts?.Length ?? 0);
                 body.Snapshot = Last = new ItemState(lease.Id, body.Content, lease.Epoch, ++body.Sequence, lease.Owner,
                     lease.Hand, PresencePlugin.Capture(item.transform), chamber,
                     body.Shots, muzzle, magazine, rounds, magazinePose,
-                    body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts, body.Mounted, body.Installed) : null, magazine == 0 ? 0 : body.InsertedId,
-                    body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0,stock);
+                    parts, magazine == 0 ? 0 : body.InsertedId,
+                    body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0,stock,displays);
                 session.PublishItem(Last);
             }
             foreach (var item in gone) bodies.Remove(item);
@@ -856,6 +861,7 @@ namespace RetubedCoop
             if (view.Box != null && state.Stock.Price != view.State.Stock.Price) view.Box.SetPrice(state.Stock.Price);
             if (view.Slide) view.Slide.localPosition = Vector3.back * (view.Stroke * state.Bolt / 255f);
             RenderAttachments(view, state);
+            RenderDisplays(view, state);
             if (state.Magazine != view.State.Magazine)
             {
                 if (view.Magazine) Object.Destroy(view.Magazine.gameObject);

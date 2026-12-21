@@ -796,6 +796,32 @@ static partial class Program
         var gun = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point, ChamberState.Spent, 1, point);
         var loaded = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point,
             ChamberState.Live, 0, point, 11, 7, point, insertedId: 17, bolt: 204);
+        var localRound = new TrackedPose(.02f,.01f,0,0,0,0,1);
+        var spentCase = new ItemState.Cartridge(101,localRound,true,true);
+        var liveRound = new ItemState.Cartridge(102,localRound,false,false);
+        var rounds = Enumerable.Repeat(liveRound, ItemState.DisplayLimit(ItemState.MaxParts)).ToArray();
+        rounds[0] = spentCase;
+        var fullGun = new ItemState(8,22,4,10,guest.LocalId,Side.Right,point,ChamberState.Spent,1,point,
+            11,(uint)rounds.Length-1,point,Enumerable.Repeat(new ItemState.Part(50,localRound),ItemState.MaxParts).ToArray(),
+            bolt:200,displays:rounds);
+        var data = new byte[ItemState.MaxSize];
+        int length = fullGun.Encode(data,room.ToByteArray(),1);
+        Check(fullGun.Valid && length <= 1200 && length + ItemState.CartridgeSize > 1200 &&
+            ItemState.Decode(data,length,room.ToByteArray(),1,out var loadedGun) &&
+            loadedGun.Bolt == 200 && loadedGun.Displays.SequenceEqual(rounds), "visible ammunition and maximum fittings");
+        Check(!ItemState.Decode(data,length-1,room.ToByteArray(),1,out _), "incomplete cartridge");
+        data[length-1] = 4;
+        Check(!ItemState.Decode(data,length,room.ToByteArray(),1,out _), "invalid cartridge flags");
+        data[length-1] = 3;
+        Check(!ItemState.Decode(data,length,room.ToByteArray(),1,out _), "second chamber");
+        data[length-1] = 0;
+        PosePacket.WriteFloat(data,length-ItemState.CartridgeSize+4,float.NaN);
+        Check(!ItemState.Decode(data,length,room.ToByteArray(),1,out _), "invalid cartridge position");
+        Check(!new ItemState(8,22,4,10,0,Side.None,point,ChamberState.Live,1,point,
+            displays:new[]{spentCase}).Valid, "spent case in live chamber");
+        Check(!new ItemState(8,22,4,10,0,Side.None,point,ChamberState.Empty,0,point,11,0,point,
+            displays:new[]{liveRound}).Valid, "visible rounds in empty magazine");
+        Check(new ItemState(8,22,4,10,0,Side.None,point,displays:new[]{liveRound}).Valid, "loose magazine");
         var wire = new byte[ItemState.Size];
         loaded.Encode(wire, room.ToByteArray(), 1);
         Check(ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out var inserted) &&

@@ -213,7 +213,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 21. Magazines preserve up to
+seconds. Both peers need protocol version 22. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -408,7 +408,9 @@ closed slide, empty chamber and two rounds in a seated magazine. The guest
 racks the slide beside a loose magazine. The host checks that the offhand
 uses a native slide pose at full pull, saves `slide.png` and checks that
 the glove releases before firing. The guest fires twice, then swaps in the
-spare and fires a third time. The Magazine trial also checks a
+spare and fires a third time. The guest checks that native cartridge meshes
+appear in loose and inserted magazines and the chamber, then disappear
+as the rounds are spent. The Magazine trial also checks a
 Magma45 suppressor through guest pickup, release and host recovery.
 Rifle uses the M4A1. The guest moves the foregrip through a 25-degree
 turn, fires, releases the handguard, then turns 35 degrees the other
@@ -416,7 +418,7 @@ way using the magazine well. The guest turns 40 degrees using a K vertical
 grip on the bottom rail. The guest removes the grip, drops it and picks
 it up again, reinstalls it and aims through another 30 degrees. Both
 clients check that the loose item disappears and the grip works again. The host checks both
-wrists and saves `rifle.png`, `magwell.png`, `vertical.png` and `reinstalled.png`. Desktop firearm tests
+wrists and saves `rifle.png`, `magwell.png`, `vertical.png` and `reinstalled.png`. Desktop shared firearm tests
 cover the M1911A1 and M4A1. Custom charging handles, native inventory
 integration, installation and removal of other accessories
 and melee damage credit still need work.
@@ -470,6 +472,11 @@ For projectile tests add `-Combat` on both PCs. This enables unarmored
 head and torso hitboxes on the host and applies health to guests. Peers show
 held firearm meshes and the host supplies each guest's aim to native AI. Host-side
 enemies appear as visual proxies on guests, using the guest's local game assets.
+Shared weapons display the host’s visible cartridges, including the difference
+between live rounds and spent cases. Up to 31 cartridge models fit in each
+update, or five with 24 attachments. Chamber contents take priority. The host
+keeps the full physical load even when some models do not fit.
+
 Guest-local fire sends one request per discharge, including the barrel index
 and up to 92 projectiles from a single round. Host
 ballistics follow the guest's actual projectile direction, including spread.

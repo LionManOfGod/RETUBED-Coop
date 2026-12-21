@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v21 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v22 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 21 |
+| 2 | Version 22 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -701,14 +701,15 @@ physical bodies before anyone grabs them. Type 8 uses a 160-byte base snapshot. 
 are uint32 content ID, ownership epoch and sequence. Offset 44 is a uint64
 owner stream (zero if loose). Offset 52 is a uint32 hand selector. Offset
 56 is a world pose. Offset 84 stores chamber state (none, empty,
-live or spent) in the low byte, a mounted part count in bits 8–23
+live or spent) in the low byte, a mounted part count in bits 8–15,
+the store offer marker in bit 16, visible cartridge count in bits 17–23
 and normalized bolt travel (0–255) in the high byte. Offset 88 holds cumulative shots. Offset 92 holds the muzzle pose.
 Offsets 120 and 124 contain magazine content ID and round count. The
 magazine pose starts at 128. Offset 156 holds the former shared ID of a guest-inserted magazine so peers can retire its loose view, or zero. Up to 24 attachments follow at offset 160.
 Each uses a 4-byte catalog ID, a 28-byte pose relative to the base
 weapon and a 4-byte former loose ID (zero for an untracked part).
 Guests retire that loose ID and ignore delayed snapshots for it. The
-maximum item packet is 1024 bytes. Submounts use that same frame. Guests replace the full list on
+maximum item packet is 1200 bytes. Submounts use that same frame. Guests replace the full list on
 each accepted update and release unused models. Unused fields are zero.
 The host publishes ownership changes immediately and
 repeats complete state at up to 20 Hz. Guests discard old sequences and
@@ -836,8 +837,18 @@ follows the replicated slide transform until release. Missing handle
 assets leave the tracked glove unchanged. The host's Magazine trial
 checks the offhand finger rotations at full pull and verifies release
 after chambering, before the first shot.
-Custom handle animations, attachment modifiers, per-round magazine
-composition on guests, native storage and melee damage attribution remain open.
+After the attachments each visible cartridge uses 33 bytes. Its catalog ID
+occupies four bytes, followed by a 28-byte pose relative to the item root
+and one byte for fired (bit 0) and chambered (bit 1). Only the first entry
+may be chambered and its fired flag must agree with chamber state. Magazine
+entries use the host's active native round displays. The packet holds 31
+entries with no attachments and five with all 24. The guest reuses native
+RoundDisplay meshes, removes stale models and creates no physical rounds.
+Full magazine contents stay authoritative on the host, including hidden
+rounds and those beyond the display limit.
+
+Custom handle animations, attachment modifiers, native storage and melee
+damage attribution remain open.
 
 ## Guest-local fire
 

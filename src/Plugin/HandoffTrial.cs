@@ -11,6 +11,7 @@ namespace RetubedCoop
         private readonly bool pistol;
         private readonly bool reload;
         private Magazine magazine, spare;
+        private bool sawCartridges, sawChamber, sawSpare;
         private long spareHeld, chamberedAt;
         private TrackedPose spareStart;
         private bool swapped, startedEmpty, pulled, nearbySpare, alignedSpare;
@@ -486,6 +487,12 @@ namespace RetubedCoop
             }
             if (pistol)
             {
+                if (reload && guest)
+                {
+                    sawCartridges |= shared.HasCartridge(s.Id, false);
+                    sawChamber |= shared.HasCartridge(s.Id, true);
+                    sawSpare |= shared.States().Any(v => v.Id != s.Id && shared.HasCartridge(v.Id, false));
+                }
                 if (reload && s.Shots == 0 && s.Owner != 0 && (s.Owner == session.LocalId) == guest)
                 {
                     if (s.Chamber == ChamberState.Empty && s.Rounds == 2 && s.Bolt == 0) startedEmpty = true;
@@ -597,6 +604,13 @@ namespace RetubedCoop
                     throw new InvalidOperationException($"Shared weapon rendering incomplete, flashes={shared.Flashes}");
                 if (reload)
                 {
+                    if (guest)
+                    {
+                        if (!sawCartridges || !sawChamber || !sawSpare ||
+                            shared.HasCartridge(id, true) || shared.HasCartridge(id, false))
+                            throw new InvalidOperationException($"Cartridge views inserted={sawCartridges} chamber={sawChamber} spare={sawSpare}");
+                        Debug.Log("[CoopTrial] PASS loose and inserted cartridges, chamber feed and depletion");
+                    }
                     if (guest && !alignedSpare) throw new InvalidOperationException("Spare magazine failed local grip alignment.");
                     if (!startedEmpty || !pulled || !nearbySpare)
                         throw new InvalidOperationException($"Manual cycle empty={startedEmpty}, pulled={pulled}, nearby={nearbySpare}");

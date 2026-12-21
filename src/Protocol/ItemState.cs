@@ -4,7 +4,8 @@ namespace RetubedCoop
 
     public readonly struct ItemState
     {
-        public const int Size = 160, MaxParts = 24, PartSize = 36, MaxSize = Size + PartSize * MaxParts;
+        public const int Size = 160, MaxParts = 24, PartSize = 36, MaxSize = 1200, CartridgeSize = 33;
+        public static int DisplayLimit(int parts) => (MaxSize - Size - parts*PartSize) / CartridgeSize;
         public readonly struct Part
         {
             public readonly uint Item, LooseId;
@@ -13,6 +14,43 @@ namespace RetubedCoop
             public bool Valid => Item != 0 && Pose.IsValid &&
                 Pose.X*Pose.X + Pose.Y*Pose.Y + Pose.Z*Pose.Z <= 4;
         }
+        public readonly struct Cartridge
+        {
+            public readonly uint Item;
+            public readonly TrackedPose Pose;
+            public readonly bool Fired, Chambered;
+
+            public Cartridge(uint item, TrackedPose pose, bool fired, bool chambered)
+            {
+                Item = item;
+                Pose = pose;
+                Fired = fired;
+                Chambered = chambered;
+            }
+        }
+
+        public readonly Cartridge[] Displays;
+        public int DisplayCount => Displays?.Length ?? 0;
+
+        private bool ValidDisplays()
+        {
+            if (DisplayCount == 0) return true;
+            if (Stock.Product != 0 || DisplayCount > DisplayLimit(PartCount)) return false;
+            int inMagazine = 0;
+            for (int i = 0; i < DisplayCount; i++)
+            {
+                var d = Displays[i];
+                var p = d.Pose;
+                if (d.Item == 0 || !p.IsValid || p.X*p.X + p.Y*p.Y + p.Z*p.Z > 4) return false;
+                if (d.Chambered)
+                {
+                    if (i != 0 || Chamber != (d.Fired ? ChamberState.Spent : ChamberState.Live)) return false;
+                }
+                else if (Chamber != ChamberState.None && ++inMagazine > Rounds) return false;
+            }
+            return true;
+        }
+
         public readonly struct Offer
         {
             public readonly uint Product;
@@ -49,16 +87,17 @@ namespace RetubedCoop
 
         public ItemState(uint id, uint content, uint epoch, uint sequence, ulong owner, Side hand, TrackedPose pose,
             ChamberState chamber = ChamberState.None, uint shots = 0, TrackedPose muzzle = default,
-            uint magazine = 0, uint rounds = 0, TrackedPose magazinePose = default, Part[] parts = null, uint insertedId = 0, byte bolt = 0, Offer stock = default)
+            uint magazine = 0, uint rounds = 0, TrackedPose magazinePose = default, Part[] parts = null, uint insertedId = 0, byte bolt = 0, Offer stock = default, Cartridge[] displays = null)
         {
             Stock = stock;
+            Displays = displays;
             Id = id; Content = content; Epoch = epoch; Sequence = sequence;
             Owner = owner; Hand = hand; Pose = pose;
             Chamber = chamber; Shots = shots; Muzzle = muzzle;
             Magazine = magazine; Rounds = rounds; MagazinePose = magazinePose; Parts = parts; InsertedId = insertedId; Bolt = bolt;
         }
 
-        public bool Valid => Id != 0 && Content != 0 && Epoch != 0 && Pose.IsValid && ValidParts() &&
+        public bool Valid => Id != 0 && Content != 0 && Epoch != 0 && Pose.IsValid && ValidParts() && ValidDisplays() &&
             (Stock.Product == 0 ? Stock.Quantity == 0 && Stock.Price == 0 :
                 Stock.Valid && Chamber == ChamberState.None && PartCount == 0 && Hand <= Side.Right) &&
             Chamber <= ChamberState.Spent &&
@@ -79,7 +118,7 @@ namespace RetubedCoop
             PosePacket.Write(buffer, 48, (uint)(Owner >> 32));
             PosePacket.Write(buffer, 52, (uint)Hand);
             PosePacket.WritePose(buffer, 56, Pose);
-            PosePacket.Write(buffer, 84, (uint)Chamber | ((uint)PartCount << 8) | ((uint)Bolt << 24));
+            PosePacket.Write(buffer, 84, (uint)Chamber | ((uint)PartCount << 8) | ((uint)DisplayCount << 17) | ((uint)Bolt << 24));
             PosePacket.Write(buffer, 88, Shots);
             PosePacket.WritePose(buffer, 92, Muzzle);
             PosePacket.Write(buffer, 120, Magazine);
@@ -100,7 +139,15 @@ namespace RetubedCoop
                 PosePacket.WritePose(buffer, Size + i*PartSize + 4, Parts[i].Pose);
                 PosePacket.Write(buffer, Size + i*PartSize + 32, Parts[i].LooseId);
             }
-            return Size + PartCount*PartSize;
+            int offset = Size + PartCount*PartSize;
+            for (int i = 0; i < DisplayCount; i++, offset += CartridgeSize)
+            {
+                var d = Displays[i];
+                PosePacket.Write(buffer, offset, d.Item);
+                PosePacket.WritePose(buffer, offset+4, d.Pose);
+                buffer[offset+32] = (byte)((d.Fired ? 1 : 0) | (d.Chambered ? 2 : 0));
+            }
+            return offset;
         }
 
         internal static bool Decode(byte[] bytes, int length, byte[] session, uint room, out ItemState state)
@@ -111,8 +158,19 @@ namespace RetubedCoop
                 id > uint.MaxValue) return false;
             uint flags = PosePacket.Read(bytes,84);
             bool offer = flags == (1u << 16);
-            int count = offer ? 0 : (int)((flags >> 8) & 65535);
-            if (length != Size + (offer ? 12 : count*PartSize)) return false;
+            if (!offer && (flags & (1u << 16)) != 0) return false;
+            int count = (int)((flags >> 8) & 255);
+            int visible = (int)((flags >> 17) & 127);
+            if (count > MaxParts || length != Size + (offer ? 12 : count*PartSize + visible*CartridgeSize)) return false;
+            var displays = visible == 0 ? null : new Cartridge[visible];
+            for (int i = 0; i < visible; i++)
+            {
+                int offset = Size + count*PartSize + i*CartridgeSize;
+                byte bits = bytes[offset+32];
+                if (bits > 3) return false;
+                displays[i] = new Cartridge(PosePacket.Read(bytes,offset), PosePacket.ReadPose(bytes,offset+4),
+                    (bits & 1) != 0, (bits & 2) != 0);
+            }
             var stock = offer ? new Offer(PosePacket.Read(bytes,Size),(int)PosePacket.Read(bytes,Size+4),
                 (int)PosePacket.Read(bytes,Size+8)) : default;
             if (offer && !stock.Valid) return false;
@@ -124,7 +182,7 @@ namespace RetubedCoop
                 PosePacket.Read(bytes, 40), PosePacket.Read(bytes, 44) | ((ulong)PosePacket.Read(bytes, 48) << 32),
                 (Side)PosePacket.Read(bytes, 52), PosePacket.ReadPose(bytes, 56),
                 (ChamberState)(flags & 255), PosePacket.Read(bytes, 88), PosePacket.ReadPose(bytes, 92),
-                PosePacket.Read(bytes, 120), PosePacket.Read(bytes, 124), PosePacket.ReadPose(bytes, 128), parts, PosePacket.Read(bytes, 156), (byte)(flags >> 24), stock);
+                PosePacket.Read(bytes, 120), PosePacket.Read(bytes, 124), PosePacket.ReadPose(bytes, 128), parts, PosePacket.Read(bytes, 156), (byte)(flags >> 24), stock, displays);
             return state.Valid;
         }
     }
