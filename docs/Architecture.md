@@ -307,7 +307,10 @@ Players send a complete appearance snapshot at most every 100 ms. It
 includes sequence, pose timestamp, height, pocket count, nine wearable
 IDs, three gear mounts, six pairs of wearable tokens and instance seeds
 and up to 24 pocket and backpack items. Each pair occupies eight bytes starting
-at offset 168. Six 32-bit pocket masks follow at offset 216. A zero token excludes that slot from physical drops. Each pocket item
+at offset 168. Six 32-bit carrier masks follow at offset 216. Bits 0 through 23
+reference occupied pockets and hidden grid entries below the transmitted
+count. Bits 24 and 25 reference left and right hand records for drawn
+tethers. Higher bits and overlapping carrier claims are rejected. A zero token excludes that slot from physical drops. Each pocket item
 uses 36 bytes for catalog ID, pose relative to head yaw and scale.
 The low count byte stores total item slots, the next counts trailing
 40-byte fittings and the upper half counts hidden grid items at the end
@@ -1223,7 +1226,11 @@ Belts, chest rigs and backpacks can drop as separate physical items after the ho
 successfully registers every occupied pocket in the carrier's mask.
 Guest cleanup removes confirmed contents first. The host rejects
 overlapping masks or references to missing pockets. Unmapped contents,
-over-capacity grids and tethers to drawn or mismatched items prevent carrier transfer.
+over-capacity grids and mismatched tethers prevent carrier transfer.
+A drawn tether must point back to an empty pocket and match the held
+root. A two-handed item uses the same left-first rule as the personal
+snapshot. The carrier waits for the host to restore the held item.
+Missing hand records and failed spawns leave the carrier private.
 A physical wearable or pocket item can be tethered to its own occupied slot.
 Both ends of the tether must agree, including a virtual pocket linked to
 its physical source. A backpack's supported guns,
@@ -1358,7 +1365,9 @@ For a paired campaign lab run, RETUBED_COOP_TRIAL_DISCONNECT=1 pauses
 guest pose traffic for 32.5 seconds and checks a physical belt item,
 avatar retention, changed guest endpoint and return. Add
 `RETUBED_COOP_TRIAL_HARNESS=1` to tether the hat, rig, belt and loaded
-pistol and check that confirmed originals release their tethers.
+pistol and check that confirmed originals release their tethers. Also set
+`RETUBED_COOP_TRIAL_DRAW_TETHER=1` to draw the pistol before the pause
+and verify that cleanup releases the guest's hand on reconnect.
 
 An old request cannot reclaim the released object. Release speed is capped
 at 8 m/s. Native host storage suspends generated items, invalidates

@@ -831,6 +831,7 @@ namespace RetubedCoop
                     if (bankingTrial && !bank.Verified) return;
                     if (pauseAt == 0)
                     {
+                        if (guest && DisconnectTrial) appearance.DrawTetherTrial();
                         pauseAt = now + 1000;
                         resumeAt = pauseAt + (DisconnectTrial ? 32500 : RemoteTrack.TimeoutMs + 900);
                     }

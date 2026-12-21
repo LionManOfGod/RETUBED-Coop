@@ -16,13 +16,14 @@ namespace RetubedCoop
         private Interactable trialWeapon;
         private bool loggedWeapon;
 
+        private static Interactable PersonalHand(InteractionHand hand) =>
+            hand.IsHoldingSomething ? SharedItems.Primary(hand.HoldingInteractable) : null;
+
         private void PublishPersonal(PoseSession session, LevelRecycler recycler)
         {
             for (int i=0; i<look.Count; i++) SendItem(session,recycler,i,pocketRoots[i]);
-            var left = player.LeftInteractionHand;
-            var right = player.RightInteractionHand;
-            var a = left.IsHoldingSomething ? SharedItems.Primary(left.HoldingInteractable) : null;
-            var b = right.IsHoldingSomething ? SharedItems.Primary(right.HoldingInteractable) : null;
+            var a = PersonalHand(player.LeftInteractionHand);
+            var b = PersonalHand(player.RightInteractionHand);
             SendItem(session,recycler,Appearance.Capacity,a);
             if (a != b) SendItem(session,recycler,Appearance.Capacity+1,b);
         }
@@ -81,7 +82,17 @@ namespace RetubedCoop
                 if (stored && stored.IsInStorage) stored.inStorage.Remove(stored);
                 if (item == trialPackLoot) Debug.Log("[Disconnect] PASS removed guest backpack loot.");
                 if (item == trialPackMag) Debug.Log("[Disconnect] PASS removed guest backpack magazine.");
-                if (item == trialWeapon) Debug.Log("[Disconnect] PASS removed guest pistol assembly.");
+                if (item == trialWeapon)
+                {
+                    if (PersonalHand(player.RightInteractionHand) == item)
+                    {
+                        DownedFireGate.Release(player.RightInteractionHand);
+                        if (player.RightInteractionHand.IsHoldingSomething)
+                            throw new InvalidOperationException("Drawn trial pistol still held.");
+                        Debug.Log("[Disconnect] PASS released drawn pistol from hand.");
+                    }
+                    Debug.Log("[Disconnect] PASS removed guest pistol assembly.");
+                }
                 shared.ConsumeAssembly(item);
                 weaponTokens.Remove(item);
             }

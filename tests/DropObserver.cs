@@ -126,6 +126,47 @@ static partial class Program
         guest.Publish(Frame(6,61200));
         Pump(61200);
         Check(cleared=="9726311","remove only the successfully transferred magazine on partial failure");
+        gear.Count = gear.GridCount = 0;
+        gear.PocketMasks[4] = gear.WearTokens[4] = gear.Worn[4] = 0;
+        gear.Worn[2] = 92;
+        gear.WearTokens[2] = 13;
+        gear.PocketMasks[2] = gear.PocketMasks[3] = 1u << Appearance.Capacity;
+        size = gear.Encode(malformed,key.ToByteArray(),12,guest.LocalId,0,61300);
+        Check(!parsed.Accept(malformed,size,0,61300),"two carriers cannot depend on the same hand");
+        gear.PocketMasks[3] = 1u << (Appearance.Capacity+2);
+        size = gear.Encode(malformed,key.ToByteArray(),12,guest.LocalId,0,61300);
+        Check(!parsed.Accept(malformed,size,0,61300),"reject bits above the right hand");
+        gear.PocketMasks[3] = 1u << (Appearance.Capacity+1);
+        guest.Publish(Frame(7,61400));
+        guest.PublishLook(gear,0);
+        for (int i=0; i<=Appearance.Fingers; i++)
+            gear.Hands[1][i] = new TrackedPose(0,0,0,0,0,0,1);
+        gear.HeldItems[1] = 83;
+        gear.HeldOffsets[1] = gear.Hands[1][0];
+        guest.PublishLook(gear,2);
+        guest.PublishPersonal(gear,Appearance.Capacity+1,14,83,mag);
+        Pump(61410);
+        host.SpawnPersonal = (content,item,point) =>
+        {
+            Check(content==83 && item.Seed==42 && point.Equals(Frame(7,61400).RightHand),"right hand drop");
+            made++;
+            return true;
+        };
+        host.DropWearable = (_,slot,_,_,_) =>
+        {
+            Check(made==5 && slot==3,"missing left hand keeps chest rig private");
+            belts++;
+            return true;
+        };
+        Pump(91410);
+        Pump(91920);
+        Check(made==5 && belts==2,"one held drop and its belt");
+        guest.Publish(Frame(8,92000));
+        Pump(92000);
+        guest.Publish(Frame(9,92100));
+        Pump(92100);
+        Check(cleared=="9726311145","release right hand before belt, retain unresolved left tether");
+        Console.WriteLine("PASS drawn tether drop order, missing hand and overlapping carrier protection");
         Console.WriteLine("PASS declined loot keeps backpack and unconfirmed contents private");
         Console.WriteLine("PASS mixed backpack loot seed and duplicate snapshot rejection");
         Console.WriteLine("PASS hidden backpack slots, ordered cleanup and incomplete pack protection");

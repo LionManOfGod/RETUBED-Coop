@@ -78,8 +78,24 @@ namespace RetubedCoop
             }
             foreach (var source in sources)
             {
-                if (!source || source.virtualPocket || !OwnTether(source)) return false;
-                if (!source.Occupied) continue;
+                if (!source || source.virtualPocket) return false;
+                if (!source.Occupied)
+                {
+                    if (!source.IsHarnessing) continue;
+                    var tether = source.GetHarnessed();
+                    if (!tether || !tether.IsHarnessed || !tether.HarnessedTo.IsStorage(source) ||
+                        tether.IsInStorage || slot < 2 || slot > 4) return false;
+                    var drawn = SharedItems.Primary(tether.interactable);
+                    if (!drawn) return false;
+                    int hand = PersonalHand(player.LeftInteractionHand) == drawn ? 0 :
+                        PersonalHand(player.RightInteractionHand) == drawn ? 1 : -1;
+                    if (hand < 0) return false;
+                    uint bit = 1u << (Appearance.Capacity + hand);
+                    if ((mask & bit) != 0) return false;
+                    mask |= bit;
+                    continue;
+                }
+                if (!OwnTether(source)) return false;
                 var entry = source.GetMainStored();
                 if (!entry || slot < 2 || slot > 4) return false;
                 var root = SharedItems.Primary(entry.interactable);
@@ -245,6 +261,25 @@ namespace RetubedCoop
         }
 
         private static bool HarnessTrial => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HARNESS") == "1";
+
+        internal void DrawTetherTrial()
+        {
+            if (!HarnessTrial || System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER") != "1") return;
+            var hand = player.RightInteractionHand;
+            if (hand.IsHoldingSomething || !rightHolster || !rightHolster.Occupied)
+                throw new System.InvalidOperationException("No free hand or holstered trial gun.");
+            var stored = rightHolster.GetMainStored();
+            rightHolster.Remove(stored);
+            var grip = stored.interactable;
+            grip.disableHandlingAudio.Set(60);
+            hand.ForceGrab(grip,trialWeapon.GetComponent<FirearmBase>().mainGrip);
+            hand.doNotDrop.Set(60);
+            Gear();
+            if (PersonalHand(hand) != trialWeapon || !rightHolster.IsHarnessing ||
+                look.PocketMasks[3] != (1u << (Appearance.Capacity+1)))
+                throw new System.InvalidOperationException($"Drawn tether missing, mask={look.PocketMasks[3]}.");
+            Debug.Log("[Disconnect] PASS belt requires drawn right-hand pistol.");
+        }
 
         internal void EquipDisconnectTrial()
         {

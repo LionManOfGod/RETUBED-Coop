@@ -643,6 +643,13 @@ try {
                         }
                     }
                 }
+                if ($env:RETUBED_COOP_TRIAL_DRAW_TETHER -eq '1') {
+                    foreach ($proof in 'belt requires drawn right-hand pistol.', 'released drawn pistol from hand.') {
+                        if (@(Select-String -LiteralPath $peer.FullName -SimpleMatch "[Disconnect] PASS $proof").Count -ne 1) {
+                            throw "Missing or repeated drawn tether check $proof"
+                        }
+                    }
+                }
                 $sentPistol = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Sent personal pistol index=\d+ seed=(-?\d+)')
                 if ($sentPistol.Count -ne 1) { throw 'Missing personal pistol snapshot.' }
                 $identity = $sentPistol[0].Matches[0].Groups[1].Value

@@ -155,12 +155,15 @@ namespace RetubedCoop
                 int end = Header + n * 36;
                 if (!(height >= .2f && height <= 3f) || n > Capacity || fitted > MaxFittings ||
                     length != end + fitted * FittingSize) return false;
+                // Two fixed bits above the pocket range refer to a drawn tether
+                // in the left or right hand. Unused pocket indices remain invalid.
+                uint allowed = ((1u << n) - 1) | (3u << Capacity);
                 uint assigned = 0;
                 for (int i=0; i<PhysicalSlots; i++)
                 {
                     uint mask = PosePacket.Read(b,MaskOffset+i*4);
                     if (mask == 0) continue;
-                    if (i < 2 || i > 4 || (mask >> n) != 0 || (assigned & mask) != 0 ||
+                    if (i < 2 || i > 4 || (mask & ~allowed) != 0 || (assigned & mask) != 0 ||
                         PosePacket.Read(b,168+i*8) == 0 || PosePacket.Read(b,48+i*4) == 0) return false;
                     assigned |= mask;
                 }
