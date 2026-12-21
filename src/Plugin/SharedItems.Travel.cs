@@ -15,6 +15,7 @@ namespace RetubedCoop
             public Side Slot;
             public uint Content;
             public CompoundObjectState Saved;
+            public CampaignAccount.TravelRecord Checkpoint;
             public Vector3 Offset;
             public Quaternion Rotation, GripRotation;
             public Vector3 GripOffset;
@@ -22,8 +23,9 @@ namespace RetubedCoop
             public long Deadline;
         }
 
-        internal void Pack(List<Carry> carried, long now)
+        internal void Pack(List<Carry> carried, long now, CampaignStorage storage)
         {
+            int first = carried.Count;
             foreach (var pair in bodies)
             {
                 var item = pair.Key;
@@ -46,6 +48,7 @@ namespace RetubedCoop
                 });
                 Debug.Log($"[Carry] Saved {lease.Hand} content={body.Content} parts={saved.Objects.Count} instance={saved.Objects[0].InstanceSeed}");
             }
+            storage.StageTravel(carried, first);
         }
 
         internal void Unpack(List<Carry> carried, long now, CampaignStorage storage)
@@ -65,13 +68,15 @@ namespace RetubedCoop
                         ItemLease.DistanceSquared(anchor, frame.Head) > 2.25f)
                     {
                         if (now < entry.Deadline) continue;
-                        storage.RecoverGear(entry.Owner, entry.Saved);
                     }
-                    else if (!FreeSlot(entry.Owner, entry.Slot) || !RestoreGear(entry, anchor, now))
-                        storage.RecoverGear(entry.Owner, entry.Saved);
+                    else if (FreeSlot(entry.Owner,entry.Slot) && RestoreGear(entry,anchor,now,storage))
+                    {
+                        carried.RemoveAt(i);
+                        continue;
+                    }
                 }
-                else if (now >= entry.Deadline) storage.RecoverGear(entry.Owner, entry.Saved);
-                else continue;
+                else if (now < entry.Deadline) continue;
+                Debug.LogWarning("[Carry] Unavailable gear retained in its owner's stash.");
                 carried.RemoveAt(i);
             }
         }
@@ -99,7 +104,7 @@ namespace RetubedCoop
             Debug.Log($"[Carry] Reused original guest pistol id={pistol.Lease.Id}");
         }
 
-        private bool RestoreGear(Carry entry, TrackedPose anchor, long now)
+        private bool RestoreGear(Carry entry, TrackedPose anchor, long now, CampaignStorage storage)
         {
             var rotation = Rotation(anchor);
             var position = Position(anchor) + rotation * entry.Offset;
@@ -117,6 +122,13 @@ namespace RetubedCoop
                         body.HasGripPose = true;
                         body.Rotation = entry.GripRotation;
                         body.Offset = entry.GripOffset;
+                    }
+                    try { storage.FinishTravel(entry); }
+                    catch
+                    {
+                        // Never expose a second usable copy when the debit fails.
+                        ConsumeAssembly(root);
+                        throw;
                     }
                     if (HandoffTrial.TravelTrial && entry.Slot == Side.Right) trialPistol = root;
                     Debug.Log($"[Carry] Restored {entry.Slot} content={body.Content} parts={roots.Length} instance={root.GetComponent<SerializableObjectRoot>().InstanceSeed}");

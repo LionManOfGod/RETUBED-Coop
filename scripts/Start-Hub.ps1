@@ -235,6 +235,12 @@ try {
                 }
             }
             if ($env:RETUBED_COOP_TRIAL_NEXT -eq '1') {
+                $checks = @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] PASS durable travel checkpoint count=')
+                $debits = @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] PASS durable travel debit')
+                if ($checks.Count -ne 2 -or !$checks[0].Line.EndsWith('count=1') -or
+                    !$checks[1].Line.EndsWith('count=2') -or $debits.Count -ne 3) {
+                    throw 'Incomplete guest travel checkpoint or recovery debit.'
+                }
                 $moves = Select-String -LiteralPath $log.FullName -Pattern '^\[Carry\] (Saved|Restored) (Right|LeftHip) content=(\d+) parts=(\d+)'
                 foreach ($slot in @('Right','LeftHip')) {
                     $expected = if ($slot -eq 'Right') { 2 } else { 1 }

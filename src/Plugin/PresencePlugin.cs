@@ -126,7 +126,7 @@ namespace RetubedCoop
                     slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
                 if (!guest) storage = new CampaignStorage(session, wallets, Path.Combine(data, "slot-" + slot), smoke);
                 session.SetProfile(CampaignAccount.Profile(data));
-                if (!guest) session.Departing += now => { if (!session.Sandbox) shared?.Pack(carried, now); };
+                if (!guest) session.Departing += now => { if (!session.Sandbox) shared?.Pack(carried, now, storage); };
             }
             if (smoke && !pair && host == null && IPAddress.IsLoopback(local))
                 simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);

@@ -65,6 +65,32 @@ namespace RetubedCoop
             }
         }
 
+        // Travel writes ordinary stash records. Only this live account can redeem
+        // its in-memory tokens. Reopening after a crash requires no replay.
+        internal sealed class TravelRecord
+        {
+            internal readonly string Json;
+            internal TravelRecord(string json)
+            {
+                if (string.IsNullOrEmpty(json)) throw new InvalidDataException("Empty travel record.");
+                Json = new string(json.ToCharArray());
+            }
+        }
+
+        internal TravelRecord[] StageTravel(params string[] records)
+        {
+            var staged = Array.ConvertAll(records, json => new TravelRecord(json));
+            Save(Balance, Array.ConvertAll(staged, record => record.Json));
+            return staged;
+        }
+
+        internal void FinishTravel(TravelRecord record)
+        {
+            int index = stash.FindIndex(json => ReferenceEquals(json,record.Json));
+            if (index < 0) throw new InvalidOperationException("Missing travel record for this account.");
+            Remove(index);
+        }
+
         public void Remove(int index)
         {
             var record = stash[index];

@@ -220,8 +220,12 @@ native objects cannot be stored here.
 Withdrawals remove the saved copy immediately. Put gear back before
 leaving the Hub to keep it safe. Guests can bring shared gear by
 holding it through the load. Keep gripping until the item reappears.
-Shared items on a guest's hips also travel between facilities. Loose
-items stay behind. The host uses the game's own equipment rules.
+Shared gear in guest hip and rig pockets also travels between facilities.
+Before loading, the host saves a recovery copy in each guest's private
+stash. If loading stops before an item is restored, reopen the same
+campaign slot with the same profile to retrieve it. Each restored item
+leaves the stash as soon as it enters the destination. Loose items stay
+behind. The host uses the game's own equipment rules.
 The desktop test uses disposable gear
 and saves a panel image as `stash.png` in each test profile.
 

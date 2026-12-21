@@ -431,18 +431,26 @@ frames and Unity's component creation warning.
 ## Guest gear during travel
 
 Immediately before clearing pose tracks the host saves native item
-records for active guest grips and hip slots. Items in native storage,
+records for active guest grips and occupied shared equipment slots. Items in native storage,
 inactive bodies and unclaimed drops are excluded. Host equipment uses
-the native game transition. Guest records remain in memory during loading.
+the native game transition. Before loading, the host writes all of one
+guest's records together using the same atomic account replacement as
+an ordinary stash deposit. Each saved record has a distinct in-memory
+reference, even when its serialized contents match another item. This
+lets the host debit the exact row after restoration. An interrupted load
+leaves ordinary stash rows for the next session without replaying any
+operations. No account format change is required.
 
 After layout agreement and fresh tracking, each item gets a new body
 ID in the destination room. The host restores the grip offset or hip
 slot. A guest has 750 ms to acknowledge the new hand ID through a
 normal grip pose. Once acknowledged, ordinary release rules apply
-immediately. Hips stay attached until drawn. If the slot cannot be
-assigned or the owner lacks a usable pose for ten seconds after
-admission, the host saves the pending record to that player's stash.
-A crash or failed scene load can still lose in-flight records.
+immediately. The host removes each recovery row when its item has been
+restored and assigned to the destination slot. A failed debit removes
+the newly restored assembly. If a slot is unavailable or the owner
+lacks a usable pose for ten seconds after admission, the recovery row
+stays in the stash. This covers the interval between the account write
+and destination debit. It does not persist an active run after that point.
 
 ## Private Hub stash
 

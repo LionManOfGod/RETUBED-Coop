@@ -196,10 +196,39 @@ namespace RetubedCoop
             Append(player, new List<CompoundObjectState> { state });
         }
 
-        public void RecoverGear(ulong player, CompoundObjectState saved)
+        internal void StageTravel(List<SharedItems.Carry> carried, int first)
         {
-            Append(player, new List<CompoundObjectState> { saved });
-            Debug.LogWarning("[Carry] Returned unavailable gear to its owner's stash.");
+            foreach (var group in carried.Skip(first).GroupBy(c => c.Owner))
+            {
+                var account = accounts[group.Key];
+                var entries = group.ToArray();
+                var records = entries.Select(e => JsonConvert.SerializeObject(e.Saved,SaveManager.GetJsonSettings())).ToArray();
+                var staged = account.StageTravel(records);
+                for (int i=0; i<entries.Length; i++) entries[i].Checkpoint = staged[i];
+                if (!trial) continue;
+                var reopened = new CampaignAccount(Folder(group.Key),owners[group.Key]);
+                if (!reopened.Stash.SequenceEqual(account.Stash) || reopened.Balance != account.Balance)
+                    throw new InvalidDataException("Travel checkpoint reload failed.");
+                for (int i=0; i<entries.Length; i++)
+                {
+                    var saved = Load(reopened.Stash[reopened.Stash.Count-entries.Length+i]);
+                    if (saved.Objects.Count != entries[i].Saved.Objects.Count ||
+                        saved.Objects[0].InstanceSeed != entries[i].Saved.Objects[0].InstanceSeed)
+                        throw new InvalidDataException("Travel checkpoint lost assembly.");
+                }
+                Debug.Log($"[Carry] PASS durable travel checkpoint count={entries.Length}");
+            }
+        }
+
+        internal void FinishTravel(SharedItems.Carry entry)
+        {
+            var account = accounts[entry.Owner];
+            account.FinishTravel(entry.Checkpoint);
+            if (!trial) return;
+            var reopened = new CampaignAccount(Folder(entry.Owner),owners[entry.Owner]);
+            if (reopened.Balance != account.Balance || !reopened.Stash.SequenceEqual(account.Stash))
+                throw new InvalidDataException("Travel debit reload failed.");
+            Debug.Log("[Carry] PASS durable travel debit");
         }
 
         private void Append(ulong player, List<CompoundObjectState> added)

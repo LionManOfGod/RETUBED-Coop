@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Threading;
 using RetubedCoop;
@@ -61,6 +62,36 @@ static partial class Program
             var reduced = new CampaignAccount(slot, profile);
             Check(reduced.Stash.Count == 1 && reduced.Stash[0] == "item-one" && reduced.Balance == 70,
                 "deployed item debited without changing wallet");
+            var travelSlot = Path.Combine(path.FullName, "travel");
+            var travel = new CampaignAccount(travelSlot, profile);
+            travel.Save(50, "pistol");
+            var tickets = travel.StageTravel("pistol","rig","pistol");
+            var interrupted = new CampaignAccount(travelSlot, profile);
+            Check(interrupted.Stash.SequenceEqual(new[] {"pistol","pistol","rig","pistol"}) &&
+                interrupted.Balance == 50, "interrupted travel restores full guest inventory");
+            bool rejected = false;
+            try { interrupted.FinishTravel(tickets[0]); } catch (InvalidOperationException) { rejected = true; }
+            Check(rejected, "reopened account cannot use the old travel token");
+            travel.FinishTravel(tickets[0]);
+            travel.Save(55,"other");
+            var lockedPath = Path.Combine(travelSlot,profile.ToString("N")+".account.new");
+            using (var locked = new FileStream(lockedPath,FileMode.OpenOrCreate,FileAccess.Write,FileShare.None))
+            {
+                failed = false;
+                try { travel.FinishTravel(tickets[2]); } catch (IOException) { failed = true; }
+                Check(failed && travel.Stash.Count == 4, "travel debit rollback");
+            }
+            travel.FinishTravel(tickets[2]);
+            var recovered = new CampaignAccount(travelSlot,profile);
+            Check(recovered.Balance == 55 && recovered.Stash.SequenceEqual(new[] {"pistol","rig","other"}),
+                "only unrestored gear remains after partial travel");
+            rejected = false;
+            try { travel.FinishTravel(tickets[0]); } catch (InvalidOperationException) { rejected = true; }
+            Check(rejected, "repeated completion cannot debit identical gear");
+            travel.FinishTravel(tickets[1]);
+            Check(new CampaignAccount(travelSlot,profile).Stash.SequenceEqual(new[] {"pistol","other"}),
+                "all completed travel records removed exactly once");
+            Console.WriteLine("PASS interrupted travel, partial restoration, duplicate gear and debit rollback");
             var file = Path.Combine(slot, profile.ToString("N") + ".account");
             using (var stream = File.OpenWrite(file)) stream.SetLength(stream.Length - 1);
             failed = false;
