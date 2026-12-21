@@ -6,6 +6,10 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 54 delayed hand updates
+
+`PackRecovery` reproduced a missing magazine when the guest sent its personal record before the hand visual and disconnected immediately afterward. The corrected host dropped the magazine once alongside the pistol after 30 seconds and removed the originals on reconnect. `DelayedHandRecovery` delivered both magazine records before the outfit. The matching left hand arrived at 500 ms and the right at 501 ms. Both hand visuals arrived, but only the left magazine dropped. All 104 automated groups and build compatibility passed. These are loopback tests. An item whose final record never reaches the host still needs recovery work.
+
 ## Protocol 54 fixed kits
 
 With `RETUBED_COOP_TRIAL_SANDBOX=1` and `RETUBED_COOP_TRIAL_KIT=1`, `Start-Hub.ps1 -Pair -Campaign` passed on host `player_20261221_164140.log` and guest `player_20261221_164154.log`. Both began empty, applied the first course kit, and retained the same eight native objects through 14 subsequent grants. Both returned to the Hub with unchanged accounts and zero exceptions. This checks successive layouts on desktop. A same-course restart and a party with only one empty loadout still need verification.

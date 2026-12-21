@@ -6,6 +6,62 @@ using RetubedCoop;
 
 static partial class Program
 {
+    static void DelayedHandRecovery()
+    {
+        var key = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(key,20,bind) { CampaignEnabled = true };
+        using var guest = new PoseSession(key,20,bind,host.LocalEndpoint) { CampaignEnabled = true };
+        void Pump(PoseSession peer,long now) { Thread.Sleep(15); peer.Pump(now); }
+        guest.Publish(Frame(1,10));
+        Pump(host,20);
+        host.StartCampaign(501,30);
+        Pump(guest,40);
+        host.ConfirmLayout(97);
+        guest.ConfirmLayout(97);
+        guest.Pump(50);
+        Pump(host,60);
+        Pump(guest,70);
+        Check(host.Playing && guest.Playing,"delayed hand campaign start");
+        var gear = new Appearance { Height = 1.65f };
+        guest.Publish(Frame(2,80));
+        // The records beat both the outfit and the corresponding hand visuals.
+        gear.Sequence[0] = 1;
+        for (int side=0; side<2; side++)
+        {
+            for (int i=0; i<=Appearance.Fingers; i++)
+                gear.Hands[side][i] = new TrackedPose(0,0,0,0,0,0,1);
+            gear.HeldItems[side] = 83;
+            gear.HeldOffsets[side] = gear.Hands[side][0];
+            guest.PublishPersonal(gear,Appearance.Capacity+side,(uint)(93+side),83,
+                new ExtractedItem(123+side,new[] {(25u,false)}));
+        }
+        Pump(host,90);
+        gear.Sequence[0] = 0;
+        guest.PublishLook(gear,0);
+        Pump(host,110);
+        guest.Publish(Frame(3,560));
+        guest.PublishLook(gear,1);
+        Pump(host,590);
+        guest.PublishLook(gear,2);
+        Pump(host,591);
+        var look = host.Looks[guest.LocalId];
+        Check(look.Received[1]==590 && look.Received[2]==591,"both hand visuals arrived");
+        host.DropWearable = (_,_,_,_,_) => false;
+        int made = 0;
+        host.SpawnPersonal = (content,item,point) =>
+        {
+            Check(content==83 && item.Seed==123 && point.Equals(Frame(3,560).LeftHand),
+                "only the left hand arrived within the confirmation window");
+            made++;
+            return true;
+        };
+        Pump(host,30590);
+        Pump(host,31590);
+        Check(made==1 && look.RemovedGear==(1u<<30),"late matching right hand creates no transfer");
+        Console.WriteLine("PASS reordered personal records before outfit and hand visuals at 500 and 501 ms");
+    }
+
     static void PackRecovery()
     {
         var key = Guid.NewGuid();
@@ -50,8 +106,12 @@ static partial class Program
             wear.Hands[1][i] = new TrackedPose(0,0,0,0,0,0,1);
         wear.HeldItems[1] = 83;
         wear.HeldOffsets[1] = wear.Hands[1][0];
-        guest.PublishLook(wear,2);
+        // AvatarSource emits personal records before its hand updates. Stop
+        // immediately after this frame so a later refresh cannot hide a loss.
         guest.PublishPersonal(wear,Appearance.Capacity+1,93,83,new ExtractedItem(123,new[] {(25u,false)}));
+        Host(90);
+        Check(!host.Looks[guest.LocalId].Seen[2],"magazine arrived before its hand visual");
+        guest.PublishLook(wear,2);
         int guns = 0, magazines = 0;
         host.SpawnPersonal = (content,data,point) =>
         {
@@ -126,7 +186,7 @@ static partial class Program
         Host(30090);
         Host(30100);
         Check(guns == 1 && magazines == 1 && host.Looks[guest.LocalId].RemovedGear == (1u | 1u << Appearance.PhysicalSlots | 1u << 31),
-            "drop one weapon only after grace and clear its pocket");
+            "drop one pistol and the reordered hand magazine exactly once after grace");
         Check(drops == 1 && host.Looks[guest.LocalId].Worn[0] == 0 && host.Looks[guest.LocalId].Worn[1] == 52,
             "one physical drop, retain unsuccessful slot");
         Check(returned.SetEquals(new uint[]{2,3}) && credited == 1,"recover stored and unconfirmed without credit");

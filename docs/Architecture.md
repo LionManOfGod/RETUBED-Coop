@@ -1316,7 +1316,11 @@ Snapshots are limited to 1200 bytes. The host checks the route, freshness,
 appearance sequence, identical outfit timestamp and visible catalog item.
 For out-of-order packets the host keeps one early record per pocket or
 hand separately from confirmed gear. Only a matching complete outfit
-within 500 ms can promote that record. Parking the guest or changing
+within 500 ms can promote that record. If a held magazine or simple item
+arrives before its hand visual, the host rechecks the pending record when
+the hand updates. The original 500 ms window still applies. A shared grip,
+rescue, stack or conflicting gun disqualifies the single-item record.
+Parking the guest or changing
 levels clears pending records. A missing or mismatched snapshot cannot
 trigger a public drop. Restarting the guest process can still lose gear
 for which the host never received a complete snapshot. Reconstruction uses local

@@ -45,13 +45,18 @@ namespace RetubedCoop
                 content == 0 || transferredWear.Contains((id,token))) return false;
             bool seen = looks.TryGetValue(id,out var look) && look.Seen[0];
             int delta = seen ? unchecked((int)(sequence-look.Sequence[0])) : 1;
-            if (delta < 0 || (delta == 0 && (stamp != look.EquipmentStamp || now-look.Received[0] > 500 ||
-                !MatchesPersonal(look,track.Latest,(int)index,content)))) return false;
-            var table = delta == 0 ? personalGear : pendingPersonal;
+            if (delta < 0) return false;
+            bool pending = delta > 0;
+            if (!pending)
+            {
+                if (stamp != look.EquipmentStamp || now-look.Received[0] > 500) return false;
+                if (!MatchesPersonal(look,track.Latest,(int)index,content,out pending) && !pending) return false;
+            }
+            var table = pending ? pendingPersonal : personalGear;
             if (!table.TryGetValue(id,out var slots))
                 table.Add(id,slots = new PersonalItem[Appearance.Capacity+2]);
             var prior = slots[index];
-            if (prior.Snapshot != null && (delta == 0 || now-prior.Received <= 500) &&
+            if (prior.Snapshot != null && (!pending || now-prior.Received <= 500) &&
                 unchecked((int)(sequence-prior.Sequence)) <= 0) return false;
             var snapshot = ExtractedItem.Read(incoming,length);
             if (snapshot == null) return false;
@@ -69,17 +74,26 @@ namespace RetubedCoop
                 if (item.Snapshot == null) continue;
                 int delta = unchecked((int)(item.Sequence-look.Sequence[0]));
                 if (delta > 0 && now-item.Received <= 500) continue;
+                bool current = delta == 0 && now-item.Received <= 500 && now-look.Received[0] <= 500 &&
+                    item.Stamp == look.EquipmentStamp && !transferredWear.Contains((id,item.Token));
+                if (current && !MatchesPersonal(look,track.Latest,i,item.Content,out bool awaitingHand))
+                {
+                    if (awaitingHand) continue;
+                    current = false;
+                }
                 pending[i] = default;
-                if (delta != 0 || now-item.Received > 500 || item.Stamp != look.EquipmentStamp ||
-                    !MatchesPersonal(look,track.Latest,i,item.Content) || transferredWear.Contains((id,item.Token))) continue;
+                if (!current) continue;
                 if (!personalGear.TryGetValue(id,out var slots))
                     personalGear.Add(id,slots = new PersonalItem[Appearance.Capacity+2]);
-                slots[i] = item;
+                // A direct record may already have confirmed this slot.
+                if (slots[i].Snapshot == null || unchecked((int)(item.Sequence-slots[i].Sequence)) > 0)
+                    slots[i] = item;
             }
         }
 
-        private static bool MatchesPersonal(Appearance look,PoseFrame frame,int index,uint content)
+        private static bool MatchesPersonal(Appearance look,PoseFrame frame,int index,uint content,out bool awaitingHand)
         {
+            awaitingHand = false;
             bool stack = index < Appearance.Capacity;
             int side = stack ? look.StackSide(index) : index-Appearance.Capacity;
             if (stack)
@@ -92,7 +106,11 @@ namespace RetubedCoop
                 frame.RescueHand == (side == 0 ? Side.Left : Side.Right)) return false;
             uint gun = side == 0 ? frame.LeftGun.Item : frame.RightGun.Item;
             if (stack) return gun == 0;
-            return gun == content || (gun == 0 && look.HeldItems[side] == content);
+            if (gun != 0) return gun == content;
+            // The sender publishes the outfit and private records before the
+            // independently paced hand visuals. Only a free hand can wait.
+            awaitingHand = look.HeldItems[side] != content;
+            return !awaitingHand;
         }
 
         // Recheck the frozen pose for both grace expiry and rejoin. A new grip,
@@ -101,7 +119,7 @@ namespace RetubedCoop
         {
             var frame = track.EquipmentFrame;
             if (item.Snapshot == null || item.Sequence != look.Sequence[0] || item.Stamp != look.EquipmentStamp || item.Content == 0 ||
-                !MatchesPersonal(look,frame,index,item.Content)) return false;
+                !MatchesPersonal(look,frame,index,item.Content,out _)) return false;
             if (index < Appearance.Capacity) return true;
             int part = index == Appearance.Capacity ? 1 : 2;
             bool gun = (part == 1 ? frame.LeftGun : frame.RightGun).Item != 0;

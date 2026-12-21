@@ -68,11 +68,8 @@ namespace RetubedCoop
             if (!look.Accept(incoming, length, incoming[3] - 27, now, relayed)) return false;
             if (host == null)
             {
-                if (incoming[3] == 27)
-                {
-                    track.OutfitReceived(incoming,length);
-                    ConfirmPendingPersonal(id,look,track,now);
-                }
+                if (incoming[3] == 27) track.OutfitReceived(incoming,length);
+                if (look.Seen[0]) ConfirmPendingPersonal(id,look,track,now);
                 Broadcast(incoming, id, length);
             }
             return true;
