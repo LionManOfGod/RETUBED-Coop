@@ -62,6 +62,23 @@ static partial class Program
             var reduced = new CampaignAccount(slot, profile);
             Check(reduced.Stash.Count == 1 && reduced.Stash[0] == "item-one" && reduced.Balance == 70,
                 "deployed item debited without changing wallet");
+            Check(!next.Reserve(97,71) && !next.Reserve(97,0) && next.Reserve(97,70) &&
+                next.Balance(97) == 0 && !next.Reserve(97,1) && !next.Withdraw(97,1,() => true) &&
+                new CampaignAccount(slot,profile).Balance == 70, "pending loadout leaves save intact and blocks ATM double spend");
+            next.Cancel(97);
+            Check(next.Balance(97) == 70 && !next.Commit(97), "cancelled campaign releases funds");
+            Check(next.Reserve(97,40) && next.Deposit(97,8,5) && next.Balance(97) == 35 &&
+                !next.Deposit(97,9,int.MaxValue-35) && next.Withdraw(97,15,() => true) &&
+                next.Balance(97) == 20, "ATM transactions preserve held balance");
+            using (var locked = new FileStream(staged,FileMode.OpenOrCreate,FileAccess.Write,FileShare.None))
+            {
+                failed = false;
+                try { next.Commit(97); } catch (IOException) { failed = true; }
+                Check(failed && next.Balance(97) == 20 && new CampaignAccount(slot,profile).Balance == 60,
+                    "failed loadout charge preserves hold and disk balance");
+            }
+            Check(next.Commit(97) && !next.Commit(97) && next.Balance(97) == 20 &&
+                new CampaignAccount(slot,profile).Balance == 20, "loadout payment commits once");
             var travelSlot = Path.Combine(path.FullName, "travel");
             var travel = new CampaignAccount(travelSlot, profile);
             travel.Save(50, "pistol");

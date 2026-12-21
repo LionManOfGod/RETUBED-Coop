@@ -327,6 +327,15 @@ Headset play uses real tracked positions.
 
 Both clients opt in with a distinct Hub fingerprint. The host starts through
 the native campaign panel and grinder. Guests cannot start the run.
+The panel uses the host's available co-op balance and native unlock flags.
+The launch checks the selected config again, then reserves any paid
+loadout price before activating the grinder. The reservation reduces
+ATM availability without changing the saved total. Deposits and valid
+withdrawals still update the total during this interval. The native
+purchase chime plays without a solo currency deduction. The host commits
+the price once the party agrees on the map and the local player enters
+play with the selected configuration. Session teardown releases any
+outstanding reservation. Guest launch uses the free procedural selection.
 Type 9 uses a 48-byte packet with the previous scene header, phase at
 byte 32, signed seed at 36, layout fingerprint at 40 and campaign index
 shifted left one bit plus the random weather flag at 44. Load (1) carries

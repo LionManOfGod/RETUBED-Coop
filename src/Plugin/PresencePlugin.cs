@@ -122,7 +122,7 @@ namespace RetubedCoop
             session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host);
             if (depart)
             {
-                campaign = new CampaignTravel(session, guest, smoke);
+                campaign = new CampaignTravel(session, guest, smoke, wallets);
                 session.CampaignEnabled = true;
                 var folder = new DirectoryInfo(profileFolder);
                 if (folder.Parent?.Name != "profiles" || !Guid.TryParse(folder.Name, out var folderId) ||
@@ -251,6 +251,7 @@ namespace RetubedCoop
                         if (session.Sandbox) sandboxItems = new SandboxItems(shared, guest, smoke, items, player, session, targets);
                         else if (session.Playing)
                         {
+                            campaign.CommitLoadout();
                             ammo = new InfiniteAmmo(player);
                             if (!guest) quadDamage = new GuestQuadDamage(targets);
                             campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0, targets, shared);

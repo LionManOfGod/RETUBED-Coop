@@ -214,6 +214,10 @@ try {
         if ($facilityTrial -and !$HostAddress) {
             $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($env:RETUBED_COOP_TRIAL_LOADOUT -eq '1' -and
+                !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS paid campaign start and unchanged solo balance' -Quiet)) {
+                throw 'Missing paid co-op loadout verification.'
+            }
             if ($env:RETUBED_COOP_TRIAL_EFFECTS -eq '1' -and
                 (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'Verified guest damage x4 ' -Quiet) -or
                  !(Select-String -LiteralPath $log.FullName -SimpleMatch 'Verified guest damage x1 ' -Quiet))) {

@@ -19,12 +19,14 @@ namespace RetubedCoop
         private long time, joined;
         private bool launched;
 
-        public CampaignTravel(PoseSession session, bool guest, bool trial)
+        public CampaignTravel(PoseSession session, bool guest, bool trial, Wallets wallets)
         {
             network = session;
             client = guest;
             smoke = trial;
             active = this;
+            this.wallets = wallets;
+            PatchLoadout();
             PatchSandbox();
             patch.Patch(AccessTools.Method(typeof(FacilityPanel), "GoToFacility",
                 new[] { typeof(FacilityRun.Config), typeof(FacilityGameMode) }),
@@ -38,14 +40,15 @@ namespace RetubedCoop
                 postfix: new HarmonyMethod(typeof(CampaignTravel), nameof(Started)));
         }
 
-        private static bool AllowPanel(FacilityRun.Config __0)
+        private static bool AllowPanel(FacilityRun.Config __0, FacilityGameMode __1, SosigGrinder ___Grinder, bool ___Grinding)
         {
             var c = active;
             if (c == null) return true;
-            if (c.network.CampaignSeed.HasValue) return !c.network.Sandbox;
+            if (c.network.CampaignSeed.HasValue || ___Grinding || !___Grinder || ___Grinder.Grinding) return false;
             return !c.client && c.network.Tracks.Count > 0 && c.network.ProfilesReady &&
                 __0 != null && __0.isMultiLevelRun &&
-                __0.mode.ToString() == "extref://footlong.base/FacilityGameMode/FGM_Campaign";
+                __0.mode.ToString() == "extref://footlong.base/FacilityGameMode/FGM_Campaign" &&
+                c.ReserveLoadout(__0, __1);
         }
 
         private static bool AllowInventory(IEnumerable<CompoundObjectState> __0)
@@ -235,6 +238,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            if (reservedLoadout) wallets.Cancel(network.LocalId);
             if (active == this) active = null;
             patch.UnpatchSelf();
         }
@@ -436,7 +440,7 @@ namespace RetubedCoop
             if (text != null) foreach (char c in text) Add((int)c);
         }
 
-        private static void Load(int seed, bool guest, uint options)
+        private void Load(int seed, bool guest, uint options)
         {
             const string prefix = "extref://footlong.base/";
             var mode = ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
@@ -473,7 +477,8 @@ namespace RetubedCoop
                 }
                 AccessTools.Field(typeof(FacilityCampaignScreen), "_loadout").SetValue(screen, config.GetLoadout());
                 AccessTools.Field(typeof(FacilityCampaignScreen), "_campaign").SetValue(screen, campaign);
-                panel.GoToFacility(config, mode);
+                if (PaidTrial) TrialLoadout(panel, screen, config, mode);
+                else panel.GoToFacility(config, mode);
                 return;
             }
             Debug.Log("[Campaign] Loading host campaign seed=" + seed);

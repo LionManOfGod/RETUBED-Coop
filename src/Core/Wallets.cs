@@ -23,13 +23,34 @@ namespace RetubedCoop
             balances[player] = value;
         }
 
-        public int Balance(ulong player) => balances.TryGetValue(player, out var value) ? value : 0;
+        // Keep the saved balance intact until the campaign has loaded. Held
+        // funds are unavailable at an ATM, but deposits still count in full.
+        private readonly Dictionary<ulong, int> reservations = new Dictionary<ulong, int>();
+        private int Total(ulong player) => balances.TryGetValue(player, out var value) ? value : 0;
+        public int Balance(ulong player) => Total(player) - (reservations.TryGetValue(player, out var held) ? held : 0);
+
+        public bool Reserve(ulong player, int price)
+        {
+            if (player == 0 || price <= 0 || reservations.ContainsKey(player) || price > Balance(player)) return false;
+            reservations.Add(player, price);
+            return true;
+        }
+
+        public bool Commit(ulong player)
+        {
+            if (!reservations.TryGetValue(player, out int price)) return false;
+            Set(player, Total(player) - price);
+            reservations.Remove(player);
+            return true;
+        }
+
+        public void Cancel(ulong player) => reservations.Remove(player);
 
         public bool Deposit(ulong player, uint item, int denomination)
         {
             if (player == 0 || item == 0 || denomination <= 0 ||
-                Balance(player) > int.MaxValue - denomination || !deposits.Add(item)) return false;
-            try { Set(player, Balance(player) + denomination); }
+                Total(player) > int.MaxValue - denomination || !deposits.Add(item)) return false;
+            try { Set(player, Total(player) + denomination); }
             catch { deposits.Remove(item); throw; }
             return true;
         }

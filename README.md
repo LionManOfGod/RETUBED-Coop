@@ -147,6 +147,13 @@ Hub exit is available, either player can use it to end the run and
 return everyone through the extraction scoreboard. Finish sending
 loot through your own extraction grid before leaving.
 
+The host can buy an unlocked starting loadout with their own co-op wallet.
+The campaign panel shows the available balance. Pulling the lever reserves
+the price until the party enters the facility. Guests keep their own funds
+and receive the free starting option. To test a paid start, use
+`RETUBED_COOP_TRIAL_LOADOUT=1` with seed `-2000510018` in the paired
+desktop campaign trial. It unlocks and funds an offer on the disposable host profile.
+
 To extend the desktop trial through the next-level handle, set
 `$env:RETUBED_COOP_TRIAL_NEXT = '1'` and
 `$env:RETUBED_COOP_TRIAL_SEED = '-2000510018'` before launching the pair.
@@ -267,7 +274,7 @@ the ATM menu locally. Keep holding the coin as it touches the slot. The
 current holder gets the deposit, even if a teammate withdrew the coin.
 Unheld coins receive no credit. Each withdrawal creates one shared physical
 coin. Campaign wallets persist on the host. Standalone combat wallets
-start empty on each launch. Purchases from these balances are pending.
+start empty on each launch. Store checkout from these balances is pending.
 
 Run `./scripts/Start-Hub.ps1 -Bank` for a paired desktop test. Only the
 trial funds a 50-unit host withdrawal. The guest takes that coin, deposits
