@@ -371,6 +371,7 @@ namespace RetubedCoop
                     appearance = new AvatarSource(player, items);
                     trialLook = smoke && pair && campaign == null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOOK") == "1";
                     if (trialLook) appearance.DressTrial(guest);
+                    if (combatTest && guest && RemoteHitbox.ArmorTrial) appearance.ArmorTrial();
                     if (guest && smoke && session.Playing && !session.Sandbox && HandoffTrial.TravelTrial)
                         appearance.TrialBelt();
                     if (guest && handoff != null && handoff.TestBelt) appearance.TrialBelt();
@@ -619,7 +620,17 @@ namespace RetubedCoop
                             Logger.LogInfo("PASS live Sosig selected visible remote player");
                         }
                         if (now - confirmedHitAt < 850) return;
+                        if (RemoteHitbox.ArmorTrial && probe.Armor.Count != 0)
+                        {
+                            if (now - confirmedHitAt > 8000) throw new InvalidOperationException("Host retained removed armor.");
+                            return;
+                        }
                         if (reply != null && !reply.HostDone(trial.Observer, fire, now - confirmedHitAt)) return;
+                        if (RemoteHitbox.ArmorTrial)
+                        {
+                            if (!probe.Armor.Reduced) throw new InvalidOperationException($"No protected hits, regions={probe.Armor.Count}");
+                            Logger.LogInfo("[Armor] PASS native protection reduced guard damage and cleared after removal.");
+                        }
                         Logger.LogInfo($"Final host target health={probe.Health:R}");
                         if (simulated != null && (!simulated.LocalHealth.HasValue ||
                             simulated.LocalHealth.Value.Health != probe.Health)) return;
@@ -627,6 +638,7 @@ namespace RetubedCoop
                     if (combatTest && guest)
                     {
                         if (appliedRevision.GetValueOrDefault() < 2 || now - lastAppliedAt < 1400) return;
+                        if (RemoteHitbox.ArmorTrial && !appearance.TrialRemoveArmor(now)) return;
                         if (player.CurrentHealth != session.LocalHealth.Value.Health || player.CurrentHealth >= player.MaxHealth)
                             throw new InvalidOperationException("Native health diverged from the host.");
                         if (reply != null)
@@ -914,6 +926,7 @@ namespace RetubedCoop
                 {
                     if (!viewsByPlayer.TryGetValue(entry.Key, out var view))
                         viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers));
+                    if (combat && !guest) targets[entry.Key].Armor.Update(items, look);
                     view.Update(look, blend, combat ? guns[entry.Key] : null, BodyFor(entry.Key));
                     if (trialLook && !capturedLook && pauseAt != 0 && clock.ElapsedMilliseconds > resumeAt + 500)
                     {

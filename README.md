@@ -417,6 +417,10 @@ rendered body, moving links, gun and flash. Look for `guest-view.png` and
 Desktop tests run without sound. A single-process run uses a
 simulated guest and checks its received health snapshot.
 
+Set `$env:RETUBED_COOP_TRIAL_ARMOR = '1'` before `-ReturnFire` to equip
+the guest with protective gear, compare coverage to native slots, check
+damage reduction and remove the gear during the encounter.
+
 ReturnFire launches two isolated desktop clients. After the guard lands two
 hits, the test stops its attack and fires a native guest pistol at the guard.
 The test compares the native and host projectile directions to within 0.00001
@@ -562,8 +566,9 @@ Both players enter the Hub with fresh lab profiles. Check avatar positions
 against the same fixed landmark, then turn, crouch, teleport and move each
 hand independently. Check that closing a guest removes its avatar within
 three seconds and rejoining restores them. Direct connections need a relaunch for a new room.
-For projectile tests add `-Combat` on both PCs. This enables unarmored
-head and torso hitboxes on the host and applies health to guests. Peers show
+For projectile tests add `-Combat` on both PCs. The host applies head and
+torso hits using the guest’s synced armor, then sends the resulting health
+to the party. The game’s armor rules decide which piece protects each hit. Peers show
 held firearm meshes and the host supplies each guest's aim to native AI. Host-side
 enemies appear as visual proxies on guests, using the guest's local game assets.
 The mod imposes no enemy count limit. In large fights each guest receives

@@ -286,8 +286,14 @@ Releasing, holstering or losing the grip stops the override.
 Each guest gets one AI entity on the host. Its native writer follows
 the remote head. Tracking expiry disposes that player's entity and markers.
 Combat mode adds separate head and torso colliders, configured from native
-PlayerHitbox layers, materials and multipliers. Native IGetHit callbacks use
-the game's unarmored damage calculation. The desktop threat test requires
+PlayerHitbox layers, materials, radii and multipliers. Each guest's torso
+tracks their height and head yaw. The host resolves the nine worn item IDs
+against its own wearable definitions and ignores incompatible slots.
+For overlapping armor it keeps the highest WornPriority for each region,
+rebuilding the selection when gear changes. Native sub-hitbox comparisons
+select coverage at the local impact point. The native ballistic calculator
+applies protection before the body multiplier, lower torso scaling and
+Shield. Worn IDs are reported by trusted guests. The desktop threat test requires
 the hostile guard's visible MainThreat and the projectile source to match
 the tracked target and guard respectively.
 
@@ -452,7 +458,8 @@ current head direction. If none are usable, the player remains down
 without a teleport. The desktop test uses a temporary native death plane
 and separate moving, obstructed and removed floor fixtures. Campaign
 hazards and headset comfort still need playtesting.
-The test uses unarmored hitboxes and a common maximum health for all players.
+The test uses a common maximum health for all players. Guest armor currently
+covers ballistic head and torso hits. Hand hits and melee protection remain open.
 
 ## Enemy replication
 

@@ -270,6 +270,62 @@ namespace RetubedCoop
             Gear();
         }
 
+        private long removedArmor;
+        internal bool TrialRemoveArmor(long now)
+        {
+            if (removedArmor != 0) return now - removedArmor >= 650;
+            removedArmor = now;
+            foreach (int index in new[]{0,1,2,4})
+            {
+                var slot = slots[index];
+                if (!slot || !slot.Occupied) continue;
+                var item = slot.GetMainStored();
+                if (!item) continue;
+                slot.Remove(item);
+                Object.Destroy(item.gameObject);
+            }
+            Gear();
+            var check = new RemoteArmor();
+            check.Update(catalog,look);
+            if (check.Count != 0 || !check.MatchesPlayer(player))
+                throw new System.InvalidOperationException("Armor persisted after removal.");
+            Debug.Log("[Armor] PASS removed guest armor.");
+            return false;
+        }
+
+        internal void ArmorTrial()
+        {
+            var all = ContentLoadManager.GetAssetsOfType<ItemDef>();
+            foreach (int index in new[]{0,1,2,4})
+            {
+                var slot = slots[index];
+                if (!slot || slot.Occupied) continue;
+                float best = 0;
+                ItemDef winner = null;
+                foreach (var item in all)
+                {
+                    if (!item || !item.TryGetProperty<ItemWearableDef>(out var def) || (int)def.slot != index ||
+                        def.PlayerArmorSlots == null) continue;
+                    float score = 0;
+                    foreach (var part in def.PlayerArmorSlots)
+                        if (part.ArmorDef.TryGetAsset(out var armor) && armor)
+                            score += armor.DamagePenetrationThreshold;
+                    if (score <= best) continue;
+                    best = score;
+                    winner = item;
+                }
+                if (!winner) continue;
+                var stored = Items.SpawnItem(winner, player.Head.position + Vector3.up, Quaternion.identity).GetComponent<Storable>();
+                slot.Store(stored, false);
+                Debug.Log($"[Armor] Trial slot={index} item={winner.name} worn={slot.Worn}");
+            }
+            Gear();
+            var check = new RemoteArmor();
+            check.Update(catalog,look);
+            if (check.Count == 0 || !check.MatchesPlayer(player)) throw new System.InvalidOperationException("Remote protection differs from native slots.");
+            Debug.Log($"[Armor] PASS equipped {check.Count} protected regions.");
+        }
+
         public void DressTrial(bool guest)
         {
             Storable Spawn(string name) => Items.SpawnItem(catalog.TrialItem("extref://footlong.base/" + name),

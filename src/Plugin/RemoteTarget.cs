@@ -21,6 +21,7 @@ namespace RetubedCoop
         internal bool Ghost, InfiniteAmmo, QuadDamage;
         internal float Muscle;
         internal float Resistance;
+        internal readonly RemoteArmor Armor = new RemoteArmor();
         public Entity LastAttacker { get; private set; }
         public int HitCount { get; private set; }
 

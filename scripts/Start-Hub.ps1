@@ -603,6 +603,12 @@ try {
                 throw "Missing return-fire confirmation $replyProof"
             }
         }
+        if ($Threat -and $Pair -and $env:RETUBED_COOP_TRIAL_ARMOR -eq '1') {
+            $armorProof = if ($HostAddress) { 'PASS removed guest armor.' } else { 'PASS native protection reduced guard damage and cleared after removal.' }
+            if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $armorProof -Quiet)) {
+                throw "Missing armor verification $armorProof"
+            }
+        }
         if ($Threat -and $Pair -and !$HostAddress) {
             $guestLog = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
