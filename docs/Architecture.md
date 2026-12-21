@@ -410,7 +410,10 @@ Player.Damage raises OnTakeDamage before it starts solo death. The plugin
 uses this callback and a one-hit-point native floor while incapacitated.
 For an accepted personal campaign volley the host raises one Shoot event
 when a hand with no shared lease reports the same weapon and its muzzle
-is within 50 cm of the shot. The event uses the catalog firearm. Filters
+is within 50 cm of the shot. If the shot arrives before the draw pose,
+the host waits up to 250 ms for a matching pose on the same connection.
+Only objective credit waits. Damage is immediate, and retrying the match
+cannot spawn another projectile. The event uses the catalog firearm. Filters
 that inspect live gun position or instance state may miss this credit.
 Shared firearms already emit a native event when fired on the host.
 

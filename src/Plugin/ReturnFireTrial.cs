@@ -36,6 +36,7 @@ namespace RetubedCoop
         private ulong enemyId;
         private long impactAt;
         private bool observed;
+        private OrderCreditTrial orders;
 
         internal static void TracePellet(int index, Vector3 velocity)
         {
@@ -44,6 +45,7 @@ namespace RetubedCoop
 
         public void Cleanup()
         {
+            orders?.Dispose();
             if (suppressor)
             {
                 if (suppressor.Attached) suppressor.Detach(false);
@@ -55,6 +57,7 @@ namespace RetubedCoop
         public void PrepareHost(Sosig guard, RemoteTarget target)
         {
             shooter = target;
+            orders = new OrderCreditTrial();
             guard.brain.RemoveAllBehaviors();
             // Keep the replicated weapon visible. A queued reload restores
             // RoundsLeft from _capacity even after removing AI behaviors.
@@ -92,6 +95,7 @@ namespace RetubedCoop
             if (elapsed - impactAt < 1600) return false;
             if (!shooter.Holstered || shooter.Arms.armedFirearm)
                 throw new InvalidOperationException("Expected native remote aim followed by holster.");
+            orders.VerifyShot();
             Debug.Log($"[CoopTrial] PASS remote gun rendered and holstered, armed writes={shooter.ArmedWrites}");
             Debug.Log($"[CoopTrial] PASS guest projectile damaged host guard. Integrity={head.Integrity}, mustard={guard.body.Mustard}");
             return true;

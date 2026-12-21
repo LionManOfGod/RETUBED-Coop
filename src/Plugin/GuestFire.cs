@@ -20,6 +20,8 @@ namespace RetubedCoop
         private readonly CombatItems items;
         private readonly Dictionary<ulong, RemoteTarget> targets;
         private readonly Stopwatch clock;
+        private readonly bool orderTrial;
+        private readonly List<(RemoteTrack Track, ShotRequest Shot, long Deadline)> awaitingPose = new();
         private struct Volley
         {
             internal Vector3 First;
@@ -34,12 +36,13 @@ namespace RetubedCoop
         public int Spawned { get; private set; }
 
         public GuestFire(PoseSession session, CombatItems items, Dictionary<ulong, RemoteTarget> targets,
-            Stopwatch clock, bool guest)
+            Stopwatch clock, bool guest, bool orderTrial)
         {
             this.session = session;
             this.items = items;
             this.targets = targets;
             this.clock = clock;
+            this.orderTrial = orderTrial;
             if (guest)
             {
                 patch.Patch(AccessTools.Method(typeof(FirearmBase), nameof(FirearmBase.Fire)),
@@ -173,16 +176,46 @@ namespace RetubedCoop
             LastCount = shot.Count;
             Spawned++;
             if (session.Sandbox) RangeScores.GuestShot(eye);
-            else if (session.CampaignEnabled) CreditPersonalShot(frame, shot, weapon);
+            else if (session.CampaignEnabled || orderTrial)
+            {
+                if (MatchesShot(frame, shot)) CreditPersonalShot(weapon);
+                else if (unchecked((int)(shot.TimeMilliseconds - frame.TimeMilliseconds)) >= 0 && awaitingPose.Count < 64)
+                    awaitingPose.Add((session.Tracks[shot.Player], shot, clock.ElapsedMilliseconds + 250));
+            }
+        }
+
+        // Fire sends immediately. A draw can first appear in the following pose.
+        // An accepted projectile is never spawned again while waiting for credit.
+        internal void ResolveShots(long now)
+        {
+            for (int i = awaitingPose.Count - 1; i >= 0; i--)
+            {
+                var entry = awaitingPose[i];
+                var shot = entry.Shot;
+                if (now > entry.Deadline || session.Sandbox || session.Returning ||
+                    !session.Tracks.TryGetValue(shot.Player, out var track) || track != entry.Track ||
+                    unchecked((int)(track.Latest.TimeMilliseconds - shot.TimeMilliseconds)) > 250)
+                {
+                    awaitingPose.RemoveAt(i);
+                    continue;
+                }
+                if (!MatchesShot(track.Latest, shot)) continue;
+                awaitingPose.RemoveAt(i);
+                if (items.TryGetValue(shot.Weapon, out var weapon)) CreditPersonalShot(weapon);
+            }
+        }
+
+        private static bool MatchesShot(PoseFrame frame, ShotRequest shot)
+        {
+            bool Matches(HeldGun gun, Grip grip) => grip.Id == 0 && gun.Item == shot.Weapon &&
+                ItemLease.DistanceSquared(gun.Muzzle, shot.Muzzle) <= .5f * .5f;
+            return Matches(frame.LeftGun, frame.LeftGrip) || Matches(frame.RightGun, frame.RightGrip);
         }
 
         // One Shoot event per accepted discharge, even for a multi-pellet shell.
         // A shared gun fires natively on the host and already sends this event.
-        private static void CreditPersonalShot(PoseFrame frame, ShotRequest shot, ItemDef weapon)
+        private static void CreditPersonalShot(ItemDef weapon)
         {
-            bool Matches(HeldGun gun, Grip grip) => grip.Id == 0 && gun.Item == shot.Weapon &&
-                ItemLease.DistanceSquared(gun.Muzzle, shot.Muzzle) <= .5f * .5f;
-            if (!Matches(frame.LeftGun, frame.LeftGrip) && !Matches(frame.RightGun, frame.RightGrip)) return;
             var tracker = Singleton<EventTracker>.I;
             if (!tracker) return;
             // Native listeners inspect the FirearmBase. Borrow the catalog prefab

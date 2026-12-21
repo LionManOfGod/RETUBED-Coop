@@ -582,6 +582,9 @@ try {
             throw "Missing combat confirmation $proof"
         }
         if ($ReturnFire) {
+            if (!$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS one guest shooting objective increment per volley.' -Quiet)) {
+                throw 'Missing shooting objective confirmation.'
+            }
             $replyProof = if ($HostAddress) { 'PASS native guest firearm' } else { 'PASS guest projectile damaged host guard' }
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $replyProof -Quiet)) {
                 throw "Missing return-fire confirmation $replyProof"

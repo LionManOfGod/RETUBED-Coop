@@ -350,7 +350,7 @@ namespace RetubedCoop
                             session.ProfilesReady &&
                             targets.TryGetValue(id, out var peer) && peer.Active, guest, bankingTrial);
                         enemies = new EnemyReplication(session, guest, items);
-                        fire = new GuestFire(session, items, targets, clock, guest);
+                        fire = new GuestFire(session, items, targets, clock, guest, smoke && reply != null);
                     }
                     string mode = Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE");
                     if (pingTrial != null || (!smoke && mode != "Off"))
@@ -380,6 +380,7 @@ namespace RetubedCoop
                             session.Tracks.TryGetValue(s.Owner, out var peer) && now - peer.ReceivedAt <= 150 &&
                             peer.Latest.RightGrip.Id == s.Id && peer.Latest.RightGrip.Epoch == s.Epoch));
                 if (campaign == null) session.Pump(now);
+                fire?.ResolveShots(now);
                 simulated?.Pump(now);
                 bool publishAppearance = false;
                 if (now >= nextSend && player.Head && player.LeftInteractionHand && player.RightInteractionHand)

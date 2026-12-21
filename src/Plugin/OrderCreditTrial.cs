@@ -16,7 +16,7 @@ namespace RetubedCoop
     {
         private readonly GameObject root = new GameObject("Co-op work order test");
         private readonly UnityAction<Event, object, object[]> handle;
-        private readonly Objective tube, extracted, kills, grabs, capsules;
+        private readonly Objective tube, extracted, kills, grabs, capsules, shots;
         private readonly List<ItemDef> items = new List<ItemDef>();
         private readonly List<ItemDef> sent = new List<ItemDef>();
 
@@ -41,6 +41,7 @@ namespace RetubedCoop
             grabs = Add(Event.Grab);
             capsules = Add(Event.UsePowerup);
             kills = Add(Event.Kill);
+            shots = Add(Event.Shoot);
             tube = Add(Event.FacilityItemExtractedViaTube);
             extracted = Add(Event.FacilityItemExtracted);
             handle = (UnityAction<Event, object, object[]>)Delegate.CreateDelegate(typeof(UnityAction<Event, object, object[]>),
@@ -50,7 +51,7 @@ namespace RetubedCoop
 
         private void Observe(Event kind, object source, object[] data)
         {
-            if (kind == Event.Grab || kind == Event.UsePowerup)
+            if (kind == Event.Grab || kind == Event.UsePowerup || (kind == Event.Shoot && source is FirearmBase))
             {
                 handle(kind, source, data);
                 return;
@@ -60,6 +61,12 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Invalid guest extraction payload.");
             (kind == Event.FacilityItemExtracted ? items : sent).Add(item);
             handle(kind, source, data);
+        }
+
+        internal void VerifyShot()
+        {
+            if (shots.progress != 1) throw new InvalidOperationException($"Expected one Shoot objective increment, got {shots.progress}.");
+            Debug.Log("[Orders] PASS one guest shooting objective increment per volley.");
         }
 
         internal void VerifyTube(int parts)

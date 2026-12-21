@@ -424,7 +424,8 @@ per axis and speeds to within 0.001 m/s. Set `$env:RETUBED_COOP_SUPPRESSED = '1'
 to attach the Magma45 suppressor for this test. Set `$env:RETUBED_COOP_BUCKSHOT = '1'`
 to fire 00 buck from the Coach Gun’s second barrel instead. The test compares
 all nine pellet directions and speeds. The host checks that one discharge
-credited to the guest caused damage.
+credited to the guest caused damage and advanced a disposable native
+shooting objective exactly once, including for the nine-pellet shell.
 The host also checks the guest pistol appears in its AI targeting state and
 clears when holstered. The guest checks its receipt and the guard's replicated
 damage state. The scripted shot and guard are confined to desktop tests.
