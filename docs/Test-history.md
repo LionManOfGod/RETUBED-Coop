@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 49 ATM deposit restart
+
+`./tests/StoreRestart.ps1 -Deposit` used host `player_20261221_123815.log` and guest `player_20261221_123828.log`. The guest grabbed the host’s 50-unit withdrawal. A locked guest account blocked deposit. The next attempt saved 50 to the guest and the watcher interrupted the disposable host before coin removal. The copied slot had no outstanding delivery. Fresh host `player_20261221_123852.log` and guest `player_20261221_123904.log` saw no shared replacement coin. The guest saw 50. Reopening the files confirmed guest 50 and host 0. All four logs reported zero exceptions. No packet loss or simultaneous pickup was injected.
+
 ## Protocol 49 recovery review
 
 The plugin built, all 84 automated groups passed in Release, and `tests/BuildCompatibility.ps1` passed. These checks used local files and loopback sockets. No new game or headset trial was run for this review.

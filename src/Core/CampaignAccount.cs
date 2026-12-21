@@ -192,6 +192,9 @@ namespace RetubedCoop
             }
         }
 
+        internal FileStream LockDepositTrial() =>
+            new FileStream(path+".new",FileMode.OpenOrCreate,FileAccess.Write,FileShare.None);
+
         public void Save(int balance, params string[] additions)
         {
             if (TradePending(path)) throw new IOException("Reopen the campaign slot to settle a trade.");

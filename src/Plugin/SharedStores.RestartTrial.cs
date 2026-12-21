@@ -23,6 +23,17 @@ namespace RetubedCoop
             Signal("committed",ids+" "+product);
         }
 
+        internal void InterruptDeposit(ulong holder,uint product)
+        {
+            if (records.Reopen().Deliveries.Count != 0 || wallets.Balance(holder) != 50 ||
+                wallets.Balance(session.LocalId) != 0) throw new InvalidOperationException("Unexpected ATM credit.");
+            Debug.Log("[ATM] Deposit retry committed before coin removal.");
+            Signal("committed","deposit "+product);
+            // The disposable host watcher must interrupt this exact boundary.
+            System.Threading.Thread.Sleep(15000);
+            throw new TimeoutException("Deposit interruption watcher failed.");
+        }
+
         private static string Proof(string name) =>
             Path.Combine(Environment.GetEnvironmentVariable("RETUBED_COOP_PURCHASE_LAB"),name);
 
@@ -45,6 +56,24 @@ namespace RetubedCoop
             if (!session.HasPage || !session.ProfilesReady || session.Tracks.Count != 1) return false;
             var proof = File.ReadAllText(Proof("committed")).Split(' ');
             uint content = uint.Parse(proof[1]);
+            if (proof[0] == "deposit")
+            {
+                if (shared.States().Any(x => x.Content == content))
+                    throw new InvalidOperationException("Deposited coin was restored.");
+                if (guest)
+                {
+                    if (session.LocalBalance == 50 && !File.Exists(Proof("observed")))
+                        Signal("observed",content.ToString());
+                }
+                else if (File.Exists(Proof("observed")))
+                {
+                    if (records.Reopen().Deliveries.Count != 0 || wallets.Balance(session.LocalId) != 0 ||
+                        wallets.Balance(session.Tracks.Keys.Single()) != 50)
+                        throw new InvalidOperationException("Deposit replay changed the credited holder.");
+                    Signal("collected",content.ToString());
+                }
+                return false;
+            }
             var ids = proof[0].Split(',').Select(value => Guid.ParseExact(value,"N")).ToArray();
             if (guest)
             {

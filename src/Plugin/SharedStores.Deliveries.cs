@@ -29,7 +29,11 @@ namespace RetubedCoop
             if (root && root.IsBeingHeld && !active.Collect(root)) root.ForceDrop();
         }
 
-        internal bool Collect(Interactable item)
+        // Only a successful grab can release a delivery. A slot contact must
+        // never clear a receipt independently of the holder's wallet write.
+        internal bool AwaitingPickup(Interactable item) => parcels.ContainsKey(item);
+
+        private bool Collect(Interactable item)
         {
             if (parcels.Count == 0) return true;
             // A native multi-grab holds its compound root instead of the

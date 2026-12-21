@@ -1,5 +1,7 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade)
+param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit)
+if ($Deposit -and ($Bundle -or $Trade)) { throw 'Use -Deposit separately.' }
+if ($Deposit) { $Cash = [switch]$true }
 if ($Trade -and $Cash) { throw 'Trade and cash use separate fixtures.' }
 if ($Bundle -and !$Cash) { throw 'Use -Bundle with -Cash.' }
 $ErrorActionPreference = 'Stop'
@@ -10,6 +12,7 @@ $proof = "$lab/purchase-$fixture"
 $vars = @{
     RETUBED_COOP_TRIAL_PURCHASE = 'write'
     RETUBED_COOP_PURCHASE_LAB = $proof
+    RETUBED_COOP_TRIAL_DEPOSIT = [int]$Deposit.IsPresent
     RETUBED_COOP_TRIAL_BUNDLE = [int]$Bundle.IsPresent
     RETUBED_COOP_TRIAL_CASH = [int]$Cash.IsPresent
     RETUBED_COOP_TRIAL_TRADE = [int]$Trade.IsPresent
@@ -85,6 +88,26 @@ try {
         return
     }
     function Get-StoreHeader { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$slot/stores.bin"),0,4) }
+    if ($Deposit) {
+        function Assert-Deposit {
+            if ((Get-StoreHeader) -ne 'STK1') { throw 'Unexpected delivery after deposit.' }
+            foreach ($role in @('host','guests')) {
+                $files = @(Get-ChildItem "$slot/$role/*.account")
+                $amount = if ($role -eq 'host') { 0 } else { 50 }
+                if ($files.Count -ne 1 -or [BitConverter]::ToInt32([IO.File]::ReadAllBytes($files[0].FullName),20) -ne $amount) {
+                    throw "Unexpected $role wallet after deposit."
+                }
+            }
+        }
+        Assert-Deposit
+        $env:RETUBED_COOP_PURCHASE_LAB = $dir.FullName
+        $env:RETUBED_COOP_TRIAL_PURCHASE = 'read'
+        Write-Host "Resuming deposit in $fresh"
+        & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh
+        Assert-Deposit
+        Write-Host 'PASS locked deposit retry survived interruption before coin removal, only the holder credited.'
+        return
+    }
     if ((Get-StoreHeader) -ne 'STK3') { throw 'Expected outstanding delivery in copied slot.' }
     $record = (Get-Content -LiteralPath "$dir/committed" -Raw).Trim().Split(' ')
     $units = if ($Bundle) { 2 } else { 1 }

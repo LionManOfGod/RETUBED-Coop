@@ -153,6 +153,10 @@ namespace RetubedCoop
             }
         }
 
+        private bool blockedTrial;
+        private bool DepositTrial => trial && hub != null &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DEPOSIT") == "1";
+
         private static bool Contact(CoinSlot __instance, Collider __0)
         {
             var bank = active;
@@ -167,17 +171,26 @@ namespace RetubedCoop
             var item = bundle && bundle.children.Count > 0 ? bundle.children[0].GetComponent<Interactable>() : handItem;
             if (!item || !item.isActiveAndEnabled) return false;
             var money = SerializableObjectRoot.GetItemDefProperty<ItemMoneyDef>(item.gameObject);
-            if (money == null || (bank.hub != null && !bank.hub.Collect(item))) return false;
+            if (money == null || bank.hub?.AwaitingPickup(item) == true) return false;
+            bool lockTrial = bank.DepositTrial && !bank.blockedTrial;
             try
             {
+                using var locked = lockTrial ? bank.wallets.Account(holder).LockDepositTrial() : null;
                 if (!bank.wallets.Deposit(holder, unchecked((uint)item.GetInstanceID()), money.Denomination))
                     return false;
             }
             catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
             {
+                if (lockTrial && bank.wallets.Balance(holder) == 0) bank.blockedTrial = true;
                 machine.NextDeposit = bank.now + 500;
                 Debug.LogWarning("[ATM] Deposit delayed until account is writable. " + error.Message);
                 return false;
+            }
+            if (bank.DepositTrial)
+            {
+                if (!bank.blockedTrial || !item.isActiveAndEnabled || holder == bank.session.LocalId)
+                    throw new InvalidOperationException("Deposit trial missed the failed guest attempt.");
+                bank.hub.InterruptDeposit(holder,bank.trialCoin);
             }
             machine.NextDeposit = bank.now + 200;
             bank.sendAt = 0;

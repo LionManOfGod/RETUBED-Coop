@@ -547,6 +547,11 @@ fresh processes and verifies recovery and pickup under a save lock.
 Add `-Bundle` to leave one withdrawal from each wallet at the machine
 and test the native two-coin grab.
 
+Run `./tests/StoreRestart.ps1 -Deposit` separately to lock a guest save
+during a deposit and interrupt the disposable host after the retry saves
+the credit, before coin removal. The fresh pair checks both wallets and
+confirms that the deposited coin does not return.
+
 ## Live enemy trial
 
 ```powershell

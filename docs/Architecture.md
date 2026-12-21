@@ -778,7 +778,13 @@ in a single replacement. Held or dropped coins, level withdrawals and
 standalone sessions do not use these recovery records.
 
 Only the host processes physical ATM contacts. It checks the native host
-hand or a fresh matching guest grip and consumes the coin once. Dropped
+hand or a fresh matching guest grip. The pickup hook clears the public
+delivery receipt on grab. The ATM refuses a coin with a pending receipt.
+A locked wallet leaves the coin in play and allows another attempt after
+500 ms. The account replacement commits the credit before physical removal.
+If the host stops after the write, no delivery can recreate that coin.
+A stop after pickup but before a successful deposit can still lose loose
+cash, just like other unsaved held gear. Dropped
 and hip-stored coins cannot credit an account. Campaign wallets survive
 Hub departure and relaunch. Other modes use session wallets.
 Balances are sent to individual clients over the trusted lab transport.
@@ -798,8 +804,8 @@ contains the format marker, profile GUID, balance, stash count and
 length-prefixed UTF-8 native item records. Each change flushes a temporary
 file before replacement and keeps the previous revision as a backup.
 Limits are 10,000 items and 32 MiB per account. Invalid accounts stop
-loading. Backups require manual restoration. A crash between a wallet
-debit and physical payout can still lose the debit.
+loading. Backups require manual restoration. Hub withdrawals use the store journal
+to restore uncollected payouts. Facility cash has no Hub delivery receipt.
 
 Host extractions append the game's new facility loot records. Guest
 extractions serialize the dormant host body only after final confirmation.
