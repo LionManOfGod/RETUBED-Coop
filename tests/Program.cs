@@ -514,12 +514,18 @@ static class Program
     {
         var head = new TrackedPose(0, 1.5f, 0, 0, 0, 0, 1);
         var point = new TrackedPose(0, 1, .4f, 0, 0, 0, 1);
+        var latch = new TriggerLatch();
+        Check(latch.Read(255, 0) == 0 && latch.Read(0, 0) == 0 && latch.Read(128, 10) > .5f,
+            "release trigger before trigger use");
+        Check(latch.Read(255, 151) == 0 && latch.Read(255, 0) == 0, "stale trigger resets latch");
+        Check(!new Grip(0, 0, 1).Valid && default(Grip).WithTrigger(255).Trigger == 0,
+            "empty grip cannot pull trigger");
         var lease = new ItemLease(8);
         var tracks = new System.Collections.Generic.Dictionary<ulong, RemoteTrack>();
         PoseFrame Want(uint seq, uint epoch, float offset)
         {
             var hand = new TrackedPose(offset, 1, .4f, 0, 0, 0, 1);
-            return new PoseFrame(seq, seq * 33, head, head, hand, rightGrip: new Grip(8, epoch));
+            return new PoseFrame(seq, seq * 33, head, head, hand, rightGrip: new Grip(8, epoch, 193));
         }
         foreach (ulong player in new ulong[] { 4, 2, 3 })
         {
@@ -560,6 +566,26 @@ static class Program
         host.Pump(132);
         Check(host.Tracks[guest.LocalId].Latest.Equals(request), "grip round trip");
         var state = new ItemState(8, 22, 4, 9, guest.LocalId, Side.Right, point);
+        var gun = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point, ChamberState.Spent, 1, point);
+        var loaded = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point,
+            ChamberState.Live, 0, point, 11, 7, point);
+        var wire = new byte[ItemState.Size];
+        loaded.Encode(wire, room.ToByteArray(), 1);
+        Check(ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out var inserted) &&
+            inserted.Equals(loaded), "inserted magazine and round count");
+        PosePacket.Write(wire, 120, 0);
+        Check(!ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out _), "missing magazine reference");
+        loaded.Encode(wire, room.ToByteArray(), 1);
+        PosePacket.WriteFloat(wire, 128, float.NaN);
+        Check(!ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out _), "invalid magazine position");
+        gun.Encode(wire, room.ToByteArray(), 1);
+        Check(ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out var restored) &&
+            restored.Equals(gun), "firearm snapshot");
+        PosePacket.Write(wire, 84, 5);
+        Check(!ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out _), "invalid chamber");
+        gun.Encode(wire, room.ToByteArray(), 1);
+        PosePacket.WriteFloat(wire, 92, 4);
+        Check(!ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out _), "detached muzzle");
         int received = 0;
         guest.ItemReceived += (s, _) => { Check(s.Equals(state), "item snapshot"); received++; };
         Check(!guest.PublishItem(state) && host.PublishItem(state), "host item authority");
@@ -572,7 +598,7 @@ static class Program
         Thread.Sleep(20);
         guest.Pump(150);
         Check(received == 1 && guest.Rejected == 1, "foreign item snapshot");
-        Console.WriteLine("PASS shared grip, contention, reach, stale ownership, tracking loss and host-only items");
+        Console.WriteLine("PASS shared grip, contention, reach, stale ownership, tracking loss, triggers and magazine snapshots");
     }
 
     static void Main()

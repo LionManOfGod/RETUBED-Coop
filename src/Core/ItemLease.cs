@@ -6,8 +6,22 @@ namespace RetubedCoop
     public readonly struct Grip
     {
         public readonly uint Id, Epoch;
-        public Grip(uint id, uint epoch) { Id = id; Epoch = epoch; }
-        public bool Valid => (Id == 0) == (Epoch == 0);
+        public readonly byte Trigger;
+        public Grip(uint id, uint epoch, byte trigger = 0) { Id = id; Epoch = epoch; Trigger = trigger; }
+        public bool Valid => Id == 0 ? Epoch == 0 && Trigger == 0 : Epoch != 0;
+        public Grip WithTrigger(byte value) => Id == 0 ? default : new Grip(Id, Epoch, value);
+    }
+
+    // Grabbing with the trigger already squeezed must not discharge a shared gun.
+    public sealed class TriggerLatch
+    {
+        private bool ready;
+        public float Read(byte input, long age)
+        {
+            if (age < 0 || age > 150) ready = false;
+            else if (input <= 10) ready = true;
+            return ready ? input / 255f : 0;
+        }
     }
 
     public enum Side : uint { None, Left, Right }

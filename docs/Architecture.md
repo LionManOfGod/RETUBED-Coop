@@ -8,13 +8,13 @@ userdata path. Pair mode also separates host and guest loaders, profiles and log
 
 ## Wire format
 
-Each v3 pose datagram is exactly 260 bytes. All numbers are little endian.
+Each v4 pose datagram is exactly 262 bytes. All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 3 |
+| 2 | Version 4 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit Hub and build fingerprint |
@@ -24,6 +24,7 @@ Header offsets are in bytes.
 | 40, 68, 96 | Head, left grip and right grip |
 | 124, 184 | Left and right firearm, each a uint32 content ID, root pose and muzzle pose |
 | 244, 252 | Left and right grip requests, each a uint32 item ID and uint32 ownership epoch |
+| 260, 261 | Left and right shared trigger pressure, zero to 255 |
 
 Empty slots are zeroed. Firearm roots and muzzles must lie within 2.5 m of
 the head. Two hands on the same firearm transmit one model. In combat mode,
@@ -153,14 +154,19 @@ lifetime. A disconnected stream loses its marker. The last accepted
 sequence survives tracking stalls. Each client draws at most four unlit
 mesh markers with no physics or scripts attached to the marker objects.
 
-## Shared melee items
+## Shared items
 
-Combat mode tracks up to 24 standalone melee objects first picked up by the
-host. The original native body stays on the host. Type 8 uses an 84-byte
+Combat mode tracks up to 24 melee objects and single-barrel self-loading
+firearms first picked up by the host. The original native body stays on the
+host. Type 8 uses a 156-byte
 snapshot. Its header holds a session-local item ID. Offsets 32, 36 and 40
 are uint32 content ID, ownership epoch and sequence. Offset 44 is a uint64
 owner stream (zero if loose). Offset 52 is a uint32 hand selector. Offset
-56 is a world pose. The host publishes ownership changes immediately and
+56 is a world pose. Offsets 84 and 88 are chamber state (none, empty,
+live or spent) and cumulative shots. Offset 92 holds the muzzle pose.
+Offsets 120 and 124 contain magazine content ID and round count. The
+magazine pose starts at 128. Unused fields are zero.
+The host publishes ownership changes immediately and
 repeats complete state at up to 20 Hz. Guests discard old sequences and
 remove visual copies after 600 ms without an update.
 
@@ -174,11 +180,17 @@ path or incapacitation restores native physics and increments the epoch.
 An old request cannot reclaim the released object. Release speed is capped
 at 8 m/s. Storage removes the item from replication.
 
-This does not yet replicate native guest storage, melee damage attribution,
-compound items, attachments or magazine contents. Guests see a rigid
-representation and cannot use native item-specific controls.
+While a guest holds a shared firearm, scoped Harmony patches supply the
+trigger and grip inputs to the host's native fire control and attribute
+damage to that guest during the native firing call. A fresh trigger release
+is required after pickup or a 150 ms tracking gap. The native selector,
+chamber, bolt and first magazine well determine the result. Guest views
+render rigid meshes, magazine pose, muzzle flashes and base gunshot audio.
+Host-held shared guns are excluded from the ordinary hand mesh stream.
+Attachment modifiers, per-round magazine composition on guests, guest
+reload controls, native storage and melee damage attribution remain open.
 
-## Guest fire
+## Guest-local fire
 
 A native gunshot event from a single-barrel firearm with one projectile per
 round submits a type 4 request. The 76-byte datagram includes the shooter

@@ -4,7 +4,7 @@ An experimental, unofficial two-player VR co-op mod for [RETUBED](https://github
 
 **Hub prototype.** The isolated lab exchanges head and hand poses over UDP and
 supports two-way projectile damage against a host-controlled guard. Campaign
-play, shared weapon ownership, persistence and internet matchmaking are pending.
+play, persistent inventories and internet matchmaking are pending.
 
 ## Run the lab
 
@@ -41,6 +41,8 @@ Inspect the BepInEx logs and game summaries under `build/lab` for exceptions.
 ./scripts/Start-Hub.ps1 -ReturnFire
 ./scripts/Start-Hub.ps1 -Revive
 ./scripts/Start-Hub.ps1 -Handoff
+./scripts/Start-Hub.ps1 -Pistol
+./scripts/Start-Hub.ps1 -Magazine
 ```
 
 Threat mode spawns one hostile guard in a disposable desktop Hub. The guard
@@ -63,13 +65,20 @@ damage state. The scripted shot and guard are confined to desktop tests.
 Revive runs a separate desktop pair with scripted head and hand poses. It checks
 lethal damage to the host, a guest rescue, a host rescue and a squad wipe.
 
-## Shared melee items
+## Shared items and firearms
 
-With `-Combat` on both PCs, the host can pick up and drop a standalone
-melee item. A guest can hold grip within 25 cm of its center to lift it.
-Release grip to put it down or throw it. The host simulates the physical
-object. Guest inventory storage, firearm transfers and melee damage credit
-are pending. The `-Handoff` desktop test uses a scripted guest hand.
+With `-Combat` on both PCs, the host can pick up and drop a melee item
+or a single-barrel self-loading firearm. A guest can hold grip within
+25 cm of its center to lift it. Release grip to put it down or throw it.
+The host simulates the physical object. Prepare the firearm on the host
+before handing it over. Release the trigger after pickup, then squeeze
+to fire. The native chamber, magazine and selector remain on the host.
+
+The desktop trials use a scripted guest hand. Handoff passes a hammer,
+Pistol fires one chambered round and Magazine adds one round in a seated
+magazine and checks the second shot. Only the M1911A1 has been tested.
+Guest reloading, inventory storage, attachment controls, grip alignment
+and melee damage credit still need work.
 
 ## Teammate pings
 
@@ -120,7 +129,7 @@ head and torso hitboxes on the host and applies health to guests. Peers show
 held firearm meshes and the host supplies each guest's aim to native AI. Host-side
 enemies appear as visual proxies on guests, using the guest's local game assets.
 Guest fire currently supports single-barrel, single-projectile rounds. Host
-ballistics use the round's base velocity. Shared ammo accounting, weapon
+ballistics use the round's base velocity. Ammo reconciliation for guest-local guns, weapon
 attachments and campaign death handling remain pending. The headset path
 does not spawn a guard.
 

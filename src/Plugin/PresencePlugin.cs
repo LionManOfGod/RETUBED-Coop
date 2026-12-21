@@ -92,7 +92,8 @@ namespace RetubedCoop
                 if (pair && combat && !combatTest && Environment.GetEnvironmentVariable("RETUBED_COOP_REVIVE") == "1")
                     revive = new ReviveTrial();
                 if (pair && combat && !combatTest && Environment.GetEnvironmentVariable("RETUBED_COOP_HANDOFF") == "1")
-                    handoff = new HandoffTrial();
+                    handoff = new HandoffTrial(Environment.GetEnvironmentVariable("RETUBED_COOP_PISTOL") == "1",
+                        Environment.GetEnvironmentVariable("RETUBED_COOP_MAGAZINE") == "1");
                 if (combatTest && pair && Environment.GetEnvironmentVariable("RETUBED_COOP_REPLY") == "1")
                     reply = new ReturnFireTrial();
                 if (combatTest && !guest)
@@ -109,7 +110,7 @@ namespace RetubedCoop
         private static uint RoomFingerprint()
         {
             // Fixed Hub only. Build IDs protect the prototype against mismatched binaries.
-            string identity = "Hub-v3/" + Application.unityVersion + "/" +
+            string identity = "Hub-v4/" + Application.unityVersion + "/" +
                 typeof(Player).Assembly.ManifestModule.ModuleVersionId + "/" +
                 typeof(PresencePlugin).Assembly.ManifestModule.ModuleVersionId;
             uint hash = 2166136261;
@@ -140,8 +141,7 @@ namespace RetubedCoop
                         gate = new DownedFireGate(player);
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
-                        shared = new SharedItems(session, items, player, guest,
-                            id => targets.TryGetValue(id, out var owner) && owner.Active);
+                        shared = new SharedItems(session, items, player, guest, targets);
                         enemies = new EnemyReplication(session, guest, items);
                         fire = new GuestFire(session, items, targets, clock, guest);
                     }
@@ -176,9 +176,10 @@ namespace RetubedCoop
                         {
                             var a = HeldGunView.Held(player.LeftInteractionHand);
                             var b = HeldGunView.Held(player.RightInteractionHand);
-                            var leftGun = HeldGunView.Capture(items, a, frame.Head);
+                            var leftGun = shared.Registered(player.LeftInteractionHand) ? default :
+                                HeldGunView.Capture(items, a, frame.Head);
                             var rightGun = reply != null && guest ? reply.TrialGun :
-                                a == b ? default : HeldGunView.Capture(items, b, frame.Head);
+                                a == b || shared.Registered(player.RightInteractionHand) ? default : HeldGunView.Capture(items, b, frame.Head);
                             frame = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head,
                                 frame.LeftHand, frame.RightHand, leftGun, rightGun);
                         }
@@ -191,7 +192,7 @@ namespace RetubedCoop
                                 var rh = player.RightInteractionHand;
                                 bool active = appliedPhase == Life.Standing;
                                 frame = shared.Request(frame, active && lh.GripInput && !lh.IsHoldingSomething,
-                                    active && rh.GripInput && !rh.IsHoldingSomething);
+                                    active && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
                             }
                         }
                         if (revive != null) frame = revive.Reach(frame, session, guest);
@@ -299,6 +300,9 @@ namespace RetubedCoop
                 Fail(error);
             }
         }
+
+        private static byte Pressure(InteractionHand hand) => (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(
+            Singleton<Footlong.Input>.I.GetAxis1D(Footlong.Input.XRKeyCode.Trigger, hand.xrHand)));
 
         private bool CanPing(ulong id)
         {
@@ -536,6 +540,7 @@ namespace RetubedCoop
         {
             Logger.LogError(error);
             StopSession();
+            handoff?.Cleanup();
             if (smoke) Application.Quit(1);
         }
 

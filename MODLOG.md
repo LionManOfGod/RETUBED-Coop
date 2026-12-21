@@ -139,3 +139,22 @@ disables grip audio on its test item and skips glove collider repositioning
 during scripted drops because desktop hands lack initialized VR motion data
 and physics. VR grips and throws, native guest inventory, melee attribution
 and firearm transfers remain unverified or pending.
+
+## Shared firearm handoff and firing
+
+Protocol v4 carries grip trigger pressure and shared chamber, shot, muzzle
+and seated magazine state. The host runs native fire control and assigns
+the guest damage source during firing. Guest visuals include the magazine,
+muzzle flash and basic shot audio. A fresh trigger release is required
+after pickup or a tracking gap.
+
+The first M1911A1 desktop trial exposed a separate native grip safety.
+After supplying grip input for the active lease the chamber-only trial
+passed. Two paired Magazine trials fired both rounds, including the one
+fed by the native magazine. The host recorded two guest damage source
+assignments. The final guest observed the magazine and both flashes.
+This checks firing and attribution, not projectile hits. Both processes
+exited successfully. The last Magazine guest logged one intermittent
+VirtualJoint.ResetToLockedPose exception during scene teardown.
+The Hammer regression passed with zero exceptions on both clients.
+VR aiming, audio playback and guest reloads remain unverified or pending.

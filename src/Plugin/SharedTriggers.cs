@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using Footlong;
+using Footlong.Content;
+using Footlong.FirearmModules;
+using HarmonyLib;
+using Stopwatch = System.Diagnostics.Stopwatch;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    // Let the native selector, hammer, bolt, chamber and projectile code run as normal.
+    internal sealed class SharedTriggers : IDisposable
+    {
+        internal sealed class Control
+        {
+            public SelfLoadingFirearm Gun;
+            public RemoteTarget Shooter;
+            public readonly TriggerLatch Latch = new TriggerLatch();
+            public float Pressure;
+            public long Received;
+            public uint Credited;
+            public float Peak;
+        }
+
+        private readonly Harmony patch = new Harmony("org.retubed.coop.sharedtrigger");
+        private static readonly Dictionary<FireControlGroup, Control> active =
+            new Dictionary<FireControlGroup, Control>();
+        [ThreadStatic] private static Control firing;
+
+        public SharedTriggers()
+        {
+            try
+            {
+                patch.Patch(AccessTools.Method(typeof(FireControlGroup), nameof(FireControlGroup.UpdateInput)),
+                    postfix: new HarmonyMethod(typeof(SharedTriggers), nameof(Apply)));
+                patch.Patch(AccessTools.Method(typeof(FCGGripSafety), "Update"),
+                    prefix: new HarmonyMethod(typeof(SharedTriggers), nameof(Grip)));
+                patch.Patch(AccessTools.Method(typeof(FirearmBase), nameof(FirearmBase.Fire)),
+                    prefix: new HarmonyMethod(typeof(SharedTriggers), nameof(Begin)),
+                    finalizer: new HarmonyMethod(typeof(SharedTriggers), nameof(End)));
+                patch.Patch(AccessTools.Method(typeof(Player), nameof(Player.GetDamageSource)),
+                    postfix: new HarmonyMethod(typeof(SharedTriggers), nameof(Credit)));
+            }
+            catch { Dispose(); throw; }
+        }
+
+        public Control Start(SelfLoadingFirearm gun, RemoteTarget shooter)
+        {
+            var control = new Control { Gun = gun, Shooter = shooter };
+            active.Add(gun.FireControlGroup, control);
+            return control;
+        }
+
+        public static void Stop(Control control)
+        {
+            if (control != null) active.Remove(control.Gun.FireControlGroup);
+        }
+
+        private static bool Grip(SelfLoadingFirearm ___firearm, FireControlGroup.FCGSelector ___selector,
+            float ___selectTime, ref float ___posNrm)
+        {
+            if (!active.TryGetValue(___firearm.FireControlGroup, out var c) || !c.Shooter.Active ||
+                Stopwatch.GetTimestamp() - c.Received > Stopwatch.Frequency * .15) return true;
+            // The grip is held for the duration of the host-approved lease.
+            ___posNrm = Mathf.MoveTowards(___posNrm, 1,
+                TimeManager.InteractionDeltaTime / Mathf.Max(.001f, ___selectTime));
+            ___selector.SetPositionDirect(___posNrm);
+            return false;
+        }
+
+        private static void Apply(FireControlGroup __instance, ref float ___targetTriggerPos)
+        {
+            if (!active.TryGetValue(__instance, out var c)) return;
+            ___targetTriggerPos = c.Shooter.Active && c.Gun && c.Gun.CanPullTrigger() &&
+                Stopwatch.GetTimestamp() - c.Received <= Stopwatch.Frequency * .15
+                ? __instance.Trigger.RemapTriggerInput(c.Pressure) : 0;
+            c.Peak = Mathf.Max(c.Peak, ___targetTriggerPos);
+        }
+
+        private static void Begin(FirearmBase __instance, out Control __state)
+        {
+            __state = firing;
+            firing = __instance is SelfLoadingFirearm gun && active.TryGetValue(gun.FireControlGroup, out var c)
+                ? c : null;
+        }
+
+        private static void End(Control __state) => firing = __state;
+
+        private static void Credit(ref DamageSource __result)
+        {
+            if (firing == null || !firing.Shooter.Active) return;
+            __result.entity = firing.Shooter.Id;
+            firing.Credited++;
+        }
+
+        public void Dispose()
+        {
+            active.Clear();
+            firing = null;
+            patch.UnpatchSelf();
+        }
+    }
+}

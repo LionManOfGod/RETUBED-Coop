@@ -5,6 +5,8 @@ param(
     [switch]$Smoke,
     [switch]$Threat,
     [switch]$ReturnFire,
+    [switch]$Magazine,
+    [switch]$Pistol,
     [switch]$Handoff,
     [switch]$Revive,
     [switch]$Combat,
@@ -18,6 +20,8 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
 $Root = (Resolve-Path -LiteralPath $Root).Path
+if ($Magazine) { $Pistol = $true }
+if ($Pistol) { $Handoff = $true }
 if ($Handoff) {
     if ($Revive -or $Threat -or $ReturnFire) { throw 'Run -Handoff separately from other trials.' }
     $Pair = $true
@@ -68,6 +72,8 @@ $variables = @{
     RETUBED_COOP_DATA = $profile
     RETUBED_COOP_SMOKE = [int]$Smoke.IsPresent
     RETUBED_COOP_COMBAT = [int]$Combat.IsPresent
+    RETUBED_COOP_MAGAZINE = [int]$Magazine.IsPresent
+    RETUBED_COOP_PISTOL = [int]$Pistol.IsPresent
     RETUBED_COOP_HANDOFF = [int]$Handoff.IsPresent
     RETUBED_COOP_REVIVE = [int]$Revive.IsPresent
     RETUBED_COOP_REPLY = [int]$ReturnFire.IsPresent
@@ -95,11 +101,11 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff)
+            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine)
             # Stagger both Unity asset loads to limit peak disk and memory pressure.
             Start-Sleep -Seconds 12
-            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
-        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent
+            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent
     }
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
@@ -130,6 +136,12 @@ try {
                 }
                 Write-Host 'PASS matching ping coordinates'
             }
+        }
+        if ($Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared magazine fed second shot' -Quiet)) {
+            throw 'Missing magazine cycle verification.'
+        }
+        if ($Pistol -and !$Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest fired shared pistol once' -Quiet)) {
+            throw 'Missing shared gun verification.'
         }
         if ($Handoff -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared item handoff' -Quiet)) {
             throw 'Missing shared item transfer confirmation.'

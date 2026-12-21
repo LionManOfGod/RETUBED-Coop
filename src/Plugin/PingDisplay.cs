@@ -72,7 +72,7 @@ namespace RetubedCoop
         private void Read(InteractionHand hand, DoubleTap button, PingKind kind, long now)
         {
             if (!hand || !button.Update(hand.TriggerInputRaw,
-                !hand.IsHoldingSomething && !hand.HoveringInteractable, now)) return;
+                !hand.GripInput && !hand.IsHoldingSomething && !hand.HoveringInteractable, now)) return;
             var tip = hand.ControllerRefTransform(InteractionHand.ReferenceTransform.Tip);
             if (tip) Cast(kind, tip.position, tip.forward, now);
         }

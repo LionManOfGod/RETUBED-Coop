@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Footlong;
 using Footlong.Content;
 using Footlong.Serialization;
+using Footlong.PortCompat;
+using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -16,7 +18,23 @@ namespace RetubedCoop
         private readonly CombatItems items;
         private readonly Player player;
         private readonly bool guest;
-        private readonly Func<ulong, bool> allowed;
+        private readonly Dictionary<ulong, RemoteTarget> targets;
+        private SharedTriggers triggers;
+        private bool Allowed(ulong id) => targets.TryGetValue(id, out var target) && target.Active;
+        public float PeakPressure { get; private set; }
+        public uint CreditedShots { get; private set; }
+        private static Interactable Primary(Interactable item)
+        {
+            if (item && item.IsCompoundBody && item.compound.root)
+                return item.compound.root.GetComponent<Interactable>();
+            return item;
+        }
+
+        public bool Registered(InteractionHand hand)
+        {
+            var primary = Primary(hand.HoldingInteractable);
+            return primary && bodies.ContainsKey(primary);
+        }
         private readonly Dictionary<Interactable, Body> bodies = new Dictionary<Interactable, Body>();
         private readonly Dictionary<uint, View> views = new Dictionary<uint, View>();
         private readonly List<Interactable> gone = new List<Interactable>();
@@ -24,6 +42,9 @@ namespace RetubedCoop
         private uint nextId;
         private long nextSend;
         private Grip left, right;
+        public uint Flashes { get; private set; }
+        public bool HasMagazineView(uint id) => views.TryGetValue(id, out var view) &&
+            view.Magazine && view.Magazine.GetComponentInChildren<MeshRenderer>();
         public int Count => guest ? views.Count : bodies.Count;
         public ItemState Last { get; private set; }
 
@@ -33,37 +54,66 @@ namespace RetubedCoop
             public long Seen;
             public ObjectHandle<GameObject> Asset;
             public Transform Root;
+            public Light Flash;
+            public AudioProfileGunShot Sound;
+            public long FlashUntil;
+            public Transform Magazine;
+            public ObjectHandle<GameObject> MagazineAsset;
         }
 
         private sealed class Body
         {
             public ItemLease Lease;
-            public uint Content, Sequence;
+            public uint Content, Sequence, Shots;
+            public SelfLoadingFirearm Gun;
+            public SharedTriggers.Control Control;
             public bool Driven;
+            public Interactable Locked;
             public Vector3 Offset, Velocity, LastPosition;
             public Quaternion Rotation;
             public long LastMove;
         }
 
-        public SharedItems(PoseSession session, CombatItems items, Player player, bool guest, Func<ulong, bool> allowed)
+        public SharedItems(PoseSession session, CombatItems items, Player player, bool guest, Dictionary<ulong, RemoteTarget> targets)
         {
             this.session = session;
             this.items = items;
             this.player = player;
             this.guest = guest;
-            this.allowed = allowed;
+            this.targets = targets;
             if (guest) session.ItemReceived += Receive;
+            else PortGameEvents.Shot += OnShot;
+        }
+
+        private void OnShot(Vector3 position, Object source)
+        {
+            if (!(source is SelfLoadingFirearm gun)) return;
+            foreach (var body in bodies.Values)
+            {
+                if (body.Gun != gun) continue;
+                body.Shots++;
+                nextSend = 0;
+                return;
+            }
         }
 
         public void Register(Interactable item)
         {
+            item = Primary(item);
             if (guest || !item || bodies.Count >= Limit || bodies.ContainsKey(item) ||
                 !item.throwable || !item.virtualRigidbody || !item.Rigidbody || item.IsCompoundBody ||
                 !item.TryGetComponent<SerializableObjectRoot>(out var root)) return;
             var def = root.ItemDef.GetAsset();
-            if (!def || !def.HasProperty<ItemMeleeWeaponDef>() || def.HasProperty<ItemFirearmDef>() ||
-                !items.TryGetId(def, out uint content)) return;
-            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content });
+            if (!def || !items.TryGetId(def, out uint content)) return;
+            var gun = item.GetComponent<SelfLoadingFirearm>();
+            if (def.HasProperty<ItemFirearmDef>())
+            {
+                if (!gun || gun.GetBarrels().Length != 1 || !gun.GetBarrel(0).MuzzleTransform ||
+                    gun.GetBarrel(0).chamber == null || gun.FireControlGroup == null) return;
+                if (triggers == null) triggers = new SharedTriggers();
+            }
+            else if (!def.HasProperty<ItemMeleeWeaponDef>()) return;
+            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun });
             Debug.Log($"[Coop] Sharing {def.name} as item {nextId}");
         }
 
@@ -76,8 +126,15 @@ namespace RetubedCoop
 
         private static void Restore(Interactable item, Body body, bool throwing)
         {
+            if (body.Control != null)
+            {
+                SharedTriggers.Stop(body.Control);
+                body.Control = null;
+            }
             if (!body.Driven || !item) return;
             body.Driven = false;
+            if (body.Locked) body.Locked.grabAllowed = true;
+            body.Locked = null;
             item.grabAllowed = true;
             if (item.virtualRigidbody) item.virtualRigidbody.IsKinematic = false;
             if (item.Rigidbody && !item.Rigidbody.isKinematic)
@@ -88,20 +145,21 @@ namespace RetubedCoop
         {
             var lease = body.Lease;
             var pose = PresencePlugin.Capture(item.transform);
-            if (item.IsBeingHeld)
+            var interaction = item.Root;
+            if (interaction.IsBeingHeld)
             {
                 Restore(item, body, false);
-                lease.HostGrab(session.LocalId, item.MainHoldingHand == player.LeftInteractionHand ? Side.Left : Side.Right);
+                lease.HostGrab(session.LocalId, interaction.MainHoldingHand == player.LeftInteractionHand ? Side.Left : Side.Right);
                 return;
             }
             if (lease.Owner == session.LocalId) lease.Release();
-            if (!body.Driven && (!item.grabAllowed || item.Rigidbody.isKinematic)) return;
+            if (!body.Driven && (!interaction.grabAllowed || !item.grabAllowed || item.Rigidbody.isKinematic)) return;
             ulong old = lease.Owner;
-            lease.Resolve(session.Tracks, now, pose, allowed, Clear);
+            lease.Resolve(session.Tracks, now, pose, Allowed, Clear);
             if (lease.Owner == 0)
             {
                 Restore(item, body, old != 0 && session.Tracks.TryGetValue(old, out var track) &&
-                    now - track.ReceivedAt < 150 && allowed(old));
+                    now - track.ReceivedAt < 150 && Allowed(old));
                 return;
             }
             var remote = session.Tracks[lease.Owner];
@@ -115,9 +173,12 @@ namespace RetubedCoop
                 body.Velocity = Vector3.zero;
                 body.LastPosition = item.transform.position;
                 body.LastMove = remote.ReceivedAt;
+                body.Locked = interaction;
+                interaction.grabAllowed = false;
                 item.grabAllowed = false;
                 item.virtualRigidbody.IsKinematic = true;
                 body.Driven = true;
+                if (body.Gun) body.Control = triggers.Start(body.Gun, targets[lease.Owner]);
             }
             Vector3 point = Position(hand) + rotation * body.Offset;
             if ((point - body.LastPosition).sqrMagnitude > 1 ||
@@ -134,8 +195,33 @@ namespace RetubedCoop
                 body.LastMove = remote.ReceivedAt;
                 body.LastPosition = point;
             }
-            item.Rigidbody.MovePosition(point);
-            item.Rigidbody.MoveRotation(rotation * body.Rotation);
+            if (body.Control != null)
+            {
+                var c = body.Control;
+                var grip = lease.Hand == Side.Left ? frame.LeftGrip : frame.RightGrip;
+                long age = now - remote.ReceivedAt;
+                c.Received = System.Diagnostics.Stopwatch.GetTimestamp() -
+                    age * System.Diagnostics.Stopwatch.Frequency / 1000;
+                var muzzle = body.Gun.GetBarrel(0).MuzzleTransform;
+                var aim = new Footlong.AI.ArmedComp.FirearmAim
+                {
+                    present = true, position = muzzle.position, direction = muzzle.forward
+                };
+                var arms = c.Shooter.Arms;
+                arms.armedFirearm = true;
+                if (lease.Hand == Side.Left) arms.firearmAimA = aim;
+                else arms.firearmAimB = aim;
+                c.Shooter.Arms = arms;
+                c.Pressure = c.Latch.Read(grip.Trigger, age);
+                if (!Clear(frame.Head, PresencePlugin.Capture(muzzle))) c.Pressure = 0;
+                PeakPressure = Mathf.Max(PeakPressure, c.Peak);
+                CreditedShots += c.Credited;
+                c.Credited = 0;
+            }
+            var rb = item.Rigidbody;
+            var delta = rotation * body.Rotation * Quaternion.Inverse(item.transform.rotation);
+            rb.MovePosition(point + delta * (rb.position - item.transform.position));
+            rb.MoveRotation(delta * rb.rotation);
         }
 
         public void Update(long now)
@@ -149,10 +235,16 @@ namespace RetubedCoop
                     if (now - view.Seen > 600)
                     {
                         Object.Destroy(view.Root.gameObject);
+                        if (view.Sound) view.Sound.ReleaseSampleData();
+                        view.MagazineAsset?.Release();
                         view.Asset.Release();
                         expired.Add(pair.Key);
                     }
-                    else PresencePlugin.Move(view.Root, view.State.Pose, 1 - Mathf.Exp(-Time.unscaledDeltaTime * 30));
+                    else
+                    {
+                        PresencePlugin.Move(view.Root, view.State.Pose, 1 - Mathf.Exp(-Time.unscaledDeltaTime * 30));
+                        if (view.Flash) view.Flash.enabled = now < view.FlashUntil;
+                    }
                 }
                 foreach (uint id in expired) views.Remove(id);
                 return;
@@ -165,7 +257,7 @@ namespace RetubedCoop
                 var item = pair.Key;
                 var body = pair.Value;
                 if (!item || !item.gameObject.activeInHierarchy || !item.Rigidbody || item.IsCompoundBody ||
-                    (item.throwable.Storable && item.throwable.Storable.IsInStorage))
+                    (item.Root.throwable && item.Root.throwable.Storable && item.Root.throwable.Storable.IsInStorage))
                 {
                     Restore(item, body, false);
                     gone.Add(item);
@@ -176,8 +268,28 @@ namespace RetubedCoop
                 var oldHand = lease.Hand;
                 Drive(item, body, now);
                 if (now < nextSend && oldOwner == lease.Owner && oldHand == lease.Hand) continue;
+                uint magazine = 0, rounds = 0;
+                TrackedPose magazinePose = default;
+                ChamberState chamber = ChamberState.None;
+                TrackedPose muzzle = default;
+                if (body.Gun)
+                {
+                    var well = body.Gun.GetMagazineWell(0);
+                    if (well && well.CurrentMagazine &&
+                        well.CurrentMagazine.TryGetComponent<SerializableObjectRoot>(out var root) &&
+                        items.TryGetId(root.ItemDef.GetAsset(), out magazine))
+                    {
+                        rounds = (uint)well.CurrentMagazine.RoundCount();
+                        magazinePose = PresencePlugin.Capture(well.CurrentMagazine.transform);
+                    }
+                    var barrel = body.Gun.GetBarrel(0);
+                    muzzle = PresencePlugin.Capture(barrel.MuzzleTransform);
+                    chamber = !barrel.chamber.Loaded() ? ChamberState.Empty :
+                        barrel.chamber.LoadedRound().fired ? ChamberState.Spent : ChamberState.Live;
+                }
                 Last = new ItemState(lease.Id, body.Content, lease.Epoch, ++body.Sequence, lease.Owner,
-                    lease.Hand, PresencePlugin.Capture(item.transform));
+                    lease.Hand, PresencePlugin.Capture(item.transform), chamber,
+                    body.Shots, muzzle, magazine, rounds, magazinePose);
                 session.PublishItem(Last);
             }
             foreach (var item in gone) bodies.Remove(item);
@@ -189,7 +301,8 @@ namespace RetubedCoop
             if (!views.TryGetValue(state.Id, out var view))
             {
                 if (views.Count >= Limit || !items.TryGetValue(state.Content, out var item) ||
-                    !item.HasProperty<ItemMeleeWeaponDef>() || item.HasProperty<ItemFirearmDef>()) return;
+                    (state.Chamber == ChamberState.None ? !item.HasProperty<ItemMeleeWeaponDef>() :
+                        !item.HasProperty<ItemFirearmDef>())) return;
                 view = new View { Asset = item.Prefab.GetHandle(), Root = new GameObject("Shared " + item.name).transform };
                 if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root) == 0)
                 {
@@ -197,11 +310,56 @@ namespace RetubedCoop
                     view.Asset.Release();
                     return;
                 }
+                if (state.Chamber != ChamberState.None &&
+                    view.Asset.Object.TryGetComponent<SelfLoadingFirearm>(out var gun) &&
+                    AccessTools.Field(typeof(FirearmBase), "audio_shot")?.GetValue(gun) is
+                        ExternalReference<AudioProfileGunShot> sound && sound.TryGetAsset(out view.Sound))
+                    view.Sound.LoadSampleData();
                 PresencePlugin.Move(view.Root, state.Pose, 1);
                 views.Add(state.Id, view);
             }
             else if (view.State.Content != state.Content || unchecked((int)(state.Sequence - view.State.Sequence)) <= 0)
                 return;
+            if (state.Magazine != view.State.Magazine)
+            {
+                if (view.Magazine) Object.Destroy(view.Magazine.gameObject);
+                view.Magazine = null;
+                view.MagazineAsset?.Release();
+                view.MagazineAsset = null;
+                if (state.Magazine != 0 && items.TryGetValue(state.Magazine, out var mag) &&
+                    mag.HasProperty<ItemRoundContainerDef>())
+                {
+                    view.MagazineAsset = mag.Prefab.GetHandle();
+                    view.Magazine = new GameObject("Inserted magazine").transform;
+                    view.Magazine.SetParent(view.Root, false);
+                    EnemyView.AddRigidMeshes(view.MagazineAsset.Object.transform, view.Magazine);
+                }
+            }
+            if (view.Magazine)
+            {
+                var inverse = Quaternion.Inverse(Rotation(state.Pose));
+                view.Magazine.localPosition = inverse * (Position(state.MagazinePose) - Position(state.Pose));
+                view.Magazine.localRotation = inverse * Rotation(state.MagazinePose);
+            }
+            if (state.Chamber != ChamberState.None && view.State.Id != 0 &&
+                unchecked((int)(state.Shots - view.State.Shots)) > 0)
+            {
+                if (!view.Flash)
+                {
+                    view.Flash = new GameObject("Shared muzzle flash").AddComponent<Light>();
+                    view.Flash.transform.SetParent(view.Root, false);
+                    view.Flash.color = new Color(1, .62f, .18f);
+                    view.Flash.intensity = 5;
+                    view.Flash.range = 2;
+                }
+                PresencePlugin.Move(view.Root, state.Pose, 1);
+                view.Flash.transform.position = Position(state.Muzzle);
+                if (view.Sound && Singleton<global::Audio>.I)
+                    Singleton<global::Audio>.I.PlaySound(view.Sound.Shots, new SoundParamsGunshot
+                        { Transform = view.Flash.transform, Intensity = 1, OcclusionGroup = AudioOcclusionGroup.Far });
+                Flashes++;
+                view.FlashUntil = now + 65;
+            }
             view.State = Last = state;
             view.Seen = now;
         }
@@ -229,24 +387,28 @@ namespace RetubedCoop
             return result;
         }
 
-        public PoseFrame Request(PoseFrame p, bool gripLeft, bool gripRight)
+        public PoseFrame Request(PoseFrame p, bool gripLeft, bool gripRight, byte leftTrigger = 0, byte rightTrigger = 0)
         {
             left = Select(p.LeftHand, gripLeft, left, right);
             right = Select(p.RightHand, gripRight, right, left);
             return new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
-                p.LeftGun, p.RightGun, left, right);
+                p.LeftGun, p.RightGun, left.WithTrigger(leftTrigger), right.WithTrigger(rightTrigger));
         }
 
         public void Dispose()
         {
+            PortGameEvents.Shot -= OnShot;
             session.ItemReceived -= Receive;
             foreach (var pair in bodies) Restore(pair.Key, pair.Value, false);
             foreach (var view in views.Values)
             {
                 if (view.Root) Object.Destroy(view.Root.gameObject);
+                if (view.Sound) view.Sound.ReleaseSampleData();
+                view.MagazineAsset?.Release();
                 view.Asset.Release();
             }
             views.Clear();
+            triggers?.Dispose();
             bodies.Clear();
         }
     }
