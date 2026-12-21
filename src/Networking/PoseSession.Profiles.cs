@@ -62,6 +62,7 @@ namespace RetubedCoop
         public void DisconnectHub()
         {
             if (CampaignSeed.HasValue) return;
+            ClearConversation();
             var packet = new byte[32];
             PosePacket.WriteHeader(packet, session, room, 22, LocalId);
             for (int i = 0; i < 3; i++)

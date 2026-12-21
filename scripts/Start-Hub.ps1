@@ -386,6 +386,25 @@ try {
                     throw 'Missing unique guest greeting and matching host objective.'
                 }
             }
+            if ($env:RETUBED_COOP_TRIAL_ASSIGNMENT -eq '1') {
+                $selected = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[Orders\] Guest selected assignment (.+)$')
+                $created = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Orders\] PASS host accepted guest assignment (.+)$')
+                if ($selected.Count -ne 1 -or $created.Count -ne 1 -or
+                    $selected[0].Matches[0].Groups[1].Value -cne $created[0].Matches[0].Groups[1].Value -or
+                    !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Orders] PASS guest received shared NPC assignment without a local copy.' -Quiet)) {
+                    throw 'Guest assignment, host creation and shared wrist list disagree.'
+                }
+                $stream = [IO.Compression.GZipStream]::new([IO.File]::OpenRead($orders), [IO.Compression.CompressionMode]::Decompress)
+                try {
+                    $reader = [IO.StreamReader]::new($stream)
+                    try { $saved = ($reader.ReadToEnd() | ConvertFrom-Json).Data.TransientWorkOrdersProcTemplate }
+                    finally { $reader.Dispose() }
+                } finally { $stream.Dispose() }
+                if (@($saved | Where-Object {
+                    $_.template -ceq $created[0].Matches[0].Groups[1].Value -and
+                    $_.identity -ceq $credited[0].Matches[0].Groups[1].Value
+                }).Count -ne 1) { throw 'Expected one saved assignment for the greeted NPC and selected template.' }
+            }
             if ($env:RETUBED_COOP_TRIAL_ACTOR -eq '1') {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS shared grip, movement and native health constraints together.' -Quiet)) {
                     throw 'Missing combined guest grip and movement check.'

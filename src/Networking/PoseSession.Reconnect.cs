@@ -80,6 +80,7 @@ namespace RetubedCoop
                 var head = PosePacket.ReadPose(incoming,36);
                 float height = PosePacket.ReadFloat(incoming,64);
                 if (!head.IsValid || !(height >= .3f && height <= 3f)) return false;
+                ClearConversation();
                 RestorePosition?.Invoke(head,height);
                 restoredThrough = localFrame.Sequence;
                 restoredSequence = anchor;

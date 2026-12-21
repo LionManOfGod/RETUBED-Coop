@@ -27,6 +27,7 @@ namespace RetubedCoop
 
         private void BeginReturn(Guid key, long now, bool extracted)
         {
+            ClearConversation();
             RemoveAbsentAtExit(now);
             Extracted = extracted;
             ReturnSession = key;

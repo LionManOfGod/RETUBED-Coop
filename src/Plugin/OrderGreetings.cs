@@ -11,9 +11,8 @@ using Conversation = Footlong.SosigNPCConversationRuntime;
 
 namespace RetubedCoop
 {
-    // Relay only the native discovery event. The host resolves its own NPC
-    // and never runs a remote dialogue callback or accepts an assignment.
-    internal sealed class OrderGreetings : IDisposable
+    // The host resolves its own NPC for discovery and assignment requests.
+    internal sealed partial class OrderGreetings : IDisposable
     {
         private static readonly AccessTools.FieldRef<Conversation,float> Radius =
             AccessTools.FieldRefAccess<Conversation,float>("interactRadius");
@@ -26,7 +25,7 @@ namespace RetubedCoop
         private long began;
         private bool sent;
         private int observed;
-        internal bool Ready => !trial || observed == 1;
+        internal bool Ready => !trial || (observed == 1 && (!assignmentTrial || created));
 
         internal OrderGreetings(PoseSession session,System.Diagnostics.Stopwatch clock,
             Dictionary<ulong,RemoteTarget> targets,bool trial)
@@ -36,6 +35,7 @@ namespace RetubedCoop
             this.targets = targets;
             this.trial = trial;
             tracker = Singleton<EventTracker>.I;
+            BindAssignments();
             if (session.HostEndpoint == null) session.GuestGreeting = Receive;
             if (session.HostEndpoint != null || trial) tracker.OnEventTracked.AddListener(Observe);
         }
@@ -51,7 +51,8 @@ namespace RetubedCoop
                 identity.RefId != c.npc.identity.RefId) return;
             if (session.HostEndpoint != null)
             {
-                if (session.Greet(identity.RefId,clock.ElapsedMilliseconds) && trial)
+                contact = session.Greet(identity.RefId,clock.ElapsedMilliseconds) ? c : null;
+                if (contact && trial)
                     Debug.Log($"[Orders] Guest greeted {identity.RefId}");
                 return;
             }
@@ -79,6 +80,7 @@ namespace RetubedCoop
             foreach (var c in Object.FindObjectsByType<Conversation>(FindObjectsSortMode.None))
             {
                 if (!Available(c) || c.npc.identity.RefId != identity || !Near(c,frame.Head)) continue;
+                contacts[id] = c;
                 OrderCredit.TrackGuest(id,Event.FindSosig,c,c.npc.identity);
                 return true;
             }
@@ -89,12 +91,17 @@ namespace RetubedCoop
         // then enter the stock interaction routine at the end of its wave check.
         internal PoseFrame TrialPose(PoseFrame frame,long now)
         {
-            if (!trial || session.HostEndpoint == null || (sent && now-began>1200)) return frame;
+            if (!trial || session.HostEndpoint == null || (sent && now-began>1200 && (!assignmentTrial || displayed))) return frame;
             if (!selected)
             {
-                selected = Object.FindObjectsByType<Conversation>(FindObjectsSortMode.None).Where(Available)
+                selected = Object.FindObjectsByType<Conversation>(FindObjectsSortMode.None).Where(c => Available(c) && (!assignmentTrial || Templates(c).Any()))
                     .OrderBy(c => c.npc.identity.RefId,StringComparer.Ordinal).FirstOrDefault();
-                if (!selected) return frame;
+                if (!selected)
+                {
+                    if (began == 0) began = now;
+                    if (now-began > 8000) throw new InvalidOperationException("No available NPC for the conversation trial.");
+                    return frame;
+                }
                 began = now;
             }
             var target = selected.npc.Sosig.body.HeadLink.transform.position;
@@ -106,6 +113,11 @@ namespace RetubedCoop
                 AccessTools.Method(typeof(Conversation),"StartInteracting").Invoke(selected,null);
                 AccessTools.Method(typeof(Conversation),"EndInteraction").Invoke(selected,new object[] {false});
             }
+            if (assignmentTrial && sent)
+            {
+                TrialAssignment(now);
+                if (!displayed && now-began>8000) throw new InvalidOperationException("Guest assignment did not reach the shared wrist list.");
+            }
             return new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,head,head);
         }
 
@@ -113,6 +125,11 @@ namespace RetubedCoop
         {
             if (tracker) tracker.OnEventTracked.RemoveListener(Observe);
             session.GuestGreeting = null;
+            session.GuestAssignment = null;
+            session.AssignmentResult = null;
+            if (guestRelay == this) guestRelay = null;
+            hooks?.UnpatchSelf();
+            Decision(false);
         }
     }
 }

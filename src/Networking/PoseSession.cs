@@ -162,7 +162,8 @@ namespace RetubedCoop
             LocalHealth = health;
             if (health.Phase == Life.Standing) return;
             // Down and revival can both arrive before this pump retries input.
-            exitUntil = requestUntil = scanUntil = greetingUntil = 0;
+            exitUntil = requestUntil = scanUntil = 0;
+            ClearConversation();
             pressing = false;
             Waiting = ResourceAction.None;
         }
@@ -232,6 +233,8 @@ namespace RetubedCoop
                 if (entry.Value.Expired(now)) expired.Add(entry.Key);
             foreach (ulong id in expired)
             {
+                tracks[id].ClearGreeting();
+                if (host != null && id == leader) ClearConversation();
                 pendingPersonal.Remove(id);
                 repairs.Remove(id);
                 tracks[id].RestartReceipt = null;
@@ -279,6 +282,7 @@ namespace RetubedCoop
             RetryWithdrawal(now);
             RetryScan(now);
             RetryGreeting(now);
+            RetryAssignment(now);
             RetryPress(now);
             TickTravel(now);
             TickBay(now);
@@ -298,6 +302,8 @@ namespace RetubedCoop
             if ((length == TravelSize || length == TravelSize+20) && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
             if (length >= 4 && incoming[3] == 59) return ReceiveGreeting(source,length,now);
+            if (length >= 4 && (incoming[3] == 60 || incoming[3] == 61))
+                return ReceiveAssignment(source,length,now);
             if (host == null && length >= 4 && incoming[3] == 4) return ReceiveShot(source, length, now);
             if (length >= 4 && incoming[3] == 12) return ReceiveBalance(length);
             if (length >= 4 && (incoming[3] == 51 || incoming[3] == 57 || incoming[3] == 58)) return ReceivePersonal(source,length,now);
@@ -423,6 +429,11 @@ namespace RetubedCoop
             return true;
         }
 
-        public void Dispose() => socket.Dispose();
+        public void Dispose()
+        {
+            AssignmentResult = null;
+            ClearConversation();
+            socket.Dispose();
+        }
     }
 }

@@ -41,6 +41,8 @@ namespace RetubedCoop
                     GreetingText.GetBytes(identity,0,identity.Length,greetingPacket,GreetingHeader);
             }
             catch (EncoderFallbackException) { return false; }
+            ClearConversation();
+            conversationUntil = now+ConversationLifetime;
             PosePacket.WriteHeader(greetingPacket,session,room,59,LocalId);
             PosePacket.Write(greetingPacket,32,stamp);
             PosePacket.Write(greetingPacket,36,LocalHealth?.Revision ?? 0);
@@ -85,10 +87,13 @@ namespace RetubedCoop
             // Consume even a denied action so a retry cannot bypass a cooldown,
             // cross a revive, or turn an earlier failed proximity check into a grant.
             track.LastGreeting = stamp;
+            track.ClearGreeting();
             if (now-track.GreetingAt < 400 || !track.AllowsInput(stamp,PosePacket.Read(incoming,36)) ||
                 !CanInteract(id) || GuestGreeting == null) return false;
             track.GreetingAt = now;
-            return GuestGreeting(id,identity,track.Latest);
+            if (!GuestGreeting(id,identity,track.Latest)) return false;
+            track.GreetingNpc = identity;
+            return true;
         }
     }
 }

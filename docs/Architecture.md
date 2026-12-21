@@ -95,6 +95,23 @@ passes its own conversation component and identity to the task tracker
 with the guest as contributor. It does not open a host dialogue, select a
 response, accept an assignment or grant a reward directly.
 
+Protocol 58 binds one assignment decision to each guest's last confirmed
+greeting for up to 90 seconds. Type 60 carries the greeting pose stamp at
+byte 32, current pose stamp at 36, life revision at 40 and procedural flag
+in bit 0 at 44. Bytes 45 onward contain a strict UTF-8 story or template
+reference (1–192 bytes). Type 61 echoes the request with approval in bit 1.
+The guest retries every 100 ms for up to 1.5 seconds. The host caches
+both approvals and denials so a retry cannot create another task.
+
+The guest pauses the native assignment node and skips local creation.
+The host rechecks the same NPC, proximity, facing, visibility and permission
+to give work. Story requests must match the next available unfinished
+story in the host's refreshed list. Procedural templates must belong to
+that NPC, meet the host's level limits and pass active order checks.
+The host rolls objectives and rewards. Approval resumes the next dialogue
+node. Denial or timeout ends that branch. A lost approval can leave an
+accepted task on the shared board even after a timeout.
+
 The host intercepts the native completion payout after the loot roll.
 It serializes each reward once and writes a pending payout in the slot
 before paying anyone. Each account update includes the full payout and
@@ -181,7 +198,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 57 |
+| 2 | Version 58 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |

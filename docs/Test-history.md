@@ -6,6 +6,12 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 58 guest assignments
+
+- **Desktop pair.** Host `player_20261221_171742.log` and guest `player_20261221_171755.log` ran the greeting trial with `RETUBED_COOP_TRIAL_ASSIGNMENT=1` and seed −2000510018. The guest selected Foremeat's `WOT_Augmeatations_Tech`. The host saved one matching entry and the guest created no local copy. Both wrist lists showed two orders after facility travel. Both logs were free of exceptions. The added save assertion also passed against this checkpoint.
+- **Loopback.** Reordering, lost approvals and denials, wrong routes, mismatched replies, duplicate requests, cooldowns, expiry, travel, revival and reconnect passed. All 110 automated groups and build compatibility passed.
+- **Limits.** The disposable trial used a scripted pose, level 10000 for template eligibility and a scripted native assignment node. Physical dialogue selection, normal level gating, story acceptance, preview agreement and guest turn-in remain unverified.
+
 ## Protocol 57 guest greetings
 
 - **Desktop Hub.** Host `player_20261221_171025.log` and guest `player_20261221_171039.log` passed `Start-Hub.ps1 -Pair -Campaign` with `RETUBED_COOP_TRIAL_GREETING=1` and seed −2000510018. The guest used a scripted pose and entered the native StartInteracting routine after the wave recognition step. The host received the Foremeat identity once and resolved its own NPC. A disposable generic discovery objective advanced once with the matching identity and stayed unchanged with the identity filter cleared. Both processes completed the facility trial with zero exceptions.

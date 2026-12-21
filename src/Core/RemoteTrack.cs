@@ -19,6 +19,7 @@ namespace RetubedCoop
             if (Initialized && (incapacitated || phase != Life.Standing))
                 interruptedThrough = Latest.TimeMilliseconds;
             incapacitated = phase != Life.Standing;
+            if (incapacitated) ClearGreeting();
         }
 
         // A newer pose can be in flight at revival. The request itself must
@@ -71,6 +72,14 @@ namespace RetubedCoop
         internal uint? LastPing, LastPress;
         internal uint? LastGreeting;
         internal long GreetingAt = -400;
+        internal string GreetingNpc;
+        internal byte[] AssignmentReply;
+        internal long AssignmentAt = -400;
+        internal void ClearGreeting()
+        {
+            GreetingNpc = null;
+            AssignmentReply = null;
+        }
         // A rejected sequence is remembered without starting a cooldown.
         internal long PressedAt = -350, WithdrewAt = -400;
         internal uint? LastWithdrawal, LastScan;

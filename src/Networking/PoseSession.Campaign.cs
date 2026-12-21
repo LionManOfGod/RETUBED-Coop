@@ -135,6 +135,7 @@ namespace RetubedCoop
 
         private void BeginTravel(ulong owner, int seed, long now)
         {
+            ClearConversation();
             if (host == null) Departing?.Invoke(now);
             leader = owner;
             CampaignSeed = seed;
