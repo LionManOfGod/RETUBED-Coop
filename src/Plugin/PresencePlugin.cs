@@ -732,7 +732,9 @@ namespace RetubedCoop
                     SendHealth(entry.Key, entry.Value.Member.State, resend);
                 if (resend) lastHealthSend = now;
             }
+            revive?.BeforeGate(player, items, state.Phase);
             gate.Set(state.Phase);
+            revive?.AfterGate(player, state.Phase);
             float native = state.Phase == Life.Standing ? state.Health : 1;
             if (player.CurrentHealth != native) player.SetHealth(native);
             if (appliedRevision != state.Revision)

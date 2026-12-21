@@ -2,6 +2,7 @@ using System;
 using Footlong;
 using Footlong.Damage;
 using UnityEngine;
+using HarmonyLib;
 
 namespace RetubedCoop
 {
@@ -12,6 +13,50 @@ namespace RetubedCoop
         private long started;
         private long settled;
         private bool sawHostProgress, sawGuestProgress, sawHostRecovery, sawGuestRecovery;
+
+        private Interactable probe;
+        private bool checkedDown, checkedRecovery;
+
+        internal void BeforeGate(Player player, CombatItems items, Life phase)
+        {
+            if (phase != Life.Down || checkedDown) return;
+            var hand = player.RightInteractionHand;
+            probe = Items.SpawnItem(items.TrialItem("extref://footlong.base/M1911A1_7rd_Magazine"),
+                hand.transform.position, Quaternion.identity).GetComponent<Interactable>();
+            hand.ForceGrab(probe);
+            if (!hand.IsHoldingSomething) throw new InvalidOperationException("Failed to hold trial magazine.");
+        }
+
+        internal void AfterGate(Player player, Life phase)
+        {
+            var hand = player.RightInteractionHand;
+            if (phase == Life.Down && !checkedDown)
+            {
+                if (hand.IsHoldingSomething) throw new InvalidOperationException("Downed hand retained equipment.");
+                hand.ForceGrab(probe);
+                if (hand.IsHoldingSomething) throw new InvalidOperationException("Downed hand picked up equipment.");
+                var movement = player.LocomotionController;
+                var cc = player.CharacterController;
+                cc.SetMoveVector(Vector3.forward);
+                var teleport = AccessTools.Field(typeof(LocomotionController), "oldInput");
+                var swing = AccessTools.Field(typeof(LocomotionController), "m_curArmSwingerImpetus");
+                teleport.SetValue(movement, true);
+                swing.SetValue(movement, 1f);
+                AccessTools.Method(typeof(LocomotionController), "Update").Invoke(movement, null);
+                AccessTools.Method(typeof(LocomotionController), "FixedUpdate").Invoke(movement, null);
+                if ((bool)teleport.GetValue(movement) || (float)swing.GetValue(movement) != 0 ||
+                    (Vector3)AccessTools.Field(typeof(RaycastCharacterController), "moveVector").GetValue(cc) != Vector3.zero)
+                    throw new InvalidOperationException("Downed locomotion remained active.");
+                checkedDown = true;
+            }
+            if (phase != Life.Standing || !checkedDown || checkedRecovery) return;
+            hand.ForceGrab(probe);
+            if (!hand.IsHoldingSomething) throw new InvalidOperationException("Grab blocked after revival.");
+            DownedFireGate.Release(hand);
+            UnityEngine.Object.Destroy(probe.gameObject);
+            checkedRecovery = true;
+            Debug.Log("[CoopTrial] PASS downed movement and pickup blocked, grab restored on revive.");
+        }
 
         public PoseFrame Reach(PoseFrame frame, PoseSession session, bool guest)
         {

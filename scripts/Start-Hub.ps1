@@ -574,6 +574,9 @@ try {
         if ($Handoff -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared item handoff' -Quiet)) {
             throw 'Missing shared item transfer confirmation.'
         }
+        if ($Revive -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS downed movement and pickup blocked, grab restored on revive.' -Quiet)) {
+            throw 'Missing downed movement and pickup verification.'
+        }
         if ($Revive -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'saw both revives and wipe' -Quiet)) {
             throw 'Missing revival or wipe evidence.'
         }

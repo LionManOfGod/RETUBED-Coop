@@ -419,8 +419,13 @@ Shared firearms already emit a native event when fired on the host.
 
 The host blocks guest shots from downed players. A session-scoped Harmony
 prefix stops FirearmBase.Fire on locally held guns while incapacitated.
-Direct scripted death paths, movement restrictions, item use, spectator
-mode and save cleanup remain open.
+The local hand drops held items and blocks direct and distance grabs.
+While incapacitated, the local locomotion controller skips input and
+clears the teleport release latch, arm swing momentum and move vector.
+Headset tracking, gravity and scene-directed travel continue. Returning
+to Standing restores normal input. These local restrictions assume
+cooperative clients. Direct scripted death paths, interactions that
+bypass hand grabs, spectator mode and save cleanup remain open.
 The test uses unarmored hitboxes and a common maximum health for all players.
 
 ## Enemy replication
