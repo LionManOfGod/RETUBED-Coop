@@ -465,3 +465,16 @@ The separate single-item regression and all 30 standalone groups
 passed. All clients exited successfully. Native Throwable and
 VirtualJoint cleanup errors and asset handle warnings remain.
 Guest pneumatic grids still exclude multi-part weapons.
+
+## Private guest firearm extraction
+
+Two desktop clients ran the Upper Reach seed -2000510018 with
+RETUBED_COOP_TRIAL_GUN_GRID=1. A full grid returned the original
+M1911A1. The empty guest grid took the 3 by 1 assembly and both peers
+saw item 38 on withdrawal. Sending it credited the guest only. The
+host reopened the guest account and restored the same catalog IDs,
+instance seeds, chamber, three ordered rounds and Magma45 mount.
+The separate magazine trial passed on item 24, including a fired
+middle round. All 30 standalone groups passed. Native Throwable and
+VirtualJoint exceptions remain in scene cleanup. Other firearms, VR
+and permanent disconnect recovery remain unverified.

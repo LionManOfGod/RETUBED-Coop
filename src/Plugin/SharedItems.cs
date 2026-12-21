@@ -262,14 +262,13 @@ namespace RetubedCoop
         internal Side TakeLocalCopy(Interactable item)
         {
             Side hand = Side.None;
-            if (item.IsBeingHeld)
+            var root = item.Root;
+            if (root.IsBeingHeld)
             {
-                if (item.MainHoldingHand == player.LeftInteractionHand) hand = Side.Left;
-                if (item.MainHoldingHand == player.RightInteractionHand) hand = Side.Right;
-                item.ForceDrop();
+                if (root.MainHoldingHand == player.LeftInteractionHand) hand = Side.Left;
+                if (root.MainHoldingHand == player.RightInteractionHand) hand = Side.Right;
             }
-            item.gameObject.SetActive(false);
-            Object.Destroy(item.gameObject);
+            ConsumeAssembly(item);
             return hand;
         }
 
@@ -280,10 +279,10 @@ namespace RetubedCoop
             {
                 var p = hand == Side.Left ? track.Latest.LeftHand : track.Latest.RightHand;
                 if (Vector3.Distance(item.transform.position, Position(p)) < 1.25f &&
-                    Clear(track.Latest.Head, p)) item.transform.position = Position(p);
+                    Clear(track.Latest.Head, p)) item.Root.transform.position += Position(p) - item.transform.position;
             }
-            item.gameObject.SetActive(true);
-            item.Rigidbody.position = item.transform.position;
+            item.Root.gameObject.SetActive(true);
+            item.Rigidbody.position = item.Root.transform.position;
             item.Rigidbody.linearVelocity = Vector3.zero;
         }
 
@@ -291,11 +290,11 @@ namespace RetubedCoop
         {
             if (!item || !bodies.TryGetValue(item, out var body) || body.Suspended ||
                 !body.Generated || body.Content != content || body.Lease.Epoch != epoch ||
-                CurrentHolder(item, now) != playerId) return false;
+                CurrentHolder(item, now) != playerId || !CanStoreAssembly(item)) return false;
             Restore(item, body, false);
             body.Suspended = true;
             body.Lease.Invalidate();
-            item.gameObject.SetActive(false);
+            item.Root.gameObject.SetActive(false);
             return true;
         }
 

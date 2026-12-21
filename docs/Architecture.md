@@ -204,7 +204,8 @@ friendlies, loot, alert behavior and events before cleanup need further work.
 
 The Hub uses each client's native inventory and resource panel. Pneumatic
 station controls, storage capacity and extraction remain client-local.
-Guests can pass standalone magazines, resource packs and simple loot from a live
+Guests can pass standalone magazines, assembled self-loading firearms,
+resource packs and simple loot from a live
 hand into an open extraction grid. The host checks the item ID, content, grip epoch, active holder and
 distance to an extraction station. The guest checks the private container
 and grid capacity. No container inventory is sent to peers.
@@ -217,6 +218,18 @@ a uint32 catalog ID and a one-byte fired flag. Only reservation responses
 carry rounds. The maximum is 200 rounds, or 1,060 bytes for the datagram.
 The receiving client checks ammunition compatibility and capacity and
 compares the reconstructed magazine with the snapshot before storage.
+A high bit at 56 identifies a firearm. The lower bits give its inserted
+round count. Offsets 60, 64 and 68 hold magazine ID, magazine seed and
+chamber round ID. Zero IDs mean absent. Offset 72 contains the part count
+and a spent chamber flag in bit 8. Each 20-byte part stores a catalog ID,
+instance seed, parent, socket, mount slot, attachment point, rail direction,
+rail position and thread turns. Parents must precede children. Up to 24
+parts and 200 ordered rounds fit subject to a 1,200-byte packet limit.
+The guest rebuilds the assembly using native parts and checks a fresh
+snapshot against the received data before storing it in the private grid.
+The host saves the original native assembly to the guest account. Preview
+state never replaces the authoritative save.
+
 Each guest has one outstanding transfer. The host suspends
 the physical body and invalidates its grip before replying. A guest
 stores the item once and retries the result every 150 ms until acknowledged.
@@ -230,8 +243,8 @@ item transitions. Neither grid layout nor lever motion is transmitted.
 The last outcome survives a
 temporary tracking timeout. A permanent disconnect can leave a reserved
 pack unavailable for the rest of the level because the host cannot know
-whether the guest stored it. Durable reconciliation and transfers of
-stateful items still need implementation.
+whether the guest stored it. Durable reconciliation and support for
+other weapon mechanisms remain open.
 
 In campaign facilities, native VendOS owns one host pool of meat, metal
 and mustard capped at 5,000 each. The pool resets with the level. Menu

@@ -111,7 +111,7 @@ namespace RetubedCoop
             return indices != null && indices.OrderBy(i => i).SequenceEqual(Enumerable.Range(0,state.Objects.Count));
         }
 
-        private static bool Complete(Interactable root, int count)
+        internal static bool Complete(Interactable root, int count)
         {
             if (!root || !root.virtualRigidbody) return false;
             var group = root.virtualRigidbody.parent;
@@ -180,11 +180,19 @@ namespace RetubedCoop
             active.Append(active.session.LocalId, added);
         }
 
+        internal CompoundObjectState ReopenTrialWithdrawal(ulong player)
+        {
+            if (!trial) throw new InvalidOperationException("Trial account required.");
+            var account = new CampaignAccount(Folder(player), owners[player]);
+            return Load(account.Stash.Single());
+        }
+
         public void ExtractGuest(ulong player, Interactable item)
         {
             // Save the original host object, never a serialized graph supplied by a peer.
-            var state = ObjectSerialization.SaveObjectState(item.gameObject, true);
-            if (state == null || state.Objects.Count != 1) throw new InvalidDataException("Invalid guest extraction.");
+            var state = ObjectSerialization.SaveObjectState(item.gameObject, !item.GetComponent<SelfLoadingFirearm>());
+            if (!Supported(state) || (item.GetComponent<SelfLoadingFirearm>() && !Complete(item,state.Objects.Count)))
+                throw new InvalidDataException("Invalid guest extraction.");
             Append(player, new List<CompoundObjectState> { state });
         }
 

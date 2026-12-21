@@ -251,6 +251,14 @@ try {
                 if (!$saved) { throw 'Missing saved magazine confirmation.' }
                 $packId = $saved.Matches[0].Groups[1].Value
             }
+            if ($env:RETUBED_COOP_TRIAL_GUN_GRID -eq '1') {
+                $saved = Select-String -LiteralPath $peer.FullName -Pattern 'PASS saved pistol (id=\d+) parts=3' | Select-Object -Last 1
+                if (!$saved) { throw 'Missing saved pistol confirmation.' }
+                $packId = $saved.Matches[0].Groups[1].Value
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "PASS reopened guest pistol $packId parts=3" -Quiet)) {
+                    throw 'Guest account pistol did not survive reload.'
+                }
+            }
             $tube = "PASS private extraction $packId"
             if ((Select-String -LiteralPath $log.FullName,$peer.FullName -SimpleMatch '[Tube] Testing' -Quiet) -or
                 $env:RETUBED_COOP_TRIAL_SEED -eq '-2000510018') {

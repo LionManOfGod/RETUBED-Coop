@@ -107,8 +107,8 @@ the recycler, drop shared objects into the chute and press recycle.
 Dispensed packs appear on the shared shelf for anyone to take.
 
 Each player controls their own pneumatic extraction grids and handles.
-As a guest, hold a resource pack, standalone magazine or supported
-single-piece loot within 23 cm of the center of an open grid for 0.55
+As a guest, hold a shared resource pack, standalone magazine, supported
+self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
 seconds. Both peers need protocol version 5. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
@@ -116,7 +116,12 @@ the shared world while stored. A full grid returns it to the level.
 Pull an item out to make it visible and available to everyone again.
 Keep gripping and move it clear of the grid before storing it again.
 Use the local send lever to extract the contents for yourself.
-Guest transfers of compound gear and other stateful items are pending.
+The grid checks the size of the assembled weapon. Guest weapons need a
+single barrel, at most one detachable magazine well and no internal
+magazine. The host keeps the original while the grid displays a local
+copy. Unsupported assemblies return to the level. The desktop weapon
+trial uses RETUBED_COOP_TRIAL_GUN_GRID=1 and RETUBED_COOP_TRIAL_SEED=-2000510018
+with the paired campaign test.
 If the guest disconnects mid-transfer and never returns, the pack may
 remain reserved until the level ends.
 

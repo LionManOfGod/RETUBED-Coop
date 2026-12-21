@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -309,14 +310,45 @@ static partial class Program
         Check(ExtractedItem.Read(bytes, size).Rounds.Length == 0, "empty magazine");
         size = new ExtractedItem(1).Write(bytes);
         Check(ExtractedItem.Read(bytes, size).Rounds == null, "ordinary loot");
-        Console.WriteLine("PASS extraction payload bounds, empty magazine and ordinary loot");
+        var assembly = new ExtractedItem.Weapon {
+            Magazine = 35, MagazineSeed = -20, Chamber = 42, Fired = true,
+            Mounts = new[] {
+                new ExtractedItem.Mount { Item = 85, Seed = 44, Socket = 2, Slot = 1, Point = 3, Rail = -.03f, Flipped = true },
+                new ExtractedItem.Mount { Item = 12, Parent = 1, Turns = .5f } }
+        };
+        size = new ExtractedItem(888, cartridges, assembly).Write(bytes);
+        var packed = ExtractedItem.Read(bytes, size);
+        Check(packed.Seed == 888 && packed.Rounds[199] == (200u,true) && packed.Gun.Magazine == 35 &&
+            packed.Gun.MagazineSeed == -20 && packed.Gun.Fired && packed.Gun.Chamber == 42 &&
+            packed.Gun.Mounts.SequenceEqual(assembly.Mounts), "assembled weapon round trip");
+        Check(ExtractedItem.Read(bytes,size-1) == null, "truncated weapon");
+        bytes[ExtractedItem.GunHeader+8] = 1;
+        Check(ExtractedItem.Read(bytes,size) == null, "cyclic weapon mount");
+        bytes[ExtractedItem.GunHeader+8] = 0;
+        PosePacket.WriteFloat(bytes, ExtractedItem.GunHeader+16, float.NaN);
+        Check(ExtractedItem.Read(bytes,size) == null, "invalid threaded attachment");
+        size = new ExtractedItem(7,null,new ExtractedItem.Weapon()).Write(bytes);
+        Check(ExtractedItem.Read(bytes,size).Gun.Magazine == 0 && ExtractedItem.Read(bytes,size).Rounds == null,
+            "unloaded weapon without a magazine");
+        size = new ExtractedItem(7,Array.Empty<(uint,bool)>(),new ExtractedItem.Weapon { Magazine = 5 }).Write(bytes);
+        Check(ExtractedItem.Read(bytes,size).Rounds.Length == 0, "empty inserted magazine");
+        bool refused = false;
+        try
+        {
+            new ExtractedItem(5,cartridges,new ExtractedItem.Weapon { Magazine = 35,
+                Mounts = Enumerable.Repeat(assembly.Mounts[0],7).ToArray() });
+        }
+        catch (ArgumentException) { refused = true; }
+        Check(refused,"assembled weapon packet budget");
+        Console.WriteLine("PASS extraction payload bounds, assembled weapons, empty magazine and ordinary loot");
         int reserved = 0, stored = 0, returned = 0, committed = 0;
         host.ReservePack = (player, item, epoch, content, now) =>
         {
             if (player != guest.LocalId || item != 37 || content != 123 || epoch != reserved + 1) return null;
             reserved++;
             if (reserved == 3) return new ExtractedItem(-98765, cartridges);
-            return new ExtractedItem(-98765, new[] { (41u, false), (42u, true), (41u, true) });
+            return new ExtractedItem(-98765, new[] { (41u, false), (42u, true), (41u, true) },
+                reserved == 2 ? assembly : null);
         };
         guest.StorePack = (item, content, seed) =>
         {
@@ -329,6 +361,8 @@ static partial class Program
             }
             Check(seed.Seed == -98765 && seed.Rounds.Length == 3 && seed.Rounds[0] == (41u, false) &&
                 seed.Rounds[1] == (42u, true) && seed.Rounds[2] == (41u, true), "native seed and ordered rounds");
+            Check(stored == 0 ? seed.Gun == null : seed.Gun?.Magazine == 35 &&
+                seed.Gun.Mounts.SequenceEqual(assembly.Mounts), "private weapon assembly over UDP");
             return ++stored == 2;
         };
         other.StorePack = (item, content, seed) => throw new Exception("Private pack leaked.");

@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 
 namespace RetubedCoop
 {
-    internal sealed class PrivateExtraction : IDisposable
+    internal sealed partial class PrivateExtraction : IDisposable
     {
         private readonly CampaignStorage storage;
         private readonly PoseSession session;
@@ -29,6 +29,7 @@ namespace RetubedCoop
             public uint Id, Epoch, Content;
             public PneumaticContainer Container;
             public Storable Item;
+            public Interactable Primary;
         }
         private readonly List<Entry> local = new List<Entry>();
         private readonly Queue<(Entry Item, Side Hand, bool Sent)> leaving = new Queue<(Entry, Side, bool)>();
@@ -63,7 +64,7 @@ namespace RetubedCoop
             if (!root.TryGetComponent<SerializableObjectRoot>(out var serial) ||
                 !root.TryGetComponent<Storable>(out _) || !root.TryGetComponent<Interactable>(out _) ||
                 serial.ItemDef.GetAsset() != def) return false;
-            if (modules.Contains(def)) return true;
+            if (modules.Contains(def) || root.GetComponent<SelfLoadingFirearm>()) return true;
             if (root.GetComponentsInChildren<SerializableObjectRoot>(true).Length != 1) return false;
             if (!root.TryGetComponent<Magazine>(out var mag)) return serial.Components.Length == 0;
             return serial.Components.Length == 1 && serial.Components[0].Target == mag &&
@@ -73,6 +74,7 @@ namespace RetubedCoop
         private ExtractedItem Capture(GameObject root)
         {
             int seed = root.GetComponent<SerializableObjectRoot>().InstanceSeed;
+            if (root.TryGetComponent<SelfLoadingFirearm>(out var firearm)) return CaptureWeapon(firearm,seed);
             if (!root.TryGetComponent<Magazine>(out var mag)) return new ExtractedItem(seed);
             if (mag.RoundCount() > ExtractedItem.Limit) return null;
             var loaded = mag.GetLoadedRounds();
@@ -88,6 +90,7 @@ namespace RetubedCoop
         private bool Restore(GameObject root, ExtractedItem data)
         {
             root.GetComponent<SerializableObjectRoot>().InstanceSeed = data.Seed;
+            if (root.GetComponent<SelfLoadingFirearm>()) return false;
             if (!root.TryGetComponent<Magazine>(out var mag)) return data.Rounds == null;
             if (data.Rounds == null) return false;
             var loaded = new RoundData[data.Rounds.Length];
@@ -133,7 +136,7 @@ namespace RetubedCoop
             }
             else
             {
-                item.gameObject.SetActive(true);
+                shared.ReturnToWorld(item,0,Side.None,0);
                 if (started != 0) returned = id;
             }
             Debug.Log($"[Tube] Shared pack {id} stored={stored}");
@@ -145,8 +148,23 @@ namespace RetubedCoop
             if (!item) throw new InvalidOperationException("Missing reserved item.");
             if (sentAway)
             {
+                var original = trialGun == id ? Capture(item.gameObject) : null;
                 storage.ExtractGuest(player, item);
-                shared.Consume(item);
+                shared.ConsumeAssembly(item);
+                if (trialGun == id)
+                {
+                    var saved = storage.ReopenTrialWithdrawal(player);
+                    var roots = ObjectSerialization.RestoreObjects(saved,point,Quaternion.identity);
+                    if (roots == null || roots.Length != 3) throw new InvalidOperationException("Missing saved weapon parts.");
+                    try
+                    {
+                        var restored = Capture(roots[0]);
+                        if (original?.Gun == null || restored?.Gun == null || !SameWeapon(original,restored))
+                            throw new InvalidOperationException("Guest account changed the extracted weapon.");
+                        Debug.Log($"[Tube] PASS reopened guest pistol id={id} parts=3");
+                    }
+                    finally { shared.ConsumeAssembly(roots[0].GetComponent<Interactable>()); }
+                }
                 finalized = true;
             }
             else
@@ -166,13 +184,21 @@ namespace RetubedCoop
                 return false;
             var root = Items.SpawnItem(def, destination.transform.position, destination.transform.rotation);
             if (!root) return false;
+            var spawned = new List<GameObject> { root };
+            var primary = root.GetComponent<Interactable>();
             var storable = root.GetComponent<Storable>();
             try
             {
-                if (storable && Supported(root, def) && Restore(root, snapshot))
+                if (storable && Supported(root, def) && (snapshot.Gun != null ?
+                    RestoreWeapon(root,snapshot,spawned) : Restore(root,snapshot)))
                 {
+                    root.GetComponent<SerializableObjectRoot>().InstanceSeed = snapshot.Seed;
+                    storable = primary.Root.GetComponent<Storable>();
                     foreach (var grid in destination.GetComponentsInChildren<GridStorage>())
+                    {
+                        if (trialGun != 0) Debug.Log($"[Tube] Pistol {storable.GetGridSize()} grid={grid.GridSize} fits={grid.FitsInEmptyGrid(storable)}");
                         if (grid.DumpStore(storable, false)) break;
+                    }
                 }
             }
             catch (Exception error) { Debug.LogWarning("[Tube] " + error.Message); }
@@ -180,14 +206,17 @@ namespace RetubedCoop
             {
                 completed = id;
                 local.Add(new Entry { Id = id, Epoch = pendingEpoch, Content = content,
-                    Container = destination, Item = storable });
+                    Container = destination, Item = storable, Primary = primary });
                 Debug.Log("[Tube] Stored guest pack " + id);
                 return true;
             }
             withdrawn.Remove(id);
             if (started != 0) returned = id;
-            root.SetActive(false);
-            Object.Destroy(root);
+            foreach (var obj in spawned) if (obj)
+            {
+                obj.SetActive(false);
+                Object.Destroy(obj);
+            }
             return false;
         }
 
@@ -206,7 +235,7 @@ namespace RetubedCoop
                 Side hand = Side.None;
                 if (!extracted)
                 {
-                    hand = shared.TakeLocalCopy(entry.Item.GetComponent<Interactable>());
+                    hand = shared.TakeLocalCopy(entry.Primary);
                     withdrawn.Add(entry.Id);
                     completed = 0;
                     drew = true;
@@ -232,8 +261,7 @@ namespace RetubedCoop
                         continue;
                     withdrawn.Remove(state.Id);
                 }
-                if (state.Owner != session.LocalId || state.Hand > Side.Right ||
-                    state.Chamber != ChamberState.None) continue;
+                if (state.Owner != session.LocalId || state.Hand > Side.Right) continue;
                 foreach (var station in stations)
                 {
                     if (!station || !Open(station.Container)) continue;
@@ -313,7 +341,8 @@ namespace RetubedCoop
             return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, eye, p, p), false, true);
         }
 
-        private uint trialMagazine;
+        private uint trialMagazine, trialGun;
+        private bool spawnedTrialGun;
         private RoundData[] Expected(Magazine mag)
         {
             var defs = ContentLoadManager.GetAssetsOfType<ItemDef>()
@@ -359,7 +388,23 @@ namespace RetubedCoop
         public bool Check(uint id, long now)
         {
             if (stations.Length == 0) return true;
-            if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_MAG_GRID") == "1")
+            if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUN_GRID") == "1")
+            {
+                if (!guest && !spawnedTrialGun)
+                {
+                    var fixture = HandoffTrial.TravelPistol(items, stations[0].transform.position + Vector3.up);
+                    if (!shared.Deploy(fixture.GetComponent<Interactable>())) throw new InvalidOperationException("Cannot deploy trial pistol.");
+                    spawnedTrialGun = true;
+                }
+                if (trialGun == 0)
+                {
+                    var choice = shared.States().FirstOrDefault(s => HandoffTrial.Equipped(s) && items[s.Content].name == "M1911A1");
+                    if (choice.Id == 0) return false;
+                    trialGun = choice.Id;
+                }
+                id = trialGun;
+            }
+            else if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_MAG_GRID") == "1")
             {
                 if (trialMagazine == 0)
                 {
@@ -385,7 +430,8 @@ namespace RetubedCoop
                 if (!Open(c) || !c.GetComponentInChildren<GridStorage>()) return true;
                 started = now;
                 baseline = Extracted;
-                if (guest) Fill(c, items[shared.States().Single(s => s.Id == id).Content]);
+                if (guest) Fill(c, trialGun == 0 ? items[shared.States().Single(s => s.Id == id).Content] :
+                    items.TrialItem("extref://footlong.base/MetalContainer_Small"));
                 point = c.GetComponentInChildren<GridStorage>().transform.position + Vector3.forward * .15f;
                 Debug.Log($"[Tube] Testing pack {id} at {point}");
             }
@@ -406,6 +452,8 @@ namespace RetubedCoop
             if (drew && !sawDraw && shared.States().Any(s => s.Id == id && s.Owner != 0 &&
                 (s.Owner == session.LocalId) == guest && Position(s.Pose).z > point.z + .25f))
             {
+                if (trialGun != 0 && !shared.States().Any(s => s.Id == id && HandoffTrial.Equipped(s)))
+                    throw new InvalidOperationException("Pistol changed on grid withdrawal.");
                 if (trialMagazine != 0 && !guest) VerifyMagazine(shared.FindBody(id).gameObject);
                 sawDraw = true;
                 Debug.Log("[Tube] PASS shared grid withdrawal id=" + id);
@@ -415,7 +463,7 @@ namespace RetubedCoop
                 if (!guest && shared.States().Any(s => s.Id == id && s.Owner == 0))
                 {
                     var item = shared.FindBody(id);
-                    item.Rigidbody.position = point;
+                    item.Rigidbody.position += point - item.transform.position;
                     item.Rigidbody.linearVelocity = Vector3.zero;
                 }
                 return false;
@@ -438,6 +486,13 @@ namespace RetubedCoop
                     VerifyMagazine(root);
                     expectedRounds = Expected(root.GetComponent<Magazine>());
                 }
+                if (trialGun != 0)
+                {
+                    var copy = local.Single(e => e.Id == id).Primary;
+                    var check = Capture(copy.gameObject);
+                    if (check?.Gun == null || check.Gun.Chamber == 0 || check.Gun.Mounts.Length != 1 || check.Rounds?.Length != 3)
+                        throw new InvalidOperationException("Incomplete private weapon.");
+                }
                 if (!drew)
                 {
                     var stored = c.GetStored().Single();
@@ -450,6 +505,13 @@ namespace RetubedCoop
             }
             else if (c || Extracted != baseline + 1) return false;
             if (trialMagazine != 0 && guest) VerifySavedMagazine();
+            if (trialGun != 0 && guest)
+            {
+                var saved = (List<CompoundObjectState>)AccessTools.Field(typeof(Facility), "extractedLoot")
+                    .GetValue(Singleton<Facility>.I);
+                if (saved.Last().Objects.Count != 3) throw new InvalidOperationException("Incomplete private gun extraction.");
+                Debug.Log($"[Tube] PASS saved pistol id={id} parts=3");
+            }
             if (!sawDraw) throw new InvalidOperationException("Grid withdrawal not observed.");
             Debug.Log($"[Tube] PASS private extraction id={id} added={Extracted - baseline}");
             return true;
