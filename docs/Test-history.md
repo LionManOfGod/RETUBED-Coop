@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 53 interrupted checkout
+
+Paired desktop campaign trials use seed `-2000510018` and a funded guest. After the native scan delay and before debit, the host applies fatal damage and immediately revives the guest in the callback. It restores the original health and keeps the box in hand so the grip and offer checks still pass. A fresh scan must find the entire price in the wallet, the same unsold box and no outstanding delivery. This test skips the physical fall and the three-second rescue. The automated squad test separately exercises the timed revival, disconnect and rejoin, and nonlethal damage.
+
+- **Fixed scanner.** `RETUBED_COOP_TRIAL_STORE=1` passed in host `player_20261221_161353.log` and guest `player_20261221_161405.log`. The fresh scan charged 250 for box 1. Both peers reported item 8. Reload found two of three co-op boxes left and the solo stock intact. Both logs reported zero exceptions.
+
+- **Handheld scanner.** `RETUBED_COOP_TRIAL_STORE=handheld` passed in host `player_20261221_161517.log` and guest `player_20261221_161529.log`. Three scan requests covered insufficient funds, interruption and a successful fresh purchase of box 1 for 250. Both peers reported item 9. Reload found three of four co-op boxes left and the solo stock intact. Both logs reported zero exceptions.
+
 ## Protocol 53 downed slot contacts
 
 Paired desktop campaign trials use seed `-2000510018`. At the physical slot the host temporarily sets the guest's phase to Down for a second call to the same handler, preserving the live grip and health so that the phase check alone must reject it. The host restores the original phase in the same callback. This isolates the contact before hand release. It does not exercise ragdoll physics or revival timing.

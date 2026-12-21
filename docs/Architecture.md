@@ -1131,6 +1131,10 @@ checks orientation and line of sight. The host uses its own price.
 
 Only one checkout can be pending per box. After the native scan delay,
 the same player must still hold the same offer with the same epoch.
+The host records the buyer's interaction revision at scan start. A fall
+or disconnect increments it, invalidating the pending purchase even if
+the buyer revives or reconnects before the callback. Ordinary damage
+leaves the scan valid. A new scan must pass all checks again.
 An unavailable merchant, insufficient funds or failed delivery leaves
 the box for sale. A partial delivery is removed before publication.
 A successful sale retires the box and publishes the contents as shared

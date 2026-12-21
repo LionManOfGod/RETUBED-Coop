@@ -169,9 +169,37 @@ namespace RetubedCoop
             Debug.Log("[Store] PASS insufficient funds rejected");
         }
 
+        private bool interrupted, retried;
+
+        // Simulate a fall and recovery before the delayed scan commits, while
+        // deliberately keeping the same box, grip and pose for the retry.
+        private void CheckDelayedScan(Squad.Member member,ulong buyer,int amount,StoreBox box)
+        {
+            if (wallets.Balance(buyer) != amount || member.Phase != Life.Standing)
+                throw new InvalidOperationException("Expected a funded standing buyer.");
+            if (interrupted)
+            {
+                if (box.Purchased || parcels.Count != 0 || records.Reopen().Deliveries.Count != 0 ||
+                    wallets.Account(buyer).Balance != amount || shared.LooseId(box.GetComponent<Interactable>()) != target)
+                    throw new InvalidOperationException("Interrupted scan changed stock or charged the buyer.");
+                retried = true;
+                Debug.Log("[Store] PASS fresh scan after interrupted checkout with wallet and stock intact");
+                return;
+            }
+            float health = member.Health;
+            member.Damage(member.Maximum);
+            bool denied = !session.CanInteract(buyer);
+            member.Revive();
+            member.Health = health;
+            if (!denied || !session.CanInteract(buyer))
+                throw new InvalidOperationException("Buyer interaction state did not follow the fall.");
+            interrupted = true;
+            Debug.Log("[Store] Interrupted funded scan before debit.");
+        }
+
         private void Bought(ulong buyer,int amount)
         {
-            if (!funded || amount != price || buyer == session.LocalId || wallets.Balance(buyer) != 0)
+            if (!retried || !funded || amount != price || buyer == session.LocalId || wallets.Balance(buyer) != 0)
                 throw new InvalidOperationException("Incorrect buyer.");
             if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") == "write")
             {

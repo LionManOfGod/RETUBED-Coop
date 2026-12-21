@@ -519,6 +519,7 @@ static partial class Program
             squad.Track(2, pose, now);
             squad.Tick(now, (_, _) => clear);
         }
+        uint scan = squad.StandingMember(2).InteractionRevision;
         guest.Damage(float.NaN);
         Check(guest.Health == 150, "ignore invalid damage");
         guest.Damage(200);
@@ -573,6 +574,7 @@ static partial class Program
         Check(guest.State.Progress == 0, "tracking stall cancels");
         for (int i = 5600; i <= 8600; i += 100) Step(i);
         Check(guest.Health == 1 && guest.Phase == Life.Standing, "one HP after revive");
+        Check(squad.StandingMember(2).InteractionRevision != scan, "revival cannot resume the previous checkout");
         guest.Damage(100);
         Step(11000);
         squad.Leave(2);
@@ -595,7 +597,13 @@ static partial class Program
         var survivor = travel.Join(1, 100);
         var eliminated = travel.Join(2, 200);
         var injured = travel.Join(3, 100);
+        uint pendingScan = travel.StandingMember(1).InteractionRevision;
         survivor.Damage(23);
+        Check(travel.StandingMember(1).InteractionRevision == pendingScan, "nonlethal damage preserves checkout");
+        travel.Leave(1);
+        Check(travel.StandingMember(1) == null, "disconnected buyer cannot start checkout");
+        Check(travel.Join(1,100).InteractionRevision != pendingScan, "reconnecting cancels the pending scan");
+        Console.WriteLine("PASS checkout interruption across revival and reconnect, ordinary damage preserves scan");
         eliminated.Damage(200);
         travel.Tick(100);
         travel.Tick(100 + Squad.BleedMs);

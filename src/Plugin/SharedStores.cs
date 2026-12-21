@@ -16,6 +16,7 @@ namespace RetubedCoop
         private readonly Harmony patch = new Harmony("org.retubed.coop.checkout");
         private static readonly System.Reflection.MethodInfo barcode = AccessTools.Method(typeof(StoreCheckOut),"IsScanningBarCode");
         private readonly PoseSession session;
+        private readonly Squad squad;
         private readonly Wallets wallets;
         private readonly SharedItems shared;
         private readonly bool guest, trial;
@@ -25,9 +26,10 @@ namespace RetubedCoop
         private readonly HashSet<StoreBox> pending = new HashSet<StoreBox>();
         private Store saving;
 
-        public SharedStores(PoseSession session,Wallets wallets,SharedItems shared,bool guest,bool smoke,CampaignStock records)
+        public SharedStores(PoseSession session,Squad squad,Wallets wallets,SharedItems shared,bool guest,bool smoke,CampaignStock records)
         {
             this.session = session;
+            this.squad = squad;
             this.wallets = wallets;
             this.shared = shared;
             this.guest = guest;
@@ -121,6 +123,9 @@ namespace RetubedCoop
         {
             if (guest || !session.CanInteract(buyer) || !stock.Contains(box) || !Matches(till,box,scanner) || !session.ProfilesReady) yield break;
             var item = box.GetComponent<Interactable>();
+            var member = squad.StandingMember(buyer);
+            if (member == null) yield break;
+            uint revision = member.InteractionRevision;
             int price = box.PriceWithDiscount;
             var product = box.Contents;
             int quantity = box.ContentsQuantity;
@@ -132,6 +137,8 @@ namespace RetubedCoop
                 if (active != this || !session.CanInteract(buyer) || !Matches(till,box,scanner) || box.PriceWithDiscount != price ||
                     box.Contents != product || box.ContentsQuantity != quantity || !shared.Matches(item,epoch) ||
                     shared.CurrentHolder(item,now) != buyer || !session.ProfilesReady) yield break;
+                if (trial && funded) CheckDelayedScan(member,buyer,price,box);
+                if (member.InteractionRevision != revision) yield break;
                 bool paid = price <= wallets.Balance(buyer) && !box.store.DisallowCheckout() && Deliver(box,buyer,price);
                 if (!paid)
                 {

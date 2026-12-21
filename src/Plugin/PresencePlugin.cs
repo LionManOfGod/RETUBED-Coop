@@ -428,7 +428,7 @@ namespace RetubedCoop
                             storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested || RejoinTrial != null || PayoutRestart != null || StoreRestart == "read" || CashRestart);
                             stashPanel = new StashPanel(session, items, shared, smoke && !CashRestart && StoreRestart != "read" && PayoutRestart == null && RejoinTrial == null && !returned && !CampaignTravel.RestartTrial, guest);
                         }
-                        if (campaign != null && !session.Sandbox) stores = new SharedStores(session,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
+                        if (campaign != null && !session.Sandbox) stores = new SharedStores(session,squad,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
                             id => (id == session.LocalId || session.ProfilesReady) && session.CanInteract(id),
                             guest, bankingTrial || CashRestart, stores);

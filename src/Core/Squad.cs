@@ -19,6 +19,9 @@ namespace RetubedCoop
             internal Side HelpingHand;
             internal TrackedPose[] Body;
             internal uint Revision;
+            // Delayed interactions must not cross a fall or disconnect, even
+            // when the player is standing again before the callback resumes.
+            internal uint InteractionRevision;
             internal PoseFrame Pose;
             internal long Seen;
             public HealthSnapshot State { get; internal set; }
@@ -48,7 +51,11 @@ namespace RetubedCoop
             {
                 if (Phase != Life.Standing || !(amount > 0) || float.IsInfinity(amount)) return;
                 Health = Math.Max(0, Health - amount);
-                if (Health == 0) Phase = Life.Down;
+                if (Health == 0)
+                {
+                    Phase = Life.Down;
+                    InteractionRevision++;
+                }
             }
         }
 
@@ -104,9 +111,13 @@ namespace RetubedCoop
             return member;
         }
 
+        internal Member StandingMember(ulong id) =>
+            members.TryGetValue(id, out var member) && member.Connected && member.Phase == Life.Standing ? member : null;
+
         public void Leave(ulong id)
         {
             var member = members[id];
+            if (member.Connected) member.InteractionRevision++;
             member.Connected = false;
             member.Helper = 0;
             foreach (var m in members.Values) if (m.Helper == id) m.Helper = 0;

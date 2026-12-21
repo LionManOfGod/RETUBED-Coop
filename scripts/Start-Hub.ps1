@@ -540,6 +540,7 @@ try {
                 if ($hostSale.Count -ne 1 -or $guestSale.Count -ne 1 -or
                     $hostSale[0].Matches[0].Value -ne $guestSale[0].Matches[0].Value -or
                     !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS insufficient funds rejected' -Quiet) -or
+                    !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS fresh scan after interrupted checkout' -Quiet) -or
                     !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Store] PASS uncollected sale restored once before pickup.' -Quiet) -or
                     !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Store] PASS reload rule=' -Quiet) -or
                     (Select-String -LiteralPath $log.FullName,$peer.FullName -Pattern 'at Footlong\.StoreCheckOut\.IsScanningBarCode' -Quiet) -or

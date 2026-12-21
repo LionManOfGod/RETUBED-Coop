@@ -556,7 +556,9 @@ Use `RETUBED_COOP_TRIAL_STORE=1` for the fixed scanner or
 `./scripts/Start-Hub.ps1 -Pair -Campaign` and seed `-2000510018`.
 The trial needs an open Hub store with paid stock. It uses a scripted
 scanner pose, checks rejection with an empty wallet, then funds the
-guest with the exact price. It clears the spawned goods, reopens the slot,
+guest with the exact price. It simulates a fall and revival before debit,
+checks the wallet and stock on a fresh scan, then completes the purchase.
+It clears the spawned goods, reopens the slot,
 restores the product once and compares the pickup on both clients.
 It also reloads the host's saved stock and checks the original solo boxes.
 
