@@ -499,6 +499,12 @@ static partial class Program
         };
         Check(!host.PressDoor(7, 5900) && !guest.PressDoor(200, 5900) &&
             guest.PressDoor(7, 5900) && !guest.PressDoor(7, 5901), "door role, bounds and cooldown");
+        float guestScale = 1, otherScale = 1;
+        guest.SlowdownChanged += scale => guestScale = scale;
+        other.SlowdownChanged += scale => otherScale = scale;
+        Check(!guest.PublishSlowdown(.25f) && !host.PublishSlowdown(float.NaN) &&
+            !host.PublishSlowdown(0) && !host.PublishSlowdown(1.1f) && host.PublishSlowdown(.25f),
+            "only host can send bounded world slowdown");
         int effectUpdates = 0, misdirected = 0;
         other.EffectsChanged += (_,_,_,_,_,_) => misdirected++;
         guest.EffectsChanged += (cleanse,ghost,shield,gravity,ammo,quad) =>
@@ -562,6 +568,11 @@ static partial class Program
         Thread.Sleep(20);
         host.Pump(6000);
         other.Pump(6000);
+        Check(guestScale == .25f && otherScale == .25f && host.PublishSlowdown(1), "slowdown reaches every guest");
+        Thread.Sleep(20);
+        guest.Pump(6010);
+        other.Pump(6010);
+        Check(guestScale == 1 && otherScale == 1, "world time restored");
         Check(effectUpdates == 1 && misdirected == 0, "only the holder receives personal effects");
         Check(consumedCount == 1, "consumed item delivery");
         Check(updates == 1, "invalid or oversized keycard snapshot");

@@ -16,7 +16,7 @@ namespace RetubedCoop
         private readonly SharedItems shared;
         private readonly Player player;
         private readonly bool guest;
-        private readonly string[] names = { "Ghost","Shield","Float","QuadDamage","InfiniteAmmo","Cleanse" };
+        private readonly string[] names = { "Ghost","Shield","Float","QuadDamage","InfiniteAmmo","Cleanse","Slowmo" };
         private readonly float gravity;
         private long started, grabbed, next;
         private int stage;
@@ -25,7 +25,7 @@ namespace RetubedCoop
         private Interactable pistol;
         private uint gunId, observedShots;
         private long triggerAt, settledAt;
-        private bool armed, damageChecked;
+        private bool armed, damageChecked, sawSlow, hostSlowStarted;
 
         public EffectTrial(PoseSession session,SharedItems shared,bool guest,Player player)
         {
@@ -39,7 +39,7 @@ namespace RetubedCoop
 
         public PoseFrame Reach(PoseFrame frame,long now)
         {
-            if (stage >= 4 && (gunId != 0 || stage == 5 || player.StatusEffects.HasEffect(CommonStatusEffects.InfiniteAmmo)))
+            if (stage >= 4 && stage <= 5 && (gunId != 0 || stage == 5 || player.StatusEffects.HasEffect(CommonStatusEffects.InfiniteAmmo)))
                 return GunPose(frame,now);
             if (now < next || stage == names.Length) return shared.Request(frame,false,false);
             foreach (var s in shared.States())
@@ -160,10 +160,21 @@ namespace RetubedCoop
             finally { manager.DestroyEntity(projectile); }
         }
 
+        private bool CheckSlowdown(float expected)
+        {
+            float world = TimeManager.GameTimeScale, movement = TimeManager.LocomotionTimeScale;
+            if (!sawSlow && Mathf.Approximately(world,expected) && Mathf.Approximately(movement,expected))
+            {
+                sawSlow = true;
+                Debug.Log($"[Effects] Slowmo world={world} movement={movement}");
+            }
+            return sawSlow && Mathf.Approximately(world,1) && Mathf.Approximately(movement,1);
+        }
+
         public bool Check(long now, RemoteTarget remote)
         {
             if (started == 0) started = now;
-            if (now-started > 35000) throw new TimeoutException($"Effects trial stalled stage={stage} id={id} grabbed={grabbed}");
+            if (now-started > 45000) throw new TimeoutException($"Effects trial stalled stage={stage} id={id} grabbed={grabbed}");
             if (now < next) return false;
             var effects = player.StatusEffects;
             float ratio = Singleton<Gravity>.I.GetPlayerGravity().magnitude / gravity;
@@ -177,6 +188,13 @@ namespace RetubedCoop
             if (stage == names.Length)
             {
                 if (guest && (quad || unlimited || ghost || shield || floating || !Mathf.Approximately(ratio,1))) return false;
+                if (!guest && !hostSlowStarted)
+                {
+                    hostSlowStarted = true;
+                    new SlowmoStatusEffect { InitialDuration = 2f, Magnitude = 2f }.Added(player);
+                }
+                if (!CheckSlowdown(.5f)) return false;
+                Debug.Log("[Effects] PASS native host Slowmo and normal time restored");
                 if (!guest && pistol) shared.ConsumeAssembly(pistol);
                 Debug.Log("[Effects] PASS guest ghost, shield, gravity, quad damage, infinite ammo and cleanse");
                 return true;
@@ -185,6 +203,9 @@ namespace RetubedCoop
             {
                 var def = ContentLoadManager.GetAssetsOfType<ItemDef>().First(x => x.name == "PowerupCapsule_" + names[stage]);
                 var item = Items.SpawnItem(def,player.Head.position+Vector3.up*.3f,Quaternion.identity).GetComponent<Interactable>();
+                if (stage == 6)
+                    HarmonyLib.AccessTools.Field(typeof(PowerupCapsule),"statusEffectDuration")
+                        .SetValue(item.GetComponent<PowerupCapsule>(), 3f);
                 item.Rigidbody.useGravity = false;
                 shared.Register(item);
                 id = shared.LooseId(item);
@@ -218,7 +239,13 @@ namespace RetubedCoop
                 VerifyDamage(remote,stage == 3 ? 4 : 1);
                 quadCleared = stage == 5;
             }
-            if (stage >= 4 && !CheckGun(now)) return false;
+            if ((stage == 4 || stage == 5) && !CheckGun(now)) return false;
+            if (stage == 6)
+            {
+                if (!CheckSlowdown(.25f)) return false;
+                sawSlow = false;
+                Debug.Log("[Effects] PASS shared Slowmo and normal time restored");
+            }
             Debug.Log($"[Effects] Verified {names[stage]} id={id} gravity={ratio}");
             next = now + 700;
             stage++;

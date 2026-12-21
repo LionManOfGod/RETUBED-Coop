@@ -79,6 +79,7 @@ namespace RetubedCoop
 
         public void TickEffects(long now)
         {
+            SyncSlowdown(now);
             foreach (var pair in patients)
             {
                 var patient = pair.Value;
@@ -131,19 +132,30 @@ namespace RetubedCoop
             bool clear = (bool)cleanse.GetValue(capsule);
             var key = (ExternalReference<StatusEffectDef>)effect.GetValue(capsule);
             StatusEffectDef def = null;
+            Type type = (SerializableType<StatusEffect>)behavior.GetValue(capsule);
+            bool slow = !clear && type == typeof(SlowmoStatusEffect);
             if (!clear && (!key.TryGetAsset(out def) || !def ||
-                (def != CommonStatusEffects.Healing && def != CommonStatusEffects.Ghost &&
+                (!slow && def != CommonStatusEffects.Healing && def != CommonStatusEffects.Ghost &&
                  def != CommonStatusEffects.DamageResistance && def != CommonStatusEffects.InfiniteAmmo &&
                  def != CommonStatusEffects.QuadDamage && def != CommonStatusEffects.LowGravity))) return false;
             bool healing = !clear && def == CommonStatusEffects.Healing;
-            Type type = (SerializableType<StatusEffect>)behavior.GetValue(capsule);
             if (healing && type != typeof(HealingStatusEffect)) return false;
             float seconds = (float)duration.GetValue(capsule);
             float amount = (float)magnitude.GetValue(capsule);
             var scaling = Singleton<DifficultyManager>.I.GetCurrentDifficulty().powerupDuration;
             if (scaling == DifficultyManager.PowerupDuration.Shorter) seconds *= .5f;
             if (scaling == DifficultyManager.PowerupDuration.Longer) seconds *= 1.5f;
-            if (!clear && (!(seconds > 0 && seconds <= 600 && amount > 0) || (!healing && amount > 1))) return false;
+            if (!clear && (!(seconds > 0 && seconds <= 600 && amount > 0) || (!healing && !slow && amount > 1))) return false;
+            if (slow)
+            {
+                var manager = Singleton<TimeManager>.I;
+                if (!manager || !(amount > 1 && amount <= 10)) return false;
+                manager.StartSlowdown(1f/amount,seconds,.25f,.25f,true,"powerup");
+                nextSlow = 0;
+                consumed.Add(item);
+                Debug.Log($"[Effects] Guest Slowmo id={lease.Id} duration={seconds} scale={1f/amount}");
+                return true;
+            }
             if (!patients.TryGetValue(target.Member,out var patient))
                 patients.Add(target.Member,patient = new Patient(target.Member));
             patient.Owner = lease.Owner;

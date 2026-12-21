@@ -110,6 +110,7 @@ namespace RetubedCoop
             healthStates.Clear();
             LocalHealth = null;
             effectsReceived = false;
+            slowReceived = false;
             pings.Clear();
             awaitingPing = false;
             localFrame = default;

@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v22 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v23 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 22 |
+| 2 | Version 23 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -228,7 +228,7 @@ Only a standing guest with a matching grip, item epoch and pose no older
 than 150 ms can use a capsule. The trigger must first be released and
 then exceed 80 percent. Alternatively the held item must come within
 10 cm of the mouth, estimated from the host rig's headset-to-mouth offset.
-Effects clear on disconnection, incapacitation or scene teardown.
+Personal effects clear on disconnection, incapacitation or scene teardown.
 
 Type 39 carries only the holder's effects to their current endpoint.
 The 80-byte snapshot contains a sequence at 32, the most recent Cleanse
@@ -239,6 +239,19 @@ The host sends on use and every
 processes a given Cleanse ID once. The holder's native player receives
 the status indicators and LowGravityStatusEffect. Repeated snapshots
 update existing timers. Teardown removes the specific mirrored instances.
+
+Slowmo uses the facility clock. A guest capsule starts the host's native
+powerup slowdown using the reciprocal magnitude, difficulty-adjusted
+duration and 0.25-second easing at each end. Native host use already enters
+this same group. The host samples only the merged powerup group, excluding
+pauses and unrelated local slowdowns. Type 41 is a 40-byte host broadcast
+with sequence at 32 and float32 scale at 36 in [0.1, 1]. Samples repeat at
+100 ms while active and 35 ms during changes. Normal speed ends the stream.
+Each guest replaces only its co-op slowdown, affecting movement and world
+time together. If updates stop, its last sample expires after half a second
+of unscaled play. The desktop test checks quarter speed after guest use,
+half speed from the native host status callback and a return to normal
+after each interval.
 
 For Quad Damage the host matches the projectile source entity to an active
 guest at impact. Only a boosted guest enters the native multiplier branch.

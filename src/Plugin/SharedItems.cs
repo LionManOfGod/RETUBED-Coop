@@ -177,6 +177,7 @@ namespace RetubedCoop
                 session.ItemReceived += Receive;
                 session.ItemConsumed += RetireLoose;
                 session.EffectsChanged += ApplyEffects;
+                session.SlowdownChanged += MirrorSlowdown;
             }
             else PortGameEvents.Shot += OnShot;
         }
@@ -1058,6 +1059,8 @@ namespace RetubedCoop
             session.ItemReceived -= Receive;
             session.ItemConsumed -= RetireLoose;
             session.EffectsChanged -= ApplyEffects;
+            session.SlowdownChanged -= MirrorSlowdown;
+            if (guest && player) MirrorSlowdown(1);
             ClearMirroredEffects();
             foreach (var pair in bodies) Restore(pair.Key, pair.Value, false);
             foreach (var view in views.Values)

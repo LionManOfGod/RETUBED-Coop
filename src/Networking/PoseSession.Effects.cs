@@ -4,6 +4,36 @@ namespace RetubedCoop
 {
     public sealed partial class PoseSession
     {
+        private readonly byte[] slowPacket = new byte[40];
+        private uint slowSequence;
+        private bool slowReceived;
+        public event Action<float> SlowdownChanged;
+
+        public bool PublishSlowdown(float scale)
+        {
+            if (host != null || !Playing || Sandbox || !(scale >= .1f && scale <= 1f)) return false;
+            PosePacket.WriteHeader(slowPacket,session,room,41,LocalId);
+            PosePacket.Write(slowPacket,32,++slowSequence);
+            PosePacket.WriteFloat(slowPacket,36,scale);
+            Broadcast(slowPacket,LocalId,slowPacket.Length);
+            return true;
+        }
+
+        private bool ReceiveSlowdown(int length)
+        {
+            if (host == null || !Playing || Sandbox ||
+                !PosePacket.ReadHeader(incoming,length,session,room,41,slowPacket.Length,out var owner) ||
+                owner != leader) return false;
+            uint sequence = PosePacket.Read(incoming,32);
+            float scale = PosePacket.ReadFloat(incoming,36);
+            if (!(scale >= .1f && scale <= 1f) ||
+                (slowReceived && unchecked((int)(sequence - slowSequence)) <= 0)) return false;
+            slowReceived = true;
+            slowSequence = sequence;
+            SlowdownChanged?.Invoke(scale);
+            return true;
+        }
+
         public readonly struct TimedEffect
         {
             public readonly float Seconds, Magnitude;

@@ -191,16 +191,18 @@ Losing tracking for over 350 ms drops the item.
 To use a shared health capsule in a facility, hold it to your mouth or
 release and squeeze the trigger while gripping it. The holder heals over
 time. A downed teammate still needs a revive. Use the same controls for
-Ghost, Shield, Float, Quad Damage, Infinite Ammo and Cleanse. Ghost sets AI perception range for
+Ghost, Shield, Float, Quad Damage, Infinite Ammo, Slowmo and Cleanse. Ghost sets AI perception range for
 the holder to zero. Shield reduces incoming co-op hitbox damage by 90%.
 Float halves the holder's gravity. Cleanse clears the holder's active effects.
 Infinite Ammo replaces the round fed after a shot from a supported
 single-barrel self-loading firearm while the same player holds it.
 Quad Damage follows the shooter at impact through the game’s ballistic damage checks.
-Guest Slowmo and Muscle Meat remain open. For the desktop campaign trial use
+Slowmo affects the whole facility, including movement, whether the host or
+a guest consumes it. It ends on the game's own timer. Guest Muscle Meat
+remains open. For the desktop campaign trial use
 `RETUBED_COOP_TRIAL_HEAL=1` for the trigger or
 `RETUBED_COOP_TRIAL_HEAL=mouth` for eating, or `RETUBED_COOP_TRIAL_EFFECTS=1`
-for Ghost, Shield, Float, Quad Damage, Infinite Ammo and Cleanse with seed `-2000510018`.
+for Ghost, Shield, Float, Quad Damage, Infinite Ammo, Cleanse and Slowmo with seed `-2000510018`.
 
 ## Recyclers and extraction
 
@@ -213,7 +215,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 22. Magazines preserve up to
+seconds. Both peers need protocol version 23. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
