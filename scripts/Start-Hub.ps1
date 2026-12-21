@@ -214,6 +214,11 @@ try {
         if ($facilityTrial -and !$HostAddress) {
             $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($env:RETUBED_COOP_TRIAL_EFFECTS -eq '1' -and
+                (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'Verified guest damage x4 ' -Quiet) -or
+                 !(Select-String -LiteralPath $log.FullName -SimpleMatch 'Verified guest damage x1 ' -Quiet))) {
+                throw 'Missing guest Quad Damage or Cleanse verification.'
+            }
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS native host extraction and saved wallet=40' -Quiet)) {
                 throw 'Missing host save reload confirmation.'
             }
@@ -232,7 +237,7 @@ try {
                 if ($env:RETUBED_COOP_TRIAL_EFFECTS -eq '1' -and
                     (!(Select-String -LiteralPath $path -SimpleMatch 'Verified pistol shots=2 rounds=3 chamber=Live' -Quiet) -or
                      !(Select-String -LiteralPath $path -SimpleMatch 'Verified pistol shots=3 rounds=2 chamber=Live' -Quiet) -or
-                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest ghost, shield, gravity and cleanse' -Quiet))) {
+                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest ghost, shield, gravity, quad damage, infinite ammo and cleanse' -Quiet))) {
                     throw "Capsule effects trial failed in $path"
                 }
                 if ($env:RETUBED_COOP_TRIAL_CARD -eq '1' -and

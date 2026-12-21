@@ -2,6 +2,9 @@ using System;
 using System.Linq;
 using Footlong;
 using Footlong.AI;
+using Footlong.Ballistics;
+using Footlong.Ballistics.Content;
+using Unity.Collections;
 using Footlong.Content;
 using UnityEngine;
 
@@ -13,7 +16,7 @@ namespace RetubedCoop
         private readonly SharedItems shared;
         private readonly Player player;
         private readonly bool guest;
-        private readonly string[] names = { "Ghost","Shield","Float","InfiniteAmmo","Cleanse" };
+        private readonly string[] names = { "Ghost","Shield","Float","QuadDamage","InfiniteAmmo","Cleanse" };
         private readonly float gravity;
         private long started, grabbed, next;
         private int stage;
@@ -36,7 +39,7 @@ namespace RetubedCoop
 
         public PoseFrame Reach(PoseFrame frame,long now)
         {
-            if (stage >= 3 && (gunId != 0 || stage == 4 || player.StatusEffects.HasEffect(CommonStatusEffects.InfiniteAmmo)))
+            if (stage >= 4 && (gunId != 0 || stage == 5 || player.StatusEffects.HasEffect(CommonStatusEffects.InfiniteAmmo)))
                 return GunPose(frame,now);
             if (now < next || stage == names.Length) return shared.Request(frame,false,false);
             foreach (var s in shared.States())
@@ -70,7 +73,7 @@ namespace RetubedCoop
             var head = new TrackedPose(p.X-.3f,p.Y+.35f,p.Z+.25f,0,0,0,1);
             var left = new TrackedPose(p.X-.6f,p.Y,p.Z,0,0,0,1);
             bool pick = false;
-            if (stage == 4 && !cleansed && now >= next)
+            if (stage == 5 && !cleansed && now >= next)
             {
                 var capsule = shared.States().FirstOrDefault(s => shared.Catalog[s.Content].name == "PowerupCapsule_Cleanse");
                 if (capsule.Id != 0)
@@ -81,7 +84,7 @@ namespace RetubedCoop
                     if (capsule.Owner == session.LocalId && grabbed == 0) grabbed = now;
                 }
             }
-            bool firing = stage == 3 ? !cleansed && state.Shots < 2 : cleansed && state.Shots < 3;
+            bool firing = stage == 4 ? !cleansed && state.Shots < 2 : cleansed && state.Shots < 3;
             if (state.Owner != session.LocalId || !firing || state.Shots != observedShots)
             {
                 triggerAt = 0;
@@ -110,15 +113,51 @@ namespace RetubedCoop
             }
             if (gunId == 0) return false;
             var s = shared.States().FirstOrDefault(x => x.Id == gunId);
-            uint count = stage == 3 ? 2u : 3u;
+            uint count = stage == 4 ? 2u : 3u;
             if (s.Shots < count) return false;
             if (settledAt == 0) settledAt = now + 350;
             if (now < settledAt) return false;
-            if (s.Shots != count || s.Rounds != (stage == 3 ? 3 : 2) || s.Chamber != ChamberState.Live)
+            if (s.Shots != count || s.Rounds != (stage == 4 ? 3 : 2) || s.Chamber != ChamberState.Live)
                 throw new InvalidOperationException($"Shot count={s.Shots} magazine={s.Rounds} chamber={s.Chamber}");
             Debug.Log($"[Effects] Verified pistol shots={s.Shots} rounds={s.Rounds} chamber={s.Chamber}");
             settledAt = 0;
             return true;
+        }
+
+        private bool quadCleared;
+
+        private void VerifyDamage(RemoteTarget remote,int expected)
+        {
+            var manager = Ballistics.Instance.EntityManager;
+            var projectile = manager.CreateEntity();
+            try
+            {
+                manager.AddComponentData(projectile,new DamageSettings { DamageMultiplier = 1 });
+                var source = player.GetDamageSource();
+                manager.AddComponentData(projectile,new ProjectileSource { Source = source });
+                using var events = new NativeArray<ProjectileEvent>(1,Allocator.Temp);
+                var velocity = Vector3.forward * 300;
+                var buffer = events;
+                buffer[0] = new ProjectileEvent(projectile,velocity,velocity,Vector3.zero,.01f,.01f,.01f,default,default,0,default,0);
+                var hit = new HitSummary(events);
+                var guard = UnityEngine.Object.FindObjectsByType<SosigLink>(FindObjectsSortMode.None)
+                    .First(link => link.Stats && link.LinkStats && link.LinkStats.LinkStats(link.linkIndex).integrityDamageMultiplier > 0);
+                var stats = guard.LinkStats.LinkStats(guard.linkIndex);
+                float Integrity() => DamageCalculator.CalculateBallisticSosigDamage(hit,guard.Stats,stats).integrityDamage;
+                float baseline = Integrity();
+                float normal = DamageCalculator.CalculateBallisticDamage(hit);
+                float shell = DamageCalculator.CalculateBallisticDamageWithShell(hit);
+                source.entity = remote.Id;
+                manager.SetComponentData(projectile,new ProjectileSource { Source = source });
+                float actual = DamageCalculator.CalculateBallisticDamage(hit);
+                float armored = DamageCalculator.CalculateBallisticDamageWithShell(hit);
+                float integrity = Integrity();
+                if (!(baseline > 0 && Mathf.Approximately(integrity,baseline*expected) && normal > 0 && shell > 0 && Mathf.Approximately(actual,normal*expected) &&
+                    Mathf.Approximately(armored,shell*expected)))
+                    throw new InvalidOperationException($"Ballistics host={normal}/{shell} guest={actual}/{armored} integrity={baseline}/{integrity} expected={expected}");
+                Debug.Log($"[Effects] Verified guest damage x{expected} host={normal} guest={actual} shell={armored} integrity={baseline}/{integrity}");
+            }
+            finally { manager.DestroyEntity(projectile); }
         }
 
         public bool Check(long now, RemoteTarget remote)
@@ -132,13 +171,14 @@ namespace RetubedCoop
             bool shield = effects.HasEffect(CommonStatusEffects.DamageResistance);
             bool floating = effects.HasEffect(CommonStatusEffects.LowGravity);
             bool unlimited = effects.HasEffect(CommonStatusEffects.InfiniteAmmo);
-            if (!guest && (unlimited || ghost || shield || floating || !Mathf.Approximately(ratio,1)))
+            bool quad = effects.HasEffect(CommonStatusEffects.QuadDamage);
+            if (!guest && (quad || unlimited || ghost || shield || floating || !Mathf.Approximately(ratio,1)))
                 throw new InvalidOperationException("Capsule affected host.");
             if (stage == names.Length)
             {
-                if (guest && (ghost || shield || floating || !Mathf.Approximately(ratio,1))) return false;
+                if (guest && (quad || unlimited || ghost || shield || floating || !Mathf.Approximately(ratio,1))) return false;
                 if (!guest && pistol) shared.ConsumeAssembly(pistol);
-                Debug.Log("[Effects] PASS guest ghost, shield, gravity and cleanse");
+                Debug.Log("[Effects] PASS guest ghost, shield, gravity, quad damage, infinite ammo and cleanse");
                 return true;
             }
             if (!guest && id == 0)
@@ -154,17 +194,17 @@ namespace RetubedCoop
             if (guest)
             {
                 if (id == 0 || grabbed == 0 || !shared.Retired(id)) return false;
-                if (ghost != (stage < 4) || shield != (stage >= 1 && stage < 4) || floating != (stage == 2 || stage == 3) || unlimited != (stage == 3)) return false;
+                if (ghost != (stage < 5) || shield != (stage >= 1 && stage < 5) || floating != (stage >= 2 && stage < 5) || quad != (stage == 3 || stage == 4) || unlimited != (stage == 4)) return false;
                 if (!Mathf.Approximately(ratio,floating ? .5f : 1)) return false;
             }
             else
             {
                 if (shared.FindBody(id)) return false;
                 var range = AISystem.Instance.EntityManager.GetComponentData<AIEntity>(remote.Id).MaxPerceivedRange;
-                if (!remote.Active || (stage < 4 ? range != 0 : !float.IsPositiveInfinity(range))) return false;
-                if (stage == 1 || (stage == 4 && settledAt == 0 && !damageChecked))
+                if (!remote.Active || (stage < 5 ? range != 0 : !float.IsPositiveInfinity(range))) return false;
+                if (stage == 1 || (stage == 5 && settledAt == 0 && !damageChecked))
                 {
-                    if (stage == 4) damageChecked = true;
+                    if (stage == 5) damageChecked = true;
                     float hp = remote.Health;
                     remote.RecordHit(player.AIEntity,10);
                     float lost = hp - remote.Health;
@@ -173,7 +213,12 @@ namespace RetubedCoop
                     Debug.Log($"[Effects] Damage={lost} range={range}");
                 }
             }
-            if (stage >= 3 && !CheckGun(now)) return false;
+            if (!guest && (stage == 3 || stage == 5 && settledAt == 0 && !quadCleared))
+            {
+                VerifyDamage(remote,stage == 3 ? 4 : 1);
+                quadCleared = stage == 5;
+            }
+            if (stage >= 4 && !CheckGun(now)) return false;
             Debug.Log($"[Effects] Verified {names[stage]} id={id} gravity={ratio}");
             next = now + 700;
             stage++;

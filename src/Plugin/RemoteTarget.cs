@@ -18,7 +18,7 @@ namespace RetubedCoop
         public bool Active => !disposed && head && Health > 0;
         public Squad.Member Member { get; }
         public float Health => Member.Health;
-        internal bool Ghost, InfiniteAmmo;
+        internal bool Ghost, InfiniteAmmo, QuadDamage;
         internal float Resistance;
         public Entity LastAttacker { get; private set; }
         public int HitCount { get; private set; }

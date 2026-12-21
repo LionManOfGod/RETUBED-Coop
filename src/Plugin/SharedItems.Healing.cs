@@ -94,11 +94,13 @@ namespace RetubedCoop
             var ghost = patient.Read(CommonStatusEffects.Ghost);
             var shield = patient.Read(CommonStatusEffects.DamageResistance);
             var ammo = patient.Read(CommonStatusEffects.InfiniteAmmo);
+            var quad = patient.Read(CommonStatusEffects.QuadDamage);
+            target.QuadDamage = quad.Seconds > 0;
             target.InfiniteAmmo = ammo.Seconds > 0;
             target.Ghost = ghost.Seconds > 0;
             target.Resistance = shield.Magnitude;
             if (now < patient.NextSend) return;
-            session.PublishEffects(patient.Owner,patient.Cleanse,ghost,shield,patient.Read(CommonStatusEffects.LowGravity),ammo);
+            session.PublishEffects(patient.Owner,patient.Cleanse,ghost,shield,patient.Read(CommonStatusEffects.LowGravity),ammo,quad);
             patient.NextSend = now + 150;
         }
 
@@ -132,7 +134,7 @@ namespace RetubedCoop
             if (!clear && (!key.TryGetAsset(out def) || !def ||
                 (def != CommonStatusEffects.Healing && def != CommonStatusEffects.Ghost &&
                  def != CommonStatusEffects.DamageResistance && def != CommonStatusEffects.InfiniteAmmo &&
-                 def != CommonStatusEffects.LowGravity))) return false;
+                 def != CommonStatusEffects.QuadDamage && def != CommonStatusEffects.LowGravity))) return false;
             bool healing = !clear && def == CommonStatusEffects.Healing;
             Type type = (SerializableType<StatusEffect>)behavior.GetValue(capsule);
             if (healing && type != typeof(HealingStatusEffect)) return false;

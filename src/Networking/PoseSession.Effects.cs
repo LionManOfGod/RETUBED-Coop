@@ -26,15 +26,15 @@ namespace RetubedCoop
                 new TimedEffect(PosePacket.ReadFloat(packet, at), PosePacket.ReadFloat(packet, at+4));
         }
 
-        private readonly byte[] effectPacket = new byte[72];
+        private readonly byte[] effectPacket = new byte[80];
         private uint effectSequence;
         private bool effectsReceived;
-        public event Action<uint,TimedEffect,TimedEffect,TimedEffect,TimedEffect> EffectsChanged;
+        public event Action<uint,TimedEffect,TimedEffect,TimedEffect,TimedEffect,TimedEffect> EffectsChanged;
 
-        public bool PublishEffects(ulong player, uint cleanse, TimedEffect ghost, TimedEffect shield, TimedEffect gravity, TimedEffect ammo = default)
+        public bool PublishEffects(ulong player, uint cleanse, TimedEffect ghost, TimedEffect shield, TimedEffect gravity, TimedEffect ammo = default, TimedEffect quad = default)
         {
             if (host != null || !Playing || Sandbox || !routes.TryGetValue(player,out var endpoint) ||
-                !ghost.Valid || !shield.Valid || !gravity.Valid || !ammo.Valid) return false;
+                !ghost.Valid || !shield.Valid || !gravity.Valid || !ammo.Valid || !quad.Valid) return false;
             PosePacket.WriteHeader(effectPacket, session, room, 39, LocalId);
             PosePacket.Write(effectPacket,32,++effectSequence);
             PosePacket.Write(effectPacket,36,cleanse);
@@ -42,6 +42,7 @@ namespace RetubedCoop
             shield.Write(effectPacket,48);
             gravity.Write(effectPacket,56);
             ammo.Write(effectPacket,64);
+            quad.Write(effectPacket,72);
             Send(effectPacket,endpoint,effectPacket.Length);
             return true;
         }
@@ -57,10 +58,11 @@ namespace RetubedCoop
             var shield = TimedEffect.Read(incoming,48);
             var gravity = TimedEffect.Read(incoming,56);
             var ammo = TimedEffect.Read(incoming,64);
-            if (!ghost.Valid || !shield.Valid || !gravity.Valid || !ammo.Valid) return false;
+            var quad = TimedEffect.Read(incoming,72);
+            if (!ghost.Valid || !shield.Valid || !gravity.Valid || !ammo.Valid || !quad.Valid) return false;
             effectSequence = sequence;
             effectsReceived = true;
-            EffectsChanged?.Invoke(PosePacket.Read(incoming,36),ghost,shield,gravity,ammo);
+            EffectsChanged?.Invoke(PosePacket.Read(incoming,36),ghost,shield,gravity,ammo,quad);
             return true;
         }
     }
