@@ -11,7 +11,7 @@ namespace RetubedCoop
     // Use only local rendering data. No prefab behaviour, colliders or AI are instantiated.
     internal sealed class EnemyView : IDisposable
     {
-        private readonly Dictionary<uint, ItemDef> items;
+        private readonly CombatItems items;
         private readonly GameObject root = new GameObject("Co-op enemy");
         private readonly Transform[] bones = new Transform[EnemySnapshot.LinkCount];
         private readonly List<Renderer> skins = new List<Renderer>();
@@ -29,18 +29,20 @@ namespace RetubedCoop
         private uint shots;
         private Vector3 initialHead;
         private bool moved;
-        private bool fired;
+        public bool FiredWithWeapon { get; private set; }
+        public bool ReadyForCapture => FiredWithWeapon && weapon && weaponMeshes > 0;
         private int weaponMeshes;
         private uint severed;
         private int bodyMeshes;
         private readonly List<SosigSkinnedMesh> meshes = new List<SosigSkinnedMesh>();
 
-        public bool Verified => moved && fired && weaponMeshes > 0 && bodyMeshes > 0 &&
+        public bool Verified => moved && FiredWithWeapon && bodyMeshes > 0 &&
             skins[0].enabled && skins[0].gameObject.activeInHierarchy && skins[0].bounds.size.sqrMagnitude > 0;
 
-        public EnemyView(Dictionary<uint, ItemDef> items)
+        public EnemyView(CombatItems items, uint initialShots)
         {
             this.items = items;
+            shots = initialShots;
             root.SetActive(false);
             for (int i = 0; i < bones.Length; i++)
                 bones[i] = Child(root.transform, "Link " + i);
@@ -73,7 +75,6 @@ namespace RetubedCoop
             AddSkins(handle.Object, false);
             bodyMeshes = skins.Count;
             if (bodyMeshes == 0) throw new InvalidOperationException("Missing enemy body mesh.");
-            shots = state.Shots;
             root.SetActive(true);
             Debug.Log($"[CoopTrial] Guest enemy body {items[state.Body].name}, meshes={bodyMeshes}");
         }
@@ -200,7 +201,11 @@ namespace RetubedCoop
                 if (gun && Singleton<global::Audio>.I)
                     Singleton<global::Audio>.I.PlaySound(gun.ShotSound,
                         new SoundParamsGunshot { Transform = flash.transform, OcclusionGroup = AudioOcclusionGroup.Far });
-                fired = true;
+                if (!FiredWithWeapon && weapon && weaponMeshes > 0)
+                {
+                    FiredWithWeapon = true;
+                    Debug.Log($"[CoopTrial] Guest muzzle flash on held weapon, shot={shots}");
+                }
             }
             flash.enabled = Time.unscaledTime < flashEnd;
         }

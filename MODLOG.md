@@ -52,3 +52,14 @@ two APC9K meshes. The guest's two health revisions ended at 53.249157,
 matching the host. Both game summaries reported zero exceptions in this
 run. An earlier run logged two VirtualJoint errors at host teardown.
 Desktop runs are silent. VR, audio and guest return fire remain unverified.
+
+## Guest return fire
+
+Added bounded retries, replay filtering and host simulation of compatible
+single-projectile guest shots. The two-process ReturnFire trial fired one
+M1911A1 round after two guard hits. The host credited the guest and both
+clients observed head integrity fall from 100 to 99.37641. Guest health
+matched at 54.86246. An earlier run hit a VirtualJoint teardown exception.
+After explicitly cleaning up trial equipment and waiting two frames before
+exit, both summaries reported zero exceptions and no crash. All six test
+groups passed. VR firing and live inventory reconciliation remain untested.

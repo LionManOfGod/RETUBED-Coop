@@ -2,6 +2,7 @@
 param(
     [switch]$Smoke,
     [switch]$Threat,
+    [switch]$ReturnFire,
     [switch]$Combat,
     [switch]$Pair,
     [ipaddress]$BindAddress = '127.0.0.1',
@@ -13,6 +14,10 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
 $Root = (Resolve-Path -LiteralPath $Root).Path
+if ($ReturnFire) {
+    $Pair = $true
+    $Threat = $true
+}
 $active = Get-Process -Name RETUBED -ErrorAction SilentlyContinue | Where-Object { $_.Path -ne "$Root\RETUBED.exe" }
 if ($active -and !($Pair -and $HostAddress)) { throw 'Close the game before starting the lab.' }
 if ($Threat) { $Smoke = $true }
@@ -47,6 +52,7 @@ $variables = @{
     RETUBED_COOP_DATA = $profile
     RETUBED_COOP_SMOKE = [int]$Smoke.IsPresent
     RETUBED_COOP_COMBAT = [int]$Combat.IsPresent
+    RETUBED_COOP_REPLY = [int]$ReturnFire.IsPresent
     RETUBED_COOP_THREAT = [int]$Threat.IsPresent
     RETUBED_COOP_PAIR = [int]$Pair.IsPresent
     RETUBED_LOGS = $logs
@@ -71,11 +77,11 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install, $withThreat)
+            param($script, $id, $install, $withThreat, $withReply)
             # Stagger both Unity asset loads to limit peak disk and memory pressure.
             Start-Sleep -Seconds 12
-            & $script -Pair -Threat:$withThreat -HostAddress '127.0.0.1' -Session $id -Root $install
-        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent
+            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -HostAddress '127.0.0.1' -Session $id -Root $install
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent
     }
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
@@ -91,6 +97,12 @@ try {
         $proof = if ($HostAddress) { 'PASS native guest health' } else { 'PASS live Sosig' }
         if ($Threat -and !(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) {
             throw "Missing combat confirmation $proof"
+        }
+        if ($ReturnFire) {
+            $replyProof = if ($HostAddress) { 'PASS native guest firearm' } else { 'PASS guest projectile damaged host guard' }
+            if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $replyProof -Quiet)) {
+                throw "Missing return-fire confirmation $replyProof"
+            }
         }
         if ($Threat -and $Pair -and !$HostAddress) {
             $guestLog = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |

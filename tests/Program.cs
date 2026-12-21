@@ -170,6 +170,9 @@ static class Program
         Check(host.PublishEnemy(state), "initial enemy state");
         state.Sequence = 0;
         state.Shots++;
+        state.Mustard = 30;
+        state.HeadIntegrity = 21;
+        state.Dead = true;
         state.Links[3] = Frame(100, 0).Head;
         Check(host.PublishEnemy(state), "moving enemy");
         host.PublishEnemy(state);
@@ -195,7 +198,8 @@ static class Program
             Check(guest.Enemies.Count == 1, "enemy count");
             var snapshot = guest.Enemies[999].Latest;
             Check(snapshot.Sequence == 0 && snapshot.Shots == 10 && snapshot.Links[3].X == 1 &&
-                snapshot.Outfit[7] == 27 && snapshot.Severed == 3 && snapshot.Hidden == 4 &&
+                guest.Enemies[999].InitialShots == 9 && snapshot.Mustard == 30 && snapshot.HeadIntegrity == 21 &&
+                snapshot.Dead && snapshot.Outfit[7] == 27 && snapshot.Severed == 3 && snapshot.Hidden == 4 &&
                 snapshot.WeaponPose.Equals(state.WeaponPose) && snapshot.Muzzle.Equals(state.Muzzle),
                 "enemy snapshot corruption or rollback");
             guest.Pump(3700);
@@ -204,10 +208,67 @@ static class Program
         Console.WriteLine("PASS enemy broadcast, motion, shot ordering, spoof rejection and expiry");
     }
 
+    static void Shots()
+    {
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(id, 1, bind);
+        using var guest = new PoseSession(id, 1, bind, host.LocalEndpoint);
+        var frame = Frame(1, 50);
+        guest.Publish(frame);
+        int delivered = 0;
+        host.ShotReceived += shot =>
+        {
+            Check(shot.Player == guest.LocalId && shot.Muzzle.Equals(frame.RightHand) &&
+                shot.Weapon == 101 && shot.Round == 202, "shot contents");
+            delivered++;
+        };
+        Check(!host.RequestShot(101, 202, frame.RightHand, 50), "wrong role");
+        Check(!guest.RequestShot(0, 202, frame.RightHand, 50), "missing weapon");
+        Check(guest.RequestShot(101, 202, frame.RightHand, 50), "guest firing");
+        guest.Pump(125); // Host deliberately delayed to force a retransmission.
+        Thread.Sleep(25);
+        host.Pump(130);
+        Check(delivered == 1 && host.Rejected == 1, "shot retried exactly once");
+        Thread.Sleep(25);
+        guest.Pump(150);
+        Check(guest.PendingShots == 0 && guest.AcknowledgedShots == 1, "shot acknowledgement");
+
+        using var spoof = new UdpClient(bind);
+        byte[] bytes = new byte[ShotRequest.Size];
+        var request = new ShotRequest(guest.LocalId, 2, 155, 101, 202, frame.RightHand);
+        request.Encode(bytes, id.ToByteArray(), 1);
+        spoof.Send(bytes, bytes.Length, host.LocalEndpoint);
+        Check(!ShotRequest.TryDecode(bytes, bytes.Length - 1, id.ToByteArray(), 1, out _), "shot length");
+        Check(!ShotRequest.TryDecode(bytes, bytes.Length, id.ToByteArray(), 2, out _), "shot room");
+        PosePacket.WriteFloat(bytes, 48, float.PositiveInfinity);
+        Check(!ShotRequest.TryDecode(bytes, bytes.Length, id.ToByteArray(), 1, out _), "nonfinite muzzle");
+        Thread.Sleep(25);
+        host.Pump(160);
+        Check(delivered == 1 && host.Rejected == 2, "spoofed shooter");
+        guest.RequestShot(101, 202, frame.RightHand, 180);
+        guest.Pump(930);
+        Check(guest.PendingShots == 0 && guest.Dropped == 1, "shot timeout");
+
+        var window = new ShotWindow();
+        ShotRequest Shot(uint sequence, uint time = 50) =>
+            new ShotRequest(1, sequence, time, 101, 202, frame.RightHand);
+        Check(window.Admit(Shot(uint.MaxValue - 1), frame, 1) &&
+              window.Admit(Shot(0), frame, 2) && window.Admit(Shot(uint.MaxValue), frame, 3),
+              "reordered rollover");
+        Check(!window.Admit(Shot(uint.MaxValue), frame, 4), "replayed shot");
+        Check(window.Admit(Shot(1), frame, 5) && !window.Admit(Shot(2), frame, 6), "burst limit");
+        Check(!window.Admit(Shot(2), frame, 80) && window.Admit(Shot(3), frame, 80), "refill");
+        Check(!window.Admit(Shot(4, 400), frame, 81) && !window.Admit(Shot(4), Frame(2, 900), 82),
+              "stale and future timestamps");
+        Console.WriteLine("PASS shot retry, acknowledgement, endpoint, rate, age and replay checks");
+    }
+
     static void Main()
     {
         Codec();
         Replay();
         Loopback();
+        Shots();
     }
 }

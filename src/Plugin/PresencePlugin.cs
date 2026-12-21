@@ -31,7 +31,10 @@ namespace RetubedCoop
         private bool guest;
         private readonly Dictionary<ulong, RemoteTarget> targets = new Dictionary<ulong, RemoteTarget>();
         private ThreatTrial trial;
+        private ReturnFireTrial reply;
         private EnemyReplication enemies;
+        private GuestFire fire;
+        private CombatItems items;
         private bool combat;
         private bool combatTest;
         private bool captured;
@@ -72,6 +75,8 @@ namespace RetubedCoop
                     simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
                 combatTest = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_THREAT") == "1";
                 combat = combatTest || Environment.GetEnvironmentVariable("RETUBED_COOP_COMBAT") == "1";
+                if (combatTest && pair && Environment.GetEnvironmentVariable("RETUBED_COOP_REPLY") == "1")
+                    reply = new ReturnFireTrial();
                 if (combatTest && !guest)
                     trial = new ThreatTrial();
                 clock.Start();
@@ -109,7 +114,12 @@ namespace RetubedCoop
                     player = UnityEngine.Object.FindFirstObjectByType<Player>();
                     if (!player) return;
                     sceneHandle = SceneManager.GetActiveScene().handle;
-                    if (combat) enemies = new EnemyReplication(session, guest);
+                    if (combat)
+                    {
+                        items = new CombatItems();
+                        enemies = new EnemyReplication(session, guest, items);
+                        fire = new GuestFire(session, items, targets, clock, guest);
+                    }
                     Logger.LogInfo("Hub player found.");
                 }
                 if (sceneHandle != SceneManager.GetActiveScene().handle)
@@ -146,11 +156,10 @@ namespace RetubedCoop
                 if (combat)
                 {
                     enemies.Update(now);
-                    if (guest && combatTest && enemies.Verified && !captured)
+                    if (guest && combatTest && !captured)
                     {
-                        captured = true;
                         var eye = Offset(Capture(player.Head));
-                        enemies.CaptureTrialView(new Vector3(eye.X, eye.Y, eye.Z),
+                        captured = enemies.CaptureTrialView(new Vector3(eye.X, eye.Y, eye.Z),
                             Path.Combine(RecompPaths.PersistentDataPath, "guest-view.png"));
                     }
                     SyncHealth(now);
@@ -172,11 +181,12 @@ namespace RetubedCoop
                     {
                         if (confirmedHitAt == 0)
                         {
-                            if (!trial.Update(player, probe, now)) return;
+                            if (!trial.Update(player, probe, now, reply)) return;
                             confirmedHitAt = now;
                             Logger.LogInfo("PASS live Sosig selected visible remote player");
                         }
                         if (now - confirmedHitAt < 850) return;
+                        if (reply != null && !reply.HostDone(trial.Observer, fire, now - confirmedHitAt)) return;
                         Logger.LogInfo($"Final host target health={probe.Health:R}");
                         if (simulated != null && (!simulated.LocalHealth.HasValue ||
                             simulated.LocalHealth.Value.Health != probe.Health)) return;
@@ -186,6 +196,11 @@ namespace RetubedCoop
                         if (appliedRevision.GetValueOrDefault() < 2 || now - lastAppliedAt < 1400) return;
                         if (player.CurrentHealth != session.LocalHealth.Value.Health || player.CurrentHealth >= player.MaxHealth)
                             throw new InvalidOperationException("Native health diverged from the host.");
+                        if (reply != null)
+                        {
+                            var eye = Offset(Capture(player.Head));
+                            if (!reply.GuestDone(items, fire, session, new Vector3(eye.X, eye.Y, eye.Z), now)) return;
+                        }
                         if (!enemies.Verified) throw new InvalidOperationException("Enemy view trial incomplete.");
                         Logger.LogInfo($"Final guest target health={player.CurrentHealth:R}");
                         Logger.LogInfo($"PASS native guest health updated to {player.CurrentHealth}");
@@ -199,7 +214,9 @@ namespace RetubedCoop
                     Logger.LogInfo(pair ? "PASS Hub capture with independent desktop peer" :
                         "PASS Hub capture, two-way loopback and avatar creation");
                     StopSession();
-                    Application.Quit();
+                    trial?.Cleanup();
+                    reply?.Cleanup();
+                    StartCoroutine(QuitAfterCleanup());
                 }
             }
             catch (Exception error)
@@ -332,6 +349,14 @@ namespace RetubedCoop
             Logger.LogInfo("Remote tracking removed.");
         }
 
+        private static System.Collections.IEnumerator QuitAfterCleanup()
+        {
+            // Allow deferred Destroy and native joint teardown to run with the scene still alive.
+            yield return null;
+            yield return null;
+            Application.Quit();
+        }
+
         private void Fail(Exception error)
         {
             Logger.LogError(error);
@@ -341,6 +366,8 @@ namespace RetubedCoop
 
         private void StopSession()
         {
+            fire?.Dispose();
+            fire = null;
             enemies?.Dispose();
             enemies = null;
             simulated?.Dispose();

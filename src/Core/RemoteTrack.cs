@@ -2,6 +2,7 @@ namespace RetubedCoop
 {
     public sealed class RemoteTrack
     {
+        internal readonly ShotWindow Shots = new ShotWindow();
         public const int TimeoutMs = 3000;
         public PoseFrame Latest { get; private set; }
         public long ReceivedAt { get; private set; }

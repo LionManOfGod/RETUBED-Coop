@@ -12,13 +12,14 @@ namespace RetubedCoop
     internal sealed class ThreatTrial
     {
         private Sosig observer;
+        public Sosig Observer => observer;
         private long deadline;
         private long firstSight = -1;
         private bool sawLocal;
         private bool selected;
         public Vector3 Displacement { get; private set; } = Vector3.right;
 
-        public bool Update(Player player, RemoteTarget target, long now)
+        public bool Update(Player player, RemoteTarget target, long now, ReturnFireTrial reply)
         {
             if (deadline == 0)
             {
@@ -48,7 +49,8 @@ namespace RetubedCoop
             if (selected && target.HitCount >= 2 && target.LastAttacker == observer.AIEntity)
             {
                 // Stop the trial guard after a burst so both processes can compare the settled state.
-                observer.gameObject.SetActive(false);
+                if (reply != null) reply.PrepareHost(observer, target);
+                else observer.gameObject.SetActive(false);
                 Debug.Log("[CoopTrial] PASS live enemy projectile hit remote player");
                 return true;
             }
@@ -67,6 +69,19 @@ namespace RetubedCoop
                 Debug.Log("[CoopTrial] Native guard tracking remote target");
             }
             return false;
+        }
+
+        public void Cleanup()
+        {
+            if (!observer) return;
+            foreach (var part in observer.body.wearing.ToArray())
+            {
+                if (!part) continue;
+                observer.body.RemoveWearable(part);
+                UnityEngine.Object.Destroy(part.gameObject);
+            }
+            Singleton<AIManager>.I.DestroySosig(observer);
+            observer = null;
         }
 
         private static Vector3 FindSpawn(Vector3 head)

@@ -15,25 +15,16 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, EnemyView> views = new Dictionary<ulong, EnemyView>();
         private readonly List<Sosig> gone = new List<Sosig>();
         private readonly List<ulong> expired = new List<ulong>();
-        private readonly Dictionary<ItemDef, uint> ids = new Dictionary<ItemDef, uint>();
-        private readonly Dictionary<uint, ItemDef> items = new Dictionary<uint, ItemDef>();
+        private readonly CombatItems items;
         private ulong nextId = 1;
         private long nextUpdate;
         public bool Verified { get; private set; }
 
-        public EnemyReplication(PoseSession session, bool guest)
+        public EnemyReplication(PoseSession session, bool guest, CombatItems items)
         {
             this.session = session;
             this.guest = guest;
-            foreach (var item in ContentLoadManager.GetAssetsOfType<ItemDef>())
-            {
-                uint id = 2166136261;
-                foreach (char ch in item.RefId.ToString()) id = unchecked((id ^ ch) * 16777619);
-                if (id == 0 || items.ContainsKey(id))
-                    throw new InvalidOperationException("Ambiguous remote item: " + item.name);
-                items.Add(id, item);
-                ids.Add(item, id);
-            }
+            this.items = items;
             if (!guest) PortGameEvents.Shot += OnShot;
         }
 
@@ -65,7 +56,7 @@ namespace RetubedCoop
                 {
                     if (sources.Count >= PoseSession.MaxEnemies ||
                         !enemy.profile.SosigBody.TryGetAsset(out var body) ||
-                        !ids.TryGetValue(body, out uint bodyId)) continue;
+                        !items.TryGetId(body, out uint bodyId)) continue;
                     state = new EnemySnapshot { Id = nextId++, Body = bodyId };
                     sources.Add(enemy, state);
                 }
@@ -77,6 +68,9 @@ namespace RetubedCoop
         private void Capture(Sosig enemy, EnemySnapshot state)
         {
             state.Sequence++;
+            state.Mustard = Mathf.Max(0, enemy.body.Mustard);
+            state.HeadIntegrity = enemy.body.HeadLink ? Mathf.Max(0, enemy.body.HeadLink.Integrity) : 0;
+            state.Dead = enemy.Dead;
             state.Hidden = 0;
             state.Severed = 0;
             for (int i = 0; i < state.Links.Length; i++)
@@ -90,7 +84,7 @@ namespace RetubedCoop
             foreach (var wearable in enemy.body.wearing)
             {
                 if (slot == state.Outfit.Length) break;
-                if (wearable && wearable.itemDef.TryGetAsset(out var item) && ids.TryGetValue(item, out uint id))
+                if (wearable && wearable.itemDef.TryGetAsset(out var item) && items.TryGetId(item, out uint id))
                     state.Outfit[slot++] = id;
             }
             Array.Clear(state.Outfit, slot, state.Outfit.Length - slot);
@@ -98,7 +92,7 @@ namespace RetubedCoop
             if (!enemy.hands) return;
             var held = enemy.hands.DominantHand.Holding;
             if (!held || !held.Gun) held = enemy.hands.NonDominantHand.Holding;
-            if (held && held.Gun && held.Def && held.Def.Item && ids.TryGetValue(held.Def.Item, out uint weapon))
+            if (held && held.Gun && held.Def && held.Def.Item && items.TryGetId(held.Def.Item, out uint weapon))
             {
                 state.Weapon = weapon;
                 state.WeaponPose = PresencePlugin.Capture(held.transform);
@@ -134,7 +128,7 @@ namespace RetubedCoop
                 var snapshot = entry.Value.Latest;
                 if (!views.TryGetValue(entry.Key, out var view))
                 {
-                    view = new EnemyView(items);
+                    view = new EnemyView(items, entry.Value.InitialShots);
                     views.Add(entry.Key, view);
                 }
                 view.Apply(snapshot);
@@ -146,14 +140,15 @@ namespace RetubedCoop
             }
         }
 
-        public void CaptureTrialView(Vector3 eye, string path)
+        public bool CaptureTrialView(Vector3 eye, string path)
         {
             foreach (var view in views.Values)
             {
-                if (!view.Verified) continue;
+                if (!view.ReadyForCapture) continue;
                 view.CaptureTrialView(eye, path);
-                return;
+                return true;
             }
+            return false;
         }
 
         public void Dispose()

@@ -5,7 +5,7 @@ namespace RetubedCoop
     // A complete state at 20 Hz. The last muzzle pose survives a dropped firing frame.
     public sealed class EnemySnapshot
     {
-        public const int Size = 256;
+        public const int Size = 268;
         public const int LinkCount = 4;
         public const int OutfitSlots = 8;
         public ulong Id;
@@ -15,6 +15,9 @@ namespace RetubedCoop
         public uint Shots;
         public uint Severed;
         public uint Hidden;
+        public float Mustard;
+        public float HeadIntegrity;
+        public bool Dead;
         public readonly uint[] Outfit = new uint[OutfitSlots];
         public readonly TrackedPose[] Links = new TrackedPose[LinkCount];
         public TrackedPose WeaponPose = Identity;
@@ -24,6 +27,8 @@ namespace RetubedCoop
         private bool IsValid()
         {
             if (Id == 0 || Body == 0 || Severed > 7 || Hidden > 15 ||
+                !(Mustard >= 0 && Mustard <= float.MaxValue) ||
+                !(HeadIntegrity >= 0 && HeadIntegrity <= float.MaxValue) ||
                 !WeaponPose.IsValid || !Muzzle.IsValid) return false;
             foreach (var link in Links) if (!link.IsValid) return false;
             return true;
@@ -46,6 +51,9 @@ namespace RetubedCoop
                 PosePacket.WritePose(buffer, 88 + i * 28, Links[i]);
             PosePacket.WritePose(buffer, 200, WeaponPose);
             PosePacket.WritePose(buffer, 228, Muzzle);
+            PosePacket.WriteFloat(buffer, 256, Mustard);
+            PosePacket.WriteFloat(buffer, 260, HeadIntegrity);
+            PosePacket.Write(buffer, 264, Dead ? 1u : 0u);
             return true;
         }
 
@@ -63,6 +71,11 @@ namespace RetubedCoop
             for (int i = 0; i < Links.Length; i++) Links[i] = PosePacket.ReadPose(buffer, 88 + i * 28);
             WeaponPose = PosePacket.ReadPose(buffer, 200);
             Muzzle = PosePacket.ReadPose(buffer, 228);
+            Mustard = PosePacket.ReadFloat(buffer, 256);
+            HeadIntegrity = PosePacket.ReadFloat(buffer, 260);
+            uint dead = PosePacket.Read(buffer, 264);
+            if (dead > 1) return false;
+            Dead = dead != 0;
             return IsValid();
         }
     }
@@ -71,12 +84,14 @@ namespace RetubedCoop
     {
         public EnemySnapshot Latest { get; private set; } = new EnemySnapshot();
         public long ReceivedAt { get; private set; }
+        public uint InitialShots { get; private set; }
 
         internal bool Accept(ref EnemySnapshot next, long now)
         {
             if (Latest.Id != 0 && (next.Body != Latest.Body ||
                 unchecked((int)(next.Sequence - Latest.Sequence)) <= 0 ||
                 unchecked((int)(next.Shots - Latest.Shots)) < 0)) return false;
+            if (Latest.Id == 0) InitialShots = next.Shots;
             var previous = Latest;
             Latest = next;
             next = previous;

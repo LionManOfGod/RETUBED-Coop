@@ -3,8 +3,8 @@
 An experimental, unofficial two-player VR co-op mod for [RETUBED](https://github.com/TimBuckrue/RETUBED).
 
 **Hub prototype.** The isolated lab exchanges head and hand poses over UDP and
-supports host-to-guest projectile damage and enemy rendering. Campaign play,
-player weapon replication, voice, persistence and internet matchmaking are pending.
+supports two-way projectile damage against a host-controlled guard. Campaign
+play, shared weapon ownership, voice, persistence and internet matchmaking are pending.
 
 ## Run the lab
 
@@ -30,6 +30,7 @@ Inspect the BepInEx logs and game summaries under `build/lab` for exceptions.
 ```powershell
 ./scripts/Start-Hub.ps1 -Threat
 ./scripts/Start-Hub.ps1 -Pair -Threat
+./scripts/Start-Hub.ps1 -ReturnFire
 ```
 
 Threat mode spawns one hostile guard in a disposable desktop Hub. The guard
@@ -41,6 +42,12 @@ rendered body, moving links, gun and flash. Look for `guest-view.png` and
 `guest-view.side.png` under the latest `build/lab/PairGuest/profiles` directory.
 Desktop tests run without sound. A single-process run uses a
 simulated guest and checks its received health snapshot.
+
+ReturnFire launches two isolated desktop clients. After the guard lands two
+hits, the test stops its attack and fires a native guest pistol at the guard.
+The host checks that a single projectile credited to the guest caused damage.
+The guest checks its receipt and the guard's replicated damage state. The
+scripted shot and guard are confined to desktop tests.
 
 ## Two-PC headset check
 
@@ -66,8 +73,10 @@ hand independently. Check that closing a guest removes its markers within
 three seconds and rejoining restores them. Exit and relaunch for a new room.
 For projectile tests add `-Combat` on both PCs. This enables unarmored
 head and torso hitboxes on the host and applies health to guests. Host-side
-enemies appear as visual proxies on guests, using the guest's local game assets. Guest
-weapons, revives and synchronized deaths remain pending. The headset path
+enemies appear as visual proxies on guests, using the guest's local game assets.
+Guest fire currently supports single-barrel, single-projectile rounds. Host
+ballistics use the round's base velocity. Shared ammo accounting, remote
+player weapon models, revives and synchronized deaths remain pending. The headset path
 does not spawn a guard.
 Only share source or the plugin DLL. The ignored lab contains local runtime
 libraries, test saves and logs.

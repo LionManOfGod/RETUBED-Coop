@@ -26,6 +26,21 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, IPEndPoint> routes = new Dictionary<ulong, IPEndPoint>();
         private readonly List<ulong> expired = new List<ulong>(MaxPeers);
         private readonly Dictionary<ulong, RemoteTrack> inactive = new Dictionary<ulong, RemoteTrack>();
+        private readonly byte[] shotBuffer = new byte[ShotRequest.Size];
+        private readonly byte[] receipt = new byte[ShotRequest.AckSize];
+        private readonly List<PendingShot> pending = new List<PendingShot>(32);
+        private uint shotSequence;
+        public int PendingShots => pending.Count;
+        public long AcknowledgedShots { get; private set; }
+        public event Action<ShotRequest> ShotReceived;
+
+        private struct PendingShot
+        {
+            public ShotRequest Request;
+            public long Started;
+            public long LastSent;
+        }
+
         private EndPoint sender = new IPEndPoint(IPAddress.Any, 0);
 
         public readonly ulong LocalId;
@@ -60,6 +75,72 @@ namespace RetubedCoop
             if (!new PosePacket(LocalId, frame).Encode(outgoing, session, room)) return;
             if (host != null) Send(outgoing, host);
             else Broadcast(outgoing, LocalId);
+        }
+
+        public bool RequestShot(uint weapon, uint round, TrackedPose muzzle, long now)
+        {
+            if (host == null || pending.Count >= 32) return false;
+            var shot = new ShotRequest(LocalId, unchecked(++shotSequence), (uint)now, weapon, round, muzzle);
+            if (!shot.Valid) return false;
+            pending.Add(new PendingShot { Request = shot, Started = now, LastSent = now });
+            SendShot(shot);
+            return true;
+        }
+
+        private void SendShot(ShotRequest shot)
+        {
+            shot.Encode(shotBuffer, session, room);
+            Send(shotBuffer, host, ShotRequest.Size);
+        }
+
+        private void RetryShots(long now)
+        {
+            for (int i = pending.Count - 1; i >= 0; i--)
+            {
+                var entry = pending[i];
+                if (now - entry.Started >= 750)
+                {
+                    pending.RemoveAt(i);
+                    Dropped++;
+                }
+                else if (now - entry.LastSent >= 75)
+                {
+                    SendShot(entry.Request);
+                    entry.LastSent = now;
+                    pending[i] = entry;
+                }
+            }
+        }
+
+        private bool ReceiveShot(IPEndPoint source, int length, long now)
+        {
+            if (!ShotRequest.TryDecode(incoming, length, session, room, out var shot) ||
+                !routes.TryGetValue(shot.Player, out var route) || !route.Equals(source)) return false;
+            var track = tracks[shot.Player];
+            if (now - track.ReceivedAt > 500) return false;
+
+            // Acknowledge receipt, including duplicates after a lost acknowledgement.
+            PosePacket.WriteHeader(receipt, session, room, 5, shot.Player);
+            PosePacket.Write(receipt, 32, shot.Sequence);
+            Send(receipt, route, ShotRequest.AckSize);
+            if (!track.Shots.Admit(shot, track.Latest, now)) return false;
+            ShotReceived?.Invoke(shot);
+            return true;
+        }
+
+        private bool ReceiveReceipt(int length)
+        {
+            if (!PosePacket.ReadHeader(incoming, length, session, room, 5, ShotRequest.AckSize,
+                out ulong player) || player != LocalId) return false;
+            uint sequence = PosePacket.Read(incoming, 32);
+            for (int i = 0; i < pending.Count; i++)
+            {
+                if (pending[i].Request.Sequence != sequence) continue;
+                pending.RemoveAt(i);
+                AcknowledgedShots++;
+                return true;
+            }
+            return false;
         }
 
         public bool PublishHealth(ulong player, HealthSnapshot state)
@@ -131,11 +212,14 @@ namespace RetubedCoop
                 if (Process((IPEndPoint)sender, length, now)) Accepted++;
                 else Rejected++;
             }
+            if (host != null) RetryShots(now);
         }
 
         private bool Process(IPEndPoint source, int length, long now)
         {
             if (host != null && !host.Equals(source)) return false;
+            if (host == null && length == ShotRequest.Size) return ReceiveShot(source, length, now);
+            if (host != null && length == ShotRequest.AckSize) return ReceiveReceipt(length);
             if (host != null && length == EnemySnapshot.Size)
             {
                 if (!scratch.Decode(incoming, length, session, room)) return false;

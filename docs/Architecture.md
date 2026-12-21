@@ -57,12 +57,14 @@ There is no cross-session identity, armor, healing reconciliation or revive yet.
 ## Enemy replication
 
 Combat mode sends up to 32 non-friendly Sosigs from the host's active AI
-registry. The host publishes self-contained 256-byte snapshots at 20 Hz and
+registry. The host publishes self-contained 268-byte snapshots at 20 Hz and
 on native gunshots. Type 3 reuses the common header with an enemy ID in
 place of a player ID. Offsets 32 through 52 contain six uint32 fields for
 sequence, body ID, held weapon ID, cumulative shots, severed joints and hidden
 links. Offset 56 holds eight uint32 outfit IDs. The four link poses begin
-at 88, weapon pose at 200 and last muzzle pose at 228. Body, weapon and
+at 88, weapon pose at 200 and last muzzle pose at 228. Remaining mustard and
+head integrity are floats at 256 and 260, followed by a uint32 death flag.
+Body, weapon and
 outfit references are stable hashes of the installed content reference IDs.
 
 The guest accepts enemy updates only from the host. A render-only skeleton
@@ -74,7 +76,24 @@ three seconds. Local asset handles are released when views expire.
 
 The trial offsets the desktop guest pose to avoid overlapping the host.
 Headset play uses real tracked positions.
-A scene transition stops tracking. There is no reliable control channel yet.
+A scene transition stops tracking. There is no general reliable control channel yet.
+
+## Guest fire
+
+A native gunshot event from a single-barrel firearm with one projectile per
+round submits a type 4 request. The 76-byte datagram includes the shooter
+stream ID, sequence at 32, shooter clock at 36, weapon and ammunition content
+IDs at 40 and 44, and muzzle pose at 48. A type 5 receipt echoes the stream
+ID and sequence. It confirms delivery only. Clients retry every 75 ms for
+up to 750 ms and keep at most 32 outstanding requests.
+
+The host requires an active endpoint and a recent tracked pose. A 64-entry
+sequence window permits reordering and prevents duplicate shots. The host
+checks content, cartridge compatibility, muzzle reach and obstruction. It uses
+the local round's base velocity and native projectile prefab and attributes
+damage to the remote AI entity. The guest supplies no victim or damage.
+Attachment modifiers, full inventory ownership, magazine reconciliation,
+multiple-projectile rounds and latency compensation are pending.
 
 ## Remaining gates
 
