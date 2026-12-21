@@ -1255,6 +1255,15 @@ wearables, 6 through 29 are pockets and grid contents and the last two bits are
 the left and right hands. If an observer misses the final outfit, a newer
 drop receipt can still clear fixed hand and worn slots. Pocket and stack
 indexes require a matching outfit sequence because their contents can move.
+The host caches each guest's most recent complete, validated outfit before
+any drop changes it. Starting 500 ms after the drop receipt, the host
+relays that original snapshot every five seconds while the guest stays
+disconnected in the level. Only an observer missing the exact sequence
+named by a host receipt can accept a replay for that parked avatar. Once
+all pages validate, the observer applies the receipt to the new layout and
+refreshes surviving pockets and attachments. This path never accepts a
+pose, renews a route or creates an item. A live pose cancels the pending
+visual repair.
 Cosmetic clothing stays on the avatar.
 Belts, chest rigs and backpacks can drop as separate physical items after the host
 successfully registers every occupied pocket in the carrier's mask.

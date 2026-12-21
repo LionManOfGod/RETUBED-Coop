@@ -41,7 +41,19 @@ namespace RetubedCoop
         private (PoseFrame Frame,long Time)? restartEquipment;
         internal PoseFrame EquipmentFrame => restartEquipment?.Frame ?? Latest;
         internal long EquipmentTime => restartEquipment?.Time ?? ReceivedAt;
-        internal void OutfitReceived() => restartEquipment = null;
+        // Host keeps the validated bytes, before dropping any worn carriers.
+        // Pending page assembly can already contain part of a newer outfit.
+        internal byte[] LastOutfit;
+        internal int OutfitLength;
+        internal uint? MissingOutfit;
+        internal uint MissingMask;
+        internal void OutfitReceived(byte[] data,int length)
+        {
+            restartEquipment = null;
+            LastOutfit ??= new byte[Appearance.MaxSnapshot];
+            System.Buffer.BlockCopy(data,0,LastOutfit,0,length);
+            OutfitLength = length;
+        }
         internal ulong LastRotatedEnemy;
         internal uint? LastPing, LastPress;
         // A rejected sequence is remembered without starting a cooldown.
@@ -77,6 +89,7 @@ namespace RetubedCoop
             if (!incapacitated && interruptedThrough.HasValue &&
                 unchecked((int)(frame.TimeMilliseconds - interruptedThrough.Value)) > 1500)
                 interruptedThrough = null;
+            MissingOutfit = null;
             Latest = frame;
             ReceivedAt = now;
             Initialized = true;

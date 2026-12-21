@@ -8,6 +8,12 @@ static partial class Program
 {
     static void ReorderedGear()
     {
+        ReorderedGear(false);
+        ReorderedGear(true);
+    }
+
+    static void ReorderedGear(bool paged)
+    {
         var key = Guid.NewGuid();
         var owner = Guid.NewGuid();
         const uint build = 95, hub = build ^ 0x434F4F50u;
@@ -171,6 +177,13 @@ static partial class Program
         // Lose only the final outfit relay. The observer saw the gun pose,
         // but its pocket zero still refers to a different item.
         look.Items[0] = 80;
+        look.Count = 2;
+        if (paged)
+        {
+            look.FittingCount = Appearance.MaxFittings;
+            for (int i=0;i<look.FittingCount;i++)
+                look.Fittings[i] = new Appearance.Fitting { Parent=1, ParentId=77, Item=81, Pose=look.Mounts[1] };
+        }
         fresh.PublishLook(look,0);
         fresh.PublishPersonal(look,0,9,80,new ExtractedItem(-21,new[] {(23u,false)}));
         fresh.PublishPersonal(look,Appearance.Capacity,8,79,other);
@@ -179,7 +192,7 @@ static partial class Program
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(buyer);
         var lost = new byte[Appearance.MaxSize];
         Check(receiver.Poll(1000000,System.Net.Sockets.SelectMode.SelectRead) &&
-            receiver.Receive(lost) >= Appearance.Header && lost[3]==27 && PosePacket.Read(lost,32)==4 &&
+            receiver.Receive(lost) >= Appearance.Header && lost[3]==(paged ? Appearance.First : 27) && PosePacket.Read(lost,32)==4 &&
             host.Looks[ticket.Player].Sequence[0]==4,"only observer missed the final outfit");
         var secondTicket = fresh.CaptureGuestTicket(build,0,0,"level",124);
         fresh.Dispose();
@@ -230,13 +243,21 @@ static partial class Program
         Hold(deadline-1);
         Check(drops==1 && host.Parked(ticket.Player),"fresh grace period belongs to the second loss");
         Hold(deadline);
-        Hold(deadline+500);
         uint handMask = 1u << (Appearance.PhysicalSlots+Appearance.Capacity);
         var frozen = buyer.Looks[ticket.Player];
         Check(drops==2 && magazines==1 &&
             host.Looks[ticket.Player].RemovedGear==(handMask | (1u << Appearance.PhysicalSlots)) &&
             frozen.Sequence[0]==3 && frozen.Items[0]==77 && frozen.RemovedGear==handMask,
             "lost outfit relay clears the dropped hand gun once without applying a different pocket layout");
+        Hold(deadline+500);
+        Hold(deadline+2500);
+        Hold(deadline+4500);
+        Hold(deadline+5500);
+        Check(frozen.Sequence[0]==4 && frozen.RemovedGear==host.Looks[ticket.Player].RemovedGear &&
+            frozen.Items[0]==80 && frozen.Items[1]==77 && frozen.FittingCount==look.FittingCount &&
+            drops==2 && magazines==1 && buyer.Parked(ticket.Player) && host.Parked(ticket.Player),
+            "final outfit repairs the pocket map without spawning again or reviving the connection");
+        Console.WriteLine($"PASS parked outfit repair with missed {(paged ? "first page" : "single packet")}");
         Console.WriteLine("PASS interrupted second restart drops new hand gun once while third player keeps original");
         Console.WriteLine("PASS reordered holster, deadline pickup, guest restart and stale grip and gear rejection");
     }

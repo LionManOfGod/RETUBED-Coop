@@ -11,7 +11,7 @@ namespace RetubedCoop
         {
             internal readonly uint[] Tokens = new uint[Appearance.DropSlots];
             internal uint Sequence, Mask;
-            internal long Next;
+            internal long Next, NextOutfit;
         }
         private readonly Dictionary<ulong,WearReceipt> droppedWear = new();
         private readonly HashSet<(ulong,uint)> transferredWear = new();
@@ -28,7 +28,7 @@ namespace RetubedCoop
                     !look.Seen[0] || track.EquipmentTime-look.Received[0] > 1000) continue;
                 if (!droppedWear.TryGetValue(id,out var receipt))
                 {
-                    receipt = new WearReceipt { Sequence=look.Sequence[0] };
+                    receipt = new WearReceipt { Sequence=look.Sequence[0], NextOutfit=now+500 };
                     droppedWear.Add(id,receipt);
                     DropPersonal(id,track,look,receipt);
                     for (int i=0; i<Appearance.PhysicalSlots; i++)
@@ -57,6 +57,14 @@ namespace RetubedCoop
                 PosePacket.Write(wearPacket,32,receipt.Sequence);
                 PosePacket.Write(wearPacket,36,look.RemovedGear);
                 Broadcast(wearPacket,id,40);
+                // A lost final outfit can leave a different pocket order on an observer.
+                // Replay the original sequence without advancing the owner's counters.
+                if (now >= receipt.NextOutfit && track.OutfitLength != 0 &&
+                    PosePacket.Read(track.LastOutfit,32) == receipt.Sequence)
+                {
+                    receipt.NextOutfit = now+5000;
+                    SendLook(track.LastOutfit,track.OutfitLength,id);
+                }
             }
         }
 
@@ -67,14 +75,45 @@ namespace RetubedCoop
                 unchecked((int)(PosePacket.Read(incoming,32)-look.Sequence[0])) < 0) return false;
             uint mask = PosePacket.Read(incoming,36);
             if (mask == 0) return false;
+            uint sequence = PosePacket.Read(incoming,32);
+            if (sequence != look.Sequence[0])
+            {
+                var parked = inactive[id];
+                if (parked.MissingOutfit.HasValue && unchecked((int)(sequence-parked.MissingOutfit.Value)) < 0)
+                    return false;
+                parked.MissingOutfit = sequence;
+                parked.MissingMask = mask;
+            }
             // The last outfit may have been lost even though the hand pose
             // arrived. Hands and worn slots keep their indexes across outfits,
             // but packed pocket and stack indexes can describe different items.
             const uint fixedSlots = ((1u << Appearance.PhysicalSlots) - 1) |
                 (3u << (Appearance.PhysicalSlots + Appearance.Capacity));
-            look.RemovedGear |= PosePacket.Read(incoming,32) == look.Sequence[0] ? mask : mask & fixedSlots;
+            ApplyDropMask(look,sequence == look.Sequence[0] ? mask : mask & fixedSlots);
+            return true;
+        }
+
+        private static void ApplyDropMask(Appearance look,uint mask)
+        {
+            look.RemovedGear |= mask;
             for (int i=0; i<Appearance.PhysicalSlots; i++)
                 if ((mask & (1u << i)) != 0) look.Worn[i] = 0;
+        }
+
+        // Only the host's matching receipt permits a parked visual update.
+        // Neither a replay nor a partial page can renew the player's route.
+        private bool RecoverOutfit(ulong id,RemoteTrack parked,int length,long now)
+        {
+            if (parked.MissingOutfit != PosePacket.Read(incoming,32) ||
+                !looks.TryGetValue(id,out var look)) return false;
+            if (incoming[3] == Appearance.First || incoming[3] == Appearance.Last)
+            {
+                if (!look.ReceivePage(incoming,length,now,out int complete,true)) return false;
+                if (complete == 0) return true;
+            }
+            else if (incoming[3] != 27 || !look.Accept(incoming,length,0,now,true)) return false;
+            ApplyDropMask(look,parked.MissingMask);
+            parked.MissingOutfit = null;
             return true;
         }
 

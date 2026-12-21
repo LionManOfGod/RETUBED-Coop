@@ -25,6 +25,7 @@ namespace RetubedCoop
         private readonly Part[] parts = new Part[FirstHeld + 2];
         private readonly Transform[][] fingers = new Transform[2][];
         private uint last;
+        private uint? parkedOutfit;
         public bool HasBody { get; }
         public bool Dressed => HasBody && skins.Count > 1 && fingers.All(f => f != null);
         private bool built;
@@ -138,15 +139,25 @@ namespace RetubedCoop
             for (int i=0; i<Appearance.PhysicalSlots; i++)
                 if (look.Worn[i] == 0 && parts[i]?.Id != 0) Dress(i,0);
             uint removed = look.RemovedGear >> Appearance.PhysicalSlots;
-            if (removed == 0) return;
+            bool recovered = (parkedOutfit ?? last) != look.Sequence[0];
+            if (!recovered && removed == 0) return;
             for (int i=0; i<Appearance.Capacity; i++)
+            {
                 if ((removed & (1u << i)) != 0) Remove(Appearance.Slots+i);
+                else if (recovered) Pocket(i,look,1f);
+            }
             for (int i=0; i<2; i++)
                 if ((removed & (1u << (Appearance.Capacity+i))) != 0)
                 {
                     hands?[i].Dispose();
                     Remove(FirstHeld+i);
                 }
+            if (recovered)
+            {
+                Fit(look,hands,removed);
+                parkedOutfit = look.Sequence[0];
+                return;
+            }
             for (int i=0; i<look.FittingCount; i++)
                 if ((removed & (1u << (int)look.Fittings[i].Parent)) != 0) Remove(FirstFitting+i);
         }
@@ -420,12 +431,13 @@ namespace RetubedCoop
             state.Fittings[0].Parent == Appearance.Capacity+1 &&
             TrialParts(state, hand.RootFor(state.Fittings[0].ParentId));
 
-        private void Fit(Appearance state, HeldGunView[] hands)
+        private void Fit(Appearance state, HeldGunView[] hands, uint removed = 0)
         {
             for (int i=0; i<Appearance.MaxFittings; i++)
             {
                 int index = FirstFitting + i;
-                if (i >= state.FittingCount) { Remove(index); continue; }
+                if (i >= state.FittingCount || (removed & (1u << (int)state.Fittings[i].Parent)) != 0)
+                { Remove(index); continue; }
                 var f = state.Fittings[i];
                 var parent = f.Parent < Appearance.Capacity ?
                     parts[Appearance.Slots + f.Parent]?.Visuals[0].transform :
@@ -475,6 +487,7 @@ namespace RetubedCoop
                         at.rotation * Quaternion.Euler(90,0,0));
                 }
             }
+            parkedOutfit = null;
             if (!built || last != state.Sequence[0])
             {
                 for (int i=0; i<Appearance.Slots; i++) Dress(i, state.Worn[i]);

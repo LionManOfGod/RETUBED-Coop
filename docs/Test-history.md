@@ -6,6 +6,12 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 54 parked outfit recovery
+
+`ReorderedGear` ran twice with three loopback peers. The observer lost the final outfit packet in one run and the first page of a two-page outfit with 24 fittings in the other. At the second disconnect deadline the observer cleared the dropped hand weapon without touching pocket zero of the older outfit. After the replay the observer had sequence 4, a removed magazine in pocket zero and the surviving item in pocket one. The host created the gun and magazine once each. Further receipts and a second replay left the player disconnected and the original gun with its new owner. The first test skipped five seconds of observer traffic, unintentionally expiring its connection. Keeping the observer active fixed the fixture. Both scenarios passed in the full automated suite. This checks network state. A headset check of the repaired meshes remains open.
+
+The paired desktop regression with `RETUBED_COOP_TRIAL_DISCONNECT=1`, `RETUBED_COOP_TRIAL_POCKET_STACK=1` and seed `-2000510018` passed on host `player_20261221_163036.log` and guest `player_20261221_163048.log`. The avatar remained in the facility, the two confirmed coins dropped once each at the deadline and the unconfirmed addition remained with the guest on reconnect. Both clients exited with zero exceptions. This pair had no third observer.
+
 ## Protocol 54 shooter credit
 
 `Start-Hub.ps1 -Pair -Pistol` passed in host `player_20261221_162455.log` and guest `player_20261221_162507.log`. The exact shared pistol contributed one guest shot. On handback, an unknown shooter and a native fire call on the empty chamber produced no Shoot event or extra progress. Host health filters applied again. Belt, chest rig and hand transfers passed. Both peers reported zero exceptions. A loaded return shot from the host still needs testing.

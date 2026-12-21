@@ -42,7 +42,10 @@ namespace RetubedCoop
         {
             if (length < (incoming[3] == Appearance.Last ? Appearance.Prefix : Appearance.Header) || length > Appearance.MaxSize ||
                 !PosePacket.ReadHeader(incoming, length, session, room, incoming[3], length, out var id) ||
-                id == LocalId || !tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 500 ||
+                id == LocalId) return false;
+            if (host != null && Playing && inactive.TryGetValue(id,out var parked))
+                return RecoverOutfit(id,parked,length,now);
+            if (!tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 500 ||
                 (host == null && !routes[id].Equals(source))) return false;
             int age = unchecked((int)(track.Latest.TimeMilliseconds - PosePacket.Read(incoming, 36)));
             if (age < -200 || age > 750) return false;
@@ -56,7 +59,7 @@ namespace RetubedCoop
                 if (!look.ReceivePage(incoming, length, now, out int complete, relayed)) return false;
                 if (host == null && complete != 0)
                 {
-                    track.OutfitReceived();
+                    track.OutfitReceived(look.Pending,complete);
                     ConfirmPendingPersonal(id,look,track,now);
                     SendLook(look.Pending, complete, id);
                 }
@@ -67,7 +70,7 @@ namespace RetubedCoop
             {
                 if (incoming[3] == 27)
                 {
-                    track.OutfitReceived();
+                    track.OutfitReceived(incoming,length);
                     ConfirmPendingPersonal(id,look,track,now);
                 }
                 Broadcast(incoming, id, length);
