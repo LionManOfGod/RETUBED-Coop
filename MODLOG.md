@@ -326,3 +326,26 @@ code zero and existing shutdown exceptions.
 
 The Hub still needs stash retrieval and level progression. LAN profile
 IDs are unauthenticated. No live player profiles or solo saves were used.
+
+## Private stash panel and campaign travel
+
+The Hub panel shows only the current player's stash. The host checks
+the sender, current holder and lease epoch before storing an item.
+A withdrawal creates one shared body beside the player's hand.
+The host starts the run through the native panel and grinder. There
+is no ready prompt. Any player can use the unlocked next-level handle.
+
+The standalone suite passed, including stash retry and paging, duplicate
+profiles and both exit directions with three peers. Two isolated desktop
+clients used seed -2000510018 with RETUBED_COOP_TRIAL_NEXT=1. Both saw
+Hub bodies 1 and 2. The guest stored body 2, both saw it disappear,
+only the guest gained a stash row and both saw the redraw as body 3.
+The trial simulates the grip and sends the deposit command directly.
+Real controller reach and Store dwell still need headset testing.
+
+The host launched Upper Reach through the native campaign screen.
+Both peers agreed on AC270918 and 14 enemies. The guest pulled the
+next-level handle and both reached Offices with layout C62E434A and
+30 enemies. Both exited with code zero. Native Throwable and VirtualJoint
+exceptions were logged during cleanup. Guest grips and Hub drops still
+do not carry to the next scene. Compound gear remains unsupported.

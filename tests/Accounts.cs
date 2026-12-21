@@ -32,6 +32,18 @@ static partial class Program
             try { reopened.Save(60, ""); } catch (InvalidDataException) { failed = true; }
             Check(failed && reopened.Balance == 70 && new CampaignAccount(slot, profile).Balance == 70,
                 "incomplete save preserves committed state");
+            var staged = Path.Combine(slot, profile.ToString("N") + ".account.new");
+            using (var locked = new FileStream(staged, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
+            {
+                failed = false;
+                try { reopened.Remove(1); } catch (IOException) { failed = true; }
+                Check(failed && reopened.Stash.Count == 2 && reopened.Stash[1] == "item-two" &&
+                    new CampaignAccount(slot, profile).Stash.Count == 2, "debit rollback on locked save");
+            }
+            reopened.Remove(1);
+            var reduced = new CampaignAccount(slot, profile);
+            Check(reduced.Stash.Count == 1 && reduced.Stash[0] == "item-one" && reduced.Balance == 70,
+                "deployed item debited without changing wallet");
             var file = Path.Combine(slot, profile.ToString("N") + ".account");
             using (var stream = File.OpenWrite(file)) stream.SetLength(stream.Length - 1);
             failed = false;
@@ -61,11 +73,48 @@ static partial class Program
             Thread.Sleep(20);
             host.Pump(410);
             Check(host.ProfilesReady && joins == 1, "bind exactly once");
-            rival.Publish(Frame(1, 420));
-            rival.SetProfile(profile);
-            rival.Pump(430);
+            var gear = new System.Collections.Generic.List<uint> { 9, 12, 13, 14, 15, 16, 17 };
+            host.ReadStash = p => p == guest.LocalId ? gear.ToArray() : Array.Empty<uint>();
+            int moves = 0;
+            host.MoveStashItem = (p, i, item, epoch, now) =>
+            {
+                Check(p == guest.LocalId, "private owner");
+                moves++;
+                if (i < 0) gear.Add(42);
+                else gear.RemoveAt(i);
+                return true;
+            };
+            host.Pump(420);
             Thread.Sleep(20);
-            host.Pump(440);
+            guest.CampaignEnabled = true;
+            guest.Pump(430);
+            Check(host.StashCount == 0 && guest.StashCount == 7 && guest.Visible[0] == 9, "private pages");
+            Check(guest.Choose(0, 440) && !guest.Choose(1, 440), "one pending action");
+            guest.Pump(440);
+            guest.Pump(600);
+            Thread.Sleep(20);
+            host.Pump(615);
+            Thread.Sleep(20);
+            guest.Pump(630);
+            Check(moves == 1 && guest.Visible[0] == 12, "duplicate withdrawal applied once");
+            long tick = 650;
+            foreach (int action in new[] { PoseSession.Deposit, PoseSession.Next })
+            {
+                Check(guest.Choose(action, tick, 2, 1), "queue action");
+                guest.Pump(tick);
+                Thread.Sleep(20);
+                host.Pump(tick + 10);
+                Thread.Sleep(20);
+                guest.Pump(tick + 20);
+                tick += 30;
+            }
+            Check(moves == 2 && guest.PageStart == 6 && guest.Visible[0] == 42, "deposit and paging");
+            Console.WriteLine("PASS private stash pages, withdrawal retries, deposit and paging");
+            rival.Publish(Frame(1, 950));
+            rival.SetProfile(profile);
+            rival.Pump(960);
+            Thread.Sleep(20);
+            host.Pump(970);
             Check(!host.ProfilesReady && joins == 1, "reject duplicate profile");
             Console.WriteLine("PASS private campaign profile binding, retries and duplicate refusal");
         }

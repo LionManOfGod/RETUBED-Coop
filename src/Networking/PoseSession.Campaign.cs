@@ -6,8 +6,7 @@ namespace RetubedCoop
 {
     public sealed partial class PoseSession
     {
-        // An opt-in, single departure from the Hub. Keep the original control
-        // room and the admitted endpoints alive through long Unity loads.
+        // Each transition uses the previous room for control and a fresh room for gameplay.
         private const int TravelSize = 48;
         private enum Travel : uint { Load = 1, Ready, Play, Reject }
         private readonly byte[] travel = new byte[TravelSize];
@@ -19,16 +18,66 @@ namespace RetubedCoop
         private long nextTravel, deadline;
         public bool CampaignEnabled { get; set; }
         public int? CampaignSeed { get; private set; }
+        public uint CampaignOptions { get; private set; }
         public bool Playing { get; private set; }
         public bool TravelFailed { get; private set; }
 
-        public void StartCampaign(int seed, long now)
+        public void StartCampaign(int seed, long now, uint options = 0)
         {
             if (!CampaignEnabled || host != null || CampaignSeed.HasValue || routes.Count == 0 || !ProfilesReady)
                 throw new InvalidOperationException("Campaign departure requires a host and connected guests.");
             foreach (var route in routes) party.Add(route.Key, route.Value);
+            CampaignOptions = options;
             BeginTravel(LocalId, seed, now);
             TickTravel(now);
+        }
+
+        public int StageNumber { get; private set; }
+        public Func<ulong, PoseFrame, bool> CanAdvance;
+        private long exitUntil, nextExit;
+        private readonly byte[] exitRequest = new byte[36];
+
+        public void PullExit(long now)
+        {
+            if (!Playing) return;
+            if (host == null) Advance(now);
+            else
+            {
+                PosePacket.WriteHeader(exitRequest, session, room, 21, LocalId);
+                PosePacket.Write(exitRequest, 32, localFrame.TimeMilliseconds);
+                exitUntil = now + 900;
+                nextExit = now;
+            }
+        }
+
+        private bool ReceiveExit(IPEndPoint source, int length, long now)
+        {
+            if (!Playing || host != null ||
+                !PosePacket.ReadHeader(incoming, length, session, room, 21, exitRequest.Length, out var id) ||
+                !routes.TryGetValue(id, out var route) || !route.Equals(source) ||
+                !tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 400) return false;
+            int age = unchecked((int)(track.Latest.TimeMilliseconds - PosePacket.Read(incoming, 32)));
+            if (age < -150 || age > 1000 || CanAdvance?.Invoke(id, track.Latest) != true) return false;
+            Advance(now);
+            return true;
+        }
+
+        private void Advance(long now)
+        {
+            Playing = false;
+            layout = 0;
+            layouts.Clear();
+            entered.Clear();
+            nextTravel = exitUntil = 0;
+            StageNumber++;
+            pressing = receivedDoors = false;
+            responses.Clear();
+            Pool = default;
+            Waiting = ResourceAction.None;
+            outgoingTransfer.State = Step.Idle;
+            transfers.Clear();
+            privateItems.Clear();
+            BeginTravel(leader, CampaignSeed.Value, now);
         }
 
         private void BeginTravel(ulong owner, int seed, long now)
@@ -37,7 +86,7 @@ namespace RetubedCoop
             CampaignSeed = seed;
             hub = room;
             deadline = now + 120000;
-            room ^= 0x43414D50;
+            room = StageNumber == 0 ? room ^ 0x43414D50 : unchecked(room + 0x9e3779b9u);
             tracks.Clear();
             inactive.Clear();
             routes.Clear();
@@ -62,18 +111,20 @@ namespace RetubedCoop
         private bool TravelPacket(IPEndPoint source, int length, long now)
         {
             if (!CampaignEnabled || !PosePacket.ReadHeader(incoming, length, session,
-                CampaignSeed.HasValue ? hub : room, 9, TravelSize, out ulong id) || id == LocalId) return false;
+                CampaignSeed.HasValue && !Playing ? hub : room, 9, TravelSize, out ulong id) || id == LocalId) return false;
             var phase = (Travel)PosePacket.Read(incoming, 32);
             int seed = unchecked((int)PosePacket.Read(incoming, 36));
             uint fingerprint = PosePacket.Read(incoming, 40);
-            if (PosePacket.Read(incoming, 44) != 0 || (CampaignSeed.HasValue && seed != CampaignSeed.Value))
+            uint options = PosePacket.Read(incoming, 44);
+            if (CampaignSeed.HasValue && (seed != CampaignSeed.Value || options != CampaignOptions))
                 return false;
             if (host != null)
             {
                 if (CampaignSeed.HasValue && id != leader) return false;
                 if (phase == Travel.Load && fingerprint == 0)
                 {
-                    if (!CampaignSeed.HasValue) BeginTravel(id, seed, now);
+                    if (Playing) Advance(now);
+                    else if (!CampaignSeed.HasValue) { CampaignOptions = options; BeginTravel(id, seed, now); }
                     return true;
                 }
                 if (!CampaignSeed.HasValue || TravelFailed) return false;
@@ -96,11 +147,17 @@ namespace RetubedCoop
             PosePacket.Write(travel, 32, (uint)phase);
             PosePacket.Write(travel, 36, unchecked((uint)CampaignSeed.Value));
             PosePacket.Write(travel, 40, phase == Travel.Load ? 0 : layout);
+            PosePacket.Write(travel, 44, CampaignOptions);
             Send(travel, endpoint, TravelSize);
         }
 
         private void TickTravel(long now)
         {
+            if (host != null && Playing && now < exitUntil && now >= nextExit)
+            {
+                Send(exitRequest, host, exitRequest.Length);
+                nextExit = now + 120;
+            }
             if (!CampaignSeed.HasValue || now < nextTravel || TravelFailed) return;
             nextTravel = now + 200;
             if (!Playing && now >= deadline) TravelFailed = true;

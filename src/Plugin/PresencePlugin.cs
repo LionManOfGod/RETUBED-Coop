@@ -22,6 +22,7 @@ namespace RetubedCoop
         private PoseSession simulated;
         private CampaignTravel campaign;
         private CampaignStorage storage;
+        private StashPanel stashPanel;
         private uint sequence;
         private long nextSend;
         private int sceneHandle;
@@ -93,7 +94,7 @@ namespace RetubedCoop
                 session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host);
                 if (depart)
                 {
-                    campaign = new CampaignTravel();
+                    campaign = new CampaignTravel(session, guest, smoke);
                     session.CampaignEnabled = true;
                     var folder = new DirectoryInfo(expected);
                     if (folder.Parent?.Name != "profiles" || !Guid.TryParse(folder.Name, out var folderId) ||
@@ -145,7 +146,7 @@ namespace RetubedCoop
             try
             {
                 long now = clock.ElapsedMilliseconds;
-                if (smoke && now > (pair ? 180000 : 90000))
+                if (smoke && now > (campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (campaign != null && sceneHandle != 0)
                 {
@@ -167,7 +168,7 @@ namespace RetubedCoop
                     sceneHandle = SceneManager.GetActiveScene().handle;
                     if (combat)
                     {
-                        if (session.Playing) campaign.Doors.Start(session, guest, smoke, targets);
+                        if (session.Playing) campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0, targets);
                         tint = new MaterialPropertyBlock();
                         local = squad.Join(session.LocalId, player.MaxHealth);
                         if (!guest) session.AllowVoice = session.AllowPing = CanPing;
@@ -179,7 +180,12 @@ namespace RetubedCoop
                         {
                             campaign.Loot.Bind(shared, guest);
                             storage?.BeginFacility();
-                            recycler = new LevelRecycler(session, shared, items, targets, guest, smoke, storage);
+                            recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && session.StageNumber == 0, storage);
+                        }
+                        else if (campaign != null)
+                        {
+                            storage?.OpenHub(items, player, shared);
+                            stashPanel = new StashPanel(session, items, shared, smoke, guest);
                         }
                         bank = new SharedAtms(session, wallets, shared, player,
                             id => id == session.LocalId ? local.Phase == Life.Standing :
@@ -200,6 +206,8 @@ namespace RetubedCoop
                     return;
                 }
 
+                stashPanel?.Update(player, now);
+                if (smoke && stashPanel != null) campaign.TrialStashDone = stashPanel.Verified;
                 if (campaign == null) session.Pump(now);
                 simulated?.Pump(now);
                 if (now >= nextSend && player.Head && player.LeftInteractionHand && player.RightInteractionHand)
@@ -228,7 +236,8 @@ namespace RetubedCoop
                         }
                         if (shared != null && guest)
                         {
-                            if (handoff != null) frame = handoff.Reach(shared, frame, now);
+                            if (smoke && stashPanel != null) frame = stashPanel.Reach(frame);
+                            else if (handoff != null) frame = handoff.Reach(shared, frame, now);
                             else if (!smoke)
                             {
                                 var lh = player.LeftInteractionHand;
@@ -238,8 +247,8 @@ namespace RetubedCoop
                                     active && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
                             }
                         }
-                        if (session.Playing && smoke && guest)
-                            frame = campaign.Loot.Verified ? recycler.Reach(frame) : campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
+                        if (session.Playing && smoke && guest && session.StageNumber == 0)
+                            frame = campaign.TrialExit ? campaign.ExitPose(frame) : campaign.Loot.Verified ? recycler.Reach(frame) : campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
                                 campaign.Doors.Reach(frame);
                         if (bankingTrial) frame = bank.Reach(frame, now);
                         if (revive != null) frame = revive.Reach(frame, session, guest);
@@ -291,6 +300,16 @@ namespace RetubedCoop
                     RemoteTarget probe = null;
                     foreach (var target in targets.Values) probe = target;
                     if (!guest && (probe == null || probe.Writes < 3)) return;
+                    if (campaign != null && session.StageNumber > 0)
+                    {
+                        if (!campaign.VerifyActors(guest, enemies)) return;
+                        Logger.LogInfo("PASS whole party reached next facility");
+                        Logger.LogInfo("PASS Hub capture with independent desktop peer");
+                        StopSession();
+                        StartCoroutine(QuitAfterCleanup());
+                        return;
+                    }
+                    if (campaign != null && campaign.TrialExit) { campaign.TestNext(); return; }
                     if (campaign != null && !guest && !campaign.Loot.CheckHostPocket(shared, now)) return;
                     if (campaign != null && !campaign.Doors.Verified) return;
                     if (campaign != null && !campaign.Loot.Verified)
@@ -350,8 +369,13 @@ namespace RetubedCoop
                         probe.VerifyFilter(player.AIEntity);
                         Logger.LogInfo("PASS native AI writer and opposing-team threat filter for both targets");
                     }
-                    if (session.Playing && !guest) storage.VerifyHost(items, player.Head.position);
+                    if (session.Playing && !campaign.TrialExit && !guest) storage.VerifyHost(items, player.Head.position);
                     if (session.Playing) Logger.LogInfo("PASS campaign layout agreement and facility tracking");
+                    if (session.Playing && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_NEXT") == "1")
+                    {
+                        campaign.TestNext();
+                        return;
+                    }
                     Logger.LogInfo(pair ? "PASS Hub capture with independent desktop peer" :
                         "PASS Hub capture, two-way loopback and avatar creation");
                     StopSession();
@@ -613,6 +637,7 @@ namespace RetubedCoop
         private void StopSession()
         {
             LeaveScene();
+            campaign?.Dispose();
             storage?.Dispose();
             storage = null;
             simulated?.Dispose();
@@ -631,6 +656,8 @@ namespace RetubedCoop
             pings = null;
             gate?.Dispose();
             gate = null;
+            stashPanel?.Dispose();
+            stashPanel = null;
             recycler?.Dispose();
             recycler = null;
             bank?.Dispose();

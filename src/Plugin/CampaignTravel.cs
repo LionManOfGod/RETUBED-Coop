@@ -3,13 +3,118 @@ using System.Linq;
 using Footlong;
 using Footlong.Content;
 using UnityEngine;
+using HarmonyLib;
 
 namespace RetubedCoop
 {
-    internal sealed class CampaignTravel
+    internal sealed class CampaignTravel : IDisposable
     {
         private bool loading, reported;
-        private long joined;
+        private static CampaignTravel active;
+        private readonly Harmony patch = new Harmony("org.retubed.coop.campaign");
+        private readonly PoseSession network;
+        private readonly bool client, smoke;
+        private long time, joined;
+        private bool launched;
+
+        public CampaignTravel(PoseSession session, bool guest, bool trial)
+        {
+            network = session;
+            client = guest;
+            smoke = trial;
+            active = this;
+            patch.Patch(AccessTools.Method(typeof(FacilityPanel), "GoToFacility",
+                new[] { typeof(FacilityRun.Config), typeof(FacilityGameMode) }),
+                prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowPanel)));
+            patch.Patch(AccessTools.Method(typeof(SosigGrinder), "GrindPlayer"),
+                prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowGrinder)));
+            patch.Patch(AccessTools.Method(typeof(Facility), "StartRun"),
+                postfix: new HarmonyMethod(typeof(CampaignTravel), nameof(Started)));
+        }
+
+        private static bool AllowPanel(FacilityRun.Config __0)
+        {
+            var c = active;
+            if (c == null || c.network.CampaignSeed.HasValue) return true;
+            return !c.client && c.network.Tracks.Count > 0 && c.network.ProfilesReady &&
+                __0 != null && __0.isMultiLevelRun &&
+                __0.mode.ToString() == "extref://footlong.base/FacilityGameMode/FGM_Campaign";
+        }
+
+        private SosigGrinder nextGrinder;
+        private int currentStage;
+        private bool continuing;
+        private long scoreboardAt;
+        private static bool AllowGrinder(SosigGrinder __instance)
+        {
+            var c = active;
+            if (c == null) return true;
+            if (!c.network.CampaignSeed.HasValue)
+                return !c.client && c.network.ProfilesReady && c.network.Tracks.Count > 0;
+            if (!c.nextGrinder || __instance != c.nextGrinder) return true;
+            if (c.network.Playing && !__instance.Locked) c.network.PullExit(c.time);
+            return false;
+        }
+
+        private void BindExit()
+        {
+            var next = Facility.Run.GetNextLevel();
+            if (next == null) return;
+            foreach (var exit in UnityEngine.Object.FindObjectsByType<FacilityLevelExit>(FindObjectsSortMode.None))
+            {
+                if (AccessTools.Field(typeof(FacilityLevelExit), "otherLevel").GetValue(exit) != next) continue;
+                nextGrinder = (SosigGrinder)AccessTools.Field(typeof(FacilityLevelExit), "grinder").GetValue(exit);
+                if (nextGrinder) break;
+            }
+            network.CanAdvance = (player, pose) => nextGrinder && nextGrinder.isActiveAndEnabled &&
+                !nextGrinder.Locked && Vector3.Distance(nextGrinder.GetPosition(),
+                    new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z)) <= 4f;
+            Debug.Log("[Campaign] Next-level handle=" + (bool)nextGrinder);
+        }
+
+        public bool TrialStashDone, TrialExit;
+        public PoseFrame ExitPose(PoseFrame pose)
+        {
+            if (!TrialExit || !nextGrinder) return pose;
+            var p = nextGrinder.GetPosition();
+            var head = new TrackedPose(p.x, p.y + .7f, p.z, 0, 0, 0, 1);
+            return new PoseFrame(pose.Sequence, pose.TimeMilliseconds, head, head, head);
+        }
+
+        private long exitTrialAt;
+        public void TestNext()
+        {
+            TrialExit = true;
+            if (!client) return;
+            if (!nextGrinder) throw new InvalidOperationException("No next-level handle.");
+            if (exitTrialAt == 0) exitTrialAt = time + 600;
+            if (time >= exitTrialAt)
+            {
+                nextGrinder.GrindPlayer();
+                exitTrialAt = time + 1500;
+                Debug.Log("[Campaign] Guest pulled next-level handle.");
+            }
+        }
+
+        private static FacilityCampaign[] Campaigns() => ContentLoadManager.GetAssetsOfType<FacilityCampaign>()
+            .OrderBy(c => c.RefId.ToString(), StringComparer.Ordinal).ToArray();
+
+        private static void Started(FacilityRun.Config __0)
+        {
+            var c = active;
+            if (c == null || c.client || c.network.CampaignSeed.HasValue || !__0.isMultiLevelRun) return;
+            int index = Array.IndexOf(Campaigns(), __0.GetCampaign());
+            if (index < 0) throw new InvalidOperationException("Unknown campaign.");
+            uint options = ((uint)index << 1) | (__0.randomizeWeather ? 1u : 0u);
+            c.network.StartCampaign(Facility.Run.seed, c.time, options);
+            Debug.Log("[Campaign] Host started through native campaign menu.");
+        }
+
+        public void Dispose()
+        {
+            if (active == this) active = null;
+            patch.UnpatchSelf();
+        }
         private Facility generated;
         public FacilityLoot Loot { get; private set; }
         public FacilityDoors Doors { get; private set; }
@@ -45,26 +150,56 @@ namespace RetubedCoop
 
         public bool Wait(PoseSession session, bool guest, long now, Action leave)
         {
+            time = now;
             if (session.TravelFailed)
                 throw new InvalidOperationException("Campaign timed out or generated layouts differed.");
+            if (session.StageNumber != currentStage)
+            {
+                currentStage = session.StageNumber;
+                var next = Facility.Run.GetNextLevel();
+                if (!generated || next == null) throw new InvalidOperationException("Missing next stage.");
+                TrialExit = false;
+                continuing = true;
+                scoreboardAt = 0;
+                reported = clear = false;
+                removed = 0;
+                fingerprint = 2166136261;
+                leave();
+                Debug.Log("[Campaign] Whole party advancing to " + next.level.RefId);
+                generated.PlayerEnteredGrinderToLevel(next);
+                return true;
+            }
+            if (continuing)
+            {
+                var score = UnityEngine.Object.FindFirstObjectByType<FacilityScoreboard>();
+                if (!score) return true;
+                if (scoreboardAt == 0) scoreboardAt = now + 1000;
+                if (now < scoreboardAt) return true;
+                score.ButtonContinue();
+                continuing = false;
+                return true;
+            }
             if (guest && reported) RemoveGuestEnemies();
             if (session.Playing) return false;
             if (!session.CampaignSeed.HasValue)
             {
-                if (guest || session.Tracks.Count == 0 || !session.ProfilesReady) { joined = 0; return false; }
+                // Only the desktop fixture acts on the host's behalf.
+                if (!smoke || guest || !TrialStashDone || launched || session.Tracks.Count == 0 || !session.ProfilesReady ||
+                    session.StashCount != 0 || !session.HasPage) return false;
                 if (joined == 0) joined = now;
                 if (now - joined < 3000) return false;
+                launched = true;
                 int seed = BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0);
-                if (Environment.GetEnvironmentVariable("RETUBED_COOP_SMOKE") == "1" &&
-                    int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SEED"), out int fixedSeed))
+                if (int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SEED"), out int fixedSeed))
                     seed = fixedSeed;
-                session.StartCampaign(seed, now);
+                Load(seed, false, 0);
+                return false;
             }
             if (!loading)
             {
                 loading = true;
                 leave();
-                Load(session.CampaignSeed.Value, guest);
+                if (guest) Load(session.CampaignSeed.Value, true, session.CampaignOptions);
             }
             if (reported) return true;
             var facility = UnityEngine.Object.FindFirstObjectByType<Facility>();
@@ -113,6 +248,7 @@ namespace RetubedCoop
             Debug.Log($"[Campaign] Generated seed={run.seed} level={run.GetCurrentLevel().level.RefId} rooms={map.rooms.Count} layout={fingerprint:X8}");
             session.ConfirmLayout(fingerprint);
             generated = facility;
+            BindExit();
             reported = true;
             if (guest) RemoveGuestEnemies();
             return true;
@@ -125,19 +261,20 @@ namespace RetubedCoop
             if (text != null) foreach (char c in text) Add((int)c);
         }
 
-        private static void Load(int seed, bool guest)
+        private static void Load(int seed, bool guest, uint options)
         {
             const string prefix = "extref://footlong.base/";
             var mode = ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
                 .Single(x => x.RefId.ToString() == prefix + "FacilityGameMode/FGM_Campaign");
-            var campaign = ContentLoadManager.GetAssetsOfType<FacilityCampaign>()
+            var campaign = guest ? Campaigns()[options >> 1] : ContentLoadManager.GetAssetsOfType<FacilityCampaign>()
                 .Single(x => x.RefId.ToString() == prefix + "FCampaign_Main");
             var scene = ContentLoadManager.GetAssetsOfType<SceneDef>()
                 .Single(x => x.RefId.ToString() == prefix + "SceneDef_Facility");
             var config = new FacilityRun.Config
             {
                 mode = mode.RefId, campaign = campaign.RefId, isMultiLevelRun = true,
-                randomizeSeed = false, seed = seed, disableRepopulation = guest
+                randomizeSeed = false, seed = seed, disableRepopulation = guest,
+                randomizeWeather = !guest || (options & 1) != 0
             };
             foreach (var candidate in mode.GetLoadouts())
             {
@@ -148,7 +285,23 @@ namespace RetubedCoop
                     break;
                 }
             }
-            Debug.Log("[Campaign] Loading main campaign seed=" + seed);
+            if (!guest)
+            {
+                var panel = UnityEngine.Object.FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
+                if (!panel) throw new InvalidOperationException("No native facility panel.");
+                panel.GoToCampaignScreen();
+                var screen = (FacilityCampaignScreen)AccessTools.Field(typeof(FacilityPanel), "_currentScreen").GetValue(panel);
+                if (!config.GetLoadout())
+                {
+                    var free = ContentLoadManager.GetAssetsOfType<FacilityLoadout>().First(x => !x.paid);
+                    config.loadout = free.RefId;
+                }
+                AccessTools.Field(typeof(FacilityCampaignScreen), "_loadout").SetValue(screen, config.GetLoadout());
+                AccessTools.Field(typeof(FacilityCampaignScreen), "_campaign").SetValue(screen, campaign);
+                panel.GoToFacility(config, mode);
+                return;
+            }
+            Debug.Log("[Campaign] Loading host campaign seed=" + seed);
             Facility.StartRun(config);
             FLSceneManager.SceneTransitionAsync(scene, false, false);
         }

@@ -65,6 +65,14 @@ namespace RetubedCoop
             }
         }
 
+        public void Remove(int index)
+        {
+            var record = stash[index];
+            stash.RemoveAt(index);
+            try { Save(Balance); }
+            catch { stash.Insert(index, record); throw; }
+        }
+
         public void Save(int balance, params string[] additions)
         {
             if (balance < 0 || additions.Length > MaxItems - stash.Count) throw new InvalidDataException("Account limits exceeded.");

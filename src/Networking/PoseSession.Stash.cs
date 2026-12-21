@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+
+namespace RetubedCoop
+{
+    public sealed partial class PoseSession
+    {
+        public const int Rows = 6;
+        public const int Previous = Rows, Next = Rows + 1, Deposit = Rows + 2;
+        private const int PageSize = 80, ChoiceSize = 48;
+        private readonly byte[] page = new byte[PageSize], choice = new byte[ChoiceSize];
+        private long nextPage, nextChoice;
+        private uint choiceId;
+        private bool pendingChoice;
+        private readonly Dictionary<ulong, Plan> plans = new Dictionary<ulong, Plan>();
+        public Func<ulong, uint[]> ReadStash;
+        public readonly uint[] Visible = new uint[Rows];
+        public int StashCount { get; private set; }
+        public int PageStart { get; private set; }
+        public bool HasPage { get; private set; }
+        public bool Choosing => pendingChoice;
+        public Func<ulong, int, uint, uint, long, bool> MoveStashItem;
+        private sealed class Plan
+        {
+            public uint[] Contents;
+            public uint Sequence;
+            public int Start;
+        }
+
+        private void PublishPage(ulong player, IPEndPoint endpoint)
+        {
+            if (!plans.TryGetValue(player, out var plan))
+            {
+                var entries = ReadStash(player);
+                if (entries == null) return;
+                plan = new Plan { Contents = entries };
+                plans.Add(player, plan);
+            }
+            PosePacket.WriteHeader(page, session, room, 19, player);
+            PosePacket.Write(page, 32, plan.Sequence);
+            PosePacket.Write(page, 36, (uint)plan.Start);
+            PosePacket.Write(page, 40, (uint)plan.Contents.Length);
+            for (int i = 0; i < Rows; i++)
+            {
+                int index = plan.Start + i;
+                PosePacket.Write(page, 56 + 4 * i, index < plan.Contents.Length ? plan.Contents[index] : 0);
+            }
+            if (endpoint == null) DisplayPage(page);
+            else Send(page, endpoint, PageSize);
+        }
+
+        private bool DisplayPage(byte[] bytes)
+        {
+            if (PosePacket.Read(bytes, 32) != choiceId || PosePacket.Read(bytes, 40) > 10000 ||
+                PosePacket.Read(bytes, 36) > PosePacket.Read(bytes, 40))
+                return false;
+            pendingChoice = false;
+            PageStart = (int)PosePacket.Read(bytes, 36);
+            StashCount = (int)PosePacket.Read(bytes, 40);
+            HasPage = true;
+            for (int i = 0; i < Rows; i++) Visible[i] = PosePacket.Read(bytes, 56 + 4 * i);
+            return true;
+        }
+
+        private bool ApplyChoice(ulong id, uint seq, uint action, uint item, uint epoch, long now)
+        {
+            if (!plans.TryGetValue(id, out var plan) ||
+                seq != unchecked(plan.Sequence + 1) || action > Deposit) return false;
+            plan.Sequence = seq;
+            if (action == Previous) plan.Start = Math.Max(0, plan.Start - Rows);
+            else if (action == Next)
+            {
+                if (plan.Start + Rows < plan.Contents.Length) plan.Start += Rows;
+            }
+            else
+            {
+                int i = plan.Start + (int)action;
+                bool deposit = action == Deposit;
+                if ((deposit ? item != 0 && epoch != 0 : i < plan.Contents.Length && plan.Contents[i] != 0) &&
+                    MoveStashItem?.Invoke(id, deposit ? -1 : i, item, epoch, now) == true)
+                {
+                    plan.Contents = ReadStash(id);
+                    if (plan.Start >= plan.Contents.Length) plan.Start = Math.Max(0, plan.Start - Rows);
+                }
+            }
+            nextPage = 0;
+            return true;
+        }
+
+        public bool Choose(int action, long now, uint item = 0, uint epoch = 0)
+        {
+            if (CampaignSeed.HasValue || !HasPage || pendingChoice ||
+                action < 0 || action > Deposit) return false;
+            if (host == null)
+            {
+                if (!ApplyChoice(LocalId, choiceId + 1, (uint)action, item, epoch, now)) return false;
+                choiceId++;
+                PublishPage(LocalId, null);
+                return true;
+            }
+            PosePacket.WriteHeader(choice, session, room, 20, LocalId);
+            PosePacket.Write(choice, 32, ++choiceId);
+            PosePacket.Write(choice, 36, (uint)action);
+            PosePacket.Write(choice, 40, item);
+            PosePacket.Write(choice, 44, epoch);
+            pendingChoice = true;
+            nextChoice = 0;
+            return true;
+        }
+
+        private void TickStash(long now)
+        {
+            if (CampaignSeed.HasValue) return;
+            if (host != null)
+            {
+                if (!pendingChoice || now < nextChoice) return;
+                Send(choice, host, ChoiceSize);
+                nextChoice = now + 150;
+            }
+            else if (ReadStash != null && now >= nextPage)
+            {
+                nextPage = now + 200;
+                PublishPage(LocalId, null);
+                foreach (var route in routes)
+                    if (profiles.ContainsKey(route.Key)) PublishPage(route.Key, route.Value);
+            }
+        }
+
+        private bool ReceiveStash(IPEndPoint source, int length, long now)
+        {
+            if (!CampaignEnabled || CampaignSeed.HasValue) return false;
+            if (host != null)
+                return PosePacket.ReadHeader(incoming, length, session, room, 19, PageSize,
+                    out var player) && player == LocalId && DisplayPage(incoming);
+            return PosePacket.ReadHeader(incoming, length, session, room, 20, ChoiceSize, out var id) &&
+                routes.TryGetValue(id, out var endpoint) && endpoint.Equals(source) &&
+                ApplyChoice(id, PosePacket.Read(incoming, 32), PosePacket.Read(incoming, 36), PosePacket.Read(incoming, 40), PosePacket.Read(incoming, 44), now);
+        }
+    }
+}

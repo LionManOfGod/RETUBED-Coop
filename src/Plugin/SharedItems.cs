@@ -155,6 +155,23 @@ namespace RetubedCoop
             Debug.Log($"[Coop] Sharing {def.name} as item {nextId}");
         }
 
+        internal bool Matches(Interactable item, uint epoch) =>
+            bodies.TryGetValue(item, out var body) && body.Lease.Epoch == epoch && !body.Suspended;
+
+        internal Grip Held(InteractionHand hand)
+        {
+            var item = Primary(hand.HoldingInteractable);
+            if (!item) return default;
+            Register(item, true);
+            return bodies.TryGetValue(item, out var body) ? new Grip(body.Lease.Id, body.Lease.Epoch) : default;
+        }
+
+        internal bool Deploy(Interactable item)
+        {
+            Register(item, true);
+            return item && bodies.ContainsKey(item);
+        }
+
         public bool Payout(ItemDef coin, Transform outlet)
         {
             if (guest || bodies.Count >= Limit) return false;
@@ -470,7 +487,7 @@ namespace RetubedCoop
             if (!views.TryGetValue(state.Id, out var view))
             {
                 if (views.Count >= Limit || !items.TryGetValue(state.Content, out var item) ||
-                    (state.Chamber == ChamberState.None ? !session.Playing && !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>() :
+                    (state.Chamber == ChamberState.None ? !session.CampaignEnabled && !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>() :
                         !item.HasProperty<ItemFirearmDef>())) return;
                 view = new View { Asset = item.Prefab.GetHandle(), Root = new GameObject("Shared " + item.name).transform };
                 if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root) == 0)

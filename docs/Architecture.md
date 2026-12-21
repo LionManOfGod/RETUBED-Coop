@@ -110,15 +110,20 @@ The trial offsets the desktop guest pose to avoid overlapping the host.
 Headset play uses real tracked positions.
 ## Campaign entry
 
-Both clients opt in with a distinct Hub fingerprint. The host freezes the
-party after three seconds with a connected guest. Type 9 uses a 48-byte
-packet with the original Hub header, phase at byte 32, signed seed at 36,
-layout fingerprint at 40 and a reserved zero word at 44. Load (1) carries
+Both clients opt in with a distinct Hub fingerprint. The host starts through
+the native campaign panel and grinder. Guests cannot start the run.
+Type 9 uses a 48-byte packet with the previous scene header, phase at
+byte 32, signed seed at 36, layout fingerprint at 40 and campaign index
+shifted left one bit plus the random weather flag at 44. Load (1) carries
 the seed. Ready (2) echoes it with the guest fingerprint. The host sends
 Play (3) only after every admitted endpoint agrees, or Reject (4) on
 mismatch. Load, Ready and Play retry every 200 ms while awaiting progress.
 A first valid facility pose confirms Play. Loading times out after 120 s.
-This is a single departure protocol. Later scene changes stop tracking.
+Ready is an automatic map comparison. There is no player ready prompt.
+Type 21 requests the next level with a pose timestamp at 32. The host
+checks the endpoint, tracking freshness and proximity to the unlocked
+exit. A host pull advances directly. The party repeats the layout check
+with a new gameplay room and the same campaign seed.
 
 The socket and player stream ID survive loading. The gameplay room changes
 and old pose tracks, pending shots, pings and replicated state are cleared.
@@ -222,8 +227,26 @@ debit and physical payout can still lose the debit.
 
 Host extractions append the game's new facility loot records. Guest
 extractions serialize the dormant host body only after final confirmation.
-Grid withdrawals never append to the stash. The game still starts with
-a fresh facility and the stash cannot yet be retrieved in the Hub.
+Grid withdrawals never append to the stash. Each run still starts with
+a fresh facility.
+
+## Private Hub stash
+
+The host resolves the account from the sender's bound profile. Type 19
+is an 80-byte page sent only to that player. Offsets 32, 36 and 40 give
+the last applied sequence, first row index and item count. Six catalog
+IDs start at 56. Zero means unavailable or unused. Save JSON stays on
+the host. Type 20 sends a sequence and action at 32 and 36. Actions 0–5
+withdraw a visible row, 6 and 7 change page and 8 deposits a held body
+using its ID and lease epoch at 40 and 44. The guest retries one pending
+action every 150 ms. The host applies it once and repeats pages every
+200 ms.
+
+The host checks the current holder and epoch, saves the item and
+removes its shared body. Guest views expire after 600 ms without updates.
+Withdrawing restores a fresh public body by the player's right hand.
+A failed debit rolls back that body. Only single-root items without
+attachments can move through this panel.
 
 ## Facility doors
 

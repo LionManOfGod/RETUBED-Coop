@@ -154,6 +154,26 @@ try {
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS native host extraction and saved wallet=40' -Quiet)) {
                 throw 'Missing host save reload confirmation.'
             }
+            if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'Host started through native campaign menu.' -Quiet)) {
+                throw 'Missing native host campaign start.'
+            }
+            foreach ($path in @($log.FullName, $peer.FullName)) {
+                if (!(Select-String -LiteralPath $path -SimpleMatch 'PASS private deposit' -Quiet) -or
+                    !(Select-String -LiteralPath $path -SimpleMatch 'PASS shared redraw=' -Quiet)) {
+                    throw "Incomplete stash round trip in $path"
+                }
+                if ($env:RETUBED_COOP_TRIAL_NEXT -eq '1' -and
+                    !(Select-String -LiteralPath $path -SimpleMatch 'PASS whole party reached next facility' -Quiet)) {
+                    throw "Incomplete stage transition in $path"
+                }
+            }
+            $loaded = 'PASS loadout views=([0-9,]+)'
+            $hostItems = Select-String -LiteralPath $log.FullName -Pattern $loaded | Select-Object -Last 1
+            $guestItems = Select-String -LiteralPath $peer.FullName -Pattern $loaded | Select-Object -Last 1
+            if (!$hostItems -or !$guestItems -or $hostItems.Matches[0].Groups[1].Value -ne $guestItems.Matches[0].Groups[1].Value) {
+                throw 'Shared Hub items diverged.'
+            }
+            Write-Host "PASS matching Hub withdrawals $($hostItems.Matches[0].Groups[1].Value)"
             $actors = 'PASS facility actors replicated=([1-9][0-9]*) guestCopiesRemoved=([0-9]+)'
             $sent = Select-String -LiteralPath $log.FullName -Pattern $actors | Select-Object -Last 1
             $seen = Select-String -LiteralPath $peer.FullName -Pattern $actors | Select-Object -Last 1

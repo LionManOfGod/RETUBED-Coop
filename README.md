@@ -3,8 +3,8 @@
 An experimental, unofficial two-player VR co-op mod for [RETUBED](https://github.com/TimBuckrue/RETUBED).
 
 **Experimental co-op.** The isolated lab supports Hub combat and synchronized
-entry into the first main campaign facility. Full campaign progression,
-persistent inventories and internet matchmaking are pending.
+campaign travel, individual stashes and wallets. Full campaign progression,
+gear carryover and internet matchmaking are pending.
 
 ## Run the lab
 
@@ -37,8 +37,13 @@ Inspect the BepInEx logs and game summaries under `build/lab` for exceptions.
 
 Run `./scripts/Start-Hub.ps1 -Pair -Campaign` to test two desktop clients.
 For a trusted LAN test, add `-Campaign` to both launch commands below.
-This option enables combat and automatically departs three seconds after
-the host sees a guest. Connect before departure. There is no late join.
+The host starts a campaign with the game's usual panel and grinder once
+friends have joined. There is no ready check or late join. Anyone can use
+the unlocked next-level handle to move the party together.
+
+To extend the desktop trial through the next-level handle, set
+`$env:RETUBED_COOP_TRIAL_NEXT = '1'` and
+`$env:RETUBED_COOP_TRIAL_SEED = '-2000510018'` before launching the pair.
 
 Both clients generate the first facility from the host's seed. Tracking
 resumes after matching the campaign stages and generated map. This test
@@ -89,8 +94,19 @@ before clearing build output. Smoke tests use disposable profiles instead.
 Only use this prototype with trusted friends. Profile IDs travel directly
 to the host in plaintext and do not authenticate players. The host saves
 wallet changes and completed extractions separately for each player.
-Stash browsing, taking saved loot into a new run, and resuming level
-progress are pending. Solo saves stay separate.
+Each run starts at the first facility. Solo saves stay separate.
+
+Each player has a private stash panel in the Hub. Hold a shared item
+over Store for half a second to put it in your stash. Other players
+see it disappear. Touch a row with your right controller tip and squeeze
+the trigger to withdraw it beside your hand. Anyone can then grab it.
+Use Previous and Next to browse. Only single items are supported.
+Attached gear and guest-only native objects cannot be stored here.
+
+Withdrawals remove the saved copy immediately. Put gear back before
+leaving the Hub to keep it safe. Shared Hub drops and guest grips do
+not transfer to the facility. The desktop test uses disposable gear
+and saves a panel image as `stash.png` in each test profile.
 
 ## ATMs
 

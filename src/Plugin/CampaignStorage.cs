@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Footlong;
 using Footlong.Serialization;
+using Footlong.Content;
 using HarmonyLib;
 using Newtonsoft.Json;
 using UnityEngine;
@@ -40,8 +41,102 @@ namespace RetubedCoop
             Debug.Log($"[Stash] Loaded host={player == session.LocalId} items={account.Stash.Count}");
         }
 
+        private static CompoundObjectState Load(string record) =>
+            JsonConvert.DeserializeObject<CompoundObjectState>(record, SaveManager.GetJsonSettings());
+
+        public void OpenHub(CombatItems items, Player player, SharedItems shared)
+        {
+            var initialized = new HashSet<ulong>();
+            session.MoveStashItem = (id, index, body, epoch, now) =>
+            {
+                if (index < 0)
+                {
+                    var held = shared.FindBody(body);
+                    if (!held || shared.CurrentHolder(held, now) != id || !shared.Matches(held, epoch)) return false;
+                    return Put(id, held, shared);
+                }
+                Vector3 point;
+                if (id == session.LocalId)
+                    point = player.RightInteractionHand.ControllerRefTransform().position;
+                else
+                {
+                    if (!session.Tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 400) return false;
+                    var pose = track.Latest.RightHand;
+                    if (ItemLease.DistanceSquared(pose, track.Latest.Head) > 2.25f) return false;
+                    point = new Vector3(pose.X, pose.Y, pose.Z);
+                }
+                if (trial) point = player.Head.position + Vector3.up * .35f +
+                    Vector3.right * (id == session.LocalId ? -.45f : .45f);
+                return Draw(id, index, shared, point);
+            };
+            session.ReadStash = id =>
+            {
+                var account = accounts[id];
+                if (trial && initialized.Add(id))
+                {
+                    if (account.Stash.Count != 0) throw new InvalidOperationException("Expected fresh lab profile.");
+                    var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),
+                        player.Head.position, Quaternion.identity);
+                    try
+                    {
+                        var state = ObjectSerialization.SaveObjectState(fixture);
+                        account.Save(0, JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings()));
+                        account = new CampaignAccount(Folder(id), owners[id]);
+                        if (account.Stash.Count != 1) throw new InvalidDataException("Missing trial loadout.");
+                    }
+                    finally { UnityEngine.Object.Destroy(fixture); }
+                }
+                var ids = new uint[account.Stash.Count];
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    var state = Load(account.Stash[i]);
+                    if (state.Objects.Count == 1 && state.Affixments.Count == 0 &&
+                        state.Objects[0].ItemDef.GetAsset() is ItemDef def) items.TryGetId(def, out ids[i]);
+                }
+                return ids;
+            };
+        }
+
+        private bool Put(ulong id, Interactable held, SharedItems shared)
+        {
+            if (held.IsCompoundBody || !held.TryGetComponent<Storable>(out _) ||
+                !held.TryGetComponent<SerializableObjectRoot>(out _)) return false;
+            var state = ObjectSerialization.SaveObjectState(held.gameObject);
+            if (state == null || state.Objects.Count != 1 || state.Affixments.Count != 0) return false;
+            var account = accounts[id];
+            account.Save(account.Balance, JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings()));
+            shared.Consume(held);
+            Debug.Log("[Stash] Stored shared item.");
+            return true;
+        }
+
+        private bool Draw(ulong id, int index, SharedItems shared, Vector3 point)
+        {
+            var account = accounts[id];
+            if (index < 0 || index >= account.Stash.Count) return false;
+            var state = Load(account.Stash[index]);
+            if (state.Objects.Count != 1 || state.Affixments.Count != 0) return false;
+            var objects = ObjectSerialization.RestoreObjects(state, point, Quaternion.identity);
+            if (objects == null || objects.Length != 1 || !objects[0]) return false;
+            var item = objects[0].GetComponent<Interactable>();
+            if (!item || !shared.Deploy(item))
+            {
+                UnityEngine.Object.Destroy(objects[0]);
+                return false;
+            }
+            try { account.Remove(index); }
+            catch { shared.Consume(item); throw; }
+            if (trial && new CampaignAccount(Folder(id), owners[id]).Stash.Count != 0)
+                throw new InvalidOperationException("Missing stash debit.");
+            Debug.Log("[Stash] Public Hub withdrawal host=" + (id == session.LocalId));
+            return true;
+        }
+
         public void BeginFacility()
         {
+            session.ReadStash = null;
+            session.MoveStashItem = null;
+            if (active == this) return;
             active = this;
             patch.Patch(AccessTools.Method(typeof(Facility), "ExtractLoot"),
                 prefix: new HarmonyMethod(typeof(CampaignStorage), nameof(Before)),
