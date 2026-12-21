@@ -71,6 +71,11 @@ namespace RetubedCoop
         public readonly Holster LeftSlot, RightSlot;
         public readonly Holster[] Pockets;
         public readonly bool LeftSqueeze, RightSqueeze;
+        public readonly TrackedPose LeftReference, RightReference;
+        internal static bool NearController(TrackedPose p) => p.IsValid &&
+            p.X*p.X + p.Y*p.Y + p.Z*p.Z <= .25f*.25f;
+        private static bool ValidReference(TrackedPose p, Grip grip, HeldGun gun) =>
+            p.Empty || (grip.Id != 0 && gun.Item == 0 && NearController(p));
         public Holster Slot(Side side)
         {
             if (side == Side.LeftHip) return LeftSlot;
@@ -93,7 +98,8 @@ namespace RetubedCoop
                          HeldGun leftGun = default, HeldGun rightGun = default,
                          Grip leftGrip = default, Grip rightGrip = default,
                          Holster leftSlot = default, Holster rightSlot = default, Holster[] pockets = null,
-                         bool leftSqueeze = false, bool rightSqueeze = false)
+                         bool leftSqueeze = false, bool rightSqueeze = false,
+                         TrackedPose leftReference = default, TrackedPose rightReference = default)
         {
             Sequence = sequence;
             TimeMilliseconds = timeMilliseconds;
@@ -102,9 +108,11 @@ namespace RetubedCoop
             LeftGrip = leftGrip; RightGrip = rightGrip;
             LeftSlot = leftSlot; RightSlot = rightSlot; Pockets = pockets;
             LeftSqueeze = leftSqueeze; RightSqueeze = rightSqueeze;
+            LeftReference = leftReference; RightReference = rightReference;
         }
 
-        public bool IsValid => (!LeftSqueeze || (LeftGrip.Id == 0 && LeftGun.Item == 0)) &&
+        public bool IsValid => ValidReference(LeftReference, LeftGrip, LeftGun) &&
+            ValidReference(RightReference, RightGrip, RightGun) && (!LeftSqueeze || (LeftGrip.Id == 0 && LeftGun.Item == 0)) &&
             (!RightSqueeze || (RightGrip.Id == 0 && RightGun.Item == 0)) && Head.IsValid && LeftHand.IsValid && RightHand.IsValid &&
             LeftGun.ValidFor(Head) && RightGun.ValidFor(Head) && LeftGrip.Valid && RightGrip.Valid &&
             LeftSlot.ValidFor(Head) && RightSlot.ValidFor(Head) && ValidPockets();

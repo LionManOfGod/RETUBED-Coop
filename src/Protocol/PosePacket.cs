@@ -3,17 +3,17 @@ using System.Runtime.InteropServices;
 
 namespace RetubedCoop
 {
-    // V9 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
+    // V10 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
     public readonly struct PosePacket
     {
         public const int Size = 324;
-        public const int Maximum = Size + Holster.Count * 29;
-        public const byte Version = 9;
+        public const int Maximum = Size + Holster.Count * 29 + 56;
+        public const byte Version = 10;
         public int Length
         {
             get
             {
-                int size = Size;
+                int size = Size + (Frame.LeftReference.Empty ? 0 : 28) + (Frame.RightReference.Empty ? 0 : 28);
                 if (Frame.Pockets != null)
                     foreach (var slot in Frame.Pockets) if (slot.Capacity != 0) size += 29;
                 return size;
@@ -123,6 +123,17 @@ namespace RetubedCoop
                     WritePose(buffer, cursor, slot.Anchor);
                     cursor += 28;
                 }
+            if (!Frame.LeftReference.Empty)
+            {
+                mask |= 1u << 30;
+                WritePose(buffer,cursor,Frame.LeftReference);
+                cursor += 28;
+            }
+            if (!Frame.RightReference.Empty)
+            {
+                mask |= 1u << 31;
+                WritePose(buffer,cursor,Frame.RightReference);
+            }
             Write(buffer, 320, mask | (Frame.LeftSqueeze ? 1u << 28 : 0) | (Frame.RightSqueeze ? 1u << 29 : 0));
             return true;
         }
@@ -158,27 +169,32 @@ namespace RetubedCoop
                                      out PosePacket packet)
         {
             packet = default;
-            if (length < Size || length > Maximum || (length - Size) % 29 != 0 ||
+            if (length < Size || length > Maximum ||
                 !ReadHeader(buffer, length, session, room, 1, length, out var player)) return false;
             uint flags = Read(buffer, 320);
-            uint mask = flags & ~(3u << 28);
-            if ((mask >> Holster.Count) != 0) return false;
+            uint mask = flags & ((1u << Holster.Count) - 1);
+            bool leftRef = (flags & (1u << 30)) != 0, rightRef = (flags & (1u << 31)) != 0;
+            int end = length - (leftRef ? 28 : 0) - (rightRef ? 28 : 0);
+            if (end < Size || (end-Size)%29 != 0) return false;
             var pockets = mask == 0 ? null : new Holster[Holster.Count];
             int cursor = Size;
             for (int i = 0; mask != 0; i++, mask >>= 1)
             {
                 if ((mask & 1) == 0) continue;
-                if (cursor + 29 > length || buffer[cursor] == 0) return false;
+                if (cursor + 29 > end || buffer[cursor] == 0) return false;
                 pockets[i] = new Holster(buffer[cursor], ReadPose(buffer, cursor + 1));
                 cursor += 29;
             }
-            if (cursor != length) return false;
+            if (cursor != end) return false;
+            var left = leftRef ? ReadPose(buffer,end) : default;
+            var right = rightRef ? ReadPose(buffer,length-28) : default;
+            if ((leftRef && left.Empty) || (rightRef && right.Empty)) return false;
             var frame = new PoseFrame(Read(buffer, 32), Read(buffer, 36),
                 ReadPose(buffer, 40), ReadPose(buffer, 68), ReadPose(buffer, 96),
                 ReadGun(buffer, 124), ReadGun(buffer, 184),
                 new Grip(Read(buffer, 244), Read(buffer, 248), buffer[260]), new Grip(Read(buffer, 252), Read(buffer, 256), buffer[261]),
                 new Holster(buffer[262], ReadPose(buffer, 264)), new Holster(buffer[263], ReadPose(buffer, 292)), pockets,
-                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0);
+                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right);
             if (!frame.IsValid) return false;
             packet = new PosePacket(player, frame);
             return true;

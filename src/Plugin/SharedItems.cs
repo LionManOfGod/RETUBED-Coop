@@ -109,6 +109,8 @@ namespace RetubedCoop
                 MagazineAsset?.Release();
                 Asset.Release();
             }
+            public bool Following;
+            public GrabPoint Handle;
             public Transform Slide;
             public float Stroke;
             public Vector3 SlideOrigin;
@@ -493,6 +495,7 @@ namespace RetubedCoop
                 }
                 if (body.Gun) body.Control = triggers.Start(body.Gun, targets[lease.Owner]);
             }
+            AlignGrip(item, body, frame);
             Vector3 point = Position(hand) + rotation * body.Offset;
             if ((point - body.LastPosition).sqrMagnitude > 1 ||
                 Physics.Linecast(body.LastPosition, point, Singleton<AIManager>.I.environmentLayerMask &
@@ -544,7 +547,7 @@ namespace RetubedCoop
             rb.MoveRotation(delta * rb.rotation);
         }
 
-        public void Update(long now)
+        public void Update(long now, bool scripted)
         {
             if (guest)
             {
@@ -559,7 +562,9 @@ namespace RetubedCoop
                     }
                     else
                     {
-                        PresencePlugin.Move(view.Root, view.State.Pose, 1 - Mathf.Exp(-Time.unscaledDeltaTime * 30));
+                        view.Following = FollowHand(view, now, scripted);
+                        if (!view.Following)
+                            PresencePlugin.Move(view.Root, view.State.Pose, 1 - Mathf.Exp(-Time.unscaledDeltaTime * 30));
                         if (view.Flash) view.Flash.enabled = now < view.FlashUntil;
                     }
                 }
@@ -658,6 +663,7 @@ namespace RetubedCoop
                     (state.Chamber == ChamberState.None ? !session.CampaignEnabled && !item.HasProperty<ItemRoundContainerDef>() && !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>() :
                         !item.HasProperty<ItemFirearmDef>())) return;
                 view = new View { Asset = item.Prefab.GetHandle(), Root = new GameObject("Shared " + item.name).transform };
+                view.Handle = Handle(view.Asset.Object);
                 var copies = state.Chamber == ChamberState.None ? null : new Dictionary<Renderer,Renderer>();
                 if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root, copies: copies) == 0)
                 {
@@ -785,9 +791,10 @@ namespace RetubedCoop
             slideRight = gripRight && !waitRight && (slideRight || (right.Id == 0 && NearSlide(p.RightHand,left)));
             left = Select(p, p.LeftHand, gripLeft && !waitLeft && !slideLeft, left, right);
             right = Select(p, p.RightHand, gripRight && !waitRight && !slideRight, right, left);
-            return new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
+            return requested = new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
                 p.LeftGun, p.RightGun, left.WithTrigger(leftTrigger), right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot, p.Pockets,
-                slideLeft && p.LeftGun.Item == 0, slideRight && p.RightGun.Item == 0);
+                slideLeft && p.LeftGun.Item == 0, slideRight && p.RightGun.Item == 0,
+                Reference(left, player.LeftInteractionHand), Reference(right, player.RightInteractionHand));
         }
 
         public void Dispose()

@@ -13,12 +13,12 @@ namespace RetubedCoop
         private Magazine magazine, spare;
         private long spareHeld, chamberedAt;
         private TrackedPose spareStart;
-        private bool swapped, startedEmpty, pulled, nearbySpare;
+        private bool swapped, startedEmpty, pulled, nearbySpare, alignedSpare;
         public bool TestBelt => pistol && !reload;
         private long stowed, drawn, rigStored, rigDrawn;
         private const Side RiflePocket = Side.FirstPocket + 8;
         private bool rigAligned;
-        private bool aligned, restoredGrip;
+        private bool aligned, restoredGrip, nativeGrip, leftGrip;
         private Quaternion heldRotation;
 
         private ItemState GunState(SharedItems shared) => reload ?
@@ -146,12 +146,17 @@ namespace RetubedCoop
                     }
                     if (spareHeld != 0)
                     {
+                        if (now-spareHeld >= 800 && !alignedSpare)
+                        {
+                            alignedSpare = shared.GripMatchesHost(loose.Id);
+                            if (alignedSpare) Debug.Log("[CoopTrial] Matched loose magazine grip Left");
+                        }
                         float t = Mathf.Clamp01((now-spareHeld)/650f);
                         var from = spareStart;
                         var to = state.MagazinePose;
                         offHand = new TrackedPose(Mathf.Lerp(from.X,to.X-.085f,t),Mathf.Lerp(from.Y,to.Y,t),
                             Mathf.Lerp(from.Z,to.Z,t),0,0,0,1);
-                        if (now-spareHeld > 950) seat = 255;
+                        if (now-spareHeld > 1250) seat = 255;
                     }
                 }
             }
@@ -169,10 +174,11 @@ namespace RetubedCoop
                     var extra = new Holster[Holster.Count];
                     extra[8] = new Holster(socket.Capacity, chest);
                     float lower = rigDrawn == 0 ? 0 : Mathf.Min(.25f,(now-rigDrawn)*.0006f);
-                    var reach = new TrackedPose(chest.X,chest.Y-lower,chest.Z,0,0,0,1);
-                    var wearing = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, offHand, reach, pockets: extra);
-                    return shared.Request(wearing, false, rigStored != 0 && now-rigStored >= 850 &&
-                        (rigDrawn == 0 || now-rigDrawn < 700));
+                    var reach = new TrackedPose(chest.X,chest.Y-lower,chest.Z,0,.5f,0,.8660254f);
+                    bool drawLeft = rigStored != 0 && now-rigStored >= 850;
+                    var wearing = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head,
+                        drawLeft ? reach : offHand, drawLeft ? head : chest, pockets: extra);
+                    return shared.Request(wearing, drawLeft && (rigDrawn == 0 || now-rigDrawn < 1100), false);
                 }
                 // Translate the equipped belt into the scripted hand's space.
                 var slot = frame.RightSlot;
@@ -263,6 +269,32 @@ namespace RetubedCoop
                 }
                 if (!guest && (item.Root.grabAllowed || !item.Rigidbody.isKinematic))
                     throw new InvalidOperationException($"Guest ownership inconsistent after {now-granted} ms. Host grab={item.grabAllowed} root={item.Root.name} rootGrab={item.Root.grabAllowed} kinematic={item.Rigidbody.isKinematic}");
+                bool checkLeft = TestBelt && !leftGrip && rigDrawn != 0 && now-rigDrawn >= 650 && s.Hand == Side.Left;
+                bool checkRight = pistol && !nativeGrip && now-granted >= 700 && s.Hand == Side.Right;
+                if (guest && (checkLeft || checkRight) && shared.GripMatchesHost(id))
+                {
+                    if (checkLeft) leftGrip = true; else nativeGrip = true;
+                    Debug.Log($"[CoopTrial] Matched local grip {s.Hand}");
+                }
+                if (!guest && (checkLeft || checkRight))
+                {
+                    var pose = session.Tracks[s.Owner].Latest;
+                    var grip = item.GetComponent<SelfLoadingFirearm>().mainGrip;
+                    var reference = checkLeft ? pose.LeftReference : pose.RightReference;
+                    var hand = checkLeft ? pose.LeftHand : pose.RightHand;
+                    var side = checkLeft ? Footlong.Input.XRHand.Left : Footlong.Input.XRHand.Right;
+                    var q = new Quaternion(hand.Qx,hand.Qy,hand.Qz,hand.Qw);
+                    var goal = new Vector3(hand.X, hand.Y, hand.Z) + q*new Vector3(reference.X,reference.Y,reference.Z);
+                    var facing = q * new Quaternion(reference.Qx,reference.Qy,reference.Qz,reference.Qw);
+                    var local = grip.poseMatching == GrabPoint.PoseMatchingMode.Wrist ?
+                        grip.GetPalmHoldPose(side) : grip.GetControllerHoldPose(side);
+                    float error = Vector3.Distance(grip.transform.TransformPoint(local.position),goal);
+                    float angle = Quaternion.Angle(grip.transform.rotation*local.rotation,facing);
+                    bool match = reference.IsValid && error < .015f && angle < 2;
+                    if (checkLeft) leftGrip = match; else nativeGrip = match;
+                    if (match || now-granted < 750)
+                        Debug.Log($"[CoopTrial] Native grip={match} side={s.Hand} mode={grip.poseMatching} reference={reference.IsValid} error={error} angle={angle}");
+                }
                 if (TestBelt && !guest && s.Hand == Side.Right)
                 {
                     if (stowed == 0) heldRotation = item.transform.rotation;
@@ -286,7 +318,7 @@ namespace RetubedCoop
                     }
                 }
                 if (TestBelt && stowed != 0 && drawn == 0 && s.Hand == Side.Right) drawn = now;
-                if (TestBelt && rigStored != 0 && rigDrawn == 0 && s.Hand == Side.Right) rigDrawn = now;
+                if (TestBelt && rigStored != 0 && rigDrawn == 0 && s.Hand == Side.Left) rigDrawn = now;
                 if (s.Pose.Y - initial.Y > .35f) moved = true;
                 if (reload && s.PartCount == 1 && (!guest || shared.HasAttachmentView(id))) sawMounted = true;
             }
@@ -365,6 +397,9 @@ namespace RetubedCoop
             if (!guest && (!item.Root.IsBeingHeld || now - recovered < 1200)) return false;
             if (pistol)
             {
+                if (!nativeGrip || (TestBelt && !leftGrip))
+                    throw new InvalidOperationException($"Missing grip alignment right={nativeGrip} left={leftGrip}.");
+                Debug.Log("[CoopTrial] PASS native grip alignment");
                 uint expected = reload ? 3u : 1u;
                 if (!sawLive || !sawShot || s.Shots != expected || s.Chamber == ChamberState.Live ||
                     (reload && (!fed || s.Magazine == 0 || s.Rounds != 0)) ||
@@ -374,6 +409,7 @@ namespace RetubedCoop
                     throw new InvalidOperationException($"Shared weapon rendering incomplete, flashes={shared.Flashes}");
                 if (reload)
                 {
+                    if (guest && !alignedSpare) throw new InvalidOperationException("Spare magazine failed local grip alignment.");
                     if (!startedEmpty || !pulled || !nearbySpare)
                         throw new InvalidOperationException($"Manual cycle empty={startedEmpty}, pulled={pulled}, nearby={nearbySpare}");
                     Debug.Log("[CoopTrial] PASS guest pulled slide and chambered from closed bolt");

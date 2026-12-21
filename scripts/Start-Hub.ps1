@@ -365,6 +365,9 @@ try {
         if ($Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest pulled slide and chambered from closed bolt' -Quiet)) {
             throw 'Missing manual slide and chamber verification.'
         }
+        if ($Pistol -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS native grip alignment' -Quiet)) {
+            throw 'Missing guest grip alignment verification.'
+        }
         if ($Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared Magma45 through pickup and return' -Quiet)) {
             throw 'Missing shared attachment verification.'
         }

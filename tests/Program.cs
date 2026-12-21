@@ -68,6 +68,28 @@ static partial class Program
         }
         Check(new PosePacket(player, plain).Encode(bytes, session, 45) && Valid(PosePacket.Size),
             "holster clears reused buffer");
+        var reference = new TrackedPose(.05f,-.04f,.01f,0,0,0,1);
+        var bothHands = new PoseFrame(14,36,plain.Head,plain.LeftHand,plain.RightHand,
+            leftGrip:new Grip(10,3),rightGrip:new Grip(11,4),leftReference:reference,rightReference:reference);
+        var calibrated = new PosePacket(player,bothHands);
+        var calibration = new byte[calibrated.Length];
+        Check(calibration.Length == PosePacket.Size+56 && calibrated.Encode(calibration,session,45) &&
+            PosePacket.TryDecode(calibration,calibration.Length,session,45,out var decodedCalibration) &&
+            decodedCalibration.Frame.Equals(bothHands), "both grip references round trip");
+        Check(!PosePacket.TryDecode(calibration,calibration.Length-28,session,45,out _), "missing grip reference");
+        PosePacket.WriteFloat(calibration,PosePacket.Size,.26f);
+        Check(!PosePacket.TryDecode(calibration,calibration.Length,session,45,out _), "oversized grip reference");
+        Check(!new PoseFrame(1,2,plain.Head,plain.LeftHand,plain.RightHand,leftReference:reference).IsValid,
+            "no controller offset without lease request");
+        var full = new Holster[Holster.Count];
+        for (int i=0; i<full.Length; i++) full[i] = new Holster(2,plain.Head);
+        var largest = new PosePacket(player,new PoseFrame(15,37,plain.Head,plain.LeftHand,plain.RightHand,
+            leftGrip:new Grip(10,3),rightGrip:new Grip(11,4),pockets:full,leftReference:reference,rightReference:reference));
+        var maxPose = new byte[PosePacket.Maximum];
+        Check(largest.Length == maxPose.Length && maxPose.Length <= 1200 &&
+            largest.Encode(maxPose,session,45) && PosePacket.TryDecode(maxPose,maxPose.Length,session,45,out var maxDecoded) &&
+            maxDecoded.Frame.RightReference.Equals(reference) && maxDecoded.Frame.LeftReference.Equals(reference) &&
+            maxDecoded.Frame.Slot(Side.LastPocket).Capacity == 2, "full inventory with both grip references");
         var pulling = new PoseFrame(13,35,plain.Head,plain.LeftHand,plain.RightHand,
             rightGrip: new Grip(4,2), leftSqueeze:true);
         Check(new PosePacket(player,pulling).Encode(bytes,session,45) &&
@@ -129,7 +151,8 @@ static partial class Program
             var mounts = new Holster[Holster.Count];
             for (int index = 0; index < mounts.Length; index++) mounts[index] = new Holster(3, pose.Head);
             foreach (var peer in peers) peer.Publish(peer == a ?
-                new PoseFrame(i, 33*i, pose.Head, pose.LeftHand, pose.RightHand, pockets: mounts, rightSqueeze: true) : pose);
+                new PoseFrame(i, 33*i, pose.Head, pose.LeftHand, pose.RightHand, leftGrip:new Grip(4,1), pockets: mounts,
+                    rightSqueeze: true, leftReference:new TrackedPose(0,.06f,0,0,0,0,1)) : pose);
             Thread.Sleep(4);
             foreach (var peer in peers) peer.Pump(33 * i);
         }
@@ -137,7 +160,7 @@ static partial class Program
         {
             Check(peer.Tracks.Count == 3, "four participants");
             if (peer != a) Check(peer.Tracks[a.LocalId].Latest.Slot(Side.LastPocket).Capacity == 3 &&
-                peer.Tracks[a.LocalId].Latest.RightSqueeze && !peer.Tracks[a.LocalId].Latest.LeftSqueeze,
+                peer.Tracks[a.LocalId].Latest.LeftReference.Y == .06f && peer.Tracks[a.LocalId].Latest.RightSqueeze && !peer.Tracks[a.LocalId].Latest.LeftSqueeze,
                 "full equipment pose survives four-player relay");
             foreach (var other in peers)
                 if (peer != other) Check(peer.Tracks[other.LocalId].Latest.Sequence >= 8, "relay");

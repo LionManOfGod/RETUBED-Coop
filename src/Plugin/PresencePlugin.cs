@@ -377,7 +377,7 @@ namespace RetubedCoop
                     }
                     if (!guest && session.Playing && carried.Count > 0) shared.Unpack(carried, now, storage);
                     sandboxItems?.Update(now);
-                    shared.Update(now);
+                    shared.Update(now, smoke);
                     bank?.Update(now);
                     recycler?.Update(now);
                 }

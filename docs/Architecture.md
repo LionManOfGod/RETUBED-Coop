@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v9 pose datagram has a 324-byte base and up to 28 additional 29-byte pocket entries (1136 bytes maximum). All numbers are little endian.
+Each v10 pose datagram has a 324-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1192 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 9 |
+| 2 | Version 10 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -44,8 +44,9 @@ Header offsets are in bytes.
 | 260, 261 | Left and right shared trigger pressure, zero to 255 |
 | 262, 263 | Left and right holster capacity, 0 absent, 1–4 small through extra large, 255 occupied |
 | 264, 292 | Left and right holster world poses, zero if absent, otherwise within 1.5 m of head |
-| 320 | Bits 0–27 mark additional pockets. Bits 28 and 29 indicate left and right empty-hand slide grips. Upper two bits are zero |
+| 320 | Bits 0–27 mark additional pockets. Bits 28 and 29 indicate left and right empty-hand slide grips. Bits 30 and 31 indicate left and right grip references |
 | 324+ | In increasing set-bit order, one nonzero capacity byte and one world pose per pocket |
+| After pockets | Optional left then right controller-relative references. Each requires a grip request for that hand and a position within 25 cm of the controller |
 
 Empty slots are zeroed. Firearm roots and muzzles must lie within 2.5 m of
 the head. Two hands on the same firearm transmit one model. In combat mode,
@@ -545,7 +546,15 @@ Grips travel with poses. A guest requests the nearest loose object within
 25 cm of each free controller. The host checks the epoch, standing state,
 tracking freshness, arm length, a 30 cm reach limit and the environment.
 Nearest eligible hand wins, with stream ID breaking ties. A held body
-follows that hand with the original grip offset. Host grabs are disabled
+uses the main grip for self-loading firearms or the first defined grab
+point for magazines. The guest sends its palm or controller reference
+relative to controller center. Invalid palm tracking falls back to controller
+center. The host solves the hand-specific grip
+against the physical item, falling back to the pickup offset for items
+without a usable grip. A confirmed owner renders against the local
+controller while the epoch matches, the update is at most 150 ms old
+and the predicted root is within 35 cm of the host position.
+Host grabs are disabled
 while the guest holds it. Release, a tracking gap over 350 ms, a blocked
 path or incapacitation restores native physics and increments the epoch.
 An old request cannot reclaim the released object. Release speed is capped

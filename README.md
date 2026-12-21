@@ -177,7 +177,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 9. Magazines preserve up to
+seconds. Both peers need protocol version 10. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -274,7 +274,11 @@ With `-Combat` on both PCs, the host can pick up and drop a melee item
 or a single-barrel self-loading firearm. A guest can hold grip within
 25 cm of its center to lift it. Release grip to put it down or throw it.
 The host simulates the physical object. Prepare the firearm on the host
-before handing it over. Release the trigger after pickup, then squeeze
+before handing it over. Shared self-loading firearms use the game's
+main grip for each hand. Loose magazines use their first defined grip.
+If the game supplies an invalid palm pose, wrist grips use the controller
+center. After the host confirms a grab, the guest renders it against the local
+controller between updates. Release the trigger after pickup, then squeeze
 to fire. The native chamber, magazine and selector remain on the host.
 
 To reload, hold a compatible shared magazine in the opposite hand.
@@ -291,13 +295,14 @@ The desktop trials use a scripted guest hand. Handoff passes a hammer,
 Pistol fires one chambered round and checks storage and draws from the
 Rookie belt’s right holster and the Operator Light chest rig. It translates the native mount into the scripted
 hand's space. The host checks the pocket origin within 1.5 cm and 2 degrees
-and verifies the grip orientation after drawing. Magazine starts with a
+and checks grip alignment in the right hand and on a left-hand draw
+rotated 60 degrees. Magazine starts with a
 closed slide, empty chamber and two rounds in a seated magazine. The guest
 racks the slide beside a loose magazine, fires twice, then swaps in the
 spare and fires a third time. The Magazine trial also checks a
 Magma45 suppressor through guest pickup, release and host recovery.
 Only the M1911A1 has been tested.
-Custom charging handles, native inventory integration, attachment controls, grip alignment
+Custom charging handles, native inventory integration, attachment controls, alternate grips
 and melee damage credit still need work.
 
 ## Teammate pings
