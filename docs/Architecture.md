@@ -740,7 +740,13 @@ reward ledger for local spending. Type 13 is a 48-byte withdrawal request
 with sequence, tracked pose time, outlet position hash and denomination
 at offsets 32, 36, 40 and 44. Requests retry for 450 ms. The host checks
 the sender, current pose, proximity, player state, machine availability,
-denomination and funds. Payout failures refund the debit.
+denomination and funds. The wallet holds the amount in memory while the
+host creates and registers a physical coin. The host then saves the debit
+before the next physics or network tick. Failed registration releases
+the hold. A failed save retracts the coin and releases the hold without
+a second save. A host exit during creation leaves the prior saved total.
+After a successful save the coin belongs to the live world and follows
+its normal lifetime. A host crash does not persist loose world cash.
 
 Only the host processes physical ATM contacts. It checks the native host
 hand or a fresh matching guest grip and consumes the coin once. Dropped

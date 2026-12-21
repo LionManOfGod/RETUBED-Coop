@@ -31,7 +31,27 @@ namespace RetubedCoop
         // funds are unavailable at an ATM, but deposits still count in full.
         private readonly Dictionary<ulong, int> reservations = new Dictionary<ulong, int>();
         private int Total(ulong player) => balances.TryGetValue(player, out var value) ? value : 0;
-        public int Balance(ulong player) => Total(player) - (reservations.TryGetValue(player, out var held) ? held : 0);
+        private readonly Dictionary<ulong,int> payouts = new Dictionary<ulong,int>();
+        public int Balance(ulong player) => Total(player) - (reservations.TryGetValue(player, out var held) ? held : 0)
+            - (payouts.TryGetValue(player,out var cash) ? cash : 0);
+
+        // Synchronous on the host game thread. No physics or network tick can
+        // expose the staged coin before the durable balance change succeeds.
+        internal bool PayCash(ulong player,int amount,System.Func<System.Action> stage)
+        {
+            if (player == 0 || amount <= 0 || stage == null || payouts.ContainsKey(player) ||
+                amount > Balance(player)) return false;
+            payouts.Add(player,amount);
+            try
+            {
+                var discard = stage();
+                if (discard == null) return false;
+                try { Set(player,Total(player)-amount); }
+                catch { discard(); throw; }
+                return true;
+            }
+            finally { payouts.Remove(player); }
+        }
 
         public bool Reserve(ulong player, int price)
         {

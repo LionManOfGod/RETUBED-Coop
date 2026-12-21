@@ -1197,6 +1197,7 @@ static partial class Program
         GuestRejoinTests();
         RetainedDeadline();
         ExtractorRestart();
+        CashPayout();
         OrderTests();
         DatagramRecovery();
         HazardTests();

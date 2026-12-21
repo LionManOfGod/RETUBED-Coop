@@ -113,7 +113,15 @@ namespace RetubedCoop
             var d = Array.Find(machine.Ui.denominations, option => option.amount == amount);
             if (d == null || !d.coin.TryGetAsset(out var coin) ||
                 !coin.TryGetProperty<ItemMoneyDef>(out var money) || money.Denomination != amount) return;
-            if (!wallets.Withdraw(who, amount, () => shared.Payout(coin, machine.Outlet))) return;
+            try
+            {
+                if (!wallets.PayCash(who, amount, () => shared.StageCash(coin, machine.Outlet))) return;
+            }
+            catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("[ATM] Could not save withdrawal. Cash cancelled. " + error.Message);
+                return;
+            }
             sendAt = 0;
             if (trial)
             {

@@ -285,16 +285,31 @@ namespace RetubedCoop
             return item && bodies.ContainsKey(item);
         }
 
-        public bool Payout(ItemDef coin, Transform outlet)
+        internal Action StageCash(ItemDef coin, Transform outlet)
         {
-            if (guest || bodies.Count >= Limit) return false;
+            if (guest || bodies.Count >= Limit) return null;
             var root = Items.SpawnItem(coin, outlet.position, outlet.rotation);
-            if (!root) return false;
-            var item = root.GetComponent<Interactable>();
-            Register(item);
-            if (item && bodies.ContainsKey(item)) return true;
-            Object.Destroy(root);
-            return false;
+            if (!root) return null;
+            Interactable item = null;
+            void Discard()
+            {
+                if (item) bodies.Remove(item);
+                if (!root) return;
+                root.SetActive(false);
+                Object.Destroy(root);
+            }
+            try
+            {
+                item = root.GetComponent<Interactable>();
+                if (item)
+                {
+                    Register(item);
+                    if (bodies.ContainsKey(item)) return Discard;
+                }
+            }
+            catch { Discard(); throw; }
+            Discard();
+            return null;
         }
 
         public ulong CurrentHolder(Interactable item, long now)
