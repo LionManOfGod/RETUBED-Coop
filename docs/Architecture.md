@@ -56,7 +56,10 @@ stays unchanged. A kill uses the source entity to select the shooter’s
 health, head position and host-managed capsule effects. For guest grabs,
 capsule use, personal and shared discharges and both confirmed tube events the host
 binds the contributor to the native event kind and exact argument array
-for the synchronous dispatch. A distinct payload cannot inherit this
+for the synchronous dispatch. Campaign Hub and facility relays require a
+connected guest whose actor is still registered in the host squad. If a
+lookup fails or a retired actor reaches the relay, the host discards that
+event before calling the native tracker. A distinct payload cannot inherit this
 context, and the previous binding is restored even on listener failure.
 For a shared gun, SharedTriggers routes the existing FirearmBase.Fire
 event through this binding only when the event source is the firing
@@ -65,6 +68,8 @@ second event is emitted for the guest.
 Guest movement and worn-item conditions are evaluated against the actor
 before the remaining native filters run. Missing movement samples and
 missing or stale outfits cannot satisfy a positive or negative condition.
+A newer personal record or outfit page also invalidates the older worn
+item conditions while the host waits for the complete outfit.
 Hand checks use the current shared grip and lease, personal weapon pose
 or recent held-item appearance. Movement and personal gear are reported
 by the guest and assume trusted participants.

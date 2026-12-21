@@ -57,7 +57,8 @@ namespace RetubedCoop
                 return filter.preposition == (moving ? EventFilter.Preposition.While : EventFilter.Preposition.NotWhile);
             }
             var look = actor.OrderLook;
-            if (look == null || !look.Seen[0] || actor.OrderTime-look.Received[0]>500 ||
+            if (look == null || actor.OrderTrack == null || !actor.OrderTrack.HasCurrentOutfit(look) ||
+                actor.OrderTime-look.Received[0]>500 ||
                 !filter.itemDef || !effects.Catalog.TryGetId(filter.itemDef,out var id)) return false;
             bool equipped = Array.IndexOf(look.Worn,id)>=0;
             return filter.preposition == (equipped ? EventFilter.Preposition.With : EventFilter.Preposition.Without);

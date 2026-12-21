@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][guid]$PaidProfile)
+param([Parameter(Mandatory)][guid]$PaidProfile, [switch]$CheckFacilityTasks)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
@@ -55,6 +55,20 @@ try {
             $id = [guid]::new($r.ReadBytes(16)).ToString('N')
             $null = $r.ReadBytes(12)
             $xp = $r.ReadInt32()
+            if ($CheckFacilityTasks) {
+                $paid = $r.ReadInt32()
+                if ($paid -lt 2 -or $paid -gt 100000) { throw "Unexpected $role payment count." }
+                $receipts = @(for ($i=0; $i -lt $paid; $i++) {
+                    $length = $r.ReadInt32()
+                    if ($length -le 0 -or $length -gt 4096) { throw "Invalid $role receipt size." }
+                    [Text.Encoding]::UTF8.GetString($r.ReadBytes($length))
+                })
+                foreach ($task in 'extref://footlong.base/wo_014_enterthefacility','extref://footlong.base/wo_017_fixmachinesextractloot') {
+                    if (@($orders.CompletedWorkOrdersRefs -ceq $task).Count -ne 1 -or
+                        @($receipts -ceq $task).Count -ne 1) { throw "Missing or duplicate $role task $task." }
+                }
+                Write-Host "PASS $role has one receipt for each completed facility task."
+            }
         } finally { $r.Dispose() }
         $proof = "[Orders] Reopened ledger=$id cash=$cash stash=$count xp=$xp"
         if (!$log -or !(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $role proof $proof" }

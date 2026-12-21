@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace RetubedCoop
 {
-    // Host facilities only. Let native filters inspect the original damage source.
+    // Host campaign sessions only. Let native filters inspect the original damage source.
     internal sealed partial class OrderCredit : IDisposable
     {
         private readonly Harmony hooks = new Harmony("org.retubed.coop.ordercredit");
@@ -61,11 +61,9 @@ namespace RetubedCoop
         internal static void TrackActor(EventTracker tracker,RemoteTarget actor,EventTracker.EventType kind,
             object source,object[] data)
         {
-            // Both guest firing paths arrive here. A delayed personal volley or
-            // retired shared trigger must not inherit the host's native filters.
-            // Host discharges go straight to EventTracker and never use this relay.
-            if (kind == EventTracker.EventType.Shoot &&
-                (actor == null || (squad != null && !ReferenceEquals(Guest(actor.Id),actor)))) return;
+            // Host actions use native tracking directly. A delayed relay must
+            // never run native player filters with a missing or retired guest.
+            if (actor == null || !actor.Member.Connected || !ReferenceEquals(Guest(actor.Id),actor)) return;
             var previous = dispatch;
             try
             {

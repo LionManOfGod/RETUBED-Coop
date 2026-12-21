@@ -165,7 +165,35 @@ namespace RetubedCoop
             Debug.Log("[Orders] PASS guest tube and extraction objectives parts=" + parts);
         }
 
-        internal void VerifyKills(Player player, RemoteTarget guest, SharedItems shared)
+        private void VerifyRetiredGuest(RemoteTarget guest, Dictionary<ulong,RemoteTarget> targets)
+        {
+            var tracker = Singleton<EventTracker>.I;
+            int relayed = 0;
+            void Count(Event kind,object source,object[] payload) => relayed++;
+            if (!targets.TryGetValue(guest.OrderOwner,out var current) || !ReferenceEquals(current,guest))
+                throw new InvalidOperationException("Missing live guest before retirement trial.");
+            tracker.OnEventTracked.AddListener(Count);
+            try
+            {
+                targets.Remove(guest.OrderOwner);
+                foreach (var kind in new[] { Event.Grab, Event.UsePowerup, Event.Shoot,
+                    Event.FacilityItemExtractedViaTube, Event.FacilityItemExtracted })
+                {
+                    OrderCredit.TrackGuest(guest.OrderOwner,kind,root);
+                    OrderCredit.TrackActor(tracker,guest,kind,root,Array.Empty<object>());
+                }
+            }
+            finally
+            {
+                targets[guest.OrderOwner] = guest;
+                tracker.OnEventTracked.RemoveListener(Count);
+            }
+            if (relayed != 0) throw new InvalidOperationException("A retired guest advanced a host task.");
+            Debug.Log("[Orders] PASS missing and retired guests cannot relay task events.");
+        }
+
+        internal void VerifyKills(Player player, RemoteTarget guest, SharedItems shared,
+            Dictionary<ulong,RemoteTarget> targets)
         {
             var source = player.GetDamageSource();
             void Test(Unity.Entities.Entity shooter, int expected)
@@ -208,6 +236,7 @@ namespace RetubedCoop
             Debug.Log("[Orders] PASS kill health constraints follow the shooter.");
             if (actorTrial)
             {
+                VerifyRetiredGuest(guest,targets);
                 void Require(Event kind)
                 {
                     if (!contributors.TryGetValue(kind,out var actor) || actor != guest)
@@ -292,6 +321,7 @@ namespace RetubedCoop
                 Debug.Log("[Orders] PASS kill movement constraints follow all six guest flags.");
                 guest.OrderTrack = originalTrack;
                 var outfit = guest.OrderLook = new Appearance();
+                outfit.Sequence[0] = originalTrack.LatestOutfitSequence ?? throw new InvalidOperationException("No guest outfit sequence.");
                 outfit.Seen[0] = outfit.Seen[1] = true;
                 outfit.Received[0] = outfit.Received[1] = guest.OrderTime;
                 filter.objectType = EventFilter.ObjectType.ItemEquipped;
@@ -305,6 +335,14 @@ namespace RetubedCoop
                 test(guest.Id,count);
                 outfit.Worn[0] = 0;
                 test(guest.Id,++count);
+                Sample(pose);
+                guest.OrderTrack.ObserveOutfit(unchecked(outfit.Sequence[0]+1));
+                test(guest.Id,count);
+                filter.preposition = EventFilter.Preposition.With;
+                outfit.Worn[0] = hat;
+                test(guest.Id,count);
+                Debug.Log("[Orders] PASS incomplete newer outfit blocks both equipment conditions.");
+                guest.OrderTrack = originalTrack;
                 outfit.Received[0] -= 501;
                 test(guest.Id,count);
                 Debug.Log("[Orders] PASS kill equipment constraints follow guest wear and removal.");

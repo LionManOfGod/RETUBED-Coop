@@ -448,6 +448,8 @@ pneumatic deposits, the host checks health, area and supported status
 effects against the contributing player. Movement conditions use the
 guest's reported controller state. Equipment conditions use their worn
 items, and hand checks use their personal gear or a confirmed shared grip.
+If a guest leaves, delayed actions from their old character cannot advance
+tasks as the host. Worn-item checks wait for a complete current outfit.
 NPC conversations and other guest-only actions still need integration.
 
 For the desktop attribution test, set `RETUBED_COOP_TRIAL_ACTOR=1`,
@@ -495,6 +497,12 @@ the change in each player's money, XP and resources. On Hub return the
 host also writes a separate test checkpoint containing a procedural
 assignment, truncates the test primary and verifies backup recovery,
 payout ID preservation and quarantine of the exact damaged bytes.
+For a fresh campaign with the desktop attribution settings above, set
+`RETUBED_COOP_TRIAL_HUB_EXIT=1` and `RETUBED_COOP_TRIAL_REWARD=1` too.
+After clearing the trial variables, run
+`./tests/ReopenRewards.ps1 -PaidProfile <campaign-guid> -CheckFacilityTasks`
+to verify the two native facility tasks in the host checkpoint and both
+players’ payment records after a fresh launch.
 
 Each player has a private stash panel in the Hub. Hold a shared item
 over Store for half a second to put it in your stash. Other players

@@ -382,6 +382,11 @@ try {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS shared grip, movement and native health constraints together.' -Quiet)) {
                     throw 'Missing combined guest grip and movement check.'
                 }
+                foreach ($proof in 'missing and retired guests cannot relay task events.', 'incomplete newer outfit blocks both equipment conditions.') {
+                    if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "[Orders] PASS $proof" -Quiet)) {
+                        throw "Missing contributor check for $proof"
+                    }
+                }
                 foreach ($kind in 'health','status','area','movement','equipment','hand') {
                     if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "[Orders] PASS kill $kind constraints" -Quiet)) {
                         throw "Missing $kind check for guest kill attribution."
