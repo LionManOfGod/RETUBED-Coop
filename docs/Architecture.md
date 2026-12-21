@@ -584,7 +584,12 @@ dispensing and new private grid requests. Static and handheld checkout
 recheck the buyer after the scan delay, before delivery and debit. A standing
 guest can still operate controls while the host is down. Rejected guest
 requests consume their sequence or exit timestamp so a retry after
-revival cannot reuse the same action. A denied grid draw or send after
+revival cannot reuse the same action. At revival the host remembers the
+latest guest pose timestamp. Exit, door, ATM withdrawal, scan and recycler
+requests at or before that timestamp are rejected even on first arrival.
+The guest drops queued retries as soon as a non-standing health update
+arrives, including when revival arrives in the same network pump.
+A denied grid draw or send after
 the preview disappears returns the original to the world. An accepted
 save can finish retrying. Spectator controls, scripted interactions
 and native machine paths still need in-game coverage.

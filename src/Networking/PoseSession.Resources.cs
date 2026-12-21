@@ -129,7 +129,7 @@ namespace RetubedCoop
             if (unchecked((int)(seq - reply.Id)) <= 0) return false;
             var track = tracks[id];
             int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
-            bool valid = CanInteract(id) && age >= -150 && age <= 1500 && now - track.ReceivedAt <= 350 &&
+            bool valid = CanInteract(id) && track.AllowsInput(stamp) && age >= -150 && age <= 1500 && now - track.ReceivedAt <= 350 &&
                 (action != ResourceAction.Dispense || value.Any) && (action == ResourceAction.Open ||
                 now - reply.LastAction >= 350);
             if (valid && action != ResourceAction.Open) reply.LastAction = now;

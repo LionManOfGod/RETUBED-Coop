@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 53 delayed controls
+
+`DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
+
 ## Protocol 53 interrupted checkout
 
 Paired desktop campaign trials use seed `-2000510018` and a funded guest. After the native scan delay and before debit, the host applies fatal damage and immediately revives the guest in the callback. It restores the original health and keeps the box in hand so the grip and offer checks still pass. A fresh scan must find the entire price in the wallet, the same unsold box and no outstanding delivery. This test skips the physical fall and the three-second rescue. The automated squad test separately exercises the timed revival, disconnect and rejoin, and nonlethal damage.

@@ -53,7 +53,8 @@ namespace RetubedCoop
                 !routes.TryGetValue(sender,out var route) || !route.Equals(source) ||
                 !tracks.TryGetValue(sender,out var track) || now-track.ReceivedAt > 200) return false;
             uint sequence = PosePacket.Read(incoming,32);
-            int age = unchecked((int)(track.Latest.TimeMilliseconds-PosePacket.Read(incoming,36)));
+            uint stamp = PosePacket.Read(incoming, 36);
+            int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
             uint box = PosePacket.Read(incoming,40), epoch = PosePacket.Read(incoming,44);
             uint price = PosePacket.Read(incoming,48);
             var scanner = PosePacket.ReadPose(incoming,52);
@@ -61,8 +62,8 @@ namespace RetubedCoop
                 (track.LastScan.HasValue && (unchecked((int)(sequence-track.LastScan.Value)) <= 0 ||
                 now-track.ScanAt < 250)) || !InReach(track.Latest,box,epoch,scanner)) return false;
             track.LastScan = sequence;
+            if (!track.AllowsInput(stamp) || !CanInteract(sender)) return false;
             track.ScanAt = now;
-            if (!CanInteract(sender)) return false;
             Scanned?.Invoke(sender,box,epoch,(int)price,scanner);
             return true;
         }

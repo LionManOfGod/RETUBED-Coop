@@ -48,17 +48,18 @@ namespace RetubedCoop
                 out ulong id) || !routes.TryGetValue(id, out var route) || !route.Equals(source)) return false;
             var track = tracks[id];
             uint sequence = PosePacket.Read(incoming, 32);
-            int age = unchecked((int)(track.Latest.TimeMilliseconds - PosePacket.Read(incoming, 36)));
+            uint stamp = PosePacket.Read(incoming, 36);
+            int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
             uint machine = PosePacket.Read(incoming, 40);
             uint amount = PosePacket.Read(incoming, 44);
             if (machine == 0 || amount == 0 || amount > int.MaxValue || age < -100 || age > 500 ||
                 now - track.ReceivedAt > 250 || (track.LastWithdrawal.HasValue &&
                 (unchecked((int)(sequence - track.LastWithdrawal.Value)) <= 0 ||
                 now - track.WithdrewAt < 400))) return false;
-            track.LastWithdrawal = sequence;
             // Consume the sequence even on denial so retries cannot pay after revival.
+            track.LastWithdrawal = sequence;
+            if (!track.AllowsInput(stamp) || !CanInteract(id)) return false;
             track.WithdrewAt = now;
-            if (!CanInteract(id)) return false;
             WithdrawalRequested?.Invoke(id, machine, (int)amount, track.Latest);
             return true;
         }

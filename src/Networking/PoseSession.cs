@@ -157,13 +157,26 @@ namespace RetubedCoop
             return false;
         }
 
+        private void ApplyLocalHealth(HealthSnapshot health)
+        {
+            LocalHealth = health;
+            if (health.Phase == Life.Standing) return;
+            // Down and revival can both arrive before this pump retries input.
+            exitUntil = requestUntil = scanUntil = 0;
+            pressing = false;
+            Waiting = ResourceAction.None;
+        }
+
         public bool PublishHealth(ulong player, HealthSnapshot state)
         {
             if (host != null || (player != LocalId && !routes.ContainsKey(player)) ||
                 !state.Encode(healthBuffer, session, room, player)) return false;
             Broadcast(healthBuffer, 0, HealthSnapshot.Size);
-            if (tracks.TryGetValue(player,out var track) && track.RestartReceipt != null)
-                ConfirmRestart(player,track);
+            if (tracks.TryGetValue(player,out var track))
+            {
+                track.ObserveLife(state.Phase);
+                if (track.RestartReceipt != null) ConfirmRestart(player,track);
+            }
             return true;
         }
 
@@ -348,7 +361,7 @@ namespace RetubedCoop
                     return false;
                 healthStates[subject] = health;
                 if (health.Phase == Life.Standing) Bodies.Remove(subject);
-                if (subject == LocalId) LocalHealth = health;
+                if (subject == LocalId) ApplyLocalHealth(health);
                 return true;
             }
             if (!PosePacket.TryDecode(incoming, length, session, room, out var packet)) return false;

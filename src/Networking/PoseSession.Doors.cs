@@ -84,12 +84,13 @@ namespace RetubedCoop
             var track = tracks[player];
             uint request = PosePacket.Read(incoming, 32);
             uint index = PosePacket.Read(incoming, 40);
-            int age = unchecked((int)(track.Latest.TimeMilliseconds - PosePacket.Read(incoming, 36)));
+            uint stamp = PosePacket.Read(incoming, 36);
+            int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
             if (index >= MaxDoors || age < -100 || age > 450 || now - track.ReceivedAt > 250 ||
                 (track.LastPress.HasValue && (unchecked((int)(request - track.LastPress.Value)) <= 0 ||
                 now - track.PressedAt < 350))) return false;
             track.LastPress = request;
-            if (!CanInteract(player)) return false;
+            if (!track.AllowsInput(stamp) || !CanInteract(player)) return false;
             track.PressedAt = now;
             DoorPressed?.Invoke(player, (int)index, track.Latest);
             return true;

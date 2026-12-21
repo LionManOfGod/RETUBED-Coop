@@ -5,6 +5,68 @@ using RetubedCoop;
 
 static partial class Program
 {
+    static void DelayedControls()
+    {
+        var room = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(room,20,bind) { CampaignEnabled=true };
+        using var guest = new PoseSession(room,20,bind,host.LocalEndpoint) { CampaignEnabled=true };
+        void Pump(PoseSession peer,long now) { Thread.Sleep(15); peer.Pump(now); }
+        var hand = new TrackedPose(0,1,0,0,0,0,1);
+        PoseFrame Holding(uint seq,uint stamp) => new PoseFrame(seq,stamp,hand,hand,hand,rightGrip:new Grip(7,2));
+        guest.Publish(Holding(1,10));
+        Pump(host,20);
+        host.StartCampaign(501,30);
+        Pump(guest,40);
+        host.ConfirmLayout(97);
+        guest.ConfirmLayout(97);
+        guest.Pump(50);
+        Pump(host,60);
+        Pump(guest,70);
+        guest.Publish(Holding(2,80));
+        Pump(host,90);
+        int doors=0, scans=0, payments=0, machines=0, pulls=0;
+        host.DoorPressed += (_,_,_) => doors++;
+        host.Scanned += (_,_,_,_,_) => scans++;
+        host.WithdrawalRequested += (_,_,_,_) => payments++;
+        host.ResourceHandler = (_,_,_,_,_) => { machines++; return true; };
+        host.CanAdvance = (_,_,_) => { pulls++; return true; };
+        var wallet = new Wallets();
+        wallet.Deposit(guest.LocalId,1,50);
+        host.PublishBalances(wallet);
+        Pump(guest,95);
+        void Act(long now)
+        {
+            Check(guest.PressDoor(1,now) && guest.Withdraw(1,20,now) &&
+                guest.ScanOffer(7,2,25,hand,now) && guest.RequestResources(1,ResourceAction.Recycle,default,now),
+                "controls available for new input");
+            guest.PullExit(now,handle:3);
+            guest.Pump(now+1);
+        }
+        Act(100);
+        // Leave the first copies queued in the host socket through both life changes.
+        Check(host.PublishHealth(guest.LocalId,new HealthSnapshot(1,0,Life.Down,30000)) &&
+            host.PublishHealth(guest.LocalId,new HealthSnapshot(2,1)), "publish both phases in one client pump");
+        Pump(guest,120);
+        Check(guest.Waiting==ResourceAction.None && guest.CanInteract(guest.LocalId),"revival clears queued controls");
+        Pump(host,130);
+        Check(host.Playing && doors+scans+payments+machines+pulls==0,"delayed first copies blocked after revival");
+        guest.Publish(Holding(3,140));
+        Pump(host,150);
+        Act(160);
+        Pump(host,170);
+        Check(!host.Playing && doors==1 && scans==1 && payments==1 && machines==1 && pulls==1,
+            $"fresh pose and new presses accepted immediately {doors} {scans} {payments} {machines} {pulls} playing={host.Playing}");
+        var track = new RemoteTrack();
+        Check(track.Accept(Holding(1,uint.MaxValue-5),1),"near rollover");
+        track.ObserveLife(Life.Down);
+        Check(track.Accept(Holding(2,2),2),"wrapped pose");
+        track.ObserveLife(Life.Standing);
+        Check(!track.AllowsInput(uint.MaxValue) && !track.AllowsInput(2) && track.AllowsInput(3),
+            "revival cutoff survives wrap");
+        Console.WriteLine("PASS delayed first exit, checkout, door, resource and ATM requests across revival");
+    }
+
     static void DownedInteractions()
     {
         var id = Guid.NewGuid();

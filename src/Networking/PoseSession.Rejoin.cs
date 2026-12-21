@@ -174,7 +174,7 @@ namespace RetubedCoop
             if (!HealthSnapshot.TryDecode(incoming,HealthSnapshot.Size,session,room,out var subject,out var health) ||
                 subject != LocalId) return false;
             restartReceipt = null;
-            LocalHealth = health;
+            ApplyLocalHealth(health);
             healthStates[subject] = health;
             timeOffset = unchecked(RejoinTime + 1 - (uint)now);
             restoringAnchor = false;

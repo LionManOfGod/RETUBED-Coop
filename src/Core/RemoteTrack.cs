@@ -2,6 +2,21 @@ namespace RetubedCoop
 {
     public sealed class RemoteTrack
     {
+        // Requests use the sender's pose clock. Reject input from the last
+        // known frame of incapacitation even if its first copy arrives late.
+        private bool incapacitated;
+        private uint? interruptedThrough;
+
+        internal void ObserveLife(Life phase)
+        {
+            if (Initialized && (incapacitated || phase != Life.Standing))
+                interruptedThrough = Latest.TimeMilliseconds;
+            incapacitated = phase != Life.Standing;
+        }
+
+        internal bool AllowsInput(uint stamp) => !incapacitated &&
+            (!interruptedThrough.HasValue || unchecked((int)(stamp - interruptedThrough.Value)) > 0);
+
         internal long NextResume;
         internal uint? ResumedThrough;
         internal bool RestartingGuest;
@@ -18,9 +33,10 @@ namespace RetubedCoop
         internal void OutfitReceived() => restartEquipment = null;
         internal ulong LastRotatedEnemy;
         internal uint? LastPing, LastPress;
-        internal long PressedAt, WithdrewAt;
+        // A rejected sequence is remembered without starting a cooldown.
+        internal long PressedAt = -350, WithdrewAt = -400;
         internal uint? LastWithdrawal, LastScan;
-        internal long ScanAt;
+        internal long ScanAt = -250;
         internal long PingAt = -WorldPing.Cooldown;
         internal readonly VoiceWindow Voice = new VoiceWindow();
         internal readonly ShotWindow Shots = new ShotWindow();
@@ -46,6 +62,10 @@ namespace RetubedCoop
                 frame.Movement != 0 || frame.Patient != 0 || frame.LeftGrip.Id != 0 || frame.RightGrip.Id != 0 ||
                 frame.LeftGun.Item != 0 || frame.RightGun.Item != 0))
                 restartEquipment = null;
+            // All affected requests expire within 1.5 s of pose time.
+            if (!incapacitated && interruptedThrough.HasValue &&
+                unchecked((int)(frame.TimeMilliseconds - interruptedThrough.Value)) > 1500)
+                interruptedThrough = null;
             Latest = frame;
             ReceivedAt = now;
             Initialized = true;

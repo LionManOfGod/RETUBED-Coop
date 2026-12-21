@@ -1231,6 +1231,7 @@ static partial class Program
         GuestTicketTests();
         GuestRejoinTests();
         DownedInteractions();
+        DelayedControls();
         RetainedDeadline();
         ExtractorRestart();
         CashPayout();

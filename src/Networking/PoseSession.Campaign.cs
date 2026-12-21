@@ -87,7 +87,7 @@ namespace RetubedCoop
                 (triedExit.TryGetValue(id, out var last) && unchecked((int)(stamp - last)) <= 0)) return false;
             // A rejected pull must not become valid when a door opens during UDP retries.
             triedExit[id] = stamp;
-            if (!CanInteract(id) || (toHub ? CanExtract : CanAdvance)?.Invoke(id, track.Latest, handle) != true) return false;
+            if (!track.AllowsInput(stamp) || !CanInteract(id) || (toHub ? CanExtract : CanAdvance)?.Invoke(id, track.Latest, handle) != true) return false;
             // A standing guest can carry a downed host through the exit.
             if (toHub) EndRun(now,true);
             else Advance(now,handle);
