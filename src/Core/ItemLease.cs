@@ -16,6 +16,7 @@ namespace RetubedCoop
     public sealed class TriggerLatch
     {
         private bool ready;
+        public void Reset() => ready = false;
         public float Read(byte input, long age)
         {
             if (age < 0 || age > 150) ready = false;
@@ -170,7 +171,7 @@ namespace RetubedCoop
 
         public void Resolve(IReadOnlyDictionary<ulong, RemoteTrack> tracks, long now, TrackedPose item,
             Func<ulong, bool> allowed, Func<TrackedPose, TrackedPose, bool> visible,
-            Func<ulong, Side, bool> available = null, int required = 1)
+            Func<ulong, Side, bool> available = null, int required = 1, TrackedPose support = default)
         {
             if (Owner != 0)
             {
@@ -192,7 +193,22 @@ namespace RetubedCoop
                     }
                 }
                 else if (Wants(frame, Hand)) resumeUntil = 0;
-                else if (now >= resumeUntil) ReleaseOrStore(frame, item, available, required);
+                else if (now >= resumeUntil)
+                {
+                    // A single ordered pose moves the grip without freeing the body.
+                    var other = Hand == Side.Left ? Side.Right : Side.Left;
+                    var next = other == Side.Left ? frame.LeftHand : frame.RightHand;
+                    var previous = Hand == Side.Left ? frame.LeftGrip : frame.RightGrip;
+                    long age = now - held.ReceivedAt;
+                    if (support.IsValid && previous.Id == 0 && age >= 0 && age <= 150 &&
+                        Wants(frame, other) && DistanceSquared(next, support) <= .16f*.16f &&
+                        visible(frame.Head, next) && visible(next, support))
+                    {
+                        Hand = other;
+                        resumeUntil = 0;
+                    }
+                    else ReleaseOrStore(frame, item, available, required);
+                }
                 return;
             }
             float best = .3f * .3f;

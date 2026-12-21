@@ -137,6 +137,7 @@ namespace RetubedCoop
             public ItemState Snapshot;
             public long Refresh;
             public SelfLoadingFirearm Gun;
+            public GrabPoint Support;
             public SharedTriggers.Control Control;
             public bool Driven, OnBelt, HasGripPose, Collisions, Generated, Suspended;
             public Interactable Locked;
@@ -225,7 +226,8 @@ namespace RetubedCoop
                 gun = null;
                 if (!loot && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>()) return;
             }
-            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Generated = loot });
+            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun,
+                Support = gun ? SupportPoint(gun.gameObject, gun.mainGrip) : null, Generated = loot });
             Debug.Log($"[Coop] Sharing {def.name} as item {nextId}");
         }
 
@@ -422,7 +424,18 @@ namespace RetubedCoop
                 required = candidate && candidate.enabled && candidate.GetAllowPocket()
                     ? (int)candidate.GetPocketSize() + 1 : int.MaxValue;
             }
-            lease.Resolve(session.Tracks, now, pose, Allowed, Clear, CanStow, required);
+            var previousHand = lease.Hand;
+            var support = body.Support && body.Control != null ? PresencePlugin.Capture(body.Support.transform) : default;
+            lease.Resolve(session.Tracks, now, pose, Allowed, Clear, CanStow, required, support);
+            bool switched = old != 0 && old == lease.Owner && previousHand != lease.Hand &&
+                previousHand <= Side.Right && !lease.Stored;
+            if (switched)
+            {
+                body.Control.Latch.Reset();
+                body.Control.Slide.Release();
+                body.Control.Pressure = 0;
+                body.Reload = default;
+            }
             if (lease.Owner == 0)
             {
                 Restore(item, body, old != 0 && session.Tracks.TryGetValue(old, out var track) &&
@@ -512,6 +525,13 @@ namespace RetubedCoop
                 lease.Release();
                 Restore(item, body, false);
                 return;
+            }
+            if (switched)
+            {
+                // A change of calibrated grip isn't throwing velocity.
+                body.Velocity = Vector3.zero;
+                body.LastPosition = point;
+                body.LastMove = remote.ReceivedAt;
             }
             if (remote.ReceivedAt > body.LastMove)
             {
@@ -837,10 +857,25 @@ namespace RetubedCoop
             return slide <= .16f*.16f ? new Contact { Main = main } : default;
         }
 
+        private void Promote(ref Contact contact, ref Grip receiving, Grip main, Side primary, TrackedPose hand)
+        {
+            if (!contact.Support || !contact.Matches(main) || !views.TryGetValue(main.Id, out var view) ||
+                !view.Support || !view.Following || view.State.Owner != session.LocalId ||
+                view.State.Hand != primary || view.State.Epoch != main.Epoch) return;
+            var anchor = view.Asset.Object.transform.InverseTransformPoint(view.Support.transform.position);
+            if ((view.Root.InverseTransformPoint(Position(hand))-anchor).sqrMagnitude > .16f*.16f) return;
+            receiving = new Grip(main.Id, main.Epoch);
+            contact = default;
+        }
+
         public PoseFrame Request(PoseFrame p, bool gripLeft, bool gripRight, byte leftTrigger = 0, byte rightTrigger = 0)
         {
             waitLeft &= gripLeft;
             waitRight &= gripRight;
+            if (gripLeft && !gripRight && !waitLeft && p.LeftGun.Item == 0 && p.RightGun.Item == 0)
+                Promote(ref contactLeft, ref left, right, Side.Right, p.LeftHand);
+            if (gripRight && !gripLeft && !waitRight && p.LeftGun.Item == 0 && p.RightGun.Item == 0)
+                Promote(ref contactRight, ref right, left, Side.Left, p.RightHand);
             if (!gripLeft || waitLeft) contactLeft = default;
             else if (!contactLeft.Active && left.Id == 0) contactLeft = ContactAt(p.LeftHand,right,Side.Right);
             if (!gripRight || waitRight) contactRight = default;

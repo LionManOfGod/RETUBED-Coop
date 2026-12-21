@@ -607,8 +607,16 @@ offhand choice is bound to the primary item ID and epoch until release.
 Support sends neither a slide request nor a second pickup. The support
 glove follows the firearm within 16 cm and the main glove applies the
 native TWOHANDED layer alongside trigger layers. Both poses travel in
-the hand packets. Primary aim, recoil and lease rules stay unchanged.
-Automatic transfer to the supporting hand on primary release remains open.
+the hand packets. The main hand controls aim. Releasing it while the other hand still
+supports the pistol sends the same ID and epoch on the receiving grip
+in one ordered pose. The host requires an empty previous grip, a matching
+owner and epoch, a pose at most 150 ms old, normal arm reach and a
+clear path from the head to the receiving hand and on to the native
+support point within 16 cm. A successful switch takes priority over
+storage and preserves ownership. The host recalibrates the grip, clears
+throw velocity, releases slide and reload state and disarms the trigger
+until the receiving hand sends a released trigger. Slide pulls cannot
+promote a hand on the guest.
 
 An empty hand can grip a single spring-loaded slide within 16 cm.
 The host checks the active gun lease, pose age, reach, clear path and

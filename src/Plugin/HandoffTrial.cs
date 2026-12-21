@@ -22,6 +22,8 @@ namespace RetubedCoop
         private Quaternion heldRotation;
         private bool slideFingers, releasedSlide, supportLeft, supportRight, supportReleased;
         private GrabPoint supportPoint;
+        private TrackedPose transferLeft, transferRight;
+        private bool switchedLeft, switchedBack;
         private GrabPoint[] slidePoints;
         private bool rightFingers, leftFingers, triggerFingers, freedFingers;
 
@@ -81,7 +83,7 @@ namespace RetubedCoop
                         Debug.Log("[CoopTrial] Matched left support after firing");
                     }
                     if (off == 0 && !braced && supportLeft) supportReleased = true;
-                    if (off == 1 && braced && !supportRight && avatar.TrialWrist(off,supportPoint))
+                    if (rigDrawn != 0 && off == 1 && braced && !supportRight && avatar.TrialWrist(off,supportPoint))
                     {
                         supportRight = true;
                         Debug.Log("[CoopTrial] Matched right support on draw");
@@ -108,7 +110,7 @@ namespace RetubedCoop
                 Debug.Log("[CoopTrial] PASS slide glove release");
             }
             if (leftFingers || !avatar.TrialFingers(0,look)) return;
-            if (TestBelt && s.Hand == Side.Left) leftFingers = Matches(gun,look,0,false);
+            if (TestBelt && rigDrawn != 0 && s.Hand == Side.Left) leftFingers = Matches(gun,look,0,false);
             if (reload && spare && !spare.IsInserted && spare.GrabPoints.Length > 0)
                 leftFingers = Matches(spare.GrabPoints[0].grabPoint,look,0,false);
             if (leftFingers) Debug.Log("[CoopTrial] Matched left glove fingers");
@@ -225,6 +227,31 @@ namespace RetubedCoop
             var hand = new TrackedPose(p.X, p.Y + lift, p.Z, 0, 0, 0, 1);
             var offHand = frame.LeftHand;
             long elapsed = now - granted;
+            if (TestBelt && granted != 0 && elapsed >= 650)
+            {
+                if (elapsed < 1050)
+                {
+                    var brace = Brace(shared,frame,state,head,hand,true,0);
+                    transferLeft = brace.LeftHand;
+                    return brace;
+                }
+                if (elapsed < 1550)
+                    return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,transferLeft,hand),
+                        true,false,255,0);
+                if (elapsed < 1900)
+                {
+                    var brace = Brace(shared,frame,state,head,transferLeft,false,0);
+                    transferRight = brace.RightHand;
+                    return brace;
+                }
+                if (elapsed < 2250)
+                    return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,transferLeft,transferRight),
+                        false,true,0,255);
+                if (elapsed < 2500)
+                    return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,offHand,hand),
+                        false,true);
+                elapsed -= 1850;
+            }
             if (reload && granted != 0)
             {
                 if (elapsed >= 800 && elapsed < 1750)
@@ -381,6 +408,19 @@ namespace RetubedCoop
                     initial = s.Pose;
                     epoch = s.Epoch;
                     Debug.Log($"[CoopTrial] Guest acquired item {id}");
+                }
+                if (TestBelt && stowed == 0 && !switchedBack)
+                {
+                    if (s.Epoch != epoch || s.Shots != 0 || s.Chamber != ChamberState.Live)
+                        throw new InvalidOperationException("Loaded transfer changed epoch or fired early.");
+                    var frame = guest ? default : session.Tracks[s.Owner].Latest;
+                    if (s.Hand == Side.Left && (guest ? shared.GripMatchesHost(id) : frame.LeftGrip.Trigger == 255))
+                        switchedLeft = true;
+                    if (switchedLeft && s.Hand == Side.Right && (guest ? shared.GripMatchesHost(id) : frame.RightGrip.Trigger == 255))
+                    {
+                        switchedBack = true;
+                        Debug.Log("[CoopTrial] PASS loaded pistol hand transfers");
+                    }
                 }
                 if (!guest && (item.Root.grabAllowed || !item.Rigidbody.isKinematic))
                     throw new InvalidOperationException($"Guest ownership inconsistent after {now-granted} ms. Host grab={item.grabAllowed} root={item.Root.name} rootGrab={item.Root.grabAllowed} kinematic={item.Rigidbody.isKinematic}");
@@ -548,6 +588,7 @@ namespace RetubedCoop
                 }
                 else
                 {
+                    if (!switchedBack) throw new InvalidOperationException("Missing pistol hand transfers.");
                     if (drawn == 0 || rigDrawn == 0 || (!guest && (!aligned || !rigAligned || !restoredGrip)))
                         throw new InvalidOperationException($"Guest belt failed draw={drawn} aligned={aligned} rig={rigStored}/{rigDrawn}/{rigAligned} restored={restoredGrip}");
                     Debug.Log("[CoopTrial] PASS guest chest rig storage and draw");

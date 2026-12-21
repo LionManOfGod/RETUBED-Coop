@@ -7,6 +7,39 @@ using RetubedCoop;
 
 static partial class Program
 {
+    static void HandTransfer()
+    {
+        var head = new TrackedPose(0,1.6f,0,0,0,0,1);
+        var point = new TrackedPose(0,1,.4f,0,0,0,1);
+        var far = new TrackedPose(.17f,1,.4f,0,0,0,1);
+        var grip = new Grip(7,1,255);
+        ItemLease Move(TrackedPose support, uint epoch = 1, int age = 0, bool clear = true, bool keep = false)
+        {
+            var lease = new ItemLease(7);
+            var owner = new RemoteTrack();
+            var rival = new RemoteTrack();
+            var tracks = new System.Collections.Generic.Dictionary<ulong, RemoteTrack> { [1] = owner, [2] = rival };
+            var first = new PoseFrame(1,1,head,point,point,rightGrip:grip);
+            owner.Accept(first,1);
+            lease.Resolve(tracks,1,point,_=>true,(_,_)=>true);
+            rival.Accept(first,10);
+            owner.Accept(new PoseFrame(2,10,head,point,point,leftGrip:new Grip(7,epoch,255),
+                rightGrip:keep ? grip : default),10);
+            lease.Resolve(tracks,10+age,point,_=>true,(_,_)=>clear,(_,_)=>true,support:support);
+            return lease;
+        }
+        var moved = Move(point);
+        Check(moved.Owner == 1 && moved.Hand == Side.Left && moved.Epoch == 1, "continuous owner through switch");
+        Check(Move(point,keep:true).Hand == Side.Right, "primary must release");
+        Check(Move(default).Owner == 0 && Move(far).Owner == 0 && Move(point,epoch:2).Owner == 0 &&
+            Move(point,age:151).Owner == 0 && Move(point,clear:false).Owner == 0, "invalid transfers rejected");
+        var latch = new TriggerLatch();
+        latch.Read(0,0);
+        latch.Reset();
+        Check(latch.Read(255,0) == 0 && latch.Read(0,0) == 0 && latch.Read(255,0) == 1, "transfer trigger reset");
+        Console.WriteLine("PASS shared pistol hand transfer, ownership, reach, visibility, freshness and trigger reset");
+    }
+
     static void Belt()
     {
         var item = new ItemLease(7);
@@ -132,6 +165,7 @@ static partial class Program
 
     static void CampaignRetries()
     {
+        HandTransfer();
         Belt();
         var id = Guid.NewGuid();
         var bind = new IPEndPoint(IPAddress.Loopback, 0);

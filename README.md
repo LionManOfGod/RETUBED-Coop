@@ -285,8 +285,11 @@ to fire. The native chamber, magazine and selector remain on the host.
 
 To brace a shared pistol with a native support grip, squeeze your empty
 hand around the grip below the slide. Either hand can support the other.
-The main hand still controls aim and ownership. Release the support grip
-before pulling the slide or picking up another item.
+To switch hands, keep the support hand closed around the grip and
+release the main hand. The support hand takes over aiming. If its
+trigger was squeezed, release and squeeze again to fire. Release the
+support grip first to pull the slide, pick up another item or holster
+the pistol with the original hand.
 
 To reload, hold a compatible shared magazine in the opposite hand.
 Keep the gun trigger released. Bring the magazine center within 18 cm
@@ -299,7 +302,9 @@ the gun and release. Keep the trigger released until the slide closes.
 Once the slide is grabbed, nearby loose items wait until the next grip.
 
 The desktop trials use a scripted guest hand. Handoff passes a hammer,
-Pistol fires one chambered round and checks storage and draws from the
+Pistol switches hands twice with a live chamber and the receiving trigger
+held down. It checks that the round stays chambered through both transfers,
+fires one round after a fresh press and checks storage and draws from the
 Rookie belt’s right holster and the Operator Light chest rig. It translates the native mount into the scripted
 hand's space. The host checks the pocket origin within 1.5 cm and 2 degrees
 and checks grip alignment in the right hand and on a left-hand draw
