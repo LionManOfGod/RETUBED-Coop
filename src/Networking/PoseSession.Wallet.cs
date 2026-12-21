@@ -20,7 +20,7 @@ namespace RetubedCoop
 
         public bool Withdraw(uint machine, int amount, long now)
         {
-            if (Sandbox || host == null || !localFrame.Head.IsValid || now < requestUntil ||
+            if (Sandbox || host == null || !CanInteract(LocalId) || !localFrame.Head.IsValid || now < requestUntil ||
                 machine == 0 || amount <= 0 || amount > LocalBalance) return false;
             PosePacket.WriteHeader(withdrawal, session, room, 13, LocalId);
             PosePacket.Write(withdrawal, 32, ++withdrawalSequence);
@@ -35,7 +35,9 @@ namespace RetubedCoop
 
         private void RetryWithdrawal(long now)
         {
-            if (Sandbox || now >= requestUntil || now < retryAt) return;
+            if (Sandbox || now >= requestUntil) return;
+            if (!CanInteract(LocalId)) { requestUntil = 0; return; }
+            if (now < retryAt) return;
             Send(withdrawal, host, withdrawal.Length);
             retryAt = now + 100;
         }
@@ -54,7 +56,9 @@ namespace RetubedCoop
                 (unchecked((int)(sequence - track.LastWithdrawal.Value)) <= 0 ||
                 now - track.WithdrewAt < 400))) return false;
             track.LastWithdrawal = sequence;
+            // Consume the sequence even on denial so retries cannot pay after revival.
             track.WithdrewAt = now;
+            if (!CanInteract(id)) return false;
             WithdrawalRequested?.Invoke(id, machine, (int)amount, track.Latest);
             return true;
         }

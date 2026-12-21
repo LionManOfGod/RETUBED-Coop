@@ -430,9 +430,8 @@ namespace RetubedCoop
                         }
                         if (campaign != null && !session.Sandbox) stores = new SharedStores(session,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
-                            id => id == session.LocalId ? local.Phase == Life.Standing :
-                            session.ProfilesReady &&
-                            targets.TryGetValue(id, out var peer) && peer.Active, guest, bankingTrial || CashRestart, stores);
+                            id => (id == session.LocalId || session.ProfilesReady) && session.CanInteract(id),
+                            guest, bankingTrial || CashRestart, stores);
                         enemies = new EnemyReplication(session, guest, items);
                         fire = new GuestFire(session, items, targets, clock, guest, smoke && reply != null);
                     }

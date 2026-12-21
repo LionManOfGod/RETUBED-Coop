@@ -555,7 +555,9 @@ controls also check incapacitation. The native animation can finish
 if the lever was pulled before the player went down.
 
 The host checks the initiating member for facility and Hub exits, door
-presses, recycling, dispensing and new private grid requests. A standing
+presses, coin locks, ATM deposits and withdrawals, checkout, recycling,
+dispensing and new private grid requests. Static and handheld checkout
+recheck the buyer after the scan delay, before delivery and debit. A standing
 guest can still operate controls while the host is down. Rejected guest
 requests consume their sequence or exit timestamp so a retry after
 revival cannot reuse the same action. A denied grid draw or send after

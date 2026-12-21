@@ -22,7 +22,7 @@ namespace RetubedCoop
 
         public bool ScanOffer(uint box,uint epoch,int price,TrackedPose scanner,long now)
         {
-            if (host == null || !CampaignEnabled || Sandbox || price < 0 || now < scanUntil ||
+            if (host == null || !CampaignEnabled || Sandbox || !CanInteract(LocalId) || price < 0 || now < scanUntil ||
                 !InReach(localFrame,box,epoch,scanner)) return false;
             PosePacket.WriteHeader(scanPacket,session,room,40,LocalId);
             PosePacket.Write(scanPacket,32,++scanSequence);
@@ -39,7 +39,9 @@ namespace RetubedCoop
 
         private void RetryScan(long now)
         {
-            if (now < scanRetry || now >= scanUntil) return;
+            if (now >= scanUntil) return;
+            if (!CanInteract(LocalId)) { scanUntil = 0; return; }
+            if (now < scanRetry) return;
             Send(scanPacket,host,scanPacket.Length);
             scanRetry = now+90;
         }
@@ -60,6 +62,7 @@ namespace RetubedCoop
                 now-track.ScanAt < 250)) || !InReach(track.Latest,box,epoch,scanner)) return false;
             track.LastScan = sequence;
             track.ScanAt = now;
+            if (!CanInteract(sender)) return false;
             Scanned?.Invoke(sender,box,epoch,(int)price,scanner);
             return true;
         }

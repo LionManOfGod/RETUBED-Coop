@@ -82,7 +82,7 @@ namespace RetubedCoop
             if (!gate || gate.Unlocked || !gate.isActiveAndEnabled) return;
             var held = body.GetComponent<Interactable>();
             ulong payer = shared.CurrentHolder(held, now);
-            if (payer == 0) return;
+            if (payer == 0 || !session.CanInteract(payer)) return;
             var bundle = body.GetComponent<MultiGrabInstance>();
             if (bundle && bundle.children.Count == 0) return;
             var coin = bundle ? bundle.children[0].GetComponent<Interactable>() : held;

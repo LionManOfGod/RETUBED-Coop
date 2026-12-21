@@ -106,7 +106,7 @@ namespace RetubedCoop
             {
                 if (!box || pending.Contains(box)) continue;
                 var holder = shared.CurrentHolder(box.GetComponent<Interactable>(),now);
-                if (holder == 0) continue;
+                if (holder == 0 || !session.CanInteract(holder)) continue;
                 foreach (var till in tills)
                 {
                     if (!till || till.type != StoreCheckOut.Type.Static || !Matches(till,box)) continue;
@@ -119,7 +119,7 @@ namespace RetubedCoop
 
         private IEnumerator Checkout(StoreCheckOut till,StoreBox box,ulong buyer,TrackedPose? scanner = null)
         {
-            if (guest || !stock.Contains(box) || !Matches(till,box,scanner) || !session.ProfilesReady) yield break;
+            if (guest || !session.CanInteract(buyer) || !stock.Contains(box) || !Matches(till,box,scanner) || !session.ProfilesReady) yield break;
             var item = box.GetComponent<Interactable>();
             int price = box.PriceWithDiscount;
             var product = box.Contents;
@@ -129,7 +129,7 @@ namespace RetubedCoop
             try
             {
                 yield return new WaitForSeconds((float)AccessTools.Field(typeof(StoreCheckOut),"scanDelay").GetValue(till));
-                if (active != this || !Matches(till,box,scanner) || box.PriceWithDiscount != price ||
+                if (active != this || !session.CanInteract(buyer) || !Matches(till,box,scanner) || box.PriceWithDiscount != price ||
                     box.Contents != product || box.ContentsQuantity != quantity || !shared.Matches(item,epoch) ||
                     shared.CurrentHolder(item,now) != buyer || !session.ProfilesReady) yield break;
                 bool paid = price <= wallets.Balance(buyer) && !box.store.DisallowCheckout() && Deliver(box,buyer,price);

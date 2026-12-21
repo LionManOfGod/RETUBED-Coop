@@ -4,6 +4,8 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 ## Protocol 52 downed controls
 
+- UDP checkout and ATM tests denied requests arriving after damage, ignored retries after revival and accepted fresh guest actions while the host was down. All 90 groups and build compatibility passed. The desktop `-Pair -Bank` regression (host `player_20261221_142137.log`, guest `player_20261221_142150.log`) transferred the host's 50 to the guest, credited the guest on deposit and produced one guest withdrawal. Both exited with zero exceptions. OpenXR was unavailable. This trial used standing players. Damage during the native scan delay and physical coin lock contact still need in-game checks.
+
 - Desktop campaign pair, seed `-2000510018`, host log `player_20261221_141354.log` and guest log `player_20261221_141406.log`. The downed host pulled the unlocked exit without advancing. The standing guest advanced both players to Offices. Both peers reported 30 actors. Neither log showed exceptions.
 - Desktop revive pair, host log `player_20261221_141549.log` and guest log `player_20261221_141602.log`. Both players had movement and pickup blocked while down, regained grab on revival and returned to standing at 1 HP. Neither log showed exceptions.
 - UDP tests covered rejected downed actions, delayed retries, returning an extractor item once and guest-led travel. All 90 groups and the build compatibility check passed. Physical VR controls and downed guest machine interactions still need live testing.

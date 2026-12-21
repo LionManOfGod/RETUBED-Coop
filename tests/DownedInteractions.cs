@@ -27,6 +27,16 @@ static partial class Program
         host.AllowInteraction = who => who == guest.LocalId && live;
         host.CanExtract = host.CanAdvance = (_,_,_) => true;
         int presses=0, machines=0, saved=0, returned=0, held=0, reserved=0;
+        var wallets = new Wallets();
+        Check(wallets.Deposit(guest.LocalId, 1, 50),"fund guest ATM");
+        host.PublishBalances(wallets);
+        int payouts=0;
+        host.WithdrawalRequested += (who, machine, amount, _) =>
+        {
+            Check(who==guest.LocalId && machine==3 && amount==20 &&
+                wallets.Withdraw(who,amount,() => true),"guest ATM debit");
+            payouts++;
+        };
         host.DoorPressed += (_,_,_) => presses++;
         host.ResourceHandler = (_,_,_,_,_) => { machines++; return true; };
         host.ReservePack = (_,_,_,_,_) => { reserved++; return new ExtractedItem(9); };
@@ -41,7 +51,7 @@ static partial class Program
         Check(held==1 && !guest.Transferring,"preview in private grid");
 
         // These requests left a standing client before the host processed damage.
-        Check(guest.LeaveGrid(3,1,77,145,Side.None,true) && guest.PressDoor(1,145) &&
+        Check(guest.Withdraw(3,20,145) && guest.LeaveGrid(3,1,77,145,Side.None,true) && guest.PressDoor(1,145) &&
             guest.RequestResources(1,ResourceAction.Recycle,default,145),"queue standing interactions");
         guest.PullExit(145,handle:3);
         guest.Pump(146);
@@ -54,7 +64,7 @@ static partial class Program
         live=true;
         guest.Pump(300);
         Pump(host,310);
-        Check(host.Playing && presses==0 && machines==0 && saved==0 && returned==1,
+        Check(host.Playing && payouts==0 && wallets.Balance(guest.LocalId)==50 && presses==0 && machines==0 && saved==0 && returned==1,
             "revival cannot authorize old door, exit, machine or extraction retries");
 
         live=false;
@@ -73,16 +83,16 @@ static partial class Program
         {
             Check(host.PublishHealth(guest.LocalId,new HealthSnapshot((uint)phase,0,phase)),"publish elimination");
             Pump(guest,340+10*(int)phase);
-            Check(!guest.CanInteract(guest.LocalId),"eliminated player cannot operate controls");
+            Check(!guest.CanInteract(guest.LocalId) && !guest.Withdraw(3,20,600),"eliminated player cannot operate controls");
         }
         live=true;
         Check(host.PublishHealth(guest.LocalId,new HealthSnapshot(4,1)),"publish one-health revive");
         Pump(guest,610);
         guest.Publish(Frame(4,620));
-        Check(guest.PressDoor(1,620) && guest.RequestResources(1,ResourceAction.Recycle,default,620),
+        Check(guest.Withdraw(3,20,620) && guest.PressDoor(1,620) && guest.RequestResources(1,ResourceAction.Recycle,default,620),
             "fresh presses after revive");
         Pump(host,630);
-        Check(presses==1 && machines==1 && host.Playing,"standing guest operates while host is down");
+        Check(payouts==1 && wallets.Balance(guest.LocalId)==30 && presses==1 && machines==1 && host.Playing,"standing guest operates while host is down");
         guest.PullExit(640,handle:3);
         guest.Pump(641);
         Pump(host,650);

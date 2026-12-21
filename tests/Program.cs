@@ -1191,7 +1191,25 @@ static partial class Program
         Thread.Sleep(20);
         host.Pump(390);
         Check(scans == 1 && retired == 1,"stale hand or missing retirement");
-        Console.WriteLine("PASS checkout scanner hand, price, freshness, retry and Hub retirement");
+        guest.Publish(new PoseFrame(2,700,hand,hand,box,rightGrip:grip));
+        Check(guest.ScanOffer(7,2,250,hand,710),"scan before damage");
+        host.AllowInteraction = _ => false;
+        Thread.Sleep(20);
+        host.Pump(720);
+        host.AllowInteraction = who => who == guest.LocalId;
+        guest.Pump(810);
+        Thread.Sleep(20);
+        host.Pump(830);
+        Check(scans == 1,"downed scan cannot retry on revival");
+        guest.AllowInteraction = _ => false;
+        Check(!guest.ScanOffer(7,2,250,hand,1020),"downed scanner disabled locally");
+        guest.AllowInteraction = null;
+        guest.Publish(new PoseFrame(3,1030,hand,hand,box,rightGrip:grip));
+        Check(guest.ScanOffer(7,2,250,hand,1040),"fresh scan after revive");
+        Thread.Sleep(20);
+        host.Pump(1050);
+        Check(scans == 2,"standing guest can scan while host is down");
+        Console.WriteLine("PASS checkout scanner hand, price, freshness, downed retry and Hub retirement");
     }
 
     static void Main()
