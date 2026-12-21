@@ -133,7 +133,8 @@ namespace RetubedCoop
                 !round.ProjectileDef || !round.ParentType || Array.IndexOf(firearm.RoundTypes, round.ParentType) < 0)
                 return;
 
-            var head = session.Tracks[shot.Player].Latest.Head;
+            var frame = session.Tracks[shot.Player].Latest;
+            var head = frame.Head;
             var eye = new Vector3(head.X, head.Y, head.Z);
             var pose = shot.Muzzle;
             var muzzle = new Vector3(pose.X, pose.Y, pose.Z);
@@ -172,6 +173,33 @@ namespace RetubedCoop
             LastCount = shot.Count;
             Spawned++;
             if (session.Sandbox) RangeScores.GuestShot(eye);
+            else if (session.CampaignEnabled) CreditPersonalShot(frame, shot, weapon);
+        }
+
+        // One Shoot event per accepted discharge, even for a multi-pellet shell.
+        // A shared gun fires natively on the host and already sends this event.
+        private static void CreditPersonalShot(PoseFrame frame, ShotRequest shot, ItemDef weapon)
+        {
+            bool Matches(HeldGun gun, Grip grip) => grip.Id == 0 && gun.Item == shot.Weapon &&
+                ItemLease.DistanceSquared(gun.Muzzle, shot.Muzzle) <= .5f * .5f;
+            if (!Matches(frame.LeftGun, frame.LeftGrip) && !Matches(frame.RightGun, frame.RightGrip)) return;
+            var tracker = Singleton<EventTracker>.I;
+            if (!tracker) return;
+            // Native listeners inspect the FirearmBase. Borrow the catalog prefab
+            // for synchronous dispatch without spawning or firing a second gun.
+            ObjectHandle<GameObject> handle = null;
+            try
+            {
+                handle = weapon.Prefab.GetHandle();
+                var gun = handle.Object.GetComponentInChildren<FirearmBase>(true);
+                if (gun) tracker.Track(EventTracker.EventType.Shoot, gun);
+            }
+            catch (Exception error)
+            {
+                // The volley is already live. Never replay it on a listener failure.
+                Debug.LogWarning($"[Orders] Guest shot event failed for {weapon.name}: {error.Message}");
+            }
+            finally { handle?.Release(); }
         }
 
         public void Dispose()
