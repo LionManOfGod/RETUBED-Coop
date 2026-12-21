@@ -1194,6 +1194,7 @@ static partial class Program
         Avatars();
         Accounts();
         GuestTicketTests();
+        GuestRejoinTests();
         OrderTests();
         DatagramRecovery();
         HazardTests();

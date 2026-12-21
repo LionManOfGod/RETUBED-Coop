@@ -47,7 +47,7 @@ namespace RetubedCoop
 
         private EndPoint sender = new IPEndPoint(IPAddress.Any, 0);
 
-        public readonly ulong LocalId;
+        public ulong LocalId { get; private set; }
         public IPEndPoint LocalEndpoint => (IPEndPoint)socket.LocalEndPoint;
         public IReadOnlyDictionary<ulong, RemoteTrack> Tracks => tracks;
         public long Accepted { get; private set; }
@@ -82,6 +82,7 @@ namespace RetubedCoop
 
         public void Publish(PoseFrame frame)
         {
+            if (probe != null) return;
             var pose = new PosePacket(LocalId, frame);
             if (!pose.Encode(outgoing, session, room)) return;
             localFrame = frame;
@@ -247,6 +248,7 @@ namespace RetubedCoop
                 if (Process((IPEndPoint)sender, length, now)) Accepted++;
                 else Rejected++;
             }
+            if (probe != null) { TickProbe(now); return; }
             if (Returning) { TickReturn(now); return; }
             if (host != null) { RenewRoute(now); RetryShots(now); }
             RetryHazard(now);
@@ -267,6 +269,8 @@ namespace RetubedCoop
         {
             if (network != null && !network.Allows(source.Address)) return false;
             if (host != null && !host.Equals(source)) return false;
+            if (length >= 4 && (incoming[3] == 52 || incoming[3] == 53)) return ReceiveProbe(source, length, now);
+            if (probe != null) return false;
             if (length == TravelSize && (incoming[3] == 23 || incoming[3] == 24 || incoming[3] == 26)) return ReceiveReturn(source, length, now);
             if (Returning) return false;
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);

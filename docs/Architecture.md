@@ -117,13 +117,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v43 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v44 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 43 |
+| 2 | Version 44 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -1117,6 +1117,18 @@ endpoint can answer within 750 ms. A successful check updates the party
 endpoint and starts normal position recovery on the next pose. The
 Tailscale peer filter remains in effect. Initial key exchange assumes
 trusted peers and network privacy. It is not encrypted by the mod.
+
+A fresh guest process can check a saved facility before loading it.
+Types 52 and 53 are 88 bytes each. The guest header and fresh 16-byte
+nonce precede the last accepted pose sequence and time (both zero on
+request). A 32-byte HMAC-SHA256 covers those 56 bytes plus the registered
+profile GUID, host ID, layout, stage, seed and options in that order.
+The host replies only for parked campaign members. The guest retries
+every 500 ms for 15 seconds and accepts one matching reply. After up to
+120 seconds for loading it compares the generated layout and repeats
+the exchange with a new nonce. The parked pose must still match. This check
+does not attach the endpoint or release equipment. Gameplay stays gated
+pending facility and inventory recovery.
 
 For a paired campaign lab run, RETUBED_COOP_TRIAL_DISCONNECT=1 pauses
 guest pose traffic for 32.5 seconds and checks a physical belt item,
