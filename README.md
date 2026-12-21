@@ -461,7 +461,9 @@ Other dialogue choices and guest turn-in remain local.
 To test NPC discovery in the Hub, set `RETUBED_COOP_TRIAL_GREETING=1`
 and `RETUBED_COOP_TRIAL_SEED=-2000510018` before running
 `./scripts/Start-Hub.ps1 -Pair -Campaign`. Add
-`RETUBED_COOP_TRIAL_ASSIGNMENT=1` to test procedural acceptance too.
+`RETUBED_COOP_TRIAL_ASSIGNMENT=1` for procedural acceptance or set it to
+`story` to exercise Foremeat's first post-tutorial offer. The story trial
+temporarily hides tutorial rows while the game builds its offer list.
 Clear the trial variables afterward.
 
 For the desktop attribution test, set `RETUBED_COOP_TRIAL_ACTOR=1`,

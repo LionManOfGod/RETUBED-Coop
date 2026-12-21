@@ -22,7 +22,7 @@ namespace RetubedCoop
         private readonly EventTracker tracker;
         private readonly bool trial;
         private Conversation selected;
-        private long began;
+        private long began, boardReady;
         private bool sent;
         private int observed;
         internal bool Ready => !trial || (observed == 1 && (!assignmentTrial || created));
@@ -92,9 +92,21 @@ namespace RetubedCoop
         internal PoseFrame TrialPose(PoseFrame frame,long now)
         {
             if (!trial || session.HostEndpoint == null || (sent && now-began>1200 && (!assignmentTrial || displayed))) return frame;
+            // Wait through the first host wrist refresh and Hub UI setup.
+            // While loading, either Unity process can stall beyond the retry window.
+            if (assignmentTrial && !selected)
+            {
+                if (session.OrderBoard == null) return frame;
+                if (boardReady == 0) boardReady = now;
+                if (now-boardReady < 3000) return frame;
+            }
             if (!selected)
             {
-                selected = Object.FindObjectsByType<Conversation>(FindObjectsSortMode.None).Where(c => Available(c) && (!assignmentTrial || Templates(c).Any()))
+                if (storyTrial) WithStoryOffers(Singleton<StoryWorkOrderManager>.I.FillNPCQuests);
+                selected = Object.FindObjectsByType<Conversation>(FindObjectsSortMode.None)
+                    .Where(c => Available(c) && (!assignmentTrial || (storyTrial ?
+                        c.npc.identity.GetAsset().Name == "Fore Meat" && Offers(c) && NextStory(c) != null :
+                        Templates(c).Any())))
                     .OrderBy(c => c.npc.identity.RefId,StringComparer.Ordinal).FirstOrDefault();
                 if (!selected)
                 {
@@ -110,7 +122,7 @@ namespace RetubedCoop
             if (!sent && now-began >= 300)
             {
                 sent = true;
-                AccessTools.Method(typeof(Conversation),"StartInteracting").Invoke(selected,null);
+                WithStoryOffers(() => AccessTools.Method(typeof(Conversation),"StartInteracting").Invoke(selected,null));
                 AccessTools.Method(typeof(Conversation),"EndInteraction").Invoke(selected,new object[] {false});
             }
             if (assignmentTrial && sent)

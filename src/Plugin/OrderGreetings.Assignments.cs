@@ -24,11 +24,14 @@ namespace RetubedCoop
         private AwaitableCompletionSource<string> deciding;
         private string nextNode;
         private bool assignmentTrial, created, requested, acknowledged, displayed;
-        private string trialOwner;
+        private string trialOwner, trialStory;
+        private bool storyTrial;
 
         private void BindAssignments()
         {
-            assignmentTrial = trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ASSIGNMENT") == "1";
+            var mode = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ASSIGNMENT");
+            storyTrial = trial && mode == "story";
+            assignmentTrial = storyTrial || (trial && mode == "1");
             if (session.HostEndpoint == null)
             {
                 session.GuestAssignment = Assign;
@@ -80,7 +83,42 @@ namespace RetubedCoop
             result.SetResult(accepted ? nextNode : string.Empty);
         }
 
-        private int Level => assignmentTrial ? 10000 : ExperienceManager.GetCurrentLevel();
+        // The disposable profile starts mid-tutorial. Omit tutorial rows in
+        // a temporary matrix only while native code builds the NPC offers.
+        private string laterStory;
+        private void WithStoryOffers(Action discover)
+        {
+            if (!storyTrial) { discover(); return; }
+            var table = Singleton<StoryWorkOrderManager>.I.workOrderMatrix;
+            var original = table.Matrix;
+            var matrix = (WorkOrderDefinition[,])original.Clone();
+            int firstGroup = -1;
+            for (int row=0;row<matrix.GetLength(0);row++)
+            {
+                var item = matrix[row,0];
+                if (!item) continue;
+                var group = item.workOrderData.group;
+                if (group < 0) matrix[row,0] = null;
+                else if (firstGroup < 0) firstGroup = group;
+                else if (group > firstGroup) { laterStory = item.RefId.RefId; break; }
+            }
+            table.Matrix = matrix;
+            try { discover(); }
+            finally { table.Matrix = original; }
+        }
+
+        private static Data NextStory(Conversation c)
+        {
+            object[] args = { null };
+            return (bool)AccessTools.Method(typeof(Conversation),"TryGetNextAvailableStoryWorkOrder").Invoke(c,args)
+                ? args[0] as Data : null;
+        }
+
+        private static bool MatchesStory(Data offer, string reference) =>
+            offer != null && !offer.isCompleted && offer.woRef.RefId == reference &&
+            !Singleton<WorkOrderManager>.I.SaveData.CompletedWorkOrdersRefs.Contains(reference);
+
+        private int Level => assignmentTrial && !storyTrial ? 10000 : ExperienceManager.GetCurrentLevel();
 
         private IEnumerable<WorkOrderProcTemplate> Templates(Conversation c)
         {
@@ -98,6 +136,7 @@ namespace RetubedCoop
 
         private bool Assign(ulong player,string identity,string reference,bool generated,PoseFrame frame)
         {
+            if (assignmentTrial) Debug.Log($"[Orders] Checking guest assignment {reference} for {identity}");
             if (!targets.TryGetValue(player,out var actor) || !actor.Active ||
                 !contacts.TryGetValue(player,out var c) || !Available(c) || c.npc.identity.RefId != identity ||
                 !Offers(c) || !Near(c,frame.Head)) return false;
@@ -114,17 +153,28 @@ namespace RetubedCoop
             }
             else
             {
-                Singleton<StoryWorkOrderManager>.I?.FillNPCQuests();
-                object[] args = { null };
-                if (!(bool)AccessTools.Method(typeof(Conversation),"TryGetNextAvailableStoryWorkOrder").Invoke(c,args) ||
-                    !(args[0] is Data offer) || offer.woRef.RefId != reference || offer.isCompleted ||
-                    manager.SaveData.CompletedWorkOrdersRefs.Contains(reference)) return false;
-                started = manager.CreateWorkOrder(offer);
+                if (!Singleton<StoryWorkOrderManager>.I) return false;
+                WithStoryOffers(Singleton<StoryWorkOrderManager>.I.FillNPCQuests);
+                var offer = NextStory(c);
+                if (storyTrial)
+                {
+                    var locked = laterStory ?? throw new InvalidOperationException("No later story found.");
+                    if (MatchesStory(offer,locked)) throw new InvalidOperationException("Locked story accepted.");
+                    Debug.Log("[Orders] PASS rejected later story " + locked);
+                }
+                if (!MatchesStory(offer,reference)) return false;
+                // CreateWorkOrder adds a copy even when unlocking an asset
+                // auto-starts the original. Start the canonical story once.
+                AccessTools.Method(typeof(WorkOrderManager),"UnlockWorkOrder")
+                    .Invoke(manager,new object[] { offer.woRef, false });
+                if (!manager.runningWorkOrders.Any(o => o.woRef.RefId == reference))
+                    manager.StartWorkOrder(offer.woRef);
+                started = manager.runningWorkOrders.FirstOrDefault(o => o.woRef.RefId == reference);
             }
             if (started == null) return false;
             if (assignmentTrial)
             {
-                if (created || manager.runningWorkOrders.Count(o => o.procGenTemplate == started.procGenTemplate) != 1)
+                if (created || manager.runningWorkOrders.Count(o => generated ? o.procGenTemplate == started.procGenTemplate : o.woRef.RefId == reference) != 1)
                     throw new InvalidOperationException("Duplicate NPC assignment.");
                 created = true;
                 Debug.Log($"[Orders] PASS host accepted guest assignment {reference}");
@@ -135,28 +185,34 @@ namespace RetubedCoop
         private async void EvaluateTrial(Node node)
         {
             string next = await node.Evaluate(selected.npc.Sosig,selected,default);
-            if (next != "accepted") throw new InvalidOperationException("Guest assignment declined.");
+            if (!acknowledged || next != node.nextNodeID) throw new InvalidOperationException("Guest assignment declined.");
         }
 
         private void TrialAssignment(long now)
         {
-            if (!requested && now-began >= 650)
+            if (!requested && now-began >= 1200)
             {
                 requested = true;
                 var generator = Singleton<ProcGenWorkOrderManager>.I;
                 var identity = selected.npc.identity.GetAsset();
-                var offer = generator.CreateRandomWorkOrderForNPC(identity,Level,false,Templates(selected).First());
-                if (offer == null) throw new InvalidOperationException("No procedural guest offer.");
-                trialOwner = identity.Name;
-                var node = new Node { source=Node.Source.Data, data=offer, nextNodeID="accepted" };
+                var offer = storyTrial ? NextStory(selected) :
+                    generator.CreateRandomWorkOrderForNPC(identity,Level,false,Templates(selected).First());
+                if (offer == null) throw new InvalidOperationException("No guest offer.");
+                trialStory = storyTrial ? offer.woRef.RefId : null;
+                trialOwner = storyTrial ? offer.workOrderName : identity.Name;
+                var node = storyTrial ?
+                    AccessTools.FieldRefAccess<Conversation,List<SosigNPCConversation>>("runtimeConversations")(selected)
+                        .SelectMany(dialog => dialog.nodes).OfType<Node>()
+                        .First(n => n.source == Node.Source.Data && n.data == offer) :
+                    new Node { source=Node.Source.Data, data=offer, nextNodeID="accepted" };
                 EvaluateTrial(node);
-                Debug.Log($"[Orders] Guest selected assignment {Utils.RefId(offer.procGenTemplate).RefId}");
+                Debug.Log($"[Orders] Guest selected assignment {trialStory ?? Utils.RefId(offer.procGenTemplate).RefId}");
             }
             if (requested && !displayed && acknowledged && session.OrderBoard != null &&
-                OrderCard.Unpack(session.OrderBoard)?.Any(o => o.Procedural && o.Owner == trialOwner) == true)
+                OrderCard.Unpack(session.OrderBoard)?.Any(o => storyTrial ? !o.Procedural && o.Title == trialOwner : o.Procedural && o.Owner == trialOwner) == true)
             {
                 displayed = true;
-                if (Singleton<WorkOrderManager>.I.runningWorkOrders.Any(o => o.isProcGen && o.assignedNPC == selected.npc.identity.GetAsset()))
+                if (Singleton<WorkOrderManager>.I.runningWorkOrders.Any(o => storyTrial ? o.woRef.RefId == trialStory : o.isProcGen && o.assignedNPC == selected.npc.identity.GetAsset()))
                     throw new InvalidOperationException("Unexpected local guest assignment.");
                 Debug.Log("[Orders] PASS guest received shared NPC assignment without a local copy.");
             }

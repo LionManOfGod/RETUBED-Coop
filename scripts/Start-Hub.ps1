@@ -386,7 +386,8 @@ try {
                     throw 'Missing unique guest greeting and matching host objective.'
                 }
             }
-            if ($env:RETUBED_COOP_TRIAL_ASSIGNMENT -eq '1') {
+            if ($env:RETUBED_COOP_TRIAL_ASSIGNMENT -cin '1','story') {
+                if ($env:RETUBED_COOP_TRIAL_GREETING -ne '1') { throw 'Assignment trials require the greeting trial.' }
                 $selected = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[Orders\] Guest selected assignment (.+)$')
                 $created = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Orders\] PASS host accepted guest assignment (.+)$')
                 if ($selected.Count -ne 1 -or $created.Count -ne 1 -or
@@ -397,10 +398,16 @@ try {
                 $stream = [IO.Compression.GZipStream]::new([IO.File]::OpenRead($orders), [IO.Compression.CompressionMode]::Decompress)
                 try {
                     $reader = [IO.StreamReader]::new($stream)
-                    try { $saved = ($reader.ReadToEnd() | ConvertFrom-Json).Data.TransientWorkOrdersProcTemplate }
+                    try { $saved = ($reader.ReadToEnd() | ConvertFrom-Json).Data }
                     finally { $reader.Dispose() }
                 } finally { $stream.Dispose() }
-                if (@($saved | Where-Object {
+                if ($env:RETUBED_COOP_TRIAL_ASSIGNMENT -ceq 'story') {
+                    $later = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Orders\] PASS rejected later story (.+)$')
+                    if (@($saved.RunningWorkOrdersRefs | Where-Object { $_ -ceq $created[0].Matches[0].Groups[1].Value }).Count -ne 1 -or
+                        $later.Count -ne 1 -or $saved.RunningWorkOrdersRefs -contains $later[0].Matches[0].Groups[1].Value) {
+                        throw 'Expected only the available story assignment to be added.'
+                    }
+                } elseif (@($saved.TransientWorkOrdersProcTemplate | Where-Object {
                     $_.template -ceq $created[0].Matches[0].Groups[1].Value -and
                     $_.identity -ceq $credited[0].Matches[0].Groups[1].Value
                 }).Count -ne 1) { throw 'Expected one saved assignment for the greeted NPC and selected template.' }

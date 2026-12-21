@@ -106,7 +106,10 @@ both approvals and denials so a retry cannot create another task.
 The guest pauses the native assignment node and skips local creation.
 The host rechecks the same NPC, proximity, facing, visibility and permission
 to give work. Story requests must match the next available unfinished
-story in the host's refreshed list. Procedural templates must belong to
+story in the host's refreshed list. The host unlocks the story asset,
+checks whether the game already started it and starts it only if needed.
+Approval requires a matching running entry. This avoids creating a second
+copy when unlocking a story starts it automatically. Procedural templates must belong to
 that NPC, meet the host's level limits and pass active order checks.
 The host rolls objectives and rewards. Approval resumes the next dialogue
 node. Denial or timeout ends that branch. A lost approval can leave an
