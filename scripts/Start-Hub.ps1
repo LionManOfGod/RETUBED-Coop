@@ -130,6 +130,9 @@ try {
         if ($Campaign -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS campaign layout agreement and facility tracking' -Quiet)) {
             throw 'Missing facility tracking evidence.'
         }
+        if ($Campaign -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS locked press rejected and unlocked door=' -Quiet)) {
+            throw 'Missing campaign door interaction confirmation.'
+        }
         if ($Campaign -and !$HostAddress) {
             $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1

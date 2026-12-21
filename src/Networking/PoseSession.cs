@@ -228,6 +228,7 @@ namespace RetubedCoop
                 else Rejected++;
             }
             if (host != null) RetryShots(now);
+            RetryPress(now);
             TickTravel(now);
             TickPings(now);
         }
@@ -237,6 +238,7 @@ namespace RetubedCoop
             if (host != null && !host.Equals(source)) return false;
             if (length == TravelSize) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (length == DoorSize || length == PressSize) return ReceiveDoors(source, length, now);
             if (host != null && length == ItemState.Size)
             {
                 if (!ItemState.Decode(incoming, length, session, room, out var state)) return false;

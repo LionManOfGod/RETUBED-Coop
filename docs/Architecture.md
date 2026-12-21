@@ -135,6 +135,23 @@ The guest disables native repopulation and checks again for local actors
 during play. Host snapshots drive the guest views. Other enemy types,
 friendlies, loot, alert behavior and events before cleanup need further work.
 
+## Facility doors
+
+Both clients enumerate up to 200 active doors in world position and yaw
+order. The map check includes door transforms and control counts. The host
+sends type 10 every 100 ms. Each 240-byte snapshot contains sequence and
+count at bytes 32 and 36 followed by one byte per door. Bit 0 is desired
+open and bit 1 is locked. Guests discard stale snapshots and apply native
+lock and animation targets. The host owns automatic closing.
+
+Guest presses use type 11, a 44-byte request with sequence, tracked frame
+time and door index. A press repeats for up to 350 ms. The host checks
+the endpoint, sequence, rate, tracking age and player state. It requires
+an active unlocked control within 45 cm of either hand and 1.8 m of the
+head. The closest eligible open, close or toggle control runs its native
+press behavior. This does not handle guest ranged activation, keycards,
+payment or propagation of arbitrary scripted button side effects.
+
 ## Proximity voice
 
 The build uses Concentus 1.1.6 from NuGet. Its net35 assembly only requires

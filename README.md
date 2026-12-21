@@ -42,8 +42,11 @@ the host sees a guest. Connect before departure. There is no late join.
 
 Both clients generate the first facility from the host's seed. Tracking
 resumes after matching the campaign stages and generated map. This test
-uses fresh disposable profiles. Loose loot, doors, objectives, extraction
-and later levels can diverge. Exit both clients to end the test.
+uses fresh disposable profiles. The host synchronizes door targets and locks.
+Guests can use nearby unlocked open, close and toggle buttons by hand. The
+desktop trial checks both animations, rejects an attempt while locked and
+verifies the unlock. Guest card and coin payments, loose loot, objectives,
+extraction and later levels can diverge. Exit both clients to end the test.
 
 ## Live enemy trial
 

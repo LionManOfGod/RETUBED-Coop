@@ -153,6 +153,7 @@ namespace RetubedCoop
                     sceneHandle = SceneManager.GetActiveScene().handle;
                     if (combat)
                     {
+                        if (session.Playing) campaign.Doors.Start(session, guest, smoke, targets);
                         tint = new MaterialPropertyBlock();
                         local = squad.Join(session.LocalId, player.MaxHealth);
                         if (!guest) session.AllowVoice = session.AllowPing = CanPing;
@@ -213,6 +214,7 @@ namespace RetubedCoop
                                     active && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
                             }
                         }
+                        if (session.Playing) frame = campaign.Doors.Reach(frame);
                         if (revive != null) frame = revive.Reach(frame, session, guest);
                         if (combat && !guest) squad.Track(session.LocalId, frame, now);
                         if (!pair || !guest || !Paused(now)) session.Publish(frame);
@@ -233,6 +235,7 @@ namespace RetubedCoop
                 }
                 if (combat)
                 {
+                    if (session.Playing) campaign.Doors.Update(now);
                     enemies.Update(now);
                     if (guest && combatTest && !captured)
                     {
@@ -259,6 +262,7 @@ namespace RetubedCoop
                     RemoteTarget probe = null;
                     foreach (var target in targets.Values) probe = target;
                     if (!guest && (probe == null || probe.Writes < 3)) return;
+                    if (campaign != null && !campaign.Doors.Verified) return;
                     if (pauseAt == 0)
                     {
                         pauseAt = now + 1000;
@@ -576,6 +580,7 @@ namespace RetubedCoop
         private void LeaveScene()
         {
             if (player && local != null) player.OnTakeDamage -= Damaged;
+            campaign?.Doors?.Dispose();
             voice?.Dispose();
             voice = null;
             pings?.Dispose();

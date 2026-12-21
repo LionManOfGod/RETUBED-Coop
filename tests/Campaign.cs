@@ -92,6 +92,32 @@ static partial class Program
         Thread.Sleep(20);
         guest.Pump(5900);
         Check(guest.Tracks.ContainsKey(host.LocalId), "facility poses resume");
+        int presses = 0, states = 0;
+        host.DoorPressed += (id, index, pose) =>
+        {
+            Check(id == guest.LocalId && index == 7 && pose.Sequence == 2, "wrong door caller");
+            presses++;
+        };
+        guest.DoorsReceived += (buffer, offset, count) =>
+        {
+            Check(count == 8 && buffer[offset + 7] == 3, "door open and locked flags");
+            states++;
+        };
+        Check(!host.PressDoor(7, 5900) && !guest.PressDoor(200, 5900) &&
+            guest.PressDoor(7, 5900) && !guest.PressDoor(7, 5901), "door role, bounds and cooldown");
+        host.PublishDoors(new byte[] { 0, 0, 0, 0, 0, 0, 0, 3 });
+        host.PublishDoors(new byte[] { 4 });
+        Thread.Sleep(20);
+        host.Pump(5910);
+        guest.Pump(5990);
+        Thread.Sleep(20);
+        host.Pump(6000);
+        Check(presses == 1 && states == 1, "door state validation and duplicate suppression");
+        Check(guest.PressDoor(8, 6300), "new press");
+        Thread.Sleep(20);
+        host.Pump(6310);
+        Check(presses == 1, "expired hand pose");
+        Console.WriteLine("PASS door input, cooldown, duplicate, stale tracking and lock flags");
         Console.WriteLine("PASS campaign barrier, long load, frozen roster, layout mismatch and facility poses");
     }
 }

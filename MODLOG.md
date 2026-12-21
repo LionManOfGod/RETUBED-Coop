@@ -176,3 +176,15 @@ copies and passed the launcher comparison. All processes exited with code
 zero. Teardown logged exceptions in Throwable and VirtualJoint after the
 trial checks. VR, later stages, mission state, loot and extraction remain
 unverified or incomplete.
+
+## Facility door synchronization
+
+Added host door and lock snapshots, hand-proximity requests for ordinary
+controls and campaign layout checks for door positions and control counts.
+All thirteen standalone groups passed. A paired desktop run with 32 doors
+verified guest opening and host closing. A second seed with 25 doors and
+23 controls verified opening, closing, host rejection of a direct guest
+request while locked, and unlocking. Both clients saw 11 replicated actors.
+Both exited normally with the previously observed Throwable and VirtualJoint
+exceptions during teardown. Scripted hand input does not establish VR
+alignment, and guest payments, keycards and ranged activation remain open.

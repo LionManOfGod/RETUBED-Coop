@@ -2,7 +2,8 @@ namespace RetubedCoop
 {
     public sealed class RemoteTrack
     {
-        internal uint? LastPing;
+        internal uint? LastPing, LastPress;
+        internal long PressedAt;
         internal long PingAt = -WorldPing.Cooldown;
         internal readonly VoiceWindow Voice = new VoiceWindow();
         internal readonly ShotWindow Shots = new ShotWindow();
