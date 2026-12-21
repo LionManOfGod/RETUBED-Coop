@@ -807,7 +807,9 @@ try {
         if ($Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared magazine fed second shot' -Quiet)) {
             throw 'Missing magazine cycle verification.'
         }
-        if ($Pistol -and !$Magazine -and !$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS host health after shared pistol handback.' -Quiet)) {
+        if ($Pistol -and !$Magazine -and !$HostAddress -and
+            (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS host health after shared pistol handback.' -Quiet) -or
+             !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS missing shooter and dry fire leave shared pistol credit unchanged.' -Quiet))) {
             throw 'Missing shared pistol work order handback.'
         }
         if ($Pistol -and !$Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest fired shared pistol once' -Quiet)) {

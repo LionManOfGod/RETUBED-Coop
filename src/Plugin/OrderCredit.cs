@@ -61,6 +61,11 @@ namespace RetubedCoop
         internal static void TrackActor(EventTracker tracker,RemoteTarget actor,EventTracker.EventType kind,
             object source,object[] data)
         {
+            // Both guest firing paths arrive here. A delayed personal volley or
+            // retired shared trigger must not inherit the host's native filters.
+            // Host discharges go straight to EventTracker and never use this relay.
+            if (kind == EventTracker.EventType.Shoot &&
+                (actor == null || (squad != null && !ReferenceEquals(Guest(actor.Id),actor)))) return;
             var previous = dispatch;
             try
             {

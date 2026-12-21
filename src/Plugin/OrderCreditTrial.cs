@@ -51,6 +51,7 @@ namespace RetubedCoop
         }
 
         private readonly Dictionary<Event,RemoteTarget> contributors = new();
+        private FirearmBase shotSource;
         private readonly bool actorTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ACTOR") == "1";
 
         private void CheckContributor(Event kind,object source,object[] data)
@@ -93,6 +94,7 @@ namespace RetubedCoop
 
         private void Observe(Event kind, object source, object[] data)
         {
+            if (kind == Event.Shoot && source is FirearmBase gun) shotSource = gun;
             if (kind == Event.Shoot || (actorTrial && kind != Event.Kill)) CheckContributor(kind,source,data);
             if (kind == Event.Grab || kind == Event.UsePowerup || (kind == Event.Shoot && source is FirearmBase))
             {
@@ -112,8 +114,24 @@ namespace RetubedCoop
             if (shots.progress != 1) throw new InvalidOperationException($"Expected one Shoot objective increment, got {shots.progress}.");
             if (returned)
             {
+                if (!ReferenceEquals(shotSource,returned))
+                    throw new InvalidOperationException("Shoot credit came from a different firearm.");
                 if (SharedTriggers.Holder(returned) != null || OrderCredit.Actor(Event.Shoot,Array.Empty<object>()) != null)
                     throw new InvalidOperationException("Guest shooter survived handback.");
+                // No player can own id zero. Even an unconstrained Shoot objective
+                // must stay unchanged when a guest dispatch has lost its shooter.
+                shotSource = null;
+                OrderCredit.TrackGuest(0,Event.Shoot,returned);
+                if (shotSource != null || shots.progress != 1)
+                    throw new InvalidOperationException("Unidentified shooter received host credit.");
+                var barrel = returned.GetBarrel(0);
+                var chamber = barrel.chamber;
+                if (chamber.Loaded() && !chamber.LoadedRound().fired)
+                    throw new InvalidOperationException("Expected an empty or spent handback chamber.");
+                returned.Fire(chamber,barrel);
+                if (shotSource != null || shots.progress != 1 || SharedTriggers.Holder(returned) != null)
+                    throw new InvalidOperationException("Dry fire changed shoot credit or trigger ownership.");
+                Debug.Log("[Orders] PASS missing shooter and dry fire leave shared pistol credit unchanged.");
                 var health = new EventFilter { objectType=EventFilter.ObjectType.Health,
                     preposition=EventFilter.Preposition.Is, health=Singleton<Player>.I.CurrentHealth };
                 shots.constraints.Add(health);
