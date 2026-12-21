@@ -309,7 +309,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 49. Magazines preserve up to
+seconds. All players need protocol version 50. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -385,6 +385,13 @@ affects that slot. Guest sessions do not write a second run history.
 Individual level scores can differ between players. Task rewards still
 pay the same amount to everyone eligible. Run `./tests/HistoryWipe.ps1` to
 check that a wipe in slot 2 leaves slot 1's history untouched.
+
+Use `./tests/RepeatCampaign.ps1 -CompletedProfile <profile-guid>` with
+a six-facility desktop profile from `FullCampaign.ps1`. It copies both
+co-op profiles, draws the previous extractions, then wipes in the first
+facility. It checks both history entries, balances, stash contents, reward
+ledgers, campaign flags and objective progress. The host selects the
+facility variants even when the guest has different unlocks.
 
 The host saves native work orders, objective counters and campaign flags to
 `slot-N/WorkOrders.json.gz` every five seconds during active campaign play,

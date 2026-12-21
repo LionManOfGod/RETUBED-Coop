@@ -32,6 +32,7 @@ namespace RetubedCoop
             public Guid Owner;
             public bool Host;
             public string Level;
+            public uint? Route;
             public FacilityRun.Config Config;
             public CompletedLevel[] Completed;
             public int TotalScore;
@@ -50,6 +51,7 @@ namespace RetubedCoop
         private Snapshot resume;
         internal Guid Recovery { get; private set; }
         internal int ResumeStage => resume?.Stage ?? 0;
+        internal uint? SavedRoute => resume?.Route;
         internal bool Requested { get; }
         internal FacilityRun.Config Config => resume.Config;
 
@@ -86,7 +88,7 @@ namespace RetubedCoop
             if (pending != null || stage <= 0 || next == null || run == null)
                 throw new InvalidOperationException("Missing or overlapping campaign transition.");
             var save = new Snapshot {
-                Version=2, Completed=Scores(run), TotalScore=run.GetTotalScore(),
+                Version=2, Route=CampaignTravel.RouteOptions(run), Completed=Scores(run), TotalScore=run.GetTotalScore(),
                 Stage=stage, Seed=run.seed, Biome=next.pointer.biome, Floor=next.pointer.stage,
                 LevelSeed=next.seed, Level=next.level.RefId, Config=run.config, Owner=profile,
                 Host=storage != null, Player=player,
@@ -108,7 +110,7 @@ namespace RetubedCoop
             var restored = JsonConvert.DeserializeObject<Snapshot>(File.ReadAllText(temp),settings);
             if (restored == null || restored.Version != 2 || restored.Stage != stage || restored.Seed != run.seed ||
                 restored.Biome != next.pointer.biome || restored.Floor != next.pointer.stage || restored.LevelSeed != next.seed ||
-                restored.Level != next.level.RefId || restored.Owner != profile || restored.Host != save.Host ||
+                restored.Route != save.Route || restored.Level != next.level.RefId || restored.Owner != profile || restored.Host != save.Host ||
                 restored.Config?.campaign.RefId != run.config.campaign.RefId ||
                 !restored.Guests.SequenceEqual(save.Guests) || restored.Leases.Length != carried.Count ||
                 JsonConvert.SerializeObject(restored.Player,settings) != JsonConvert.SerializeObject(player,settings))
@@ -138,7 +140,7 @@ namespace RetubedCoop
                 throw new InvalidDataException("Recovery requires the original campaign, host and party.");
             saved.Config.randomizeSeed = false;
             saved.Config.seed = saved.Seed;
-            var run = new FacilityRun(saved.Config);
+            var run = CampaignTravel.PreviewCheckpoint(saved.Config,saved.Route);
             run.currentStage = new FacilityRun.StagePointer(saved.Biome,saved.Floor);
             var next = FindLevel(run,run.currentStage);
             if (next == null || next.level.RefId != saved.Level || next.seed != saved.LevelSeed)

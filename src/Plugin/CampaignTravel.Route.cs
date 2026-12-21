@@ -1,0 +1,93 @@
+using System;
+using System.Linq;
+using Footlong;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    internal sealed partial class CampaignTravel
+    {
+        private FacilityBiome.Stage[] routeStages;
+        private FacilityLevel[] routeLevels;
+        private int routeCursor;
+
+        private static FacilityBiome.Stage[] Stages(FacilityCampaign campaign) =>
+            campaign.biomes.SelectMany(b => b.GetAsset().stages).ToArray();
+
+        internal static uint RouteOptions(FacilityRun run)
+        {
+            var catalog = Campaigns();
+            var campaign = run.config.GetCampaign();
+            var stages = Stages(campaign);
+            var levels = run.bakedCampaign.SelectMany(b => b.levels).ToArray();
+            if (levels.Length != stages.Length) throw new InvalidOperationException("Incomplete host campaign.");
+            var choices = stages.Select(s => s.GetLevels().ToArray()).ToArray();
+            var selected = choices.Select((row,i) => Array.FindIndex(row,x => x.RefId == levels[i].level.RefId)).ToArray();
+            return CampaignRoute.Pack(Array.IndexOf(catalog,campaign),catalog.Length,run.config.randomizeWeather,
+                choices.Select(row => row.Length).ToArray(),selected);
+        }
+
+        // The game filters variations using local play counts, experience and
+        // unlocks. Substitute the host's picks only during native run creation,
+        // before the game rolls each level's weather and creates its exits.
+        private static void BeforeRun(FacilityRun.Config __0)
+        {
+            var c = active;
+            if (c == null || !__0.isMultiLevelRun) return;
+            uint? route = c.client ? c.network.CampaignOptions : c.Transit?.SavedRoute;
+            if (route.HasValue) c.ApplyRoute(__0,route.Value);
+        }
+
+        internal static FacilityRun PreviewCheckpoint(FacilityRun.Config config,uint? saved)
+        {
+            var c = active ?? throw new InvalidOperationException("No active campaign.");
+            if (c.client && saved.HasValue && saved.Value != c.network.CampaignOptions)
+                throw new InvalidOperationException("Guest checkpoint route differs from host.");
+            uint? route = c.client ? c.network.CampaignOptions : saved;
+            if (!route.HasValue) return new FacilityRun(config);
+            try
+            {
+                c.ApplyRoute(config,route.Value);
+                var run = new FacilityRun(config);
+                if (RouteOptions(run) != route.Value) throw new InvalidOperationException("Checkpoint route changed.");
+                return run;
+            }
+            finally { EndRunSelection(); }
+        }
+
+        private void ApplyRoute(FacilityRun.Config config,uint route)
+        {
+            var catalog = Campaigns();
+            var campaign = config.GetCampaign();
+            if (catalog[CampaignRoute.Index(route,catalog.Length)] != campaign)
+                throw new InvalidOperationException("Campaign changed since departure.");
+            var stages = Stages(campaign);
+            var choices = stages.Select(s => s.GetLevels().ToArray()).ToArray();
+            var indices = CampaignRoute.Unpack(route,catalog.Length,choices.Select(row => row.Length).ToArray());
+            var levels = choices.Select((row,i) => row[indices[i]].GetAsset()).ToArray();
+            if (levels.Any(level => !level)) throw new InvalidOperationException("Missing campaign level.");
+            routeCursor = 0;
+            routeLevels = levels;
+            routeStages = stages;
+            Debug.Log("[Campaign] Applying host route " + route);
+        }
+
+        private static bool SelectVariant(FacilityBiome.Stage __instance,ref FacilityLevel __result)
+        {
+            var c = active;
+            if (c?.routeStages == null) return true;
+            int i = c.routeCursor++;
+            if (i >= c.routeStages.Length || !ReferenceEquals(c.routeStages[i],__instance))
+                throw new InvalidOperationException("Unexpected campaign stage order.");
+            __result = c.routeLevels[i];
+            return false;
+        }
+
+        private static void EndRunSelection()
+        {
+            if (active == null) return;
+            active.routeLevels = null;
+            active.routeStages = null;
+        }
+    }
+}

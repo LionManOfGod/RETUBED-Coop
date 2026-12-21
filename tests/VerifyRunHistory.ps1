@@ -11,10 +11,11 @@ $ErrorActionPreference = 'Stop'
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
 $path = "$lab/PairHost/profiles/$Session/coop/slot-$CampaignSlot/run-history.json"
 $runs = @(Get-Content -LiteralPath $path -Raw | ConvertFrom-Json)
-if ($runs.Count -ne 1 -or $runs[0].died -ne $Wipe.IsPresent -or $runs[0].depthLevel -ne $Stage -or $runs[0].depthBiome -ne $Biome) {
+$expected = if ($env:RETUBED_COOP_TRIAL_REPEAT -eq '1') { 2 } else { 1 }
+if ($runs.Count -ne $expected -or $runs[-1].died -ne $Wipe.IsPresent -or $runs[-1].depthLevel -ne $Stage -or $runs[-1].depthBiome -ne $Biome) {
     throw 'Unexpected co-op campaign history.'
 }
-$run = $runs[0]
+$run = $runs[-1]
 $record = "biome=$($run.depthBiome) stage=$($run.depthLevel) died=$($run.died) score=$($run.score)"
 foreach ($action in @('Saved','Reopened')) {
     if (@(Select-String -LiteralPath $HostLog -SimpleMatch "[History] $action run $record").Count -ne 1) {
@@ -24,4 +25,4 @@ foreach ($action in @('Saved','Reopened')) {
 if (Get-ChildItem -LiteralPath "$lab/PairGuest/profiles/$Session/coop" -Filter 'run-history.json' -Recurse -File) {
     throw 'Guest wrote a separate campaign run history.'
 }
-Write-Host "PASS host reopened one run $record"
+Write-Host "PASS host reopened $expected run(s), latest $record"

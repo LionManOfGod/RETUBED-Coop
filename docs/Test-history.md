@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 50 campaign variants and history
+
+- **Reproduction.** With seed `-2000510018`, a copied six-facility campaign generated Infected Reach on host `player_20261221_124155.log` and Upper Reach on guest `player_20261221_124207.log`. The layout check stopped play.
+- **Second run.** `./tests/RepeatCampaign.ps1` on another copy of the same profiles used host `player_20261221_124411.log` and guest `player_20261221_124423.log`. Both generated Infected Reach with 18 rooms and layout `80F9637B`. Each withdrew the previous MetalContainer and extracted one item. The host retained 40 and the guest 0. The original floor 5 extraction scored 4505 and the new floor 0 wipe scored 1155. Both records survived Hub return, with no guest history file. Account reward ledgers were unchanged. Completed orders, objective counters and flags did not regress. Both logs had zero exceptions.
+
+- **Checkpoint restart.** `./tests/TravelRestart.ps1 -ThirdFacility` saved route 1 in both version 2 checkpoints using `player_20261221_124638.log` and `player_20261221_124650.log`. Fresh peers in `player_20261221_124823.log` and `player_20261221_124835.log` applied the saved choices during validation and launch. They reached Warehouses with the original gear IDs and scores of 2255 and 2050. The guest pulled the Hub exit, the host recorded 2805 and both checkpoints cleared. All four logs had zero exceptions. This recovery used the default route. A checkpoint with an unlocked variation still needs testing.
+- **Automated checks.** All 85 groups passed, including 144 combinations of campaign, weather and variants, invalid options, overflow and a repeated recovery message. Build compatibility passed.
+
 ## Protocol 49 ATM deposit restart
 
 `./tests/StoreRestart.ps1 -Deposit` used host `player_20261221_123815.log` and guest `player_20261221_123828.log`. The guest grabbed the host’s 50-unit withdrawal. A locked guest account blocked deposit. The next attempt saved 50 to the guest and the watcher interrupted the disposable host before coin removal. The copied slot had no outstanding delivery. Fresh host `player_20261221_123852.log` and guest `player_20261221_123904.log` saw no shared replacement coin. The guest saw 50. Reopening the files confirmed guest 50 and host 0. All four logs reported zero exceptions. No packet loss or simultaneous pickup was injected.

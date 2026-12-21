@@ -52,7 +52,11 @@ namespace RetubedCoop
                 new[] { typeof(IEnumerable<CompoundObjectState>) }),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowInventory)));
             patch.Patch(AccessTools.Method(typeof(Facility), "StartRun"),
-                postfix: new HarmonyMethod(typeof(CampaignTravel), nameof(Started)));
+                prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(BeforeRun)),
+                postfix: new HarmonyMethod(typeof(CampaignTravel), nameof(Started)),
+                finalizer: new HarmonyMethod(typeof(CampaignTravel), nameof(EndRunSelection)));
+            patch.Patch(AccessTools.Method(typeof(FacilityBiome.Stage),nameof(FacilityBiome.Stage.GetLevel)),
+                prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(SelectVariant)));
         }
 
         internal GuestTicket Rejoining;
@@ -416,12 +420,13 @@ namespace RetubedCoop
         private static void Started(FacilityRun.Config __0)
         {
             var c = active;
-            if (c == null || c.client || c.network.CampaignSeed.HasValue || !__0.isMultiLevelRun) return;
+            if (c == null || !__0.isMultiLevelRun) return;
+            if (c.routeStages != null && c.routeCursor != c.routeStages.Length)
+                throw new InvalidOperationException("Native campaign skipped a host stage.");
+            if (c.client || c.network.CampaignSeed.HasValue) return;
             if (c.Transit.Requested) c.Transit.RestoreRun();
             else c.Transit.AbandonPrevious();
-            int index = Array.IndexOf(Campaigns(), __0.GetCampaign());
-            if (index < 0) throw new InvalidOperationException("Unknown campaign.");
-            uint options = ((uint)index << 1) | (__0.randomizeWeather ? 1u : 0u);
+            uint options = RouteOptions(Facility.Run);
             c.network.StartCampaign(Facility.Run.seed, c.time, options,c.Transit.Recovery,c.Transit.ResumeStage);
             Debug.Log("[Campaign] Host started through native campaign menu.");
         }
@@ -710,9 +715,8 @@ namespace RetubedCoop
             const string prefix = "extref://footlong.base/";
             var mode = ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
                 .Single(x => x.RefId.ToString() == prefix + "FacilityGameMode/FGM_Campaign");
-            if (guest && (options >> 1) >= Campaigns().Length)
-                throw new InvalidOperationException("Unknown guest campaign.");
-            var campaign = guest ? Campaigns()[options >> 1] : ContentLoadManager.GetAssetsOfType<FacilityCampaign>()
+            var catalog = Campaigns();
+            var campaign = guest ? catalog[CampaignRoute.Index(options,catalog.Length)] : ContentLoadManager.GetAssetsOfType<FacilityCampaign>()
                 .Single(x => x.RefId.ToString() == prefix + "FCampaign_Main");
             var scene = ContentLoadManager.GetAssetsOfType<SceneDef>()
                 .Single(x => x.RefId.ToString() == prefix + "SceneDef_Facility");

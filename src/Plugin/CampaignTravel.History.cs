@@ -106,11 +106,17 @@ namespace RetubedCoop
         internal void VerifyHistory(bool extracted)
         {
             var runs = Facility.LoadRunHistory().Runs;
-            if (client ? runs.Count != 0 : runs.Count != 1 || runs[0].died == extracted)
+            if (client ? runs.Count != 0 : runs.Count == 0 || runs.Last().died == extracted)
                 throw new InvalidDataException("Unexpected campaign history after Hub return.");
             if (!client)
             {
-                var run = runs[0];
+                var run = runs.Last();
+                if (runs.Count > 1)
+                {
+                    var previous = JsonConvert.DeserializeObject<Facility.HistoricRun[]>(File.ReadAllText(historyPath+".bak"));
+                    if (previous == null || !runs.Take(runs.Count-1).SequenceEqual(previous))
+                        throw new InvalidDataException("Earlier campaign history changed during Hub return.");
+                }
                 Debug.Log($"[History] Reopened run biome={run.depthBiome} stage={run.depthLevel} died={run.died} score={run.score}");
             }
         }

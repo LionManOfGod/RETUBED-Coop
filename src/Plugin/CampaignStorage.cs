@@ -57,6 +57,8 @@ namespace RetubedCoop
         private static CompoundObjectState Load(string record) =>
             JsonConvert.DeserializeObject<CompoundObjectState>(record, SaveManager.GetJsonSettings());
 
+        private bool RepeatTrial => trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPEAT") == "1";
+
         public void OpenHub(CombatItems items, Player player, SharedItems shared, bool returning)
         {
             var initialized = new HashSet<Guid>();
@@ -115,7 +117,14 @@ namespace RetubedCoop
             session.ReadStash = id =>
             {
                 var account = accounts[id];
-                if (trial && !returning && initialized.Add(owners[id]))
+                if (RepeatTrial && !returning && initialized.Add(owners[id]))
+                {
+                    if (account.Stash.Count != 1 || account.Balance != (id == session.LocalId ? 40 : 0) ||
+                        Load(account.Stash[0]).Objects[0].ItemDef.GetAsset() != items.TrialItem("extref://footlong.base/MetalContainer_Small"))
+                        throw new InvalidDataException("Prior extraction or wallet missing.");
+                    Debug.Log($"[Stash] Reusing previous extraction host={id == session.LocalId} balance={account.Balance}");
+                }
+                if (trial && !RepeatTrial && !returning && initialized.Add(owners[id]))
                 {
                     if (account.Stash.Count != 0) throw new InvalidOperationException("Expected fresh lab profile.");
                     bool trading = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1";
@@ -344,7 +353,7 @@ namespace RetubedCoop
             if (!trial) throw new InvalidOperationException("Account fixture requires a disposable profile.");
             var id = session.LocalId;
             var host = accounts[id];
-            if (host.Stash.Count != 0 || host.Balance != 0) throw new InvalidOperationException("Unexpected host state.");
+            if (host.Stash.Count != 0 || host.Balance != (RepeatTrial ? 40 : 0)) throw new InvalidOperationException("Unexpected host state.");
             var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),
                 position, Quaternion.identity);
             try
@@ -365,8 +374,8 @@ namespace RetubedCoop
                         throw new InvalidDataException("Missing recovered host item.");
                     Debug.Log("[Tube] PASS locked host stash recovered from disk.");
                 }
-                if (host.Stash.Count != 1 || !wallets.Deposit(id, uint.MaxValue, 50) ||
-                    wallets.Withdraw(id, 30, () => false) || !wallets.Withdraw(id, 10, () => true))
+                if (host.Stash.Count != 1 || (!RepeatTrial && (!wallets.Deposit(id, uint.MaxValue, 50) ||
+                    wallets.Withdraw(id, 30, () => false) || !wallets.Withdraw(id, 10, () => true))))
                     throw new InvalidOperationException("Host storage fixture failed.");
                 var reopened = new CampaignAccount(Folder(id), owners[id]);
                 if (reopened.Balance != 40 || reopened.Stash.Count != 1 || reopened.Stash[0] != host.Stash[0])

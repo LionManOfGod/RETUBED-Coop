@@ -143,7 +143,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 49 |
+| 2 | Version 50 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -603,8 +603,7 @@ the price once the party agrees on the map and the local player enters
 play with the selected configuration. Session teardown releases any
 outstanding reservation. Guest launch uses the free procedural selection.
 Type 9 normally uses a 48-byte packet with the previous scene header, phase at
-byte 32, signed seed at 36, layout fingerprint at 40 and campaign index
-shifted left one bit plus the random weather flag at 44. Load (1) carries
+byte 32, signed seed at 36, layout fingerprint at 40 and route options at 44. Bit 0 selects random weather. Bit 31 is reserved for sandbox. Bits 1–30 encode the sorted campaign index followed by one variant index per stage in biome order, least significant first. Each radix is its catalog size. The host reads the baked route after native launch. Guests use those choices during native run construction before weather generation, bypassing local play counts and unlock filters for this run. Unknown variants and overflow fail closed. Load (1) carries
 the seed and uses byte 40 for the previous map's exit ID, zero on first
 launch. Ready (2) echoes it with the guest fingerprint. The host sends
 Play (3) only after every admitted endpoint agrees, or Reject (4) on
@@ -838,7 +837,7 @@ session and stage. The game reads the file back before making it active.
 The host records player profile IDs and health after handling revives.
 Each shared item references the owner's stash row and exact saved record.
 
-Version 2 also saves the completed levels, their exit destinations, native
+New version 2 snapshots include the host route options for replay when unlocks have changed. Older snapshots fall back to native host selection and destination checks. Version 2 also saves the completed levels, their exit destinations, native
 score fields and cumulative total. A restart validates the level references,
 seeds, weather, game mode and path to the destination against the regenerated
 map. It restores played flags and score results before loading. The extracted

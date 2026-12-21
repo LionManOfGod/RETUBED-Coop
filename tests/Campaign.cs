@@ -423,6 +423,26 @@ static partial class Program
 
     static void RecoveryTravel()
     {
+        var sizes = new[] { 3,1,2,4 };
+        var choices = new[] { 2,0,1,3 };
+        uint route = CampaignRoute.Pack(1,3,true,sizes,choices);
+        Check((route & 1)==1 && CampaignRoute.Index(route,3)==1 &&
+            CampaignRoute.Unpack(route,3,sizes).SequenceEqual(choices),"host route survives local unlock differences");
+        for (uint raw=0;raw<144;raw++)
+            Check(CampaignRoute.Pack(CampaignRoute.Index(raw,3),3,(raw & 1)!=0,sizes,
+                CampaignRoute.Unpack(raw,3,sizes))==raw,"unique stage combination");
+        foreach (uint invalidRoute in new[] {144u,0x80000000u,uint.MaxValue})
+        {
+            bool rejected = false;
+            try { CampaignRoute.Unpack(invalidRoute,3,sizes); }
+            catch (ArgumentException) { rejected = true; }
+            Check(rejected,"unknown route or sandbox flag refused");
+        }
+        bool overflow = false;
+        try { CampaignRoute.Pack(0,1,false,Enumerable.Repeat(2,31).ToArray(),Enumerable.Repeat(1,31).ToArray()); }
+        catch (OverflowException) { overflow = true; }
+        Check(overflow,"never truncate host route");
+        Console.WriteLine("PASS campaign variants, weather, catalog index, invalid route and overflow");
         var key = Guid.NewGuid();
         var room = Guid.NewGuid();
         var bind = new IPEndPoint(IPAddress.Loopback,0);
@@ -438,12 +458,12 @@ static partial class Program
             catch (ArgumentException) { refused=true; }
             Check(refused && host.StageNumber==0 && !host.CampaignSeed.HasValue,"invalid stage recovery");
         }
-        host.StartCampaign(501,30,1,key,3);
+        host.StartCampaign(501,30,route,key,3);
         host.Pump(240);
         Thread.Sleep(20);
         guest.Pump(250);
         Check(guest.RecoveryKey==key && guest.RecoveryStage==3 && guest.StageNumber==3 &&
-            guest.CampaignSeed==501 && guest.CampaignOptions==1,"recovery across repeated Load");
+            guest.CampaignSeed==501 && guest.CampaignOptions==route,"recovery across repeated Load");
         host.ConfirmLayout(96);
         guest.ConfirmLayout(96);
         guest.Pump(480);
