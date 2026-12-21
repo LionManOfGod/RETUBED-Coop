@@ -225,6 +225,10 @@ try {
                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS shared redraw=' -Quiet)) {
                     throw "Incomplete stash round trip in $path"
                 }
+                if ($env:RETUBED_COOP_TRIAL_CARD -eq '1' -and
+                    !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest keycard rejected then accepted once' -Quiet)) {
+                    throw "Keycard trial failed in $path"
+                }
                 if ($env:RETUBED_COOP_TRIAL_COIN_LOCK -eq '1' -and
                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS two guest payments and one unlock' -Quiet)) {
                     throw "Coin lock payment failed in $path"

@@ -233,7 +233,7 @@ namespace RetubedCoop
             else
             {
                 gun = null;
-                if (!loot && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
+                if (!loot && !item.GetComponent<SecCard>() && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
                     !(item.TryGetComponent<Attachment>(out var part) && !part.Attached && MountedGrip(item.gameObject))) return;
             }
             bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun,
@@ -697,6 +697,14 @@ namespace RetubedCoop
 
         private readonly HashSet<uint> insertedIds = new HashSet<uint>();
         private bool waitLeft, waitRight;
+
+        internal void RetireCard(uint id, uint content)
+        {
+            if (!views.TryGetValue(id, out var view) || view.State.Content == content) RetireLoose(id);
+        }
+
+        internal CombatItems Catalog => items;
+        internal uint LooseId(Interactable item) => item && bodies.TryGetValue(item, out var body) ? body.Lease.Id : 0;
 
         private void RetireLoose(uint id)
         {

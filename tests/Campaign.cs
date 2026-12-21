@@ -499,6 +499,21 @@ static partial class Program
         };
         Check(!host.PressDoor(7, 5900) && !guest.PressDoor(200, 5900) &&
             guest.PressDoor(7, 5900) && !guest.PressDoor(7, 5901), "door role, bounds and cooldown");
+        int updates = 0;
+        guest.ReadersReceived += (readers,count) =>
+        {
+            Check(count == PoseSession.MaxReaders && readers[0].Rejected && !readers[0].Accepted &&
+                readers[count-1].Accepted && !readers[count-1].Rejected &&
+                readers[count-1].Content == 0xabcdef12 && readers[count-1].LooseId == 32,
+                "replicate reader lights and accepted card identity");
+            updates++;
+        };
+        var cardStates = new PoseSession.ReaderState[PoseSession.MaxReaders];
+        cardStates[0] = new PoseSession.ReaderState(false,true);
+        cardStates[cardStates.Length-1] = new PoseSession.ReaderState(true,false,0xabcdef12,32);
+        host.PublishReaders(cardStates);
+        host.PublishReaders(new PoseSession.ReaderState[PoseSession.MaxReaders+1]);
+        host.PublishReaders(new[] { new PoseSession.ReaderState(false,true,100,42) });
         int payments = 0;
         guest.CoinLocksReceived += (buffer, offset, count) =>
         {
@@ -518,6 +533,7 @@ static partial class Program
         guest.Pump(5990);
         Thread.Sleep(20);
         host.Pump(6000);
+        Check(updates == 1, "invalid or oversized keycard snapshot");
         Check(presses == 1 && states == 1 && payments == 1, "door state validation and duplicate suppression");
         Check(guest.PressDoor(8, 6300), "new press");
         Thread.Sleep(20);

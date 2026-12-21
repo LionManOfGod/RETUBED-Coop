@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v14 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v15 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 14 |
+| 2 | Version 15 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -511,8 +511,24 @@ time and door index. A press repeats for up to 350 ms. The host checks
 the endpoint, sequence, rate, tracking age and player state. It requires
 an active unlocked control within 45 cm of either hand and 1.8 m of the
 head. The closest eligible open, close or toggle control runs its native
-press behavior. This does not handle guest ranged activation, keycards,
-or propagation of arbitrary scripted button side effects.
+press behavior. Guest ranged activation and arbitrary scripted button
+side effects remain open.
+
+### Security cards
+
+The layout check includes the position, yaw and lock definition of each
+reader. The host checks native trigger contact and current grip. A guest
+card that fails the game's clearance check stays in hand. A valid card
+uses native automatic insertion. Only the host runs the acceptance event.
+The guest renders the seated card at the insertion endpoint, removes its
+loose view and applies the result lights and sound.
+
+The host sends type 37 every 100 ms in facilities with readers. Byte 32
+starts a sequence word followed at byte 36 by up to 128 nine-byte entries.
+Each carries a status byte (0 idle, 1 accepted, 2 rejected), a content ID
+and the previous loose item ID. Only accepted entries carry IDs. The
+maximum packet size is 1,188 bytes. Guests reject stale snapshots and
+ignore snapshots with the wrong reader count.
 
 ## Proximity voice
 

@@ -80,7 +80,7 @@ namespace RetubedCoop
             entered.Clear();
             nextTravel = exitUntil = 0;
             StageNumber++;
-            pressing = receivedDoors = false;
+            pressing = receivedDoors = receivedReaders = false;
             responses.Clear();
             Pool = default;
             Waiting = ResourceAction.None;

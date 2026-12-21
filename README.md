@@ -165,8 +165,13 @@ verifies the unlock. For a coin lock, hold a physical coin in the slot.
 Players can contribute to the same balance. The host consumes each coin
 and shares the balance and unlock state. The desktop campaign trial with
 `RETUBED_COOP_TRIAL_COIN_LOCK=1` and seed `-2000510018` sets the first
-lock to 100 for two guest deposits of 50. Guest card payments, objectives,
-extraction and later levels can diverge.
+lock to 100 for two guest deposits of 50.
+
+Hold a shared keycard against a facility reader. For a guest, a matching
+card slides in automatically. A rejected card stays in the guest's grip.
+The host uses the game's hand-operated slider. To exercise both cases
+for a guest, use `RETUBED_COOP_TRIAL_CARD=1` with seed `-2000510018`.
+Objectives, extraction and later levels can diverge.
 
 Generated physical drops are shared in the facility. Use grip within
 25 cm of a drop to pick it up. Release within 14 cm of a pocket to store
@@ -188,7 +193,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 14. Magazines preserve up to
+seconds. Both peers need protocol version 15. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 

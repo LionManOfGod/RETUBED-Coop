@@ -39,6 +39,7 @@ namespace RetubedCoop
         public FacilityDoors(Action<int> add)
         {
             IndexLocks(add);
+            IndexReaders(add);
             var controls = Object.FindObjectsByType<DoorControlButton>(FindObjectsSortMode.None);
             entries = Object.FindObjectsByType<Door>(FindObjectsSortMode.None)
                 .OrderBy(d => d.transform.position.x).ThenBy(d => d.transform.position.y)
@@ -67,6 +68,10 @@ namespace RetubedCoop
             targets = peers;
             guest = isGuest;
             trial = smoke;
+            shared = items;
+            StartReaders();
+            testCards = trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CARD") == "1";
+            if (testCards) PrepareCards();
             StartLocks(items);
             if (guest)
             {
@@ -154,9 +159,10 @@ namespace RetubedCoop
                     if (door) flags[i] = (byte)((door.IsNotOpen ? 0 : 1) | (door.IsLocked ? 2 : 0));
                 }
                 session.PublishDoors(flags, CaptureLocks());
+                PublishReaders();
             }
             if (!trial || session.Tracks.Count == 0) return;
-            if (done) { CheckPayment(); return; }
+            if (done) { if (testPayment) CheckPayment(); else CheckCards(); return; }
             if (started == 0) started = now;
             if (now - started > 20000) throw new TimeoutException("Facility door trial stalled at " + selected);
             if (guest && selected < 0 && received)
@@ -212,11 +218,12 @@ namespace RetubedCoop
             }
         }
 
-        public bool Verified => done && !testPayment;
+        public bool Verified => done && !testPayment && !testCards;
 
         public PoseFrame Reach(PoseFrame frame)
         {
             if (done && guest && testPayment) return PayPose(frame);
+            if (done && guest && testCards) return CardPose(frame);
             if (!trial || !guest || selected < 0 || done) return frame;
             var p = Position(entries[selected].Buttons[0]);
             var hand = new TrackedPose(p.x, p.y, p.z, 0, 0, 0, 1);
@@ -230,6 +237,7 @@ namespace RetubedCoop
             session.DoorPressed -= Handle;
             session.DoorsReceived -= Apply;
             if (client == this) client = null;
+            StopReaders();
             StopLocks();
             patch.UnpatchSelf();
             session = null;
