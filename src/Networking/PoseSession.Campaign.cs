@@ -9,7 +9,9 @@ namespace RetubedCoop
         // Each transition uses the previous room for control and a fresh room for gameplay.
         private const int TravelSize = 48;
         private enum Travel : uint { Load = 1, Ready, Play, Reject }
-        private readonly byte[] travel = new byte[TravelSize];
+        private readonly byte[] travel = new byte[TravelSize+20];
+        internal Guid RecoveryKey { get; private set; }
+        internal int RecoveryStage { get; private set; }
         private readonly Dictionary<ulong, IPEndPoint> party = new Dictionary<ulong, IPEndPoint>();
         private readonly Dictionary<ulong, uint> layouts = new Dictionary<ulong, uint>();
         private readonly HashSet<ulong> entered = new HashSet<ulong>();
@@ -27,10 +29,14 @@ namespace RetubedCoop
         public bool Playing { get; private set; }
         public bool TravelFailed { get; private set; }
 
-        public void StartCampaign(int seed, long now, uint options = 0)
+        public void StartCampaign(int seed, long now, uint options = 0, Guid recovery = default, int stage = 0)
         {
             if (!CampaignEnabled || host != null || CampaignSeed.HasValue || routes.Count == 0 || !ProfilesReady)
                 throw new InvalidOperationException("Campaign departure requires a host and connected guests.");
+            if (stage < 0 || stage > 65535 || (stage == 0) != (recovery == Guid.Empty) ||
+                (stage != 0 && options == SandboxOption)) throw new ArgumentException("Invalid campaign recovery.");
+            RecoveryKey = recovery;
+            RecoveryStage = StageNumber = stage;
             foreach (var route in routes) party.Add(route.Key, route.Value);
             CampaignOptions = options;
             BeginTravel(LocalId, seed, now);
@@ -151,7 +157,7 @@ namespace RetubedCoop
 
         private bool TravelPacket(IPEndPoint source, int length, long now)
         {
-            if (!CampaignEnabled || length != TravelSize) return false;
+            if (!CampaignEnabled || (length != TravelSize && length != TravelSize+20)) return false;
             var phase = (Travel)PosePacket.Read(incoming, 32);
             bool loading = CampaignSeed.HasValue && !Playing;
             // A guest may have sent Ready and missed every Play before the host left.
@@ -159,10 +165,26 @@ namespace RetubedCoop
             bool missedPlay = loading && host != null && layout != 0 && !TravelFailed &&
                 phase == Travel.Load && PosePacket.Read(incoming, 20) == room;
             if (!PosePacket.ReadHeader(incoming, length, session, loading && !missedPlay ? hub : room,
-                9, TravelSize, out ulong id) || id == LocalId) return false;
+                9, length, out ulong id) || id == LocalId) return false;
             int seed = unchecked((int)PosePacket.Read(incoming, 36));
             uint fingerprint = PosePacket.Read(incoming, 40);
             uint options = PosePacket.Read(incoming, 44);
+            if (length == TravelSize+20)
+            {
+                if (host == null || phase != Travel.Load || Playing || missedPlay || fingerprint != 0 ||
+                    options == SandboxOption || (CampaignSeed.HasValue && leader != id)) return false;
+                var keyBytes = new byte[16];
+                Array.Copy(incoming,48,keyBytes,0,16);
+                var key = new Guid(keyBytes);
+                uint stage = PosePacket.Read(incoming,64);
+                if (stage == 0 || stage > 65535 || key == Guid.Empty ||
+                    (CampaignSeed.HasValue && (RecoveryKey != key || StageNumber != stage))) return false;
+                if (!CampaignSeed.HasValue)
+                {
+                    RecoveryKey = key;
+                    RecoveryStage = StageNumber = (int)stage;
+                }
+            }
             if (CampaignSeed.HasValue && (seed != CampaignSeed.Value || options != CampaignOptions))
                 return false;
             if (host != null)
@@ -201,7 +223,13 @@ namespace RetubedCoop
             PosePacket.Write(travel, 36, unchecked((uint)CampaignSeed.Value));
             PosePacket.Write(travel, 40, phase == Travel.Load ? TravelExit : layout);
             PosePacket.Write(travel, 44, CampaignOptions);
-            Send(travel, endpoint, TravelSize);
+            if (phase == Travel.Load && RecoveryStage > 0 && StageNumber == RecoveryStage)
+            {
+                Array.Copy(RecoveryKey.ToByteArray(),0,travel,48,16);
+                PosePacket.Write(travel,64,(uint)RecoveryStage);
+                Send(travel,endpoint,TravelSize+20);
+            }
+            else Send(travel, endpoint, TravelSize);
         }
 
         private void TickTravel(long now)

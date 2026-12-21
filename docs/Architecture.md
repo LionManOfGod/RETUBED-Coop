@@ -117,13 +117,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v42 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v43 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 42 |
+| 2 | Version 43 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -582,7 +582,7 @@ purchase chime plays without a solo currency deduction. The host commits
 the price once the party agrees on the map and the local player enters
 play with the selected configuration. Session teardown releases any
 outstanding reservation. Guest launch uses the free procedural selection.
-Type 9 uses a 48-byte packet with the previous scene header, phase at
+Type 9 normally uses a 48-byte packet with the previous scene header, phase at
 byte 32, signed seed at 36, layout fingerprint at 40 and campaign index
 shifted left one bit plus the random weather flag at 44. Load (1) carries
 the seed and uses byte 40 for the previous map's exit ID, zero on first
@@ -594,7 +594,11 @@ but misses every Play before departure, the next Load from the same host
 can advance that guest directly. It must name the confirmed gameplay
 room, seed, campaign options and a nonzero exit. Old control packets
 cannot advance the same stage twice. Loading times out after 120 s.
-Ready is an automatic map comparison. There is no player ready prompt.
+A resumed campaign's first Load is 68 bytes. The host includes a 16-byte
+transition identifier at offset 48 and a stage number in 1–65535 at 64.
+Both peers start in the saved stage. Later advances use normal packets.
+The identifier selects a local file and grants no access to another
+player's save. Ready is an automatic map comparison. There is no player ready prompt.
 Type 21 requests a level and type 25 requests Hub extraction. Both use
 40 bytes with pose time at 32 and a one-based exit ID at 36. Sandbox
 returns use zero. Facility exits are numbered by world X, Y and Z in
@@ -782,6 +786,24 @@ its asynchronous load is pending, the plugin retains that reference.
 LateUpdate releases it through the native API after the handle is ready.
 Campaign smoke tests check both logs for the corresponding exception
 frames and Unity's component creation warning.
+
+## Scoreboard restart
+
+Before continuing from a successful facility exit each PC writes its
+native player state, campaign configuration, seed and destination into
+a staged file. The host directory is slot-specific. Each guest uses its
+own co-op directory. A shared transition identifier is derived from the
+session and stage. The game reads the file back before making it active.
+The host records player profile IDs and health after handling revives.
+Each shared item references the owner's stash row and exact saved record.
+
+With `-ResumeCampaign`, the host requires one pending transition and the
+original party. Both sides regenerate the campaign and compare destination
+reference and seed. The game receives the saved player state immediately
+before scene exit. Gear is rebound using current peer IDs and checked
+against the original account and stash contents. Layout agreement retires
+the file before shared gear is debited. This covers the scoreboard window.
+There is no cross-PC atomic commit when one PC exits earlier than another.
 
 ## Guest gear during travel
 

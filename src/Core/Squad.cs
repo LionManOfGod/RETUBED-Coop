@@ -75,6 +75,22 @@ namespace RetubedCoop
             }
         }
 
+        internal float TravelHealth(ulong id)
+        {
+            var member = members[id];
+            if (member.Phase != Life.Standing || member.Health <= 0) throw new InvalidOperationException("Unavailable travel health.");
+            return member.Health;
+        }
+
+        internal void RestoreTravelHealth(ulong id,float value)
+        {
+            var member = members[id];
+            if (!(value > 0 && value <= member.Maximum) || member.Phase != Life.Standing)
+                throw new InvalidOperationException("Invalid travel health.");
+            member.Health = value;
+            member.State = new HealthSnapshot(++member.Revision,value);
+        }
+
         public Member Join(ulong id, float maximum)
         {
             if (id == 0 || !(maximum > 0 && maximum <= 100000)) throw new ArgumentException();

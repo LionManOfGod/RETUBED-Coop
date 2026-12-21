@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Footlong;
+using Footlong.Serialization;
+using Newtonsoft.Json;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    // Each PC owns its native player state. Only the host retains a manifest
+    // of the separate guest leases already staged in campaign accounts.
+    internal sealed class CampaignTransit
+    {
+        internal sealed class Lease
+        {
+            public Guid Owner;
+            public int Index, Required;
+            public string Record;
+            public Side Slot;
+            public uint Content;
+            public bool HasGripPose;
+            public Vector3 Offset, GripOffset;
+            public Quaternion Rotation, GripRotation;
+        }
+
+        private sealed class Snapshot
+        {
+            public int Version, Stage, Seed, Biome, Floor, LevelSeed;
+            public Guid Owner;
+            public bool Host;
+            public string Level;
+            public FacilityRun.Config Config;
+            public SavedPlayerState Player;
+            public Guid[] Guests;
+            public float[] Health;
+            public Lease[] Leases;
+        }
+
+        private readonly string directory;
+        private readonly Guid session, profile;
+        private readonly CampaignStorage storage;
+        private readonly List<SharedItems.Carry> carried;
+        private string pending;
+        private readonly Squad squad;
+        private Snapshot resume;
+        internal Guid Recovery { get; private set; }
+        internal int ResumeStage => resume?.Stage ?? 0;
+        internal bool Requested { get; }
+        internal FacilityRun.Config Config => resume.Config;
+
+        internal CampaignTransit(string folder,Guid session,Guid profile,CampaignStorage storage,List<SharedItems.Carry> carried,Squad squad,bool request)
+        {
+            directory = Path.Combine(folder,"transit");
+            this.session = session;
+            this.profile = profile;
+            this.storage = storage;
+            this.carried = carried;
+            this.squad = squad;
+            Requested = request;
+            if (request)
+            {
+                var files = Directory.GetFiles(directory,"*.json");
+                if (files.Length != 1) throw new InvalidOperationException("Expected one pending campaign transition.");
+                Recovery = Guid.ParseExact(Path.GetFileNameWithoutExtension(files[0]),"N");
+            }
+        }
+
+        // A stage-specific name lets both peers locate the same transition
+        // without recording the session key in a filename or player record.
+        private string Key(int stage)
+        {
+            using var digest = System.Security.Cryptography.SHA256.Create();
+            var bytes = digest.ComputeHash(Encoding.UTF8.GetBytes("travel/" + session.ToString("N") + "/" + stage));
+            return BitConverter.ToString(bytes,0,16).Replace("-","");
+        }
+
+        internal void Stage(FacilityRun.Level next,int stage)
+        {
+            var run = Facility.Run;
+            var player = FLSceneManager.PlayerStateBetweenScenes;
+            if (pending != null || stage <= 0 || next == null || run == null)
+                throw new InvalidOperationException("Missing or overlapping campaign transition.");
+            var save = new Snapshot {
+                Version=1, Stage=stage, Seed=run.seed, Biome=next.pointer.biome, Floor=next.pointer.stage,
+                LevelSeed=next.seed, Level=next.level.RefId, Config=run.config, Owner=profile,
+                Host=storage != null, Player=player,
+                Guests=storage?.TravelParty() ?? Array.Empty<Guid>(),
+                Leases=storage?.TravelLeases(carried) ?? Array.Empty<Lease>()
+            };
+            save.Health = storage?.TravelHealth(squad,save.Guests);
+            var settings = SaveManager.GetJsonSettings();
+            var bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(save,settings));
+            string key = Key(stage);
+            Directory.CreateDirectory(directory);
+            string path = Path.Combine(directory,key+".json");
+            string temp = path+".new";
+            using (var stream = new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None))
+            {
+                stream.Write(bytes,0,bytes.Length);
+                stream.Flush(true);
+            }
+            var restored = JsonConvert.DeserializeObject<Snapshot>(File.ReadAllText(temp),settings);
+            if (restored == null || restored.Version != 1 || restored.Stage != stage || restored.Seed != run.seed ||
+                restored.Biome != next.pointer.biome || restored.Floor != next.pointer.stage || restored.LevelSeed != next.seed ||
+                restored.Level != next.level.RefId || restored.Owner != profile || restored.Host != save.Host ||
+                restored.Config?.campaign.RefId != run.config.campaign.RefId ||
+                !restored.Guests.SequenceEqual(save.Guests) || restored.Leases.Length != carried.Count ||
+                JsonConvert.SerializeObject(restored.Player,settings) != JsonConvert.SerializeObject(player,settings))
+                throw new InvalidDataException("Lost campaign state while saving travel.");
+            var rebound = storage?.BindTravel(restored.Leases);
+            File.Move(temp,path);
+            pending = path;
+            if (rebound != null)
+            {
+                carried.Clear();
+                carried.AddRange(rebound);
+            }
+            FLSceneManager.PlayerStateBetweenScenes = restored.Player;
+            Debug.Log($"[Transit] Saved {key} step={stage} seed={run.seed} destination={save.Level} levelSeed={next.seed} native={player!=null} leases={carried.Count}");
+        }
+
+        internal void Prepare(Guid key,int stage,int seed)
+        {
+            string path = Path.Combine(directory,key.ToString("N").ToUpperInvariant()+".json");
+            var saved = JsonConvert.DeserializeObject<Snapshot>(File.ReadAllText(path),SaveManager.GetJsonSettings());
+            if (saved == null || saved.Version != 1 || saved.Owner != profile || saved.Host != (storage != null) ||
+                !saved.Config.isMultiLevelRun || saved.Stage < 1 || saved.Stage > 65535 ||
+                (storage == null && (saved.Stage != stage || saved.Seed != seed || saved.Leases.Length != 0)) ||
+                (storage != null && !saved.Guests.SequenceEqual(storage.TravelParty())))
+                throw new InvalidDataException("Recovery requires the original campaign, host and party.");
+            saved.Config.randomizeSeed = false;
+            saved.Config.seed = saved.Seed;
+            var run = new FacilityRun(saved.Config);
+            run.currentStage = new FacilityRun.StagePointer(saved.Biome,saved.Floor);
+            var next = run.GetCurrentLevel();
+            if (next == null || next.level.RefId != saved.Level || next.seed != saved.LevelSeed)
+                throw new InvalidDataException("Saved destination no longer matches installed content.");
+            if (storage != null)
+            {
+                var leases = storage.BindTravel(saved.Leases);
+                storage.RestoreTravelHealth(squad,saved.Guests,saved.Health);
+                carried.Clear();
+                carried.AddRange(leases);
+            }
+            resume = saved;
+            Recovery = key;
+            pending = path;
+        }
+
+        internal void RestoreRun()
+        {
+            var run = Facility.Run;
+            run.currentStage = new FacilityRun.StagePointer(resume.Biome,resume.Floor);
+            if (run.seed != resume.Seed || run.GetCurrentLevel().seed != resume.LevelSeed ||
+                run.GetCurrentLevel().level.RefId != resume.Level)
+                throw new InvalidDataException("Wrong campaign recovery destination.");
+            FLSceneManager.BeforeSceneExit += SupplyPlayer;
+            Debug.Log($"[Transit] Resuming {Recovery:N} step={resume.Stage} seed={run.seed} destination={resume.Level} levelSeed={resume.LevelSeed} leases={carried.Count}");
+        }
+
+        private void SupplyPlayer()
+        {
+            Detach();
+            FLSceneManager.PlayerStateBetweenScenes = resume.Player;
+            Debug.Log("[Transit] Supplied native player state before loading.");
+        }
+
+        internal void Detach() => FLSceneManager.BeforeSceneExit -= SupplyPlayer;
+
+        internal void AbandonPrevious()
+        {
+            if (storage == null || Requested || !Directory.Exists(directory)) return;
+            foreach (string path in Directory.GetFiles(directory,"*.json"))
+                if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(path),"N",out _))
+                    File.Move(path,path+".abandoned");
+        }
+
+        internal void VerifyTrialWear(Player player)
+        {
+            if (resume?.Player?.Wearables == null || resume.Player.Wearables.Length != 2)
+                throw new InvalidDataException("Missing original guest wearables.");
+            var actual = player.SaveWearables();
+            foreach (var item in resume.Player.Wearables)
+            {
+                var source = item.State.Objects[0];
+                var worn = actual.Single(w => w.Slot == item.Slot).State.Objects[0];
+                if (source.InstanceSeed != worn.InstanceSeed || worn.ItemDef.RefId != source.ItemDef.RefId)
+                    throw new InvalidDataException("Restored a different guest wearable.");
+            }
+            Debug.Log("[Transit] PASS original guest rig and belt identities.");
+        }
+
+        internal void Arrived()
+        {
+            if (pending == null) return;
+            File.Delete(pending);
+            pending = null;
+            resume = null;
+            Recovery = Guid.Empty;
+            Debug.Log("[Transit] Retired checkpoint after layout agreement.");
+        }
+    }
+
+    internal sealed partial class CampaignStorage
+    {
+        internal Guid[] TravelParty() => session.RewardGuests().Select(id => owners[id]).OrderBy(id => id).ToArray();
+
+        private IEnumerable<ulong> TravelMembers(Guid[] guests)
+        {
+            yield return session.LocalId;
+            var ids = session.RewardGuests().ToDictionary(id => owners[id]);
+            foreach (var guest in guests) yield return ids[guest];
+        }
+
+        internal float[] TravelHealth(Squad squad,Guid[] guests) =>
+            TravelMembers(guests).Select(squad.TravelHealth).ToArray();
+
+        internal void RestoreTravelHealth(Squad squad,Guid[] guests,float[] health)
+        {
+            if (health == null || health.Length != guests.Length+1) throw new InvalidDataException("Missing party health.");
+            int i = 0;
+            foreach (var id in TravelMembers(guests)) squad.RestoreTravelHealth(id,health[i++]);
+        }
+
+        internal CampaignTransit.Lease[] TravelLeases(List<SharedItems.Carry> entries) =>
+            entries.Select(e => new CampaignTransit.Lease {
+                Owner=owners[e.Owner], Index=accounts[e.Owner].TravelIndex(e.Checkpoint), Record=e.Checkpoint.Json,
+                Content=e.Content, Slot=e.Slot, Required=e.Required, Offset=e.Offset, Rotation=e.Rotation,
+                HasGripPose=e.HasGripPose, GripRotation=e.GripRotation, GripOffset=e.GripOffset
+            }).ToArray();
+
+        internal SharedItems.Carry[] BindTravel(CampaignTransit.Lease[] entries)
+        {
+            var guests = session.RewardGuests().ToDictionary(id => owners[id]);
+            var used = new HashSet<(Guid,int)>();
+            var slots = new HashSet<(Guid,Side)>();
+            return entries.Select(e =>
+            {
+                if (!guests.TryGetValue(e.Owner,out var id) || !used.Add((e.Owner,e.Index)) ||
+                    e.Slot < Side.Left || e.Slot > Side.LastPocket || !slots.Add((e.Owner,e.Slot)))
+                    throw new InvalidDataException("Invalid guest travel lease.");
+                var ticket = accounts[id].BindTravel(e.Owner,e.Index,e.Record);
+                return new SharedItems.Carry {
+                    Owner=id, Checkpoint=ticket, Saved=Load(ticket.Json), Content=e.Content,
+                    Slot=e.Slot, Required=e.Required, Offset=e.Offset, Rotation=e.Rotation,
+                    HasGripPose=e.HasGripPose, GripRotation=e.GripRotation, GripOffset=e.GripOffset
+                };
+            }).ToArray();
+        }
+    }
+}

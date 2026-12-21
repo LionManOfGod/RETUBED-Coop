@@ -71,6 +71,19 @@ namespace RetubedCoop
         private bool ReserveLoadout(FacilityRun.Config config, FacilityGameMode mode)
         {
             if (reservedLoadout || !mode || mode != config.GetMode()) return false;
+            if (Transit.Requested)
+            {
+                Transit.Prepare(Transit.Recovery,0,0);
+                var saved = Transit.Config;
+                config.campaign = saved.campaign;
+                config.randomizeSeed = false;
+                config.seed = saved.seed;
+                config.randomizeWeather = saved.randomizeWeather;
+                config.weather = saved.weather;
+                config.loadout = saved.loadout;
+                config.disableRepopulation = saved.disableRepopulation;
+                return true;
+            }
             var item = config.GetLoadout();
             if (!item || !item.IsUnlocked()) return false;
             int price = Price(item,mode);

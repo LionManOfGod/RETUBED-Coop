@@ -421,6 +421,51 @@ static partial class Program
         Console.WriteLine("PASS campaign advance after lost Play and late control packets");
     }
 
+    static void RecoveryTravel()
+    {
+        var key = Guid.NewGuid();
+        var room = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(room,20,bind) { CampaignEnabled=true };
+        using var guest = new PoseSession(room,20,bind,host.LocalEndpoint) { CampaignEnabled=true };
+        guest.Publish(Frame(1,10));
+        Thread.Sleep(20);
+        host.Pump(20);
+        foreach (var invalid in new[]{(key,0),(Guid.Empty,2),(key,65536)})
+        {
+            bool refused = false;
+            try { host.StartCampaign(501,30,1,invalid.Item1,invalid.Item2); }
+            catch (ArgumentException) { refused=true; }
+            Check(refused && host.StageNumber==0 && !host.CampaignSeed.HasValue,"invalid stage recovery");
+        }
+        host.StartCampaign(501,30,1,key,3);
+        host.Pump(240);
+        Thread.Sleep(20);
+        guest.Pump(250);
+        Check(guest.RecoveryKey==key && guest.RecoveryStage==3 && guest.StageNumber==3 &&
+            guest.CampaignSeed==501 && guest.CampaignOptions==1,"recovery across repeated Load");
+        host.ConfirmLayout(96);
+        guest.ConfirmLayout(96);
+        guest.Pump(480);
+        Thread.Sleep(20);
+        host.Pump(500);
+        Thread.Sleep(20);
+        guest.Pump(510);
+        Check(host.Playing && guest.Playing && host.StageNumber==3,"both peers ready at saved stage");
+        var team = new Squad();
+        var player = team.Join(8,100);
+        team.RestoreTravelHealth(8,30);
+        Check(team.TravelHealth(8)==30 && player.State.Health==30 && player.State.Revision==1,"restore host health");
+        foreach (float health in new[]{float.NaN,0f,101f})
+        {
+            bool refused = false;
+            try { team.RestoreTravelHealth(8,health); }
+            catch (InvalidOperationException) { refused=true; }
+            Check(refused && team.TravelHealth(8)==30,"invalid travel health");
+        }
+        Console.WriteLine("PASS recovery destination retries, stage agreement and party health");
+    }
+
     static void HubExit(bool guestPull, bool sandbox = false)
     {
         var id = Guid.NewGuid();

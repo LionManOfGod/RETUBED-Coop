@@ -1197,6 +1197,7 @@ static partial class Program
         DatagramRecovery();
         HazardTests();
         CampaignRetries();
+        RecoveryTravel();
         Campaign(true);
         Campaign(false);
         Handoff();

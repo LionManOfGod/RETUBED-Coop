@@ -92,6 +92,8 @@ namespace RetubedCoop
         private FacilityRun.Level expectedLevel;
         private uint cardExitId;
         private int currentStage;
+        internal CampaignTransit Transit;
+        internal static bool RestartTrial => Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == "read";
         private bool continuing;
         private long scoreboardAt;
         private static bool AllowGrinder(SosigGrinder __instance)
@@ -386,15 +388,18 @@ namespace RetubedCoop
         {
             var c = active;
             if (c == null || c.client || c.network.CampaignSeed.HasValue || !__0.isMultiLevelRun) return;
+            if (c.Transit.Requested) c.Transit.RestoreRun();
+            else c.Transit.AbandonPrevious();
             int index = Array.IndexOf(Campaigns(), __0.GetCampaign());
             if (index < 0) throw new InvalidOperationException("Unknown campaign.");
             uint options = ((uint)index << 1) | (__0.randomizeWeather ? 1u : 0u);
-            c.network.StartCampaign(Facility.Run.seed, c.time, options);
+            c.network.StartCampaign(Facility.Run.seed, c.time, options,c.Transit.Recovery,c.Transit.ResumeStage);
             Debug.Log("[Campaign] Host started through native campaign menu.");
         }
 
         public void Dispose()
         {
+            Transit?.Detach();
             if (reservedLoadout) wallets.Cancel(network.LocalId);
             if (active == this) active = null;
             patch.UnpatchSelf();
@@ -507,6 +512,11 @@ namespace RetubedCoop
             if (session.Returning) { ReturnToHub(now, leave); return true; }
             if (session.TravelFailed)
                 throw new InvalidOperationException("Campaign timed out or generated layouts differed.");
+            if (!loading && session.RecoveryStage > 0)
+            {
+                currentStage = session.RecoveryStage;
+                if (guest) Transit.Prepare(session.RecoveryKey,currentStage,session.CampaignSeed.Value);
+            }
             if (session.StageNumber != currentStage)
             {
                 currentStage = session.StageNumber;
@@ -536,8 +546,15 @@ namespace RetubedCoop
                 if (!score) return true;
                 if (scoreboardAt == 0) scoreboardAt = now + 1000;
                 if (now < scoreboardAt) return true;
-                score.ButtonContinue();
+                Transit.Stage(expectedLevel,currentStage);
                 continuing = false;
+                if (smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == "write")
+                {
+                    Debug.Log("[Transit] PASS stopped at scoreboard before travel.");
+                    Application.Quit(0);
+                    return true;
+                }
+                score.ButtonContinue();
                 return true;
             }
             if (guest && reported) RemoveGuestEnemies();
@@ -545,8 +562,8 @@ namespace RetubedCoop
             if (!session.CampaignSeed.HasValue)
             {
                 // Only the desktop fixture acts on the host's behalf.
-                if (!smoke || guest || !TrialStashDone || launched || session.Tracks.Count == 0 || !session.ProfilesReady ||
-                    session.StashCount != 0 || !session.HasPage) return false;
+                if (!smoke || guest || (!RestartTrial && !TrialStashDone) || launched || session.Tracks.Count == 0 || !session.ProfilesReady ||
+                    (!RestartTrial && session.StashCount != 0) || !session.HasPage) return false;
                 if (joined == 0)
                 {
                     joined = now;
@@ -687,7 +704,8 @@ namespace RetubedCoop
                 return;
             }
             Debug.Log("[Campaign] Loading host campaign seed=" + seed);
-            Facility.StartRun(config);
+            Facility.StartRun(Transit.ResumeStage > 0 ? Transit.Config : config);
+            if (Transit.ResumeStage > 0) Transit.RestoreRun();
             FLSceneManager.SceneTransitionAsync(scene, false, false);
         }
     }

@@ -105,10 +105,10 @@ namespace RetubedCoop
         internal sealed class TravelRecord
         {
             internal readonly string Json;
-            internal TravelRecord(string json)
+            internal TravelRecord(string json, bool existing = false)
             {
                 if (string.IsNullOrEmpty(json)) throw new InvalidDataException("Empty travel record.");
-                Json = new string(json.ToCharArray());
+                Json = existing ? json : new string(json.ToCharArray());
             }
         }
 
@@ -119,11 +119,23 @@ namespace RetubedCoop
             return staged;
         }
 
+        internal int TravelIndex(TravelRecord ticket)
+        {
+            int index = stash.FindIndex(json => ReferenceEquals(json,ticket.Json));
+            if (index < 0) throw new InvalidOperationException("Missing travel record for this account.");
+            return index;
+        }
+
+        internal TravelRecord BindTravel(Guid owner,int index,string expected)
+        {
+            if (owner != profile || index < 0 || index >= stash.Count || stash[index] != expected)
+                throw new InvalidDataException("Travel stash entry changed.");
+            return new TravelRecord(stash[index],true);
+        }
+
         internal void FinishTravel(TravelRecord record)
         {
-            int index = stash.FindIndex(json => ReferenceEquals(json,record.Json));
-            if (index < 0) throw new InvalidOperationException("Missing travel record for this account.");
-            Remove(index);
+            Remove(TravelIndex(record));
         }
 
         public void Remove(int index)

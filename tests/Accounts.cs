@@ -238,6 +238,29 @@ static partial class Program
             }
             Check(next.Commit(97) && !next.Commit(97) && next.Balance(97) == 20 &&
                 new CampaignAccount(slot,profile).Balance == 20, "loadout payment commits once");
+            var bridge = Path.Combine(path.FullName, "transit");
+            var original = new CampaignAccount(bridge,profile);
+            original.Save(17,"same");
+            var transitEntries = original.StageTravel("same","mag","same");
+            var reopenedTravel = new CampaignAccount(bridge,profile);
+            var links = transitEntries.Select(t => reopenedTravel.BindTravel(profile,original.TravelIndex(t),t.Json)).ToArray();
+            foreach (var attempt in new[] { (Guid.NewGuid(),1,"same"), (profile,-1,"same"),
+                (profile,4,"same"), (profile,2,"changed") })
+            {
+                bool refused = false;
+                try { reopenedTravel.BindTravel(attempt.Item1,attempt.Item2,attempt.Item3); }
+                catch (InvalidDataException) { refused = true; }
+                Check(refused,"invalid travel reference accepted");
+            }
+            reopenedTravel.FinishTravel(links[0]);
+            reopenedTravel.FinishTravel(links[2]);
+            bool staleTicket = false;
+            try { reopenedTravel.FinishTravel(links[2]); } catch (InvalidOperationException) { staleTicket = true; }
+            Check(staleTicket && reopenedTravel.Stash.SequenceEqual(new[]{"same","mag"}),"debit by record identity after index shift");
+            reopenedTravel.FinishTravel(links[1]);
+            var verified = new CampaignAccount(bridge,profile);
+            Check(verified.Balance==17 && verified.Stash.SequenceEqual(new[]{"same"}),"rebind preserves preexisting duplicate gear");
+            Console.WriteLine("PASS travel lease rebind, wrong owner, changed inventory and duplicate items");
             var travelSlot = Path.Combine(path.FullName, "travel");
             var travel = new CampaignAccount(travelSlot, profile);
             travel.Save(50, "pistol");

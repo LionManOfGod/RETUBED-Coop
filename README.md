@@ -276,7 +276,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 42. Magazines preserve up to
+seconds. All players need protocol version 43. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -321,7 +321,20 @@ before clearing build output. Smoke tests use disposable profiles instead.
 Only use this prototype with trusted friends. Profile IDs travel directly
 to the host in plaintext and do not authenticate players. The host saves
 wallet changes and completed extractions separately for each player.
-Each run starts at the first facility. Solo saves stay separate.
+New runs start at the first facility. Solo saves stay separate.
+
+**Interrupted travel.** If both games saved at the scoreboard before a
+facility change, the host can launch with `-Campaign -ResumeCampaign` and
+the same campaign slot. Invite the original players on their original
+profiles. Guests join normally. Leave the stash and Hub gear alone and
+start through the host's usual campaign lever. The saved run determines
+the destination, equipment and health. The host pays no new loadout fee.
+
+Recovery needs a matching local checkpoint on each PC. Starting a fresh
+campaign retires the old host checkpoint. Once the new map is agreed,
+the transition checkpoint is removed. This does not recover a game closed
+mid-fight. Run `./tests/TravelRestart.ps1` after building to test the
+scoreboard restart with two disposable desktop pairs.
 
 The host saves native work orders, objective counters and campaign flags to
 `slot-N/WorkOrders.json.gz` every five seconds during active campaign play,

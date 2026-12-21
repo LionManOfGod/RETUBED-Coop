@@ -160,14 +160,19 @@ namespace RetubedCoop
                     Logger.LogInfo("Returned to last tracked position.");
                 };
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage?.Stock);
-                session.SetProfile(CampaignAccount.Profile(data));
+                var profile = CampaignAccount.Profile(data);
+                session.SetProfile(profile);
+                var transit = new CampaignTransit(guest ? data : Path.Combine(data,"slot-" + slot),
+                    id, profile, storage, carried, squad, !guest && !returned &&
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_RESUME") == "1");
+                campaign.Transit = transit;
                 rewards = new OrderRewards(session, storage, orders);
                 personal = new PersonalRewards(data);
                 if (!guest) session.Departing += now =>
                 {
                     orders?.Save(now, true);
                     if (session.Sandbox) return;
-                    shared?.Pack(carried, now, storage);
+                    if (transit.Recovery == Guid.Empty) shared?.Pack(carried, now, storage);
                     squad.AdvanceStage(session.StageNumber);
                 };
             }
@@ -346,6 +351,9 @@ namespace RetubedCoop
                         }
                         else if (session.Playing)
                         {
+                            if (guest && smoke && CampaignTravel.RestartTrial)
+                                campaign.Transit.VerifyTrialWear(player);
+                            campaign.Transit.Arrived();
                             campaign.CommitLoadout();
                             if (smoke && !guest && session.StageNumber == 0) levelShopsBefore = storage.Stock.LevelStockCount;
                             ammo = new InfiniteAmmo(player);
@@ -364,10 +372,10 @@ namespace RetubedCoop
                         }
                         else if (campaign != null && !session.Playing)
                         {
-                            storage?.OpenHub(items, player, shared, returned);
-                            stashPanel = new StashPanel(session, items, shared, smoke && !returned, guest);
+                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested);
+                            stashPanel = new StashPanel(session, items, shared, smoke && !returned && !CampaignTravel.RestartTrial, guest);
                         }
-                        if (campaign != null && !session.Sandbox) stores = new SharedStores(session,wallets,shared,guest,smoke && !returned,storage?.Stock);
+                        if (campaign != null && !session.Sandbox) stores = new SharedStores(session,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
                             id => id == session.LocalId ? local.Phase == Life.Standing :
                             session.ProfilesReady &&
@@ -398,7 +406,7 @@ namespace RetubedCoop
                     trialLook = smoke && pair && campaign == null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOOK") == "1";
                     if (trialLook) appearance.DressTrial(guest);
                     if (combatTest && guest && RemoteHitbox.ArmorTrial) appearance.ArmorTrial();
-                    if (guest && smoke && session.Playing && !session.Sandbox && HandoffTrial.TravelTrial)
+                    if (guest && smoke && session.Playing && !session.Sandbox && HandoffTrial.TravelTrial && !CampaignTravel.RestartTrial)
                         appearance.TrialBelt();
                     if (guest && handoff != null && handoff.TestBelt) appearance.TrialBelt();
                     Logger.LogInfo(session.Sandbox ? "Sandbox player found." : session.Playing ? "Facility player found." : "Hub player found.");

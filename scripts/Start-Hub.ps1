@@ -5,6 +5,7 @@ param(
     [switch]$Smoke,
     [switch]$Tailscale,
     [switch]$Campaign,
+    [switch]$ResumeCampaign,
     [ValidateRange(1,99)]
     [int]$CampaignSlot = 1,
     [switch]$Bank,
@@ -37,6 +38,7 @@ if ($Bank) {
     $Pair = $true
     $Combat = $true
 }
+if ($ResumeCampaign -and (!$Campaign -or $HostAddress)) { throw 'Use -ResumeCampaign on the campaign host only.' }
 if ($Campaign) {
     if ($Pair -and $env:RETUBED_COOP_TRIAL_CHAIN -eq '1' -and
         ($env:RETUBED_COOP_TRIAL_NEXT -ne '1' -or $env:RETUBED_COOP_TRIAL_ALTERNATE -eq '1' -or
@@ -109,6 +111,7 @@ $variables = @{
     RETUBED_COOP_TAILSCALE = [int]$Tailscale.IsPresent
     RETUBED_COOP_PEERS = $privatePeers
     RETUBED_COOP_BANK = [int]$Bank.IsPresent
+    RETUBED_COOP_RESUME = [int]$ResumeCampaign.IsPresent
     RETUBED_COOP_SLOT = "$CampaignSlot"
     RETUBED_COOP_CAMPAIGN = [int]$Campaign.IsPresent
     RETUBED_COOP_VOICE = $Voice
@@ -170,6 +173,25 @@ try {
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_TRANSIT -in @('write','read')) {
+            if (!$log -or $log.LastWriteTime -lt $started) { throw 'Missing transit log.' }
+            $required = if ($env:RETUBED_COOP_TRIAL_TRANSIT -eq 'write') {
+                @('[Transit] Saved ', '[Transit] PASS stopped at scoreboard before travel.')
+            } else {
+                @('[Transit] Resuming ', '[Transit] Supplied native player state before loading.',
+                  '[Transit] Retired checkpoint after layout agreement.', 'PASS host respawn at 30 percent',
+                  'PASS equipped chest rig pistol', 'PASS right hand retained and left hip retrieved',
+                  'PASS whole party reached next facility', 'PASS Hub capture')
+            }
+            if ($HostAddress -and $env:RETUBED_COOP_TRIAL_TRANSIT -eq 'read') {
+                $required += '[Transit] PASS original guest rig and belt identities.'
+            }
+            foreach ($line in $required) {
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $line -Quiet)) { throw "Missing $line" }
+            }
+            Write-Host "PASS transit $env:RETUBED_COOP_TRIAL_TRANSIT $($log.Name)"
+            return
+        }
         if (!$log -or $log.LastWriteTime -lt $started -or !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS Hub capture' -Quiet)) {
             throw 'Missing Hub smoke-test confirmation. Inspect the lab logs.'
         }
