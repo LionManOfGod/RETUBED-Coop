@@ -188,6 +188,7 @@ namespace RetubedCoop
 
         private Interactable trialPackMag, trialPackLoot;
         private Storable offlineLoot;
+        private Interactable offlineHandItem;
         private int offlineSeed;
         private bool checkedOffline;
 
@@ -205,6 +206,19 @@ namespace RetubedCoop
                 if (!grids.Any(grid => grid.DumpStore(offlineLoot,false)) || !offlineLoot.IsInStorage)
                     throw new System.InvalidOperationException("Offline loot did not fit in trial pack.");
                 Debug.Log($"[Disconnect] Added offline loot seed={offlineSeed}");
+                if (HarnessTrial && System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER") == "Left")
+                {
+                    var hand = player.RightInteractionHand;
+                    if (hand.IsHoldingSomething) throw new System.InvalidOperationException("Expected free right hand.");
+                    offlineHandItem = Items.SpawnItem(def,hand.ControllerRefTransform().position,Quaternion.identity)
+                        .GetComponent<Interactable>();
+                    offlineHandItem.disableHandlingAudio.Set(60);
+                    hand.ForceGrab(offlineHandItem);
+                    hand.doNotDrop.Set(60);
+                    if (PersonalHand(hand) != offlineHandItem)
+                        throw new System.InvalidOperationException("Failed to grab offline item.");
+                    Debug.Log($"[Disconnect] Offline hand seed={offlineHandItem.GetComponent<SerializableObjectRoot>().InstanceSeed}");
+                }
                 return;
             }
             if (!offlineLoot || offlineLoot.IsInStorage || !offlineLoot.gameObject.activeInHierarchy ||
@@ -217,6 +231,14 @@ namespace RetubedCoop
                     if (slots[i].Occupied || slots[i].IsHarnessing)
                         throw new System.InvalidOperationException("Original wearable still tethered " + i);
                 Debug.Log("[Disconnect] PASS released wearable tethers.");
+            }
+            if (HarnessTrial && System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER") == "Left")
+            {
+                var hand = player.RightInteractionHand;
+                if (!offlineHandItem || PersonalHand(hand) != offlineHandItem || player.LeftInteractionHand.IsHoldingSomething)
+                    throw new System.InvalidOperationException("Reconnect changed the wrong hand.");
+                Debug.Log("[Disconnect] PASS right hand kept offline pickup after left pistol removal.");
+                DownedFireGate.Release(hand);
             }
             checkedOffline = true;
             Debug.Log("[Disconnect] PASS retained offline loot and released pack tether.");
@@ -264,21 +286,49 @@ namespace RetubedCoop
 
         internal void DrawTetherTrial()
         {
-            if (!HarnessTrial || System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER") != "1") return;
-            var hand = player.RightInteractionHand;
+            string mode = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER");
+            if (!HarnessTrial || mode is not ("1" or "Left" or "Both")) return;
+            // Desktop hands can skip VelocityEstimator.OnEnable. Native melee
+            // contacts still read the sample buffers when the held items touch.
+            foreach (var h in new[] { player.LeftInteractionHand, player.RightInteractionHand })
+            {
+                var estimator = h.velocityEstimator;
+                if (!estimator) continue;
+                void Initialize(string name, int count)
+                {
+                    var field = HarmonyLib.AccessTools.Field(typeof(VelocityEstimator),name);
+                    if (field.GetValue(estimator) == null) field.SetValue(estimator,new Vector3[count]);
+                }
+                Initialize("velocitySamples",estimator.velocityAverageFrames);
+                Initialize("angularVelocitySamples",estimator.angularVelocityAverageFrames);
+            }
+            bool left = mode == "Left";
+            var hand = left ? player.LeftInteractionHand : player.RightInteractionHand;
             if (hand.IsHoldingSomething || !rightHolster || !rightHolster.Occupied)
                 throw new System.InvalidOperationException("No free hand or holstered trial gun.");
             var stored = rightHolster.GetMainStored();
             rightHolster.Remove(stored);
             var grip = stored.interactable;
             grip.disableHandlingAudio.Set(60);
-            hand.ForceGrab(grip,trialWeapon.GetComponent<FirearmBase>().mainGrip);
+            var gun = trialWeapon.GetComponent<FirearmBase>();
+            hand.ForceGrab(grip,gun.mainGrip);
             hand.doNotDrop.Set(60);
+            if (mode == "Both")
+            {
+                var support = SharedItems.SupportPoint(gun.gameObject,gun.mainGrip);
+                var off = player.LeftInteractionHand;
+                if (!support || off.IsHoldingSomething) throw new System.InvalidOperationException("No free support grip.");
+                off.ForceGrab(grip,support);
+                off.doNotDrop.Set(60);
+                if (PersonalHand(off) != trialWeapon || !support.IsBeingHeld || !gun.mainGrip.IsBeingHeld)
+                    throw new System.InvalidOperationException("Two-handed trial grip failed.");
+            }
             Gear();
+            int index = Appearance.Capacity + (left || mode == "Both" ? 0 : 1);
             if (PersonalHand(hand) != trialWeapon || !rightHolster.IsHarnessing ||
-                look.PocketMasks[3] != (1u << (Appearance.Capacity+1)))
+                look.PocketMasks[3] != (1u << index))
                 throw new System.InvalidOperationException($"Drawn tether missing, mask={look.PocketMasks[3]}.");
-            Debug.Log("[Disconnect] PASS belt requires drawn right-hand pistol.");
+            Debug.Log($"[Disconnect] PASS drawn tether mode={mode} index={index}");
         }
 
         internal void EquipDisconnectTrial()

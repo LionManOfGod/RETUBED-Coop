@@ -643,8 +643,22 @@ try {
                         }
                     }
                 }
-                if ($env:RETUBED_COOP_TRIAL_DRAW_TETHER -eq '1') {
-                    foreach ($proof in 'belt requires drawn right-hand pistol.', 'released drawn pistol from hand.') {
+                $drawMode = $env:RETUBED_COOP_TRIAL_DRAW_TETHER
+                if ($drawMode -in '1','Left','Both') {
+                    $index = if ($drawMode -eq '1') { 25 } else { 24 }
+                    if ($drawMode -eq 'Left') {
+                        $newHand = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Offline hand seed=(-?\d+)')
+                        if ($newHand.Count -ne 1 -or
+                            (Select-String -LiteralPath $log.FullName -SimpleMatch "Restored personal MetalContainer_Small seed=$($newHand[0].Matches[0].Groups[1].Value) " -Quiet) -or
+                            !(Select-String -LiteralPath $peer.FullName -SimpleMatch 'PASS right hand kept offline pickup after left pistol removal.' -Quiet)) {
+                            throw 'Offline hand pickup lost or duplicated.'
+                        }
+                    }
+                    $grips = "Released drawn grips left=$($drawMode -ne '1') right=$($drawMode -ne 'Left')"
+                    if (@(Select-String -LiteralPath $peer.FullName -SimpleMatch "[Disconnect] $grips").Count -ne 1) {
+                        throw "Missing $grips"
+                    }
+                    foreach ($proof in "drawn tether mode=$drawMode index=$index", 'released drawn pistol from hand.') {
                         if (@(Select-String -LiteralPath $peer.FullName -SimpleMatch "[Disconnect] PASS $proof").Count -ne 1) {
                             throw "Missing or repeated drawn tether check $proof"
                         }
@@ -923,6 +937,9 @@ try {
         $summary = Get-Item "$($log.FullName).summary.txt" -ErrorAction SilentlyContinue
         if (!$summary -or $summary.LastWriteTime -lt $started -or
             !(Select-String -LiteralPath $summary.FullName -Pattern '^exceptions: 0 ' -Quiet)) {
+            if ($env:RETUBED_COOP_TRIAL_DRAW_TETHER -in '1','Left','Both') {
+                throw "Drawn tether trial requires zero exceptions. Inspect $logs."
+            }
             Write-Warning "Inspect the game exception summary in $logs."
         }
         Write-Host 'PASS Hub smoke test'

@@ -4,6 +4,9 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 ## Protocol 52 tethered equipment
 
+- `RETUBED_COOP_TRIAL_DRAW_TETHER=Both` used host `player_20261221_144521.log` and guest `player_20261221_144533.log`. The guest held a single pistol with the right main grip and left support grip. Both grips cleared after the host dropped one loaded pistol (seed `326196146`) and one belt. Neither process reported an exception.
+- `Left` used host `player_20261221_144932.log` and guest `player_20261221_144944.log`. The guest kept the offline right-hand pickup (seed `790295621`) during left pistol cleanup. Only the confirmed pistol (seed `-1427936996`) dropped with the belt. The pickup was absent from the host's drops. The initial desktop trial had uninitialized velocity buffers during melee collisions. The fixture now supplies empty sample buffers when absent, and both peers reported zero exceptions on rerun. These trials exercise scripted native grips. Physical controller checks remain open.
+
 - The drawn variant added `RETUBED_COOP_TRIAL_DRAW_TETHER=1` to the tethered disconnect trial. Guest `player_20261221_144236.log` drew the loaded pistol from its belt using the native main grip. Host `player_20261221_144224.log` dropped the same pistol (seed `-46742662`, chamber occupied, three magazine rounds and one mount) once before the belt at 30 seconds. The guest released its tether, emptied the hand and retired the original assembly. Both processes reported zero exceptions. An earlier fixture grabbed the magazine and hit an uninitialized desktop hand collider during native grip transfer.
 - All 91 automated groups and build compatibility passed. The UDP trial covered a right-hand drop, missing left-hand record, two carriers claiming one hand, out-of-range bits and receipt order. Left-hand and two-handed physical draws still need headset checks.
 

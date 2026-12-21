@@ -1231,6 +1231,9 @@ A drawn tether must point back to an empty pocket and match the held
 root. A two-handed item uses the same left-first rule as the personal
 snapshot. The carrier waits for the host to restore the held item.
 Missing hand records and failed spawns leave the carrier private.
+On reconnect, removal checks each hand against the transferred assembly's
+current root and releases the support grip before the primary grip.
+An unrelated pickup in the other hand stays held.
 A physical wearable or pocket item can be tethered to its own occupied slot.
 Both ends of the tether must agree, including a virtual pocket linked to
 its physical source. A backpack's supported guns,
@@ -1367,7 +1370,9 @@ avatar retention, changed guest endpoint and return. Add
 `RETUBED_COOP_TRIAL_HARNESS=1` to tether the hat, rig, belt and loaded
 pistol and check that confirmed originals release their tethers. Also set
 `RETUBED_COOP_TRIAL_DRAW_TETHER=1` to draw the pistol before the pause
-and verify that cleanup releases the guest's hand on reconnect.
+and verify that cleanup releases the guest's hand on reconnect. Use
+`Both` instead of `1` for a right main grip and left support grip, or
+`Left` for a left main grip with a new right-hand pickup during the outage.
 
 An old request cannot reclaim the released object. Release speed is capped
 at 8 m/s. Native host storage suspends generated items, invalidates

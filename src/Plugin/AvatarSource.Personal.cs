@@ -82,13 +82,25 @@ namespace RetubedCoop
                 if (stored && stored.IsInStorage) stored.inStorage.Remove(stored);
                 if (item == trialPackLoot) Debug.Log("[Disconnect] PASS removed guest backpack loot.");
                 if (item == trialPackMag) Debug.Log("[Disconnect] PASS removed guest backpack magazine.");
+                // Grips may have changed during the outage. Release only this
+                // assembly's current holders, support before primary.
+                var main = item.Root.MainHoldingHand;
+                var left = player.LeftInteractionHand;
+                var right = player.RightInteractionHand;
+                bool heldLeft = PersonalHand(left) == item, heldRight = PersonalHand(right) == item;
+                void ReleaseMatching(InteractionHand hand)
+                {
+                    if (PersonalHand(hand) == item) DownedFireGate.Release(hand);
+                }
+                ReleaseMatching(main == left ? right : left);
+                ReleaseMatching(main == left ? left : right);
                 if (item == trialWeapon)
                 {
-                    if (PersonalHand(player.RightInteractionHand) == item)
+                    if (PersonalHand(left) == item || PersonalHand(right) == item)
+                        throw new InvalidOperationException("Drawn trial pistol still held.");
+                    if (heldLeft || heldRight)
                     {
-                        DownedFireGate.Release(player.RightInteractionHand);
-                        if (player.RightInteractionHand.IsHoldingSomething)
-                            throw new InvalidOperationException("Drawn trial pistol still held.");
+                        Debug.Log($"[Disconnect] Released drawn grips left={heldLeft} right={heldRight}");
                         Debug.Log("[Disconnect] PASS released drawn pistol from hand.");
                     }
                     Debug.Log("[Disconnect] PASS removed guest pistol assembly.");
