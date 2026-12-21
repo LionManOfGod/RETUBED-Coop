@@ -31,6 +31,7 @@ namespace RetubedCoop
         private OrderRewards rewards;
         private PersonalRewards personal;
         private bool rewardTriggered;
+        private string PayoutRestart => smoke && pair && campaign != null ? Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PAYOUT") : null;
         private bool RewardTrial => smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REWARD") == "1";
         private CampaignWrist wrist;
         private WorkOrderManager.WorkOrderSaveData beforeGuest;
@@ -297,6 +298,7 @@ namespace RetubedCoop
                 if (session == null) return;
                 storage?.Stock.RequireClean();
                 storage?.RetryExtraction(now);
+                storage?.RetryRewards(now);
                 if (!session.Sandbox && player) orders?.Save(now);
                 if (campaign != null && (sceneHandle != 0 || campaign.Rejoining != null))
                 {
@@ -407,8 +409,8 @@ namespace RetubedCoop
                         }
                         else if (campaign != null && !session.Playing)
                         {
-                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested || RejoinTrial != null);
-                            stashPanel = new StashPanel(session, items, shared, smoke && RejoinTrial == null && !returned && !CampaignTravel.RestartTrial, guest);
+                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested || RejoinTrial != null || PayoutRestart != null);
+                            stashPanel = new StashPanel(session, items, shared, smoke && PayoutRestart == null && RejoinTrial == null && !returned && !CampaignTravel.RestartTrial, guest);
                         }
                         if (campaign != null && !session.Sandbox) stores = new SharedStores(session,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
@@ -462,11 +464,11 @@ namespace RetubedCoop
                 wrist?.Tick(session, now);
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && !returned && stashPanel != null)
-                    campaign.TrialStashDone = RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
+                    campaign.TrialStashDone = PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
                         shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
                             s.Hand == Side.Right && HandoffTrial.Equipped(s) &&
                             session.Tracks.TryGetValue(s.Owner, out var peer) && now - peer.ReceivedAt <= 150 &&
-                            peer.Latest.RightGrip.Id == s.Id && peer.Latest.RightGrip.Epoch == s.Epoch));
+                            peer.Latest.RightGrip.Id == s.Id && peer.Latest.RightGrip.Epoch == s.Epoch)));
                 if (campaign == null) session.Pump(now);
                 fire?.ResolveShots(now);
                 simulated?.Pump(now);
@@ -623,6 +625,29 @@ namespace RetubedCoop
                         voice.Dispose();
                         voice = null;
                     }
+                }
+                if (PayoutRestart is "write" or "read")
+                {
+                    bool recover = PayoutRestart == "read";
+                    if (!rewardTriggered)
+                    {
+                        if (!session.HasPage || session.Tracks.Count != 1 || !session.ProfilesReady) return;
+                        if (!guest)
+                        {
+                            storage.TrialInterruptedReward(items,orders,recover);
+                            if (!recover) orders = null; // Preserve the pre-payment checkpoint on test shutdown.
+                        }
+                        else if (recover && (session.LocalBalance != 10 || session.EarnedXP != 4 ||
+                            session.StashCount != 2 || session.Earned.Meat != 6 || session.Earned.Metal != 8 ||
+                            session.Earned.Mustard != 2)) return;
+                        rewardTriggered = true;
+                        hubVerifiedAt = now + (guest ? 800 : 5000);
+                    }
+                    if (now < hubVerifiedAt) return;
+                    Logger.LogInfo("[Orders] PASS payout restart " + PayoutRestart);
+                    StopSession();
+                    StartCoroutine(QuitAfterCleanup());
+                    return;
                 }
                 if (smoke && returned) { CheckReturnedHub(now); return; }
                 if (smoke && session.Sandbox)

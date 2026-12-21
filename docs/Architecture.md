@@ -61,6 +61,16 @@ The host intercepts the native completion payout after the loot roll.
 It serializes each reward once and writes a pending payout in the slot
 before paying anyone. Each account update includes the full payout and
 its receipt. A restart replays remaining recipients before wallet binding.
+The first outstanding payment uses `work-order.pending`. Additional
+payments use `work-order-<guid>.pending` in the same slot. Each file
+contains the original host and guest profiles, reward amounts, serialized
+loot and receipt. A temporary file is flushed and renamed before delivery.
+An account write failure leaves that recipient pending while others can
+receive the reward. The host retries every five seconds, resolving the
+current account for a reconnected profile and refreshing live wallets
+and stash pages. Once every account has the receipt, the host removes the
+record. A failed cleanup is safe to repeat. A failed initial journal write
+still interrupts completion.
 Named story receipts use the work order reference. Generated orders use
 one receipt per saved assignment. The co-op checkpoint stores a parallel
 array of receipt IDs in native template list order. The host validates its

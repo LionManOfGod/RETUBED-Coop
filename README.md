@@ -397,6 +397,16 @@ capacity wait for room. Keep each PC's `build/lab/coop/personal` folder
 to preserve its spending history. Unsupported stash assemblies can still
 be unavailable for withdrawal.
 
+If an account is locked or its stash is full, that player's entire payment
+waits for the next successful save. Make space in the stash if needed.
+Other players still get paid. The host retries pending payments every five
+seconds and when the slot reopens. Keep `work-order*.pending` files with
+the host save. A failed initial write of the payment record still requires
+attention to the host's storage.
+
+Run `./tests/PayoutRestart.ps1` to block a guest save, restart both games
+and verify recovery, duplicate suppression and a new assignment in desktop mode.
+
 To test equal rewards use `RETUBED_COOP_TRIAL_REWARD=1` with the paired
 Hub exit trial. It replays a procedural assignment after a checkpoint reload,
 starts a fresh assignment from the same template and completes a story task

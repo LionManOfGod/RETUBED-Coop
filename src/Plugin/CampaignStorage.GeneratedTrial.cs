@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Footlong;
+using Footlong.Content;
 using UnityEngine;
 using Data = Footlong.WorkOrderDefinition.WorkOrderData;
 
@@ -10,9 +11,8 @@ namespace RetubedCoop
 {
     internal sealed partial class CampaignStorage
     {
-        private void TrialGeneratedRewards(CampaignOrders orders, Dictionary<ulong, CampaignAccount> before)
+        private static Data StartTrialAssignment()
         {
-            if (!trial) throw new InvalidOperationException("Disposable campaign required.");
             var manager = Singleton<WorkOrderManager>.I;
             var generator = Singleton<ProcGenWorkOrderManager>.I;
             // ReloadWorkorders uses level 10000. Choose an eligible NPC and an
@@ -24,8 +24,88 @@ namespace RetubedCoop
                              where t && t.minLevel <= 10000 && (t.maxLevel == -1 || t.maxLevel >= 10000) &&
                                 !manager.runningWorkOrders.Any(o => o.procGenTemplate == t)
                              select new { npc = entry.identity, template = t }).First();
-            Data Start() => generator.CreateRandomWorkOrderForNPC(candidate.npc, 10000, true, candidate.template)
+            return generator.CreateRandomWorkOrderForNPC(candidate.npc, 10000, true, candidate.template)
                 ?? throw new InvalidOperationException("Generated assignment failed to start.");
+        }
+
+        private FileStream blockedReward;
+
+        // In disposable profiles, fail the real guest account write after the host
+        // has committed. Only the normal campaign files survive into the next run.
+        internal void TrialInterruptedReward(CombatItems items, CampaignOrders orders, bool recover)
+        {
+            if (!trial) throw new InvalidOperationException("Disposable campaign required.");
+            var manager = Singleton<WorkOrderManager>.I;
+            var host = session.LocalId;
+            var guest = session.RewardGuests().Single();
+            var evidence = Path.Combine(slot,"trial-assignment.txt");
+            CampaignAccount Read(ulong id) => new CampaignAccount(Folder(id),owners[id]);
+            int initialHostXp = recover ? int.Parse(File.ReadAllLines(evidence)[2]) : Read(host).Experience;
+            void Pay(Data order)
+            {
+                order.showToastOnCompletion = false;
+                order.reward = new WorkOrderDefinition.WorkOrderReward {
+                    money = 5, experienceReward = 2, meat = 3, metal = 4, mustard = 1
+                };
+                order.reward.rewardItemdefs.Add((ExternalReference<ItemDef>)items.TrialItem("extref://footlong.base/MetalContainer_Small").RefId);
+                manager.CompleteWorkOrder(order);
+            }
+            CampaignAccount Check(ulong id,int count,string receipt)
+            {
+                var account = Read(id);
+                if (account.Balance != 5*count || account.Experience != (id == host ? initialHostXp : 0) + 2*count ||
+                    account.Meat != 3*count || account.Metal != 4*count || account.Mustard != count ||
+                    account.Stash.Count != count || account.Paid(receipt) != (count > 0))
+                    throw new InvalidDataException("Interrupted payout mismatch for " + (id == host ? "host" : "guest"));
+                return account;
+            }
+            if (!recover)
+            {
+                var first = StartTrialAssignment();
+                string template = Utils.RefId(first.procGenTemplate).RefId;
+                string pending = Path.Combine(Folder(guest),owners[guest].ToString("N") + ".account.new");
+                blockedReward = new FileStream(pending,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+                Pay(first);
+                if (File.Exists(PendingReward))
+                {
+                    var payout = Newtonsoft.Json.JsonConvert.DeserializeObject<Payout>(File.ReadAllText(PendingReward));
+                    if (payout.Host != owners[host] || payout.Guests.Single() != owners[guest] ||
+                        !payout.Receipt.StartsWith("generated/",StringComparison.Ordinal) ||
+                        Check(host,1,payout.Receipt).Stash.Single() != payout.Items.Single())
+                        throw new InvalidDataException("Incorrect pending squad reward.");
+                    Check(guest,0,payout.Receipt);
+                    File.WriteAllLines(evidence,new[] { template,payout.Receipt,initialHostXp.ToString() });
+                    Debug.Log("[Orders] PASS host paid and guest write interrupted.");
+                    return;
+                }
+                throw new InvalidOperationException("Expected a blocked guest account.");
+            }
+
+            var saved = File.ReadAllLines(evidence);
+            var replay = manager.runningWorkOrders.Single(o => o.procGenTemplate &&
+                Utils.RefId(o.procGenTemplate).RefId == saved[0]);
+            if (File.Exists(PendingReward) || orders.PreparePayout(replay) != saved[1])
+                throw new InvalidDataException("Generated assignment receipt changed on restart.");
+            void Verify(int count)
+            {
+                if (!Check(host,count,saved[1]).Stash.SequenceEqual(Check(guest,count,saved[1]).Stash))
+                    throw new InvalidDataException("Different squad loot after recovery.");
+            }
+            Verify(1);
+            var npc = replay.assignedNPC;
+            var templateAgain = replay.procGenTemplate;
+            Pay(replay);
+            Verify(1);
+            var repeat = Singleton<ProcGenWorkOrderManager>.I.CreateRandomWorkOrderForNPC(npc,10000,true,templateAgain);
+            Pay(repeat);
+            Verify(2);
+            Debug.Log("[Orders] PASS restart recovered one payout and paid the next assignment once.");
+        }
+
+        private void TrialGeneratedRewards(CampaignOrders orders, Dictionary<ulong, CampaignAccount> before)
+        {
+            if (!trial) throw new InvalidOperationException("Disposable campaign required.");
+            var manager = Singleton<WorkOrderManager>.I;
             void Complete(Data order, int expectedMoney)
             {
                 order.showToastOnCompletion = false;
@@ -40,15 +120,15 @@ namespace RetubedCoop
                 }
             }
 
-            var first = Start();
+            var first = StartTrialAssignment();
             Complete(first, 5);
             // PreparePayout saved the still-active assignment just before paying.
             // Simulate losing the subsequent removal while retaining both balances.
             orders.Open(null, false);
-            var replay = manager.runningWorkOrders.Single(o => o.procGenTemplate == candidate.template);
+            var replay = manager.runningWorkOrders.Single(o => o.procGenTemplate == first.procGenTemplate);
             if (ReferenceEquals(first, replay)) throw new InvalidOperationException("Expected a fresh native instance.");
             Complete(replay, 5);
-            var repeat = Start();
+            var repeat = Singleton<ProcGenWorkOrderManager>.I.CreateRandomWorkOrderForNPC(first.assignedNPC,10000,true,first.procGenTemplate);
             Complete(repeat, 10);
             Complete(repeat, 10);
             orders.Save(0, true);

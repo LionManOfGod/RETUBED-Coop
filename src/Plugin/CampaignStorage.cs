@@ -31,7 +31,8 @@ namespace RetubedCoop
             this.trial = trial;
             slot = directory;
             Stock = new CampaignStock(directory);
-            RecoverReward();
+            journal = new RewardJournal(slot,json => JsonConvert.DeserializeObject<Payout>(json),
+                RewardAccount,RefreshReward,message => Debug.LogWarning("[Orders] " + message));
             session.ProfileJoined += Bind;
         }
 
@@ -48,6 +49,7 @@ namespace RetubedCoop
             wallets.Bind(player, account);
             accounts.Add(player, account);
             owners.Add(player, profile);
+            currentPlayers[profile] = player;
             Debug.Log($"[Stash] Loaded host={player == session.LocalId} items={account.Stash.Count}");
         }
 
@@ -343,6 +345,7 @@ namespace RetubedCoop
         {
             CreditTest?.Dispose();
             CreditTest = null;
+            blockedReward?.Dispose();
             session.ProfileJoined -= Bind;
             if (active != this) return;
             active = null;

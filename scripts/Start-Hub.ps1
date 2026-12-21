@@ -183,6 +183,15 @@ try {
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_PAYOUT -in @('write','read')) {
+            $expected = "[Orders] PASS payout restart $env:RETUBED_COOP_TRIAL_PAYOUT"
+            if (!$log -or $log.LastWriteTime -lt $started -or
+                !(Select-String -LiteralPath $log.FullName -SimpleMatch $expected -Quiet)) {
+                throw "Missing payout restart evidence in $log"
+            }
+            Write-Host "$expected $($log.Name)"
+            return
+        }
         if ($Campaign -and $Pair -and $HostAddress -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'offline') {
             if (!$log -or $log.LastWriteTime -lt $started -or
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Rejoin] PASS offline host left guest in Hub with retry available.' -Quiet) -or

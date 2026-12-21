@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using Newtonsoft.Json;
 using Footlong;
 using Footlong.Content;
@@ -14,29 +13,27 @@ namespace RetubedCoop
 {
     internal sealed partial class CampaignStorage
     {
-        private sealed class Payout
-        {
-            public Guid Host;
-            public Guid[] Guests;
-            public string Receipt;
-            public int Money, Meat, Metal, Mustard, Experience;
-            public string[] Items;
-
-            internal void Apply(CampaignAccount account) =>
-                account.Reward(Receipt, Money, Meat, Metal, Mustard, Experience, Items);
-        }
-
+        private readonly RewardJournal journal;
+        private readonly Dictionary<Guid,ulong> currentPlayers = new();
         private string PendingReward => Path.Combine(slot, "work-order.pending");
 
-        // Replay a partially committed squad payout before opening any live wallets.
-        private void RecoverReward()
+        private CampaignAccount RewardAccount(Guid owner,bool host)
         {
-            if (!File.Exists(PendingReward)) return;
-            var payout = JsonConvert.DeserializeObject<Payout>(File.ReadAllText(PendingReward));
-            payout.Apply(new CampaignAccount(Path.Combine(slot, "host"), payout.Host));
-            foreach (var owner in payout.Guests)
-                payout.Apply(new CampaignAccount(Path.Combine(slot, "guests"), owner));
-            File.Delete(PendingReward);
+            if (currentPlayers.TryGetValue(owner,out var id) && host == (id == session.LocalId)) return accounts[id];
+            return new CampaignAccount(Path.Combine(slot,host ? "host" : "guests"),owner);
+        }
+
+        private void RefreshReward(CampaignAccount account)
+        {
+            if (!currentPlayers.TryGetValue(account.Owner,out var id) || accounts[id] != account) return;
+            wallets.Refresh(id);
+            session.RefreshStash(id);
+        }
+
+        internal void RetryRewards(long now)
+        {
+            if (journal.Count == 0) return;
+            journal.Retry(now);
         }
 
         private static string SerializeLoot(LootItem loot)
@@ -89,30 +86,16 @@ namespace RetubedCoop
 
         internal void Award(string receipt, WorkOrderDefinition.WorkOrderReward reward, List<LootItem> loot)
         {
-            if (File.Exists(PendingReward)) throw new InvalidOperationException("Unfinished work order payout.");
-            if (accounts[session.LocalId].Paid(receipt)) return;
+            if (accounts[session.LocalId].Paid(receipt) || journal.Has(receipt)) return;
             var guests = session.RewardGuests().ToArray();
             var payout = new Payout {
                 Receipt = receipt, Host = owners[session.LocalId], Guests = guests.Select(id => owners[id]).ToArray(),
                 Money = reward.money, Meat = reward.meat, Metal = reward.metal, Mustard = reward.mustard,
                 Experience = reward.experienceReward, Items = loot.Select(SerializeLoot).ToArray()
             };
-            var bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(payout));
-            using (var stream = new FileStream(PendingReward + ".new", FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                stream.Write(bytes, 0, bytes.Length);
-                stream.Flush(true);
-            }
-            File.Move(PendingReward + ".new", PendingReward);
-            foreach (var id in guests.Prepend(session.LocalId))
-            {
-                payout.Apply(accounts[id]);
-                wallets.Refresh(id);
-                session.RefreshStash(id);
-            }
-            File.Delete(PendingReward);
+            journal.Submit(payout,p => JsonConvert.SerializeObject(p));
             session.PublishBalances(wallets);
-            Debug.Log($"[Orders] Full payout players={1+guests.Length} items={payout.Items.Length} money={payout.Money} XP={payout.Experience}");
+            if (!journal.Has(receipt)) Debug.Log($"[Orders] Full payout players={1+guests.Length} items={payout.Items.Length} money={payout.Money} XP={payout.Experience}");
         }
     }
 }
