@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Footlong;
+using Footlong.Content;
+using Footlong.Serialization;
 using HarmonyLib;
 using UnityEngine;
 
@@ -29,6 +31,37 @@ namespace RetubedCoop
         private static TrackedPose Pose(Vector3 p, Quaternion q) =>
             new TrackedPose(p.x,p.y,p.z,q.x,q.y,q.z,q.w);
 
+        private readonly List<AttachmentMount> mounts = new List<AttachmentMount>();
+        private readonly HashSet<Transform> visited = new HashSet<Transform>();
+
+        private void Fittings(Transform source, Vector3 origin, Quaternion rotation, uint parent, uint parentId)
+        {
+            visited.Clear();
+            var inv = Quaternion.Inverse(rotation);
+            void Add(Component c)
+            {
+                if (!c || look.FittingCount >= Appearance.MaxFittings ||
+                    !c.TryGetComponent<SerializableObjectRoot>(out var root) || !visited.Add(root.transform)) return;
+                var def = root.ItemDef.GetAsset();
+                if (!def || !catalog.TryGetId(def, out var id)) return;
+                var p = inv * (root.transform.position - origin);
+                if (p.sqrMagnitude > 4) return;
+                look.Fittings[look.FittingCount++] = new Appearance.Fitting {
+                    Parent = parent, ParentId = parentId, Item = id,
+                    Pose = Pose(p, inv * root.transform.rotation)
+                };
+                if (c is Attachment part)
+                    foreach (var sub in part.SubMounts)
+                        if (sub) foreach (var child in sub.MountedAttachments) Add(child);
+            }
+            if (source.TryGetComponent<FirearmBase>(out var gun))
+                foreach (var well in gun.GetMagazineWells())
+                    if (well) Add(well.CurrentMagazine);
+            source.GetComponentsInChildren(true, mounts);
+            foreach (var mount in mounts)
+                foreach (var part in mount.MountedAttachments) Add(part);
+        }
+
         private void Gear()
         {
             float height = player.Head.position.y - player.Playspace.position.y;
@@ -36,6 +69,15 @@ namespace RetubedCoop
             var inv = Quaternion.Inverse(Quaternion.Euler(0, player.Head.eulerAngles.y, 0));
             System.Array.Clear(look.Gear, 0, look.Gear.Length);
             look.Count = 0;
+            look.FittingCount = 0;
+            void Held(InteractionHand hand, uint side)
+            {
+                var gun = HeldGunView.Held(hand);
+                if (gun && gun.itemDef && catalog.TryGetId(gun.itemDef, out var id))
+                    Fittings(gun.transform, gun.transform.position, gun.transform.rotation, Appearance.Capacity+side, id);
+            }
+            Held(player.LeftInteractionHand, 0);
+            Held(player.RightInteractionHand, 1);
             pockets.Clear();
             foreach (var pocket in player.pockets.AllPockets()) if (pocket) pockets.Add(pocket);
             for (int i = 0; i < slots.Length; i++)
@@ -72,6 +114,9 @@ namespace RetubedCoop
                 if (offset.sqrMagnitude > 9 || !(scale > 0 && scale <= 3)) continue;
                 if (!catalog.TryGetId(stored.Def.Item, out look.Items[look.Count])) continue;
                 look.Mounts[look.Count] = Pose(offset, inv*t.rotation);
+                var origin = stored.PocketOrigin;
+                Fittings(stored.transform, origin.WorldPosition(stored.transform), origin.WorldRotation(stored.transform),
+                    (uint)look.Count, look.Items[look.Count]);
                 look.Scale[look.Count++] = scale;
             }
         }
@@ -94,6 +139,56 @@ namespace RetubedCoop
         }
 
         private Pocket trialPocket;
+        private Interactable drawnTrial;
+        // Desktop hands lack tracking. Translate the captured root and muzzle together
+        // into the simulated hand frame without disturbing the physical magazine joint.
+        public HeldGun TrialPose(FirearmBase gun, TrackedPose hand, TrackedPose head)
+        {
+            if (!gun) return default;
+            var captured = HeldGunView.Capture(catalog, gun, PresencePlugin.Capture(gun.transform));
+            if (captured.Item == 0) return default;
+            var r = captured.Root;
+            TrackedPose Move(TrackedPose p) => new TrackedPose(hand.X + (p.X-r.X), hand.Y + (p.Y-r.Y),
+                hand.Z + (p.Z-r.Z), p.Qx, p.Qy, p.Qz, p.Qw);
+            var trial = new HeldGun(captured.Item, Move(r), Move(captured.Muzzle));
+            return trial.ValidFor(head) ? trial : default;
+        }
+
+        public int DrawFrames { get; private set; }
+        public void CheckDraw(HeldGun gun)
+        {
+            if (!drawnTrial) return;
+            if (gun.Item == 0) throw new System.Exception("Trial pistol lost desktop grip or outside reach.");
+            if (look.Count != 0 || look.FittingCount != 1 ||
+                look.Fittings[0].Parent != Appearance.Capacity+1 || look.Fittings[0].ParentId != gun.Item) return;
+            DrawFrames++;
+        }
+
+        public void CleanupTrial()
+        {
+            if (!drawnTrial) return;
+            var hand = player.RightInteractionHand;
+            var collider = hand.collider;
+            try
+            {
+                hand.collider = null;
+                if (hand.HoldingInteractable)
+                {
+                    hand.HoldingInteractable.disableHandlingAudio.Set(20);
+                    hand.HoldingInteractable.ForceDrop();
+                }
+            }
+            finally { hand.collider = collider; }
+            var well = drawnTrial.GetComponent<FirearmBase>().GetMagazineWell(0);
+            var magazine = well.CurrentMagazine;
+            if (magazine)
+            {
+                well.RemoveMagazine(false, false, false);
+                Object.Destroy(magazine.gameObject);
+            }
+            Object.Destroy(drawnTrial.gameObject);
+            drawnTrial = null;
+        }
         public void DrawTrial()
         {
             if (!trialPocket) return;
@@ -101,6 +196,12 @@ namespace RetubedCoop
             if (!stored) throw new System.Exception("Trial holster is empty.");
             trialPocket.Remove(stored);
             trialPocket = null;
+            var grip = drawnTrial = stored.GetComponent<Interactable>();
+            // The desktop test rig has no velocity samples for native grab audio.
+            grip.disableHandlingAudio.Set(20);
+            player.RightInteractionHand.ForceGrab(grip);
+            player.RightInteractionHand.doNotDrop.Set(20);
+            Debug.Log("[Look] Draw grip " + HeldGunView.Held(player.RightInteractionHand));
             Debug.Log("[Look] Removed pistol from native holster.");
         }
 
@@ -118,6 +219,11 @@ namespace RetubedCoop
             if (guest && !slots[7].Occupied) slots[7].Store(Spawn("Item/Gloves_Camo_1"), false);
             Gear();
             var gun = Spawn("M1911A1");
+            var well = gun.GetComponent<FirearmBase>().GetMagazineWell(0);
+            var magDef = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d =>
+                d.TryGetProperty<ItemRoundContainerDef>(out var container) && well.CompatibleType(container.Type));
+            var mag = Items.SpawnItem(magDef, gun.transform.position, gun.transform.rotation).GetComponent<Magazine>();
+            if (!well.TryInsertMagazine(mag, 1f, true)) throw new System.Exception("Trial magazine failed to seat.");
             trialPocket = pockets.First(p => p.name.Contains("Holster") && p.CanStore(gun));
             trialPocket.Store(gun, false);
             Debug.Log($"[Look] Trial hat={slots[0].Worn} belt={slots[3].Worn} handgun={trialPocket} slots={pockets.Count} height={look.Height}");

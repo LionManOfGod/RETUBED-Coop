@@ -6,7 +6,15 @@ namespace RetubedCoop
     public sealed class Appearance
     {
         public const int Slots = 9, Capacity = 24, Fingers = 26;
-        public const int Header = 168, MaxSize = Header + Capacity * 36;
+        public const int Header = 168, MaxSize = 1200, FittingSize = 40, MaxFittings = 24;
+        public struct Fitting
+        {
+            // Pocket index, or Capacity + hand index. ParentId guards against a newer hand pose.
+            public uint Parent, ParentId, Item;
+            public TrackedPose Pose;
+        }
+        public readonly Fitting[] Fittings = new Fitting[MaxFittings];
+        public int FittingCount;
         public const int HandSize = 40 + 28 * (Fingers + 1);
         public readonly uint[] Worn = new uint[Slots];
         public readonly TrackedPose[] Gear = new TrackedPose[3];
@@ -31,7 +39,9 @@ namespace RetubedCoop
                 return HandSize;
             }
             PosePacket.WriteFloat(b, 40, Height);
-            PosePacket.Write(b, 44, (uint)Count);
+            int end = Header + Count * 36;
+            int fitted = Math.Min(FittingCount, (MaxSize - end) / FittingSize);
+            PosePacket.Write(b, 44, (uint)(Count | (fitted << 8)));
             for (int i = 0; i < Slots; i++) PosePacket.Write(b, 48 + 4*i, Worn[i]);
             for (int i=0; i<3; i++) PosePacket.WritePose(b,84+i*28,Gear[i]);
             for (int i = 0; i < Count; i++)
@@ -41,7 +51,16 @@ namespace RetubedCoop
                 PosePacket.WritePose(b, at+4, Mounts[i]);
                 PosePacket.WriteFloat(b, at+32, Scale[i]);
             }
-            return Header + Count * 36;
+            for (int i = 0; i < fitted; i++)
+            {
+                var f = Fittings[i];
+                PosePacket.Write(b, end, f.Parent);
+                PosePacket.Write(b, end+4, f.ParentId);
+                PosePacket.Write(b, end+8, f.Item);
+                PosePacket.WritePose(b, end+12, f.Pose);
+                end += FittingSize;
+            }
+            return end;
         }
 
         private static bool Local(TrackedPose p, float limit) =>
@@ -61,8 +80,20 @@ namespace RetubedCoop
             else
             {
                 float height = PosePacket.ReadFloat(b, 40);
-                uint n = PosePacket.Read(b, 44);
-                if (!(height >= .2f && height <= 3f) || n > Capacity || length != Header + n*36) return false;
+                uint counts = PosePacket.Read(b, 44);
+                int n = (int)(counts & 255), fitted = (int)(counts >> 8);
+                int end = Header + n * 36;
+                if (!(height >= .2f && height <= 3f) || n > Capacity || fitted > MaxFittings ||
+                    length != end + fitted * FittingSize) return false;
+                for (int i=0; i<fitted; i++)
+                {
+                    int at = end + i*FittingSize;
+                    uint parent = PosePacket.Read(b, at);
+                    uint baseId = PosePacket.Read(b, at+4);
+                    if (parent > Capacity+1 || baseId == 0 || PosePacket.Read(b, at+8) == 0 ||
+                        (parent < Capacity && (parent >= n || baseId != PosePacket.Read(b, Header+(int)parent*36))) ||
+                        !Local(PosePacket.ReadPose(b, at+12), 2f)) return false;
+                }
                 for (int i = 0; i < n; i++)
                 {
                     int at = Header + i*36;
@@ -79,8 +110,14 @@ namespace RetubedCoop
                 Height = height;
                 Count = (int)n;
                 for (int i = 0; i < Slots; i++) Worn[i] = PosePacket.Read(b, 48 + 4*i);
-                for (int i=0; i<3; i++) PosePacket.WritePose(b,84+i*28,Gear[i]);
-            for (int i = 0; i < Count; i++)
+                FittingCount = fitted;
+                for (int i=0; i<fitted; i++)
+                {
+                    int at = end + i*FittingSize;
+                    Fittings[i] = new Fitting { Parent = PosePacket.Read(b,at), ParentId = PosePacket.Read(b,at+4),
+                        Item = PosePacket.Read(b,at+8), Pose = PosePacket.ReadPose(b,at+12) };
+                }
+                for (int i = 0; i < Count; i++)
                 {
                     int at = Header + i*36;
                     Items[i] = PosePacket.Read(b, at);

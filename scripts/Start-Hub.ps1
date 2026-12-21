@@ -272,7 +272,7 @@ try {
         }
         if ($Pair -and $Combat -and !$Campaign -and $env:RETUBED_COOP_TRIAL_LOOK -eq '1') {
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS remote outfit, gloves, headwear and holstered pistol.' -Quiet) -or
-                (!$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS remote holster cleared.' -Quiet))) {
+                (!$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS remote holster cleared. Magazine visible on drawn pistol.' -Quiet))) {
                 throw 'Remote player appearance or holster trial incomplete.'
             }
             Write-Host 'PASS mirror clothing, gloves and native holster'

@@ -13,7 +13,7 @@ namespace RetubedCoop
         private readonly IPEndPoint host;
         private readonly byte[] session;
         private uint room;
-        private readonly byte[] incoming = new byte[ExtractedItem.Maximum + 1];
+        private readonly byte[] incoming = new byte[Math.Max(ExtractedItem.Maximum, Appearance.MaxSize) + 1];
         private readonly byte[] itemBuffer = new byte[ItemState.Size];
         public event Action<ItemState, long> ItemReceived;
         private readonly byte[] enemyBuffer = new byte[EnemySnapshot.Size];

@@ -77,6 +77,12 @@ Type 27 is a complete appearance snapshot at most every 100 ms. It
 includes sequence, pose timestamp, height, pocket count, nine wearable
 IDs, three gear mounts and up to 24 visible pocket items. Each item
 uses 36 bytes for catalog ID, pose relative to head yaw and scale.
+The low byte of the count stores the number of pockets and the upper
+bits count trailing 40-byte fittings. Each fitting identifies a pocket
+or hand, base item, fitted item and local pose. Pockets use the native
+pocket origin and hands use the firearm transform. A new snapshot
+replaces the entire list. Up to 24 fittings fit within the 1200-byte
+packet budget, falling to four when all 24 pocket entries are in use.
 Types 28 and 29 send left and right glove roots relative to the
 controller and 26 local bone poses each. Hosts validate sender route,
 freshness, local bounds and ordering before relaying. Full snapshots

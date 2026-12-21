@@ -324,10 +324,14 @@ namespace RetubedCoop
                                     var point = player.Head.position + yaw*new Vector3(x,-.46f,.28f);
                                     return new TrackedPose(point.x,point.y,point.z,yaw.x,yaw.y,yaw.z,yaw.w);
                                 }
-                                frame = new PoseFrame(frame.Sequence,frame.TimeMilliseconds,p,TestHand(-.39f),TestHand(.39f));
+                                var hand = TestHand(.39f);
+                                var gun = HeldGunView.Held(player.RightInteractionHand);
+                                var drawn = appearance.TrialPose(gun, hand, p);
+                                frame = new PoseFrame(frame.Sequence,frame.TimeMilliseconds,p,TestHand(-.39f),hand,default,drawn);
                             }
                             session.Publish(frame);
                             appearance.Publish(session, now);
+                            if (trialLook && guest) appearance.CheckDraw(frame.RightGun);
                         }
                         if (simulated != null && !Paused(now))
                         {
@@ -421,7 +425,7 @@ namespace RetubedCoop
                         resumeAt = pauseAt + RemoteTrack.TimeoutMs + 900;
                     }
                     if (trialLook && guest && capturedLook && now > resumeAt + 1500) appearance.DrawTrial();
-                    if (trialLook && (!capturedLook || (!guest && !sawDraw))) return;
+                    if (trialLook && (!capturedLook || (guest ? appearance.DrawFrames < 10 : !sawDraw))) return;
                     if (now < resumeAt + (guest ? 2500 : 1000)) return;
                     if (!guest && (!sawDisconnect || session.Accepted < resumedPackets + 10)) return;
                     if (pingTrial != null && (!voice.Verified || pings == null ||
@@ -702,22 +706,6 @@ namespace RetubedCoop
                 Move(markers[0], frame.Head, blend);
                 Move(markers[1], frame.LeftHand, blend);
                 Move(markers[2], frame.RightHand, blend);
-                if (session.Looks.TryGetValue(entry.Key, out var look) && look.Seen[0])
-                {
-                    if (!viewsByPlayer.TryGetValue(entry.Key, out var view))
-                        viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers));
-                    view.Update(look, blend);
-                    if (trialLook && !capturedLook && pauseAt != 0 && clock.ElapsedMilliseconds > resumeAt + 500)
-                    {
-                        view.Capture(look, guest);
-                        capturedLook = true;
-                    }
-                    if (trialLook && capturedLook && !guest && !sawDraw && look.Count == 0)
-                    {
-                        sawDraw = true;
-                        Debug.Log("[Look] PASS remote holster cleared.");
-                    }
-                }
                 if (combat)
                 {
                     var pairViews = guns[entry.Key];
@@ -729,6 +717,22 @@ namespace RetubedCoop
                         {
                             firearmAimA = left, firearmAimB = right
                         };
+                    }
+                }
+                if (session.Looks.TryGetValue(entry.Key, out var look) && look.Seen[0])
+                {
+                    if (!viewsByPlayer.TryGetValue(entry.Key, out var view))
+                        viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers));
+                    view.Update(look, blend, combat ? guns[entry.Key] : null);
+                    if (trialLook && !capturedLook && pauseAt != 0 && clock.ElapsedMilliseconds > resumeAt + 500)
+                    {
+                        view.Capture(look, guest);
+                        capturedLook = true;
+                    }
+                    if (trialLook && capturedLook && !guest && !sawDraw && look.Count == 0 && view.HasHandMagazine(look, guns[entry.Key][1]))
+                    {
+                        sawDraw = true;
+                        Debug.Log("[Look] PASS remote holster cleared. Magazine visible on drawn pistol.");
                     }
                 }
             }
@@ -820,6 +824,7 @@ namespace RetubedCoop
             fire = null;
             enemies?.Dispose();
             enemies = null;
+            appearance?.CleanupTrial();
             appearance = null;
             player = null;
             appliedRevision = null;

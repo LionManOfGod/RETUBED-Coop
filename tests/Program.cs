@@ -617,6 +617,9 @@ static partial class Program
         look.Scale[0] = .5f;
         var joint = new TrackedPose(.05f, .01f, 0, 0,0,0,1);
         look.Mounts[0] = joint;
+        look.FittingCount = 2;
+        look.Fittings[0] = new Appearance.Fitting { Parent = 0, ParentId = 72, Item = 73, Pose = joint };
+        look.Fittings[1] = new Appearance.Fitting { Parent = Appearance.Capacity+1, ParentId = 86, Item = 99, Pose = joint };
         look.Worn[7] = 41;
         look.Worn[8] = 42;
         for (int i=0; i<=Appearance.Fingers; i++) look.Hands[0][i] = joint;
@@ -628,15 +631,21 @@ static partial class Program
         b.Pump(30);
         Check(b.Looks.TryGetValue(a.LocalId, out var peer) && peer.Count == 1 && peer.Items[0] == 72 &&
             peer.Worn[7] == 41 && peer.Worn[8] == 42 && peer.Hands[0][26].Equals(joint), "glove and holster relay");
+        Check(peer.FittingCount == 2 && peer.Fittings[0].Item == 73 && peer.Fittings[0].Pose.Equals(joint) &&
+            peer.Fittings[1].Parent == Appearance.Capacity+1 && peer.Fittings[1].ParentId == 86, "weapon fitting relay");
         var packet = new byte[Appearance.MaxSize];
         int length = look.Encode(packet, key.ToByteArray(), 18, a.LocalId, 0, 50);
         using var fake = new UdpClient(bind);
         fake.Send(packet, length, host.LocalEndpoint);
+        look.Fittings[0].ParentId = 43;
+        a.PublishLook(look, 0);
+        look.Fittings[0].ParentId = 72;
         look.Scale[0] = float.NaN;
         a.PublishLook(look, 0);
         Thread.Sleep(20);
         host.Pump(80);
-        Check(host.Rejected == 2 && host.Looks[a.LocalId].Scale[0] == .5f, "spoof and nonfinite appearance");
+        Check(host.Rejected == 3 && host.Looks[a.LocalId].Scale[0] == .5f && host.Looks[a.LocalId].Fittings[0].ParentId == 72, "spoof and nonfinite appearance");
+        look.FittingCount = 0;
         look.Count = 0;
         look.Worn[7] = 0;
         a.PublishLook(look,0);
@@ -644,10 +653,23 @@ static partial class Program
         host.Pump(110);
         Thread.Sleep(20);
         b.Pump(125);
-        Check(peer.Count == 0 && peer.Worn[7] == 0 && peer.Worn[8] == 42, "unholster and independent glove change");
+        Check(peer.Count == 0 && peer.FittingCount == 0 && peer.Worn[7] == 0 && peer.Worn[8] == 42, "unholster and independent glove change");
         host.Pump(5000);
         Check(host.Looks.Count == 0, "cleanup on tracking expiry");
-        Console.WriteLine("PASS wearable and holster relay, glove joints, removal, expiry and sender checks");
+        look.Count = Appearance.Capacity;
+        look.FittingCount = Appearance.MaxFittings;
+        for (int i=0; i<look.Count; i++)
+        {
+            look.Items[i] = 72;
+            look.Scale[i] = 1;
+            look.Mounts[i] = joint;
+        }
+        for (int i=1; i<look.FittingCount; i++) look.Fittings[i] = look.Fittings[0];
+        length = look.Encode(packet, key.ToByteArray(), 18, a.LocalId, 0, 80);
+        var full = new Appearance();
+        Check(length <= 1200 && !full.Accept(packet, length-1, 0, 1) && full.Accept(packet,length,0,2) &&
+            full.FittingCount == 4 && full.Count == Appearance.Capacity, "maximum pocket packet and fitting budget");
+        Console.WriteLine("PASS wearable, holster and fitting relay, glove joints, removal, expiry and sender checks");
     }
 
     static void Main()

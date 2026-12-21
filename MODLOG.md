@@ -424,3 +424,15 @@ The Upper Reach trial passed the body, clothing and glove checks on
 both peers. Game logs still recorded Throwable and VirtualJoint errors.
 Headset alignment, attachment variants and other gear combinations
 remain unverified. Remote holster contents are display only.
+
+## Weapon fittings in player views
+
+The appearance trial now seats a magazine in each pistol and uses
+ForceGrab on the guest after removing it from Pocket_Holster_R0.
+The desktop trial translates the captured root and muzzle to the
+simulated hand. In the 21:21 run the host confirmed an empty holster
+and a magazine renderer attached to the drawn M1911A1. Both desktop
+clients exited with zero exceptions. All 30 standalone groups passed,
+including wrong parent rejection and the full pocket packet limit.
+Other mounted accessories, shared world attachment changes and actual
+VR controller alignment still require in-game verification.

@@ -22,7 +22,7 @@ namespace RetubedCoop
         private readonly SosigSkeleton skeleton;
         private readonly MaterialPropertyBlock matrices = new MaterialPropertyBlock();
         private readonly List<Renderer> skins = new List<Renderer>();
-        private readonly Part[] parts = new Part[Appearance.Slots + Appearance.Capacity];
+        private readonly Part[] parts = new Part[Appearance.Slots + Appearance.Capacity + Appearance.MaxFittings];
         private readonly Transform[][] fingers = new Transform[2][];
         private uint last;
         public bool HasBody { get; }
@@ -215,7 +215,44 @@ namespace RetubedCoop
             Debug.Log($"[Look] Glove {which} {glove.name} bones={fingers[side].Length}");
         }
 
-        public void Update(Appearance state, float blend)
+        private const int FirstFitting = Appearance.Slots + Appearance.Capacity;
+        public bool HasHandMagazine(Appearance state, HeldGunView hand)
+        {
+            var part = parts[FirstFitting];
+            var f = state.Fittings[0];
+            return state.FittingCount == 1 && f.Parent == Appearance.Capacity+1 &&
+                part != null && part.Mount && part.Mount == hand.RootFor(f.ParentId) &&
+                part.Visuals.Count == 1 && part.Visuals[0].GetComponentInChildren<Renderer>();
+        }
+
+        private void Fit(Appearance state, HeldGunView[] hands)
+        {
+            for (int i=0; i<Appearance.MaxFittings; i++)
+            {
+                int index = FirstFitting + i;
+                if (i >= state.FittingCount) { Remove(index); continue; }
+                var f = state.Fittings[i];
+                var parent = f.Parent < Appearance.Capacity ?
+                    parts[Appearance.Slots + f.Parent]?.Visuals[0].transform :
+                    hands?[f.Parent - Appearance.Capacity].RootFor(f.ParentId);
+                if (!parent) { Remove(index); continue; }
+                var part = parts[index];
+                if (part == null || part.Id != f.Item || part.Mount != parent)
+                {
+                    Remove(index);
+                    if (!items.TryGetValue(f.Item, out var item) || !item.HasProperty<ItemStorableDef>()) continue;
+                    part = parts[index] = new Part { Id = f.Item, Asset = item.Prefab.GetHandle(), Mount = parent };
+                    var template = part.Asset.Object;
+                    if (!template.GetComponent<Magazine>() && !template.GetComponent<Attachment>()) continue;
+                    var child = Child(parent, item.name);
+                    EnemyView.AddRigidMeshes(template.transform, child);
+                    part.Visuals.Add(child.gameObject);
+                }
+                if (part.Visuals.Count > 0) Local(part.Visuals[0].transform, f.Pose, 1);
+            }
+        }
+
+        public void Update(Appearance state, float blend, HeldGunView[] hands)
         {
             var head = markers[0];
             var yaw = Quaternion.Euler(0, head.eulerAngles.y, 0);
@@ -243,6 +280,7 @@ namespace RetubedCoop
                 if (mount.gameObject.activeSelf) Local(mount, state.Gear[i], blend);
             }
             for (int i=0; i<Appearance.Capacity; i++) Pocket(i, state, blend);
+            Fit(state, hands);
             for (int side=0; side<2; side++)
             {
                 var joints = fingers[side];
@@ -269,6 +307,8 @@ namespace RetubedCoop
             var layers = renderers.Select(r => r.gameObject.layer).ToArray();
             Debug.Log($"[Look] Trial capture skins={skins.Count} renderers={renderers.Length} hands={state.Seen[1]}/{state.Seen[2]} pockets={state.Count} height={state.Height}");
             if (!Dressed || parts[Appearance.Slots] == null ||
+                state.FittingCount != 1 || parts[FirstFitting] == null ||
+                !parts[FirstFitting].Visuals[0].GetComponentInChildren<Renderer>() ||
                 !parts[Appearance.Slots].Visuals[0].GetComponentInChildren<Renderer>() ||
                 !items[state.Worn[6]].name.Contains(guest ? "Handy" : "Security") || !state.Seen[1] || !state.Seen[2] || state.Count != 1 ||
                 !items[state.Items[0]].name.Contains("M1911") || fingers.Any(f => f == null || f.Length != 26) ||

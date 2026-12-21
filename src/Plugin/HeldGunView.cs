@@ -11,6 +11,7 @@ namespace RetubedCoop
         private uint id;
         private ObjectHandle<GameObject> handle;
         private Transform root;
+        public Transform RootFor(uint item) => id == item ? root : null;
 
         public static FirearmBase Held(InteractionHand hand) =>
             hand.IsHoldingSomething && hand.HoldingInteractable
