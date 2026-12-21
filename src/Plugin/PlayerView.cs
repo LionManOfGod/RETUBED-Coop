@@ -132,11 +132,23 @@ namespace RetubedCoop
             parts[i] = null;
         }
 
-        internal void SyncParkedWear(Appearance look)
+        internal void SyncParkedWear(Appearance look,HeldGunView[] hands)
         {
             if (!built) return;
             for (int i=0; i<Appearance.PhysicalSlots; i++)
                 if (look.Worn[i] == 0 && parts[i]?.Id != 0) Dress(i,0);
+            uint removed = look.RemovedGear >> Appearance.PhysicalSlots;
+            if (removed == 0) return;
+            for (int i=0; i<Appearance.Capacity; i++)
+                if ((removed & (1u << i)) != 0) Remove(Appearance.Slots+i);
+            for (int i=0; i<2; i++)
+                if ((removed & (1u << (Appearance.Capacity+i))) != 0)
+                {
+                    hands?[i].Dispose();
+                    Remove(FirstHeld+i);
+                }
+            for (int i=0; i<look.FittingCount; i++)
+                if ((removed & (1u << (int)look.Fittings[i].Parent)) != 0) Remove(FirstFitting+i);
         }
 
         private void Dress(int i, uint id)

@@ -12,7 +12,7 @@ namespace RetubedCoop
     {
         // The host owns the actual assembly. Only catalog IDs and bounded mount data
         // cross the network. The private preview never supplies the saved account record.
-        private ExtractedItem CaptureWeapon(SelfLoadingFirearm gun, int seed)
+        private static ExtractedItem CaptureWeapon(SelfLoadingFirearm gun, int seed, CombatItems items)
         {
             if (gun.GetBarrels().Length != 1 || gun.GetMagazineWells().Length > 1 ||
                 gun.GetInternalMagazines().Any(m => m != null)) return null;
@@ -31,7 +31,7 @@ namespace RetubedCoop
                 var mag = well.CurrentMagazine;
                 if (!well.HasLockedMagazine || !mag.TryGetComponent<SerializableObjectRoot>(out var serial) ||
                     !items.TryGetId(serial.ItemDef.GetAsset(),out weapon.Magazine)) return null;
-                ammo = Capture(mag.gameObject);
+                ammo = Capture(mag.gameObject,items);
                 if (ammo == null) return null;
                 weapon.MagazineSeed = ammo.Seed;
             }
@@ -66,7 +66,7 @@ namespace RetubedCoop
             obj.GetComponentsInChildren<AttachmentMount>(true)
                 .Where(m => m.GetComponentInParent<SerializableObjectRoot>(true)?.gameObject == obj).ToArray();
 
-        private bool RestoreWeapon(GameObject root, ExtractedItem snapshot, List<GameObject> spawned)
+        internal static bool RestoreWeapon(GameObject root, ExtractedItem snapshot, List<GameObject> spawned, CombatItems items)
         {
             if (!root.TryGetComponent<SelfLoadingFirearm>(out var gun) || gun.GetBarrels().Length != 1) return false;
             var weapon = snapshot.Gun;
@@ -102,7 +102,7 @@ namespace RetubedCoop
                 var obj = Items.SpawnItem(def,root.transform.position,root.transform.rotation);
                 spawned.Add(obj);
                 if (!obj || !obj.TryGetComponent<Magazine>(out var mag) ||
-                    !Restore(obj,new ExtractedItem(weapon.MagazineSeed,snapshot.Rounds)) ||
+                    !Restore(obj,new ExtractedItem(weapon.MagazineSeed,snapshot.Rounds),items) ||
                     !well.TryInsertMagazine(mag,1f,true)) return false;
                 // A linear well normally locks on the next physics tick. The grid
                 // deactivates the assembly immediately, so finish the native load now.
@@ -110,7 +110,7 @@ namespace RetubedCoop
                     !(bool)AccessTools.Method(typeof(MagazineWell),"LockMagazine").Invoke(well,new object[] { true }))
                     return false;
             }
-            var actual = CaptureWeapon(gun,snapshot.Seed);
+            var actual = CaptureWeapon(gun,snapshot.Seed,items);
             return actual != null && SameWeapon(actual,snapshot);
         }
 

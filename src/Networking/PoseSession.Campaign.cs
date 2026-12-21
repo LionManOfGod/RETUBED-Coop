@@ -121,6 +121,7 @@ namespace RetubedCoop
             checks.Clear();
             droppedWear.Clear();
             transferredWear.Clear();
+            personalGear.Clear();
             nextRenewal = 0;
             restoredSequence = null;
             inactive.Clear();

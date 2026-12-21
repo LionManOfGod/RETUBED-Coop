@@ -9,7 +9,7 @@ namespace RetubedCoop
         internal Action<uint> RemoveWearable;
         private sealed class WearReceipt
         {
-            internal readonly uint[] Tokens = new uint[Appearance.PhysicalSlots];
+            internal readonly uint[] Tokens = new uint[Appearance.DropSlots];
             internal uint Sequence, Mask;
             internal long Next;
         }
@@ -40,6 +40,8 @@ namespace RetubedCoop
                         receipt.Mask |= 1u << i;
                         look.Worn[i] = 0;
                     }
+                    DropPersonal(id,track,look,receipt);
+                    look.RemovedGear = receipt.Mask;
                     // A handshake crossing the deadline needs the new receipts.
                     if (receipt.Mask != 0) { track.ResumedThrough = null; track.NextResume = 0; }
                 }
@@ -58,7 +60,8 @@ namespace RetubedCoop
                 !Parked(id) || !looks.TryGetValue(id,out var look) || !look.Seen[0] ||
                 unchecked((int)(PosePacket.Read(incoming,32)-look.Sequence[0])) < 0) return false;
             uint mask = PosePacket.Read(incoming,36);
-            if (mask == 0 || mask >= 1u << Appearance.PhysicalSlots) return false;
+            if (mask == 0) return false;
+            if (PosePacket.Read(incoming,32) == look.Sequence[0]) look.RemovedGear = mask;
             for (int i=0; i<Appearance.PhysicalSlots; i++)
                 if ((mask & (1u << i)) != 0) look.Worn[i] = 0;
             return true;
@@ -67,14 +70,14 @@ namespace RetubedCoop
         private void WriteWear(ulong id)
         {
             droppedWear.TryGetValue(id,out var receipt);
-            for (int i=0; i<Appearance.PhysicalSlots; i++)
+            for (int i=0; i<Appearance.DropSlots; i++)
                 PosePacket.Write(resumePacket,68+i*4,receipt?.Tokens[i] ?? 0);
         }
 
         private uint ClearWear()
         {
             uint mask = 0;
-            for (int i=0; i<Appearance.PhysicalSlots; i++)
+            for (int i=0; i<Appearance.DropSlots; i++)
             {
                 uint token = PosePacket.Read(incoming,68+i*4);
                 if (token == 0) continue;

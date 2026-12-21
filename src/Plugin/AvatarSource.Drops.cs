@@ -33,7 +33,7 @@ namespace RetubedCoop
             if (!stored) return;
             if (!tokens.TryGetValue(stored,out uint token))
             {
-                if (tokens.Count >= 1024 || !SimpleWear(stored,index,out _)) return;
+                if (nextToken >= 1024 || !SimpleWear(stored,index,out _)) return;
                 tokens.Add(stored,token=++nextToken);
                 originals.Add(token,stored);
             }
@@ -60,6 +60,7 @@ namespace RetubedCoop
                 slots[0].Store(Items.SpawnItem(catalog.TrialItem("extref://footlong.base/SosigHeadwear_HardHat"),
                     player.Head.position+Vector3.up,Quaternion.identity).GetComponent<Storable>(),false);
             trialHat = slots[0].GetMainStored();
+            EquipTrialPistol();
             if (!SimpleWear(trialHat,0,out _)) throw new System.InvalidOperationException("Unsupported trial headwear.");
         }
 

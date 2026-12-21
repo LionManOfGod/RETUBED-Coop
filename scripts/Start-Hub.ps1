@@ -473,6 +473,13 @@ try {
                     @(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] PASS removed original guest headwear.').Count -ne 1) {
                     throw 'Expected one physical headwear drop and one guest removal.'
                 }
+                $sentPistol = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Sent personal pistol index=\d+ seed=(-?\d+)')
+                if ($sentPistol.Count -ne 1) { throw 'Missing personal pistol snapshot.' }
+                $identity = $sentPistol[0].Matches[0].Groups[1].Value
+                if (@(Select-String -LiteralPath $log.FullName -Pattern "Restored personal M1911A1 seed=$identity chamber=[1-9]\d* rounds=3 mounts=1").Count -ne 1 -or
+                    @(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] PASS removed guest pistol assembly.').Count -ne 1) {
+                    throw 'Expected one loaded pistol drop and one guest assembly removal.'
+                }
                 foreach ($proof in @('[Disconnect] PASS retained avatar and released physical belt item at 30 seconds.',
                         'Reconnected to standing avatar.',
                         'PASS verified new guest endpoint on reconnect.')) {

@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+using Footlong;
+using Footlong.Content;
+using Footlong.Serialization;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace RetubedCoop
+{
+    internal sealed partial class AvatarSource
+    {
+        private readonly Interactable[] pocketRoots = new Interactable[Appearance.Capacity];
+        private readonly Dictionary<Interactable,uint> weaponTokens = new();
+        private readonly Dictionary<uint,Interactable> weaponOriginals = new();
+        private Interactable trialWeapon;
+        private bool loggedWeapon;
+
+        private void PublishPersonal(PoseSession session)
+        {
+            for (int i=0; i<look.Count; i++) SendItem(session,i,pocketRoots[i]);
+            var left = player.LeftInteractionHand;
+            var right = player.RightInteractionHand;
+            var a = left.IsHoldingSomething ? SharedItems.Primary(left.HoldingInteractable) : null;
+            var b = right.IsHoldingSomething ? SharedItems.Primary(right.HoldingInteractable) : null;
+            SendItem(session,Appearance.Capacity,a);
+            if (a != b) SendItem(session,Appearance.Capacity+1,b);
+        }
+
+        private void SendItem(PoseSession session,int index,Interactable item)
+        {
+            if (!item || (!item.GetComponent<SelfLoadingFirearm>() && !item.GetComponent<Magazine>()) ||
+                !item.TryGetComponent<SerializableObjectRoot>(out var serial) ||
+                !catalog.TryGetId(serial.ItemDef.GetAsset(),out uint content)) return;
+            if (index < Appearance.Capacity && look.Items[index] != content) return;
+            if (!weaponTokens.TryGetValue(item,out var token))
+            {
+                if (nextToken >= 1024) return;
+                weaponTokens.Add(item,token=++nextToken);
+                weaponOriginals.Add(token,item);
+            }
+            var snapshot = PrivateExtraction.Capture(item.gameObject,catalog);
+            if (snapshot == null) return;
+            session.PublishPersonal(look,index,token,content,snapshot);
+            if (trialWeapon == item && !loggedWeapon)
+            {
+                loggedWeapon = true;
+                Debug.Log($"[Disconnect] Sent personal pistol index={index} seed={snapshot.Seed}");
+            }
+        }
+
+        internal void ClearOriginal(uint token,SharedItems shared)
+        {
+            if (!weaponOriginals.TryGetValue(token,out var item)) { RemoveWear(token); return; }
+            if (item)
+            {
+                var stored = item.Root.GetComponent<Storable>();
+                if (stored && stored.IsInStorage) stored.inStorage.Remove(stored);
+                if (item == trialWeapon) Debug.Log("[Disconnect] PASS removed guest pistol assembly.");
+                shared.ConsumeAssembly(item);
+                weaponTokens.Remove(item);
+            }
+            weaponOriginals.Remove(token);
+            gearAt = 0;
+        }
+
+        internal bool DropPersonal(SharedItems shared,uint content,ExtractedItem data,TrackedPose anchor)
+        {
+            if (!catalog.TryGetValue(content,out var def) ||
+                (data.Gun != null ? !def.HasProperty<ItemFirearmDef>() : !def.HasProperty<ItemRoundContainerDef>())) return false;
+            var spawned = new List<GameObject>();
+            try
+            {
+                // Validate attachment prefabs before instantiating anything from a peer snapshot.
+                if (data.Gun != null)
+                    foreach (var mount in data.Gun.Mounts)
+                    {
+                        if (!catalog.TryGetValue(mount.Item,out var accessory)) return false;
+                        var handle = accessory.Prefab.GetHandle();
+                        try { if (!handle.Object || !handle.Object.GetComponent<Attachment>()) return false; }
+                        finally { handle.Release(); }
+                    }
+                var point = new Vector3(anchor.X,anchor.Y-.25f,anchor.Z);
+                var obj = Items.SpawnItem(def,point,Quaternion.identity);
+                if (!obj) return false;
+                spawned.Add(obj);
+                if (!obj.TryGetComponent<Interactable>(out var root) ||
+                    !obj.TryGetComponent<SerializableObjectRoot>(out var serial) ||
+                    (data.Gun != null ? !PrivateExtraction.RestoreWeapon(obj,data,spawned,catalog) :
+                        !PrivateExtraction.Restore(obj,data,catalog))) return false;
+                serial.InstanceSeed = data.Seed;
+                if (!shared.Deploy(root)) return false;
+                spawned.Clear();
+                Debug.Log($"[Disconnect] Restored personal {def.name} seed={data.Seed} chamber={data.Gun?.Chamber} rounds={data.Rounds?.Length} mounts={data.Gun?.Mounts.Length}");
+                return true;
+            }
+            catch (Exception error) { Debug.LogWarning("[Disconnect] Declined gear drop. " + error.Message); return false; }
+            finally
+            {
+                foreach (var obj in spawned) if (obj) { obj.SetActive(false); Object.Destroy(obj); }
+            }
+        }
+
+        private void EquipTrialPistol()
+        {
+            TrialBelt();
+            var obj = HandoffTrial.TravelPistol(catalog,player.Head.position+Vector3.up);
+            trialWeapon = obj.GetComponent<Interactable>();
+            var well = obj.GetComponent<SelfLoadingFirearm>().GetMagazineWell(0);
+            if (!well.HasLockedMagazine &&
+                !(bool)HarmonyLib.AccessTools.Method(typeof(MagazineWell),"LockMagazine").Invoke(well,new object[] { true }))
+                throw new InvalidOperationException("Test pistol magazine failed to lock.");
+            var stored = trialWeapon.Root.GetComponent<Storable>();
+            if (!rightHolster || !rightHolster.CanStore(stored)) throw new InvalidOperationException("Missing test holster.");
+            rightHolster.Store(stored,false);
+            Debug.Log("[Disconnect] Equipped trial pistol.");
+        }
+    }
+}

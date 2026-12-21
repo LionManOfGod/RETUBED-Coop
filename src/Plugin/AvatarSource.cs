@@ -118,7 +118,13 @@ namespace RetubedCoop
                 if (look.Count == Appearance.Capacity) break;
                 if (pocket.virtualPocket && !pocket.virtualPocketSource) continue;
                 var stored = pocket.GetMainStored();
-                if (!stored || !stored.Def || !stored.Def.Item) continue;
+                if (!stored) continue;
+                // Native storage can hold a compound wrapper without a catalog
+                // entry. Its primary child owns the actual definition and mounts.
+                var primary = SharedItems.Primary(stored.interactable);
+                if (primary && primary != stored.interactable && primary.TryGetComponent<Storable>(out var child))
+                    stored = child;
+                if (!stored.Def || !stored.Def.Item) continue;
                 var proxy = (GameObject)Proxy.GetValue(pocket);
                 if (!proxy) continue;
                 var t = proxy.transform;
@@ -126,6 +132,7 @@ namespace RetubedCoop
                 float scale = Mathf.Abs(t.lossyScale.x);
                 if (offset.sqrMagnitude > 9 || !(scale > 0 && scale <= 3)) continue;
                 if (!catalog.TryGetId(stored.Def.Item, out look.Items[look.Count])) continue;
+                pocketRoots[look.Count] = primary;
                 look.Mounts[look.Count] = Pose(offset, inv*t.rotation);
                 var origin = stored.PocketOrigin;
                 fittings.Append(catalog, look, stored.transform, origin.WorldPosition(stored.transform), origin.WorldRotation(stored.transform),
@@ -363,6 +370,7 @@ namespace RetubedCoop
                 gearAt = now + 100;
                 Gear();
                 session.PublishLook(look, 0);
+                if (session.Playing && session.HostEndpoint != null) PublishPersonal(session);
             }
             if (now < handsAt) return;
             handsAt = now + 60;

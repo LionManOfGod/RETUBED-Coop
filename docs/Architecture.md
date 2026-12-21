@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v38 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v39 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -1014,14 +1014,29 @@ the latest appearance was received within one second of the last pose,
 validates the catalog slot and reconstructs one physical item with the
 same seed. Only successful registrations clear the visual. Type 50
 (40 bytes) repeats the appearance sequence and dropped-slot mask to the
-remaining observers every 500 ms. Personal-only weapons, loaded rigs,
-bags and items with extra serialized state are excluded. Cosmetic
-clothing stays on the avatar. The host removes disconnected
+remaining observers every 500 ms. Bits 0 through 5 represent physical
+wearables, 6 through 29 are visible pockets and the last two bits are
+the left and right hands. Cosmetic clothing stays on the avatar.
+Loaded rigs and bags are excluded from the wearable transfer. The host removes disconnected
 members from the travel list when changing levels or returning to the Hub.
 
+Guests send the host type 51 for supported personal self-loading firearms
+and magazines alongside each full appearance update. The packet uses a
+sequence, pose timestamp, pocket or hand index, item token and catalog ID
+at offsets 32 through 48. The extraction format from byte 52 carries the
+instance seed, ordered rounds, chamber, magazine and fitted parts.
+Snapshots are limited to 1200 bytes. The host checks the route, freshness,
+appearance sequence and visible catalog item. A missing or mismatched
+snapshot leaves the original with the guest. Reconstruction uses local
+catalog prefabs and native insertion and attachment checks. A round trip
+must match the snapshot before the host registers a shared item. Only
+one physical drop per guest token is allowed during the level. The
+disconnect trial uses a holstered M1911A1 with a loaded chamber, a
+three-round magazine and a suppressor.
+
 A fresh pose from the original guest ID and party endpoint requests a
-return. The host sends type 46 (92 bytes) with the last accepted sequence,
-head pose, height and six dropped item tokens. The guest teleports once,
+return. The host sends type 46 (196 bytes) with the last accepted sequence,
+head pose, height and 32 dropped item tokens. The guest teleports once,
 removes only the original objects identified by those tokens and
 acknowledges with type 47 (44 bytes), including the anchor sequence,
 last pre-teleport sequence and cleared-slot mask. Retries repeat the acknowledgment. The host accepts movement

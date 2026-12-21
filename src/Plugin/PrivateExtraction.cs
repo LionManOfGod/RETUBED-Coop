@@ -76,10 +76,12 @@ namespace RetubedCoop
                 !mag.GetComponent<Interactable>().IsCompoundBody;
         }
 
-        private ExtractedItem Capture(GameObject root)
+        private ExtractedItem Capture(GameObject root) => Capture(root,items);
+
+        internal static ExtractedItem Capture(GameObject root, CombatItems items)
         {
             int seed = root.GetComponent<SerializableObjectRoot>().InstanceSeed;
-            if (root.TryGetComponent<SelfLoadingFirearm>(out var firearm)) return CaptureWeapon(firearm,seed);
+            if (root.TryGetComponent<SelfLoadingFirearm>(out var firearm)) return CaptureWeapon(firearm,seed,items);
             if (!root.TryGetComponent<Magazine>(out var mag)) return new ExtractedItem(seed);
             if (mag.RoundCount() > ExtractedItem.Limit) return null;
             var loaded = mag.GetLoadedRounds();
@@ -92,7 +94,7 @@ namespace RetubedCoop
             return new ExtractedItem(seed, rounds);
         }
 
-        private bool Restore(GameObject root, ExtractedItem data)
+        internal static bool Restore(GameObject root, ExtractedItem data, CombatItems items)
         {
             root.GetComponent<SerializableObjectRoot>().InstanceSeed = data.Seed;
             if (root.GetComponent<SelfLoadingFirearm>()) return false;
@@ -116,7 +118,7 @@ namespace RetubedCoop
                     return false;
             }
             mag.RoundHolder.SetRounds(loaded);
-            var restored = Capture(root);
+            var restored = Capture(root,items);
             return restored != null && data.Rounds.SequenceEqual(restored.Rounds);
         }
 
@@ -197,7 +199,7 @@ namespace RetubedCoop
             try
             {
                 if (storable && Supported(root, def) && (snapshot.Gun != null ?
-                    RestoreWeapon(root,snapshot,spawned) : Restore(root,snapshot)))
+                    RestoreWeapon(root,snapshot,spawned,items) : Restore(root,snapshot,items)))
                 {
                     root.GetComponent<SerializableObjectRoot>().InstanceSeed = snapshot.Seed;
                     storable = primary.Root.GetComponent<Storable>();

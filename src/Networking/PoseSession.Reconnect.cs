@@ -15,7 +15,7 @@ namespace RetubedCoop
         }
 
         internal Action<TrackedPose,float> RestorePosition;
-        private readonly byte[] resumePacket = new byte[68+Appearance.PhysicalSlots*4];
+        private readonly byte[] resumePacket = new byte[68+Appearance.DropSlots*4];
         private uint? restoredSequence;
         private uint restoredThrough;
 

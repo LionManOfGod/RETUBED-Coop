@@ -31,7 +31,43 @@ static partial class Program
         wear.WearSeeds[0] = -456;
         wear.Worn[1] = 52;
         wear.WearTokens[1] = 76;
+        wear.Count = 2;
+        for (int i=0; i<2; i++)
+        {
+            wear.Items[i] = 77;
+            wear.Scale[i] = 1;
+            wear.Mounts[i] = new TrackedPose(0,-.5f,0,0,0,0,1);
+        }
         guest.PublishLook(wear,0);
+        var pistol = new ExtractedItem(-10,new[] {(23u,false),(24u,true)},new ExtractedItem.Weapon {
+            Chamber=25,Magazine=26,MagazineSeed=-11,Mounts=new[] {new ExtractedItem.Mount {Item=27,Seed=-12}}
+        });
+        guest.PublishPersonal(wear,0,90,78,pistol); // Wrong visible item.
+        guest.PublishPersonal(wear,0,91,77,pistol);
+        guest.PublishPersonal(wear,0,92,77,pistol); // Conflicting duplicate.
+        guest.PublishPersonal(wear,1,91,77,pistol); // Second view of same root.
+        for (int i=0; i<=Appearance.Fingers; i++)
+            wear.Hands[1][i] = new TrackedPose(0,0,0,0,0,0,1);
+        wear.HeldItems[1] = 83;
+        wear.HeldOffsets[1] = wear.Hands[1][0];
+        guest.PublishLook(wear,2);
+        guest.PublishPersonal(wear,Appearance.Capacity+1,93,83,new ExtractedItem(123,new[] {(25u,false)}));
+        int guns = 0, magazines = 0;
+        host.SpawnPersonal = (content,data,point) =>
+        {
+            if (content == 83)
+            {
+                Check(data.Gun == null && data.Seed == 123 && data.Rounds.Length == 1 &&
+                    point.Equals(Frame(2,80).RightHand),"held magazine drops at right hand");
+                magazines++;
+                return true;
+            }
+            Check(content == 77 && data.Seed == -10 && data.Gun.Chamber == 25 && data.Gun.MagazineSeed == -11 &&
+                data.Gun.Mounts[0].Seed == -12 && data.Rounds.Length == 2 && data.Rounds[1].Fired,
+                "restore exact personal assembly");
+            guns++;
+            return true;
+        };
         int drops = 0;
         host.DropWearable = (owner,slot,item,seed,head) =>
         {
@@ -41,7 +77,7 @@ static partial class Program
             drops++;
             return true;
         };
-        var originals = new HashSet<uint> {75,76,77};
+        var originals = new HashSet<uint> {75,76,77,91,93};
         guest.RemoveWearable = token => originals.Remove(token);
         Host(90);
         var returned = new HashSet<uint>();
@@ -85,10 +121,12 @@ static partial class Program
         Check(host.Parked(guest.LocalId) && host.HoldEquipment(guest.LocalId,30089) &&
             !host.HoldEquipment(guest.LocalId,30090), "stationary avatar outlives equipment grace");
         Host(30089);
-        Check(drops == 0 && host.Looks[guest.LocalId].Worn[0] == 43,"headwear retained through grace");
+        Check(guns == 0 && drops == 0 && host.Looks[guest.LocalId].Worn[0] == 43,"headwear retained through grace");
         Check(guest.Transferring && returned.Count == 0 && credited == 1,"preserve temporary disconnect");
         Host(30090);
         Host(30100);
+        Check(guns == 1 && magazines == 1 && host.Looks[guest.LocalId].RemovedGear == (1u | 1u << Appearance.PhysicalSlots | 1u << 31),
+            "drop one weapon only after grace and clear its pocket");
         Check(drops == 1 && host.Looks[guest.LocalId].Worn[0] == 0 && host.Looks[guest.LocalId].Worn[1] == 52,
             "one physical drop, retain unsuccessful slot");
         Check(returned.SetEquals(new uint[]{2,3}) && credited == 1,"recover stored and unconfirmed without credit");
@@ -105,6 +143,7 @@ static partial class Program
         Guest(30290);
         Host(30300);
         Check(originals.SetEquals(new uint[]{76,77}) && drops == 1,"only committed item removed across duplicate replies");
+        Console.WriteLine("PASS personal weapon state, duplicate roots, wrong content and repeated disconnect");
         Console.WriteLine("PASS parked wearable drop, failed slot and exact original cleanup");
         Check(host.Parked(guest.LocalId) && restored == 1,"repeat resume cannot teleport twice");
         guest.Publish(Frame(5,30310));
@@ -170,10 +209,11 @@ static partial class Program
         Console.WriteLine("PASS guest extraction save retries, duplicate suppression and permanent failure rollback");
         guest.Publish(Frame(8,34290));
         guest.PublishLook(wear,0);
+        guest.PublishPersonal(wear,0,91,77,pistol);
         Host(34300);
         Check(host.Looks[guest.LocalId].Worn[0] == 43,"stale trial wearable received before repeated disconnect");
         Host(65000);
-        Check(drops == 1,"replayed wearable token cannot create another drop");
+        Check(drops == 1 && guns == 1,"replayed wearable token cannot create another drop");
         Check(host.Parked(guest.LocalId),"second interruption holds the avatar");
         host.PullExit(65010,handle:7);
         host.ConfirmLayout(98);

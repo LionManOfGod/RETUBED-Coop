@@ -38,6 +38,11 @@ namespace RetubedCoop
             if (!retained || body.Lease.Owner != 0 || body.Lease.Epoch != 2 || body.Driven ||
                 trialBelt.Rigidbody.isKinematic || !trialBelt.grabAllowed || !session.Parked(trialOwner))
                 throw new InvalidOperationException("Disconnect drop failed.");
+            if (!States().Any(s => s.Owner == 0 && HandoffTrial.Equipped(s)))
+            {
+                if (now-lastSeen < PoseSession.EquipmentGraceMs+1000) return;
+                throw new InvalidOperationException("No shared loaded pistol after disconnect.");
+            }
             dropped = true;
             Debug.Log("[Disconnect] PASS retained avatar and released physical belt item at 30 seconds.");
         }

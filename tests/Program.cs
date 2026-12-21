@@ -1208,6 +1208,7 @@ static partial class Program
         BlastCues();
         RouteRecovery();
         PackRecovery();
+        DropObserver();
         Codec();
         Replay();
         Loopback();
