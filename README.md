@@ -399,6 +399,15 @@ facility. It checks both history entries, balances, stash contents, reward
 ledgers, campaign flags and objective progress. The host selects the
 facility variants even when the guest has different unlocks.
 
+Use `-Extract` for a first-floor exit to the Hub. Add `-Reward` to any
+second-run route to complete two scripted procedural assignments and one
+story payout after returning. The test replays completions and compares
+both accounts against the original profile. To check persistence, run
+`./tests/ReopenRewards.ps1 -PaidProfile <second-campaign-guid>` with the
+GUID printed by the reward test. It launches fresh processes on copies,
+checks the remaining resources after spending and compares both accounts,
+spending files, history and saved work-order progress.
+
 Add `-Complete` to finish a second scripted campaign instead of wiping.
 The test leaves each first-run extraction in place and adds a loaded
 trial pistol in the second row. Both players draw from that row. The

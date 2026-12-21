@@ -230,7 +230,7 @@ try {
             Write-Host "PASS campaign extraction $($log.Name)"
             return
         }
-        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_PAYOUT -in @('write','read')) {
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_PAYOUT -in @('write','read','audit')) {
             $expected = "[Orders] PASS payout restart $env:RETUBED_COOP_TRIAL_PAYOUT"
             if (!$log -or $log.LastWriteTime -lt $started -or
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch $expected -Quiet)) {

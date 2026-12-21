@@ -241,7 +241,7 @@ namespace RetubedCoop
                     rewardTriggered = true;
                     hubVerifiedAt = now + 2000;
                 }
-                if (session.StashCount != 2 || session.LocalBalance != (guest ? 23 : 63) ||
+                if (session.StashCount != CampaignStorage.PriorTrialItems + 2 || session.LocalBalance != (guest ? 23 : 63) ||
                     session.EarnedXP < 11 || session.Earned.Meat != 3 || session.Earned.Metal != 4 ||
                     session.Earned.Mustard != 5 || ExperienceManager.CurrentExperience < 11 ||
                     EconomyManager.CurrentMeat < 3 || EconomyManager.CurrentMetal < 4 || EconomyManager.CurrentMustard < 5)
@@ -689,6 +689,25 @@ namespace RetubedCoop
                 {
                     if (stores == null || !stores.CheckRestart(player,StoreRestart)) return;
                     Logger.LogInfo("[Store] PASS purchase restart " + StoreRestart);
+                    StopSession();
+                    StartCoroutine(QuitAfterCleanup());
+                    return;
+                }
+                if (PayoutRestart == "audit")
+                {
+                    if (!rewardTriggered)
+                    {
+                        if (!session.HasPage || !session.ProfilesReady || session.Tracks.Count != 1 ||
+                            session.RewardId == Guid.Empty || session.LocalBalance != (guest ? 23 : 63) ||
+                            session.StashCount < 2 || session.Earned.Meat != 3 || session.Earned.Metal != 4 ||
+                            session.Earned.Mustard != 5 || session.EarnedXP < 11) return;
+                        personal.CheckTrialRemainder(session);
+                        Logger.LogInfo($"[Orders] Reopened ledger={session.RewardId:N} cash={session.LocalBalance} stash={session.StashCount} xp={session.EarnedXP}");
+                        rewardTriggered = true;
+                        hubVerifiedAt = now + (guest ? 800 : 4500);
+                    }
+                    if (now < hubVerifiedAt) return;
+                    Logger.LogInfo("[Orders] PASS payout restart audit");
                     StopSession();
                     StartCoroutine(QuitAfterCleanup());
                     return;

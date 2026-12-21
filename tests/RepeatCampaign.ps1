@@ -1,6 +1,8 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][guid]$CompletedProfile,[switch]$Complete,[switch]$Shortcut)
+param([Parameter(Mandatory)][guid]$CompletedProfile,[switch]$Complete,[switch]$Shortcut,[switch]$Reward,[switch]$Extract)
 if ($Shortcut) { $Complete = [switch]$true }
+if ($Complete -and $Extract) { throw 'Choose one route, early extraction or campaign completion.' }
+$wipe = !$Complete -and !$Extract
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
@@ -37,15 +39,34 @@ function Read-Accounts([int]$count=1) {
                     throw "Unexpected $role item at $i."
                 }
             }
-            $ledger = [Convert]::ToBase64String($reader.ReadBytes([int]($reader.BaseStream.Length-$reader.BaseStream.Position)))
-            "$role $($files[0].Name) $balance $ledger $priorItem"
+            $ledger = $reader.ReadBytes([int]($reader.BaseStream.Length-$reader.BaseStream.Position))
+            if (!$Reward) {
+                "$role $($files[0].Name) $balance $([Convert]::ToBase64String($ledger)) $priorItem"
+                continue
+            }
+            $reader.BaseStream.Position -= $ledger.Length
+            if ($reader.ReadInt32() -ne 0x3152574F) { throw 'Missing reward ledger.' }
+            $ledgerId = [guid]::new($reader.ReadBytes(16))
+            $totals = @(foreach ($field in 1..4) { $reader.ReadInt32() })
+            $paid = $reader.ReadInt32()
+            $receipts = @(for ($i=0; $i -lt $paid; $i++) {
+                [Text.Encoding]::UTF8.GetString($reader.ReadBytes($reader.ReadInt32()))
+            })
+            if ($reader.BaseStream.Position -ne $reader.BaseStream.Length -or
+                @($receipts | Sort-Object -Unique).Count -ne $paid) { throw "Invalid $role receipts." }
+            [pscustomobject]@{
+                Owner=$files[0].Name; Balance=$balance; Ledger=$ledgerId; Totals=$totals
+                Payments=$receipts; Prior=$priorItem; Last=[Convert]::ToBase64String($bytes)
+            }
         } finally { $reader.Dispose() }
     }
 }
 $accounts = @(Read-Accounts)
 $orders = Read-Orders
 $vars = @{
-    RETUBED_COOP_TRIAL_WIPE = [int](!$Complete)
+    RETUBED_COOP_TRIAL_REWARD = [int]$Reward.IsPresent
+    RETUBED_COOP_TRIAL_HUB_EXIT = [int]$Extract.IsPresent
+    RETUBED_COOP_TRIAL_WIPE = [int]$wipe
     RETUBED_COOP_TRIAL_REPEAT = '1'
     RETUBED_COOP_TRIAL_SEED = '-2000510018'
     RETUBED_COOP_TRIAL_CHAIN = [int]$Complete.IsPresent
@@ -65,11 +86,33 @@ try {
     & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session
     if ($Complete) { & "$PSScriptRoot/VerifyCampaign.ps1" -Session $session -Shortcut:$Shortcut }
     $runs = @(Get-Content -LiteralPath $history -Raw | ConvertFrom-Json)
-    if ($runs.Count -ne 2 -or $runs[1].died -eq $Complete.IsPresent -or ($runs[0] | ConvertTo-Json -Compress) -cne ($first[0] | ConvertTo-Json -Compress)) {
+    if ($runs.Count -ne 2 -or $runs[1].died -ne $wipe -or ($runs[0] | ConvertTo-Json -Compress) -cne ($first[0] | ConvertTo-Json -Compress)) {
         throw 'Previous run changed or unexpected second outcome.'
     }
     $expected = if ($Complete) { 2 } else { 1 }
-    if (Compare-Object $accounts @(Read-Accounts $expected) -SyncWindow 0) { throw 'Wallet, owner or reward ledger changed.' }
+    if ($Reward) {
+        $current = @(Read-Accounts ($expected+1))
+        $delta = @(3,4,5,11)
+        foreach ($i in 0,1) {
+            $old = $accounts[$i]
+            $new = $current[$i]
+            if ($old.Owner -ne $new.Owner -or $old.Ledger -ne $new.Ledger -or $old.Prior -cne $new.Prior -or
+                $new.Balance -ne ($old.Balance+23)) { throw "Owner, ledger, stash or payout mismatch for account $i." }
+            foreach ($j in 0..3) {
+                if ($new.Totals[$j] -ne ($old.Totals[$j]+$delta[$j])) { throw "Unexpected reward total $j on account $i." }
+            }
+            $added = @($new.Payments | Where-Object { $_ -cnotin $old.Payments } | Sort-Object)
+            if ($added.Count -ne 3 -or $new.Payments.Count -ne ($old.Payments.Count+3) -or
+                @($added -match '^generated/[a-f0-9]{32}$').Count -ne 2 -or @($added -match '^extref://').Count -ne 1) {
+                throw "Unexpected payment receipts for account $i."
+            }
+            if ($i -and ((Compare-Object $added $hostPayments -CaseSensitive) -or $current[0].Last -cne $new.Last)) {
+                throw 'Players received different assignment receipts or loot.'
+            }
+            $hostPayments = $added
+        }
+        Write-Host 'PASS equal story and generated payouts, previous receipts preserved, matching new loot.'
+    } elseif (Compare-Object $accounts @(Read-Accounts $expected) -SyncWindow 0) { throw 'Wallet, owner or reward ledger changed.' }
     $after = Read-Orders
     foreach ($ref in $orders.CompletedWorkOrdersRefs) {
         if ($ref -notin $after.CompletedWorkOrdersRefs) { throw "Lost completed order $ref" }
@@ -79,6 +122,10 @@ try {
             $value = $after.$group.PSObject.Properties[$field.Name]
             if (!$value -or $value.Value -lt $field.Value) { throw "Lost $group $($field.Name)" }
         }
+    }
+    if ($Extract) {
+        Write-Host 'PASS second run early extraction, previous history and progress preserved.'
+        return
     }
     if ($Complete) {
         Write-Host 'PASS two extractions, unchanged first history and stash entries, both wallets, ledgers and order progress.'

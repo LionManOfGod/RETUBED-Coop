@@ -115,6 +115,14 @@ namespace RetubedCoop
             }
         }
 
+        internal void CheckTrialRemainder(PoseSession session)
+        {
+            if (!initialized || ledger != session.RewardId || xp != session.EarnedXP ||
+                spent.Meat != 1 || spent.Metal != 2 || spent.Mustard != 3 ||
+                applied.Meat != 2 || applied.Metal != 2 || applied.Mustard != 2)
+                throw new InvalidDataException("Unexpected private reward or spending after restart.");
+        }
+
         internal void TrialSpend(PoseSession session)
         {
             var before = spent;

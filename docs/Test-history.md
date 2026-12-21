@@ -2,6 +2,15 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 53 second campaign payouts
+
+The starting fixture is a copy of the same completed six-facility profile for each route. Work orders are scripted after returning to the Hub. Each account should receive two generated assignment payments and one story payment, totaling 23 cash, 11 XP, 3 meat, 4 metal, 5 mustard and one matching serialized container. Spending 1 meat, 2 metal and 3 mustard should leave 2 of each on reopening. The restart check compares the saved accounts, spending records and history byte for byte, compares the work-order fields and checks each live player's ledger, XP, balance, stash count and applied resources.
+
+- **Wipe.** `RepeatCampaign.ps1 -Reward` passed with host `player_20261221_154753.log` and guest `player_20261221_154805.log`. The host reopened its previous success and the 1,155-point wipe. `ReopenRewards.ps1` passed with host `player_20261221_155059.log` and guest `player_20261221_155111.log`. The first verifier used a list comparison that failed on empty procedural receipts. The rerun compared each serialized work-order field.
+- **Early extraction.** `RepeatCampaign.ps1 -Extract -Reward` passed with host `player_20261221_155144.log` and guest `player_20261221_155156.log`. The new first-floor extraction scored 1,705. The fresh audit passed with `player_20261221_155322.log` and `player_20261221_155334.log`.
+- **Full route.** `RepeatCampaign.ps1 -Complete -Reward` passed with host `player_20261221_155406.log` and guest `player_20261221_155418.log`. Both reached all six facilities and extracted. The original history and first stash records were unchanged. The second success scored 4,505. Fresh audit logs `player_20261221_155750.log` and `player_20261221_155802.log` confirmed both accounts, including three stash items per player.
+- All three reported pairs and their fresh audits exited with zero exceptions. These runs used scripted payouts in the Hub. They did not test a natural NPC turn-in, an ATM transfer during travel or deliberately abandoned world loot.
+
 ## Protocol 53 handheld travel
 
 - The initial desktop setup released the simulated grips before the scene save. Moving cleanup after the save exposed a native drop and re-grab during restoration, before desktop motion samples existed. Co-op now supplies the bundle's grip point during hand restoration. The trial initializes motion samples on the new player. Host item registration also missed all but the primary member of each stack.
