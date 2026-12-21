@@ -3,11 +3,22 @@ using System.Runtime.InteropServices;
 
 namespace RetubedCoop
 {
-    // Fixed-size v7 packet. All integers and IEEE 754 values are little endian.
+    // V8 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
     public readonly struct PosePacket
     {
-        public const int Size = 320;
-        public const byte Version = 7;
+        public const int Size = 324;
+        public const int Maximum = Size + Holster.Count * 29;
+        public const byte Version = 8;
+        public int Length
+        {
+            get
+            {
+                int size = Size;
+                if (Frame.Pockets != null)
+                    foreach (var slot in Frame.Pockets) if (slot.Capacity != 0) size += 29;
+                return size;
+            }
+        }
         public readonly ulong Player;
         public readonly PoseFrame Frame;
 
@@ -79,7 +90,7 @@ namespace RetubedCoop
 
         public bool Encode(byte[] buffer, byte[] session, uint room)
         {
-            if (buffer == null || buffer.Length < Size || session == null ||
+            if (buffer == null || buffer.Length < Length || session == null ||
                 session.Length != 16 || Player == 0 || !Frame.IsValid) return false;
 
             WriteHeader(buffer, session, room, 1, Player);
@@ -100,6 +111,19 @@ namespace RetubedCoop
             buffer[263] = Frame.RightSlot.Capacity;
             WritePose(buffer, 264, Frame.LeftSlot.Anchor);
             WritePose(buffer, 292, Frame.RightSlot.Anchor);
+            uint mask = 0;
+            int cursor = Size;
+            if (Frame.Pockets != null)
+                for (int i = 0; i < Holster.Count; i++)
+                {
+                    var slot = Frame.Pockets[i];
+                    if (slot.Capacity == 0) continue;
+                    mask |= 1u << i;
+                    buffer[cursor++] = slot.Capacity;
+                    WritePose(buffer, cursor, slot.Anchor);
+                    cursor += 28;
+                }
+            Write(buffer, 320, mask);
             return true;
         }
 
@@ -134,12 +158,25 @@ namespace RetubedCoop
                                      out PosePacket packet)
         {
             packet = default;
-            if (!ReadHeader(buffer, length, session, room, 1, Size, out var player)) return false;
+            if (length < Size || length > Maximum || (length - Size) % 29 != 0 ||
+                !ReadHeader(buffer, length, session, room, 1, length, out var player)) return false;
+            uint mask = Read(buffer, 320);
+            if ((mask >> Holster.Count) != 0) return false;
+            var pockets = mask == 0 ? null : new Holster[Holster.Count];
+            int cursor = Size;
+            for (int i = 0; mask != 0; i++, mask >>= 1)
+            {
+                if ((mask & 1) == 0) continue;
+                if (cursor + 29 > length || buffer[cursor] == 0) return false;
+                pockets[i] = new Holster(buffer[cursor], ReadPose(buffer, cursor + 1));
+                cursor += 29;
+            }
+            if (cursor != length) return false;
             var frame = new PoseFrame(Read(buffer, 32), Read(buffer, 36),
                 ReadPose(buffer, 40), ReadPose(buffer, 68), ReadPose(buffer, 96),
                 ReadGun(buffer, 124), ReadGun(buffer, 184),
                 new Grip(Read(buffer, 244), Read(buffer, 248), buffer[260]), new Grip(Read(buffer, 252), Read(buffer, 256), buffer[261]),
-                new Holster(buffer[262], ReadPose(buffer, 264)), new Holster(buffer[263], ReadPose(buffer, 292)));
+                new Holster(buffer[262], ReadPose(buffer, 264)), new Holster(buffer[263], ReadPose(buffer, 292)), pockets);
             if (!frame.IsValid) return false;
             packet = new PosePacket(player, frame);
             return true;

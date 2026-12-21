@@ -51,7 +51,7 @@ namespace RetubedCoop
         }
     }
 
-    public enum Side : uint { None, Left, Right, LeftHip, RightHip }
+    public enum Side : uint { None, Left, Right, LeftHip, RightHip, FirstPocket = 5, LastPocket = 32 }
 
     // Each free-to-held cycle uses a different epoch. Old requests cannot grab a released item.
     public sealed class ItemLease
@@ -73,7 +73,7 @@ namespace RetubedCoop
         // before requiring the new grip ID in their next pose.
         public void Resume(ulong player, Side slot, long now)
         {
-            if (Owner != 0 || player == 0 || slot < Side.Left || slot > Side.RightHip)
+            if (Owner != 0 || player == 0 || slot < Side.Left || slot > Side.LastPocket)
                 throw new ArgumentException("Invalid carry slot");
             Owner = player;
             Hand = slot;
@@ -116,7 +116,7 @@ namespace RetubedCoop
                 (left ? p.LeftGun : p.RightGun).Item == 0;
         }
 
-        public bool Stored => Hand == Side.LeftHip || Hand == Side.RightHip;
+        public bool Stored => Hand >= Side.LeftHip && Hand <= Side.LastPocket;
 
         public static TrackedPose Hip(TrackedPose head, Side slot)
         {
@@ -129,18 +129,38 @@ namespace RetubedCoop
                 0, 0, 0, 1);
         }
 
-        private void ReleaseOrStore(PoseFrame frame, TrackedPose item, Func<ulong, Side, bool> available)
+        private void ReleaseOrStore(PoseFrame frame, TrackedPose item, Func<ulong, Side, bool> available, int required)
         {
             if (available != null && (Hand == Side.Left ? frame.LeftGrip : frame.RightGrip).Id == 0)
             {
                 var hand = Hand == Side.Left ? frame.LeftHand : frame.RightHand;
-                for (Side slot = Side.LeftHip; slot <= Side.RightHip; slot++)
+                Side best = Side.None;
+                float nearest = .14f * .14f;
+                bool nearNative = false;
+                for (Side slot = Side.LeftHip; slot <= Side.LastPocket; slot++)
                 {
-                    if (frame.Slot(slot).Capacity == Holster.Occupied) continue;
-                    var hip = frame.Hip(slot);
-                    if (DistanceSquared(hand, hip) > .14f * .14f ||
-                        DistanceSquared(item, hip) > .42f * .42f || !available(Owner, slot)) continue;
-                    Hand = slot;
+                    var capacity = frame.Slot(slot).Capacity;
+                    if (capacity == 0) continue;
+                    var mount = frame.Hip(slot);
+                    float distance = DistanceSquared(hand, mount);
+                    if (distance > nearest) continue;
+                    nearNative = true;
+                    if (capacity == Holster.Occupied || capacity < required ||
+                        DistanceSquared(item, mount) > .42f * .42f || !available(Owner, slot)) continue;
+                    nearest = distance;
+                    best = slot;
+                }
+                if (!nearNative)
+                    for (Side slot = Side.LeftHip; slot <= Side.RightHip; slot++)
+                    {
+                        if (frame.Slot(slot).Capacity != 0) continue;
+                        var hip = frame.Hip(slot);
+                        if (DistanceSquared(hand, hip) <= nearest && DistanceSquared(item, hip) <= .42f * .42f &&
+                            available(Owner, slot)) { best = slot; break; }
+                    }
+                if (best != Side.None)
+                {
+                    Hand = best;
                     if (++Epoch == 0) Epoch = 1;
                     return;
                 }
@@ -150,7 +170,7 @@ namespace RetubedCoop
 
         public void Resolve(IReadOnlyDictionary<ulong, RemoteTrack> tracks, long now, TrackedPose item,
             Func<ulong, bool> allowed, Func<TrackedPose, TrackedPose, bool> visible,
-            Func<ulong, Side, bool> available = null)
+            Func<ulong, Side, bool> available = null, int required = 1)
         {
             if (Owner != 0)
             {
@@ -159,7 +179,9 @@ namespace RetubedCoop
                 var frame = held.Latest;
                 if (Stored)
                 {
-                    if (frame.Slot(Hand).Capacity == Holster.Occupied) { Release(); return; }
+                    var capacity = frame.Slot(Hand).Capacity;
+                    if (capacity == Holster.Occupied || (Hand >= Side.FirstPocket && capacity == 0))
+                    { Release(); return; }
                     for (Side side = Side.Left; side <= Side.Right; side++)
                     {
                         if (!Wants(frame, side)) continue;
@@ -170,7 +192,7 @@ namespace RetubedCoop
                     }
                 }
                 else if (Wants(frame, Hand)) resumeUntil = 0;
-                else if (now >= resumeUntil) ReleaseOrStore(frame, item, available);
+                else if (now >= resumeUntil) ReleaseOrStore(frame, item, available, required);
                 return;
             }
             float best = .3f * .3f;

@@ -374,6 +374,9 @@ try {
         if ($Pistol -and !$Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared pistol stowed and drawn from native belt' -Quiet)) {
             throw 'Missing shared pistol holster verification.'
         }
+        if ($Pistol -and !$Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest chest rig storage and draw' -Quiet)) {
+            throw 'Missing shared chest rig verification.'
+        }
         if ($Handoff -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared item handoff' -Quiet)) {
             throw 'Missing shared item transfer confirmation.'
         }

@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v7 pose datagram is exactly 320 bytes. All numbers are little endian.
+Each v8 pose datagram has a 324-byte base and up to 28 additional 29-byte pocket entries (1136 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 7 |
+| 2 | Version 8 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -44,6 +44,8 @@ Header offsets are in bytes.
 | 260, 261 | Left and right shared trigger pressure, zero to 255 |
 | 262, 263 | Left and right holster capacity, 0 absent, 1–4 small through extra large, 255 occupied |
 | 264, 292 | Left and right holster world poses, zero if absent, otherwise within 1.5 m of head |
+| 320 | uint32 presence mask for additional pockets. Upper four bits reserved and zero |
+| 324+ | In increasing set-bit order, one nonzero capacity byte and one world pose per pocket |
 
 Empty slots are zeroed. Firearm roots and muzzles must lie within 2.5 m of
 the head. Two hands on the same firearm transmit one model. In combat mode,
@@ -562,8 +564,14 @@ and size, then aligns its PocketOrigin to the mount. The saved hand-relative
 offset and rotation survive storage and travel so the owner can draw with
 the original grip. A newly occupied pocket
 releases the shared item. Shared items remain physical host objects, outside
-the guest's personal inventory. One mount per side is supported. Missing
-mounts use headset-relative hips in levels and disable storage in the Hub.
+the guest's personal inventory. In addition to two primary holsters, selectors 5–12 address belt
+pockets, 13–22 chest pockets and 23–32 backpack pockets. Order follows the
+wearable hierarchy including inactive entries, with primary holsters skipped.
+Only active pockets are sent. The base game backpack definitions inspected
+use invisible wear mode. No backpack storage has been verified.
+The host chooses the nearest free native pocket that fits. A missing
+additional pocket releases its lease. Only primary holsters have a
+headset-relative fallback in levels. The Hub requires an equipped mount.
 
 While a guest holds a shared firearm, scoped Harmony patches supply the
 trigger and grip inputs to the host's native fire control and attribute

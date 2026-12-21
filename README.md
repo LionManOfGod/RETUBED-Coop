@@ -42,10 +42,11 @@ other gear follow the wearer’s occupied slots. Both glove rigs follow the wear
 and finger poses. If one glove slot is occupied, both hands use that
 glove as they do in the game. An occupied native holster displays its
 item until the owner draws it. These visuals grant no access to another
-player's pockets. Guests carrying shared items use the two synchronized
-hip slots. A worn belt's named left and right holsters supply the slot
-poses and capacities. The shared item stays under host control. If a
-personal item takes the same pocket, the shared item drops.
+player's pockets. Guests can stow shared items in equipped belt and chest rig
+pockets. The host uses each pocket's current position, orientation, size
+and occupancy. A personal item taking the same pocket drops the shared
+item. Removing a rig releases its shared contents. These items remain
+under host control and stay separate from personal inventory.
 Local pocket guides stay hidden. The Rookie belt provides pocket locations
 without a separate visible belt mesh on its worn model.
 
@@ -157,11 +158,11 @@ verifies the unlock. Guest card and coin payments, objectives, extraction
 and later levels can diverge.
 
 Generated physical drops are shared in the facility. Use grip within
-25 cm of a drop to pick it up. Guests can release near either hip to store
-one compatible shared item per side, then grip the holster again to draw.
-Release within 14 cm of the holster. Where a side has no recognized
-holster, the level uses a fallback 26 cm to that side and 62 cm below
-the headset. In the Hub only recognized belt holsters accept shared items.
+25 cm of a drop to pick it up. Release within 14 cm of a pocket to store
+one shared item. The nearest free pocket large enough wins. Grip near it
+to draw. Levels provide a fallback hip slot 26 cm to either side and
+62 cm below the headset where no holster is equipped. In the Hub only
+equipped pockets accept shared items.
 Losing tracking for over 350 ms drops the item. Individual item actions such as consuming
 a pickup or spending coins are still pending. Exit both clients to end the test.
 
@@ -176,7 +177,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 7. Magazines preserve up to
+seconds. Both peers need protocol version 8. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -284,8 +285,8 @@ offhand grip before grabbing again. A locked bolt can feed an empty
 chamber on insertion. A closed bolt still needs manual cycling.
 
 The desktop trials use a scripted guest hand. Handoff passes a hammer,
-Pistol fires one chambered round, then checks the Rookie belt's right
-holster, draw and return. It translates the native mount into the scripted
+Pistol fires one chambered round and checks storage and draws from the
+Rookie belt’s right holster and the Operator Light chest rig. It translates the native mount into the scripted
 hand's space. The host checks the pocket origin within 1.5 cm and 2 degrees
 and verifies the grip orientation after drawing. Magazine adds one round in a seated
 magazine, checks the second shot, then swaps in a spare and fires a third. The Magazine trial also checks a

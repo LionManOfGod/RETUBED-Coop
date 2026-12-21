@@ -360,7 +360,8 @@ namespace RetubedCoop
                 .Concat(markers[2].GetComponentsInChildren<Renderer>()).ToArray();
             var layers = renderers.Select(r => r.gameObject.layer).ToArray();
             Debug.Log($"[Look] Trial capture skins={skins.Count} renderers={renderers.Length} hands={state.Seen[1]}/{state.Seen[2]} pockets={state.Count} height={state.Height}");
-            if (!Dressed || parts[Appearance.Slots] == null ||
+            if (!Dressed || (!guest && (parts[2].Visuals.Count == 0 || !items[parts[2].Id].name.Contains("OperatorLightRig"))) ||
+                parts[Appearance.Slots] == null ||
                 !TrialParts(state, parts[Appearance.Slots].Visuals[0].transform) ||
                 !parts[Appearance.Slots].Visuals[0].GetComponentInChildren<Renderer>() ||
                 !items[state.Worn[6]].name.Contains(guest ? "Handy" : "Security") || !state.Seen[1] || !state.Seen[2] || state.Count != 1 ||

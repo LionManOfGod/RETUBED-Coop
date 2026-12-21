@@ -15,7 +15,9 @@ namespace RetubedCoop
         private TrackedPose spareStart;
         private bool swapped;
         public bool TestBelt => pistol && !reload;
-        private long stowed, drawn;
+        private long stowed, drawn, rigStored, rigDrawn;
+        private const Side RiflePocket = Side.FirstPocket + 8;
+        private bool rigAligned;
         private bool aligned, restoredGrip;
         private Quaternion heldRotation;
 
@@ -145,6 +147,21 @@ namespace RetubedCoop
             if (chamberedAt != 0 && after >= 400 && after < 750) trigger = 255;
             if (TestBelt && granted != 0 && elapsed >= 1450)
             {
+                if (drawn != 0 && now-drawn >= 600)
+                {
+                    var socket = frame.Slot(RiflePocket);
+                    if (socket.Capacity == 0 || socket.Capacity == Holster.Occupied)
+                        throw new InvalidOperationException("Missing chest rig pocket.");
+                    var mount = socket.Anchor;
+                    var chest = new TrackedPose(hand.X, hand.Y+.25f, hand.Z, mount.Qx, mount.Qy, mount.Qz, mount.Qw);
+                    var extra = new Holster[Holster.Count];
+                    extra[8] = new Holster(socket.Capacity, chest);
+                    float lower = rigDrawn == 0 ? 0 : Mathf.Min(.25f,(now-rigDrawn)*.0006f);
+                    var reach = new TrackedPose(chest.X,chest.Y-lower,chest.Z,0,0,0,1);
+                    var wearing = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, offHand, reach, pockets: extra);
+                    return shared.Request(wearing, false, rigStored != 0 && now-rigStored >= 850 &&
+                        (rigDrawn == 0 || now-rigDrawn < 700));
+                }
                 // Translate the equipped belt into the scripted hand's space.
                 var slot = frame.RightSlot;
                 if (slot.Capacity == 0 || slot.Capacity == Holster.Occupied)
@@ -240,20 +257,24 @@ namespace RetubedCoop
                     else if (drawn != 0 && now-drawn >= 250)
                         restoredGrip |= Quaternion.Angle(heldRotation, item.transform.rotation) < 2;
                 }
-                if (TestBelt && s.Hand == Side.RightHip)
+                if (TestBelt && (s.Hand == Side.RightHip || s.Hand == RiflePocket))
                 {
-                    if (stowed == 0) stowed = now;
-                    if (!guest && !aligned && now-stowed >= 300)
+                    bool rig = s.Hand == RiflePocket;
+                    if (rig && rigStored == 0) rigStored = now;
+                    if (!rig && stowed == 0) stowed = now;
+                    if (!guest && !(rig ? rigAligned : aligned) && now-(rig ? rigStored : stowed) >= 300)
                     {
-                        var a = session.Tracks[s.Owner].Latest.RightSlot.Anchor;
+                        var a = session.Tracks[s.Owner].Latest.Slot(s.Hand).Anchor;
                         var storable = item.GetComponent<Storable>();
                         var origin = storable.PocketOrigin;
-                        aligned = !item.Rigidbody.detectCollisions &&
+                        bool matched = !item.Rigidbody.detectCollisions &&
                             Vector3.Distance(origin.WorldPosition(storable.transform), new Vector3(a.X,a.Y,a.Z)) < .015f &&
                             Quaternion.Angle(origin.WorldRotation(storable.transform), new Quaternion(a.Qx,a.Qy,a.Qz,a.Qw)) < 2;
+                        if (rig) rigAligned = matched; else aligned = matched;
                     }
                 }
                 if (TestBelt && stowed != 0 && drawn == 0 && s.Hand == Side.Right) drawn = now;
+                if (TestBelt && rigStored != 0 && rigDrawn == 0 && s.Hand == Side.Right) rigDrawn = now;
                 if (s.Pose.Y - initial.Y > .35f) moved = true;
                 if (reload && s.PartCount == 1 && (!guest || shared.HasAttachmentView(id))) sawMounted = true;
             }
@@ -327,8 +348,9 @@ namespace RetubedCoop
                 }
                 else
                 {
-                    if (drawn == 0 || (!guest && (!aligned || !restoredGrip)))
-                        throw new InvalidOperationException($"Guest belt failed draw={drawn} aligned={aligned} restored={restoredGrip}");
+                    if (drawn == 0 || rigDrawn == 0 || (!guest && (!aligned || !rigAligned || !restoredGrip)))
+                        throw new InvalidOperationException($"Guest belt failed draw={drawn} aligned={aligned} rig={rigStored}/{rigDrawn}/{rigAligned} restored={restoredGrip}");
+                    Debug.Log("[CoopTrial] PASS guest chest rig storage and draw");
                     Debug.Log("[CoopTrial] PASS shared pistol stowed and drawn from native belt");
                     Debug.Log($"[CoopTrial] PASS guest fired shared pistol once, chamber={s.Chamber}");
                 }

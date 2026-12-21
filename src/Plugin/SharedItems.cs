@@ -399,7 +399,15 @@ namespace RetubedCoop
             if (lease.Owner == session.LocalId) lease.Release();
             if (!body.Driven && (!interaction.grabAllowed || !item.grabAllowed || item.Rigidbody.isKinematic)) return;
             ulong old = lease.Owner;
-            lease.Resolve(session.Tracks, now, pose, Allowed, Clear, CanStow);
+            int required = 1;
+            if (old != 0 && !lease.Stored && session.Tracks.TryGetValue(old, out var wearer) &&
+                (lease.Hand == Side.Left ? wearer.Latest.LeftGrip : wearer.Latest.RightGrip).Id == 0)
+            {
+                var candidate = item.GetComponent<Storable>();
+                required = candidate && candidate.enabled && candidate.GetAllowPocket()
+                    ? (int)candidate.GetPocketSize() + 1 : int.MaxValue;
+            }
+            lease.Resolve(session.Tracks, now, pose, Allowed, Clear, CanStow, required);
             if (lease.Owner == 0)
             {
                 Restore(item, body, old != 0 && session.Tracks.TryGetValue(old, out var track) &&
@@ -735,7 +743,7 @@ namespace RetubedCoop
             left = Select(p, p.LeftHand, gripLeft && !waitLeft, left, right);
             right = Select(p, p.RightHand, gripRight && !waitRight, right, left);
             return new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
-                p.LeftGun, p.RightGun, left.WithTrigger(leftTrigger), right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot);
+                p.LeftGun, p.RightGun, left.WithTrigger(leftTrigger), right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot, p.Pockets);
         }
 
         public void Dispose()

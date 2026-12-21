@@ -97,6 +97,34 @@ static partial class Program
         TrySlot(20, free);
         TrySlot(21, busy);
         Check(mounted.Owner == 0 && mounted.Epoch == 5, "local gear takes priority over shared lease");
+        var gear = new Holster[Holster.Count];
+        gear[0] = new Holster(1, mount);
+        gear[8] = busy;
+        var close = new TrackedPose(1.48f,1.25f,.25f,0,0,0,1);
+        gear[9] = new Holster(3, new TrackedPose(1.53f,1.25f,.25f,0,0,0,1));
+        gear[Holster.Count-1] = new Holster(2, close);
+        PoseFrame Equipped(uint seq, uint claim = 0) => new PoseFrame(seq,seq,head,other,mount,
+            rightGrip: claim == 0 ? default : new Grip(9,claim), pockets: gear);
+        var extended = new PosePacket(1, Equipped(22,5));
+        var buffer = new byte[PosePacket.Maximum];
+        Check(extended.Encode(buffer,key,4) && extended.Length == PosePacket.Size + 116, "encode pockets");
+        Check(
+            PosePacket.TryDecode(buffer,extended.Length,key,4,out var decoded) &&
+            decoded.Frame.Slot(Side.LastPocket).Anchor.Equals(close) &&
+            decoded.Frame.Slot(Side.FirstPocket+8).Capacity == Holster.Occupied, "sparse mount packet");
+        Check(!PosePacket.TryDecode(buffer,extended.Length-29,key,4,out _) &&
+            !PosePacket.TryDecode(buffer,extended.Length+29,key,4,out _), "bad mount count");
+        buffer[323] |= 128;
+        Check(!PosePacket.TryDecode(buffer,extended.Length,key,4,out _), "bad mask");
+        owner.Accept(decoded.Frame,1022);
+        mounted.Resolve(tracks,1022,mount,_=>true,(_,_)=>true,(_,_)=>true,2);
+        owner.Accept(Equipped(23),1023);
+        mounted.Resolve(tracks,1023,mount,_=>true,(_,_)=>true,(_,_)=>true,2);
+        Check(mounted.Hand == Side.LastPocket, "nearest free pocket large enough");
+        owner.Accept(Pose(24,0),1024);
+        mounted.Resolve(tracks,1024,mount,_=>true,(_,_)=>true,(_,_)=>true);
+        Check(mounted.Owner == 0, "lost pocket drops item");
+        Console.WriteLine("PASS sparse equipment mounts, sizes, nearest pocket and rig removal");
         Console.WriteLine("PASS native holster pose, occupancy, release and draw");
         Console.WriteLine("PASS resumed hand acknowledgement, release, hip draw and timeout");
         Console.WriteLine("PASS private hip storage, retrieval, contention, wire state and expiry");

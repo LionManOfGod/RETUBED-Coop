@@ -25,7 +25,7 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, HealthSnapshot> healthStates = new Dictionary<ulong, HealthSnapshot>();
         public IReadOnlyDictionary<ulong, HealthSnapshot> HealthStates => healthStates;
         public HealthSnapshot? LocalHealth { get; private set; }
-        private readonly byte[] outgoing = new byte[PosePacket.Size];
+        private readonly byte[] outgoing = new byte[PosePacket.Maximum];
         private readonly Dictionary<ulong, RemoteTrack> tracks = new Dictionary<ulong, RemoteTrack>();
         private readonly Dictionary<ulong, IPEndPoint> routes = new Dictionary<ulong, IPEndPoint>();
         private readonly List<ulong> expired = new List<ulong>(MaxPeers);
@@ -76,10 +76,11 @@ namespace RetubedCoop
 
         public void Publish(PoseFrame frame)
         {
-            if (!new PosePacket(LocalId, frame).Encode(outgoing, session, room)) return;
+            var pose = new PosePacket(LocalId, frame);
+            if (!pose.Encode(outgoing, session, room)) return;
             localFrame = frame;
-            if (host != null) Send(outgoing, host);
-            else Broadcast(outgoing, LocalId);
+            if (host != null) Send(outgoing, host, pose.Length);
+            else Broadcast(outgoing, LocalId, pose.Length);
         }
 
         public bool RequestShot(uint weapon, uint round, TrackedPose muzzle, long now)
@@ -325,7 +326,7 @@ namespace RetubedCoop
             if (host == null)
             {
                 if (Playing) entered.Add(id);
-                Broadcast(incoming, id);
+                Broadcast(incoming, id, length);
             }
             return true;
         }

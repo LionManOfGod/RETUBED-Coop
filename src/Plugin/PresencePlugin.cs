@@ -746,6 +746,9 @@ namespace RetubedCoop
                         if (frame.LeftSlot.Capacity != Holster.Occupied && frame.RightSlot.Capacity != Holster.Occupied)
                             throw new InvalidOperationException("Remote belt missing occupied holster.");
                         Debug.Log($"[Look] Received native holsters L={frame.LeftSlot.Capacity} R={frame.RightSlot.Capacity}");
+                        if (frame.Slot(Side.FirstPocket).Capacity == 0 ||
+                            (!guest && frame.Slot(Side.FirstPocket + 8).Capacity == 0))
+                            throw new InvalidOperationException("Missing remote belt or rig mount.");
                         view.Capture(look, guest);
                         capturedLook = true;
                     }

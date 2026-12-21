@@ -60,7 +60,9 @@ namespace RetubedCoop
                     var frame = track.Latest;
                     var anchor = entry.Slot == Side.Left ? frame.LeftHand : entry.Slot == Side.Right ?
                         frame.RightHand : frame.Hip(entry.Slot);
-                    if (ItemLease.DistanceSquared(anchor, frame.Head) > 2.25f)
+                    if ((entry.Slot >= Side.FirstPocket && frame.Slot(entry.Slot).Capacity == 0) ||
+                        frame.Slot(entry.Slot).Capacity == Holster.Occupied ||
+                        ItemLease.DistanceSquared(anchor, frame.Head) > 2.25f)
                     {
                         if (now < entry.Deadline) continue;
                         storage.RecoverGear(entry.Owner, entry.Saved);

@@ -118,13 +118,19 @@ static partial class Program
         var peers = new[] { host, a, b, c };
         for (uint i = 0; i < 12; i++)
         {
-            foreach (var peer in peers) peer.Publish(Frame(i, 33 * i));
+            var pose = Frame(i, 33 * i);
+            var mounts = new Holster[Holster.Count];
+            for (int index = 0; index < mounts.Length; index++) mounts[index] = new Holster(3, pose.Head);
+            foreach (var peer in peers) peer.Publish(peer == a ?
+                new PoseFrame(i, 33*i, pose.Head, pose.LeftHand, pose.RightHand, pockets: mounts) : pose);
             Thread.Sleep(4);
             foreach (var peer in peers) peer.Pump(33 * i);
         }
         foreach (var peer in peers)
         {
             Check(peer.Tracks.Count == 3, "four participants");
+            if (peer != a) Check(peer.Tracks[a.LocalId].Latest.Slot(Side.LastPocket).Capacity == 3,
+                "full equipment pose survives four-player relay");
             foreach (var other in peers)
                 if (peer != other) Check(peer.Tracks[other.LocalId].Latest.Sequence >= 8, "relay");
         }

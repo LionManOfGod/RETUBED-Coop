@@ -48,7 +48,7 @@ namespace RetubedCoop
             InsertedId != Id && (Magazine == 0 ? InsertedId == 0 && Rounds == 0 && MagazinePose.Empty :
                 Chamber != ChamberState.None && Rounds <= 10000 && MagazinePose.IsValid &&
                 ItemLease.DistanceSquared(MagazinePose, Pose) < 4) &&
-            Hand <= Side.RightHip && (Hand == Side.None) == (Owner == 0);
+            Hand <= Side.LastPocket && (Hand == Side.None) == (Owner == 0);
 
         internal int Encode(byte[] buffer, byte[] session, uint room)
         {

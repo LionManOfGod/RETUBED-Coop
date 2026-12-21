@@ -18,6 +18,7 @@ namespace RetubedCoop
         private readonly HashSet<Pocket> pockets = new HashSet<Pocket>();
         private long gearAt, handsAt;
         private Pocket leftHolster, rightHolster;
+        private readonly Pocket[] mounts = new Pocket[Holster.Count];
 
         private static Holster ReadSlot(Pocket pocket, TrackedPose head)
         {
@@ -28,10 +29,20 @@ namespace RetubedCoop
             return slot.ValidFor(head) ? slot : default;
         }
 
-        public PoseFrame Mounts(PoseFrame frame) =>
-            new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head, frame.LeftHand, frame.RightHand,
+        public PoseFrame Mounts(PoseFrame frame)
+        {
+            Holster[] extra = null;
+            for (int i = 0; i < mounts.Length; i++)
+            {
+                var slot = ReadSlot(mounts[i], frame.Head);
+                if (slot.Capacity == 0) continue;
+                if (extra == null) extra = new Holster[Holster.Count];
+                extra[i] = slot;
+            }
+            return new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head, frame.LeftHand, frame.RightHand,
                 frame.LeftGun, frame.RightGun, frame.LeftGrip, frame.RightGrip,
-                ReadSlot(leftHolster, frame.Head), ReadSlot(rightHolster, frame.Head));
+                ReadSlot(leftHolster, frame.Head), ReadSlot(rightHolster, frame.Head), extra);
+        }
 
         public AvatarSource(Player player, CombatItems catalog)
         {
@@ -65,6 +76,7 @@ namespace RetubedCoop
             Held(player.RightInteractionHand, 1);
             pockets.Clear();
             leftHolster = rightHolster = null;
+            System.Array.Clear(mounts, 0, mounts.Length);
             foreach (var pocket in player.pockets.AllPockets()) if (pocket) pockets.Add(pocket);
             for (int i = 0; i < slots.Length; i++)
             {
@@ -80,13 +92,19 @@ namespace RetubedCoop
                     var offset = inv*(t.position - player.Head.position);
                     if (offset.sqrMagnitude <= 9) look.Gear[i-2] = Pose(offset, inv*t.rotation);
                 }
+                // Fixed ranges keep chest and pack leases stable across belt changes.
+                int next = i == 3 ? 0 : i == 2 ? 8 : 18;
+                int end = i == 3 ? 8 : i == 2 ? 18 : i == 4 ? Holster.Count : 0;
                 if (gear) foreach (var pocket in gear.GetComponentsInChildren<Pocket>(true))
                 {
                     if (!pocket) continue;
                     pockets.Add(pocket);
-                    if (i != 3 || !pocket.isActiveAndEnabled || !pocket.name.Contains("Holster")) continue;
-                    if (pocket.name.Contains("_L")) leftHolster = pocket;
-                    else if (pocket.name.Contains("_R")) rightHolster = pocket;
+                    if (i == 3 && pocket.name.Contains("Holster"))
+                    {
+                        if (!leftHolster && pocket.name.Contains("_L")) { leftHolster = pocket; continue; }
+                        if (!rightHolster && pocket.name.Contains("_R")) { rightHolster = pocket; continue; }
+                    }
+                    if (next < end) mounts[next++] = pocket;
                 }
             }
             // A single glove slot dresses both hands in the native GloveSwitcher.
@@ -209,11 +227,20 @@ namespace RetubedCoop
             Debug.Log("[Look] Removed pistol from native holster.");
         }
 
+        private void TrialRig()
+        {
+            if (slots[2].Occupied) return;
+            var rig = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d => d && d.name == "OperatorLightRig");
+            slots[2].Store(Items.SpawnItem(rig, player.Head.position + Vector3.up,
+                Quaternion.identity).GetComponent<Storable>(), false);
+        }
+
         public void TrialBelt()
         {
             if (!slots[3].Occupied)
                 slots[3].Store(Items.SpawnItem(catalog.TrialItem("extref://footlong.base/Item/Belt_Tac_Rookie"),
                     player.Head.position + Vector3.up, Quaternion.identity).GetComponent<Storable>(), false);
+            TrialRig();
             Gear();
         }
 
@@ -225,6 +252,7 @@ namespace RetubedCoop
             if (!slots[3].Occupied) slots[3].Store(Spawn("Item/Belt_Tac_Rookie"), false);
             if (guest)
             {
+                TrialRig();
                 originalOutfit = slots[6].GetMainStored();
                 if (originalOutfit) slots[6].Remove(originalOutfit);
                 slots[6].Store(Spawn("Outfit Security"), false);

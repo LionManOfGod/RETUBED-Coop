@@ -52,6 +52,7 @@ namespace RetubedCoop
     {
         // Zero means no native anchor. Capacities 1..4 correspond to Small..ExtraLarge.
         public const byte Occupied = 255;
+        public const int Count = (int)Side.LastPocket - (int)Side.FirstPocket + 1;
         public readonly byte Capacity;
         public readonly TrackedPose Anchor;
         public Holster(byte capacity, TrackedPose anchor) { Capacity = capacity; Anchor = anchor; }
@@ -68,25 +69,40 @@ namespace RetubedCoop
         public readonly HeldGun LeftGun, RightGun;
         public readonly Grip LeftGrip, RightGrip;
         public readonly Holster LeftSlot, RightSlot;
-        public Holster Slot(Side side) => side == Side.LeftHip ? LeftSlot : RightSlot;
+        public readonly Holster[] Pockets;
+        public Holster Slot(Side side)
+        {
+            if (side == Side.LeftHip) return LeftSlot;
+            if (side == Side.RightHip) return RightSlot;
+            int index = (int)side - (int)Side.FirstPocket;
+            return Pockets != null && (uint)index < Pockets.Length ? Pockets[index] : default;
+        }
+
+        private bool ValidPockets()
+        {
+            if (Pockets == null) return true;
+            if (Pockets.Length != Holster.Count) return false;
+            foreach (var pocket in Pockets) if (!pocket.ValidFor(Head)) return false;
+            return true;
+        }
         public TrackedPose Hip(Side side) => Slot(side).Capacity == 0 ? ItemLease.Hip(Head, side) : Slot(side).Anchor;
 
         public PoseFrame(uint sequence, uint timeMilliseconds, TrackedPose head,
                          TrackedPose leftHand, TrackedPose rightHand,
                          HeldGun leftGun = default, HeldGun rightGun = default,
                          Grip leftGrip = default, Grip rightGrip = default,
-                         Holster leftSlot = default, Holster rightSlot = default)
+                         Holster leftSlot = default, Holster rightSlot = default, Holster[] pockets = null)
         {
             Sequence = sequence;
             TimeMilliseconds = timeMilliseconds;
             Head = head; LeftHand = leftHand; RightHand = rightHand;
             LeftGun = leftGun; RightGun = rightGun;
             LeftGrip = leftGrip; RightGrip = rightGrip;
-            LeftSlot = leftSlot; RightSlot = rightSlot;
+            LeftSlot = leftSlot; RightSlot = rightSlot; Pockets = pockets;
         }
 
         public bool IsValid => Head.IsValid && LeftHand.IsValid && RightHand.IsValid &&
             LeftGun.ValidFor(Head) && RightGun.ValidFor(Head) && LeftGrip.Valid && RightGrip.Valid &&
-            LeftSlot.ValidFor(Head) && RightSlot.ValidFor(Head);
+            LeftSlot.ValidFor(Head) && RightSlot.ValidFor(Head) && ValidPockets();
     }
 }
