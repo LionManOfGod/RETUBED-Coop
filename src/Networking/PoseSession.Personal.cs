@@ -8,12 +8,16 @@ namespace RetubedCoop
     {
         private struct PersonalItem
         {
-            internal uint Sequence, Token, Content;
+            internal uint Sequence, Token, Content, Stamp;
+            internal long Received;
             internal ExtractedItem Snapshot;
         }
 
         internal Func<uint,ExtractedItem,TrackedPose,bool> SpawnPersonal;
         private readonly Dictionary<ulong,PersonalItem[]> personalGear = new();
+        // UDP can deliver pocket records before either half of the outfit.
+        // Keep at most one candidate per slot, separate from confirmed gear.
+        private readonly Dictionary<ulong,PersonalItem[]> pendingPersonal = new();
         private readonly byte[] personalPacket = new byte[ExtractedItem.Maximum];
 
         internal void PublishPersonal(Appearance look,int index,uint token,uint content,ExtractedItem snapshot)
@@ -33,20 +37,45 @@ namespace RetubedCoop
             if (host != null || !Playing || length < ExtractedItem.Header ||
                 !PosePacket.ReadHeader(incoming,length,session,room,51,length,out var id) ||
                 !routes.TryGetValue(id,out var route) || !route.Equals(source) ||
-                !tracks.TryGetValue(id,out var track) || now-track.ReceivedAt > 500 ||
-                !looks.TryGetValue(id,out var look) || !look.Seen[0] ||
-                PosePacket.Read(incoming,32) != look.Sequence[0] || now-look.Received[0] > 500) return false;
-            int age = unchecked((int)(track.Latest.TimeMilliseconds-PosePacket.Read(incoming,36)));
+                !tracks.TryGetValue(id,out var track) || now-track.ReceivedAt > 500) return false;
+            uint sequence = PosePacket.Read(incoming,32), stamp = PosePacket.Read(incoming,36);
+            int age = unchecked((int)(track.Latest.TimeMilliseconds-stamp));
             uint index = PosePacket.Read(incoming,40), token = PosePacket.Read(incoming,44), content = PosePacket.Read(incoming,48);
             if (age < -200 || age > 750 || index >= Appearance.Capacity+2 || token == 0 || token > 1024 ||
-                content == 0 || !MatchesPersonal(look,track.Latest,(int)index,content)) return false;
-            if (!personalGear.TryGetValue(id,out var slots))
-                personalGear.Add(id,slots = new PersonalItem[Appearance.Capacity+2]);
-            if (slots[index].Snapshot != null && slots[index].Sequence == look.Sequence[0]) return false;
+                content == 0 || transferredWear.Contains((id,token))) return false;
+            bool seen = looks.TryGetValue(id,out var look) && look.Seen[0];
+            int delta = seen ? unchecked((int)(sequence-look.Sequence[0])) : 1;
+            if (delta < 0 || (delta == 0 && (stamp != look.EquipmentStamp || now-look.Received[0] > 500 ||
+                !MatchesPersonal(look,track.Latest,(int)index,content)))) return false;
+            var table = delta == 0 ? personalGear : pendingPersonal;
+            if (!table.TryGetValue(id,out var slots))
+                table.Add(id,slots = new PersonalItem[Appearance.Capacity+2]);
+            var prior = slots[index];
+            if (prior.Snapshot != null && (delta == 0 || now-prior.Received <= 500) &&
+                unchecked((int)(sequence-prior.Sequence)) <= 0) return false;
             var snapshot = ExtractedItem.Read(incoming,length);
             if (snapshot == null) return false;
-            slots[index] = new PersonalItem { Sequence=look.Sequence[0], Token=token, Content=content, Snapshot=snapshot };
+            slots[index] = new PersonalItem { Sequence=sequence, Stamp=stamp, Received=now,
+                Token=token, Content=content, Snapshot=snapshot };
             return true;
+        }
+
+        private void ConfirmPendingPersonal(ulong id,Appearance look,RemoteTrack track,long now)
+        {
+            if (!pendingPersonal.TryGetValue(id,out var pending)) return;
+            for (int i=0;i<pending.Length;i++)
+            {
+                var item = pending[i];
+                if (item.Snapshot == null) continue;
+                int delta = unchecked((int)(item.Sequence-look.Sequence[0]));
+                if (delta > 0 && now-item.Received <= 500) continue;
+                pending[i] = default;
+                if (delta != 0 || now-item.Received > 500 || item.Stamp != look.EquipmentStamp ||
+                    !MatchesPersonal(look,track.Latest,i,item.Content) || transferredWear.Contains((id,item.Token))) continue;
+                if (!personalGear.TryGetValue(id,out var slots))
+                    personalGear.Add(id,slots = new PersonalItem[Appearance.Capacity+2]);
+                slots[i] = item;
+            }
         }
 
         private static bool MatchesPersonal(Appearance look,PoseFrame frame,int index,uint content)
@@ -64,7 +93,7 @@ namespace RetubedCoop
         private static bool ConfirmedPersonal(Appearance look,RemoteTrack track,int index,PersonalItem item)
         {
             var frame = track.Latest;
-            if (item.Snapshot == null || item.Sequence != look.Sequence[0] || item.Content == 0 ||
+            if (item.Snapshot == null || item.Sequence != look.Sequence[0] || item.Stamp != look.EquipmentStamp || item.Content == 0 ||
                 !MatchesPersonal(look,frame,index,item.Content)) return false;
             if (index < Appearance.Capacity) return true;
             int part = index == Appearance.Capacity ? 1 : 2;

@@ -8,7 +8,7 @@ namespace RetubedCoop
         public const int Slots = 9, Capacity = 24, Fingers = 26;
         internal const int PhysicalSlots = 6;
         internal const int DropSlots = PhysicalSlots + Capacity + 2;
-        internal uint RemovedGear;
+        internal uint RemovedGear, EquipmentStamp;
         internal readonly uint[] WearTokens = new uint[PhysicalSlots];
         internal readonly int[] WearSeeds = new int[PhysicalSlots];
         internal readonly uint[] PocketMasks = new uint[PhysicalSlots];
@@ -194,6 +194,7 @@ namespace RetubedCoop
                     WearTokens[i] = PosePacket.Read(b,168+i*8);
                     WearSeeds[i] = unchecked((int)PosePacket.Read(b,172+i*8));
                 }
+                EquipmentStamp = PosePacket.Read(b,36);
                 RemovedGear = 0;
                 Height = height;
                 Count = (int)n;

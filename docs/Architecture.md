@@ -1185,8 +1185,13 @@ sequence, pose timestamp, pocket or hand index, item token and catalog ID
 at offsets 32 through 48. The extraction format from byte 52 carries the
 instance seed, ordered rounds, chamber, magazine and fitted parts.
 Snapshots are limited to 1200 bytes. The host checks the route, freshness,
-appearance sequence and visible catalog item. A missing or mismatched
-snapshot leaves the original with the guest. Reconstruction uses local
+appearance sequence, identical outfit timestamp and visible catalog item.
+For out-of-order packets the host keeps one early record per pocket or
+hand separately from confirmed gear. Only a matching complete outfit
+within 500 ms can promote that record. Parking the guest or changing
+levels clears pending records. A missing or mismatched snapshot cannot
+trigger a public drop. Restarting the guest process can still lose gear
+for which the host never received a complete snapshot. Reconstruction uses local
 catalog prefabs and native insertion and attachment checks. For seed-only
 drops the source, host prefab and spawned object must each be a standalone
 storable with one serialization root and no saved component state. Wearables,

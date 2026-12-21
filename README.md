@@ -340,7 +340,10 @@ After 30 seconds, supported equipment drops beside it. The host drops
 backpack magazines, supported self-loading firearms and simple loot
 such as small metal containers separately from the empty pack. The grid and visible pockets share a limit of 24 items.
 If a grid contains unsupported items, exceeds capacity or lacks a confirmed
-snapshot, the pack stays private. On reconnect, confirmed originals are
+snapshot, the pack stays private. The host can match early weapon data to
+an outfit arriving up to half a second later. A player who takes a
+dropped weapon keeps it when its previous owner returns. On reconnect,
+confirmed originals are
 removed and any new contents of a dropped pack are released locally.
 
 ## Campaign accounts

@@ -2,6 +2,11 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 51 disconnect and reordered gear
+
+- **Three-player loopback.** `tests/ReorderedGear.cs` sent the gun before the matching appearance, followed by a conflicting duplicate and a mismatched pocket. The host created no drop at 29,999 ms and exactly one at 30,000 ms. The third player saw the emptied holster and obtained the lease at the drop location. The returning session had no retained copy and received the new owner. This uses simulated hands and UDP sessions. All 86 groups and build compatibility passed. The tightened pickup position check also passed separately.
+- **Desktop private grid.** `./tests/GuestRestart.ps1 -PrivateGrid` used host `player_20261221_125938.log`, initial guest `player_20261221_125951.log` and fresh guest `player_20261221_130102.log`. The host returned the original loaded extractor pistol (36), recorded eight distinct equipment drops and retained the same layout. The restarted guest restored zero private copies. All three logs had zero exceptions. The desktop trial did not inject reordered traffic.
+
 ## Protocol 51 trade review
 
 - **Desktop sale.** Host `player_20261221_125210.log` listed a loaded M1911A1 for 10. Guest `player_20261221_125222.log` checked a live chamber, the seven-round magazine with three live rounds and the Magma45 suppressor before confirming. The captured panel showed the correct wallet, price and parts. The host reopened both accounts and matched the exact three-object record. Both logs had zero exceptions.

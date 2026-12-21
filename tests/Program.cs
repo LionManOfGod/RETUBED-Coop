@@ -1221,6 +1221,7 @@ static partial class Program
         RouteRecovery();
         PackRecovery();
         DropObserver();
+        ReorderedGear();
         Codec();
         Replay();
         Loopback();

@@ -50,11 +50,19 @@ namespace RetubedCoop
             if (incoming[3] == Appearance.First || incoming[3] == Appearance.Last)
             {
                 if (!look.ReceivePage(incoming, length, now, out int complete)) return false;
-                if (host == null && complete != 0) SendLook(look.Pending, complete, id);
+                if (host == null && complete != 0)
+                {
+                    ConfirmPendingPersonal(id,look,track,now);
+                    SendLook(look.Pending, complete, id);
+                }
                 return true;
             }
             if (!look.Accept(incoming, length, incoming[3] - 27, now)) return false;
-            if (host == null) Broadcast(incoming, id, length);
+            if (host == null)
+            {
+                if (incoming[3] == 27) ConfirmPendingPersonal(id,look,track,now);
+                Broadcast(incoming, id, length);
+            }
             return true;
         }
     }

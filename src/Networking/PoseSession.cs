@@ -219,6 +219,7 @@ namespace RetubedCoop
                 if (entry.Value.Expired(now)) expired.Add(entry.Key);
             foreach (ulong id in expired)
             {
+                pendingPersonal.Remove(id);
                 tracks[id].RestartReceipt = null;
                 inactive[id] = tracks[id];
                 tracks.Remove(id);
