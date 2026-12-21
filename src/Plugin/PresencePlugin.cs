@@ -409,7 +409,7 @@ namespace RetubedCoop
                                 healingTrial = new HealingTrial(session, shared, guest, player);
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EFFECTS") == "1")
                                 effectTrial = new EffectTrial(session,shared,guest,player);
-                            if (!guest) orderCredit = new OrderCredit(targets);
+                            if (!guest) orderCredit = new OrderCredit(targets,shared);
                             storage?.BeginFacility();
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && session.StageNumber == 0, storage);
                         }
@@ -889,7 +889,7 @@ namespace RetubedCoop
                         probe.VerifyFilter(player.AIEntity);
                         Logger.LogInfo("PASS native AI writer and opposing-team threat filter for both targets");
                     }
-                    if (session.Playing && !guest && !campaign.TrialExit) storage.CreditTest?.VerifyKills(player, probe);
+                    if (session.Playing && !guest && !campaign.TrialExit) storage.CreditTest?.VerifyKills(player, probe, shared);
                     if (session.Playing && !campaign.TrialExit && !guest) storage.VerifyHost(items, player.Head.position);
                     if (session.Playing) Logger.LogInfo("PASS campaign layout agreement and facility tracking");
                     if (session.Playing && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_EXIT") == "1")

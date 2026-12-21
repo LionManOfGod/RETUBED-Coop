@@ -52,7 +52,14 @@ source of campaign progress.
 
 On the host, generic and procedural kill handlers accept the host or any
 tracked squad entity after the game's filters run. The damage source
-stays unchanged. The host publishes native grab and capsule events for
+stays unchanged. A kill uses the source entity to select the shooter’s
+health, head position and host-managed capsule effects. For guest grabs,
+capsule use, personal discharges and both confirmed tube events the host
+binds the contributor to the native event kind and exact argument array
+for the synchronous dispatch. A distinct payload cannot inherit this
+context, and the previous binding is restored even on listener failure.
+Movement and equipped-item conditions still read the local player.
+The host publishes native grab and capsule events for
 accepted guest actions. A committed guest tube deposit emits both native
 extraction events per serialized part. Opening a grid, withdrawing from
 it and rejected transfers give no extraction credit.

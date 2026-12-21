@@ -412,7 +412,15 @@ objectives, progress, help text and rewards in the host's language.
 Reading these entries leaves the guest's saved history alone. Only the
 host can abandon an order. Guest kills, pickup of shared items, capsule
 use and confirmed pneumatic extractions count toward matching objectives.
-NPC conversations and other guest-only actions still need integration.
+For kills, guest pickups, capsule use, personal weapon shots and confirmed
+pneumatic deposits, the host checks health, area and supported status
+effects against the contributing player. Movement, equipment, NPC
+conversations and other guest-only actions still need integration.
+
+For the desktop attribution test, set `RETUBED_COOP_TRIAL_ACTOR=1`,
+`RETUBED_COOP_TRIAL_HEAL=1` and `RETUBED_COOP_TRIAL_SEED=-2000510018`
+before running `./scripts/Start-Hub.ps1 -Pair -Campaign`. Clear these
+variables after the trial.
 
 Each member gets the **full** task reward. In the Hub this includes the host
 and connected guests with loaded profiles. In a facility it includes the

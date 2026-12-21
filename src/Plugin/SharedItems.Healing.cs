@@ -77,6 +77,15 @@ namespace RetubedCoop
         private readonly Dictionary<Squad.Member,Patient> patients = new Dictionary<Squad.Member,Patient>();
         private readonly List<Interactable> consumed = new List<Interactable>();
 
+        private Patient PatientFor(Squad.Member member)
+        {
+            if (!patients.TryGetValue(member,out var patient))
+                patients.Add(member,patient = new Patient(member));
+            return patient;
+        }
+
+        internal StatusEffectCollection EffectsFor(Squad.Member member) => PatientFor(member).Effects;
+
         public void TickEffects(long now)
         {
             SyncSlowdown(now);
@@ -158,8 +167,7 @@ namespace RetubedCoop
                 Debug.Log($"[Effects] Guest Slowmo id={lease.Id} duration={seconds} scale={1f/amount}");
                 return true;
             }
-            if (!patients.TryGetValue(target.Member,out var patient))
-                patients.Add(target.Member,patient = new Patient(target.Member));
+            var patient = PatientFor(target.Member);
             patient.Owner = lease.Owner;
             patient.NextSend = 0;
             if (clear)

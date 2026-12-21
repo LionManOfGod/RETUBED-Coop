@@ -2,6 +2,11 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 51 work-order contributors
+
+- **Kill filters.** Host `player_20261221_130513.log` and guest `player_20261221_130525.log` passed the paired campaign trial with `RETUBED_COOP_TRIAL_ACTOR=1` and seed `-2000510018`. The native generic work-order handler used a test damage source and distinct health values, a guest-only Ghost effect and a temporary guest head position in BunkerMiscRoom while the host was in Bunker. Positive and negative filters followed the shooter. An unidentified shooter received no kill credit.
+- **Guest actions.** With `RETUBED_COOP_TRIAL_HEAL=1` added, host `player_20261221_130726.log` and guest `player_20261221_130738.log` passed the same filters plus shared pickup, guest healing and both extraction events for a committed private deposit. A distinct payload with identical contents did not inherit guest health. All four logs had zero exceptions. Guest personal shooting uses the same dispatch but was not exercised by these two runs.
+
 ## Protocol 51 disconnect and reordered gear
 
 - **Three-player loopback.** `tests/ReorderedGear.cs` sent the gun before the matching appearance, followed by a conflicting duplicate and a mismatched pocket. The host created no drop at 29,999 ms and exactly one at 30,000 ms. The third player saw the emptied holster and obtained the lease at the drop location. The returning session had no retained copy and received the new owner. This uses simulated hands and UDP sessions. All 86 groups and build compatibility passed. The tightened pickup position check also passed separately.

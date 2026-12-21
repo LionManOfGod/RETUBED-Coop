@@ -16,9 +16,12 @@ namespace RetubedCoop
         private readonly Harmony hooks = new Harmony("org.retubed.coop.ordercredit");
         private static Dictionary<ulong, RemoteTarget> squad;
 
-        internal OrderCredit(Dictionary<ulong, RemoteTarget> targets)
+        private static SharedItems effects;
+
+        internal OrderCredit(Dictionary<ulong, RemoteTarget> targets,SharedItems shared)
         {
             squad = targets;
+            effects = shared;
             try
             {
                 var patch = new HarmonyMethod(typeof(OrderCredit), nameof(TeamCheck));
@@ -42,18 +45,47 @@ namespace RetubedCoop
         private static bool OutsideSquad(Entity source, Entity host) =>
             source == Entity.Null || (source != host && Guest(source) == null);
 
-        private static RemoteTarget Shooter(EventTracker.EventType kind, object[] data) =>
-            kind == EventTracker.EventType.Kill && data != null && data.Length > 1 && data[1] is DamageSource damage
-                ? Guest(damage.entity) : null;
+        // EventTracker dispatches synchronously. Bind the actor to this exact
+        // payload, including a distinct empty array for grab and shoot events.
+        // Nested native events must never inherit the previous actor.
+        private static (EventTracker.EventType Kind, object[] Data, RemoteTarget Actor) dispatch;
+
+        internal static void TrackGuest(ulong player,EventTracker.EventType kind,object source,params object[] data)
+        {
+            var tracker = Singleton<EventTracker>.I;
+            if (!tracker) return;
+            var previous = dispatch;
+            try
+            {
+                if (data.Length == 0) data = new object[0];
+                dispatch = (kind,data,squad != null && squad.TryGetValue(player,out var actor) ? actor : null);
+                tracker.Track(kind,source,data);
+            }
+            finally { dispatch = previous; }
+        }
+
+        internal static RemoteTarget Actor(EventTracker.EventType kind, object[] data)
+        {
+            if (kind == EventTracker.EventType.Kill)
+                return data != null && data.Length > 1 && data[1] is DamageSource damage ? Guest(damage.entity) : null;
+            return kind == dispatch.Kind && ReferenceEquals(data,dispatch.Data) ? dispatch.Actor : null;
+        }
 
         private static float ActorHealth(float original, EventTracker.EventType kind, object[] data) =>
-            Shooter(kind, data)?.Health ?? original;
+            Actor(kind, data)?.Health ?? original;
 
         private static Vector3 ActorPosition(Vector3 original, EventTracker.EventType kind, object[] data) =>
-            Shooter(kind, data)?.HeadPosition ?? original;
+            Actor(kind, data)?.HeadPosition ?? original;
+
+        private static IStatusEffectCollection ActorEffects(IStatusEffectCollection original,
+            EventTracker.EventType kind, object[] data)
+        {
+            var shooter = Actor(kind,data);
+            return shooter == null ? original : effects.EffectsFor(shooter.Member);
+        }
 
         // Both work order scripts evaluate constraints BEFORE checking the shooter.
-        // Substitute only the two player reads, keeping native comparisons, area
+        // Substitute the actor-specific player reads, keeping native comparisons, area
         // hierarchy, unique-event bookkeeping and reset conditions intact. Use
         // this invocation's arguments so nested events cannot inherit a shooter.
         private static IEnumerable<CodeInstruction> ActorFilters(IEnumerable<CodeInstruction> code)
@@ -61,23 +93,26 @@ namespace RetubedCoop
             var health = AccessTools.PropertyGetter(typeof(Player), nameof(Player.CurrentHealth));
             var head = AccessTools.PropertyGetter(typeof(Player), nameof(Player.Head));
             var position = AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.position));
-            bool afterHead = false, foundHealth = false, foundPosition = false;
+            var status = AccessTools.PropertyGetter(typeof(Player), nameof(Player.StatusEffects));
+            bool afterHead = false, foundHealth = false, foundPosition = false, foundStatus = false;
             foreach (var op in code)
             {
                 yield return op;
                 bool readHealth = op.Calls(health);
                 bool readPosition = afterHead && op.Calls(position);
                 afterHead = op.Calls(head);
-                if (!readHealth && !readPosition) continue;
+                bool readStatus = op.Calls(status);
+                if (!readHealth && !readPosition && !readStatus) continue;
+                foundStatus |= readStatus;
                 foundHealth |= readHealth;
                 foundPosition |= readPosition;
                 yield return new CodeInstruction(OpCodes.Ldarg_1); // eventType
                 yield return new CodeInstruction(OpCodes.Ldarg_S, (byte)5); // additionalData
                 yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(OrderCredit),
-                    readHealth ? nameof(ActorHealth) : nameof(ActorPosition)));
+                    readHealth ? nameof(ActorHealth) : readStatus ? nameof(ActorEffects) : nameof(ActorPosition)));
             }
-            if (!foundHealth || !foundPosition)
-                throw new InvalidOperationException("Unrecognized work order health or area filter.");
+            if (!foundHealth || !foundPosition || !foundStatus)
+                throw new InvalidOperationException("Unrecognized work order health, status or area filter.");
         }
 
         private static IEnumerable<CodeInstruction> TeamCheck(IEnumerable<CodeInstruction> code)
@@ -101,23 +136,23 @@ namespace RetubedCoop
 
         // Match Facility.ExtractLoot's pair of events for each saved object.
         // Do not call ExtractLoot itself: that would also credit the host stash.
-        internal static void Extracted(CompoundObjectState saved)
+        internal static void Extracted(ulong player,CompoundObjectState saved)
         {
             var facility = Singleton<Facility>.I;
-            var tracker = Singleton<EventTracker>.I;
             foreach (var part in saved.Objects)
             {
                 ItemDef item = part.ItemDef.GetAsset<ItemDef>();
                 if (!item) continue;
                 object[] payload = { item };
-                tracker.Track(EventTracker.EventType.FacilityItemExtractedViaTube, facility, payload);
-                tracker.Track(EventTracker.EventType.FacilityItemExtracted, facility, payload);
+                TrackGuest(player,EventTracker.EventType.FacilityItemExtractedViaTube, facility, payload);
+                TrackGuest(player,EventTracker.EventType.FacilityItemExtracted, facility, payload);
             }
         }
 
         public void Dispose()
         {
             squad = null;
+            effects = null;
             hooks.UnpatchSelf();
         }
     }

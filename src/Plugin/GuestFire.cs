@@ -178,7 +178,7 @@ namespace RetubedCoop
             if (session.Sandbox) RangeScores.GuestShot(eye);
             else if (session.CampaignEnabled || orderTrial)
             {
-                if (MatchesShot(frame, shot)) CreditPersonalShot(weapon);
+                if (MatchesShot(frame, shot)) CreditPersonalShot(shot.Player,weapon);
                 else if (unchecked((int)(shot.TimeMilliseconds - frame.TimeMilliseconds)) >= 0 && awaitingPose.Count < 64)
                     awaitingPose.Add((session.Tracks[shot.Player], shot, clock.ElapsedMilliseconds + 250));
             }
@@ -201,7 +201,7 @@ namespace RetubedCoop
                 }
                 if (!MatchesShot(track.Latest, shot)) continue;
                 awaitingPose.RemoveAt(i);
-                if (items.TryGetValue(shot.Weapon, out var weapon)) CreditPersonalShot(weapon);
+                if (items.TryGetValue(shot.Weapon, out var weapon)) CreditPersonalShot(shot.Player,weapon);
             }
         }
 
@@ -214,7 +214,7 @@ namespace RetubedCoop
 
         // One Shoot event per accepted discharge, even for a multi-pellet shell.
         // A shared gun fires natively on the host and already sends this event.
-        private static void CreditPersonalShot(ItemDef weapon)
+        private static void CreditPersonalShot(ulong player,ItemDef weapon)
         {
             var tracker = Singleton<EventTracker>.I;
             if (!tracker) return;
@@ -225,7 +225,7 @@ namespace RetubedCoop
             {
                 handle = weapon.Prefab.GetHandle();
                 var gun = handle.Object.GetComponentInChildren<FirearmBase>(true);
-                if (gun) tracker.Track(EventTracker.EventType.Shoot, gun);
+                if (gun) OrderCredit.TrackGuest(player,EventTracker.EventType.Shoot, gun);
             }
             catch (Exception error)
             {

@@ -49,8 +49,34 @@ namespace RetubedCoop
             Singleton<EventTracker>.I.OnEventTracked.AddListener(Observe);
         }
 
+        private readonly Dictionary<Event,RemoteTarget> contributors = new();
+        private readonly bool actorTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ACTOR") == "1";
+
+        private void CheckContributor(Event kind,object source,object[] data)
+        {
+            var actor = OrderCredit.Actor(kind,data);
+            if (actor == null || contributors.ContainsKey(kind)) return;
+            var tracker = Singleton<EventTracker>.I;
+            float prior = actor.Health;
+            float distinct = Singleton<Player>.I.CurrentHealth > 1 ? 1 : 2;
+            var filters = new List<EventFilter> { new EventFilter {
+                objectType=EventFilter.ObjectType.Health, preposition=EventFilter.Preposition.Is, health=distinct
+            }};
+            try
+            {
+                actor.Member.Health = distinct;
+                if (!tracker.IsEventValid(kind,filters,source,false,data) ||
+                    tracker.IsEventValid(kind,filters,source,false,(object[])data.Clone()))
+                    throw new InvalidOperationException("Guest filter leaked or ignored actor for " + kind);
+                contributors.Add(kind,actor);
+                Debug.Log("[Orders] PASS isolated guest contributor " + kind);
+            }
+            finally { actor.Member.Health = prior; }
+        }
+
         private void Observe(Event kind, object source, object[] data)
         {
+            if (actorTrial && kind != Event.Kill) CheckContributor(kind,source,data);
             if (kind == Event.Grab || kind == Event.UsePowerup || (kind == Event.Shoot && source is FirearmBase))
             {
                 handle(kind, source, data);
@@ -78,7 +104,7 @@ namespace RetubedCoop
             Debug.Log("[Orders] PASS guest tube and extraction objectives parts=" + parts);
         }
 
-        internal void VerifyKills(Player player, RemoteTarget guest)
+        internal void VerifyKills(Player player, RemoteTarget guest, SharedItems shared)
         {
             var source = player.GetDamageSource();
             void Test(Unity.Entities.Entity shooter, int expected)
@@ -119,6 +145,45 @@ namespace RetubedCoop
                 kills.progress = 2;
             }
             Debug.Log("[Orders] PASS kill health constraints follow the shooter.");
+            if (actorTrial)
+            {
+                void Require(Event kind)
+                {
+                    if (!contributors.TryGetValue(kind,out var actor) || actor != guest)
+                        throw new InvalidOperationException("Missing contributing guest for " + kind);
+                }
+                Require(Event.Grab);
+                Require(Event.FacilityItemExtractedViaTube);
+                Require(Event.FacilityItemExtracted);
+                if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HEAL") is "1" or "mouth")
+                    Require(Event.UsePowerup);
+                var effects = shared.EffectsFor(guest.Member);
+                var ghost = CommonStatusEffects.Ghost;
+                if (effects.HasEffect(ghost) || player.StatusEffects.HasEffect(ghost))
+                    throw new InvalidOperationException("Actor test requires two unaffected players.");
+                filter = new EventFilter { objectType=EventFilter.ObjectType.StatusEffect,
+                    preposition=EventFilter.Preposition.While, statusEffectDef=ghost };
+                kills.constraints.Add(filter);
+                try
+                {
+                    Test(guest.Id,2);
+                    effects.AddEffect(ghost,typeof(StatusEffect),10,1);
+                    Test(guest.Id,3);
+                    Test(player.AIEntity,3);
+                    filter.preposition = EventFilter.Preposition.NotWhile;
+                    Test(guest.Id,3);
+                    Test(player.AIEntity,4);
+                    Test(Unity.Entities.Entity.Null,4);
+                }
+                finally
+                {
+                    if (effects.TryGetStatusEffect(ghost,out var state)) effects.RemoveEffect(state);
+                    kills.constraints.Remove(filter);
+                    kills.progress = 2;
+                }
+                Debug.Log("[Orders] PASS kill status constraints follow the shooter.");
+                VerifyAreas(player,guest,Test);
+            }
             if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HEAL") is "1" or "mouth")
             {
                 // The trial uses one guest capsule, then crushes one native host capsule.
@@ -126,6 +191,44 @@ namespace RetubedCoop
                     throw new InvalidOperationException($"Missing guest pickup or powerup credit: {grabs.progress}/{capsules.progress}");
                 Debug.Log("[Orders] PASS shared pickup and powerup objectives.");
             }
+        }
+
+        private void VerifyAreas(Player player,RemoteTarget guest,Action<Unity.Entities.Entity,int> test)
+        {
+            var level = Singleton<Facility>.I.levelGen.level;
+            var hostArea = AreaController.GetAreaDef(player.Head.position);
+            var head = (Transform)AccessTools.Field(typeof(RemoteTarget),"head").GetValue(guest);
+            foreach (var room in level.layout.rooms)
+            {
+                var bounds = room.Bounds2D;
+                var point = new Vector3((bounds.Min.x+bounds.Max.x)/2,room.verticalPosition,
+                    (bounds.Min.y+bounds.Max.y)/2)*level.profile.cellSize;
+                var area = AreaController.GetAreaDef(point);
+                if (!area || hostArea.IsOrIsChildOf(area)) continue;
+                var original = head.position;
+                var filter = new EventFilter { objectType=EventFilter.ObjectType.Area,
+                    preposition=EventFilter.Preposition.In, areaDef=area };
+                kills.constraints.Add(filter);
+                try
+                {
+                    head.position = point;
+                    test(guest.Id,3);
+                    test(player.AIEntity,3);
+                    filter.preposition = EventFilter.Preposition.NotIn;
+                    test(guest.Id,3);
+                    test(player.AIEntity,4);
+                    test(Unity.Entities.Entity.Null,4);
+                }
+                finally
+                {
+                    head.position = original;
+                    kills.constraints.Remove(filter);
+                    kills.progress = 2;
+                }
+                Debug.Log($"[Orders] PASS kill area constraints host={hostArea.name} guest={area.name}");
+                return;
+            }
+            throw new InvalidOperationException("No contrasting facility area for shooter test.");
         }
 
         public void Dispose()

@@ -360,6 +360,13 @@ try {
         if ($facilityTrial -and !$HostAddress) {
             $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($env:RETUBED_COOP_TRIAL_ACTOR -eq '1') {
+                foreach ($kind in 'health','status','area') {
+                    if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "[Orders] PASS kill $kind constraints" -Quiet)) {
+                        throw "Missing $kind check for guest kill attribution."
+                    }
+                }
+            }
             if ($env:RETUBED_COOP_TRIAL_LOADOUT -eq '1' -and
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS paid campaign start and unchanged solo balance' -Quiet)) {
                 throw 'Missing paid co-op loadout verification.'

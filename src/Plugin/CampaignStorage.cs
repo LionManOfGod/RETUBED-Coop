@@ -279,7 +279,7 @@ namespace RetubedCoop
             }
             if (blockedTrialWrite) Debug.Log("[Tube] PASS guest stash saved after retry.");
             // A listener failure after the durable deposit must not leave a second copy.
-            try { OrderCredit.Extracted(state); }
+            try { OrderCredit.Extracted(player,state); }
             catch (Exception error) when (!trial) { Debug.LogException(error); }
             CreditTest?.VerifyTube(state.Objects.Count);
             return true;
