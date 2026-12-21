@@ -8,13 +8,13 @@ userdata path. Pair mode also separates host and guest loaders, profiles and log
 
 ## Wire format
 
-Each v4 pose datagram is exactly 262 bytes. All numbers are little endian.
+Each v5 pose datagram is exactly 262 bytes. All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 4 |
+| 2 | Version 5 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -139,14 +139,20 @@ friendlies, loot, alert behavior and events before cleanup need further work.
 
 The Hub uses each client's native inventory and resource panel. Pneumatic
 station controls, storage capacity and extraction remain client-local.
-Guests can pass resource packs and simple single-root loot from a live
+Guests can pass standalone magazines, resource packs and simple loot from a live
 hand into an open extraction grid. The host checks the item ID, content, grip epoch, active holder and
 distance to an extraction station. The guest checks the private container
 and grid capacity. No container inventory is sent to peers.
 
-Types 16 and 17 use 60 bytes. A sequence, item ID, epoch, content ID and
+Types 16 and 17 have a 60-byte header. A sequence, item ID, epoch, content ID and
 phase start at offset 32. A reservation carries the native instance seed
-at offset 52. Each guest has one outstanding transfer. The host suspends
+at offset 52. The uint32 at 56 is zero for ordinary items or one plus
+the number of rounds for standalone magazines. Each ordered round uses
+a uint32 catalog ID and a one-byte fired flag. Only reservation responses
+carry rounds. The maximum is 200 rounds, or 1,060 bytes for the datagram.
+The receiving client checks ammunition compatibility and capacity and
+compares the reconstructed magazine with the snapshot before storage.
+Each guest has one outstanding transfer. The host suspends
 the physical body and invalidates its grip before replying. A guest
 stores the item once and retries the result every 150 ms until acknowledged.
 

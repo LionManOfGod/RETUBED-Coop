@@ -6,23 +6,23 @@ namespace RetubedCoop
 {
     public sealed partial class PoseSession
     {
-        private const int TubeSize = 60;
+        private const int TubeSize = ExtractedItem.Header;
         private enum Step : uint { Idle, Request, Reserved, Stored, Return, Done, Rejected, Draw, DrawLeft, DrawRight, Extract }
         private sealed class Transfer
         {
             public uint Sequence, Item, Epoch, Content;
             public Step State;
-            public int Seed;
+            public ExtractedItem Snapshot;
         }
 
         private readonly Dictionary<ulong, Transfer> transfers = new Dictionary<ulong, Transfer>();
         private readonly Dictionary<uint, (ulong Player, uint Epoch, uint Content)> privateItems =
             new Dictionary<uint, (ulong, uint, uint)>();
         private readonly Transfer outgoingTransfer = new Transfer();
-        private readonly byte[] tubePacket = new byte[TubeSize];
+        private readonly byte[] tubePacket = new byte[ExtractedItem.Maximum];
         private long nextTube;
-        public Func<ulong, uint, uint, uint, long, int?> ReservePack;
-        public Func<uint, uint, int, bool> StorePack;
+        public Func<ulong, uint, uint, uint, long, ExtractedItem> ReservePack;
+        public Func<uint, uint, ExtractedItem, bool> StorePack;
         public Action<uint, bool> FinishPack;
         public Action<ulong, uint, Side, bool, long> ReleaseItem;
         public bool Transferring => outgoingTransfer.State != Step.Idle;
@@ -63,17 +63,18 @@ namespace RetubedCoop
             PosePacket.Write(tubePacket, 40, t.Epoch);
             PosePacket.Write(tubePacket, 44, t.Content);
             PosePacket.Write(tubePacket, 48, (uint)t.State);
-            PosePacket.Write(tubePacket, 52, t.State == Step.Reserved ? unchecked((uint)t.Seed) : 0);
-            Send(tubePacket, endpoint, TubeSize);
+            Array.Clear(tubePacket, 52, 8);
+            Send(tubePacket, endpoint, t.State == Step.Reserved ? t.Snapshot.Write(tubePacket) : TubeSize);
         }
 
         private bool ReceivePack(IPEndPoint source, int length, long now)
         {
-            if (!Playing || !PosePacket.ReadHeader(incoming, length, session, room,
-                host == null ? (byte)16 : (byte)17, TubeSize, out ulong player)) return false;
+            if (!Playing || length > ExtractedItem.Maximum || !PosePacket.ReadHeader(incoming, length, session, room,
+                host == null ? (byte)16 : (byte)17, length, out ulong player)) return false;
             uint seq = PosePacket.Read(incoming, 32), item = PosePacket.Read(incoming, 36),
                 epoch = PosePacket.Read(incoming, 40), content = PosePacket.Read(incoming, 44);
             var step = (Step)PosePacket.Read(incoming, 48);
+            if ((host == null || step != Step.Reserved) && length != TubeSize) return false;
             if (item == 0 || epoch == 0 || content == 0) return false;
             var t = outgoingTransfer;
             if (host == null)
@@ -103,9 +104,9 @@ namespace RetubedCoop
                         }
                     }
                     else if (!privateItems.ContainsKey(item) && FinishPack != null &&
-                        ReservePack?.Invoke(player, item, epoch, content, now) is int seed)
+                        ReservePack?.Invoke(player, item, epoch, content, now) is ExtractedItem snapshot)
                     {
-                        t.Seed = seed;
+                        t.Snapshot = snapshot;
                         t.State = Step.Reserved;
                     }
                 }
@@ -123,8 +124,10 @@ namespace RetubedCoop
                 epoch != t.Epoch || content != t.Content) return false;
             if (step == Step.Reserved && t.State == Step.Request)
             {
+                var snapshot = ExtractedItem.Read(incoming, length);
+                if (snapshot == null) return false;
                 t.State = Step.Return;
-                if (StorePack?.Invoke(item, content, unchecked((int)PosePacket.Read(incoming, 52))) == true) t.State = Step.Stored;
+                if (StorePack?.Invoke(item, content, snapshot) == true) t.State = Step.Stored;
                 nextTube = now;
             }
             else if ((step == Step.Rejected && (t.State == Step.Request || t.State >= Step.Draw)) ||

@@ -286,3 +286,22 @@ guest stored it again and sent it. Guest extraction increased by one,
 host by zero. Existing shutdown exceptions persisted. All 19 standalone
 groups passed. Actual VR removal, non-pack loot and permanent disconnect
 recovery still require validation.
+
+## Standalone magazine extraction
+
+Protocol 5 carries up to 200 ordered ammunition IDs and fired flags in
+the private reservation response. The guest validates the catalog,
+capacity and compatible round container before rebuilding the magazine.
+Unsupported compound items remain in shared play.
+
+Set RETUBED_COOP_TRIAL_MAG_GRID=1 and RETUBED_COOP_TRIAL_SEED=-2000510018
+for the -Pair -Campaign desktop test. The fixture loaded the generated
+HPoint380_Magazine_8rd with three rounds and marked the middle round
+fired. The full grid returned item 21. After clearing space, the guest
+stored and withdrew it. Both clients saw the same ID move. The host
+checked the original magazine on withdrawal. The guest checked the
+stored contents twice and verified all three catalog references and
+fired flags in the game's extracted loot after sending the container.
+Only the guest gained an extracted item. Both processes exited normally
+with the existing shutdown exceptions. This used simulated hands.
+All 20 standalone groups passed, including a 200-round UDP transfer.

@@ -230,16 +230,40 @@ static partial class Program
         Check(operations == 1 && guest.Waiting == ResourceAction.None &&
             guest.Pool.Metal == 0 && other.Pool.Metal == 0, "single public dispense after retry");
         Console.WriteLine("PASS level resource limits, shared debit, retries and acknowledgement");
+        var bytes = new byte[ExtractedItem.Maximum];
+        var cartridges = new (uint Content, bool Fired)[ExtractedItem.Limit];
+        for (int n = 0; n < cartridges.Length; n++) cartridges[n] = ((uint)n + 1, n % 2 != 0);
+        int size = new ExtractedItem(99, cartridges).Write(bytes);
+        Check(ExtractedItem.Read(bytes, size).Rounds[199] == (200u, true) &&
+            ExtractedItem.Read(bytes, size - 1) == null, "maximum magazine and truncation");
+        bytes[size - 1] = 2;
+        Check(ExtractedItem.Read(bytes, size) == null, "invalid fired flag");
+        PosePacket.Write(bytes, 56, uint.MaxValue);
+        Check(ExtractedItem.Read(bytes, size) == null, "invalid count");
+        size = new ExtractedItem(1, Array.Empty<(uint, bool)>()).Write(bytes);
+        Check(ExtractedItem.Read(bytes, size).Rounds.Length == 0, "empty magazine");
+        size = new ExtractedItem(1).Write(bytes);
+        Check(ExtractedItem.Read(bytes, size).Rounds == null, "ordinary loot");
+        Console.WriteLine("PASS extraction payload bounds, empty magazine and ordinary loot");
         int reserved = 0, stored = 0, returned = 0, committed = 0;
         host.ReservePack = (player, item, epoch, content, now) =>
         {
             if (player != guest.LocalId || item != 37 || content != 123 || epoch != reserved + 1) return null;
             reserved++;
-            return -98765;
+            if (reserved == 3) return new ExtractedItem(-98765, cartridges);
+            return new ExtractedItem(-98765, new[] { (41u, false), (42u, true), (41u, true) });
         };
         guest.StorePack = (item, content, seed) =>
         {
-            Check(seed == -98765, "native instance seed");
+            if (stored == 2)
+            {
+                Check(seed.Rounds.Length == ExtractedItem.Limit && seed.Rounds[199] == (200u, true),
+                    "maximum magazine over UDP");
+                stored++;
+                return false;
+            }
+            Check(seed.Seed == -98765 && seed.Rounds.Length == 3 && seed.Rounds[0] == (41u, false) &&
+                seed.Rounds[1] == (42u, true) && seed.Rounds[2] == (41u, true), "native seed and ordered rounds");
             return ++stored == 2;
         };
         other.StorePack = (item, content, seed) => throw new Exception("Private pack leaked.");

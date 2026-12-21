@@ -13,7 +13,7 @@ namespace RetubedCoop
         private readonly IPEndPoint host;
         private readonly byte[] session;
         private uint room;
-        private readonly byte[] incoming = new byte[EnemySnapshot.Size + 1];
+        private readonly byte[] incoming = new byte[ExtractedItem.Maximum + 1];
         private readonly byte[] itemBuffer = new byte[ItemState.Size];
         public event Action<ItemState, long> ItemReceived;
         private readonly byte[] enemyBuffer = new byte[EnemySnapshot.Size];
@@ -242,7 +242,7 @@ namespace RetubedCoop
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
             if (length == withdrawal.Length) return ReceiveWithdrawal(source, length, now);
-            if (length == TubeSize) return ReceivePack(source, length, now);
+            if (length >= TubeSize && (incoming[3] == 16 || incoming[3] == 17)) return ReceivePack(source, length, now);
             if (length == ResourceSize) return ReceiveResources(source, length, now);
             if (length == BalanceSize) return ReceiveBalance(length);
             if (length == DoorSize || length == PressSize) return ReceiveDoors(source, length, now);

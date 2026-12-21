@@ -55,26 +55,70 @@ namespace RetubedCoop
             }
         }
 
-        // Only recreate single roots whose complete native state is the catalog
-        // entry and instance seed. Modified and compound gear stays in circulation.
+        // Recreate only roots whose entire saved state the protocol understands.
         private bool Supported(GameObject root, ItemDef def)
         {
             if (!root.TryGetComponent<SerializableObjectRoot>(out var serial) ||
                 !root.TryGetComponent<Storable>(out _) || !root.TryGetComponent<Interactable>(out _) ||
                 serial.ItemDef.GetAsset() != def) return false;
-            return modules.Contains(def) || (serial.Components.Length == 0 &&
-                root.GetComponentsInChildren<SerializableObjectRoot>(true).Length == 1);
+            if (modules.Contains(def)) return true;
+            if (root.GetComponentsInChildren<SerializableObjectRoot>(true).Length != 1) return false;
+            if (!root.TryGetComponent<Magazine>(out var mag)) return serial.Components.Length == 0;
+            return serial.Components.Length == 1 && serial.Components[0].Target == mag &&
+                !mag.GetComponent<Interactable>().IsCompoundBody;
         }
 
-        private int? Reserve(ulong player, uint id, uint epoch, uint content, long now)
+        private ExtractedItem Capture(GameObject root)
+        {
+            int seed = root.GetComponent<SerializableObjectRoot>().InstanceSeed;
+            if (!root.TryGetComponent<Magazine>(out var mag)) return new ExtractedItem(seed);
+            if (mag.RoundCount() > ExtractedItem.Limit) return null;
+            var loaded = mag.GetLoadedRounds();
+            var rounds = new (uint Content, bool Fired)[loaded.Length];
+            for (int i = 0; i < rounds.Length; i++)
+            {
+                if (loaded[i]?.def == null || !items.TryGetId(loaded[i].def, out uint id)) return null;
+                rounds[i] = (id, loaded[i].fired);
+            }
+            return new ExtractedItem(seed, rounds);
+        }
+
+        private bool Restore(GameObject root, ExtractedItem data)
+        {
+            root.GetComponent<SerializableObjectRoot>().InstanceSeed = data.Seed;
+            if (!root.TryGetComponent<Magazine>(out var mag)) return data.Rounds == null;
+            if (data.Rounds == null) return false;
+            var loaded = new RoundData[data.Rounds.Length];
+            int container = -1;
+            float length = 0;
+            for (int i = 0; i < loaded.Length; i++)
+            {
+                var round = data.Rounds[i];
+                if (!items.TryGetValue(round.Content, out var def) ||
+                    !def.TryGetProperty<ItemRoundDef>(out var ammo) ||
+                    !mag.TryGetCompatibleRoundContainer(ammo.ParentType, out int index) ||
+                    (container >= 0 && container != index)) return false;
+                container = index;
+                var spec = mag.RoundContainers[index];
+                loaded[i] = new RoundData(def) { fired = round.Fired };
+                length += loaded[i].GetLength();
+                if (spec.UseLengthBasedCapacity ? length > spec.CapacityLength : loaded.Length > spec.Capacity)
+                    return false;
+            }
+            mag.RoundHolder.SetRounds(loaded);
+            var restored = Capture(root);
+            return restored != null && data.Rounds.SequenceEqual(restored.Rounds);
+        }
+
+        private ExtractedItem Reserve(ulong player, uint id, uint epoch, uint content, long now)
         {
             var item = shared.FindBody(id);
             if (!item || !items.TryGetValue(content, out var def) || !Supported(item.gameObject, def) ||
                 !stations.Any(s => s && s.isActiveAndEnabled &&
                     Vector3.Distance(s.transform.position, item.transform.position) < 2f)) return null;
-            int seed = item.GetComponent<SerializableObjectRoot>().InstanceSeed;
-            if (!shared.Reserve(item, player, epoch, content, now)) return null;
-            return seed;
+            var snapshot = Capture(item.gameObject);
+            if (snapshot == null || !shared.Reserve(item, player, epoch, content, now)) return null;
+            return snapshot;
         }
 
         private void Finish(uint id, bool stored)
@@ -113,7 +157,7 @@ namespace RetubedCoop
         private static bool Open(PneumaticContainer c) => c && c.isActiveAndEnabled &&
             c.IsOpen && !c.IsAnimating && !c.locked;
 
-        private bool Store(uint id, uint content, int seed)
+        private bool Store(uint id, uint content, ExtractedItem snapshot)
         {
             if (!Open(destination) || !items.TryGetValue(content, out var def))
                 return false;
@@ -122,9 +166,8 @@ namespace RetubedCoop
             var storable = root.GetComponent<Storable>();
             try
             {
-                if (storable && Supported(root, def))
+                if (storable && Supported(root, def) && Restore(root, snapshot))
                 {
-                    root.GetComponent<SerializableObjectRoot>().InstanceSeed = seed;
                     foreach (var grid in destination.GetComponentsInChildren<GridStorage>())
                         if (grid.DumpStore(storable, false)) break;
                 }
@@ -267,9 +310,71 @@ namespace RetubedCoop
             return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, eye, p, p), false, true);
         }
 
+        private uint trialMagazine;
+        private RoundData[] Expected(Magazine mag)
+        {
+            var defs = ContentLoadManager.GetAssetsOfType<ItemDef>()
+                .Where(d => d.TryGetProperty<ItemRoundDef>(out var ammo) &&
+                    mag.TryGetCompatibleRoundContainer(ammo.ParentType, out _))
+                .OrderBy(d => d.name, StringComparer.Ordinal).ToArray();
+            if (defs.Length == 0) throw new InvalidOperationException("No fixture ammunition.");
+            return new[] { new RoundData(defs[0]), new RoundData(defs.Last()) { fired = true },
+                new RoundData(defs[0]) };
+        }
+
+        private void VerifyMagazine(GameObject root)
+        {
+            var mag = root.GetComponent<Magazine>();
+            var expected = Expected(mag);
+            var actual = mag.GetLoadedRounds();
+            if (actual.Length != expected.Length || actual.Where((r, i) =>
+                r.def != expected[i].def || r.fired != expected[i].fired).Any())
+                throw new InvalidOperationException("Grid changed magazine contents.");
+        }
+
+        private void VerifySavedMagazine()
+        {
+            var saved = (List<CompoundObjectState>)AccessTools.Field(typeof(Facility), "extractedLoot")
+                .GetValue(Singleton<Facility>.I);
+            var root = saved.Last().Objects.Single();
+            var state = root.Components.Single().State;
+            var rounds = (Array)AccessTools.Field(state.GetType(), "LoadedRounds").GetValue(state);
+            if (rounds.Length != 3) throw new InvalidOperationException("Extracted round count changed.");
+            for (int i = 0; i < rounds.Length; i++)
+            {
+                var round = rounds.GetValue(i);
+                var def = (ExternalReference)AccessTools.Field(round.GetType(), "ItemDef").GetValue(round);
+                if (def.GetAsset() != expectedRounds[i].def ||
+                    (bool)AccessTools.Field(round.GetType(), "Fired").GetValue(round) != expectedRounds[i].fired)
+                    throw new InvalidOperationException("Saved magazine differs from original.");
+            }
+            Debug.Log($"[Tube] PASS saved magazine id={trialMagazine} rounds=3");
+        }
+
+        private RoundData[] expectedRounds;
+
         public bool Check(uint id, long now)
         {
             if (stations.Length == 0) return true;
+            if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_MAG_GRID") == "1")
+            {
+                if (trialMagazine == 0)
+                {
+                    var choice = shared.States().FirstOrDefault(s => s.Id != 0 &&
+                        items[s.Content].name == "HPoint380_Magazine_8rd");
+                    if (choice.Id == 0) throw new InvalidOperationException("Missing magazine fixture.");
+                    trialMagazine = choice.Id;
+                    if (!guest)
+                    {
+                        var body = shared.FindBody(trialMagazine);
+                        var mag = body.GetComponent<Magazine>();
+                        Debug.Log($"[Tube] Magazine id={trialMagazine} supported={Supported(body.gameObject, items[choice.Content])}");
+                        mag.RoundHolder.SetRounds(Expected(mag));
+                        VerifyMagazine(body.gameObject);
+                    }
+                }
+                id = trialMagazine;
+            }
             var station = stations[0];
             var c = station.Container;
             if (started == 0)
@@ -298,6 +403,7 @@ namespace RetubedCoop
             if (drew && !sawDraw && shared.States().Any(s => s.Id == id && s.Owner != 0 &&
                 (s.Owner == session.LocalId) == guest && Position(s.Pose).z > point.z + .25f))
             {
+                if (trialMagazine != 0 && !guest) VerifyMagazine(shared.FindBody(id).gameObject);
                 sawDraw = true;
                 Debug.Log("[Tube] PASS shared grid withdrawal id=" + id);
             }
@@ -323,6 +429,12 @@ namespace RetubedCoop
             else if (!sent)
             {
                 if (c.GetStored().Count != 1) throw new InvalidOperationException("Unexpected tube contents.");
+                if (trialMagazine != 0)
+                {
+                    var root = c.GetStored().Single().gameObject;
+                    VerifyMagazine(root);
+                    expectedRounds = Expected(root.GetComponent<Magazine>());
+                }
                 if (!drew)
                 {
                     var stored = c.GetStored().Single();
@@ -334,6 +446,7 @@ namespace RetubedCoop
                 return false;
             }
             else if (c || Extracted != baseline + 1) return false;
+            if (trialMagazine != 0 && guest) VerifySavedMagazine();
             if (!sawDraw) throw new InvalidOperationException("Grid withdrawal not observed.");
             Debug.Log($"[Tube] PASS private extraction id={id} added={Extracted - baseline}");
             return true;

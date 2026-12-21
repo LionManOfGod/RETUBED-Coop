@@ -175,6 +175,11 @@ try {
                 throw 'Public dispenser pickup or final balance diverged.'
             }
             $packId = ($actual.Matches[0].Groups[1].Value -split ' ')[0]
+            if ($env:RETUBED_COOP_TRIAL_MAG_GRID -eq '1') {
+                $saved = Select-String -LiteralPath $peer.FullName -Pattern 'PASS saved magazine (id=\d+) rounds=3' | Select-Object -Last 1
+                if (!$saved) { throw 'Missing saved magazine confirmation.' }
+                $packId = $saved.Matches[0].Groups[1].Value
+            }
             $tube = "PASS private extraction $packId"
             if ((Select-String -LiteralPath $log.FullName,$peer.FullName -SimpleMatch '[Tube] Testing' -Quiet) -or
                 $env:RETUBED_COOP_TRIAL_SEED -eq '-2000510018') {
