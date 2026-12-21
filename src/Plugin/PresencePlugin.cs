@@ -494,6 +494,8 @@ namespace RetubedCoop
                                     active && helpingHand != Side.Right && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
                             }
                         }
+                        if (guest && GridRestartTrial && session.Playing && !gridStored)
+                            frame = recycler.ExtractorTrial.Reach(frame);
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0 && RejoinTrial == null)
                         {
                             if (campaign.TrialHub) frame = campaign.ExitPose(frame);
@@ -613,6 +615,11 @@ namespace RetubedCoop
                         foreach (var remote in targets.Values) remote.Member.Damage(27);
                         injuredGuest = true;
                     }
+                    if (GridRestartTrial && !gridStored)
+                    {
+                        if (!recycler.ExtractorTrial.ParkTrial(now)) return;
+                        gridStored = true;
+                    }
                     if (guest && RejoinTrial == "write" && pauseAt == 0 && player.CurrentHealth == player.MaxHealth - 27)
                         pauseAt = now + 3500;
                     if (guest && RejoinTrial == "write" && pauseAt != 0 && now >= pauseAt)
@@ -640,6 +647,7 @@ namespace RetubedCoop
                             else if (trialDrops.Count != 8) throw new InvalidOperationException("Expected eight confirmed guest drops, got " + trialDrops.Count);
                             else Logger.LogInfo("[Rejoin] PASS preserved guest damage and eight drop receipts.");
                         }
+                        if (!guest && GridRestartTrial) recycler.ExtractorTrial.VerifyTrialReturn();
                         Logger.LogInfo("[Rejoin] PASS live facility tracking resumed.");
                         StopSession();
                         StartCoroutine(QuitAfterCleanup());

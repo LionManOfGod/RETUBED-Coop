@@ -9,6 +9,8 @@ namespace RetubedCoop
     {
         private long rejoinedAt;
         private bool injuredGuest;
+        private bool gridStored;
+        private bool GridRestartTrial => RejoinTrial == "write" && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_GRID") == "1";
         private bool KeepTrial => RejoinTrial != null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_KEEP") == "1";
         private readonly System.Collections.Generic.HashSet<uint> trialDrops = new();
         private string RejoinTrial => smoke && pair ? Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN") : null;

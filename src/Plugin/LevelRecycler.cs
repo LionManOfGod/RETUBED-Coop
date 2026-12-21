@@ -27,6 +27,7 @@ namespace RetubedCoop
         }
 
         private readonly PrivateExtraction extraction;
+        internal PrivateExtraction ExtractorTrial => extraction;
         internal bool IsPreview(Interactable item) => extraction.IsPreview(item);
         private bool lifted;
         private static LevelRecycler active;

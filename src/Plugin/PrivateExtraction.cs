@@ -434,6 +434,31 @@ namespace RetubedCoop
 
         private RoundData[] expectedRounds;
 
+        private bool parkTrial;
+
+        internal bool ParkTrial(long now)
+        {
+            parkTrial = true;
+            if (!Check(0,now)) return false;
+            if (trialGun == 0 || !checkedReturn || completed != trialGun || Extracted != baseline)
+                throw new InvalidOperationException("Missing reserved extractor pistol.");
+            if (guest && (local.Count != 1 || local[0].Id != trialGun ||
+                !local[0].Item.IsInStorage || !local[0].Container.GetStored().Contains(local[0].Item)))
+                throw new InvalidOperationException("Private pistol was not in the guest grid.");
+            Debug.Log($"[Tube] PASS parked private pistol id={trialGun}");
+            return true;
+        }
+
+        internal void VerifyTrialReturn()
+        {
+            var body = shared.FindBody(trialGun);
+            if (guest || trialGun == 0 || completed != 0 || finalized || Extracted != baseline ||
+                !body || !body.Root.gameObject.activeSelf ||
+                shared.States().Count(s => s.Id == trialGun && HandoffTrial.Equipped(s)) != 1)
+                throw new InvalidOperationException("Original pistol missing or credited after restart.");
+            Debug.Log($"[Tube] PASS restarted guest returned original loaded pistol id={trialGun}");
+        }
+
         public bool Check(uint id, long now)
         {
             if (stations.Length == 0) return true;
@@ -518,6 +543,7 @@ namespace RetubedCoop
                 return false;
             }
             if (!checkedReturn) throw new InvalidOperationException("Full grid return was skipped.");
+            if (parkTrial) return !session.Transferring && !shared.States().Any(s => s.Id == id);
             if (recallTrial && !recalled)
             {
                 if (!guest)

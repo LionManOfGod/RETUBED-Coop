@@ -4,6 +4,7 @@ namespace RetubedCoop
     {
         internal long NextResume;
         internal uint? ResumedThrough;
+        internal bool RestartingGuest;
         internal ulong LastRotatedEnemy;
         internal uint? LastPing, LastPress;
         internal long PressedAt, WithdrewAt;

@@ -117,13 +117,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v46 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v47 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 46 |
+| 2 | Version 47 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -1103,8 +1103,18 @@ head pose, height and 32 dropped item tokens. The guest teleports once,
 removes only the original objects identified by those tokens and
 acknowledges with type 47 (44 bytes), including the anchor sequence,
 last pre-teleport sequence and cleared-slot mask. Retries repeat the acknowledgment. The host accepts movement
-again only after a newer pose. A new process cannot claim the old body.
-There is no host migration.
+again only after a newer pose. There is no host migration.
+
+A fresh process in the guest restart trial sends type 55 (80 bytes) in
+place of type 47. It includes the same anchor, last pre-teleport pose
+and mask, plus the last host extraction sequence at offset 44. The last
+32 bytes are HMAC-SHA256 of the first 48 bytes using the guest route key.
+The host checks the parked player, current endpoint, anchor, mask,
+sequence and signature. Only after accepting the new post-teleport pose
+does it return the old private grid's uncommitted originals to the level.
+A committed deposit stays in the guest account and a completed draw
+stays public. The fresh process has no stale previews to clear. An
+ordinary socket reconnect keeps the original grid during the grace period.
 
 After six seconds without previously established host tracking, a guest
 tries a fresh UDP socket on the same local interface. Further attempts

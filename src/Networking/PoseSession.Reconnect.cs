@@ -42,7 +42,9 @@ namespace RetubedCoop
             if (!Playing && !restoringAnchor) return false;
             if (host == null)
             {
-                if (!PosePacket.ReadHeader(incoming,length,session,room,47,44,out var id) ||
+                bool restart = incoming[3] == 55;
+                if (!PosePacket.ReadHeader(incoming,length,session,room,restart ? (byte)55 : (byte)47,
+                    restart ? 80 : 44,out var id) ||
                     !party.TryGetValue(id,out var peer) || !peer.Equals(source) ||
                     !inactive.TryGetValue(id,out var track) || track.NextResume == 0 ||
                     PosePacket.Read(incoming,32) != track.Latest.Sequence) return false;
@@ -50,6 +52,19 @@ namespace RetubedCoop
                 if (PosePacket.Read(incoming,40) != (receipt?.Mask ?? 0)) return false;
                 uint through = PosePacket.Read(incoming,36);
                 if (unchecked((int)(through - track.Latest.Sequence)) <= 0) return false;
+                if (restart)
+                {
+                    if (!routeKeys.TryGetValue(id,out var key)) return false;
+                    var proof = RouteProof(key,incoming);
+                    int diff = 0;
+                    for (int i=0;i<proof.Length;i++) diff |= proof[i] ^ incoming[48+i];
+                    if (diff != 0) return false;
+                    bool hasTransfer = transfers.TryGetValue(id,out var operation);
+                    if ((hasTransfer && FinishPack == null) ||
+                        PosePacket.Read(incoming,44) != (operation?.Sequence ?? 0)) return false;
+                    track.RestartingGuest = true;
+                }
+                else if (track.RestartingGuest) return false;
                 track.ResumedThrough = through;
                 return true;
             }
@@ -68,11 +83,16 @@ namespace RetubedCoop
                 restoredSequence = anchor;
             }
             uint mask = ClearWear();
-            PosePacket.WriteHeader(resumePacket,session,room,47,LocalId);
+            PosePacket.WriteHeader(resumePacket,session,room,restoringAnchor ? (byte)55 : (byte)47,LocalId);
             PosePacket.Write(resumePacket,32,anchor);
             PosePacket.Write(resumePacket,36,restoredThrough);
             PosePacket.Write(resumePacket,40,mask);
-            Send(resumePacket,host,44);
+            if (restoringAnchor)
+            {
+                PosePacket.Write(resumePacket,44,outgoingTransfer.Sequence);
+                RouteProof(routeKeys[LocalId],resumePacket).CopyTo(resumePacket,48);
+            }
+            Send(resumePacket,host,restoringAnchor ? 80 : 44);
             return true;
         }
     }

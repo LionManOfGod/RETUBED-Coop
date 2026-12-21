@@ -282,7 +282,7 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == 51) return ReceivePersonal(source,length,now);
             if (length >= 4 && incoming[3] == 50) return ReceiveWear(length);
             if (length >= 4 && (incoming[3] == 48 || incoming[3] == 49)) return ReceiveRoute(source,length,now);
-            if (length >= 4 && (incoming[3] == 46 || incoming[3] == 47)) return ReceiveResume(source,length);
+            if (length >= 4 && (incoming[3] == 46 || incoming[3] == 47 || incoming[3] == 55)) return ReceiveResume(source,length);
             if (length >= 4 && incoming[3] == 45) return ReceiveBlast(length);
             if (length >= 4 && incoming[3] == 44) return ReceiveBody(length,now);
             if (length >= 4 && incoming[3] == 43) return ReceiveHazard(source, length, now);
@@ -370,6 +370,14 @@ namespace RetubedCoop
                 }
                 else if (host == null && Playing && !ResumeReady(source,id,track,packet.Frame.Sequence,now)) return false;
                 if (!track.Accept(packet.Frame, now)) return false;
+                if (host == null && track.RestartingGuest)
+                {
+                    // The old guest's local extractor and previews are gone.
+                    // Only uncommitted originals are still in the host ledger.
+                    RecallPlayer(id);
+                    recalls.Remove(id);
+                    track.RestartingGuest = false;
+                }
                 track.NextResume = 0;
                 track.ResumedThrough = null;
                 droppedWear.Remove(id);

@@ -1,9 +1,10 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$PrivateGrid)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $variables = @{
     RETUBED_COOP_TRIAL_REJOIN = 'write'
+    RETUBED_COOP_TRIAL_REJOIN_GRID = [int]$PrivateGrid.IsPresent
     RETUBED_COOP_TRIAL_KEEP = [int]$KeepEquipment.IsPresent
     RETUBED_COOP_TRIAL_SEED = '-2000510018'
     RETUBED_COOP_TRIAL_GUN_GRID = '1'
@@ -40,6 +41,15 @@ try {
         if (!(Select-String -LiteralPath $logs[$i].FullName -SimpleMatch $required[$i] -Quiet)) {
             throw "Missing $($required[$i]) in $($logs[$i].Name)"
         }
+    }
+    if ($PrivateGrid) {
+        $parked = @(Select-String -LiteralPath $logs[1].FullName -Pattern '\[Tube\] PASS parked private pistol id=(\d+)')
+        $returned = @(Select-String -LiteralPath $logs[0].FullName -Pattern '\[Tube\] PASS restarted guest returned original loaded pistol id=(\d+)')
+        if ($parked.Count -ne 1 -or $returned.Count -ne 1 -or
+            $parked[0].Matches[0].Groups[1].Value -ne $returned[0].Matches[0].Groups[1].Value) {
+            throw 'Private pistol identity changed during restart.'
+        }
+        Write-Host 'PASS private extractor returned original loaded pistol on guest restart.'
     }
     $layouts = foreach ($log in $logs) {
         $matchesInLog = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Campaign\] Generated seed=')

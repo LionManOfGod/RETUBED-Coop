@@ -90,6 +90,7 @@ namespace RetubedCoop
             RouteChanges++;
             track.NextResume = 0;
             track.ResumedThrough = null;
+            track.RestartingGuest = false;
             return true;
         }
 
