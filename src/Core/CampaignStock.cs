@@ -28,6 +28,39 @@ namespace RetubedCoop
         }
 
         private const uint Magic = 0x314B5453, PendingMagic = 0x324B5453;
+        // STK3 and STK4 extend clean and pending files with public Hub deliveries.
+        private const uint DeliveryMagic = 0x334B5453, PendingDeliveryMagic = 0x344B5453;
+        internal readonly struct Delivery
+        {
+            internal readonly Guid Id;
+            internal readonly string Shop;
+            internal readonly uint Product;
+            internal readonly TrackedPose Pose;
+
+            internal Delivery(Guid id,string shop,uint product,TrackedPose pose)
+            {
+                if (id == Guid.Empty || string.IsNullOrEmpty(shop) || shop.Length > 512 || product == 0 || !pose.IsValid)
+                    throw new InvalidDataException("Invalid shop delivery.");
+                Id = id;
+                Shop = shop;
+                Product = product;
+                Pose = pose;
+            }
+        }
+
+        private Dictionary<Guid,Delivery> deliveries = new Dictionary<Guid,Delivery>();
+        internal IReadOnlyCollection<Delivery> Deliveries => deliveries.Values;
+
+        internal bool Collect(Guid id)
+        {
+            RequireClean();
+            if (!deliveries.ContainsKey(id)) return false;
+            var next = new Dictionary<Guid,Delivery>(deliveries);
+            next.Remove(id);
+            Commit(stores,goods:next);
+            return true;
+        }
+
         private const int MaxBytes = 4194304;
         internal bool NeedsRecovery { get; private set; }
 
@@ -71,7 +104,9 @@ namespace RetubedCoop
             using var file = File.OpenRead(path);
             using var reader = new BinaryReader(file,new UTF8Encoding(false,true));
             uint format = reader.ReadUInt32();
-            if (file.Length > MaxBytes + 25 || (format != Magic && format != PendingMagic))
+            bool deliveryFile = format == DeliveryMagic || format == PendingDeliveryMagic;
+            bool pending = format == PendingMagic || format == PendingDeliveryMagic;
+            if (file.Length > MaxBytes + 25 || (!deliveryFile && format != Magic && format != PendingMagic))
                 throw new InvalidDataException("Invalid store file.");
             int count = reader.ReadInt32();
             if (count < 0 || count > 128) throw new InvalidDataException("Invalid store count.");
@@ -93,13 +128,38 @@ namespace RetubedCoop
                 }
                 stores.Add(key,(rule,boxes));
             }
-            if (file.Position > MaxBytes || file.Length-file.Position != (format == PendingMagic ? 25 : 0))
+            if (deliveryFile)
+            {
+                int n = reader.ReadInt32();
+                if (n < 1 || n > 4096) throw new InvalidDataException("Invalid shop delivery count.");
+                for (int i=0;i<n;i++)
+                {
+                    var id = new Guid(reader.ReadBytes(16));
+                    string shop = reader.ReadString();
+                    uint product = reader.ReadUInt32();
+                    var pose = new TrackedPose(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle(),
+                        reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
+                    if (deliveries.ContainsKey(id)) throw new InvalidDataException("Repeated shop delivery.");
+                    deliveries.Add(id,new Delivery(id,shop,product,pose));
+                }
+            }
+            if (file.Position > MaxBytes || file.Length-file.Position != (pending ? 25 : 0))
                 throw new InvalidDataException("Trailing or incomplete store data.");
-            if (format == Magic) return null;
+            if (!pending) return null;
             return new Payment(new Guid(reader.ReadBytes(16)),reader.ReadByte(),reader.ReadInt32(),reader.ReadInt32());
         }
 
         internal CampaignStock Reopen() => new CampaignStock(Path.GetDirectoryName(path));
+
+        // Keep the stock reference shared by travel and checkout when exercising
+        // a slot reload in the desktop trial.
+        internal void ReloadTrial()
+        {
+            RequireClean();
+            var disk = Reopen();
+            stores = disk.stores;
+            deliveries = disk.deliveries;
+        }
 
         internal IReadOnlyList<Box> Read(string key) => stores.TryGetValue(key,out var saved) ? saved.Boxes : null;
 
@@ -155,14 +215,25 @@ namespace RetubedCoop
             Commit(stores);
         }
 
-        internal bool Purchase(Wallets wallets,ulong buyer,bool host,int price,string key,Restock rule,Box[] remaining)
+        internal bool Purchase(Wallets wallets,ulong buyer,bool host,int price,string key,Restock rule,Box[] remaining, Delivery[] batch = null)
         {
             RequireClean();
             if (price < 0 || price > wallets.Balance(buyer)) return false;
             var next = Updated(key,rule,remaining);
+            var goods = deliveries;
+            if (batch != null)
+            {
+                if (batch.Length < 1 || batch.Length > 100 || deliveries.Count + batch.Length > 4096) return false;
+                goods = new Dictionary<Guid,Delivery>(deliveries);
+                foreach (var unit in batch)
+                {
+                    if (unit.Shop != key || goods.ContainsKey(unit.Id)) return false;
+                    goods.Add(unit.Id,unit);
+                }
+            }
             if (price == 0)
             {
-                if (next != stores) Commit(next);
+                if (next != stores || goods != deliveries) Commit(next,goods:goods);
                 return true;
             }
             var account = wallets.Account(buyer);
@@ -172,7 +243,7 @@ namespace RetubedCoop
             {
                 return wallets.Withdraw(buyer,price,() =>
                 {
-                    Commit(next);
+                    Commit(next,goods:goods);
                     return true;
                 });
             }
@@ -203,14 +274,17 @@ namespace RetubedCoop
             if (next.Count != stores.Count) Commit(next);
         }
 
-        private void Commit(Dictionary<string,(Restock Rule,Box[] Boxes)> next,Payment? payment = null)
+        private void Commit(Dictionary<string,(Restock Rule,Box[] Boxes)> next,Payment? payment = null,
+            Dictionary<Guid,Delivery> goods = null)
         {
+            goods ??= deliveries;
             if (next.Count > 128) throw new InvalidDataException("Too many campaign shops.");
             string pending = path+".new";
             using (var file = new FileStream(pending,FileMode.Create,FileAccess.Write,FileShare.None))
             using (var writer = new BinaryWriter(file,new UTF8Encoding(false,true)))
             {
-                writer.Write(payment.HasValue ? PendingMagic : Magic);
+                writer.Write(goods.Count == 0 ? (payment.HasValue ? PendingMagic : Magic)
+                    : (payment.HasValue ? PendingDeliveryMagic : DeliveryMagic));
                 writer.Write(next.Count);
                 foreach (var entry in next)
                 {
@@ -229,6 +303,19 @@ namespace RetubedCoop
                         writer.Write(box.Section);
                     }
                 }
+                if (goods.Count != 0)
+                {
+                    writer.Write(goods.Count);
+                    foreach (var unit in goods.Values)
+                    {
+                        writer.Write(unit.Id.ToByteArray());
+                        writer.Write(unit.Shop);
+                        writer.Write(unit.Product);
+                        var p = unit.Pose;
+                        writer.Write(p.X); writer.Write(p.Y); writer.Write(p.Z);
+                        writer.Write(p.Qx); writer.Write(p.Qy); writer.Write(p.Qz); writer.Write(p.Qw);
+                    }
+                }
                 if (file.Position > MaxBytes) throw new InvalidDataException("Store file too large.");
                 if (payment is Payment debit)
                 {
@@ -243,6 +330,7 @@ namespace RetubedCoop
             if (File.Exists(path)) File.Replace(pending,path,NeedsRecovery ? null : path+".bak");
             else File.Move(pending,path);
             stores = next;
+            deliveries = goods;
             NeedsRecovery = payment.HasValue;
         }
     }

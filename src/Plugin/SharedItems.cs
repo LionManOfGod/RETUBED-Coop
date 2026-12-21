@@ -738,6 +738,12 @@ namespace RetubedCoop
                 var oldOwner = lease.Owner;
                 var oldHand = lease.Hand;
                 Drive(item, body, now);
+                if (oldOwner == 0 && lease.Owner != 0 && AcceptPickup != null && !AcceptPickup(item))
+                {
+                    lease.Release();
+                    Restore(item, body, false);
+                    continue;
+                }
                 if (session.CampaignEnabled && !session.Sandbox && lease.Owner != 0 && lease.Owner != session.LocalId &&
                     !lease.Stored && (oldOwner != lease.Owner || oldHand > Side.Right))
                     Singleton<EventTracker>.I.Track(EventTracker.EventType.Grab, item);

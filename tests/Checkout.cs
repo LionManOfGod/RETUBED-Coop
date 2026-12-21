@@ -65,13 +65,37 @@ static partial class Program
                     Check(failed && !stock.NeedsRecovery && wallets.Balance(7) == 100 &&
                         new CampaignStock(slot).Read("shop").Count == 1,"locked wallet cancels sale");
                 }
-                Check(stock.Purchase(wallets,7,host,100,"shop",rule,empty) &&
+                var first = new CampaignStock.Delivery(Guid.NewGuid(),"shop",77,item.Shelf);
+                var second = new CampaignStock.Delivery(Guid.NewGuid(),"shop",77,item.Shelf);
+                Check(!stock.Purchase(wallets,7,host,100,"shop",rule,empty,new[] { first,first }) &&
+                    Open().Balance == 100,"duplicate parcel rejected before debit");
+                Check(stock.Purchase(wallets,7,host,100,"shop",rule,empty,new[] { first,second }) &&
                     !stock.NeedsRecovery && wallets.Balance(7) == 0 && Open().Balance == 0 &&
                     new CampaignStock(slot).Read("shop").Count == 0 && Open().Stash.Count == 2,
                     "committed checkout survives restart");
                 Check(!stock.Purchase(wallets,7,host,100,"shop",rule,empty),"repeat payment rejected");
 
+                stock = stock.Reopen();
+                Check(stock.Deliveries.Count == 2 && stock.Deliveries.All(x => x.Product == 77 && x.Shop == "shop") &&
+                    stock.Collect(first.Id) && !stock.Collect(first.Id),"collect one paid product once after restart");
+                using (var locked = new FileStream(staging,FileMode.Create,FileAccess.Write,FileShare.None))
+                {
+                    bool failed = false;
+                    try { stock.Collect(second.Id); } catch (IOException) { failed = true; }
+                    Check(failed && stock.Deliveries.Single().Id == second.Id &&
+                        stock.Reopen().Deliveries.Single().Id == second.Id,"locked pickup stays recoverable");
+                }
                 account.Save(75);
+                stock.Prepare(account,host,50);
+                account.Save(25);
+                stock = stock.Reopen();
+                Check(Open().Balance == 75 && stock.Deliveries.Single().Id == second.Id,
+                    "refund for another checkout preserves the uncollected product");
+                stock.CompletedLevel();
+                stock = stock.Reopen();
+                Check(stock.Deliveries.Single().Id == second.Id && stock.Collect(second.Id) &&
+                    stock.Reopen().Deliveries.Count == 0 && Open().Balance == 75,"restock and pickup cannot replay a sale");
+                account = Open();
                 stock.Prepare(account,host,50);
                 account.Save(24);
                 bool conflict = false;
@@ -149,6 +173,18 @@ static partial class Program
                     recovered.Stash.SequenceEqual(new[] { "rig:13","pistol:42" }),
                     "restoring correct files permits refund with original gear and rewards");
 
+                var transient = new CampaignStock(Path.Combine(slot,"transient"));
+                const CampaignStock.Restock always = CampaignStock.Restock.Always;
+                Check(!transient.Purchase(wallets,7,host,0,"wrong-shop",always,empty,new[] { first }) &&
+                    transient.Purchase(wallets,7,host,0,"shop",always,empty,new[] { first }) &&
+                    !transient.Purchase(wallets,7,host,0,"shop",always,empty,new[] { first }),
+                    "shop identity and existing parcel IDs checked before free sale");
+                var travel = transient;
+                transient.ReloadTrial();
+                Check(transient.Read("shop") == null && transient.Deliveries.Single().Id == first.Id &&
+                    transient.Collect(first.Id) && !travel.Collect(first.Id) && travel.Reopen().Deliveries.Count == 0,
+                    "reopening an always-restocking store keeps pickup and campaign state in sync");
+
                 var damaged = Path.Combine(slot,"damaged");
                 string damagedFolder = Path.Combine(damaged,host ? "host" : "guests");
                 var damagedBuyer = new CampaignAccount(damagedFolder,owner);
@@ -164,6 +200,6 @@ static partial class Program
             }
         }
         finally { path.Delete(true); }
-        Console.WriteLine("PASS store debit recovery before payment, after payment, after refund and after commit");
+        Console.WriteLine("PASS store debit recovery, partial pickup, locked delivery, restock and duplicate collection");
     }
 }

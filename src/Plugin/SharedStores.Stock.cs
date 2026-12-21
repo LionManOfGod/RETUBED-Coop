@@ -18,7 +18,7 @@ namespace RetubedCoop
         private readonly HashSet<Store> opened = new HashSet<Store>();
         private readonly HashSet<Store> restored = new HashSet<Store>();
         private readonly Dictionary<StoreBox,CampaignStock.Box> shelves = new Dictionary<StoreBox,CampaignStock.Box>();
-        private CampaignStock records;
+        private readonly CampaignStock records;
 
         private static CampaignStock.Restock Rule(Store shop) => shop.storeDef.GetAsset().restockWhen switch
         {
@@ -36,6 +36,7 @@ namespace RetubedCoop
             foreach (var shop in Object.FindObjectsByType<Store>(FindObjectsSortMode.None))
             {
                 if (!shop.isActiveAndEnabled || !shop.storeDef.TryGetAsset(out _)) continue;
+                RestoreParcels(shop);
                 var native = (List<StoreBox>)inventory.GetValue(shop);
                 if (!guest && !session.Playing && opened.Add(shop) && Rule(shop) != CampaignStock.Restock.Always &&
                     records.Read(Key(shop)) is IReadOnlyList<CampaignStock.Box> saved)
@@ -90,14 +91,27 @@ namespace RetubedCoop
             }
         }
 
-        private bool PersistSale(StoreBox sold,ulong buyer,int price)
+        private bool PersistSale(StoreBox sold,ulong buyer,int price,List<GameObject> made)
         {
             if (session.Playing) return price == 0 || wallets.Withdraw(buyer,price,() => true);
             var shop = sold.store;
             var remaining = shelves.Where(pair => pair.Key && pair.Key != sold && pair.Key.store == shop)
                 .Select(pair => pair.Value).ToArray();
             var rule = Rule(shop);
-            return records.Purchase(wallets,buyer,buyer == session.LocalId,price,Key(shop),rule,remaining);
+            if (!shared.Catalog.TryGetId(sold.Contents,out uint product)) return false;
+            string key = Key(shop);
+            var batch = new CampaignStock.Delivery[made.Count];
+            for (int i=0;i<batch.Length;i++)
+            {
+                var t = made[i].transform;
+                var p = shop.transform.InverseTransformPoint(t.position);
+                var q = Quaternion.Inverse(shop.transform.rotation)*t.rotation;
+                batch[i] = new CampaignStock.Delivery(Guid.NewGuid(),key,product,
+                    new TrackedPose(p.x,p.y,p.z,q.x,q.y,q.z,q.w));
+            }
+            if (!records.Purchase(wallets,buyer,buyer == session.LocalId,price,key,rule,remaining,batch)) return false;
+            for (int i=0;i<batch.Length;i++) Track(made[i].GetComponent<Interactable>(),batch[i].Id);
+            return true;
         }
 
         private void RestoreSolo(bool reload = false)

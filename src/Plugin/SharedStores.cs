@@ -41,7 +41,16 @@ namespace RetubedCoop
                 if (guest) patch.Patch(AccessTools.Method(typeof(StoreCheckOut),"UpdateHandheld"),
                     prefix:new HarmonyMethod(typeof(SharedStores),nameof(BeforeTrigger)),
                     postfix:new HarmonyMethod(typeof(SharedStores),nameof(AfterTrigger)));
-                else session.Scanned += RemoteScan;
+                else
+                {
+                    session.Scanned += RemoteScan;
+                    if (!session.Playing)
+                    {
+                        shared.AcceptPickup = Collect;
+                        patch.Patch(AccessTools.Method(typeof(InteractionHand),"Grab"),
+                            prefix:new HarmonyMethod(typeof(SharedStores),nameof(BeforeGrab)));
+                    }
+                }
                 patch.Patch(AccessTools.Method(typeof(StoreCheckOut),"Scan"),
                     prefix:new HarmonyMethod(typeof(SharedStores),nameof(Scan)));
                 patch.Patch(AccessTools.Method(typeof(StoreCheckOut),"UpdateStatic"),
@@ -160,11 +169,10 @@ namespace RetubedCoop
                     var obj = Items.SpawnItem(box.Contents,box.transform.position + Vector3.up*.04f*i,box.transform.rotation);
                     if (!obj) return false;
                     made.Add(obj);
-                    if (box.Contents.TryGetProperty<ItemRoundContainerDef>(out var ammo))
-                        obj.GetComponentInChildren<Magazine>()?.LoadWithRound(ammo.DefaultRound);
+                    LoadMagazine(obj,box.Contents);
                     if (!shared.DeliverProduct(obj.GetComponent<Interactable>(),box.Contents)) return false;
                 }
-                return complete = PersistSale(box,buyer,price);
+                return complete = PersistSale(box,buyer,price,made);
             }
             catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
             {
@@ -184,7 +192,8 @@ namespace RetubedCoop
         {
             if (active == this) active = null;
             session.Scanned -= RemoteScan;
-            try { RestoreSolo(); }
+            shared.AcceptPickup = null;
+            try { ClearParcels(); RestoreSolo(); }
             finally { patch.UnpatchSelf(); }
         }
     }

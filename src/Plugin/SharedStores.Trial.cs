@@ -143,7 +143,9 @@ namespace RetubedCoop
             RestoreSolo(true);
             if (originals.Any(x => !x || !x.gameObject.activeSelf || x.Purchased))
                 throw new InvalidOperationException("Solo stock changed.");
-            records = records.Reopen();
+            records.ReloadTrial();
+            if (records.Deliveries.Count != 0 || parcels.Count != 0)
+                throw new InvalidOperationException("Collected product still marked for delivery.");
             RefreshStock();
             RefreshStock();
             var rule = Rule(trialShop);
@@ -171,6 +173,17 @@ namespace RetubedCoop
         {
             if (!funded || amount != price || buyer == session.LocalId || wallets.Balance(buyer) != 0)
                 throw new InvalidOperationException("Incorrect buyer.");
+            // Forget every spawned product before the first item broadcast, then
+            // rebuild the public pickup entirely from the committed slot.
+            var expected = records.Deliveries.Single();
+            ClearParcels();
+            records.ReloadTrial();
+            RestoreParcels(trialShop);
+            RestoreParcels(trialShop);
+            if (parcels.Count != 1 || parcels.Values.Single() != expected.Id ||
+                records.Deliveries.Single().Product != product || wallets.Balance(buyer) != 0)
+                throw new InvalidOperationException("Uncollected sale recovery failed.");
+            Debug.Log("[Store] PASS uncollected sale restored once before pickup.");
         }
     }
 }

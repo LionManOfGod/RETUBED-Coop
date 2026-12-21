@@ -8,6 +8,9 @@ namespace RetubedCoop
 {
     internal sealed partial class SharedItems
     {
+        internal System.Func<Interactable,bool> AcceptPickup;
+        internal bool HasDeliverySpace => bodies.Count < Limit;
+
         internal bool DeliverProduct(Interactable item,ItemDef product)
         {
             if (!item || !item.Rigidbody || item.IsCompoundBody || bodies.Count >= Limit) return false;
