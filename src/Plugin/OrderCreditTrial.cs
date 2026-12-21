@@ -52,6 +52,7 @@ namespace RetubedCoop
 
         private readonly Dictionary<Event,RemoteTarget> contributors = new();
         private FirearmBase shotSource;
+        internal bool NoShots => !shotSource && shots.progress == 0 && !contributors.ContainsKey(Event.Shoot);
         private readonly bool actorTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ACTOR") == "1";
 
         private void CheckContributor(Event kind,object source,object[] data)
@@ -126,17 +127,30 @@ namespace RetubedCoop
                     throw new InvalidOperationException("Unidentified shooter received host credit.");
                 var barrel = returned.GetBarrel(0);
                 var chamber = barrel.chamber;
-                if (chamber.Loaded() && !chamber.LoadedRound().fired)
-                    throw new InvalidOperationException("Expected an empty or spent handback chamber.");
+                if (!chamber.Loaded() || chamber.LoadedRound().fired)
+                    throw new InvalidOperationException("Expected a live handback chamber.");
+                var guest = contributors[Event.Shoot].Member;
+                float prior = guest.Health;
+                float hostHealth = Singleton<Player>.I.CurrentHealth;
+                var health = new EventFilter { objectType=EventFilter.ObjectType.Health,
+                    preposition=EventFilter.Preposition.Is, health=hostHealth };
+                shots.constraints.Add(health);
+                try
+                {
+                    guest.Health = hostHealth > 1 ? 1 : 2;
+                    returned.SetSafetyEngaged(false);
+                    returned.Fire(chamber,barrel);
+                    if (!ReferenceEquals(shotSource,returned) || shots.progress != 2 ||
+                        (chamber.Loaded() && !chamber.LoadedRound().fired) || SharedTriggers.Holder(returned) != null)
+                        throw new InvalidOperationException("Live host shot did not receive exactly one host credit.");
+                }
+                finally { guest.Health = prior; shots.constraints.Remove(health); }
+                Debug.Log("[Orders] PASS live host shot after loaded guest handback.");
+                shotSource = null;
                 returned.Fire(chamber,barrel);
-                if (shotSource != null || shots.progress != 1 || SharedTriggers.Holder(returned) != null)
+                if (shotSource != null || shots.progress != 2 || SharedTriggers.Holder(returned) != null)
                     throw new InvalidOperationException("Dry fire changed shoot credit or trigger ownership.");
                 Debug.Log("[Orders] PASS missing shooter and dry fire leave shared pistol credit unchanged.");
-                var health = new EventFilter { objectType=EventFilter.ObjectType.Health,
-                    preposition=EventFilter.Preposition.Is, health=Singleton<Player>.I.CurrentHealth };
-                shots.constraints.Add(health);
-                handle(Event.Shoot,returned,Array.Empty<object>());
-                if (shots.progress != 2) throw new InvalidOperationException("Host health rejected on handback.");
                 Debug.Log("[Orders] PASS host health after shared pistol handback.");
             }
             Debug.Log("[Orders] PASS one guest shooting objective increment per volley.");

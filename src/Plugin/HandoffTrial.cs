@@ -474,8 +474,10 @@ namespace RetubedCoop
                     var chamber = gun.GetBarrel(0).chamber;
                     var ammo = new CombatItems().TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911");
                     if (!reload && !chamber.Loaded()) chamber.LoadRound(new RoundData(ammo), true);
-                    if (reload)
                     {
+                        // The belt trial starts chambered and feeds one more round for
+                        // the host. The reload trial racks both rounds from the magazine.
+                        int rounds = reload ? 2 : 1;
                         var well = gun.GetMagazineWell(0);
                         var def = ContentLoadManager.GetAssetsOfType<ItemDef>()
                             .Where(d => d.TryGetProperty<ItemRoundContainerDef>(out var container) &&
@@ -483,10 +485,10 @@ namespace RetubedCoop
                             .OrderBy(d => d.name, StringComparer.Ordinal).First();
                         magazine = Items.SpawnItem(def, item.transform.position, item.transform.rotation)
                             .GetComponent<Magazine>();
-                        if (!magazine.LoadWithRound(ammo, 2) || magazine.RoundCount() != 2 ||
+                        if (!magazine.LoadWithRound(ammo, rounds) || magazine.RoundCount() != rounds ||
                             !well.TryInsertMagazine(magazine, 1f, true))
                             throw new InvalidOperationException("Trial magazine not seated.");
-                        suppressor = MountTrialSuppressor(gun);
+                        if (reload) suppressor = MountTrialSuppressor(gun);
                         Debug.Log($"[CoopTrial] Inserted {def.name}, rounds={magazine.RoundCount()}, root={item.Root.name}");
                     }
                     gun.SetHammerCocked(true);
@@ -671,7 +673,7 @@ namespace RetubedCoop
                 }
                 if (s.Chamber == ChamberState.Live && s.Shots == 0 &&
                     (!reload || (s.Magazine != 0 && s.Rounds == 1))) sawLive = true;
-                if (reload && s.Shots == 1 && s.Chamber == ChamberState.Live && s.Magazine != 0 && s.Rounds == 0)
+                if (s.Shots == 1 && s.Chamber == ChamberState.Live && s.Magazine != 0 && s.Rounds == 0)
                     fed = true;
                 if (reload && s.Shots == 0 && granted != 0 && !guest && !spare)
                 {
@@ -704,7 +706,7 @@ namespace RetubedCoop
                         (guest ? spareHeld != 0 : spare && spare.IsInserted && !magazine.IsInserted);
                     Debug.Log($"[CoopTrial] Guest reload chambered={swapped}");
                 }
-                if (s.Shots == (reload ? 3 : 1) && s.Chamber != ChamberState.Live) sawShot = true;
+                if (reload ? s.Shots == 3 && s.Chamber != ChamberState.Live : fed) sawShot = true;
             }
             if (moved && s.Owner == 0 && s.Epoch != epoch)
             {
@@ -761,8 +763,8 @@ namespace RetubedCoop
                     throw new InvalidOperationException($"Missing grip alignment right={nativeGrip} left={leftGrip}.");
                 Debug.Log("[CoopTrial] PASS native grip alignment");
                 uint expected = reload ? 3u : 1u;
-                if (!sawLive || !sawShot || s.Shots != expected || s.Chamber == ChamberState.Live ||
-                    (reload && (!fed || s.Magazine == 0 || s.Rounds != 0)) ||
+                if (!sawLive || !sawShot || s.Shots != expected || (s.Chamber == ChamberState.Live) == reload ||
+                    !fed || s.Magazine == 0 || s.Rounds != 0 ||
                     (!guest && shared.CreditedShots != expected))
                     throw new InvalidOperationException($"Pistol handoff live={sawLive}, shot={sawShot}, count={s.Shots}, chamber={s.Chamber}, credits={shared.CreditedShots}");
                 if (guest && (shared.Flashes != expected || (reload && !shared.HasMagazineView(id))))

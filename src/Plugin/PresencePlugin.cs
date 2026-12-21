@@ -434,6 +434,7 @@ namespace RetubedCoop
                             guest, bankingTrial || CashRestart, stores);
                         enemies = new EnemyReplication(session, guest, items);
                         fire = new GuestFire(session, items, targets, clock, guest, smoke && reply != null);
+                        if (!guest && reply != null) reply.ObserveRequests(session,fire);
                     }
                     string mode = Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE");
                     if (pingTrial != null || (!smoke && mode != "Off"))

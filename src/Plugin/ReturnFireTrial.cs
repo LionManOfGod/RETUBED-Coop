@@ -43,8 +43,28 @@ namespace RetubedCoop
             Debug.Log($"[CoopTrial] Pellet {index} direction={velocity.normalized.ToString("F7")} speed={velocity.magnitude:F4}");
         }
 
+        private PoseSession monitored;
+        private Action<ShotRequest> onRequest;
+        private bool invalidSent, invalidRejected;
+
+        // Subscribe after GuestFire so the host has already validated this request.
+        internal void ObserveRequests(PoseSession session,GuestFire fire)
+        {
+            monitored = session;
+            onRequest = shot =>
+            {
+                if (shot.Weapon != shot.Round) return;
+                if (invalidRejected || fire.Spawned != 0 || orders == null || !orders.NoShots)
+                    throw new InvalidOperationException("Rejected ammunition produced a projectile or task credit.");
+                invalidRejected = true;
+                Debug.Log("[Orders] PASS rejected guest shot left projectiles and credit at zero.");
+            };
+            monitored.ShotReceived += onRequest;
+        }
+
         public void Cleanup()
         {
+            if (monitored != null) monitored.ShotReceived -= onRequest;
             orders?.Dispose();
             if (suppressor)
             {
@@ -95,6 +115,7 @@ namespace RetubedCoop
             if (elapsed - impactAt < 1600) return false;
             if (!shooter.Holstered || shooter.Arms.armedFirearm)
                 throw new InvalidOperationException("Expected native remote aim followed by holster.");
+            if (!invalidRejected) throw new InvalidOperationException("Missing rejected shot request.");
             orders.VerifyShot();
             Debug.Log($"[CoopTrial] PASS remote gun rendered and holstered, armed writes={shooter.ArmedWrites}");
             Debug.Log($"[CoopTrial] PASS guest projectile damaged host guard. Integrity={head.Integrity}, mustard={guard.body.Mustard}");
@@ -109,7 +130,7 @@ namespace RetubedCoop
             {
                 if (now - shotAt > 500) TrialGun = default;
                 if (session.PendingShots > 0 || now - shotAt < 800) return false;
-                if (fire.Submitted != 1 || session.AcknowledgedShots != 1)
+                if (fire.Submitted != 1 || session.AcknowledgedShots != 2)
                     throw new InvalidOperationException($"Guest shot receipts={session.AcknowledgedShots}, submitted={fire.Submitted}");
                 if (!session.Enemies.TryGetValue(enemyId, out var track)) return false;
                 var result = track.Latest;
@@ -159,8 +180,18 @@ namespace RetubedCoop
             if (Vector3.Distance(muzzle.position, destination) > .002f || Vector3.Angle(muzzle.forward, direction) > .1f)
                 throw new InvalidOperationException("Trial gun failed to align.");
             Physics.SyncTransforms();
-            Debug.Log($"[CoopTrial] Guest firing {pistol.name} at {direction} from {muzzle.position}");
             TrialGun = HeldGunView.Capture(items, pistol, new TrackedPose(eye.x, eye.y, eye.z, 0, 0, 0, 1));
+            // Use the real held gun and muzzle with a non-ammunition catalog entry.
+            // Wait for its transport receipt before firing the live volley.
+            if (!invalidSent)
+            {
+                if (!session.RequestShot(TrialGun.Item,TrialGun.Item,TrialGun.Muzzle,now))
+                    throw new InvalidOperationException("Invalid-ammunition fixture was not submitted.");
+                invalidSent = true;
+                return false;
+            }
+            if (session.AcknowledgedShots == 0) return false;
+            Debug.Log($"[CoopTrial] Guest firing {pistol.name} at {direction} from {muzzle.position}");
             pistol.Fire(barrel.chamber, barrel);
             Debug.Log($"[CoopTrial] Guest projectile count={fire.LastCount}");
             Debug.Log($"[CoopTrial] Guest projectile direction={fire.LastVelocity.normalized.ToString("F7")} speed={fire.LastVelocity.magnitude:F4} barrel={barrel.Length()} devices={barrel.AttachedMuzzles.Length}");

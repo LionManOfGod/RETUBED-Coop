@@ -808,7 +808,8 @@ try {
             throw 'Missing magazine cycle verification.'
         }
         if ($Pistol -and !$Magazine -and !$HostAddress -and
-            (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS host health after shared pistol handback.' -Quiet) -or
+            (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS live host shot after loaded guest handback.' -Quiet) -or
+             !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS host health after shared pistol handback.' -Quiet) -or
              !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS missing shooter and dry fire leave shared pistol credit unchanged.' -Quiet))) {
             throw 'Missing shared pistol work order handback.'
         }
@@ -877,7 +878,9 @@ try {
             throw "Missing combat confirmation $proof"
         }
         if ($ReturnFire) {
-            if (!$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS one guest shooting objective increment per volley.' -Quiet)) {
+            if (!$HostAddress -and
+                (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS rejected guest shot left projectiles and credit at zero.' -Quiet) -or
+                 !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS one guest shooting objective increment per volley.' -Quiet))) {
                 throw 'Missing shooting objective confirmation.'
             }
             $replyProof = if ($HostAddress) { 'PASS native guest firearm' } else { 'PASS guest projectile damaged host guard' }

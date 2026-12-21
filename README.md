@@ -650,7 +650,10 @@ sound for nearby host explosions. The test checks particle emission and
 the audio playback request. Headset sound and appearance need playtesting.
 
 ReturnFire launches two isolated desktop clients. After the guard lands two
-hits, the test stops its attack and fires a native guest pistol at the guard.
+hits, the test stops its attack. The guest sends a shot request with a gun
+ID in the ammunition field. The host must acknowledge receipt without
+creating a projectile or awarding credit. The guest then fires a native
+pistol at the guard.
 The test compares the native and host projectile directions to within 0.00001
 per axis and speeds to within 0.001 m/s. Set `$env:RETUBED_COOP_SUPPRESSED = '1'`
 to attach the Magma45 suppressor for this test. Set `$env:RETUBED_COOP_BUCKSHOT = '1'`
@@ -744,8 +747,10 @@ Pistol switches hands twice with a live chamber and the receiving trigger
 held down. It checks that the round stays chambered through both transfers,
 fires one round after a fresh press and checks storage and draws from the
 Rookie belt’s right holster and the Operator Light chest rig. The host checks
-the guest health filter and a single objective increment, then invokes the
-objective handler with host health after handback. It translates the native mount into the scripted
+the guest health filter and a single objective increment. The magazine
+feeds a second round. After taking the pistol back, the host fires it with
+a host-only health condition and verifies one more increment. An unknown
+shooter and dry fire must add nothing. The trial translates the native mount into the scripted
 hand's space. The host checks the pocket origin within 1.5 cm and 2 degrees
 and checks grip alignment in the right hand and on a left-hand draw
 rotated 60 degrees. The host checks the rendered fingers against the

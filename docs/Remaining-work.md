@@ -10,7 +10,7 @@ Protocol 54 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release chec
 
 ### First fixes
 
-1. **C2 • Live task credit.** [Desktop pistol trials](Test-history.md#protocol-52-shooter-credit) passed guest attribution for personal and shared shots. Use opposite health and equipment conditions with physical controllers. Return a loaded gun to the host and fire again. [Dry fire and missing shooter](Test-history.md#protocol-54-shooter-credit) passed on desktop. Verify a network-rejected shot.
+1. **C2 • Live task credit.** [Desktop pistol trials](Test-history.md#protocol-52-shooter-credit) passed guest attribution for personal and shared shots. Use opposite health and equipment conditions with physical controllers. [Loaded handback and rejected shot](Test-history.md#protocol-54-loaded-handback) passed on desktop alongside dry fire and missing shooter checks. Verify these in a live campaign with both players tracking the same task.
 2. **C4/E1 • ATM transactions.** [Two holders](Test-history.md#protocol-53-atm-handoff) split a bundle on desktop. [Competing grabs](Test-history.md#protocol-53-competing-grips) passed with simulated pose loss. Repeat over a lossy network with VR controllers. Loose coins follow ordinary game behavior after pickup. Only outstanding withdrawals and committed deposits get transaction recovery.
 3. **N1/G1 • Equipment recovery.** Test delayed and lost outfit updates through a second disconnect on separate PCs. Check the original owner cannot fire, deposit or extract a transferred item. Extend drop support to the remaining gear listed under G1.
 
