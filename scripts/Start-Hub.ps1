@@ -3,6 +3,7 @@ param(
     [ValidateSet('Off','Listen','PushToTalk')]
     [string]$Voice = 'Listen',
     [switch]$Smoke,
+    [switch]$Campaign,
     [switch]$Threat,
     [switch]$ReturnFire,
     [switch]$Magazine,
@@ -20,6 +21,13 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
 $Root = (Resolve-Path -LiteralPath $Root).Path
+if ($Campaign) {
+    if ($Threat -or $ReturnFire -or $Magazine -or $Pistol -or $Handoff -or $Revive) {
+        throw 'Run -Campaign separately from Hub trials.'
+    }
+    if ($Smoke -and !$Pair) { throw 'Use -Pair -Campaign for desktop testing.' }
+    $Combat = $true
+}
 if ($Magazine) { $Pistol = $true }
 if ($Pistol) { $Handoff = $true }
 if ($Handoff) {
@@ -65,6 +73,7 @@ Copy-Item "$Root\recompdata\mods\BepInEx\core\*.dll" "$loader\core" -Force
 Copy-Item "$project\build\RetubedCoop.dll" "$loader\plugins" -Force
 Copy-Item "$project\build\Concentus.dll" "$loader\plugins" -Force
 $variables = @{
+    RETUBED_COOP_CAMPAIGN = [int]$Campaign.IsPresent
     RETUBED_COOP_VOICE = $Voice
     RETUBED_COOP_SESSION = "$Session"
     RETUBED_COOP_BIND = "$BindAddress"
@@ -101,11 +110,11 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine)
+            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign)
             # Stagger both Unity asset loads to limit peak disk and memory pressure.
             Start-Sleep -Seconds 12
-            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
-        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent
+            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent
     }
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
@@ -117,6 +126,22 @@ try {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if (!$log -or $log.LastWriteTime -lt $started -or !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS Hub capture' -Quiet)) {
             throw 'Missing Hub smoke-test confirmation. Inspect the lab logs.'
+        }
+        if ($Campaign -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS campaign layout agreement and facility tracking' -Quiet)) {
+            throw 'Missing facility tracking evidence.'
+        }
+        if ($Campaign -and !$HostAddress) {
+            $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            $actors = 'PASS facility actors replicated=([1-9][0-9]*) guestCopiesRemoved=([0-9]+)'
+            $sent = Select-String -LiteralPath $log.FullName -Pattern $actors | Select-Object -Last 1
+            $seen = Select-String -LiteralPath $peer.FullName -Pattern $actors | Select-Object -Last 1
+            if (!$sent -or !$seen -or $peer.LastWriteTime -lt $started -or
+                $seen.Matches[0].Groups[2].Value -eq '0' -or
+                $sent.Matches[0].Groups[1].Value -ne $seen.Matches[0].Groups[1].Value) {
+                throw 'Facility enemy replication counts did not converge.'
+            }
+            Write-Host "PASS matching facility actors $($seen.Matches[0].Groups[1].Value)"
         }
         if ($Pair -and !$Combat -and !$Threat -and !$Revive) {
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS received and decoded remote Opus tone' -Quiet)) {

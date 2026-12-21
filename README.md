@@ -2,9 +2,9 @@
 
 An experimental, unofficial two-player VR co-op mod for [RETUBED](https://github.com/TimBuckrue/RETUBED).
 
-**Hub prototype.** The isolated lab exchanges head and hand poses over UDP and
-supports two-way projectile damage against a host-controlled guard. Campaign
-play, persistent inventories and internet matchmaking are pending.
+**Experimental co-op.** The isolated lab supports Hub combat and synchronized
+entry into the first main campaign facility. Full campaign progression,
+persistent inventories and internet matchmaking are pending.
 
 ## Run the lab
 
@@ -32,6 +32,18 @@ compares location and danger ping coordinates and waits for expiry. Look for
 `pings.png` in each client's newest profile folder. Desktop probes
 exercise native AI registration and team filtering on the host.
 Inspect the BepInEx logs and game summaries under `build/lab` for exceptions.
+
+## Campaign entry
+
+Run `./scripts/Start-Hub.ps1 -Pair -Campaign` to test two desktop clients.
+For a trusted LAN test, add `-Campaign` to both launch commands below.
+This option enables combat and automatically departs three seconds after
+the host sees a guest. Connect before departure. There is no late join.
+
+Both clients generate the first facility from the host's seed. Tracking
+resumes after matching the campaign stages and generated map. This test
+uses fresh disposable profiles. Loose loot, doors, objectives, extraction
+and later levels can diverge. Exit both clients to end the test.
 
 ## Live enemy trial
 

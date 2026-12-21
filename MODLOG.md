@@ -158,3 +158,21 @@ exited successfully. The last Magazine guest logged one intermittent
 VirtualJoint.ResetToLockedPose exception during scene teardown.
 The Hammer regression passed with zero exceptions on both clients.
 VR aiming, audio playback and guest reloads remain unverified or pending.
+
+## First synchronized campaign entry
+
+Added opt-in Hub departure with the main campaign, host seed, frozen
+endpoints, map comparison, a separate gameplay room and facility tracking.
+Guest non-friendly Sosigs are removed after generation. The host supplies
+the enemy views. Guest repopulation is disabled.
+
+All twelve standalone groups passed, including lost loading messages,
+invalid senders, stale seeds, timeout, mismatched layouts and late joins.
+Three desktop pairs agreed on the first Upper Reach facility. The first
+run checked 17 rooms and resumed tracking. With guest cleanup enabled,
+the second pair matched 20 rooms in Nanite Leak weather and 12 replicated
+actors. The last pair matched 17 rooms and 9 actors, removed 9 local guest
+copies and passed the launcher comparison. All processes exited with code
+zero. Teardown logged exceptions in Throwable and VirtualJoint after the
+trial checks. VR, later stages, mission state, loot and extraction remain
+unverified or incomplete.

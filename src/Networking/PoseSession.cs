@@ -12,7 +12,7 @@ namespace RetubedCoop
         private readonly Socket socket;
         private readonly IPEndPoint host;
         private readonly byte[] session;
-        private readonly uint room;
+        private uint room;
         private readonly byte[] incoming = new byte[EnemySnapshot.Size + 1];
         private readonly byte[] itemBuffer = new byte[ItemState.Size];
         public event Action<ItemState, long> ItemReceived;
@@ -228,12 +228,15 @@ namespace RetubedCoop
                 else Rejected++;
             }
             if (host != null) RetryShots(now);
+            TickTravel(now);
             TickPings(now);
         }
 
         private bool Process(IPEndPoint source, int length, long now)
         {
             if (host != null && !host.Equals(source)) return false;
+            if (length == TravelSize) return TravelPacket(source, length, now);
+            if (CampaignSeed.HasValue && !Playing) return false;
             if (host != null && length == ItemState.Size)
             {
                 if (!ItemState.Decode(incoming, length, session, room, out var state)) return false;
@@ -270,6 +273,8 @@ namespace RetubedCoop
             if (!PosePacket.TryDecode(incoming, length, session, room, out var packet)) return false;
             ulong id = packet.Player;
             if (id == LocalId) return false;
+            if (Playing && host == null && (!party.TryGetValue(id, out var admitted) ||
+                !admitted.Equals(source))) return false;
 
             if (!tracks.TryGetValue(id, out var track))
             {
@@ -290,7 +295,11 @@ namespace RetubedCoop
                 if (host == null && !routes[id].Equals(source)) return false;
                 if (!track.Accept(packet.Frame, now)) return false;
             }
-            if (host == null) Broadcast(incoming, id);
+            if (host == null)
+            {
+                if (Playing) entered.Add(id);
+                Broadcast(incoming, id);
+            }
             return true;
         }
 

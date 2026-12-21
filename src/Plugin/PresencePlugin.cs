@@ -20,6 +20,7 @@ namespace RetubedCoop
         private readonly List<ulong> removed = new List<ulong>();
         private PoseSession session;
         private PoseSession simulated;
+        private CampaignTravel campaign;
         private uint sequence;
         private long nextSend;
         private int sceneHandle;
@@ -82,8 +83,14 @@ namespace RetubedCoop
                 var host = string.IsNullOrEmpty(target) ? null : new IPEndPoint(IPAddress.Parse(target), 28761);
                 guest = host != null;
                 Guid id = Guid.Parse(key);
-                uint room = RoomFingerprint();
+                bool depart = Environment.GetEnvironmentVariable("RETUBED_COOP_CAMPAIGN") == "1";
+                uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
                 session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host);
+                if (depart)
+                {
+                    campaign = new CampaignTravel();
+                    session.CampaignEnabled = true;
+                }
                 if (smoke && !pair && host == null && IPAddress.IsLoopback(local))
                     simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
                 combatTest = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_THREAT") == "1";
@@ -109,7 +116,7 @@ namespace RetubedCoop
 
         private static uint RoomFingerprint()
         {
-            // Fixed Hub only. Build IDs protect the prototype against mismatched binaries.
+            // Build IDs protect the prototype against mismatched binaries.
             string identity = "Hub-v4/" + Application.unityVersion + "/" +
                 typeof(Player).Assembly.ManifestModule.ModuleVersionId + "/" +
                 typeof(PresencePlugin).Assembly.ManifestModule.ModuleVersionId;
@@ -126,10 +133,21 @@ namespace RetubedCoop
                 long now = clock.ElapsedMilliseconds;
                 if (smoke && now > (pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
+                if (campaign != null && sceneHandle != 0)
+                {
+                    if (session.Playing && player && sceneHandle != SceneManager.GetActiveScene().handle)
+                    {
+                        StopSession();
+                        return;
+                    }
+                    session.Pump(now);
+                    if (campaign.Wait(session, guest, now, LeaveScene)) return;
+                }
                 if (!player)
                 {
-                    if (sceneHandle != 0) { StopSession(); return; }
-                    if (!UnityEngine.Object.FindFirstObjectByType<HubManager>()) return;
+                    if (sceneHandle != 0 && !session.Playing) { StopSession(); return; }
+                    if (!session.Playing && !UnityEngine.Object.FindFirstObjectByType<HubManager>()) return;
+                    if (session.Playing && !UnityEngine.Object.FindFirstObjectByType<Facility>()) return;
                     player = UnityEngine.Object.FindFirstObjectByType<Player>();
                     if (!player) return;
                     sceneHandle = SceneManager.GetActiveScene().handle;
@@ -149,7 +167,7 @@ namespace RetubedCoop
                     if (pingTrial != null || (!smoke && mode != "Off"))
                         voice = new ProximityVoice(session, avatars, !smoke && mode == "PushToTalk",
                             pingTrial != null, guest);
-                    Logger.LogInfo("Hub player found.");
+                    Logger.LogInfo(session.Playing ? "Facility player found." : "Hub player found.");
                 }
                 if (sceneHandle != SceneManager.GetActiveScene().handle)
                 {
@@ -157,7 +175,7 @@ namespace RetubedCoop
                     return;
                 }
 
-                session.Pump(now);
+                if (campaign == null) session.Pump(now);
                 simulated?.Pump(now);
                 if (now >= nextSend && player.Head && player.LeftInteractionHand && player.RightInteractionHand)
                 {
@@ -235,7 +253,7 @@ namespace RetubedCoop
                         voice = null;
                     }
                 }
-                if (smoke && avatars.Count == 1 && session.Accepted >= 20 &&
+                if (smoke && (campaign == null || session.Playing) && avatars.Count == 1 && session.Accepted >= 20 &&
                     (pair || (simulated != null && simulated.Accepted >= 20)))
                 {
                     RemoteTarget probe = null;
@@ -280,12 +298,14 @@ namespace RetubedCoop
                         Logger.LogInfo($"Final guest target health={player.CurrentHealth:R}");
                         Logger.LogInfo($"PASS native guest health updated to {player.CurrentHealth}");
                     }
+                    if (campaign != null && !campaign.VerifyActors(guest, enemies)) return;
                     if (!guest) Logger.LogInfo("PASS avatar expiry and recovery after interrupted tracking");
                     if (!guest)
                     {
                         probe.VerifyFilter(player.AIEntity);
                         Logger.LogInfo("PASS native AI writer and opposing-team threat filter for both targets");
                     }
+                    if (session.Playing) Logger.LogInfo("PASS campaign layout agreement and facility tracking");
                     Logger.LogInfo(pair ? "PASS Hub capture with independent desktop peer" :
                         "PASS Hub capture, two-way loopback and avatar creation");
                     StopSession();
@@ -546,6 +566,15 @@ namespace RetubedCoop
 
         private void StopSession()
         {
+            LeaveScene();
+            simulated?.Dispose();
+            simulated = null;
+            session?.Dispose();
+            session = null;
+        }
+
+        private void LeaveScene()
+        {
             if (player && local != null) player.OnTakeDamage -= Damaged;
             voice?.Dispose();
             voice = null;
@@ -559,10 +588,9 @@ namespace RetubedCoop
             fire = null;
             enemies?.Dispose();
             enemies = null;
-            simulated?.Dispose();
-            simulated = null;
-            session?.Dispose();
-            session = null;
+            player = null;
+            appliedRevision = null;
+            health.Clear();
             removed.Clear();
             removed.AddRange(avatars.Keys);
             foreach (var id in removed) RemoveAvatar(id);

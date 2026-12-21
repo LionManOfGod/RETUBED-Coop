@@ -1,4 +1,4 @@
-# Hub tracking prototype
+# Co-op prototype
 
 The shared code uses value types and byte arrays. The .NET test runner builds
 those same sources without game references. The plugin build uses RETUBED's
@@ -17,7 +17,7 @@ Header offsets are in bytes.
 | 2 | Version 4 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
-| 20 | 32-bit Hub and build fingerprint |
+| 20 | 32-bit room and build fingerprint |
 | 24 | 64-bit random stream ID |
 | 32 | 32-bit sequence |
 | 36 | 32-bit monotonic elapsed milliseconds at sender |
@@ -108,7 +108,32 @@ three seconds. Local asset handles are released when views expire.
 
 The trial offsets the desktop guest pose to avoid overlapping the host.
 Headset play uses real tracked positions.
-A scene transition stops tracking. There is no general reliable control channel yet.
+## Campaign entry
+
+Both clients opt in with a distinct Hub fingerprint. The host freezes the
+party after three seconds with a connected guest. Type 9 uses a 48-byte
+packet with the original Hub header, phase at byte 32, signed seed at 36,
+layout fingerprint at 40 and a reserved zero word at 44. Load (1) carries
+the seed. Ready (2) echoes it with the guest fingerprint. The host sends
+Play (3) only after every admitted endpoint agrees, or Reject (4) on
+mismatch. Load, Ready and Play retry every 200 ms while awaiting progress.
+A first valid facility pose confirms Play. Loading times out after 120 s.
+This is a single departure protocol. Later scene changes stop tracking.
+
+The socket and player stream ID survive loading. The gameplay room changes
+and old pose tracks, pending shots, pings and replicated state are cleared.
+Each game creates a native main campaign and starts the facility scene.
+The fingerprint covers baked level IDs, weather and seeds, room profiles,
+positions, rotations, open entrances and grid cells with connectivity.
+This checks layout consistency only. The world runs locally while waiting.
+There is no full content manifest or general reliable event channel yet.
+
+Native generation assembles patrols from live actors. When the facility
+reports Playing and generation is complete, the guest removes non-friendly
+Sosigs with the native destruction method, including their equipment.
+The guest disables native repopulation and checks again for local actors
+during play. Host snapshots drive the guest views. Other enemy types,
+friendlies, loot, alert behavior and events before cleanup need further work.
 
 ## Proximity voice
 
@@ -213,8 +238,8 @@ multiple-projectile rounds and latency compensation are pending.
 2. Add explicit join negotiation, authenticated identities, reliable events,
    host admission, clock synchronization and buffered interpolation.
 3. Validate alarms, pursuit, multiple weapon types and damage in facilities.
-4. Prototype shared item ownership, ammunition and authoritative shots.
-5. Compare generated rooms and mods before facility entry.
+4. Extend shared items to reloading, storage, loot and attachments.
+5. Compare content manifests and coordinate successive levels and extraction.
 6. Add online rooms and relay after provider eligibility and SDK checks.
 7. Verify live voice and ping controls in VR. Add individual mute, spectator
    and respawn handling, economy, isolated campaign saves and sandbox.

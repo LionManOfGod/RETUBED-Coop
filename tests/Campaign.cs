@@ -1,0 +1,97 @@
+using System;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
+using RetubedCoop;
+
+static partial class Program
+{
+    static void CampaignRetries()
+    {
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(id, 20, bind) { CampaignEnabled = true };
+        using var peer = new UdpClient(bind);
+        using var impostor = new UdpClient(bind);
+        peer.Client.ReceiveTimeout = 1500;
+        var bytes = new byte[PosePacket.Size];
+        new PosePacket(100, Frame(0, 0)).Encode(bytes, id.ToByteArray(), 20);
+        peer.Send(bytes, bytes.Length, host.LocalEndpoint);
+        Thread.Sleep(20);
+        host.Pump(1);
+        host.StartCampaign(25, 10);
+        IPEndPoint endpoint = null;
+        var lost = peer.Receive(ref endpoint);
+        Check(lost.Length == 48 && PosePacket.Read(lost, 32) == 1, "load offered");
+        host.Pump(220);
+        var offer = peer.Receive(ref endpoint);
+        Check(offer.AsSpan().SequenceEqual(lost), "lost load retried");
+        host.ConfirmLayout(97);
+        PosePacket.WriteHeader(offer, id.ToByteArray(), 20, 9, 100);
+        PosePacket.Write(offer, 32, 2);
+        PosePacket.Write(offer, 40, 97);
+        impostor.Send(offer, offer.Length, host.LocalEndpoint);
+        PosePacket.Write(offer, 36, 24);
+        peer.Send(offer, offer.Length, host.LocalEndpoint);
+        Thread.Sleep(20);
+        host.Pump(230);
+        Check(host.Rejected == 2 && !host.Playing, "wrong endpoint and stale seed");
+        host.Pump(120011);
+        Check(host.TravelFailed && !host.Playing, "load timeout");
+        Console.WriteLine("PASS campaign retries, wrong endpoint, stale seed and timeout");
+    }
+
+    static void Campaign(bool mismatch)
+    {
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(id, 20, bind) { CampaignEnabled = true };
+        using var guest = new PoseSession(id, 20, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        using var other = new PoseSession(id, 20, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        using var late = new PoseSession(id, 20 ^ 0x43414D50, bind, host.LocalEndpoint);
+        guest.Publish(Frame(0, 0));
+        other.Publish(Frame(0, 0));
+        Thread.Sleep(20);
+        host.Pump(10);
+        host.Publish(Frame(1, 10));
+        host.StartCampaign(-100, 11);
+        Thread.Sleep(20);
+        guest.Pump(50);
+        other.Pump(50);
+        Check(guest.CampaignSeed == -100 && other.CampaignSeed == -100 &&
+            host.Tracks.Count == 0 && guest.Tracks.Count == 0, "campaign seed and Hub clear");
+        host.ConfirmLayout(14);
+        guest.ConfirmLayout(14);
+        guest.Pump(5000);
+        Thread.Sleep(20);
+        host.Pump(5100);
+        Check(!host.Playing, "still waiting for last guest");
+        late.Publish(Frame(1, 5100));
+        other.ConfirmLayout(mismatch ? 15u : 14u);
+        other.Pump(5400);
+        Thread.Sleep(20);
+        host.Pump(5500);
+        Check(host.Tracks.Count == 0, "no early pose admission");
+        Thread.Sleep(20);
+        guest.Pump(5600);
+        other.Pump(5600);
+        if (mismatch)
+        {
+            Check(host.TravelFailed && guest.TravelFailed && other.TravelFailed &&
+                !guest.Playing && !other.Playing && !host.Playing, "reject divergent layout");
+            return;
+        }
+        Check(host.Playing && guest.Playing && other.Playing, "all maps agree");
+        late.Publish(Frame(2, 5700));
+        guest.Publish(Frame(2, 5700));
+        other.Publish(Frame(2, 5700));
+        Thread.Sleep(20);
+        host.Pump(5800);
+        Check(host.Tracks.Count == 2 && !host.Tracks.ContainsKey(late.LocalId), "frozen campaign roster");
+        host.Publish(Frame(3, 5800));
+        Thread.Sleep(20);
+        guest.Pump(5900);
+        Check(guest.Tracks.ContainsKey(host.LocalId), "facility poses resume");
+        Console.WriteLine("PASS campaign barrier, long load, frozen roster, layout mismatch and facility poses");
+    }
+}

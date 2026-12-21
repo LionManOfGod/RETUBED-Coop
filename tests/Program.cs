@@ -4,7 +4,7 @@ using System.Net.Sockets;
 using System.Threading;
 using RetubedCoop;
 
-static class Program
+static partial class Program
 {
     static void Check(bool condition, string message)
     {
@@ -603,6 +603,9 @@ static class Program
 
     static void Main()
     {
+        CampaignRetries();
+        Campaign(true);
+        Campaign(false);
         Handoff();
         Voice();
         Pings();

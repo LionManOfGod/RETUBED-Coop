@@ -18,6 +18,7 @@ namespace RetubedCoop
         private readonly CombatItems items;
         private ulong nextId = 1;
         private long nextUpdate;
+        public int Count => guest ? views.Count : sources.Count;
         public bool Verified { get; private set; }
 
         public EnemyReplication(PoseSession session, bool guest, CombatItems items)
