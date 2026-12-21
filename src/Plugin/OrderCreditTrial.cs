@@ -93,6 +93,32 @@ namespace RetubedCoop
             Test(guest.Id, 1);
             Test(player.AIEntity, 2);
             Debug.Log("[Orders] PASS host and guest kill objectives preserve shooter.");
+            // Run the same native objective with contradictory shooter health.
+            // This trial dispatches synchronously with no live kill or network tick.
+            float prior = guest.Health;
+            var filter = new EventFilter {
+                objectType = EventFilter.ObjectType.Health,
+                preposition = EventFilter.Preposition.Is,
+                health = player.CurrentHealth
+            };
+            kills.constraints.Add(filter);
+            try
+            {
+                guest.Member.Health = player.CurrentHealth > 1 ? 1 : 2;
+                Test(guest.Id, 2);
+                Test(player.AIEntity, 3);
+                filter.health = guest.Health;
+                Test(guest.Id, 4);
+                Test(player.AIEntity, 4);
+                Test(Unity.Entities.Entity.Null, 4);
+            }
+            finally
+            {
+                guest.Member.Health = prior;
+                kills.constraints.Remove(filter);
+                kills.progress = 2;
+            }
+            Debug.Log("[Orders] PASS kill health constraints follow the shooter.");
             if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HEAL") is "1" or "mouth")
             {
                 // The trial uses one guest capsule, then crushes one native host capsule.

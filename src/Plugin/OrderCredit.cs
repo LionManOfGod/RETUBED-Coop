@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection.Emit;
 using Footlong;
 using Footlong.Content;
 using Footlong.Serialization;
@@ -23,18 +24,60 @@ namespace RetubedCoop
                 var patch = new HarmonyMethod(typeof(OrderCredit), nameof(TeamCheck));
                 foreach (var type in new[] { typeof(GenericWorkOrderScript), typeof(ProcGenWorkOrderScript) })
                     hooks.Patch(AccessTools.Method(type, "OnEventTracked"), transpiler: patch);
+                hooks.Patch(AccessTools.Method(typeof(EventTracker), nameof(EventTracker.IsEventValid),
+                    new[] { typeof(EventTracker.EventType), typeof(List<EventFilter>), typeof(object), typeof(bool), typeof(object[]) }),
+                    transpiler: new HarmonyMethod(typeof(OrderCredit), nameof(ActorFilters)));
             }
             catch { Dispose(); throw; }
         }
 
-        private static bool OutsideSquad(Entity source, Entity host)
+        private static RemoteTarget Guest(Entity source)
         {
-            if (source == Entity.Null) return true;
-            if (source == host) return false;
-            if (squad != null)
+            if (source != Entity.Null && squad != null)
                 foreach (var peer in squad.Values)
-                    if (source == peer.Id) return false;
-            return true;
+                    if (source == peer.Id) return peer;
+            return null;
+        }
+
+        private static bool OutsideSquad(Entity source, Entity host) =>
+            source == Entity.Null || (source != host && Guest(source) == null);
+
+        private static RemoteTarget Shooter(EventTracker.EventType kind, object[] data) =>
+            kind == EventTracker.EventType.Kill && data != null && data.Length > 1 && data[1] is DamageSource damage
+                ? Guest(damage.entity) : null;
+
+        private static float ActorHealth(float original, EventTracker.EventType kind, object[] data) =>
+            Shooter(kind, data)?.Health ?? original;
+
+        private static Vector3 ActorPosition(Vector3 original, EventTracker.EventType kind, object[] data) =>
+            Shooter(kind, data)?.HeadPosition ?? original;
+
+        // Both work order scripts evaluate constraints BEFORE checking the shooter.
+        // Substitute only the two player reads, keeping native comparisons, area
+        // hierarchy, unique-event bookkeeping and reset conditions intact. Use
+        // this invocation's arguments so nested events cannot inherit a shooter.
+        private static IEnumerable<CodeInstruction> ActorFilters(IEnumerable<CodeInstruction> code)
+        {
+            var health = AccessTools.PropertyGetter(typeof(Player), nameof(Player.CurrentHealth));
+            var head = AccessTools.PropertyGetter(typeof(Player), nameof(Player.Head));
+            var position = AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.position));
+            bool afterHead = false, foundHealth = false, foundPosition = false;
+            foreach (var op in code)
+            {
+                yield return op;
+                bool readHealth = op.Calls(health);
+                bool readPosition = afterHead && op.Calls(position);
+                afterHead = op.Calls(head);
+                if (!readHealth && !readPosition) continue;
+                foundHealth |= readHealth;
+                foundPosition |= readPosition;
+                yield return new CodeInstruction(OpCodes.Ldarg_1); // eventType
+                yield return new CodeInstruction(OpCodes.Ldarg_S, (byte)5); // additionalData
+                yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(OrderCredit),
+                    readHealth ? nameof(ActorHealth) : nameof(ActorPosition)));
+            }
+            if (!foundHealth || !foundPosition)
+                throw new InvalidOperationException("Unrecognized work order health or area filter.");
         }
 
         private static IEnumerable<CodeInstruction> TeamCheck(IEnumerable<CodeInstruction> code)
