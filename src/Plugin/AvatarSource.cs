@@ -58,7 +58,7 @@ namespace RetubedCoop
 
         private readonly FittingSource fittings = new FittingSource();
 
-        private void Gear()
+        private void Gear(SharedItems shared = null)
         {
             float height = player.Head.position.y - player.Playspace.position.y;
             look.Height = height < .3f ? 1.65f : Mathf.Min(height,3f);
@@ -143,6 +143,8 @@ namespace RetubedCoop
                     (uint)look.Count, look.Items[look.Count]);
                 look.Scale[look.Count++] = scale;
             }
+            look.LeftStack = AppendHandStack(player.LeftInteractionHand,shared);
+            look.RightStack = AppendHandStack(player.RightInteractionHand,shared);
             System.Array.Clear(look.PocketMasks,0,Appearance.PhysicalSlots);
             for (int i=0; i<Appearance.PhysicalSlots; i++) RememberWear(i);
         }
@@ -163,7 +165,7 @@ namespace RetubedCoop
                     Pose(Vector3.zero, Quaternion.identity);
             look.HeldItems[side] = 0;
             var held = SharedItems.Primary(hand.HoldingInteractable);
-            if (held && hand.IsHoldingSomething && shared?.Registered(hand) != true &&
+            if (held && hand.IsHoldingSomething && !HeldStack(hand) && shared?.Registered(hand) != true &&
                 (side == 0 || held != SharedItems.Primary(player.LeftInteractionHand.HoldingInteractable)) &&
                 held.TryGetComponent<Storable>(out var stored) && stored.Def && stored.Def.Item &&
                 !stored.Def.Item.HasProperty<ItemFirearmDef>() && catalog.TryGetId(stored.Def.Item, out var id))
@@ -374,7 +376,7 @@ namespace RetubedCoop
             if (now >= gearAt)
             {
                 gearAt = now + 100;
-                Gear();
+                Gear(shared);
                 session.PublishLook(look, 0);
                 if (session.Playing && session.HostEndpoint != null) PublishPersonal(session, recycler);
             }

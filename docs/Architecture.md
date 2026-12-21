@@ -159,7 +159,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 52 |
+| 2 | Version 53 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -306,15 +306,20 @@ inventory scripts, physics or interactions are instantiated.
 Players send a complete appearance snapshot at most every 100 ms. It
 includes sequence, pose timestamp, height, pocket count, nine wearable
 IDs, three gear mounts, six pairs of wearable tokens and instance seeds
-and up to 24 pocket and backpack items. Each pair occupies eight bytes starting
+and up to 24 items across pockets, handheld stacks and backpack grids. Each pair occupies eight bytes starting
 at offset 168. Six 32-bit carrier masks follow at offset 216. Bits 0 through 23
 reference occupied pockets and hidden grid entries below the transmitted
 count. Bits 24 and 25 reference left and right hand records for drawn
 tethers. Higher bits and overlapping carrier claims are rejected. A zero token excludes that slot from physical drops. Each pocket item
 uses 36 bytes for catalog ID, pose relative to head yaw and scale.
 The low count byte stores total item slots, the next counts trailing
-40-byte fittings and the upper half counts hidden grid items at the end
-of the item list. Hidden slots must belong to the backpack mask and may
+40-byte fittings. Bits 16–20 count hidden grid items, 21–25 count left-hand
+stack members and 26–30 count right-hand stack members. Bit 31 is reserved.
+The item order is pockets, left stack, right stack, hidden grid. A nonempty
+hand stack requires at least two members. Their poses use the corresponding
+controller frame. Carrier masks cannot claim those members or a tether in
+the same hand. The host checks shared grips, rescue and gun conflicts at
+drop time and uses the frozen hand pose for the drop. Hidden slots must belong to the backpack mask and may
 not be visual fitting parents. Each fitting identifies a pocket
 or hand, base item, fitted item and local pose. Pockets use the native
 pocket origin and hands use the firearm transform. A new snapshot
@@ -1390,6 +1395,8 @@ offline and then picks up an unrelated item in the original hand.
 `RETUBED_COOP_TRIAL_STACK=1` adds a native two-coin stack to the pack
 before disconnect and a third coin while offline. Use
 `RETUBED_COOP_TRIAL_POCKET_STACK=1` instead for the same trial in a rig pocket.
+`RETUBED_COOP_TRIAL_HAND_STACK=1` exercises a right-hand stack and checks
+that the third coin remains in the guest's grip.
 
 An old request cannot reclaim the released object. Release speed is capped
 at 8 m/s. Native host storage suspends generated items, invalidates

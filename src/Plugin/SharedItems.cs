@@ -31,6 +31,8 @@ namespace RetubedCoop
             return item;
         }
 
+        internal bool RegisteredItem(Interactable item) => item && bodies.ContainsKey(item);
+
         public bool Registered(InteractionHand hand)
         {
             var primary = Primary(hand.HoldingInteractable);

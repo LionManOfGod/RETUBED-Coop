@@ -16,6 +16,32 @@ namespace RetubedCoop
         private Interactable trialWeapon;
         private bool loggedWeapon;
 
+        private static MultiGrabInstance HeldStack(InteractionHand hand) =>
+            hand.IsHoldingSomething && hand.HoldingInteractable ?
+                hand.HoldingInteractable.GetComponent<MultiGrabInstance>() : null;
+
+        private int AppendHandStack(InteractionHand hand, SharedItems shared)
+        {
+            var stack = HeldStack(hand);
+            if (!stack || stack.children.Count < 2 || stack.children.Count > Appearance.Capacity-look.Count) return 0;
+            int next = look.Count;
+            uint mask = 0;
+            var anchor = hand.ControllerRefTransform();
+            var inv = Quaternion.Inverse(anchor.rotation);
+            foreach (var child in stack.children)
+            {
+                if (!child || !child.IsMultiGrabChild || child.parentMultiGrab != stack || !child.Storable ||
+                    shared?.RegisteredItem(child.interactable) == true ||
+                    !AppendStoredItem(child.interactable,ref next,ref mask)) return 0;
+                var point = child.Storable.PocketOrigin;
+                var offset = inv * (point.WorldPosition(child.transform)-anchor.position);
+                if (offset.sqrMagnitude > 4) return 0;
+                look.Mounts[next-1] = Pose(offset,inv*point.WorldRotation(child.transform));
+            }
+            look.Count = next;
+            return stack.children.Count;
+        }
+
         private static Interactable PersonalHand(InteractionHand hand) =>
             hand.IsHoldingSomething ? SharedItems.Primary(hand.HoldingInteractable) : null;
 
@@ -24,8 +50,8 @@ namespace RetubedCoop
             for (int i=0; i<look.Count; i++) SendItem(session,recycler,i,pocketRoots[i]);
             var a = PersonalHand(player.LeftInteractionHand);
             var b = PersonalHand(player.RightInteractionHand);
-            SendItem(session,recycler,Appearance.Capacity,a);
-            if (a != b) SendItem(session,recycler,Appearance.Capacity+1,b);
+            if (!HeldStack(player.LeftInteractionHand)) SendItem(session,recycler,Appearance.Capacity,a);
+            if (a != b && !HeldStack(player.RightInteractionHand)) SendItem(session,recycler,Appearance.Capacity+1,b);
         }
 
         // A seed alone is sufficient for a stateless item. A grid stack
@@ -82,7 +108,8 @@ namespace RetubedCoop
             // or more, the remaining items still share the original wrapper.
             var rest = stack.children.Count == 2 ?
                 (stack.children[0] == child ? stack.children[1] : stack.children[0]).Storable : stored;
-            stack.RemoveChild(child);
+            // Dissolving a held pair invokes the native drop and re-grab path.
+            DownedFireGate.WithHandCollider(stored.interactable.MainHoldingHand, () => stack.RemoveChild(child));
             if (child.IsMultiGrabChild || child.interactable.Root != child.interactable)
                 throw new InvalidOperationException("Confirmed drop is still attached to a stack.");
             if (storage == null || !rest || rest.IsInStorage || rest.interactable.IsBeingHeld) return;

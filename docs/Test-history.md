@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 53 handheld stacks
+
+- The first handheld test transferred the coins but raised two desktop exceptions on the guest. The native split now skips resetting an uninitialized hand collider and the trial releases the remaining coin after checking the grip.
+- `RETUBED_COOP_TRIAL_HAND_STACK=1` passed with host `player_20261221_151351.log` and guest `player_20261221_151403.log`. The host dropped right-hand coins 983288268 and 1343557467 once each at grace expiry. On reconnect only the offline coin −1490923675 remained in the guest's right hand. Both processes exited with zero exceptions.
+- All 95 automated groups and build compatibility passed. Three-peer UDP checked both hand positions, duplicate records, conflicting carrier claims and a superseding shared grip. Headset alignment and scene changes remain open.
+
 ## Protocol 52 stacked pocket loot
 
 - `RETUBED_COOP_TRIAL_POCKET_STACK=1` passed on desktop (host `player_20261221_150732.log`, guest `player_20261221_150744.log`). The guest stacked two coins in belt pocket `Pocket_Medium_L2` and added a third during the outage. After 30 seconds the host restored seeds −435775581 and −819878210 once each and dropped the belt. The guest kept only the offline coin 1796939518 on reconnect. Both processes exited with zero exceptions.

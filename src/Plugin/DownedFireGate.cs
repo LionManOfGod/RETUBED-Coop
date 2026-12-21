@@ -114,15 +114,20 @@ namespace RetubedCoop
         internal static void Release(InteractionHand hand)
         {
             if (!hand || !hand.IsHoldingSomething) return;
+            WithHandCollider(hand, () => hand.ForceDrop());
+        }
+
+        internal static void WithHandCollider(InteractionHand hand, System.Action action)
+        {
             // A desktop glove can exist without an initialized physics body.
             // Skip only the hand collider reset in that case, keeping native drop events.
-            var collider = hand.collider;
+            var collider = hand ? hand.collider : null;
             if (!collider || AccessTools.Field(typeof(HandCollider), "rigidbody").GetValue(collider) is Rigidbody body && body)
             {
-                hand.ForceDrop();
+                action();
                 return;
             }
-            try { hand.collider = null; hand.ForceDrop(); }
+            try { hand.collider = null; action(); }
             finally { hand.collider = collider; }
         }
 

@@ -238,6 +238,64 @@ static partial class Program
         Pump(154200);
         Check(copies==4 && rigs==1 && cleared=="212019" && !host.Parked(guest.LocalId),
             "visible stack members clear once before the rig");
+        gear.LeftStack = 2;
+        size = gear.Encode(malformed,key.ToByteArray(),12,guest.LocalId,0,154250);
+        Check(!parsed.Accept(malformed,size,0,154250),"carrier cannot claim a handheld stack");
+        Array.Clear(gear.PocketMasks);
+        Array.Clear(gear.WearTokens);
+        Array.Clear(gear.Worn);
+        gear.RightStack = 1;
+        gear.Count = 3;
+        size = gear.Encode(malformed,key.ToByteArray(),12,guest.LocalId,0,154300);
+        Check(!parsed.Accept(malformed,size,0,154300),"one item cannot form a stack");
+        gear.RightStack = 2;
+        gear.Count = 4;
+        gear.Items[3] = 81;
+        gear.Mounts[3] = gear.Mounts[2];
+        gear.Scale[3] = 1;
+        size = gear.Encode(malformed,key.ToByteArray(),12,guest.LocalId,0,154350);
+        Check(parsed.Accept(malformed,size,0,154350) && parsed.StackSide(0)==0 &&
+            parsed.StackSide(1)==0 && parsed.StackSide(2)==1 && parsed.StackSide(3)==1,
+            "dual stack side round trip");
+        guest.Publish(Frame(17,154500));
+        guest.PublishLook(gear,0);
+        foreach (int i in new[]{3,1,0,2,3})
+            guest.PublishPersonal(gear,i,(uint)(22+i),81,new ExtractedItem(300+i));
+        Pump(154510);
+        int hands = 0;
+        host.SpawnPersonal = (content,item,point) =>
+        {
+            Check(content==81 && point.X==(item.Seed<302 ? -1 : 1),"drop at matching hand");
+            hands++;
+            return true;
+        };
+        Pump(184510);
+        Pump(185020);
+        cleared = "";
+        guest.Publish(Frame(18,185100));
+        Pump(185100);
+        guest.Publish(Frame(19,185200));
+        Pump(185200);
+        Check(hands==4 && cleared=="25242322" && !host.Parked(guest.LocalId),"dual stack transfer");
+        guest.Publish(Frame(20,185500));
+        guest.PublishLook(gear,0);
+        for (int i=0; i<4; i++)
+            guest.PublishPersonal(gear,i,(uint)(26+i),81,new ExtractedItem(300+i));
+        Pump(185510);
+        var changed = Frame(21,185550);
+        guest.Publish(new PoseFrame(changed.Sequence,changed.TimeMilliseconds,changed.Head,
+            changed.LeftHand,changed.RightHand,leftGrip:new Grip(7,1)));
+        Pump(185560);
+        Pump(215560);
+        Pump(216070);
+        cleared = "";
+        guest.Publish(Frame(22,216150));
+        Pump(216150);
+        guest.Publish(Frame(23,216250));
+        Pump(216250);
+        Check(hands==6 && cleared=="2928" && !host.Parked(guest.LocalId),
+            "a newer shared grip supersedes only the left stack");
+        Console.WriteLine("PASS dual handheld stack drop positions and carrier conflict checks");
         Console.WriteLine("PASS visible pocket stack with duplicate member delivery");
         Console.WriteLine("PASS equal-seed stack members, duplicate delivery and partial drop recovery");
         Console.WriteLine("PASS replayed drop receipts acknowledge without repeated item removal");

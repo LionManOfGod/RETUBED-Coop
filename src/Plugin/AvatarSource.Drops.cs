@@ -258,6 +258,7 @@ namespace RetubedCoop
         private Storable offlineLoot;
         private GridStorage trialStackGrid;
         private Pocket trialStackPocket;
+        private static bool HandStackTrial => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HAND_STACK") == "1";
         private static bool PocketStackTrial => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_POCKET_STACK") == "1";
         private Throwable firstCoin, secondCoin, offlineCoin;
         private ItemDef trialCoinDef;
@@ -268,7 +269,12 @@ namespace RetubedCoop
             var coin = obj.GetComponent<Throwable>();
             var serial = obj.GetComponent<SerializableObjectRoot>();
             Debug.Log($"[Stack] {trialCoinDef.name} seed={serial.InstanceSeed} offline={offline} simple={SimpleLoot(obj,trialCoinDef)}");
-            if (PocketStackTrial && coin && coin.multiGrabProfile)
+            if (HandStackTrial && coin && coin.multiGrabProfile)
+            {
+                coin.interactable.disableHandlingAudio.Set(60);
+                if (offline) firstCoin.parentMultiGrab.AddChild(coin,false);
+            }
+            else if (PocketStackTrial && coin && coin.multiGrabProfile)
             {
                 if (!trialStackPocket)
                     trialStackPocket = mounts.Take(18).FirstOrDefault(p => p && !p.Occupied && p.CanStore(coin.Storable));
@@ -361,7 +367,10 @@ namespace RetubedCoop
                 if (firstCoin || secondCoin || !offlineCoin || !offlineCoin.gameObject.activeInHierarchy ||
                     offlineCoin.IsMultiGrabChild || offlineCoin.Storable.IsInStorage)
                     throw new System.InvalidOperationException("Confirmed stack originals or missing offline coin.");
+                if (HandStackTrial && PersonalHand(player.RightInteractionHand) != offlineCoin.interactable)
+                    throw new System.InvalidOperationException("Offline coin lost hand grip.");
                 Debug.Log("[Stack] PASS retained only the offline coin.");
+                if (HandStackTrial) DownedFireGate.Release(player.RightInteractionHand);
             }
             checkedOffline = true;
             Debug.Log("[Disconnect] PASS retained offline loot and released pack tether.");
@@ -422,7 +431,7 @@ namespace RetubedCoop
         internal void DrawTetherTrial()
         {
             string mode = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER");
-            if (!HarnessTrial || mode is not ("1" or "Left" or "Both" or "Swap")) return;
+            if (!HandStackTrial && (!HarnessTrial || mode is not ("1" or "Left" or "Both" or "Swap"))) return;
             // Desktop hands can skip VelocityEstimator.OnEnable. Native melee
             // contacts still read the sample buffers when the held items touch.
             foreach (var h in new[] { player.LeftInteractionHand, player.RightInteractionHand })
@@ -436,6 +445,22 @@ namespace RetubedCoop
                 }
                 Initialize("velocitySamples",estimator.velocityAverageFrames);
                 Initialize("angularVelocitySamples",estimator.angularVelocityAverageFrames);
+            }
+            if (HandStackTrial)
+            {
+                var right = player.RightInteractionHand;
+                if (right.IsHoldingSomething) throw new System.InvalidOperationException("Trial hand occupied.");
+                trialCoinDef = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d =>
+                    d && d.TryGetProperty<ItemMoneyDef>(out var money) && money.Denomination == 1);
+                firstCoin = AddTrialCoin(false);
+                secondCoin = AddTrialCoin(false);
+                var bundle = MultiGrabInstance.Create(firstCoin.multiGrabProfile,
+                    new List<Throwable>{firstCoin,secondCoin},right,false);
+                right.doNotDrop.Set(60);
+                if (!bundle || HeldStack(right) != bundle || bundle.children.Count != 2)
+                    throw new System.InvalidOperationException("Trial grip failed.");
+                Debug.Log("[Stack] PASS held two coins in right hand.");
+                return;
             }
             bool left = mode == "Left";
             var hand = left ? player.LeftInteractionHand : player.RightInteractionHand;

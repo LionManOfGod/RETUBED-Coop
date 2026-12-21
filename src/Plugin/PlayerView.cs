@@ -217,6 +217,9 @@ namespace RetubedCoop
                 Debug.Log("[Look] Holstered " + item.name);
             }
             var t = parts[i].Visuals[0].transform;
+            int side = state.StackSide(index);
+            var parent = side < 0 ? root : markers[side+1];
+            if (t.parent != parent) { t.SetParent(parent,false); blend = 1; }
             t.localScale = Vector3.one * state.Scale[index];
             Local(t, state.Mounts[index], blend);
         }
@@ -228,7 +231,7 @@ namespace RetubedCoop
         private void PersonalItem(int side, Appearance state, float blend)
         {
             int index = FirstHeld + side;
-            uint id = state.HeldItems[side];
+            uint id = (side == 0 ? state.LeftStack : state.RightStack) > 0 ? 0 : state.HeldItems[side];
             if (id == 0) { Remove(index); return; }
             if (parts[index]?.Id != id)
             {

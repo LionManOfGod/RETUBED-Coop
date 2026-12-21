@@ -80,11 +80,18 @@ namespace RetubedCoop
 
         private static bool MatchesPersonal(Appearance look,PoseFrame frame,int index,uint content)
         {
-            if (index < Appearance.Capacity) return index < look.Count && look.Items[index] == content;
-            int side = index-Appearance.Capacity;
+            bool stack = index < Appearance.Capacity;
+            int side = stack ? look.StackSide(index) : index-Appearance.Capacity;
+            if (stack)
+            {
+                if (index >= look.Count || look.Items[index] != content) return false;
+                if (side < 0) return true;
+            }
+            else if ((side == 0 ? look.LeftStack : look.RightStack) > 0) return false;
             if ((side == 0 ? frame.LeftGrip : frame.RightGrip).Id != 0 ||
                 frame.RescueHand == (side == 0 ? Side.Left : Side.Right)) return false;
             uint gun = side == 0 ? frame.LeftGun.Item : frame.RightGun.Item;
+            if (stack) return gun == 0;
             return gun == content || (gun == 0 && look.HeldItems[side] == content);
         }
 
@@ -109,8 +116,9 @@ namespace RetubedCoop
             {
                 var item = slots[i];
                 if (!ConfirmedPersonal(look,track,i,item) || transferredWear.Contains((id,item.Token))) continue;
-                var point = i < Appearance.Capacity ? track.Latest.Head :
-                    i == Appearance.Capacity ? track.Latest.LeftHand : track.Latest.RightHand;
+                int side = i < Appearance.Capacity ? look.StackSide(i) : i-Appearance.Capacity;
+                var point = side < 0 ? track.Latest.Head :
+                    side == 0 ? track.Latest.LeftHand : track.Latest.RightHand;
                 if (!SpawnPersonal(item.Content,item.Snapshot,point)) continue;
                 transferredWear.Add((id,item.Token));
                 receipt.Tokens[i+Appearance.PhysicalSlots] = item.Token;
