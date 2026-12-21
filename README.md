@@ -93,6 +93,27 @@ Room codes are plaintext and provide no authentication. Keep these
 ports off the public internet. Explicit bind and host launch options
 below still allow direct connections without discovery.
 
+### Rejoin a running campaign
+
+If a guest's game closes, relaunch with the same build, profile and network
+mode and choose **Rejoin level** at the central respawner. The host must
+still be playing the same level. The station waits up to 15 seconds for
+a response. If the host is unavailable, check the connection and retry.
+A guest who only loses network connectivity can leave the game open
+for automatic recovery.
+
+The host keeps the disconnected avatar in place until the level changes.
+After 30 seconds, supported gear drops into the shared level. Rejoining
+restores the guest's position, health and supported gear still retained
+by the host. Unfinished private grid transfers return to the level when
+the guest restarts. Completed deposits remain private. Missing snapshots,
+unsupported items and interrupted purchases may still lose state.
+
+The latest facility ticket expires after 24 hours. It contains an
+unencrypted session key. Keep `build/lab/coop/guest.ticket` private and
+exclude it from backups, shared logs and support bundles. Delete it
+while the game is closed to forget the previous level.
+
 ## Private internet rooms with Tailscale
 
 Each player needs the Windows [Tailscale client](https://tailscale.com/download/windows)

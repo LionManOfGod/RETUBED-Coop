@@ -85,9 +85,11 @@ namespace RetubedCoop
             {
                 uint token = PosePacket.Read(incoming,68+i*4);
                 if (token == 0) continue;
-                if (RemoveWearable == null) continue;
+                // A restarted process begins with no previous physical items.
+                // Remove confirmed drops from the pending loadout instead.
+                if (!restoringAnchor && RemoveWearable == null) continue;
                 ExcludeTransferred(token);
-                RemoveWearable(token);
+                RemoveWearable?.Invoke(token);
                 mask |= 1u << i;
             }
             return mask;

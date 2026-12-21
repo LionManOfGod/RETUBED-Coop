@@ -1111,7 +1111,7 @@ acknowledges with type 47 (44 bytes), including the anchor sequence,
 last pre-teleport sequence and cleared-slot mask. Retries repeat the acknowledgment. The host accepts movement
 again only after a newer pose. There is no host migration.
 
-A fresh process in the guest restart trial sends type 55 (80 bytes) in
+A fresh process rejoining from the Hub sends type 55 (80 bytes) in
 place of type 47. It includes the same anchor, last pre-teleport pose
 and mask, plus the last host extraction sequence at offset 44. The last
 32 bytes are HMAC-SHA256 of the first 48 bytes using the guest route key.
@@ -1160,14 +1160,23 @@ every advertised slot and rejects duplicate ownership tokens. A retry
 requests the entire set. New drop receipts supersede retained entries
 until the host accepts the post-teleport pose.
 
-During a desktop restart trial, the guest then sends tracking samples
+The returning guest then sends tracking samples
 through the ordinary route challenge. It waits for a teleport, a newer
 sample and its own host health snapshot before enabling gameplay. The
 new process continues the saved packet clock and counters. Supported
 private gear is rebuilt once, with wearable carriers before their contents.
 A compatible pocket or grid in the original carrier is preferred. Held
 or unmatched items become local pickups near the player's feet. Missing
-snapshots and unresolved transactions still limit this to test profiles.
+snapshots and unresolved transactions can still lose state.
+
+The Hub station saves one local ticket per guest after confirming a
+campaign layout. The station checks the profile and build, requires the
+same LAN or private mode and restricts private addresses to the current
+peer list. A guest seeing travel or Hub return retires the old ticket.
+Quitting mid-level leaves it available for 24 hours. A guest offline
+during travel may still see the button, but the host rejects the old
+facility. A failed initial check leaves the guest in the Hub. The guest
+can cancel using Disconnect while the check is pending.
 
 For a paired campaign lab run, RETUBED_COOP_TRIAL_DISCONNECT=1 pauses
 guest pose traffic for 32.5 seconds and checks a physical belt item,

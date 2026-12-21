@@ -19,8 +19,9 @@ namespace RetubedCoop
         public int Stage, Seed, Biome, Floor, LevelSeed;
         public string Host, Level;
         public int Port;
+        internal bool PrivateNetwork;
 
-        private const uint Magic = 0x31544752; // RGT1
+        private const uint Magic = 0x32544752; // RGT2
         private const int DigestSize = 32, MaxLevelBytes = 1024;
         private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
 
@@ -52,6 +53,7 @@ namespace RetubedCoop
             using var writer = new BinaryWriter(bytes, Utf8, true);
             writer.Write(Magic);
             writer.Write(DateTime.UtcNow.Ticks);
+            writer.Write(PrivateNetwork);
             writer.Write(Profile.ToByteArray());
             writer.Write(Session.ToByteArray());
             writer.Write(Player);
@@ -112,6 +114,7 @@ namespace RetubedCoop
                 long written = reader.ReadInt64(), now = DateTime.UtcNow.Ticks;
                 if (written > now || written <= now - TimeSpan.TicksPerDay) return null;
                 var ticket = new GuestTicket {
+                    PrivateNetwork = reader.ReadBoolean(),
                     Profile = new Guid(reader.ReadBytes(16)), Session = new Guid(reader.ReadBytes(16)),
                     Player = reader.ReadUInt64(), Leader = reader.ReadUInt64(), RouteKey = reader.ReadBytes(32),
                     Room = reader.ReadUInt32(), Layout = reader.ReadUInt32(), Options = reader.ReadUInt32(),
@@ -123,6 +126,27 @@ namespace RetubedCoop
                 if (count > MaxLevelBytes || count != payload.Length - reader.BaseStream.Position) return null;
                 ticket.Level = Utf8.GetString(reader.ReadBytes(count));
                 return ticket.Profile == profile && ticket.Build == build && ticket.Valid() ? ticket : null;
+            }
+            catch (IOException) { return null; }
+            catch (ArgumentException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        // An offline Hub must not create an identity while looking for a
+        // return ticket. Also keep private addresses on their original network.
+        internal static GuestTicket ForStation(string folder,uint build,PrivateRoom network,bool trial)
+        {
+            try
+            {
+                var identity = Path.Combine(folder,"player.id");
+                if (!File.Exists(FileName(folder)) || !File.Exists(identity) ||
+                    new FileInfo(identity).Length != 16) return null;
+                var ticket = Read(folder,new Guid(File.ReadAllBytes(identity)),build);
+                if (ticket == null || ticket.PrivateNetwork != (network != null) || ticket.Port != 28761)
+                    return null;
+                var address = IPAddress.Parse(ticket.Host);
+                if (trial && !IPAddress.IsLoopback(address)) return null;
+                return network == null || network.Allows(address) ? ticket : null;
             }
             catch (IOException) { return null; }
             catch (ArgumentException) { return null; }

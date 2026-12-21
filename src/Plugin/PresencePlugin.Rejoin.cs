@@ -2,12 +2,65 @@ using System;
 using System.IO;
 using System.Net;
 using Footlong;
+using Footlong.Content;
+using UnityEngine;
 
 namespace RetubedCoop
 {
     public sealed partial class PresencePlugin
     {
-        private long rejoinedAt;
+        private long rejoinedAt, nextTicketCheck;
+        private int ticketStage = -1;
+        private bool ticketAvailable, returningAfterFailure;
+        private bool TicketsEnabled => !smoke ? menu : RejoinTrial != null;
+
+        private bool CanReturn(long now)
+        {
+            if (!TicketsEnabled || session != null || discovery != null) return false;
+            if (now >= nextTicketCheck)
+            {
+                nextTicketCheck = now + 5000;
+                ticketAvailable = GuestTicket.ForStation(CampaignFolder(),RoomFingerprint(),privateRoom,smoke) != null;
+            }
+            return ticketAvailable;
+        }
+
+        private void RetireGuestReturn()
+        {
+            ticketStage = -1;
+            nextTicketCheck = 0;
+            ticketAvailable = false;
+            try { GuestTicket.Clear(CampaignFolder()); }
+            catch (Exception error) when (!smoke && (error is IOException || error is UnauthorizedAccessException))
+            {
+                Logger.LogWarning("Could not remove the old co-op ticket.");
+            }
+        }
+
+        private void UpdateGuestReturn()
+        {
+            if (!TicketsEnabled || !guest || ticketStage < 0) return;
+            if (session.Returning || ticketStage != session.StageNumber) RetireGuestReturn();
+        }
+
+        private void AbortGuestReturn()
+        {
+            bool loaded = session.RejoinConfirmed;
+            StopSession();
+            message = "Level unavailable. Check host or retry.";
+            nextTicketCheck = 0;
+            if (loaded && (FLSceneManager.IsLoadingNewScene || !UnityEngine.Object.FindFirstObjectByType<HubManager>()))
+                StartCoroutine(ReturnAfterFailedLoad());
+        }
+
+        private System.Collections.IEnumerator ReturnAfterFailedLoad()
+        {
+            returningAfterFailure = true;
+            while (FLSceneManager.IsLoadingNewScene) yield return null;
+            if (!UnityEngine.Object.FindFirstObjectByType<HubManager>())
+                FLSceneManager.SceneTransitionAsync(CommonSceneDefs.Hub,false,false);
+            returningAfterFailure = false;
+        }
         private bool injuredGuest;
         private bool gridStored;
         private bool GridRestartTrial => RejoinTrial == "write" && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_GRID") == "1";
@@ -30,15 +83,27 @@ namespace RetubedCoop
             var ticket = session.CaptureGuestTicket(RoomFingerprint(),run.currentStage.biome,run.currentStage.stage,
                 level.level.RefId.ToString(),level.seed);
             if (ticket == null) throw new InvalidOperationException("Cannot capture guest facility.");
-            ticket.Save(CampaignFolder());
+            try { ticket.Save(CampaignFolder()); }
+            catch (Exception error) when (!smoke && (error is IOException || error is UnauthorizedAccessException))
+            {
+                Logger.LogWarning("Unable to save guest return ticket. This level cannot be rejoined after quitting.");
+                return;
+            }
+            ticketStage = ticket.Stage;
             Logger.LogInfo("[Rejoin] Saved guest return ticket.");
         }
 
         private void StartGuestReturn(IPAddress bind,long now)
         {
             var folder = CampaignFolder();
-            var ticket = GuestTicket.Read(folder,CampaignAccount.Profile(folder),RoomFingerprint());
-            if (ticket == null) throw new InvalidOperationException("Missing or expired guest ticket.");
+            var ticket = GuestTicket.ForStation(folder,RoomFingerprint(),privateRoom,smoke);
+            if (ticket == null)
+            {
+                nextTicketCheck = 0;
+                message = "Return ticket unavailable";
+                return;
+            }
+            if (beforeGuest == null) beforeGuest = CampaignOrders.Snapshot(Singleton<WorkOrderManager>.I);
             Connect(bind,new IPEndPoint(IPAddress.Parse(ticket.Host),ticket.Port),ticket.Session,true);
             session.BeginRejoin(ticket,now);
             campaign.Rejoining = ticket;
@@ -53,8 +118,7 @@ namespace RetubedCoop
             var left = actor.LeftInteractionHand.ControllerRefTransform();
             var right = actor.RightInteractionHand.ControllerRefTransform();
             if (!left || !right) return;
-            // Fresh isolated trial profiles have no previous physical objects.
-            // Never acknowledge drops this way for a restored inventory.
+            // Count confirmed tokens only in the disposable restart trial.
             if (RejoinTrial == "read") session.RemoveWearable = token => trialDrops.Add(token);
             session.TrackRejoin(now,Capture(actor.Head),Capture(left),Capture(right));
         }

@@ -32,6 +32,8 @@ static partial class Program
         {
             GuestTicket.Clear(folder);
             Check(Load() == null && !Directory.Exists(folder), "ticket absent");
+            Check(GuestTicket.ForStation(folder,build,null,false) == null && !Directory.Exists(folder),
+                "offline station does not create campaign files");
             var first = Sample();
             first.Save(folder);
             var restored = Load();
@@ -44,6 +46,26 @@ static partial class Program
                 restored.Level == first.Level && restored.Port == first.Port, "guest ticket round trip");
             Check(GuestTicket.Read(folder, Guid.NewGuid(), build) == null &&
                 GuestTicket.Read(folder, profile, build + 1) == null, "guest ticket session compatibility");
+            Check(GuestTicket.ForStation(folder,build,null,false) == null,"no guest without player identity");
+            string identity = Path.Combine(folder,"player.id");
+            File.WriteAllBytes(identity,profile.ToByteArray());
+            Check(GuestTicket.ForStation(folder,build,null,false) == null,"station requires gameplay port");
+            var station = Sample();
+            station.Port = 28761;
+            station.Save(folder);
+            Check(GuestTicket.ForStation(folder,build,null,true)?.Player == station.Player &&
+                GuestTicket.ForStation(folder,build,PrivateRoom.LoopbackTrial(),true) == null,"LAN ticket only on LAN");
+            station.PrivateNetwork = true;
+            station.Host = "100.64.1.3";
+            station.Save(folder);
+            var allowed = new PrivateRoom(System.Net.IPAddress.Parse("100.64.1.2"),"100.64.1.3");
+            var missing = new PrivateRoom(System.Net.IPAddress.Parse("100.64.1.2"),"100.64.1.4");
+            Check(GuestTicket.ForStation(folder,build,allowed,false) != null &&
+                GuestTicket.ForStation(folder,build,missing,false) == null &&
+                GuestTicket.ForStation(folder,build,allowed,true) == null &&
+                GuestTicket.ForStation(folder,build,null,false) == null,"only listed private host, no LAN fallback");
+            File.Delete(identity);
+            first.Save(folder);
             Reject(t => t.Profile = Guid.Empty);
             Reject(t => t.Session = Guid.Empty);
             Reject(t => t.Player = t.Leader);

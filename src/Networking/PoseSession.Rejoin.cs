@@ -64,6 +64,7 @@ namespace RetubedCoop
         {
             if (ticket == null || host == null || !CampaignEnabled || CampaignSeed.HasValue ||
                 tracks.Count != 0 || localFrame.Head.IsValid || ticket.Session != new Guid(session) ||
+                ticket.PrivateNetwork != (network != null) ||
                 ticket.Host != host.Address.ToString() || ticket.Port != host.Port ||
                 ticket.Build != (room ^ 0x434F4F50u) || ticket.Layout == 0 || ticket.Room == 0 ||
                 ticket.Player == 0 || ticket.Leader == 0 || ticket.Player == ticket.Leader ||

@@ -24,6 +24,7 @@ namespace RetubedCoop
                 layout == 0 || !profiles.TryGetValue(LocalId, out var profile) ||
                 !routeKeys.TryGetValue(LocalId, out var key)) return null;
             return new GuestTicket {
+                PrivateNetwork = network != null,
                 Profile = profile, Session = new Guid(session), Player = LocalId, Leader = leader,
                 RouteKey = (byte[])key.Clone(), Host = host.Address.ToString(), Port = host.Port,
                 Room = room, Layout = layout, Options = CampaignOptions, Build = build,

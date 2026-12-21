@@ -183,6 +183,15 @@ try {
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($Campaign -and $Pair -and $HostAddress -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'offline') {
+            if (!$log -or $log.LastWriteTime -lt $started -or
+                !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Rejoin] PASS offline host left guest in Hub with retry available.' -Quiet) -or
+                (Select-String -LiteralPath $log.FullName -SimpleMatch '[Campaign] Loading host campaign' -Quiet)) {
+                throw 'Guest did not stay in Hub when the host was offline.'
+            }
+            Write-Host "PASS offline host recovery $($log.Name)"
+            return
+        }
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_REJOIN -in @('write','read')) {
             if (!$log -or $log.LastWriteTime -lt $started) { throw 'Missing live return log.' }
             $required = if (!$HostAddress) {

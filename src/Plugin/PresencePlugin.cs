@@ -277,7 +277,19 @@ namespace RetubedCoop
             {
                 SceneCleanup.Drain();
                 long now = clock.ElapsedMilliseconds;
-                if (menu && session?.CampaignSeed == null) UpdateStation(now);
+                if (returningAfterFailure) return;
+                if (menu && campaign?.Rejoining != null && !session.RejoinConfirmed)
+                {
+                    var actor = Singleton<Player>.I;
+                    if (actor && station != null && station.Visible &&
+                        station.Input(actor,true,"Checking level...") == HubStation.Disconnect)
+                    {
+                        StopSession();
+                        message = "Rejoin cancelled";
+                        return;
+                    }
+                }
+                else if (menu && session?.CampaignSeed == null) UpdateStation(now);
                 else CloseStation();
                 if (session == null && (!smoke || !menu)) return;
                 if (smoke && now > (RejoinTrial != null || CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
@@ -294,6 +306,22 @@ namespace RetubedCoop
                         return;
                     }
                     session.Pump(now);
+                    UpdateGuestReturn();
+                    if (campaign.Rejoining != null && session.TravelFailed && (!smoke || RejoinTrial == "offline"))
+                    {
+                        AbortGuestReturn();
+                        if (RejoinTrial == "offline")
+                        {
+                            if (!CanReturn(now) || !Singleton<Player>.I || !station.Visible ||
+                                !UnityEngine.Object.FindFirstObjectByType<HubManager>())
+                                throw new InvalidOperationException("Failed return did not preserve the Hub.");
+                            Logger.LogInfo("[Rejoin] PASS offline host left guest in Hub with retry available.");
+                            CloseStation();
+                            enabled = false;
+                            StartCoroutine(QuitAfterCleanup());
+                        }
+                        return;
+                    }
                     if (smoke && session.HubClosed) throw new InvalidOperationException("Test host left the Hub.");
                     if (campaign.Rejoining != null && session.RejoinLayoutVerified && !session.Playing && !session.TravelFailed)
                         RecoverGuestPose(now);
@@ -353,12 +381,11 @@ namespace RetubedCoop
                         {
                             if (guest && smoke && CampaignTravel.RestartTrial)
                                 campaign.Transit.VerifyTrialWear(player);
-                            if (guest && RejoinTrial == "write") SaveGuestReturn();
+                            if (guest && TicketsEnabled) SaveGuestReturn();
                             if (campaign.Rejoining != null)
                             {
                                 sequence = unchecked(session.RejoinSequence + 1);
                                 rejoinedAt = now;
-                                campaign.Rejoining = null;
                                 Logger.LogInfo("[Rejoin] Restored guest position and health.");
                             }
                             campaign.Transit.Arrived();
@@ -404,7 +431,11 @@ namespace RetubedCoop
                         {
                             session.RemoveWearable = token => appearance.ClearOriginal(token,shared);
                             var retained = session.TakeRetained();
-                            if (retained != null) appearance.RestoreRetained(retained);
+                            if (retained != null)
+                            {
+                                appearance.RestoreRetained(retained);
+                                campaign.Rejoining = null;
+                            }
                             if (DisconnectTrial && RejoinTrial != "read") appearance.EquipDisconnectTrial();
                         }
                         else
@@ -802,6 +833,12 @@ namespace RetubedCoop
             }
             catch (Exception error)
             {
+                if (!smoke && campaign?.Rejoining != null)
+                {
+                    Logger.LogError(error);
+                    AbortGuestReturn();
+                    return;
+                }
                 Fail(error);
             }
         }
@@ -1162,6 +1199,8 @@ namespace RetubedCoop
             squad = new Squad();
             wallets = new Wallets();
             sequence = 0;
+            ticketStage = -1;
+            nextTicketCheck = 0;
             arrived = spawning = false;
             discovery?.Dispose();
             discovery = null;

@@ -1,9 +1,10 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$PrivateGrid)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$PrivateGrid, [switch]$OfflineHost)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $variables = @{
     RETUBED_COOP_TRIAL_REJOIN = 'write'
+    RETUBED_COOP_TRIAL_MENU = '0'
     RETUBED_COOP_TRIAL_REJOIN_GRID = [int]$PrivateGrid.IsPresent
     RETUBED_COOP_TRIAL_KEEP = [int]$KeepEquipment.IsPresent
     RETUBED_COOP_TRIAL_SEED = '-2000510018'
@@ -20,7 +21,8 @@ try {
         $started = $VerifySince
     } else {
         $started = Get-Date
-        & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session ([guid]::NewGuid())
+        $original = [guid]::NewGuid()
+        & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $original
     }
     $logs = @()
     foreach ($role in @('Host','Guest')) {
@@ -58,6 +60,15 @@ try {
     }
     if (@($layouts | Sort-Object -Unique).Count -ne 1) { throw 'Restart generated a different level.' }
     $drops = @(Select-String -LiteralPath $logs[0].FullName -Pattern '^\[Disconnect\] (Restored personal|Dropped wearable).* seed=(-?\d+)')
+    if ($OfflineHost -and !$PSBoundParameters.ContainsKey('VerifySince')) {
+        $profiles = "$project/build/lab/PairGuest/profiles"
+        $fresh = [guid]::NewGuid()
+        $dest = New-Item -ItemType Directory -Path "$profiles/$fresh"
+        Copy-Item -LiteralPath "$profiles/$original/coop" -Destination $dest.FullName -Recurse
+        $env:RETUBED_COOP_TRIAL_REJOIN = 'offline'
+        $env:RETUBED_COOP_TRIAL_MENU = '1'
+        & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -HostAddress '127.0.0.1' -Session $fresh
+    }
     if ($KeepEquipment) {
         if ($drops.Count) { throw 'Retained equipment also dropped in the world.' }
         Write-Host 'PASS live guest restart with retained equipment and no host drops.'

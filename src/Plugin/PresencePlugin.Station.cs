@@ -41,7 +41,9 @@ namespace RetubedCoop
             }
             var actor = Singleton<Player>.I;
             if (!actor) return;
-            bool canRejoin = RejoinTrial == "read" && session == null && discovery == null;
+            bool canRejoin = CanReturn(now);
+            if ((RejoinTrial == "read" || RejoinTrial == "offline") && !canRejoin && session == null && discovery == null)
+                throw new InvalidOperationException("Missing or incompatible guest return ticket.");
             int simulate = -1;
             if (smoke && session == null && discovery == null && !station.Machine.Extruding)
             {
