@@ -15,12 +15,31 @@ namespace RetubedCoop
         private string file;
         private Resources3 spent, applied, last;
         private int xp;
-        private bool initialized;
+        private bool initialized, dirty;
+        private EventTracker tracker;
 
         internal PersonalRewards(string data) => directory = Path.Combine(data, "personal");
 
         private static Resources3 Current() => new Resources3(EconomyManager.CurrentMeat,
             EconomyManager.CurrentMetal, EconomyManager.CurrentMustard);
+
+        // A purchase followed by a refund or recycling in the same frame
+        // can hide the debit from the next LateUpdate. Sample each native
+        // balance change, then flush outside the game's transaction.
+        private void Observe(EventTracker.EventType kind, object source, object[] payload)
+        {
+            if ((kind == EventTracker.EventType.CurrencyAdded || kind == EventTracker.EventType.CurrencySubtracted) &&
+                ReferenceEquals(source, Singleton<EconomyManager>.I))
+                AccountForSpending();
+        }
+
+        private void Listen(EventTracker next)
+        {
+            if (ReferenceEquals(next, tracker)) return;
+            if (tracker) tracker.OnEventTracked.RemoveListener(Observe);
+            tracker = next;
+            if (tracker) tracker.OnEventTracked.AddListener(Observe);
+        }
 
         private void AccountForSpending()
         {
@@ -32,15 +51,24 @@ namespace RetubedCoop
             if ((meat | metal | mustard) == 0) return;
             spent = new Resources3(spent.Meat + meat, spent.Metal + metal, spent.Mustard + mustard);
             applied = new Resources3(applied.Meat - meat, applied.Metal - metal, applied.Mustard - mustard);
+            dirty = true;
+        }
+
+        private void FlushSpending()
+        {
+            if (!dirty) return;
             Directory.CreateDirectory(directory);
             using (var writer = new BinaryWriter(File.Create(file + ".new")))
             {
                 writer.Write(spent.Meat);
                 writer.Write(spent.Metal);
                 writer.Write(spent.Mustard);
+                writer.Flush();
+                ((FileStream)writer.BaseStream).Flush(true);
             }
             if (File.Exists(file)) File.Replace(file + ".new", file, null);
             else File.Move(file + ".new", file);
+            dirty = false;
         }
 
         internal void Update(PoseSession session)
@@ -60,7 +88,9 @@ namespace RetubedCoop
                 initialized = true;
             }
             if (session.RewardId != ledger) return;
+            Listen(Singleton<EventTracker>.I);
             AccountForSpending();
+            FlushSpending();
             var earned = session.Earned;
             int meat = Math.Max(0, earned.Meat - spent.Meat - applied.Meat);
             int metal = Math.Max(0, earned.Metal - spent.Metal - applied.Metal);
@@ -85,6 +115,19 @@ namespace RetubedCoop
             }
         }
 
+        internal void TrialSpend(PoseSession session)
+        {
+            var before = spent;
+            var cost = new Currencies { Meat = 1, Metal = 2, Mustard = 3 };
+            EconomyManager.SubtractCurrency(cost);
+            EconomyManager.AddCurrency(cost);
+            Update(session);
+            using var reader = new BinaryReader(File.OpenRead(file));
+            if (reader.ReadInt32() != before.Meat + 1 || reader.ReadInt32() != before.Metal + 2 ||
+                reader.ReadInt32() != before.Mustard + 3)
+                throw new InvalidDataException("Same-frame purchase lost from private spending ledger.");
+        }
+
         // Hydrate earned XP without generating another round of level-up loot on rejoin.
         private static void AdjustXP(int delta)
         {
@@ -97,12 +140,20 @@ namespace RetubedCoop
 
         public void Dispose()
         {
-            if (!initialized || !Singleton<EconomyManager>.I || !Singleton<ExperienceManager>.I) return;
-            AccountForSpending();
-            if ((applied.Meat | applied.Metal | applied.Mustard) != 0)
-                EconomyManager.SubtractCurrency(new Currencies { Meat = applied.Meat, Metal = applied.Metal, Mustard = applied.Mustard });
-            if (xp != 0) AdjustXP(-xp);
+            Listen(null);
+            if (!initialized) return;
             initialized = false;
+            try
+            {
+                if (Singleton<EconomyManager>.I)
+                {
+                    AccountForSpending();
+                    if ((applied.Meat | applied.Metal | applied.Mustard) != 0)
+                        EconomyManager.SubtractCurrency(new Currencies { Meat = applied.Meat, Metal = applied.Metal, Mustard = applied.Mustard });
+                }
+                if (xp != 0 && Singleton<ExperienceManager>.I) AdjustXP(-xp);
+            }
+            finally { FlushSpending(); }
         }
     }
 }

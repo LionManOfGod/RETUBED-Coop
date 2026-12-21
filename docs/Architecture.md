@@ -60,7 +60,9 @@ The account's optional reward section stores a marker, ledger GUID, four
 nonnegative totals and length-prefixed receipt strings. Earlier accounts
 load with zero totals. The private balance packet carries cumulative
 amounts so repeats cannot issue additional rewards. Native resource
-spending is recorded locally per ledger. XP updates avoid replaying
+spending is recorded locally per ledger. Each native currency event
+samples the balance so spending followed by recycling in the same frame
+is counted. The guest flushes changes on update and disconnect. XP updates avoid replaying
 native level-up loot when a player reconnects.
 
 ## Hub station
@@ -72,6 +74,8 @@ selector. Join broadcasts 16 bytes on UDP 28762 with a marker, build
 fingerprint, selector and request ID. The host echoes a matching
 request with the session GUID appended while space remains. A guest
 uses the responder's IP on UDP 28761. The LAN transport is plaintext.
+A transient UDP route error drops the affected datagram. Discovery
+retries on its normal schedule. Binding and configuration errors propagate.
 
 If the selector matches but the build differs, the host returns its own
 fingerprint, the request ID and an empty GUID. The guest keeps listening
@@ -404,6 +408,12 @@ A wiped squad cannot recover by advancing.
 
 Player.Damage raises OnTakeDamage before it starts solo death. The plugin
 uses this callback and a one-hit-point native floor while incapacitated.
+For an accepted personal campaign volley the host raises one Shoot event
+when a hand with no shared lease reports the same weapon and its muzzle
+is within 50 cm of the shot. The event uses the catalog firearm. Filters
+that inspect live gun position or instance state may miss this credit.
+Shared firearms already emit a native event when fired on the host.
+
 The host blocks guest shots from downed players. A session-scoped Harmony
 prefix stops FirearmBase.Fire on locally held guns while incapacitated.
 Direct scripted death paths, movement restrictions, item use, spectator
@@ -926,12 +936,13 @@ grip pivot. The host requires a clear path to a free support hand within
 angles over 65 degrees, spans below 5 cm and length errors above 14 cm.
 When the support grip disappears, main-hand calibration restores aim.
 
-Mounted foregrips use 128 plus the zero-based attachment index from
-the shared rifle snapshot. The host retains the corresponding native
+Mounted accessories use 128 plus the zero-based attachment index from
+the shared firearm snapshot. The host retains the corresponding native
 attachment references in snapshot order and checks the selected part
 is still attached. Built-in enumeration excludes attachment children.
-The guest uses the first Aimable grip on the selected accessory and
-transforms its anchor and glove pose through the replicated rail pose.
+The guest prefers the first Aimable grip, falling back to a native
+attachment grab point with a hand pose. Only Aimable grips steer.
+The guest transforms the anchor and glove pose through the mounted pose.
 Removing the mounted visual cancels steering. For guest removal the
 host requires a released support trigger followed by at least 500 ms
 at 180/255 or above on the same attachment and lease. A sample gap
@@ -943,14 +954,16 @@ support hand with the existing 750 ms carry acknowledgement window.
 The guest replaces the support contact with the new item's grip.
 A dropped accessory remains available as a loose item.
 
-To install a loose foregrip the guest must hold the rifle and accessory
+To install an accessory the guest must hold the gun and accessory
 in opposite hands with fresh matching leases. The host uses the same
 trigger release and press checks as magazine insertion. It checks
-visibility and native rail compatibility and takes the best native fit
-within 7.5 cm. Semi-permanent rails, accessories with attached children
+visibility and native rail or threaded mount compatibility and takes the best native fit
+within 7.5 cm. Semi-permanent mounts, accessories with attached children
 and full attachment lists are excluded. Successful native attachment
 retires the loose body and repeats its former ID in the mounted snapshot.
-Guests must release their support grip before grabbing the rail again.
+Guests must release their support grip before grabbing the mount again.
+After detachment the host immediately locks the rebuilt firearm root
+to preserve guest ownership until the next simulation step.
 
 An empty hand can grip a single spring-loaded slide within 16 cm.
 The host checks the active gun lease, pose age, reach, clear path and

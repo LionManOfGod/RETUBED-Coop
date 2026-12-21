@@ -233,7 +233,11 @@ namespace RetubedCoop
                     rewardTriggered = true;
                     hubVerifiedAt = now + 700;
                 }
-                if (now >= hubVerifiedAt) Logger.LogInfo("PASS shared task payout and private stash.");
+                if (now >= hubVerifiedAt)
+                {
+                    personal.TrialSpend(session);
+                    Logger.LogInfo("PASS shared task payout and private stash.");
+                }
             }
             else if (session.StashCount != (sandboxReturn ? 0 : 1) || appliedPhase != Life.Standing || player.CurrentHealth != player.MaxHealth ||
                 (!guest && wallets.Balance(session.LocalId) != (sandboxReturn ? 0 : 40)))
