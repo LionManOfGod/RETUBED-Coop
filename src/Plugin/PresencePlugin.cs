@@ -437,7 +437,7 @@ namespace RetubedCoop
                     stores?.Update(now,stashPanel?.Verified == true);
                     recycler?.Update(now);
                 }
-                if (publishAppearance) appearance.Publish(session, now);
+                if (publishAppearance) appearance.Publish(session, now, shared);
                 if (voice != null && player.Head)
                 {
                     try { voice.Update(player.Head, appliedPhase <= Life.Down, now); }
@@ -825,9 +825,10 @@ namespace RetubedCoop
                         view.Capture(look, guest);
                         capturedLook = true;
                     }
-                    if (trialLook && capturedLook && !guest && !sawDraw && look.Count == 0 && frame.RightSlot.Capacity > 0 && frame.RightSlot.Capacity < Holster.Occupied && view.ChangedTrialGear(look) && view.HasHandMagazine(look, guns[entry.Key][1]))
+                    if (trialLook && capturedLook && !guest && !sawDraw && look.Count == 0 && frame.RightSlot.Capacity > 0 && frame.RightSlot.Capacity < Holster.Occupied && view.HasLooseMagazine && view.ChangedTrialGear(look) && view.HasHandMagazine(look, guns[entry.Key][1]))
                     {
                         sawDraw = true;
+                        Debug.Log("[Look] PASS personal spare magazine visible in left hand.");
                         Debug.Log("[Look] PASS live outfit swap, hat removal, default gloves and retained belt.");
                         Debug.Log("[Look] PASS remote holster cleared. Magazine and Magma45 visible on drawn pistol.");
                     }

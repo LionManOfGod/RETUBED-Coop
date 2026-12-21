@@ -976,6 +976,8 @@ static partial class Program
         look.Worn[8] = 42;
         for (int i=0; i<=Appearance.Fingers; i++) look.Hands[0][i] = joint;
         a.PublishLook(look, 0);
+        look.HeldItems[0] = 95;
+        look.HeldOffsets[0] = joint;
         a.PublishLook(look, 1);
         Thread.Sleep(20);
         host.Pump(15);
@@ -985,6 +987,8 @@ static partial class Program
             peer.Worn[7] == 41 && peer.Worn[8] == 42 && peer.Hands[0][26].Equals(joint), "glove and holster relay");
         Check(peer.FittingCount == 2 && peer.Fittings[0].Item == 73 && peer.Fittings[0].Pose.Equals(joint) &&
             peer.Fittings[1].Parent == Appearance.Capacity+1 && peer.Fittings[1].ParentId == 86, "weapon fitting relay");
+        Check(peer.HeldItems[0] == 95 && peer.HeldOffsets[0].Equals(joint) &&
+            peer.HeldItems[1] == 0, "hand-relative personal item relay");
         var packet = new byte[Appearance.MaxSize];
         int length = look.Encode(packet, key.ToByteArray(), 18, a.LocalId, 0, 50);
         using var fake = new UdpClient(bind);
@@ -992,19 +996,24 @@ static partial class Program
         look.Fittings[0].ParentId = 43;
         a.PublishLook(look, 0);
         look.Fittings[0].ParentId = 72;
+        look.HeldOffsets[0] = new TrackedPose(3,0,0,0,0,0,1);
+        a.PublishLook(look, 1);
         look.Scale[0] = float.NaN;
         a.PublishLook(look, 0);
         Thread.Sleep(20);
         host.Pump(80);
-        Check(host.Rejected == 3 && host.Looks[a.LocalId].Scale[0] == .5f && host.Looks[a.LocalId].Fittings[0].ParentId == 72, "spoof and nonfinite appearance");
+        Check(host.Rejected == 4 && host.Looks[a.LocalId].HeldOffsets[0].Equals(joint) && host.Looks[a.LocalId].Scale[0] == .5f && host.Looks[a.LocalId].Fittings[0].ParentId == 72, "spoof and nonfinite appearance");
         look.FittingCount = 0;
         look.Count = 0;
         look.Worn[7] = 0;
+        look.HeldItems[0] = 0;
+        a.PublishLook(look, 1);
         a.PublishLook(look,0);
         Thread.Sleep(20);
         host.Pump(110);
         Thread.Sleep(20);
         b.Pump(125);
+        Check(peer.HeldItems[0] == 0 && peer.HeldOffsets[0].Empty, "personal item release");
         Check(peer.Count == 0 && peer.FittingCount == 0 && peer.Worn[7] == 0 && peer.Worn[8] == 42, "unholster and independent glove change");
         look.Count = Appearance.Capacity;
         look.FittingCount = Appearance.MaxFittings;

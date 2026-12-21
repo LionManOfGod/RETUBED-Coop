@@ -48,7 +48,8 @@ and finger poses. Guests use the game’s grip poses for supported shared
 pistols and magazines. Squeezing the trigger moves the index finger on
 both the guest’s hand and the teammate’s view. If one glove slot is occupied, both hands use that
 glove as they do in the game. An occupied native holster displays its
-item until the owner draws it. These visuals grant no access to another
+item until the owner draws it. Teammates also see rigid personal items such
+as spare magazines in either hand. These visuals grant no access to another
 player's pockets. Guests can stow shared items in equipped belt and chest rig
 pockets. The host uses each pocket's current position, orientation, size
 and occupancy. A personal item taking the same pocket drops the shared
@@ -67,7 +68,8 @@ with `./scripts/Start-Hub.ps1 -Pair -Combat`. Each disposable profile
 receives an `avatar.png` portrait of the other player. After both portraits,
 the guest changes outfits, removes the hat and gloves, and draws the pistol.
 The host checks the new outfit, default hands, retained belt, empty holster
-and the magazine and suppressor on the gun.
+and the magazine and suppressor on the gun. It also checks the spare
+magazine in the guest’s left hand.
 
 ## Multiplayer station
 
@@ -270,7 +272,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 25. Magazines preserve up to
+seconds. Both peers need protocol version 26. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 

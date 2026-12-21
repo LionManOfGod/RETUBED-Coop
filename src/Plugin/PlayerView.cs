@@ -22,7 +22,7 @@ namespace RetubedCoop
         private readonly SosigSkeleton skeleton;
         private readonly MaterialPropertyBlock matrices = new MaterialPropertyBlock();
         private readonly List<Renderer> skins = new List<Renderer>();
-        private readonly Part[] parts = new Part[Appearance.Slots + Appearance.Capacity + Appearance.MaxFittings];
+        private readonly Part[] parts = new Part[FirstHeld + 2];
         private readonly Transform[][] fingers = new Transform[2][];
         private uint last;
         public bool HasBody { get; }
@@ -200,6 +200,29 @@ namespace RetubedCoop
             var t = parts[i].Visuals[0].transform;
             t.localScale = Vector3.one * state.Scale[index];
             Local(t, state.Mounts[index], blend);
+        }
+
+        private const int FirstHeld = FirstFitting + Appearance.MaxFittings;
+        public bool HasLooseMagazine => parts[FirstHeld]?.Mount &&
+            parts[FirstHeld].Mount.childCount > 0 && parts[FirstHeld].Asset.Object.GetComponent<Magazine>();
+
+        private void PersonalItem(int side, Appearance state, float blend)
+        {
+            int index = FirstHeld + side;
+            uint id = state.HeldItems[side];
+            if (id == 0) { Remove(index); return; }
+            if (parts[index]?.Id != id)
+            {
+                Remove(index);
+                if (!items.TryGetValue(id, out var item) || !item.HasProperty<ItemStorableDef>() ||
+                    item.HasProperty<ItemFirearmDef>()) return;
+                var part = parts[index] = new Part { Id = id, Asset = item.Prefab.GetHandle() };
+                part.Mount = Child(markers[side+1], item.name);
+                part.Visuals.Add(part.Mount.gameObject);
+                EnemyView.AddRigidMeshes(part.Asset.Object.transform, part.Mount, true);
+                blend = 1;
+            }
+            Local(parts[index].Mount, state.HeldOffsets[side], blend);
         }
 
         private void Glove(int side, Part part)
@@ -383,6 +406,7 @@ namespace RetubedCoop
             Fit(state, hands);
             for (int side=0; side<2; side++)
             {
+                PersonalItem(side, state, blend);
                 var joints = fingers[side];
                 if (joints == null || !state.Seen[side+1]) continue;
                 var poses = state.Hands[side];

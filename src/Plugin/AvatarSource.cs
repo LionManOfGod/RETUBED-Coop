@@ -131,7 +131,7 @@ namespace RetubedCoop
             }
         }
 
-        private void Hand(PoseSession session, InteractionHand hand, int side)
+        private void Hand(PoseSession session, InteractionHand hand, int side, SharedItems shared)
         {
             var gloves = hand.animator.WearingGloves;
             if (!gloves) return;
@@ -145,13 +145,27 @@ namespace RetubedCoop
             for (int i = 0; i < bones.Length; i++)
                 values[i+1] = bones[i] && bones[i] != root ? Pose(bones[i].localPosition, bones[i].localRotation) :
                     Pose(Vector3.zero, Quaternion.identity);
+            look.HeldItems[side] = 0;
+            var held = SharedItems.Primary(hand.HoldingInteractable);
+            if (held && hand.IsHoldingSomething && shared?.Registered(hand) != true &&
+                (side == 0 || held != SharedItems.Primary(player.LeftInteractionHand.HoldingInteractable)) &&
+                held.TryGetComponent<Storable>(out var stored) && stored.Def && stored.Def.Item &&
+                !stored.Def.Item.HasProperty<ItemFirearmDef>() && catalog.TryGetId(stored.Def.Item, out var id))
+            {
+                var offset = inv * (stored.transform.position - anchor.position);
+                if (offset.sqrMagnitude <= 4)
+                {
+                    look.HeldItems[side] = id;
+                    look.HeldOffsets[side] = Pose(offset, inv * stored.transform.rotation);
+                }
+            }
             session.PublishLook(look, side+1);
         }
 
         private Pocket trialPocket;
         private Storable originalOutfit;
         private Attachment trialSuppressor;
-        private Interactable drawnTrial;
+        private Interactable drawnTrial, spareTrial;
         // Desktop hands lack tracking. Translate the captured root and muzzle together
         // into the simulated hand frame without disturbing the physical magazine joint.
         public HeldGun TrialPose(FirearmBase gun, TrackedPose hand, TrackedPose head)
@@ -179,18 +193,23 @@ namespace RetubedCoop
         public void CleanupTrial()
         {
             if (!drawnTrial) return;
-            var hand = player.RightInteractionHand;
-            var collider = hand.collider;
-            try
+            void Release(InteractionHand hand)
             {
-                hand.collider = null;
-                if (hand.HoldingInteractable)
+                var collider = hand.collider;
+                try
                 {
-                    hand.HoldingInteractable.disableHandlingAudio.Set(20);
-                    hand.HoldingInteractable.ForceDrop();
+                    hand.collider = null;
+                    if (hand.HoldingInteractable)
+                    {
+                        hand.HoldingInteractable.disableHandlingAudio.Set(20);
+                        hand.HoldingInteractable.ForceDrop();
+                    }
                 }
+                finally { hand.collider = collider; }
             }
-            finally { hand.collider = collider; }
+            Release(player.RightInteractionHand);
+            Release(player.LeftInteractionHand);
+            if (spareTrial) Object.Destroy(spareTrial.gameObject);
             if (trialSuppressor)
             {
                 if (trialSuppressor.Attached) trialSuppressor.Detach(false);
@@ -223,6 +242,13 @@ namespace RetubedCoop
             grip.disableHandlingAudio.Set(20);
             player.RightInteractionHand.ForceGrab(grip);
             player.RightInteractionHand.doNotDrop.Set(20);
+            var magazine = grip.GetComponent<FirearmBase>().GetMagazineWell(0).CurrentMagazine;
+            var left = player.LeftInteractionHand;
+            spareTrial = Items.SpawnItem(magazine.GetComponent<Storable>().Def.Item,
+                left.ControllerRefTransform().position, Quaternion.identity).GetComponent<Interactable>();
+            spareTrial.disableHandlingAudio.Set(20);
+            left.ForceGrab(spareTrial);
+            left.doNotDrop.Set(20);
             Debug.Log("[Look] Draw grip " + HeldGunView.Held(player.RightInteractionHand));
             Debug.Log("[Look] Removed pistol from native holster.");
         }
@@ -271,7 +297,7 @@ namespace RetubedCoop
             Debug.Log($"[Look] Trial hat={slots[0].Worn} belt={slots[3].Worn} handgun={trialPocket} slots={pockets.Count} height={look.Height}");
         }
 
-        public void Publish(PoseSession session, long now)
+        public void Publish(PoseSession session, long now, SharedItems shared)
         {
             if (now >= gearAt)
             {
@@ -281,8 +307,8 @@ namespace RetubedCoop
             }
             if (now < handsAt) return;
             handsAt = now + 60;
-            Hand(session, player.LeftInteractionHand, 0);
-            Hand(session, player.RightInteractionHand, 1);
+            Hand(session, player.LeftInteractionHand, 0, shared);
+            Hand(session, player.RightInteractionHand, 1, shared);
         }
     }
 }

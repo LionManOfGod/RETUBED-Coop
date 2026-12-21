@@ -24,7 +24,7 @@ namespace RetubedCoop
         private bool Allowed(ulong id) => targets.TryGetValue(id, out var target) && target.Active;
         public float PeakPressure { get; private set; }
         public uint CreditedShots { get; private set; }
-        private static Interactable Primary(Interactable item)
+        internal static Interactable Primary(Interactable item)
         {
             if (item && item.IsCompoundBody && item.compound.root)
                 return item.compound.root.GetComponent<Interactable>();

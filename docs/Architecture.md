@@ -42,13 +42,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v25 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v26 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 25 |
+| 2 | Version 26 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -200,7 +200,11 @@ incomplete snapshot per player (1992 bytes). Pages may arrive in either
 order. Only a complete, validated snapshot replaces the visible gear or
 gets relayed. The next full update recovers from loss.
 Types 28 and 29 send left and right glove roots relative to the
-controller and 26 local bone poses each. Hosts validate sender route,
+controller and 26 local bone poses each. An optional 32-byte suffix adds
+a nonzero personal item ID and a controller-relative pose within two
+metres. Omission clears that hand's item. The receiver copies rigid meshes
+from a storable prefab. Firearms and registered shared items use their
+existing replication paths. Hosts validate sender route,
 freshness, local bounds and ordering before relaying. Full snapshots
 replace previous state and expired tracks lose their appearance.
 
