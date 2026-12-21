@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace RetubedCoop
 {
-    internal sealed class StashPanel : IDisposable
+    internal sealed partial class StashPanel : IDisposable
     {
         private readonly PoseSession session;
         private readonly CombatItems catalog;
@@ -37,8 +37,8 @@ namespace RetubedCoop
             return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, p, p), false, true);
         }
         private RectTransform panel;
-        private readonly TextMeshProUGUI[] labels = new TextMeshProUGUI[11];
-        private readonly Image[] backgrounds = new Image[11];
+        private readonly TextMeshProUGUI[] labels = new TextMeshProUGUI[24];
+        private readonly Image[] backgrounds = new Image[24];
         private readonly Color normal = new Color(.09f, .16f, .22f);
         private readonly Color active = new Color(.02f, .42f, .35f);
         private readonly SharedItems shared;
@@ -97,10 +97,17 @@ namespace RetubedCoop
             Label(PoseSession.Previous, -165, -top, 156, "Previous");
             Label(PoseSession.Next, 0, -top, 156, "Next");
             Label(PoseSession.Deposit, 165, -top, 156, "Store");
-            Label(9, 0, top, 486, "");
+            Label(9, -68, top, 350, "");
+            Label(11, 179, top, 128, "Trade");
             Label(10, 0, -top + 52, 486, "Touch a row and squeeze the right trigger");
             backgrounds[10].color = Color.clear;
             labels[10].fontSizeMax = 18;
+            for (int n=0;n<12;n++)
+            {
+                Label(12+n,165*(n%3-1),top-164-54*(n/3),156,n<9 ? (n+1).ToString() :
+                    n == 9 ? "Clear" : n == 10 ? "0" : "Delete");
+                backgrounds[12+n].gameObject.SetActive(false);
+            }
         }
 
         internal static void Capture(Vector3 eye, Transform panel, string filename, int mask = 0)
@@ -144,14 +151,14 @@ namespace RetubedCoop
         private void Select(Vector3 tip, bool trigger, long now)
         {
             hover = -1;
-            for (int i = 0; i <= PoseSession.Deposit; i++)
+            for (int i = 0; i < backgrounds.Length; i++)
             {
-                if (!backgrounds[i].gameObject.activeSelf || (i < PoseSession.Rows && session.Visible[i] == 0)) continue;
+                if (i == 9 || i == 10 || !backgrounds[i].gameObject.activeSelf || labels[i].text == "") continue;
                 var rect = backgrounds[i].rectTransform;
                 Vector3 local = rect.InverseTransformPoint(tip);
                 if (Mathf.Abs(local.z) > 65 || !rect.rect.Contains(local)) continue;
                 hover = i;
-                if (trigger && !pressed && i != PoseSession.Deposit) session.Choose(i, now);
+                if (trigger && !pressed && !session.Choosing) Click(i,now);
                 break;
             }
             pressed = trigger;
@@ -172,7 +179,11 @@ namespace RetubedCoop
                     panel.SetPositionAndRotation(center, Quaternion.LookRotation(center - player.Head.position, Vector3.up));
                 trialAt = now + 700;
             }
-            if (trial)
+            if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1")
+            {
+                TrialTrade(player,now);
+            }
+            else if (trial)
             {
                 // A stale hand pose can reject the first withdrawal. Retry
                 // only after the host reports that the fixture is still there.
@@ -240,8 +251,8 @@ namespace RetubedCoop
                     var tip = hand.ControllerRefTransform(InteractionHand.ReferenceTransform.Tip);
                     if (tip) Select(tip.position, hand.TriggerInputRaw && !hand.IsHoldingSomething, now);
                 }
-                Grip held = InSlot(player.LeftInteractionHand, Side.Left);
-                if (held.Id == 0) held = InSlot(player.RightInteractionHand, Side.Right);
+                Grip held = view == View.Stash ? InSlot(player.LeftInteractionHand, Side.Left) : default;
+                if (view == View.Stash && held.Id == 0) held = InSlot(player.RightInteractionHand, Side.Right);
                 if (held.Id == 0 || held.Id != depositing.Id || held.Epoch != depositing.Epoch)
                 {
                     depositing = held;
@@ -253,17 +264,7 @@ namespace RetubedCoop
                     depositSince = now;
                 }
             }
-            labels[9].text = $"MY STASH    {session.StashCount} {(session.StashCount == 1 ? "item" : "items")}     |     PAGE {1 + session.PageStart / 6}/{System.Math.Max(1,(session.StashCount + 5) / 6)}";
-            labels[10].text = "Right trigger to take   /   Hold gear over Store";
-            for (int i = 0; i <= PoseSession.Deposit; i++)
-            {
-                backgrounds[i].color = hover == i ? new Color(.15f, .35f, .6f) :
-                    i == PoseSession.Deposit ? active : normal;
-                if (i >= PoseSession.Rows) continue;
-                if (session.PageStart + i >= session.StashCount) backgrounds[i].color = Color.clear;
-                labels[i].text = session.PageStart + i >= session.StashCount ? "" :
-                    catalog.TryGetValue(session.Visible[i], out var def) ? def.name.Replace('_', ' ') : "Unavailable";
-            }
+            Render();
         }
 
         private Grip InSlot(InteractionHand hand, Side side)

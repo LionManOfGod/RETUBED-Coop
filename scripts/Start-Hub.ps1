@@ -182,6 +182,7 @@ try {
     }
     if ($Smoke -and $Pair -and $Campaign -and $env:RETUBED_COOP_TRIAL_PURCHASE -in 'write','read') {
         $phase = $env:RETUBED_COOP_TRIAL_PURCHASE
+        $expected = if ($env:RETUBED_COOP_TRIAL_TRADE -eq '1') { "[Trade] PASS trade restart $phase" } else { "[Store] PASS purchase restart $phase" }
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if (!$log -or $log.LastWriteTime -lt $started -or
             !(Select-String -LiteralPath $log.FullName -SimpleMatch "$Session" -Quiet)) { throw "Wrong checkout log for $Session" }
@@ -189,7 +190,7 @@ try {
             if (!$gameExitCode -or !(Test-Path -LiteralPath "$env:RETUBED_COOP_PURCHASE_LAB/committed")) {
                 throw 'Expected the disposable host to stop after the sale.'
             }
-        } elseif ($gameExitCode -or !(Select-String -LiteralPath $log.FullName -SimpleMatch "[Store] PASS purchase restart $phase" -Quiet)) {
+        } elseif ($gameExitCode -or !(Select-String -LiteralPath $log.FullName -SimpleMatch $expected -Quiet)) {
             throw "Missing purchase restart $phase in $log"
         }
         if (!(Select-String -LiteralPath "$($log.FullName).summary.txt" -Pattern '^exceptions: 0 ' -Quiet) -or
@@ -202,6 +203,16 @@ try {
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_TRADE -eq '1') {
+            if (!$log -or $log.LastWriteTime -lt $started -or
+                !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Trade] PASS private stash sale' -Quiet) -or
+                (!$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Trade] PASS reopened both accounts' -Quiet)) -or
+                !(Select-String -LiteralPath "$($log.FullName).summary.txt" -Pattern '^exceptions: 0 ' -Quiet)) {
+                throw "Missing clean trade verification in $log"
+            }
+            Write-Host "PASS party trade $($log.Name)"
+            return
+        }
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_FULL -eq '1') {
             if (!$log -or $log.LastWriteTime -lt $started -or
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS party extracted to Hub with full health and private stash' -Quiet)) {

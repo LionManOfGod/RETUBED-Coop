@@ -62,6 +62,7 @@ namespace RetubedCoop
         private SandboxItems sandboxItems;
         private LevelRecycler recycler;
         private bool bankingTrial;
+        private bool TradeTrial => smoke && pair && campaign != null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1";
         private bool CashRestart => StoreRestart == "write" && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CASH") == "1";
         private HandoffTrial handoff;
         private ReviveTrial revive;
@@ -469,7 +470,7 @@ namespace RetubedCoop
                 wrist?.Tick(session, now);
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && !returned && stashPanel != null)
-                    campaign.TrialStashDone = StoreRestart == null && PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
+                    campaign.TrialStashDone = !TradeTrial && StoreRestart == null && PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
                         shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
                             s.Hand == Side.Right && HandoffTrial.Equipped(s) &&
                             session.Tracks.TryGetValue(s.Owner, out var peer) && now - peer.ReceivedAt <= 150 &&
@@ -630,6 +631,36 @@ namespace RetubedCoop
                         voice.Dispose();
                         voice = null;
                     }
+                }
+                if (TradeTrial && StoreRestart is "write" or "read")
+                {
+                    if (StoreRestart == "write")
+                    {
+                        if (!guest || !File.Exists(Path.Combine(Environment.GetEnvironmentVariable("RETUBED_COOP_PURCHASE_LAB"),
+                            "committed"))) return;
+                    }
+                    else
+                    {
+                        if (!session.HasPage || !session.ProfilesReady || session.Tracks.Count != 1 ||
+                            session.LocalBalance != (guest ? 20 : 10) || session.StashCount != (guest ? 2 : 0) ||
+                            session.Offers.Any(o => o.Token != 0)) return;
+                        if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 1000 : 4000);
+                        if (now < hubVerifiedAt) return;
+                    }
+                    Logger.LogInfo("[Trade] PASS trade restart " + StoreRestart);
+                    StopSession();
+                    StartCoroutine(QuitAfterCleanup());
+                    return;
+                }
+                if (TradeTrial)
+                {
+                    if (stashPanel?.Verified != true) return;
+                    if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 1000 : 4200);
+                    if (now < hubVerifiedAt) return;
+                    Logger.LogInfo("[Trade] PASS private stash sale");
+                    StopSession();
+                    StartCoroutine(QuitAfterCleanup());
+                    return;
                 }
                 if (StoreRestart is "write" or "read")
                 {

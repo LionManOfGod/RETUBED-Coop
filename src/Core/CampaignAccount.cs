@@ -7,7 +7,7 @@ using System.Text;
 namespace RetubedCoop
 {
     // One host writer per campaign. Native object records never come from a guest.
-    public sealed class CampaignAccount
+    public sealed partial class CampaignAccount
     {
         private const int Magic = 0x31434352, RewardMagic = 0x32434352, MaxItems = 10000, MaxBytes = 32 * 1024 * 1024;
         private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
@@ -194,8 +194,23 @@ namespace RetubedCoop
 
         public void Save(int balance, params string[] additions)
         {
-            if (balance < 0 || additions.Length > MaxItems - stash.Count) throw new InvalidDataException("Account limits exceeded.");
+            if (TradePending(path)) throw new IOException("Reopen the campaign slot to settle a trade.");
             string pending = path + ".new";
+            WriteAccount(pending,balance,additions);
+            ReplaceAccount(pending,path);
+            Balance = balance;
+            stash.AddRange(additions);
+        }
+
+        private static void ReplaceAccount(string pending,string path)
+        {
+            if (File.Exists(path)) File.Replace(pending, path, path + ".bak");
+            else File.Move(pending, path);
+        }
+
+        private void WriteAccount(string pending,int balance,string[] additions)
+        {
+            if (balance < 0 || additions.Length > MaxItems - stash.Count) throw new InvalidDataException("Account limits exceeded.");
             using (var output = new FileStream(pending, FileMode.Create, FileAccess.Write, FileShare.None))
             using (var writer = new BinaryWriter(output, Utf8))
             {
@@ -219,10 +234,7 @@ namespace RetubedCoop
                 writer.Flush();
                 output.Flush(true);
             }
-            if (File.Exists(path)) File.Replace(pending, path, path + ".bak");
-            else File.Move(pending, path);
-            Balance = balance;
-            stash.AddRange(additions);
+
         }
 
         private static void WriteRecord(BinaryWriter writer, string record)

@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle)
+param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade)
+if ($Trade -and $Cash) { throw 'Trade and cash use separate fixtures.' }
 if ($Bundle -and !$Cash) { throw 'Use -Bundle with -Cash.' }
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -11,7 +12,8 @@ $vars = @{
     RETUBED_COOP_PURCHASE_LAB = $proof
     RETUBED_COOP_TRIAL_BUNDLE = [int]$Bundle.IsPresent
     RETUBED_COOP_TRIAL_CASH = [int]$Cash.IsPresent
-    RETUBED_COOP_TRIAL_STORE = $(if ($Cash) { '0' } else { '1' })
+    RETUBED_COOP_TRIAL_TRADE = [int]$Trade.IsPresent
+    RETUBED_COOP_TRIAL_STORE = $(if ($Cash -or $Trade) { '0' } else { '1' })
     RETUBED_COOP_TRIAL_SEED = '-2000510018'
 }
 $prior = @{}
@@ -63,6 +65,25 @@ try {
         Copy-Item -LiteralPath "$profiles/$fixture/coop" -Destination $dest.FullName -Recurse
     }
     $slot = "$lab/PairHost/profiles/$fresh/coop/slot-1"
+    if ($Trade) {
+        $decision = "$slot/trade.pending"
+        $staged = @(Get-ChildItem "$slot/guests/*.account.trade")
+        $seller = @(Get-ChildItem "$slot/host/*.account")
+        if (!(Test-Path -LiteralPath $decision) -or $staged.Count -ne 1 -or $seller.Count -ne 1 -or
+            (Get-ChildItem "$slot/host/*.account.trade")) { throw 'Not interrupted between trade replacements.' }
+        $expected = (Get-FileHash -LiteralPath $staged[0].FullName).Hash
+        $paid = (Get-FileHash -LiteralPath $seller[0].FullName).Hash
+        $guestFile = $staged[0].FullName -replace '\.trade$',''
+        $env:RETUBED_COOP_PURCHASE_LAB = $dir.FullName
+        $env:RETUBED_COOP_TRIAL_PURCHASE = 'read'
+        Write-Host "Resuming trade in $fresh"
+        & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh
+        if ((Test-Path -LiteralPath $decision) -or (Test-Path -LiteralPath $staged[0].FullName) -or
+            (Get-FileHash -LiteralPath $guestFile).Hash -ne $expected -or
+            (Get-FileHash -LiteralPath $seller[0].FullName).Hash -ne $paid) { throw 'Trade replay changed either account.' }
+        Write-Host 'PASS recovered buyer exactly once with unchanged seller payment.'
+        return
+    }
     function Get-StoreHeader { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$slot/stores.bin"),0,4) }
     if ((Get-StoreHeader) -ne 'STK3') { throw 'Expected outstanding delivery in copied slot.' }
     $record = (Get-Content -LiteralPath "$dir/committed" -Raw).Trim().Split(' ')

@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Desktop and automated checks • protocol 49
+
+- **Campaign regression.** Host `player_20261221_123126.log` and guest `player_20261221_123138.log` passed the default paired campaign trial with no exceptions. Both saw matching public withdrawals, private deposit and redraw, pneumatic extraction, the shared recycler and dispenser, and 14 replicated facility actors.
+- **Party trading.** `./tests/Trade.ps1` used host `player_20261221_122804.log` and guest `player_20261221_122816.log`. The host used the keypad to list a loaded pistol for 10. The guest reviewed and bought it. Reopening both accounts showed balances 10 and 20, an empty seller stash, and two rows in the buyer stash including the exact three-part weapon. The seller keypad, party board and buyer review screen were inspected from the desktop captures. Both games exited with zero exceptions.
+- **Interrupted sale.** `./tests/StoreRestart.ps1 -Trade` stopped host `player_20261221_122945.log` after replacing the seller file. Guest `player_20261221_122957.log` exited. Fresh host `player_20261221_123022.log` and guest `player_20261221_123034.log` recovered from a copy of the slot. The buyer file matched the staged account byte-for-byte, the seller file stayed unchanged and the pending record cleared. All four logs reported zero exceptions.
+- **Automated checks.** All 83 groups and build compatibility passed. Four local UDP sessions covered private rows, competing buyers, wrong price, cancel, free transfer, a stale withdrawal after sale and seller disconnect. File tests covered interruption before, between and after replacements, corrupt staging, insufficient available balance and replay.
+
 ## Desktop and automated checks • protocol 48
 
 - **Standalone ATM regression.** `./scripts/Start-Hub.ps1 -Bank` logged a single shared payout and a holder-credited deposit in `player_20261221_122024.log` and `player_20261221_122036.log`. Both desktop clients exited with zero exceptions.

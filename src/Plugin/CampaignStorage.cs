@@ -30,6 +30,7 @@ namespace RetubedCoop
             this.wallets = wallets;
             this.trial = trial;
             slot = directory;
+            CampaignAccount.RecoverTrade(directory);
             Stock = new CampaignStock(directory);
             journal = new RewardJournal(slot,json => JsonConvert.DeserializeObject<Payout>(json),
                 RewardAccount,RefreshReward,message => Debug.LogWarning("[Orders] " + message),rewardBuffer);
@@ -59,6 +60,36 @@ namespace RetubedCoop
         public void OpenHub(CombatItems items, Player player, SharedItems shared, bool returning)
         {
             var initialized = new HashSet<Guid>();
+            session.TradeRecord = (id,index) => accounts.TryGetValue(id,out var account) &&
+                index >= 0 && index < account.Stash.Count ? account.Stash[index] : null;
+            session.SettleTrade = (seller,buyer,index,record,price) =>
+            {
+                Action<int> checkpoint = null;
+                if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1" &&
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") == "write")
+                    checkpoint = installed =>
+                    {
+                        if (installed != 1) return;
+                        Debug.Log("[Trade] Seller installed, buyer staged.");
+                        File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("RETUBED_COOP_PURCHASE_LAB"),
+                            "committed"),"seller");
+                        // The disposable host watcher interrupts this process at the decision boundary.
+                        System.Threading.Thread.Sleep(10000);
+                        throw new TimeoutException("Trade interruption watcher did not run.");
+                    };
+                if (!CampaignAccount.Trade(slot,wallets,seller,buyer,index,record,price,checkpoint)) return false;
+                if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1")
+                {
+                    var from = new CampaignAccount(Folder(seller),owners[seller]);
+                    var to = new CampaignAccount(Folder(buyer),owners[buyer]);
+                    if (from.Stash.Count != 0 || from.Balance != 10 || to.Stash.Count != 2 ||
+                        to.Balance != 20 || to.Stash[1] != record || Load(record).Objects.Count != 3)
+                        throw new InvalidOperationException("Trade saved the wrong item or balance.");
+                    Debug.Log("[Trade] PASS reopened both accounts and matched all three weapon parts");
+                }
+                session.PublishBalances(wallets);
+                return true;
+            };
             session.MoveStashItem = (id, index, body, epoch, now) =>
             {
                 if (index < 0)
@@ -87,14 +118,16 @@ namespace RetubedCoop
                 if (trial && !returning && initialized.Add(owners[id]))
                 {
                     if (account.Stash.Count != 0) throw new InvalidOperationException("Expected fresh lab profile.");
-                    var fixture = HandoffTrial.TravelTrial ? HandoffTrial.TravelPistol(items, player.Head.position) :
+                    bool trading = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1";
+                    var fixture = HandoffTrial.TravelTrial || (trading && id == session.LocalId) ? HandoffTrial.TravelPistol(items, player.Head.position) :
                         Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),
                         player.Head.position, Quaternion.identity);
                     try
                     {
                         var state = ObjectSerialization.SaveObjectState(fixture);
                         Debug.Log($"[Stash] Fixture objects={state.Objects.Count} groups={state.Affixments.Count} supported={Supported(state)}");
-                        account.Save(0, JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings()));
+                        account.Save(trading && id != session.LocalId ? 30 : 0, JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings()));
+                        wallets.Refresh(id);
                         account = new CampaignAccount(Folder(id), owners[id]);
                         if (account.Stash.Count != 1) throw new InvalidDataException("Missing trial loadout.");
                     }
@@ -171,6 +204,8 @@ namespace RetubedCoop
 
         public void BeginFacility()
         {
+            session.TradeRecord = null;
+            session.SettleTrade = null;
             session.ReadStash = null;
             session.MoveStashItem = null;
             if (trial)

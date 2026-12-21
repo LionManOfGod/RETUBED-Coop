@@ -309,7 +309,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 48. Magazines preserve up to
+seconds. All players need protocol version 49. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -453,6 +453,21 @@ Use Previous and Next to browse. The panel accepts individual items
 and shared firearms with an inserted magazine or mounted attachments.
 The entire firearm takes one row. Loose multi-grabs and guest-only
 native objects cannot be stored here.
+
+**Party trading.** Touch Trade on the Hub stash, choose List item and
+select your own stash row. Enter a price with the keypad or leave it
+at zero to give the item away. Select List to publish one offer to
+everyone in the room. Select your own offer and Remove to cancel it.
+Other players see only the base item name and price. Confirm the
+configuration with your friend before buying. Select Buy or Accept
+to move the entire saved item into your private stash and pay the seller.
+There is no loose pickup. The first accepted buyer gets the item.
+Unsold listings expire on disconnect or level travel.
+
+Run `./tests/Trade.ps1` for the desktop panel test or
+`./tests/StoreRestart.ps1 -Trade` to stop the disposable host between
+account writes and verify recovery in fresh processes. Keep the entire
+co-op slot together when backing up or restoring a pending exchange.
 
 Withdrawals remove the saved copy immediately. Put gear back before
 leaving the Hub to keep it safe. Guests can bring shared gear by

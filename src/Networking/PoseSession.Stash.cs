@@ -8,7 +8,7 @@ namespace RetubedCoop
     {
         public const int Rows = 6;
         public const int Previous = Rows, Next = Rows + 1, Deposit = Rows + 2;
-        private const int PageSize = 80, ChoiceSize = 48;
+        private const int PageSize = 144, ChoiceSize = 52;
         private readonly byte[] page = new byte[PageSize], choice = new byte[ChoiceSize];
         private long nextPage, nextChoice;
         private uint choiceId;
@@ -24,7 +24,9 @@ namespace RetubedCoop
         private sealed class Plan
         {
             public uint[] Contents;
-            public uint Sequence;
+            public uint Sequence, Revision;
+            public Listing Sale;
+            public TradeResult Result;
             public int Start;
         }
 
@@ -46,6 +48,7 @@ namespace RetubedCoop
                 int index = plan.Start + i;
                 PosePacket.Write(page, 56 + 4 * i, index < plan.Contents.Length ? plan.Contents[index] : 0);
             }
+            WriteOffers(player,plan);
             if (endpoint == null) DisplayPage(page);
             else Send(page, endpoint, PageSize);
         }
@@ -53,7 +56,7 @@ namespace RetubedCoop
         private bool DisplayPage(byte[] bytes)
         {
             if (PosePacket.Read(bytes, 32) != choiceId || PosePacket.Read(bytes, 40) > 10000 ||
-                PosePacket.Read(bytes, 36) > PosePacket.Read(bytes, 40))
+                PosePacket.Read(bytes, 36) > PosePacket.Read(bytes, 40) || !DisplayOffers(bytes))
                 return false;
             pendingChoice = false;
             PageStart = (int)PosePacket.Read(bytes, 36);
@@ -63,12 +66,15 @@ namespace RetubedCoop
             return true;
         }
 
-        private bool ApplyChoice(ulong id, uint seq, uint action, uint item, uint epoch, long now)
+        private bool ApplyChoice(ulong id, uint seq, uint action, uint item, uint epoch, uint revision, long now)
         {
             if (!plans.TryGetValue(id, out var plan) ||
-                seq != unchecked(plan.Sequence + 1) || action > Deposit) return false;
+                seq != unchecked(plan.Sequence + 1) || action > Unlist) return false;
             plan.Sequence = seq;
-            if (action == Previous) plan.Start = Math.Max(0, plan.Start - Rows);
+            plan.Result = TradeResult.None;
+            if (revision != plan.Revision) plan.Result = TradeResult.Changed;
+            else if (action >= ListItem) TradeChoice(id,plan,action,item,epoch);
+            else if (action == Previous) plan.Start = Math.Max(0, plan.Start - Rows);
             else if (action == Next)
             {
                 if (plan.Start + Rows < plan.Contents.Length) plan.Start += Rows;
@@ -80,8 +86,7 @@ namespace RetubedCoop
                 if ((deposit ? item != 0 && epoch != 0 : i < plan.Contents.Length && plan.Contents[i] != 0) &&
                     MoveStashItem?.Invoke(id, deposit ? -1 : i, item, epoch, now) == true)
                 {
-                    plan.Contents = ReadStash(id);
-                    if (plan.Start >= plan.Contents.Length) plan.Start = Math.Max(0, plan.Start - Rows);
+                    RefreshStash(id);
                 }
             }
             nextPage = 0;
@@ -91,10 +96,10 @@ namespace RetubedCoop
         public bool Choose(int action, long now, uint item = 0, uint epoch = 0)
         {
             if (CampaignSeed.HasValue || !HasPage || pendingChoice ||
-                action < 0 || action > Deposit) return false;
+                action < 0 || action > Unlist) return false;
             if (host == null)
             {
-                if (!ApplyChoice(LocalId, choiceId + 1, (uint)action, item, epoch, now)) return false;
+                if (!ApplyChoice(LocalId, choiceId + 1, (uint)action, item, epoch, StashRevision, now)) return false;
                 choiceId++;
                 PublishPage(LocalId, null);
                 return true;
@@ -104,6 +109,7 @@ namespace RetubedCoop
             PosePacket.Write(choice, 36, (uint)action);
             PosePacket.Write(choice, 40, item);
             PosePacket.Write(choice, 44, epoch);
+            PosePacket.Write(choice,48,StashRevision);
             pendingChoice = true;
             nextChoice = 0;
             return true;
@@ -113,6 +119,9 @@ namespace RetubedCoop
         {
             if (host != null || CampaignSeed.HasValue || ReadStash == null || !plans.TryGetValue(id, out var plan)) return;
             plan.Contents = ReadStash(id);
+            plan.Revision++;
+            if (plan.Sale != null && !ReferenceEquals(plan.Sale.Record,TradeRecord?.Invoke(id,plan.Sale.Index))) Delist(id);
+            if (plan.Start >= plan.Contents.Length) plan.Start = Math.Max(0,(plan.Contents.Length-1)/Rows*Rows);
             nextPage = 0;
         }
 
@@ -142,7 +151,7 @@ namespace RetubedCoop
                     out var player) && player == LocalId && DisplayPage(incoming);
             return PosePacket.ReadHeader(incoming, length, session, room, 20, ChoiceSize, out var id) &&
                 routes.TryGetValue(id, out var endpoint) && endpoint.Equals(source) &&
-                ApplyChoice(id, PosePacket.Read(incoming, 32), PosePacket.Read(incoming, 36), PosePacket.Read(incoming, 40), PosePacket.Read(incoming, 44), now);
+                ApplyChoice(id, PosePacket.Read(incoming, 32), PosePacket.Read(incoming, 36), PosePacket.Read(incoming, 40), PosePacket.Read(incoming, 44), PosePacket.Read(incoming,48), now);
         }
     }
 }

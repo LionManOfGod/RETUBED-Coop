@@ -1189,6 +1189,8 @@ static partial class Program
 
     static void Main()
     {
+        TradeRecovery();
+        TradeNetwork();
         CheckoutRecovery();
         StoreScans();
         Avatars();

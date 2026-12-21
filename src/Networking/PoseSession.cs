@@ -223,6 +223,7 @@ namespace RetubedCoop
                 inactive[id] = tracks[id];
                 tracks.Remove(id);
                 routes.Remove(id);
+                Delist(id);
                 if (!Playing) looks.Remove(id);
                 healthStates.Remove(id);
                 Bodies.Remove(id);

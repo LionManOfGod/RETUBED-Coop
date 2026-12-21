@@ -143,7 +143,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 48 |
+| 2 | Version 49 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -889,12 +889,18 @@ and destination debit. It does not persist an active run after that point.
 ## Private Hub stash
 
 The host resolves the account from the sender's bound profile. Type 19
-is an 80-byte page sent only to that player. Offsets 32, 36 and 40 give
-the last applied sequence, first row index and item count. Six catalog
+is a 144-byte page sent only to that player. Offsets 32, 36 and 40 give
+the last applied sequence, first row index and item count. Offsets 44, 48 and 52 carry
+the stash revision, page sequence and status. Six catalog
 IDs start at 56. Zero means unavailable or unused. Save JSON stays on
-the host. Type 20 sends a sequence and action at 32 and 36. Actions 0–5
+the host. Four 16-byte public offers start at 80. Each has an offer token,
+base item ID, price and recipient-specific ownership flag. Unused entries
+are zeroed. Type 20 sends 52 bytes with sequence and action at 32 and 36. Actions 0–5
 withdraw a visible row, 6 and 7 change page and 8 deposits a held body
-using its ID and lease epoch at 40 and 44. The guest retries one pending
+using its ID and lease epoch at 40 and 44. Action 9 lists a row and price,
+10 accepts a token and price, and 11 removes the sender's token. Offset 48
+must match the current stash revision. Stale actions receive an updated
+page without applying the request. The guest retries one pending
 action every 150 ms. The host applies it once and repeats pages every
 200 ms.
 
@@ -908,6 +914,27 @@ the included parts and rejects multi-grabs or separately leased parts.
 The account stores the game's complete object record. Withdrawal checks
 the restored group before debiting the account. The visible page still
 sends only the base item ID.
+
+## Party trades
+
+The Hub allows one listing per connected player. Listings live in memory
+for the current Hub session. The host binds each one to a specific saved
+object in the seller's account. Listing does not remove or replicate the
+saved JSON. Removing that row invalidates the offer. The first accepted
+buyer gets the complete object, including all serialized attachments.
+The host rechecks owner, price, current listing, available funds after
+reservations, account capacity and the contents of both files.
+
+The host stages both complete account files beside their originals with
+the suffix `.trade`. It flushes a TRD1 decision to `trade.pending.new`,
+then renames it to `trade.pending`. The decision contains the two profile
+IDs, host flags and SHA-256 fingerprints before and after the exchange.
+It installs the seller first and buyer second. Reopening the slot validates
+both sides before installing missing changes. It skips completed writes
+and refuses conflicting files. Normal account writes are blocked while
+the decision is pending. Keep all files together for recovery. Pre-decision
+staging files alone never authorize payment. This assumes a single local
+host writer and trusted co-op peers.
 
 ## Facility doors
 
