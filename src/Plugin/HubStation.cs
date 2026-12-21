@@ -16,13 +16,15 @@ namespace RetubedCoop
         private bool pressed, keypad;
         private string digits = "";
         public const int Host = 12, Join = 13, Disconnect = 14, Range = 15, LargeRange = 16;
-        public uint Code { get; private set; }
+        private readonly int codeLength;
+        public string Code { get; private set; }
         public bool Visible => root && Machine;
         public Transform Panel => root;
         private static readonly Color Base = new Color(.09f,.18f,.24f);
 
-        public HubStation(SosigExtruder machine, Player player, bool trial)
+        public HubStation(SosigExtruder machine, Player player, bool trial, bool internet = false)
         {
+            codeLength = internet ? 12 : 6;
             Machine = machine;
             var outlet = (Transform)AccessTools.Field(typeof(SosigExtruder), "extruderPosition").GetValue(machine);
             Vector3 forward = Vector3.ProjectOnPlane(outlet.forward, Vector3.up).normalized;
@@ -37,7 +39,7 @@ namespace RetubedCoop
             root.localScale = Vector3.one * .0012f;
             root.SetPositionAndRotation(floor + Vector3.up * 1.32f + Vector3.Cross(Vector3.up, forward) * 1.05f +
                 forward * .45f, Quaternion.LookRotation(-forward));
-            Text(-1, 0, 191, 440, 50, "MULTIPLAYER   /   LAN", 30);
+            Text(-1, 0, 191, 440, 50, internet ? "CO-OP   /   TAILSCALE" : "MULTIPLAYER   /   LAN", 30);
             status = Text(-1, 0, 137, 448, 50, "", 23);
             for (int i = 0; i < 12; i++)
                 Text(i, (i % 3 - 1) * 148, 65 - i / 3 * 80, 136, 68,
@@ -74,12 +76,13 @@ namespace RetubedCoop
 
         private void Draw(bool online, string message, bool ranges = false)
         {
-            status.text = keypad ? "Room code    " + digits.PadRight(6, '_') : message;
+            var code = digits.PadRight(codeLength, '_');
+            status.text = keypad ? (codeLength == 12 ? "Code   " + PrivateRoom.Group(code) : "Room code    " + code) : message;
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
                 b.gameObject.SetActive(i >= Range ? ranges : i == Disconnect ? !keypad : i >= Host ? !keypad && !ranges : keypad);
-                bool enabled = i >= Disconnect ? online : i >= Host ? !online : i != 11 || digits.Length == 6;
+                bool enabled = i >= Disconnect ? online : i >= Host ? !online : i != 11 || digits.Length == codeLength;
                 b.color = !enabled ? new Color(.065f,.09f,.12f) : i == Disconnect ?
                     new Color(.54f,.14f,.13f) : i == Host || i == 11 ? new Color(.015f,.39f,.32f) : Base;
                 b.transform.GetChild(0).GetComponent<TextMeshProUGUI>().color = enabled ? Color.white : Color.gray;
@@ -114,12 +117,12 @@ namespace RetubedCoop
                 }
                 else if (i == 11)
                 {
-                    if (digits.Length != 6) break;
-                    Code = uint.Parse(digits);
+                    if (digits.Length != codeLength) break;
+                    Code = digits;
                     keypad = false;
                     return Join;
                 }
-                else if (digits.Length < 6) digits += i == 10 ? "0" : (i + 1).ToString();
+                else if (digits.Length < codeLength) digits += i == 10 ? "0" : (i + 1).ToString();
                 break;
             }
             return -1;

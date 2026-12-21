@@ -12,11 +12,16 @@ namespace RetubedCoop
         private readonly bool hosting;
         private readonly IPEndPoint destination;
         private long next;
+        private readonly PrivateRoom network;
         public const int Port = 28762;
-        public HubDiscovery(IPAddress bind, uint build, uint code, Guid session)
+        public HubDiscovery(IPAddress bind, uint build, uint code, Guid session, PrivateRoom network = null, IPAddress target = null)
         {
             hosting = session != Guid.Empty;
-            destination = new IPEndPoint(IPAddress.IsLoopback(bind) ? IPAddress.Loopback : IPAddress.Broadcast, Port);
+            this.network = network;
+            if (network != null && (!network.Bind.Equals(bind) || (!hosting && !network.Allows(target))))
+                throw new ArgumentException("Unknown private room endpoint.");
+            destination = new IPEndPoint(network != null ? target ?? bind :
+                IPAddress.IsLoopback(bind) ? IPAddress.Loopback : IPAddress.Broadcast, Port);
             PosePacket.Write(request, 0, 0x31425548);
             PosePacket.Write(request, 4, build);
             PosePacket.Write(request, 8, code);
@@ -26,7 +31,7 @@ namespace RetubedCoop
             try
             {
                 socket.Blocking = false;
-                socket.EnableBroadcast = !hosting;
+                socket.EnableBroadcast = !hosting && network == null;
                 socket.Bind(new IPEndPoint(bind, hosting ? Port : 0));
             }
             catch { socket.Dispose(); throw; }
@@ -48,6 +53,8 @@ namespace RetubedCoop
                 catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionReset ||
                     e.SocketErrorCode == SocketError.MessageSize || e.SocketErrorCode == SocketError.WouldBlock) { continue; }
                 var peer = (IPEndPoint)sender;
+                if (network != null && (!network.Allows(peer.Address) ||
+                    (!hosting && !peer.Address.Equals(destination.Address)))) continue;
                 if (n != (hosting ? request.Length : reply.Length) ||
                     PosePacket.Read(buffer, 0) != PosePacket.Read(request, 0) ||
                     PosePacket.Read(buffer, 4) != PosePacket.Read(request, 4) ||

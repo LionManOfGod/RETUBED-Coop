@@ -3,6 +3,7 @@ param(
     [ValidateSet('Off','Listen','PushToTalk')]
     [string]$Voice = 'Listen',
     [switch]$Smoke,
+    [switch]$Tailscale,
     [switch]$Campaign,
     [ValidateRange(1,99)]
     [int]$CampaignSlot = 1,
@@ -76,6 +77,16 @@ if ($Smoke -and (($HostAddress -and !$Pair) -or !$BindAddress.Equals([ipaddress]
 }
 if ($HostAddress -and $Session -eq [guid]::Empty) { throw 'Join with the session ID from the host.' }
 if ($Session -eq [guid]::Empty) { $Session = [guid]::NewGuid() }
+$privatePeers = ''
+if ($Tailscale) {
+    if ($Smoke -or $Pair -or $HostAddress -or $PSBoundParameters.ContainsKey('Session') -or
+        $PSBoundParameters.ContainsKey('BindAddress') -or ($Combat -and !$Campaign)) {
+        throw 'Use -Tailscale with the Hub station, without direct connection or trial options.'
+    }
+    $network = & "$PSScriptRoot\Resolve-Tailnet.ps1"
+    $BindAddress = $network.Address
+    $privatePeers = $network.Peers
+}
 $game = Join-Path $Root 'recompdata\game'
 $python = Join-Path $Root 'app\python\python.exe'
 $lab = Join-Path $project 'build\lab'
@@ -95,6 +106,8 @@ Copy-Item "$project\build\Concentus.dll" "$loader\plugins" -Force
 $menu = (!$Smoke -and !$HostAddress -and !$PSBoundParameters.ContainsKey('Session') -and !$PSBoundParameters.ContainsKey('BindAddress') -and (!$Combat -or $Campaign)) -or ($Pair -and $Campaign -and $env:RETUBED_COOP_TRIAL_MENU -eq '1')
 $variables = @{
     RETUBED_COOP_MENU = [int]$menu
+    RETUBED_COOP_TAILSCALE = [int]$Tailscale.IsPresent
+    RETUBED_COOP_PEERS = $privatePeers
     RETUBED_COOP_BANK = [int]$Bank.IsPresent
     RETUBED_COOP_SLOT = "$CampaignSlot"
     RETUBED_COOP_CAMPAIGN = [int]$Campaign.IsPresent
@@ -350,6 +363,10 @@ try {
                 Write-Host 'PASS guest equipment travel from Hub and through next-level handle'
             }
             if ($menu) {
+                if ($env:RETUBED_COOP_TRIAL_PRIVATE -eq '1' -and
+                    @(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Hub] Private unicast room joined.').Count -ne 2) {
+                    throw 'Private station join or reconnect failed.'
+                }
                 $expectedSpawns = if ($env:RETUBED_COOP_TRIAL_CHAIN -eq '1' -or $env:RETUBED_COOP_TRIAL_WIPE -eq '1' -or $env:RETUBED_COOP_TRIAL_HUB_EXIT -eq '1') { 3 } else { 2 }
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'Hosting from respawner station.' -Quiet) -or
                     !(Select-String -LiteralPath $peer.FullName -SimpleMatch 'PASS guest rejoined with original stash.' -Quiet) -or

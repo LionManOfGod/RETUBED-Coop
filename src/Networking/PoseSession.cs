@@ -11,6 +11,7 @@ namespace RetubedCoop
         public const int MaxPeers = 3;
         private readonly Socket socket;
         private readonly IPEndPoint host;
+        private readonly PrivateRoom network;
         private readonly byte[] session;
         private uint room;
         private readonly byte[] incoming = new byte[Math.Max(ExtractedItem.Maximum, Appearance.MaxSize) + 1];
@@ -54,7 +55,13 @@ namespace RetubedCoop
         public long Dropped { get; private set; }
 
         public PoseSession(Guid sessionId, uint room, IPEndPoint bind, IPEndPoint host = null)
+            : this(sessionId, room, bind, host, null) { }
+
+        internal PoseSession(Guid sessionId, uint room, IPEndPoint bind, IPEndPoint host, PrivateRoom network)
         {
+            this.network = network;
+            if (network != null && (!network.Bind.Equals(bind.Address) || (host != null && !network.Allows(host.Address))))
+                throw new ArgumentException("Unknown private gameplay endpoint.");
             if (sessionId == Guid.Empty) throw new ArgumentException("A fresh session ID is required.");
             this.host = host;
             this.room = room;
@@ -258,6 +265,7 @@ namespace RetubedCoop
 
         private bool Process(IPEndPoint source, int length, long now)
         {
+            if (network != null && !network.Allows(source.Address)) return false;
             if (host != null && !host.Equals(source)) return false;
             if (length == TravelSize && (incoming[3] == 23 || incoming[3] == 24 || incoming[3] == 26)) return ReceiveReturn(source, length, now);
             if (Returning) return false;

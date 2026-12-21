@@ -49,9 +49,56 @@ static partial class Program
         Console.WriteLine("PASS persistent store stock, slot isolation, failed writes and restock policy");
     }
 
+    static void PrivateRooms()
+    {
+        var first = IPAddress.Parse("100.64.0.1");
+        var last = IPAddress.Parse("100.127.255.255");
+        var a = new PrivateRoom(first, last.ToString());
+        var b = new PrivateRoom(last, first.ToString());
+        Check(a.Code(12345) == "000000112345" && PrivateRoom.Group(a.Code(12345)) == "0000 0011 2345" &&
+            b.Resolve(a.Code(12345), out var peer, out var selector) && peer.Equals(first) && selector == 12345 &&
+            a.Resolve(b.Code(99999), out peer, out selector) && peer.Equals(last) && selector == 99999,
+            "private keypad and address bounds");
+        foreach (string invalid in new[] { null, "", "00000011234", "0000001123456", "00000011234x",
+            "000000100000", "000000212345", "999999912345", b.Code(12345) })
+            Check(!b.Resolve(invalid, out _, out _), "invalid or unknown private peer");
+        foreach (string invalid in new[] { "", "100.63.255.255", "100.128.0.0", "192.168.1.1", "::1", first.ToString() })
+        {
+            try { new PrivateRoom(first, invalid); throw new Exception("invalid peer accepted"); }
+            catch (ArgumentException) { }
+        }
+        var loop = PrivateRoom.LoopbackTrial();
+        var key = Guid.NewGuid();
+        using var room = new HubDiscovery(loop.Bind, 2, 12345, key, loop);
+        using var probe = new HubDiscovery(loop.Bind, 2, 12345, Guid.Empty, loop, loop.Bind);
+        using var wrong = new HubDiscovery(loop.Bind, 2, 12346, Guid.Empty, loop, loop.Bind);
+        probe.Poll(0, out _);
+        wrong.Poll(0, out _);
+        Thread.Sleep(20);
+        room.Poll(20, out _);
+        Thread.Sleep(20);
+        Check(probe.Poll(40, out var found)?.Address.Equals(loop.Bind) == true &&
+            found == key && wrong.Poll(40, out _) == null, "private unicast discovery");
+        var local = new IPEndPoint(loop.Bind, 0);
+        using var host = new PoseSession(key, 2, local, null, loop);
+        using var guest = new PoseSession(key, 2, local, host.LocalEndpoint, loop);
+        guest.Publish(Frame(1, 10));
+        Thread.Sleep(20);
+        host.Pump(20);
+        Check(host.Tracks.ContainsKey(guest.LocalId), "private gameplay");
+        try { using var bad = new PoseSession(key, 2, local, new IPEndPoint(first, 28761), loop);
+            throw new Exception("unknown gameplay destination"); }
+        catch (ArgumentException) { }
+        try { using var bad = new HubDiscovery(IPAddress.Any, 2, 12345, key, loop);
+            throw new Exception("wildcard private bind"); }
+        catch (ArgumentException) { }
+        Console.WriteLine("PASS private room codes, peer restrictions, discovery and gameplay");
+    }
+
     static void Accounts()
     {
         Stock();
+        PrivateRooms();
         var key = Guid.NewGuid();
         using (var room = new HubDiscovery(IPAddress.Loopback, 91, 654321, key))
         using (var match = new HubDiscovery(IPAddress.Loopback, 91, 654321, Guid.Empty))

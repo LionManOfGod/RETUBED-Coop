@@ -4,7 +4,8 @@ An experimental, unofficial two-player VR co-op mod for [RETUBED](https://github
 
 **Experimental co-op.** The isolated lab supports Hub combat and synchronized
 campaign travel, individual stashes and wallets. Full campaign progression,
-compound gear support and internet matchmaking are pending.
+compound gear support and built-in internet matchmaking are pending.
+Private Tailscale rooms are experimental and still need a real WAN test.
 
 ## Run the lab
 
@@ -83,6 +84,34 @@ It needs IPv4 broadcast on the same LAN and UDP ports 28761 and 28762.
 Room codes are plaintext and provide no authentication. Keep these
 ports off the public internet. Explicit bind and host launch options
 below still allow direct connections without discovery.
+
+## Private internet rooms with Tailscale
+
+Each player needs the Windows [Tailscale client](https://tailscale.com/download/windows)
+and a matching mod build. Use a private network for trusted friends.
+Review [access rules](https://tailscale.com/docs/reference/examples/grants)
+before inviting anyone. New networks can allow access beyond the game.
+Limit access to the hosting PC on UDP 28761 and 28762. Do not forward
+these ports on your router.
+
+1. Connect Tailscale on each PC. Both PCs must appear in each other's
+   `tailscale status` when the game launches.
+2. Launch `./scripts/Start-Hub.ps1 -Tailscale` on each PC.
+3. At the respawner choose **Host**. Share the 12 digits privately.
+   Friends choose **Join** and enter all digits, including leading zeros.
+
+The launcher reads the peer list once. Relaunch after adding a device.
+The code includes the host's private address and a room selector.
+Tailscale controls access and encryption. The mod does not authenticate
+players separately. A direct connection is preferable for VR latency.
+See [connection types](https://tailscale.com/docs/reference/connection-types)
+to check whether traffic uses a relay. The normal LAN mode still uses
+six digits and requires no Tailscale installation.
+
+For a local check, run `./tests/Tailnet.ps1`. To simulate private rooms
+on loopback, set `RETUBED_COOP_TRIAL_MENU=1` and
+`RETUBED_COOP_TRIAL_PRIVATE=1` with `-Pair -Campaign`. This checks
+the keypad and unicast join path without connecting to a real VPN.
 
 ## Sandbox ranges
 

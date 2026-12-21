@@ -9,6 +9,8 @@ namespace RetubedCoop
     {
         private HubStation station;
         private HubDiscovery discovery;
+        private PrivateRoom privateRoom;
+        private static readonly int[] PrivateJoin = { HubStation.Join, 10, 10, 10, 10, 10, 10, 0, 0, 1, 2, 3, 4, 11 };
         private bool menu, trialGuest, spawning, arrived;
         private long deadline, nextLookup;
         private string message = "Touch a button and pull the trigger", profileFolder;
@@ -35,14 +37,15 @@ namespace RetubedCoop
                 var hub = UnityEngine.Object.FindFirstObjectByType<HubManager>();
                 if (!hub || !hub.mainExtruder || !Singleton<Player>.I) return;
                 station?.Dispose();
-                station = new HubStation(hub.mainExtruder, Singleton<Player>.I, smoke);
+                station = new HubStation(hub.mainExtruder, Singleton<Player>.I, smoke, privateRoom != null);
             }
             var actor = Singleton<Player>.I;
             if (!actor) return;
             int simulate = -1;
             if (smoke && session == null && discovery == null && !station.Machine.Extruding)
             {
-                if (trialGuest && trialStep < TrialJoin.Length) simulate = TrialJoin[trialStep++];
+                var sequence = privateRoom == null ? TrialJoin : PrivateJoin;
+                if (trialGuest && trialStep < sequence.Length) simulate = sequence[trialStep++];
                 if (!trialGuest && trialStep++ == 0) simulate = HubStation.Host;
             }
             if (smoke && trialGuest && arrived && !trialDisconnected) simulate = HubStation.Disconnect;
@@ -68,21 +71,31 @@ namespace RetubedCoop
                 message = closed ? "Host disconnected" : "Disconnected";
                 return;
             }
-            var bind = smoke ? IPAddress.Loopback : IPAddress.Any;
+            var bind = privateRoom?.Bind ?? (smoke ? IPAddress.Loopback : IPAddress.Any);
             try
             {
                 if (action == HubStation.Host)
                 {
-                    roomCode = smoke ? 123456 : 100000 + BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(), 0) % 900000;
+                    var random = BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(), 0);
+                    roomCode = privateRoom != null ? (smoke ? 12345u : 10000 + random % 90000) :
+                        (smoke ? 123456u : 100000 + random % 900000);
                     Guid key = Guid.NewGuid();
-                    discovery = new HubDiscovery(bind, RoomFingerprint(), roomCode, key);
+                    discovery = new HubDiscovery(bind, RoomFingerprint(), roomCode, key, privateRoom);
                     Connect(bind, null, key, true);
                     Debug.Log("[Hub] Hosting from respawner station.");
                 }
                 else if (action == HubStation.Join)
                 {
-                    discovery = new HubDiscovery(bind, RoomFingerprint(), station.Code, Guid.Empty);
-                    message = "Looking for room " + station.Code.ToString("D6");
+                    IPAddress target = null;
+                    uint selector;
+                    if (privateRoom == null) selector = uint.Parse(station.Code);
+                    else if (!privateRoom.Resolve(station.Code, out target, out selector))
+                    {
+                        message = "Unknown Tailscale peer";
+                        return;
+                    }
+                    discovery = new HubDiscovery(bind, RoomFingerprint(), selector, Guid.Empty, privateRoom, target);
+                    message = privateRoom == null ? "Looking for room " + station.Code : "Looking for private room...";
                     deadline = now + 12000;
                 }
                 if (discovery != null && (session == null || session.Tracks.Count < PoseSession.MaxPeers))
@@ -93,6 +106,7 @@ namespace RetubedCoop
                         discovery.Dispose();
                         discovery = null;
                         Connect(bind, endpoint, key, true);
+                        if (privateRoom != null) Debug.Log("[Hub] Private unicast room joined.");
                         deadline = now + 12000;
                         message = "Joining room...";
                     }
@@ -102,12 +116,13 @@ namespace RetubedCoop
             {
                 Logger.LogWarning(error);
                 StopSession();
-                message = "LAN unavailable. Check network or ports.";
+                message = privateRoom == null ? "LAN unavailable. Check network or ports." : "Check Tailscale and ports";
                 return;
             }
             if (session != null && !guest)
             {
-                message = $"Room {roomCode}     /     {1 + session.Tracks.Count} of 4 players";
+                message = privateRoom != null ? $"{PrivateRoom.Group(privateRoom.Code(roomCode))}   /   {1 + session.Tracks.Count} of 4" :
+                    $"Room {roomCode}     /     {1 + session.Tracks.Count} of 4 players";
                 return;
             }
             if (session != null && session.HasPage && session.Tracks.Count != 0)
@@ -135,7 +150,7 @@ namespace RetubedCoop
             else if ((session != null || discovery != null) && now >= deadline)
             {
                 StopSession();
-                message = "Room unavailable. Check code and LAN.";
+                message = privateRoom == null ? "Room unavailable. Check code and LAN." : "Check code and Tailscale";
                 if (smoke) throw new TimeoutException(message);
             }
         }

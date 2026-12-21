@@ -105,6 +105,11 @@ namespace RetubedCoop
                 menu = Environment.GetEnvironmentVariable("RETUBED_COOP_MENU") == "1";
                 if (menu)
                 {
+                    if (smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PRIVATE") == "1")
+                        privateRoom = PrivateRoom.LoopbackTrial();
+                    else if (!smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TAILSCALE") == "1")
+                        privateRoom = new PrivateRoom(IPAddress.Parse(Environment.GetEnvironmentVariable("RETUBED_COOP_BIND")),
+                            Environment.GetEnvironmentVariable("RETUBED_COOP_PEERS"));
                     trialGuest = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_HOST"));
                     return;
                 }
@@ -120,7 +125,7 @@ namespace RetubedCoop
         {
             guest = host != null;
             uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
-            session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host);
+            session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom);
             if (depart)
             {
                 session.CampaignEnabled = true;
@@ -184,7 +189,7 @@ namespace RetubedCoop
             returned = true;
             Connect(address, endpoint, key, true);
             if (menu && !guest)
-                discovery = new HubDiscovery(address, RoomFingerprint(), roomCode, key);
+                discovery = new HubDiscovery(address, RoomFingerprint(), roomCode, key, privateRoom);
             deadline = now + 120000;
             Logger.LogInfo(successfulReturn ? "Reopened co-op Hub after extraction." : "Reopened co-op Hub after squad wipe.");
         }

@@ -16,6 +16,17 @@ fingerprint, selector and request ID. The host echoes a matching
 request with the session GUID appended while space remains. A guest
 uses the responder's IP on UDP 28761. The LAN transport is plaintext.
 
+With `-Tailscale`, the launcher reads [CLI status](https://tailscale.com/docs/reference/tailscale-cli)
+once and passes only the local and peer IPv4 addresses to the mod.
+The first seven digits encode the hosting node's offset within
+[100.64.0.0/10](https://tailscale.com/docs/concepts/tailscale-ip-addresses).
+The last five select the room. A guest resolves the prefix against known
+peers and unicasts discovery only to that address. Both sockets bind to
+the local Tailscale IPv4 address and reject sources outside the peer
+list. The guest also checks that the discovery reply came from the
+selected host. A fresh Hub session after extraction or wipe retains the
+network restriction. There is no automatic fallback to LAN.
+
 After receiving a private stash page and a live pose, the guest calls
 the native extruder once. An explicit Hub disconnect sends type 22
 with just the session header three times. The host retires the stream
