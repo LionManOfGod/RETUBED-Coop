@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Footlong;
+using Footlong.Content;
+using Footlong.Serialization;
+using HarmonyLib;
+using TMPro;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace RetubedCoop
+{
+    internal sealed class SharedAtms : IDisposable
+    {
+        private sealed class Machine
+        {
+            public ATM Ui;
+            public Transform Outlet;
+            public CoinSlot Slot;
+            public uint Id;
+            public long NextDeposit;
+            public bool Working => Ui && Ui.isActiveAndEnabled && Slot && Slot.isActiveAndEnabled &&
+                !(bool)Error.GetValue(Ui);
+        }
+
+        private static readonly System.Reflection.FieldInfo Error = AccessTools.Field(typeof(ATM), "error");
+        private readonly Dictionary<ATM, Machine> machines = new Dictionary<ATM, Machine>();
+        private readonly Dictionary<CoinSlot, Machine> slots = new Dictionary<CoinSlot, Machine>();
+        private readonly Dictionary<uint, Machine> ids = new Dictionary<uint, Machine>();
+        private readonly Harmony patch = new Harmony("org.retubed.coop.atm");
+        private readonly PoseSession session;
+        private readonly Wallets wallets;
+        private readonly SharedItems shared;
+        private readonly Func<ulong, bool> standing;
+        private readonly bool guest, trial;
+        private readonly Player player;
+        private static SharedAtms active;
+        private long now, sendAt, started, grabbed, paidAt;
+        private Vector3 slotPoint;
+        private Machine test;
+        private uint firstCoin;
+        private TrackedPose initial;
+        private bool requested, credited, paid, finished;
+        public bool Verified => finished;
+
+        public SharedAtms(PoseSession session, Wallets wallets, SharedItems shared, Player player,
+            Func<ulong, bool> standing, bool guest, bool trial)
+        {
+            this.session = session;
+            this.wallets = wallets;
+            this.shared = shared;
+            this.standing = standing;
+            this.player = player;
+            this.guest = guest;
+            this.trial = trial;
+            foreach (var ui in Object.FindObjectsByType<ATM>(FindObjectsSortMode.None))
+            {
+                var outlet = (Transform)AccessTools.Field(typeof(ATM), "withdrawTransform").GetValue(ui);
+                var slot = (CoinSlot)AccessTools.Field(typeof(ATM), "depositSlot").GetValue(ui);
+                if (!outlet || !slot) continue;
+                uint id = 2166136261;
+                var p = outlet.position;
+                foreach (float v in new[] { p.x, p.y, p.z })
+                    id = unchecked((id ^ (uint)Mathf.RoundToInt(v * 100)) * 16777619);
+                var machine = new Machine { Ui = ui, Outlet = outlet, Slot = slot, Id = id };
+                ids.Add(id, machine);
+                slots.Add(slot, machine);
+                machines.Add(ui, machine);
+                if (trial) test = machine;
+            }
+            if (trial && test == null) throw new InvalidOperationException("Missing Hub ATM.");
+            if (machines.Count == 0) return;
+            try
+            {
+                active = this;
+                session.WithdrawalRequested += Withdraw;
+                patch.Patch(AccessTools.Method(typeof(ATM), nameof(ATM.Withdraw)),
+                    prefix: new HarmonyMethod(typeof(SharedAtms), nameof(LocalWithdraw)));
+                patch.Patch(AccessTools.Method(typeof(ATM), "Update"),
+                    postfix: new HarmonyMethod(typeof(SharedAtms), nameof(ShowBalance)));
+                patch.Patch(AccessTools.Method(typeof(CoinSlot), "OnTriggerStay"),
+                    prefix: new HarmonyMethod(typeof(SharedAtms), nameof(Contact)));
+            }
+            catch { Dispose(); throw; }
+        }
+
+        private static void ShowBalance(ATM __instance, TMP_Text ___balanceText, GameObject ___withdrawMenu)
+        {
+            var bank = active;
+            if (bank == null || !bank.machines.ContainsKey(__instance)) return;
+            int balance = bank.session.LocalBalance;
+            ___balanceText.text = balance.ToString("N0");
+            if (___withdrawMenu.activeSelf)
+                foreach (var d in __instance.denominations) d.withdrawButton.interactable = d.amount <= balance;
+        }
+
+        private static bool LocalWithdraw(ATM __instance, int __0)
+        {
+            var bank = active;
+            if (bank == null || !bank.machines.TryGetValue(__instance, out var machine)) return true;
+            if (!machine.Working) return false;
+            if (bank.guest) bank.session.Withdraw(machine.Id, __0, bank.now);
+            else bank.Withdraw(bank.session.LocalId, machine.Id, __0, default);
+            return false;
+        }
+
+        private void Withdraw(ulong who, uint id, int amount, PoseFrame pose)
+        {
+            if (guest || !ids.TryGetValue(id, out var machine) || !machine.Working || !standing(who)) return;
+            var eye = who == session.LocalId ? player.Head.position : new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z);
+            if (!(trial && who == session.LocalId) && Vector3.Distance(eye, machine.Outlet.position) > 2.5f) return;
+            var d = Array.Find(machine.Ui.denominations, option => option.amount == amount);
+            if (d == null || !d.coin.TryGetAsset(out var coin) ||
+                !coin.TryGetProperty<ItemMoneyDef>(out var money) || money.Denomination != amount) return;
+            if (!wallets.Withdraw(who, amount, () => shared.Payout(coin, machine.Outlet))) return;
+            sendAt = 0;
+            if (trial)
+            {
+                Debug.Log($"[ATM] Payout host={who == session.LocalId} amount={amount} balance={wallets.Balance(who)}");
+                if (who != session.LocalId && credited && wallets.Balance(who) == 0) paid = true;
+            }
+        }
+
+        private static bool Contact(CoinSlot __instance, Collider __0)
+        {
+            var bank = active;
+            if (bank == null || !bank.slots.TryGetValue(__instance, out var machine)) return true;
+            if (bank.guest || !machine.Working || bank.now < machine.NextDeposit || !__0.attachedRigidbody)
+                return false;
+            var rb = __0.attachedRigidbody;
+            var handItem = rb.GetComponent<Interactable>();
+            var holder = bank.shared.CoinHolder(handItem, bank.now);
+            if (holder == 0 || !bank.standing(holder)) return false;
+            var bundle = rb.GetComponent<MultiGrabInstance>();
+            var item = bundle && bundle.children.Count > 0 ? bundle.children[0].GetComponent<Interactable>() : handItem;
+            if (!item || !item.isActiveAndEnabled) return false;
+            var money = SerializableObjectRoot.GetItemDefProperty<ItemMoneyDef>(item.gameObject);
+            if (money == null || !bank.wallets.Deposit(holder, unchecked((uint)item.GetInstanceID()), money.Denomination))
+                return false;
+            machine.NextDeposit = bank.now + 200;
+            bank.sendAt = 0;
+            if (bundle) bundle.RemoveChild(bundle.children[0]);
+            bank.shared.ConsumeCoin(item);
+            if (bank.trial)
+            {
+                bank.credited = holder != bank.session.LocalId && bank.wallets.Balance(holder) == 50 &&
+                    bank.wallets.Balance(bank.session.LocalId) == 0;
+                Debug.Log($"[ATM] Deposit credited to guest={bank.credited} amount={money.Denomination}");
+            }
+            return false;
+        }
+
+        public void Update(long time)
+        {
+            now = time;
+            if (!guest && now >= sendAt)
+            {
+                session.PublishBalances(wallets);
+                sendAt = now + 250;
+            }
+            if (!trial || finished || session.Tracks.Count == 0) return;
+            if (started == 0)
+            {
+                started = now;
+                if (!guest)
+                {
+                    wallets.Deposit(session.LocalId, 1, 50);
+                    test.Ui.Withdraw(50);
+                }
+                slotPoint = test.Slot.transform.position;
+                foreach (var col in test.Slot.GetComponentsInChildren<Collider>())
+                {
+                    if (col.isTrigger) slotPoint = col.bounds.center;
+                }
+                Debug.Log($"[ATM] Trial slot={test.Slot.transform.position} outlet={test.Outlet.position}");
+            }
+            if (now - started > 12000)
+                throw new TimeoutException($"ATM trial timed out. Coin={firstCoin} grip={grabbed} balance={session.LocalBalance} credited={credited} paid={paid}");
+            if (guest && session.LocalBalance == 50 && !requested)
+            {
+                test.Ui.OpenWithdrawMenu();
+                test.Ui.Withdraw(50);
+                requested = true;
+                Debug.Log("[ATM] Guest requested local withdrawal.");
+            }
+            if (guest && requested && session.LocalBalance == 0 &&
+                shared.States().Any(s => s.Id != firstCoin && s.Owner == 0)) paid = true;
+            if (!paid) return;
+            if (paidAt == 0) paidAt = now;
+            if (now - paidAt < 750) return;
+            if (shared.Count != 1 || session.LocalBalance != 0) throw new InvalidOperationException("Duplicate ATM payout.");
+            Debug.Log("[ATM] PASS transferred coin, private balance and single shared payout");
+            finished = true;
+        }
+
+        public PoseFrame Reach(PoseFrame frame, long time)
+        {
+            if (!trial || !guest || requested || finished) return frame;
+            foreach (var state in shared.States())
+            {
+                if (firstCoin == 0) firstCoin = state.Id;
+                if (state.Id != firstCoin) continue;
+                if (grabbed == 0)
+                {
+                    initial = state.Pose;
+                    if (state.Owner == session.LocalId)
+                    {
+                        grabbed = time;
+                        Debug.Log("[ATM] Guest grabbed host payout.");
+                    }
+                }
+            }
+            if (firstCoin == 0) return frame;
+            var start = new Vector3(initial.X, initial.Y, initial.Z);
+            var end = slotPoint;
+            var forward = test.Ui.transform.forward;
+            float t = grabbed == 0 ? 0 : (time - grabbed) / 450f;
+            var via = start + forward * .24f;
+            var near = end + forward * .24f;
+            var pos = t < 1 ? Vector3.Lerp(start, via, t) : t < 2 ? Vector3.Lerp(via, near, t - 1) :
+                Vector3.Lerp(near, end, t - 2);
+            var hand = new TrackedPose(pos.x, pos.y, pos.z, 0, 0, 0, 1);
+            var eye = pos + Vector3.up * .3f + test.Ui.transform.forward * .5f;
+            var head = new TrackedPose(eye.x, eye.y, eye.z, 0, 0, 0, 1);
+            return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, hand, hand), false, true);
+        }
+
+        public void Dispose()
+        {
+            session.WithdrawalRequested -= Withdraw;
+            if (active != this) return;
+            active = null;
+            patch.UnpatchSelf();
+        }
+    }
+}

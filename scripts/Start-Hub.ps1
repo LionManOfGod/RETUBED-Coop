@@ -4,6 +4,7 @@ param(
     [string]$Voice = 'Listen',
     [switch]$Smoke,
     [switch]$Campaign,
+    [switch]$Bank,
     [switch]$Threat,
     [switch]$ReturnFire,
     [switch]$Magazine,
@@ -21,6 +22,13 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
 $Root = (Resolve-Path -LiteralPath $Root).Path
+if ($Bank) {
+    if ($Campaign -or $Threat -or $ReturnFire -or $Magazine -or $Pistol -or $Handoff -or $Revive) {
+        throw 'Run -Bank separately from other trials.'
+    }
+    $Pair = $true
+    $Combat = $true
+}
 if ($Campaign) {
     if ($Threat -or $ReturnFire -or $Magazine -or $Pistol -or $Handoff -or $Revive) {
         throw 'Run -Campaign separately from Hub trials.'
@@ -73,6 +81,7 @@ Copy-Item "$Root\recompdata\mods\BepInEx\core\*.dll" "$loader\core" -Force
 Copy-Item "$project\build\RetubedCoop.dll" "$loader\plugins" -Force
 Copy-Item "$project\build\Concentus.dll" "$loader\plugins" -Force
 $variables = @{
+    RETUBED_COOP_BANK = [int]$Bank.IsPresent
     RETUBED_COOP_CAMPAIGN = [int]$Campaign.IsPresent
     RETUBED_COOP_VOICE = $Voice
     RETUBED_COOP_SESSION = "$Session"
@@ -110,11 +119,11 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign)
+            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign, $withBank)
             # Stagger both Unity asset loads to limit peak disk and memory pressure.
             Start-Sleep -Seconds 12
-            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
-        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent
+            & $script -Pair -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Bank:$withBank -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent
     }
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
@@ -126,6 +135,9 @@ try {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if (!$log -or $log.LastWriteTime -lt $started -or !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS Hub capture' -Quiet)) {
             throw 'Missing Hub smoke-test confirmation. Inspect the lab logs.'
+        }
+        if ($Bank -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS transferred coin, private balance and single shared payout' -Quiet)) {
+            throw 'Missing ATM verification.'
         }
         if ($Campaign -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS campaign layout agreement and facility tracking' -Quiet)) {
             throw 'Missing facility tracking evidence.'

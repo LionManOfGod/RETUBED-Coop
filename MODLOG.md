@@ -206,3 +206,14 @@ from a native pocket with the same ID. The final run matched 20 actors.
 Both clients exited with code zero and logged Throwable and VirtualJoint
 exceptions during shutdown. Guest item-specific behavior, native pockets,
 currency transactions, persistent inventory and headset testing remain open.
+
+## ATM handoff
+
+Local ATM screens use separate session balances. The host processes
+withdrawals and credits the current physical coin holder on contact.
+The initial straight-line trial missed the slot. Approaching the native
+trigger from the front passed. The host withdrew 50, the guest grabbed
+and deposited that coin, and only the guest received 50. The guest then
+withdrew it, leaving one shared coin and both balances at zero. Both
+desktop games exited with zero exceptions. Fifteen standalone groups
+passed. Real hands, multi-grab and persistent accounts remain unverified.

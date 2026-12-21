@@ -56,6 +56,19 @@ the headset. Losing tracking for over 350 ms drops the item. These slots
 last only in the current scene. Individual item actions such as consuming
 a pickup or spending coins are still pending. Exit both clients to end the test.
 
+## ATMs
+
+Use `-Combat` on both clients or enter the campaign. Each player operates
+the ATM menu locally. Keep holding the coin as it touches the slot. The
+current holder gets the deposit, even if a teammate withdrew the coin.
+Unheld coins receive no credit. Each withdrawal creates one shared physical
+coin. Session wallets start empty and are separate from solo money.
+Persistent accounts and purchases from these balances are pending.
+
+Run `./scripts/Start-Hub.ps1 -Bank` for a paired desktop test. Only the
+trial funds a 50-unit host withdrawal. The guest takes that coin, deposits
+it into their own account and withdraws it again.
+
 ## Live enemy trial
 
 ```powershell

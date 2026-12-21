@@ -160,6 +160,41 @@ static partial class Program
         Thread.Sleep(20);
         host.Pump(6310);
         Check(presses == 1, "expired hand pose");
+        var wallets = new Wallets();
+        Check(wallets.Deposit(guest.LocalId, 9, 50) && !wallets.Deposit(other.LocalId, 9, 50) &&
+            wallets.Deposit(other.LocalId, 10, 10) && !wallets.Deposit(guest.LocalId, 11, -5) &&
+            !wallets.Deposit(other.LocalId, 12, int.MaxValue), "one deposit per coin");
+        Check(!wallets.Withdraw(other.LocalId, 20, () => true) && !wallets.Withdraw(guest.LocalId, -1, () => true),
+            "insufficient balance and invalid cost");
+        host.PublishBalances(wallets);
+        Thread.Sleep(20);
+        guest.Pump(6400);
+        other.Pump(6400);
+        Check(guest.LocalBalance == 50 && other.LocalBalance == 10 && host.LocalBalance == 0,
+            "separate wallet snapshots");
+        guest.Publish(Frame(3, 7000));
+        Thread.Sleep(20);
+        host.Pump(7010);
+        int coins = 0;
+        host.WithdrawalRequested += (who, machine, amount, frame) =>
+        {
+            Check(who == guest.LocalId && machine == 3 && frame.Sequence == 3 && amount == 20 &&
+                wallets.Withdraw(who, amount, () => ++coins == 1), "valid purchase");
+        };
+        Check(guest.Withdraw(3, 20, 7020), "payment request");
+        Thread.Sleep(20);
+        host.Pump(7030);
+        guest.Pump(7120);
+        Thread.Sleep(20);
+        host.Pump(7130);
+        Check(coins == 1 && !wallets.Withdraw(guest.LocalId, 10, () => false), "one payout and failed spawn refund");
+        host.PublishBalances(wallets);
+        Thread.Sleep(20);
+        guest.Pump(7140);
+        other.Pump(7140);
+        Check(guest.LocalBalance == 30 && other.LocalBalance == 10 && host.LocalBalance == 0,
+            "only purchasing player pays");
+        Console.WriteLine("PASS separate player balances, duplicate coins, insufficient funds and one shared payout per withdrawal");
         Console.WriteLine("PASS door input, cooldown, duplicate, stale tracking and lock flags");
         Console.WriteLine("PASS campaign barrier, long load, frozen roster, layout mismatch and facility poses");
     }

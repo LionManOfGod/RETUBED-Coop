@@ -36,6 +36,9 @@ namespace RetubedCoop
         private PingTrial pingTrial;
         private PingDisplay pings;
         private SharedItems shared;
+        private readonly Wallets wallets = new Wallets();
+        private SharedAtms bank;
+        private bool bankingTrial;
         private HandoffTrial handoff;
         private ReviveTrial revive;
         private ThreatTrial trial;
@@ -95,6 +98,7 @@ namespace RetubedCoop
                     simulated = new PoseSession(id, room, new IPEndPoint(local, 0), session.LocalEndpoint);
                 combatTest = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_THREAT") == "1";
                 combat = combatTest || Environment.GetEnvironmentVariable("RETUBED_COOP_COMBAT") == "1";
+                bankingTrial = pair && combat && Environment.GetEnvironmentVariable("RETUBED_COOP_BANK") == "1";
                 if (pair && !combat) pingTrial = new PingTrial();
                 if (pair && combat && !combatTest && Environment.GetEnvironmentVariable("RETUBED_COOP_REVIVE") == "1")
                     revive = new ReviveTrial();
@@ -162,6 +166,9 @@ namespace RetubedCoop
                         items = new CombatItems();
                         shared = new SharedItems(session, items, player, guest, targets);
                         if (session.Playing) campaign.Loot.Bind(shared, guest);
+                        bank = new SharedAtms(session, wallets, shared, player,
+                            id => id == session.LocalId ? local.Phase == Life.Standing :
+                            targets.TryGetValue(id, out var peer) && peer.Active, guest, bankingTrial);
                         enemies = new EnemyReplication(session, guest, items);
                         fire = new GuestFire(session, items, targets, clock, guest);
                     }
@@ -218,6 +225,7 @@ namespace RetubedCoop
                         if (session.Playing && smoke && guest)
                             frame = campaign.Doors.Verified ? campaign.Loot.Reach(shared, frame, now) :
                                 campaign.Doors.Reach(frame);
+                        if (bankingTrial) frame = bank.Reach(frame, now);
                         if (revive != null) frame = revive.Reach(frame, session, guest);
                         if (combat && !guest) squad.Track(session.LocalId, frame, now);
                         if (!pair || !guest || !Paused(now)) session.Publish(frame);
@@ -248,6 +256,7 @@ namespace RetubedCoop
                     }
                     SyncHealth(now);
                     shared.Update(now);
+                    bank.Update(now);
                 }
                 if (voice != null && player.Head)
                 {
@@ -272,6 +281,7 @@ namespace RetubedCoop
                         campaign.Loot.Check(shared, session, guest, now);
                         return;
                     }
+                    if (bankingTrial && !bank.Verified) return;
                     if (pauseAt == 0)
                     {
                         pauseAt = now + 1000;
@@ -596,6 +606,8 @@ namespace RetubedCoop
             pings = null;
             gate?.Dispose();
             gate = null;
+            bank?.Dispose();
+            bank = null;
             shared?.Dispose();
             shared = null;
             fire?.Dispose();

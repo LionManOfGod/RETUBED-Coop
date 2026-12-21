@@ -135,6 +135,23 @@ The guest disables native repopulation and checks again for local actors
 during play. Host snapshots drive the guest views. Other enemy types,
 friendlies, loot, alert behavior and events before cleanup need further work.
 
+## Personal ATM balances
+
+ATM navigation and the displayed balance are local. Each host wallet is
+keyed by player stream for this session. Type 12 is a 40-byte direct
+balance update with the recipient in the header, sequence at byte 32
+and nonnegative balance at 36. Type 13 is a 48-byte withdrawal request
+with sequence, tracked pose time, outlet position hash and denomination
+at offsets 32, 36, 40 and 44. Requests retry for 450 ms. The host checks
+the sender, current pose, proximity, player state, machine availability,
+denomination and funds. Payout failures refund the debit.
+
+Only the host processes physical ATM contacts. It checks the native host
+hand or a fresh matching guest grip and consumes the coin once. Dropped
+and hip-stored coins cannot credit an account. The wallet survives the
+Hub departure but lacks durable player identity and save integration.
+Balances are sent to individual clients over the trusted lab transport.
+
 ## Facility doors
 
 Both clients enumerate up to 200 active doors in world position and yaw

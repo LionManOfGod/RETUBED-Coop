@@ -41,6 +41,7 @@ namespace RetubedCoop
             tracks.Clear();
             inactive.Clear();
             routes.Clear();
+            requestUntil = 0;
             pending.Clear();
             enemies.Clear();
             healthStates.Clear();

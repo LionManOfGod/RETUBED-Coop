@@ -138,10 +138,52 @@ namespace RetubedCoop
             else
             {
                 gun = null;
-                if (!loot && !def.HasProperty<ItemMeleeWeaponDef>()) return;
+                if (!loot && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>()) return;
             }
             bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Generated = loot });
             Debug.Log($"[Coop] Sharing {def.name} as item {nextId}");
+        }
+
+        public bool Payout(ItemDef coin, Transform outlet)
+        {
+            if (guest || bodies.Count >= Limit) return false;
+            var root = Items.SpawnItem(coin, outlet.position, outlet.rotation);
+            if (!root) return false;
+            var item = root.GetComponent<Interactable>();
+            Register(item);
+            if (item && bodies.ContainsKey(item)) return true;
+            Object.Destroy(root);
+            return false;
+        }
+
+        public ulong CoinHolder(Interactable item, long now)
+        {
+            if (!item || !item.isActiveAndEnabled) return 0;
+            // Local native hands take precedence over last frame's lease.
+            if (item.IsBeingHeld)
+            {
+                var hand = item.MainHoldingHand;
+                return hand && (hand == player.LeftInteractionHand || hand == player.RightInteractionHand)
+                    ? session.LocalId : 0;
+            }
+            if (!bodies.TryGetValue(item, out var body) || !body.Driven || body.Lease.Stored) return 0;
+            var lease = body.Lease;
+            if (!Allowed(lease.Owner) || !session.Tracks.TryGetValue(lease.Owner, out var track) ||
+                now - track.ReceivedAt > 200) return 0;
+            var grip = lease.Hand == Side.Left ? track.Latest.LeftGrip : track.Latest.RightGrip;
+            return grip.Id == lease.Id && grip.Epoch == lease.Epoch ? lease.Owner : 0;
+        }
+
+        public void ConsumeCoin(Interactable item)
+        {
+            if (bodies.TryGetValue(item, out var body))
+            {
+                Restore(item, body, false);
+                bodies.Remove(item);
+            }
+            if (item.IsBeingHeld) item.ForceDrop();
+            item.gameObject.SetActive(false);
+            Object.Destroy(item.gameObject);
         }
 
         private static Vector3 Position(TrackedPose p) => new Vector3(p.X, p.Y, p.Z);
@@ -377,7 +419,7 @@ namespace RetubedCoop
             if (!views.TryGetValue(state.Id, out var view))
             {
                 if (views.Count >= Limit || !items.TryGetValue(state.Content, out var item) ||
-                    (state.Chamber == ChamberState.None ? !generatedContent.Contains(state.Content) && !item.HasProperty<ItemMeleeWeaponDef>() :
+                    (state.Chamber == ChamberState.None ? !generatedContent.Contains(state.Content) && !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>() :
                         !item.HasProperty<ItemFirearmDef>())) return;
                 view = new View { Asset = item.Prefab.GetHandle(), Root = new GameObject("Shared " + item.name).transform };
                 if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root) == 0)
