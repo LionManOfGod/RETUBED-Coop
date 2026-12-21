@@ -195,6 +195,8 @@ namespace RetubedCoop
         internal void ChangeTrialPack(bool reconnected)
         {
             if (checkedOffline) return;
+            string mode = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER");
+            bool offlinePickup = HarnessTrial && mode is "Left" or "Swap";
             if (!reconnected)
             {
                 if (offlineLoot) return;
@@ -206,9 +208,24 @@ namespace RetubedCoop
                 if (!grids.Any(grid => grid.DumpStore(offlineLoot,false)) || !offlineLoot.IsInStorage)
                     throw new System.InvalidOperationException("Offline loot did not fit in trial pack.");
                 Debug.Log($"[Disconnect] Added offline loot seed={offlineSeed}");
-                if (HarnessTrial && System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER") == "Left")
+                if (offlinePickup)
                 {
                     var hand = player.RightInteractionHand;
+                    if (mode == "Swap")
+                    {
+                        var left = player.LeftInteractionHand;
+                        if (PersonalHand(hand) != trialWeapon || left.IsHoldingSomething)
+                            throw new System.InvalidOperationException("Wrong hands before offline transfer.");
+                        DownedFireGate.Release(hand);
+                        var root = trialWeapon.Root;
+                        var stored = root.GetComponent<Storable>();
+                        if (stored.IsInStorage) stored.inStorage.Remove(stored);
+                        left.ForceGrab(root,trialWeapon.GetComponent<FirearmBase>().mainGrip);
+                        left.doNotDrop.Set(60);
+                        if (PersonalHand(left) != trialWeapon || !stored.IsHarnessed)
+                            throw new System.InvalidOperationException("Failed to transfer tethered gun while offline.");
+                        Debug.Log("[Disconnect] PASS moved tethered pistol from right to left while offline.");
+                    }
                     if (hand.IsHoldingSomething) throw new System.InvalidOperationException("Expected free right hand.");
                     offlineHandItem = Items.SpawnItem(def,hand.ControllerRefTransform().position,Quaternion.identity)
                         .GetComponent<Interactable>();
@@ -232,7 +249,7 @@ namespace RetubedCoop
                         throw new System.InvalidOperationException("Original wearable still tethered " + i);
                 Debug.Log("[Disconnect] PASS released wearable tethers.");
             }
-            if (HarnessTrial && System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER") == "Left")
+            if (offlinePickup)
             {
                 var hand = player.RightInteractionHand;
                 if (!offlineHandItem || PersonalHand(hand) != offlineHandItem || player.LeftInteractionHand.IsHoldingSomething)
@@ -287,7 +304,7 @@ namespace RetubedCoop
         internal void DrawTetherTrial()
         {
             string mode = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER");
-            if (!HarnessTrial || mode is not ("1" or "Left" or "Both")) return;
+            if (!HarnessTrial || mode is not ("1" or "Left" or "Both" or "Swap")) return;
             // Desktop hands can skip VelocityEstimator.OnEnable. Native melee
             // contacts still read the sample buffers when the held items touch.
             foreach (var h in new[] { player.LeftInteractionHand, player.RightInteractionHand })

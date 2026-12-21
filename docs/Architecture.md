@@ -1270,7 +1270,7 @@ return. The host sends type 46 (196 bytes) with the last accepted sequence,
 head pose, height and 32 dropped item tokens. The guest teleports once,
 removes only the original objects identified by those tokens and
 acknowledges with type 47 (44 bytes), including the anchor sequence,
-last pre-teleport sequence and cleared-slot mask. Retries repeat the acknowledgment. The host accepts movement
+last pre-teleport sequence and cleared-slot mask. Retries repeat the acknowledgment. The guest records each cleared token for the level so duplicate receipts cannot repeat native removal. Additional transfers on the same anchor still clear when the 30-second deadline passes. The host accepts movement
 again only after a newer pose. There is no host migration.
 
 A fresh process rejoining from the Hub sends type 55 (96 bytes) in
@@ -1373,6 +1373,8 @@ pistol and check that confirmed originals release their tethers. Also set
 and verify that cleanup releases the guest's hand on reconnect. Use
 `Both` instead of `1` for a right main grip and left support grip, or
 `Left` for a left main grip with a new right-hand pickup during the outage.
+`Swap` starts with the right hand, moves the pistol to the left while
+offline and then picks up an unrelated item in the original hand.
 
 An old request cannot reclaim the released object. Release speed is capped
 at 8 m/s. Native host storage suspends generated items, invalidates

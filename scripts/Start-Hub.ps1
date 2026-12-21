@@ -644,9 +644,13 @@ try {
                     }
                 }
                 $drawMode = $env:RETUBED_COOP_TRIAL_DRAW_TETHER
-                if ($drawMode -in '1','Left','Both') {
-                    $index = if ($drawMode -eq '1') { 25 } else { 24 }
-                    if ($drawMode -eq 'Left') {
+                if ($drawMode -in '1','Left','Both','Swap') {
+                    $index = if ($drawMode -in '1','Swap') { 25 } else { 24 }
+                    if ($drawMode -eq 'Swap' -and
+                        !(Select-String -LiteralPath $peer.FullName -SimpleMatch 'PASS moved tethered pistol from right to left while offline.' -Quiet)) {
+                        throw 'Missing offline pistol transfer.'
+                    }
+                    if ($drawMode -in 'Left','Swap') {
                         $newHand = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Offline hand seed=(-?\d+)')
                         if ($newHand.Count -ne 1 -or
                             (Select-String -LiteralPath $log.FullName -SimpleMatch "Restored personal MetalContainer_Small seed=$($newHand[0].Matches[0].Groups[1].Value) " -Quiet) -or
@@ -654,7 +658,7 @@ try {
                             throw 'Offline hand pickup lost or duplicated.'
                         }
                     }
-                    $grips = "Released drawn grips left=$($drawMode -ne '1') right=$($drawMode -ne 'Left')"
+                    $grips = "Released drawn grips left=$($drawMode -ne '1') right=$($drawMode -in '1','Both')"
                     if (@(Select-String -LiteralPath $peer.FullName -SimpleMatch "[Disconnect] $grips").Count -ne 1) {
                         throw "Missing $grips"
                     }
@@ -937,7 +941,7 @@ try {
         $summary = Get-Item "$($log.FullName).summary.txt" -ErrorAction SilentlyContinue
         if (!$summary -or $summary.LastWriteTime -lt $started -or
             !(Select-String -LiteralPath $summary.FullName -Pattern '^exceptions: 0 ' -Quiet)) {
-            if ($env:RETUBED_COOP_TRIAL_DRAW_TETHER -in '1','Left','Both') {
+            if ($env:RETUBED_COOP_TRIAL_DRAW_TETHER -in '1','Left','Both','Swap') {
                 throw "Drawn tether trial requires zero exceptions. Inspect $logs."
             }
             Write-Warning "Inspect the game exception summary in $logs."

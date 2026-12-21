@@ -4,6 +4,9 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 ## Protocol 52 tethered equipment
 
+- `RETUBED_COOP_TRIAL_DRAW_TETHER=Swap` used host `player_20261221_145211.log` and guest `player_20261221_145224.log`. With traffic paused, the guest transferred the pistol from right to left and picked up a metal container (seed `2001318720`) in the original hand. The host dropped the loaded pistol (seed `1523537778`) once. The guest released only the left grip on reconnect. The right-hand pickup remained held and absent from the host's drops. Both processes reported zero exceptions.
+- A separate three-peer UDP regression delayed the guest receive pump until two copies of the same drop receipt had arrived. It reproduced repeated removal callbacks before the fix. After the fix the guest cleared the held item and belt once in order and resumed movement.
+
 - `RETUBED_COOP_TRIAL_DRAW_TETHER=Both` used host `player_20261221_144521.log` and guest `player_20261221_144533.log`. The guest held a single pistol with the right main grip and left support grip. Both grips cleared after the host dropped one loaded pistol (seed `326196146`) and one belt. Neither process reported an exception.
 - `Left` used host `player_20261221_144932.log` and guest `player_20261221_144944.log`. The guest kept the offline right-hand pickup (seed `790295621`) during left pistol cleanup. Only the confirmed pistol (seed `-1427936996`) dropped with the belt. The pickup was absent from the host's drops. The initial desktop trial had uninitialized velocity buffers during melee collisions. The fixture now supplies empty sample buffers when absent, and both peers reported zero exceptions on rerun. These trials exercise scripted native grips. Physical controller checks remain open.
 

@@ -87,12 +87,19 @@ namespace RetubedCoop
             for (int i=Appearance.DropSlots-1; i>=0; i--)
             {
                 uint token = PosePacket.Read(incoming,68+i*4);
-                if (token == 0) continue;
+                if (token == 0 || token > 1024) continue;
                 // A restarted process begins with no previous physical items.
                 // Remove confirmed drops from the pending loadout instead.
                 if (!restoringAnchor && RemoveWearable == null) continue;
                 ExcludeTransferred(token);
-                RemoveWearable?.Invoke(token);
+                // The host may resend the same anchor or add transfers when
+                // the grace period expires. Re-acknowledge every received slot
+                // but retire each unique local object once per level.
+                if (!transferredWear.Contains((LocalId,token)))
+                {
+                    RemoveWearable?.Invoke(token);
+                    transferredWear.Add((LocalId,token));
+                }
                 mask |= 1u << i;
             }
             return mask;

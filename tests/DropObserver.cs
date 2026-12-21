@@ -162,10 +162,20 @@ static partial class Program
         Pump(91920);
         Check(made==5 && belts==2,"one held drop and its belt");
         guest.Publish(Frame(8,92000));
-        Pump(92000);
-        guest.Publish(Frame(9,92100));
-        Pump(92100);
+        // Delay the guest's receive pump so two anchor packets for the
+        // same transfer arrive together. Both need acknowledgements.
+        Thread.Sleep(15);
+        host.Pump(92000);
+        guest.Publish(Frame(9,92200));
+        Thread.Sleep(15);
+        host.Pump(92200);
+        Thread.Sleep(15);
+        guest.Pump(92210);
+        guest.Publish(Frame(10,92300));
+        Pump(92300);
+        Check(!host.Parked(guest.LocalId),"replayed equipment receipt still acknowledges the anchor");
         Check(cleared=="9726311145","release right hand before belt, retain unresolved left tether");
+        Console.WriteLine("PASS replayed drop receipts acknowledge without repeated item removal");
         Console.WriteLine("PASS drawn tether drop order, missing hand and overlapping carrier protection");
         Console.WriteLine("PASS declined loot keeps backpack and unconfirmed contents private");
         Console.WriteLine("PASS mixed backpack loot seed and duplicate snapshot rejection");
