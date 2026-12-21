@@ -16,6 +16,7 @@ namespace RetubedCoop
         {
             public SelfLoadingFirearm Gun;
             public RemoteTarget Shooter;
+            public readonly SharedSlide Slide = new SharedSlide();
             public readonly TriggerLatch Latch = new TriggerLatch();
             public float Pressure;
             public long Received;
@@ -56,7 +57,9 @@ namespace RetubedCoop
 
         public static void Stop(Control control)
         {
-            if (control != null) active.Remove(control.Gun.FireControlGroup);
+            if (control == null) return;
+            control.Slide.Release();
+            active.Remove(control.Gun.FireControlGroup);
         }
 
         // Native proximity triggers must not attach a magazine before the
@@ -104,6 +107,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            foreach (var control in active.Values) control.Slide.Release();
             active.Clear();
             firing = null;
             patch.UnpatchSelf();

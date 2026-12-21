@@ -3,12 +3,12 @@ using System.Runtime.InteropServices;
 
 namespace RetubedCoop
 {
-    // V8 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
+    // V9 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
     public readonly struct PosePacket
     {
         public const int Size = 324;
         public const int Maximum = Size + Holster.Count * 29;
-        public const byte Version = 8;
+        public const byte Version = 9;
         public int Length
         {
             get
@@ -123,7 +123,7 @@ namespace RetubedCoop
                     WritePose(buffer, cursor, slot.Anchor);
                     cursor += 28;
                 }
-            Write(buffer, 320, mask);
+            Write(buffer, 320, mask | (Frame.LeftSqueeze ? 1u << 28 : 0) | (Frame.RightSqueeze ? 1u << 29 : 0));
             return true;
         }
 
@@ -160,7 +160,8 @@ namespace RetubedCoop
             packet = default;
             if (length < Size || length > Maximum || (length - Size) % 29 != 0 ||
                 !ReadHeader(buffer, length, session, room, 1, length, out var player)) return false;
-            uint mask = Read(buffer, 320);
+            uint flags = Read(buffer, 320);
+            uint mask = flags & ~(3u << 28);
             if ((mask >> Holster.Count) != 0) return false;
             var pockets = mask == 0 ? null : new Holster[Holster.Count];
             int cursor = Size;
@@ -176,7 +177,8 @@ namespace RetubedCoop
                 ReadPose(buffer, 40), ReadPose(buffer, 68), ReadPose(buffer, 96),
                 ReadGun(buffer, 124), ReadGun(buffer, 184),
                 new Grip(Read(buffer, 244), Read(buffer, 248), buffer[260]), new Grip(Read(buffer, 252), Read(buffer, 256), buffer[261]),
-                new Holster(buffer[262], ReadPose(buffer, 264)), new Holster(buffer[263], ReadPose(buffer, 292)), pockets);
+                new Holster(buffer[262], ReadPose(buffer, 264)), new Holster(buffer[263], ReadPose(buffer, 292)), pockets,
+                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0);
             if (!frame.IsValid) return false;
             packet = new PosePacket(player, frame);
             return true;

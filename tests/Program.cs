@@ -68,6 +68,13 @@ static partial class Program
         }
         Check(new PosePacket(player, plain).Encode(bytes, session, 45) && Valid(PosePacket.Size),
             "holster clears reused buffer");
+        var pulling = new PoseFrame(13,35,plain.Head,plain.LeftHand,plain.RightHand,
+            rightGrip: new Grip(4,2), leftSqueeze:true);
+        Check(new PosePacket(player,pulling).Encode(bytes,session,45) &&
+            PosePacket.TryDecode(bytes,PosePacket.Size,session,45,out var action) &&
+            action.Frame.Equals(pulling), "offhand grip round trip");
+        bytes[323] |= 32;
+        Check(!Valid(PosePacket.Size), "occupied hand cannot pull slide");
         Check(!new PosePacket(player, default).Encode(bytes, session, 45), "zero quaternion");
         Console.WriteLine("PASS 100000 frames, wire order, malformed packets and isolation");
     }
@@ -122,14 +129,15 @@ static partial class Program
             var mounts = new Holster[Holster.Count];
             for (int index = 0; index < mounts.Length; index++) mounts[index] = new Holster(3, pose.Head);
             foreach (var peer in peers) peer.Publish(peer == a ?
-                new PoseFrame(i, 33*i, pose.Head, pose.LeftHand, pose.RightHand, pockets: mounts) : pose);
+                new PoseFrame(i, 33*i, pose.Head, pose.LeftHand, pose.RightHand, pockets: mounts, rightSqueeze: true) : pose);
             Thread.Sleep(4);
             foreach (var peer in peers) peer.Pump(33 * i);
         }
         foreach (var peer in peers)
         {
             Check(peer.Tracks.Count == 3, "four participants");
-            if (peer != a) Check(peer.Tracks[a.LocalId].Latest.Slot(Side.LastPocket).Capacity == 3,
+            if (peer != a) Check(peer.Tracks[a.LocalId].Latest.Slot(Side.LastPocket).Capacity == 3 &&
+                peer.Tracks[a.LocalId].Latest.RightSqueeze && !peer.Tracks[a.LocalId].Latest.LeftSqueeze,
                 "full equipment pose survives four-player relay");
             foreach (var other in peers)
                 if (peer != other) Check(peer.Tracks[other.LocalId].Latest.Sequence >= 8, "relay");
@@ -591,11 +599,15 @@ static partial class Program
         var state = new ItemState(8, 22, 4, 9, guest.LocalId, Side.Right, point);
         var gun = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point, ChamberState.Spent, 1, point);
         var loaded = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point,
-            ChamberState.Live, 0, point, 11, 7, point, insertedId: 17);
+            ChamberState.Live, 0, point, 11, 7, point, insertedId: 17, bolt: 204);
         var wire = new byte[ItemState.Size];
         loaded.Encode(wire, room.ToByteArray(), 1);
         Check(ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out var inserted) &&
-            inserted.Equals(loaded), "inserted magazine and round count");
+            inserted.Equals(loaded), "inserted magazine, bolt and round count");
+        state.Encode(wire, room.ToByteArray(), 1);
+        wire[87] = 255;
+        Check(!ItemState.Decode(wire,wire.Length,room.ToByteArray(),1,out _), "loose item cannot cycle");
+        loaded.Encode(wire, room.ToByteArray(), 1);
         PosePacket.Write(wire, 156, 8);
         Check(!ItemState.Decode(wire, wire.Length, room.ToByteArray(), 1, out _), "cannot retire gun itself");
         loaded.Encode(wire, room.ToByteArray(), 1);

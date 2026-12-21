@@ -26,6 +26,7 @@ namespace RetubedCoop
         public readonly Side Hand;
         public readonly TrackedPose Pose, Muzzle;
         public readonly ChamberState Chamber;
+        public readonly byte Bolt;
         public readonly uint Shots, Magazine, Rounds;
         // The former loose item ID retires when the gun adopts that magazine.
         public readonly uint InsertedId;
@@ -33,17 +34,17 @@ namespace RetubedCoop
 
         public ItemState(uint id, uint content, uint epoch, uint sequence, ulong owner, Side hand, TrackedPose pose,
             ChamberState chamber = ChamberState.None, uint shots = 0, TrackedPose muzzle = default,
-            uint magazine = 0, uint rounds = 0, TrackedPose magazinePose = default, Part[] parts = null, uint insertedId = 0)
+            uint magazine = 0, uint rounds = 0, TrackedPose magazinePose = default, Part[] parts = null, uint insertedId = 0, byte bolt = 0)
         {
             Id = id; Content = content; Epoch = epoch; Sequence = sequence;
             Owner = owner; Hand = hand; Pose = pose;
             Chamber = chamber; Shots = shots; Muzzle = muzzle;
-            Magazine = magazine; Rounds = rounds; MagazinePose = magazinePose; Parts = parts; InsertedId = insertedId;
+            Magazine = magazine; Rounds = rounds; MagazinePose = magazinePose; Parts = parts; InsertedId = insertedId; Bolt = bolt;
         }
 
         public bool Valid => Id != 0 && Content != 0 && Epoch != 0 && Pose.IsValid && ValidParts() &&
             Chamber <= ChamberState.Spent &&
-            (Chamber == ChamberState.None ? Muzzle.Empty && Shots == 0 :
+            (Chamber == ChamberState.None ? Muzzle.Empty && Shots == 0 && Bolt == 0 :
                 Muzzle.IsValid && ItemLease.DistanceSquared(Muzzle, Pose) < 9) &&
             InsertedId != Id && (Magazine == 0 ? InsertedId == 0 && Rounds == 0 && MagazinePose.Empty :
                 Chamber != ChamberState.None && Rounds <= 10000 && MagazinePose.IsValid &&
@@ -60,7 +61,7 @@ namespace RetubedCoop
             PosePacket.Write(buffer, 48, (uint)(Owner >> 32));
             PosePacket.Write(buffer, 52, (uint)Hand);
             PosePacket.WritePose(buffer, 56, Pose);
-            PosePacket.Write(buffer, 84, (uint)Chamber | ((uint)PartCount << 8));
+            PosePacket.Write(buffer, 84, (uint)Chamber | ((uint)PartCount << 8) | ((uint)Bolt << 24));
             PosePacket.Write(buffer, 88, Shots);
             PosePacket.WritePose(buffer, 92, Muzzle);
             PosePacket.Write(buffer, 120, Magazine);
@@ -82,7 +83,7 @@ namespace RetubedCoop
                 !PosePacket.ReadHeader(bytes, length, session, room, 8, length, out var id) ||
                 id > uint.MaxValue) return false;
             uint flags = PosePacket.Read(bytes,84);
-            int count = (int)(flags >> 8);
+            int count = (int)((flags >> 8) & 65535);
             if (length != Size + count*32) return false;
             var parts = count == 0 ? null : new Part[count];
             for (int i=0; i<count; i++)
@@ -91,7 +92,7 @@ namespace RetubedCoop
                 PosePacket.Read(bytes, 40), PosePacket.Read(bytes, 44) | ((ulong)PosePacket.Read(bytes, 48) << 32),
                 (Side)PosePacket.Read(bytes, 52), PosePacket.ReadPose(bytes, 56),
                 (ChamberState)(flags & 255), PosePacket.Read(bytes, 88), PosePacket.ReadPose(bytes, 92),
-                PosePacket.Read(bytes, 120), PosePacket.Read(bytes, 124), PosePacket.ReadPose(bytes, 128), parts, PosePacket.Read(bytes, 156));
+                PosePacket.Read(bytes, 120), PosePacket.Read(bytes, 124), PosePacket.ReadPose(bytes, 128), parts, PosePacket.Read(bytes, 156), (byte)(flags >> 24));
             return state.Valid;
         }
     }

@@ -13,7 +13,7 @@ namespace RetubedCoop
         private Magazine magazine, spare;
         private long spareHeld, chamberedAt;
         private TrackedPose spareStart;
-        private bool swapped;
+        private bool swapped, startedEmpty, pulled, nearbySpare;
         public bool TestBelt => pistol && !reload;
         private long stowed, drawn, rigStored, rigDrawn;
         private const Side RiflePocket = Side.FirstPocket + 8;
@@ -116,6 +116,18 @@ namespace RetubedCoop
             var hand = new TrackedPose(p.X, p.Y + lift, p.Z, 0, 0, 0, 1);
             var offHand = frame.LeftHand;
             long elapsed = now - granted;
+            if (reload && granted != 0)
+            {
+                if (elapsed >= 800 && elapsed < 1750)
+                {
+                    var root = state.Pose;
+                    var q = new Quaternion(root.Qx,root.Qy,root.Qz,root.Qw);
+                    var point = new Vector3(root.X,root.Y,root.Z) + q * new Vector3(0,.035f,-.10f*Mathf.Clamp01((elapsed-1050)/400f));
+                    var support = new TrackedPose(point.x,point.y,point.z,0,0,0,1);
+                    return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,support,hand), true,true);
+                }
+                elapsed -= 1700;
+            }
             byte trigger = pistol && granted != 0 && elapsed >= 750 && elapsed < 1100 ? (byte)255 : (byte)0;
             if (reload && granted != 0 && elapsed >= 1500 && elapsed < 1800) trigger = 255;
             bool pick = false;
@@ -212,7 +224,7 @@ namespace RetubedCoop
                     var gun = item.GetComponent<SelfLoadingFirearm>();
                     var chamber = gun.GetBarrel(0).chamber;
                     var ammo = new CombatItems().TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911");
-                    if (!chamber.Loaded()) chamber.LoadRound(new RoundData(ammo), true);
+                    if (!reload && !chamber.Loaded()) chamber.LoadRound(new RoundData(ammo), true);
                     if (reload)
                     {
                         var well = gun.GetMagazineWell(0);
@@ -222,7 +234,7 @@ namespace RetubedCoop
                             .OrderBy(d => d.name, StringComparer.Ordinal).First();
                         magazine = Items.SpawnItem(def, item.transform.position, item.transform.rotation)
                             .GetComponent<Magazine>();
-                        if (!magazine.LoadWithRound(ammo, 1) || magazine.RoundCount() != 1 ||
+                        if (!magazine.LoadWithRound(ammo, 2) || magazine.RoundCount() != 2 ||
                             !well.TryInsertMagazine(magazine, 1f, true))
                             throw new InvalidOperationException("Trial magazine not seated.");
                         suppressor = MountTrialSuppressor(gun);
@@ -280,11 +292,22 @@ namespace RetubedCoop
             }
             if (pistol)
             {
+                if (reload && s.Shots == 0 && s.Owner != 0 && (s.Owner == session.LocalId) == guest)
+                {
+                    if (s.Chamber == ChamberState.Empty && s.Rounds == 2 && s.Bolt == 0) startedEmpty = true;
+                    if (startedEmpty && s.Bolt >= 230 && !pulled)
+                    {
+                        pulled = !guest || shared.SawSlide(s.Id);
+                        if (shared.States().Any(v => v.Id != s.Id && v.Owner == 0 &&
+                            ItemLease.DistanceSquared(v.Pose,s.Pose) < .22f*.22f)) nearbySpare = true;
+                        Debug.Log($"[CoopTrial] Slide pulled={pulled} bolt={s.Bolt}");
+                    }
+                }
                 if (s.Chamber == ChamberState.Live && s.Shots == 0 &&
                     (!reload || (s.Magazine != 0 && s.Rounds == 1))) sawLive = true;
                 if (reload && s.Shots == 1 && s.Chamber == ChamberState.Live && s.Magazine != 0 && s.Rounds == 0)
                     fed = true;
-                if (reload && s.Shots == 2 && s.Chamber != ChamberState.Live && !guest && !spare)
+                if (reload && s.Shots == 0 && granted != 0 && !guest && !spare)
                 {
                     var catalog = new CombatItems();
                     spare = Items.SpawnItem(catalog.TrialItem("extref://footlong.base/M1911A1_7rd_Magazine"),
@@ -292,8 +315,21 @@ namespace RetubedCoop
                     var grip = spare.GetComponent<Interactable>();
                     if (!spare.LoadWithRound(catalog.TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911"),1))
                         throw new InvalidOperationException("Failed to fill spare.");
+                    grip.virtualRigidbody.IsKinematic = true;
                     shared.Register(grip);
                     Debug.Log($"[CoopTrial] Spare offered count={shared.Count} bolt={item.GetComponent<SelfLoadingFirearm>().GetCyclicBolt(0).PosNrm}");
+                }
+                if (!guest && reload && spare && !spare.IsInserted && spare.GetComponent<Interactable>().Rigidbody.isKinematic &&
+                    !shared.States().Any(v => v.Id != s.Id && v.Owner != 0))
+                {
+                    var loose = spare.GetComponent<Interactable>();
+                    if (s.Shots < 2)
+                        loose.Rigidbody.position = item.transform.TransformPoint(.18f,.035f,0);
+                    else
+                    {
+                        loose.Rigidbody.position = item.transform.position + Vector3.left*.42f;
+                        loose.virtualRigidbody.IsKinematic = false;
+                    }
                 }
                 if (reload && s.Shots == 2 && s.Chamber == ChamberState.Live && s.Rounds == 0 && chamberedAt == 0)
                 {
@@ -338,6 +374,9 @@ namespace RetubedCoop
                     throw new InvalidOperationException($"Shared weapon rendering incomplete, flashes={shared.Flashes}");
                 if (reload)
                 {
+                    if (!startedEmpty || !pulled || !nearbySpare)
+                        throw new InvalidOperationException($"Manual cycle empty={startedEmpty}, pulled={pulled}, nearby={nearbySpare}");
+                    Debug.Log("[CoopTrial] PASS guest pulled slide and chambered from closed bolt");
                     if (!swapped || shared.Count != 2 || !shared.States().Any(v => v.Id != id && v.Owner == 0))
                         throw new InvalidOperationException($"Reload state swapped={swapped}, objects={shared.Count}");
                     Debug.Log("[CoopTrial] PASS guest magazine swap, loose empty and third shot");

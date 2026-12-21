@@ -177,7 +177,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 8. Magazines preserve up to
+seconds. Both peers need protocol version 9. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -282,17 +282,22 @@ Keep the gun trigger released. Bring the magazine center within 18 cm
 of the well, then release and squeeze the magazine hand's trigger while
 holding grip. The old magazine drops into the shared world. Release the
 offhand grip before grabbing again. A locked bolt can feed an empty
-chamber on insertion. A closed bolt still needs manual cycling.
+chamber on insertion. To cycle a closed slide, release the gun trigger,
+grip the slide with an empty opposite hand, pull straight back along
+the gun and release. Keep the trigger released until the slide closes.
+Once the slide is grabbed, nearby loose items wait until the next grip.
 
 The desktop trials use a scripted guest hand. Handoff passes a hammer,
 Pistol fires one chambered round and checks storage and draws from the
 Rookie belt’s right holster and the Operator Light chest rig. It translates the native mount into the scripted
 hand's space. The host checks the pocket origin within 1.5 cm and 2 degrees
-and verifies the grip orientation after drawing. Magazine adds one round in a seated
-magazine, checks the second shot, then swaps in a spare and fires a third. The Magazine trial also checks a
+and verifies the grip orientation after drawing. Magazine starts with a
+closed slide, empty chamber and two rounds in a seated magazine. The guest
+racks the slide beside a loose magazine, fires twice, then swaps in the
+spare and fires a third time. The Magazine trial also checks a
 Magma45 suppressor through guest pickup, release and host recovery.
 Only the M1911A1 has been tested.
-Guest slide controls, native inventory integration, attachment controls, grip alignment
+Custom charging handles, native inventory integration, attachment controls, grip alignment
 and melee damage credit still need work.
 
 ## Teammate pings

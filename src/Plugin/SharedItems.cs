@@ -45,6 +45,8 @@ namespace RetubedCoop
         public uint Flashes { get; private set; }
         public bool HasMagazineView(uint id) => views.TryGetValue(id, out var view) &&
             view.Magazine && view.Magazine.GetComponentInChildren<MeshRenderer>();
+        public bool SawSlide(uint id) => views.TryGetValue(id,out var view) && view.Slide &&
+            view.Slide.childCount > 0 && view.Slide.localPosition.z < -.01f;
         public int Count => guest ? views.Count : bodies.Count;
         public ItemState Last { get; private set; }
 
@@ -107,6 +109,9 @@ namespace RetubedCoop
                 MagazineAsset?.Release();
                 Asset.Release();
             }
+            public Transform Slide;
+            public float Stroke;
+            public Vector3 SlideOrigin;
             public ItemState State;
             public long Seen;
             public ObjectHandle<GameObject> Asset;
@@ -520,7 +525,14 @@ namespace RetubedCoop
                 if (lease.Hand == Side.Left) arms.firearmAimA = aim;
                 else arms.firearmAimB = aim;
                 c.Shooter.Arms = arms;
-                c.Pressure = c.Latch.Read(grip.Trigger, age);
+                var off = lease.Hand == Side.Left ? frame.RightHand : frame.LeftHand;
+                bool squeeze = lease.Hand == Side.Left ? frame.RightSqueeze : frame.LeftSqueeze;
+                var localHand = Quaternion.Inverse(rotation * body.Rotation) * (Position(off) - point);
+                bool valid = age >= 0 && age <= 150 && grip.Id == lease.Id && grip.Epoch == lease.Epoch &&
+                    grip.Trigger <= 10 && ItemLease.DistanceSquared(frame.Head,off) <= 2.25f &&
+                    (!squeeze || Clear(frame.Head,off));
+                bool sliding = c.Slide.Pull(body.Gun, squeeze, valid, localHand);
+                c.Pressure = c.Latch.Read(grip.Trigger, sliding ? 151 : age);
                 if (!Clear(frame.Head, PresencePlugin.Capture(muzzle))) c.Pressure = 0;
                 PeakPressure = Mathf.Max(PeakPressure, c.Peak);
                 CreditedShots += c.Credited;
@@ -615,7 +627,8 @@ namespace RetubedCoop
                 body.Snapshot = Last = new ItemState(lease.Id, body.Content, lease.Epoch, ++body.Sequence, lease.Owner,
                     lease.Hand, PresencePlugin.Capture(item.transform), chamber,
                     body.Shots, muzzle, magazine, rounds, magazinePose,
-                    body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts) : null, magazine == 0 ? 0 : body.InsertedId);
+                    body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts) : null, magazine == 0 ? 0 : body.InsertedId,
+                    body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0);
                 session.PublishItem(Last);
             }
             foreach (var item in gone) bodies.Remove(item);
@@ -645,7 +658,8 @@ namespace RetubedCoop
                     (state.Chamber == ChamberState.None ? !session.CampaignEnabled && !item.HasProperty<ItemRoundContainerDef>() && !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>() :
                         !item.HasProperty<ItemFirearmDef>())) return;
                 view = new View { Asset = item.Prefab.GetHandle(), Root = new GameObject("Shared " + item.name).transform };
-                if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root) == 0)
+                var copies = state.Chamber == ChamberState.None ? null : new Dictionary<Renderer,Renderer>();
+                if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root, copies: copies) == 0)
                 {
                     Object.Destroy(view.Root.gameObject);
                     view.Asset.Release();
@@ -656,6 +670,20 @@ namespace RetubedCoop
                     AccessTools.Field(typeof(FirearmBase), "audio_shot")?.GetValue(gun) is
                         ExternalReference<AudioProfileGunShot> sound && sound.TryGetAsset(out view.Sound))
                     view.Sound.LoadSampleData();
+                if (copies != null && view.Asset.Object.TryGetComponent<SelfLoadingFirearm>(out var firearm))
+                {
+                    var bolt = firearm.GetCyclicBolt(0);
+                    var slide = bolt?.AnimTransform.Transform;
+                    if (slide)
+                    {
+                        view.Slide = new GameObject("Slide").transform;
+                        view.Slide.SetParent(view.Root,false);
+                        view.Stroke = bolt.CycleLengthMeters;
+                        view.SlideOrigin = firearm.transform.InverseTransformPoint(slide.position);
+                        foreach (var pair in copies)
+                            if (pair.Key.transform.IsChildOf(slide)) pair.Value.transform.SetParent(view.Slide,true);
+                    }
+                }
                 PresencePlugin.Move(view.Root, state.Pose, 1);
                 views.Add(state.Id, view);
                 if (session.Playing && state.Owner == session.LocalId)
@@ -666,6 +694,7 @@ namespace RetubedCoop
             }
             else if (view.State.Content != state.Content || unchecked((int)(state.Sequence - view.State.Sequence)) <= 0)
                 return;
+            if (view.Slide) view.Slide.localPosition = Vector3.back * (view.Stroke * state.Bolt / 255f);
             RenderAttachments(view, state);
             if (state.Magazine != view.State.Magazine)
             {
@@ -736,14 +765,29 @@ namespace RetubedCoop
             return result;
         }
 
+        private bool slideLeft, slideRight;
+
+        private bool NearSlide(TrackedPose off, Grip main)
+        {
+            if (main.Id == 0 || !views.TryGetValue(main.Id, out var view) || !view.Slide ||
+                view.State.Owner != session.LocalId || view.State.Epoch != main.Epoch ||
+                view.State.Hand > Side.Right) return false;
+            var anchor = view.Slide.TransformPoint(view.SlideOrigin);
+            return (Position(off)-anchor).sqrMagnitude <= .16f*.16f;
+        }
+
         public PoseFrame Request(PoseFrame p, bool gripLeft, bool gripRight, byte leftTrigger = 0, byte rightTrigger = 0)
         {
             waitLeft &= gripLeft;
             waitRight &= gripRight;
-            left = Select(p, p.LeftHand, gripLeft && !waitLeft, left, right);
-            right = Select(p, p.RightHand, gripRight && !waitRight, right, left);
+            // A slide pull owns this squeeze until release, even crossing loose loot.
+            slideLeft = gripLeft && !waitLeft && (slideLeft || (left.Id == 0 && NearSlide(p.LeftHand,right)));
+            slideRight = gripRight && !waitRight && (slideRight || (right.Id == 0 && NearSlide(p.RightHand,left)));
+            left = Select(p, p.LeftHand, gripLeft && !waitLeft && !slideLeft, left, right);
+            right = Select(p, p.RightHand, gripRight && !waitRight && !slideRight, right, left);
             return new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
-                p.LeftGun, p.RightGun, left.WithTrigger(leftTrigger), right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot, p.Pockets);
+                p.LeftGun, p.RightGun, left.WithTrigger(leftTrigger), right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot, p.Pockets,
+                slideLeft && p.LeftGun.Item == 0, slideRight && p.RightGun.Item == 0);
         }
 
         public void Dispose()

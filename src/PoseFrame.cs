@@ -70,6 +70,7 @@ namespace RetubedCoop
         public readonly Grip LeftGrip, RightGrip;
         public readonly Holster LeftSlot, RightSlot;
         public readonly Holster[] Pockets;
+        public readonly bool LeftSqueeze, RightSqueeze;
         public Holster Slot(Side side)
         {
             if (side == Side.LeftHip) return LeftSlot;
@@ -91,7 +92,8 @@ namespace RetubedCoop
                          TrackedPose leftHand, TrackedPose rightHand,
                          HeldGun leftGun = default, HeldGun rightGun = default,
                          Grip leftGrip = default, Grip rightGrip = default,
-                         Holster leftSlot = default, Holster rightSlot = default, Holster[] pockets = null)
+                         Holster leftSlot = default, Holster rightSlot = default, Holster[] pockets = null,
+                         bool leftSqueeze = false, bool rightSqueeze = false)
         {
             Sequence = sequence;
             TimeMilliseconds = timeMilliseconds;
@@ -99,9 +101,11 @@ namespace RetubedCoop
             LeftGun = leftGun; RightGun = rightGun;
             LeftGrip = leftGrip; RightGrip = rightGrip;
             LeftSlot = leftSlot; RightSlot = rightSlot; Pockets = pockets;
+            LeftSqueeze = leftSqueeze; RightSqueeze = rightSqueeze;
         }
 
-        public bool IsValid => Head.IsValid && LeftHand.IsValid && RightHand.IsValid &&
+        public bool IsValid => (!LeftSqueeze || (LeftGrip.Id == 0 && LeftGun.Item == 0)) &&
+            (!RightSqueeze || (RightGrip.Id == 0 && RightGun.Item == 0)) && Head.IsValid && LeftHand.IsValid && RightHand.IsValid &&
             LeftGun.ValidFor(Head) && RightGun.ValidFor(Head) && LeftGrip.Valid && RightGrip.Valid &&
             LeftSlot.ValidFor(Head) && RightSlot.ValidFor(Head) && ValidPockets();
     }

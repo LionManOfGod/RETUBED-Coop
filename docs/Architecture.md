@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v8 pose datagram has a 324-byte base and up to 28 additional 29-byte pocket entries (1136 bytes maximum). All numbers are little endian.
+Each v9 pose datagram has a 324-byte base and up to 28 additional 29-byte pocket entries (1136 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 8 |
+| 2 | Version 9 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -44,7 +44,7 @@ Header offsets are in bytes.
 | 260, 261 | Left and right shared trigger pressure, zero to 255 |
 | 262, 263 | Left and right holster capacity, 0 absent, 1–4 small through extra large, 255 occupied |
 | 264, 292 | Left and right holster world poses, zero if absent, otherwise within 1.5 m of head |
-| 320 | uint32 presence mask for additional pockets. Upper four bits reserved and zero |
+| 320 | Bits 0–27 mark additional pockets. Bits 28 and 29 indicate left and right empty-hand slide grips. Upper two bits are zero |
 | 324+ | In increasing set-bit order, one nonzero capacity byte and one world pose per pocket |
 
 Empty slots are zeroed. Firearm roots and muzzles must lie within 2.5 m of
@@ -528,8 +528,8 @@ physical bodies before anyone grabs them. Type 8 uses a 160-byte base snapshot. 
 are uint32 content ID, ownership epoch and sequence. Offset 44 is a uint64
 owner stream (zero if loose). Offset 52 is a uint32 hand selector. Offset
 56 is a world pose. Offset 84 stores chamber state (none, empty,
-live or spent) in the low byte and a mounted part count in the upper
-24 bits. Offset 88 holds cumulative shots. Offset 92 holds the muzzle pose.
+live or spent) in the low byte, a mounted part count in bits 8–23
+and normalized bolt travel (0–255) in the high byte. Offset 88 holds cumulative shots. Offset 92 holds the muzzle pose.
 Offsets 120 and 124 contain magazine content ID and round count. The
 magazine pose starts at 128. Offset 156 holds the former shared ID of a guest-inserted magazine so peers can retire its loose view, or zero. Up to 24 attachments follow at offset 160.
 Each uses a 4-byte catalog ID and a 28-byte pose relative to the base
@@ -580,8 +580,14 @@ is required after pickup or a 150 ms tracking gap. The native selector,
 chamber, bolt and first magazine well determine the result. Guest views
 render rigid meshes, magazine pose, muzzle flashes and base gunshot audio.
 Host-held shared guns are excluded from the ordinary hand mesh stream.
-Attachment modifiers, per-round magazine composition on guests, guest
-manual cycling, native storage and melee damage attribution remain open.
+An empty hand can grip a single spring-loaded slide within 16 cm.
+The host checks the active gun lease, pose age, reach, clear path and
+released gun trigger. Hand displacement along the gun axis drives native
+bolt motion. A temporary cyclic event limits spring return until the
+hand releases, loses tracking or leaves the pull path. The guest moves
+the slide's rigid meshes along local Z using the replicated bolt fraction.
+Custom handle animations, attachment modifiers, per-round magazine
+composition on guests, native storage and melee damage attribution remain open.
 
 ## Guest-local fire
 

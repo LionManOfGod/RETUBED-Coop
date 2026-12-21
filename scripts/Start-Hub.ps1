@@ -362,6 +362,9 @@ try {
         if ($Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest magazine swap, loose empty and third shot' -Quiet)) {
             throw 'Missing guest reload and third shot.'
         }
+        if ($Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest pulled slide and chambered from closed bolt' -Quiet)) {
+            throw 'Missing manual slide and chamber verification.'
+        }
         if ($Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared Magma45 through pickup and return' -Quiet)) {
             throw 'Missing shared attachment verification.'
         }
