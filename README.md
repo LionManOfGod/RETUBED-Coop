@@ -213,7 +213,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 20. Magazines preserve up to
+seconds. Both peers need protocol version 21. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -336,8 +336,10 @@ ReturnFire launches two isolated desktop clients. After the guard lands two
 hits, the test stops its attack and fires a native guest pistol at the guard.
 The test compares the native and host projectile directions to within 0.00001
 per axis and speeds to within 0.001 m/s. Set `$env:RETUBED_COOP_SUPPRESSED = '1'`
-to attach the Magma45 suppressor for this test. The host checks that a single
-projectile credited to the guest caused damage.
+to attach the Magma45 suppressor for this test. Set `$env:RETUBED_COOP_BUCKSHOT = '1'`
+to fire 00 buck from the Coach Gun’s second barrel instead. The test compares
+all nine pellet directions and speeds. The host checks that one discharge
+credited to the guest caused damage.
 The host also checks the guest pistol appears in its AI targeting state and
 clears when holstered. The guest checks its receipt and the guard's replicated
 damage state. The scripted shot and guard are confined to desktop tests.
@@ -468,7 +470,8 @@ For projectile tests add `-Combat` on both PCs. This enables unarmored
 head and torso hitboxes on the host and applies health to guests. Peers show
 held firearm meshes and the host supplies each guest's aim to native AI. Host-side
 enemies appear as visual proxies on guests, using the guest's local game assets.
-Guest fire currently supports single-barrel, single-projectile rounds. Host
+Guest-local fire sends one request per discharge, including the barrel index
+and up to 92 projectiles from a single round. Host
 ballistics follow the guest's actual projectile direction, including spread.
 The host computes speed using the round's native velocity variation, barrel
 length and up to four compatible muzzle devices in sequence. Guest-local

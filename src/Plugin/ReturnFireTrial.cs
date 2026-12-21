@@ -23,6 +23,7 @@ namespace RetubedCoop
 
     internal sealed class ReturnFireTrial
     {
+        private readonly bool buckshot = Environment.GetEnvironmentVariable("RETUBED_COOP_BUCKSHOT") == "1";
         private FirearmBase pistol;
         private Attachment suppressor;
         public HeldGun TrialGun { get; private set; }
@@ -35,6 +36,11 @@ namespace RetubedCoop
         private ulong enemyId;
         private long impactAt;
         private bool observed;
+
+        internal static void TracePellet(int index, Vector3 velocity)
+        {
+            Debug.Log($"[CoopTrial] Pellet {index} direction={velocity.normalized.ToString("F7")} speed={velocity.magnitude:F4}");
+        }
 
         public void Cleanup()
         {
@@ -74,6 +80,8 @@ namespace RetubedCoop
             if (!observed && fire.Spawned > 0)
             {
                 observed = true;
+                if (buckshot && fire.LastCount < 2) throw new InvalidOperationException("Expected buckshot.");
+                Debug.Log($"[CoopTrial] Host projectile count={fire.LastCount}");
                 Debug.Log($"[CoopTrial] Host projectile direction={fire.LastVelocity.normalized.ToString("F7")} speed={fire.LastVelocity.magnitude:F4} head={head.collider.bounds.center}");
             }
             if (elapsed > 12000)
@@ -109,10 +117,10 @@ namespace RetubedCoop
 
             if (!pistol)
             {
-                var item = items.TrialItem("extref://footlong.base/M1911A1");
+                var item = items.TrialItem(buckshot ? "extref://footlong.base/CoachGun12g" : "extref://footlong.base/M1911A1");
                 pistol = Items.SpawnItem(item, eye, Quaternion.identity).GetComponent<FirearmBase>();
                 if (!pistol) throw new InvalidOperationException("Trial pistol unavailable.");
-                if (Environment.GetEnvironmentVariable("RETUBED_COOP_SUPPRESSED") == "1")
+                if (!buckshot && Environment.GetEnvironmentVariable("RETUBED_COOP_SUPPRESSED") == "1")
                     suppressor = HandoffTrial.MountTrialSuppressor(pistol);
                 return false;
             }
@@ -128,20 +136,29 @@ namespace RetubedCoop
             integrity = enemy.HeadIntegrity;
             var head = enemy.Links[3];
             var direction = new Vector3(head.X, head.Y, head.Z) - eye;
-            var barrel = pistol.GetBarrels()[0];
+            var barrel = pistol.GetBarrels()[buckshot ? 1 : 0];
             if (barrel.AttachedMuzzles.Length != (suppressor ? 1 : 0))
                 throw new InvalidOperationException("Unexpected muzzle chain in return fire trial.");
-            var ammo = items.TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911");
+            var ammo = items.TrialItem(buckshot ? "extref://footlong.base/Round_12GA_2_75_00Buck" : "extref://footlong.base/Round_45ACP_FMJ_M1911");
             if (!barrel.chamber.Loaded()) barrel.chamber.LoadRound(new RoundData(ammo), true);
             if (!barrel.chamber.Loaded()) throw new InvalidOperationException("Trial round failed to load.");
             var muzzle = barrel.MuzzleTransform;
-            pistol.transform.rotation = Quaternion.LookRotation(direction) * Quaternion.Inverse(muzzle.rotation) *
-                pistol.transform.rotation;
-            pistol.transform.position += eye + direction.normalized * .55f - muzzle.position;
+            // A break-action barrel has its own jointed rigidbody. Apply the
+            // same rigid transformation to both halves before firing.
+            var pivot = muzzle.position;
+            var destination = eye + direction.normalized * .55f;
+            var turn = Quaternion.LookRotation(direction) * Quaternion.Inverse(muzzle.rotation);
+            void Aim(Transform t) => t.SetPositionAndRotation(destination + turn * (t.position - pivot), turn * t.rotation);
+            Aim(pistol.transform);
+            if (!muzzle.IsChildOf(pistol.transform))
+                Aim(muzzle.GetComponentInParent<Rigidbody>().transform);
+            if (Vector3.Distance(muzzle.position, destination) > .002f || Vector3.Angle(muzzle.forward, direction) > .1f)
+                throw new InvalidOperationException("Trial gun failed to align.");
             Physics.SyncTransforms();
             Debug.Log($"[CoopTrial] Guest firing {pistol.name} at {direction} from {muzzle.position}");
             TrialGun = HeldGunView.Capture(items, pistol, new TrackedPose(eye.x, eye.y, eye.z, 0, 0, 0, 1));
             pistol.Fire(barrel.chamber, barrel);
+            Debug.Log($"[CoopTrial] Guest projectile count={fire.LastCount}");
             Debug.Log($"[CoopTrial] Guest projectile direction={fire.LastVelocity.normalized.ToString("F7")} speed={fire.LastVelocity.magnitude:F4} barrel={barrel.Length()} devices={barrel.AttachedMuzzles.Length}");
             if (fire.Submitted != 1) throw new InvalidOperationException("Native firing did not produce a guest shot.");
             shotAt = now;

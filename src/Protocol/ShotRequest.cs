@@ -22,10 +22,32 @@ namespace RetubedCoop
             (third == 0 || second != 0) && (fourth == 0 || third != 0);
     }
 
+    public readonly struct PelletDirection
+    {
+        public readonly float X, Y, Z;
+        public PelletDirection(float x, float y, float z) { X = x; Y = y; Z = z; }
+
+        internal bool Valid
+        {
+            get
+            {
+                float square = X*X + Y*Y + Z*Z;
+                return square >= .999f && square <= 1.001f;
+            }
+        }
+    }
+
     // A guest submits a muzzle pose, never a victim, damage value or velocity.
     public readonly struct ShotRequest
     {
-        public const int Size = 96;
+        public const int Size = 98;
+        public const int MaxProjectiles = 92;
+        public const int Maximum = Size + 12 * (MaxProjectiles - 1);
+        public readonly byte Barrel;
+        private readonly PelletDirection[] extra;
+        public int Count => 1 + (extra?.Length ?? 0);
+        public int Length => Size + 12 * (Count - 1);
+        public PelletDirection Additional(int index) => extra[index];
         public const int AckSize = 36;
         public readonly ulong Player;
         public readonly uint Sequence;
@@ -35,7 +57,8 @@ namespace RetubedCoop
         public readonly TrackedPose Muzzle;
         public readonly ShotModifiers Modifiers;
 
-        public ShotRequest(ulong player, uint sequence, uint time, uint weapon, uint round, TrackedPose muzzle, ShotModifiers modifiers = default)
+        public ShotRequest(ulong player, uint sequence, uint time, uint weapon, uint round, TrackedPose muzzle, ShotModifiers modifiers = default,
+            byte barrel = 0, PelletDirection[] additional = null)
         {
             Player = player;
             Sequence = sequence;
@@ -44,9 +67,20 @@ namespace RetubedCoop
             Round = round;
             Muzzle = muzzle;
             Modifiers = modifiers;
+            Barrel = barrel;
+            extra = additional == null ? null : (PelletDirection[])additional.Clone();
         }
 
-        public bool Valid => Player != 0 && Weapon != 0 && Round != 0 && Muzzle.IsValid && Modifiers.Valid;
+        public bool Valid
+        {
+            get
+            {
+                if (Player == 0 || Weapon == 0 || Round == 0 || !Muzzle.IsValid || !Modifiers.Valid ||
+                    Count > MaxProjectiles) return false;
+                for (int i = 0; i < Count - 1; i++) if (!extra[i].Valid) return false;
+                return true;
+            }
+        }
 
         internal void Encode(byte[] buffer, byte[] session, uint room)
         {
@@ -58,16 +92,31 @@ namespace RetubedCoop
             PosePacket.WritePose(buffer, 48, Muzzle);
             PosePacket.WriteFloat(buffer, 76, Modifiers.Roll);
             for (int i = 0; i < ShotModifiers.MaxDevices; i++) PosePacket.Write(buffer, 80 + 4*i, Modifiers[i]);
+            buffer[96] = Barrel;
+            buffer[97] = (byte)Count;
+            for (int i = 0; i < Count - 1; i++)
+            {
+                int at = Size + 12*i;
+                PosePacket.WriteFloat(buffer, at, extra[i].X);
+                PosePacket.WriteFloat(buffer, at+4, extra[i].Y);
+                PosePacket.WriteFloat(buffer, at+8, extra[i].Z);
+            }
         }
 
         internal static bool TryDecode(byte[] buffer, int length, byte[] session, uint room, out ShotRequest shot)
         {
             shot = default;
-            if (!PosePacket.ReadHeader(buffer, length, session, room, 4, Size, out ulong id)) return false;
+            if (length < Size || length > Maximum ||
+                !PosePacket.ReadHeader(buffer, length, session, room, 4, length, out ulong id) ||
+                length != Size + 12*(buffer[97] - 1)) return false;
+            var directions = length == Size ? null : new PelletDirection[buffer[97] - 1];
+            for (int at = Size; at < length; at += 12)
+                directions[(at-Size)/12] = new PelletDirection(PosePacket.ReadFloat(buffer, at),
+                    PosePacket.ReadFloat(buffer, at+4), PosePacket.ReadFloat(buffer, at+8));
             shot = new ShotRequest(id, PosePacket.Read(buffer, 32), PosePacket.Read(buffer, 36),
                 PosePacket.Read(buffer, 40), PosePacket.Read(buffer, 44), PosePacket.ReadPose(buffer, 48),
                 new ShotModifiers(PosePacket.ReadFloat(buffer, 76), PosePacket.Read(buffer, 80),
-                    PosePacket.Read(buffer, 84), PosePacket.Read(buffer, 88), PosePacket.Read(buffer, 92)));
+                    PosePacket.Read(buffer, 84), PosePacket.Read(buffer, 88), PosePacket.Read(buffer, 92)), buffer[96], directions);
             return shot.Valid;
         }
     }

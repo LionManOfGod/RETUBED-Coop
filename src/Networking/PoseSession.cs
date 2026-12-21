@@ -30,7 +30,7 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, IPEndPoint> routes = new Dictionary<ulong, IPEndPoint>();
         private readonly List<ulong> expired = new List<ulong>(MaxPeers);
         private readonly Dictionary<ulong, RemoteTrack> inactive = new Dictionary<ulong, RemoteTrack>();
-        private readonly byte[] shotBuffer = new byte[ShotRequest.Size];
+        private readonly byte[] shotBuffer = new byte[ShotRequest.Maximum];
         private readonly byte[] receipt = new byte[ShotRequest.AckSize];
         private readonly List<PendingShot> pending = new List<PendingShot>(32);
         private uint shotSequence;
@@ -83,10 +83,11 @@ namespace RetubedCoop
             else Broadcast(outgoing, LocalId, pose.Length);
         }
 
-        public bool RequestShot(uint weapon, uint round, TrackedPose muzzle, long now, ShotModifiers modifiers = default)
+        public bool RequestShot(uint weapon, uint round, TrackedPose muzzle, long now, ShotModifiers modifiers = default,
+            byte barrel = 0, PelletDirection[] additional = null)
         {
             if (host == null || pending.Count >= 32) return false;
-            var shot = new ShotRequest(LocalId, unchecked(++shotSequence), (uint)now, weapon, round, muzzle, modifiers);
+            var shot = new ShotRequest(LocalId, unchecked(++shotSequence), (uint)now, weapon, round, muzzle, modifiers, barrel, additional);
             if (!shot.Valid) return false;
             pending.Add(new PendingShot { Request = shot, Started = now, LastSent = now });
             SendShot(shot);
@@ -96,7 +97,7 @@ namespace RetubedCoop
         private void SendShot(ShotRequest shot)
         {
             shot.Encode(shotBuffer, session, room);
-            Send(shotBuffer, host, ShotRequest.Size);
+            Send(shotBuffer, host, shot.Length);
         }
 
         private void RetryShots(long now)
@@ -264,6 +265,7 @@ namespace RetubedCoop
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (host == null && length >= 4 && incoming[3] == 4) return ReceiveShot(source, length, now);
             if (length >= 4 && incoming[3] == 40) return ReceiveScan(source,length,now);
             if (length >= 4 && incoming[3] == 39) return ReceiveEffects(length);
             if (length >= 4 && incoming[3] == 38)
@@ -299,7 +301,6 @@ namespace RetubedCoop
             if (length == BalanceSize) return ReceiveBalance(length);
             if (length == VoicePacket.Size) return ReceiveVoice(source, length, now);
             if (length == WorldPing.Size) return ReceivePing(source, length, now);
-            if (host == null && length == ShotRequest.Size) return ReceiveShot(source, length, now);
             if (host != null && length == ShotRequest.AckSize) return ReceiveReceipt(length);
             if (host != null && length == EnemySnapshot.Size)
             {

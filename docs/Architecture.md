@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v20 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v21 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 20 |
+| 2 | Version 21 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -841,22 +841,30 @@ composition on guests, native storage and melee damage attribution remain open.
 
 ## Guest-local fire
 
-A native projectile spawn from a single-barrel firearm with one projectile
-per round submits a type 4 request. The guest observes the velocity passed
+One native firearm discharge submits a type 4 request. Each invocation of
+`FirearmBase.Fire` collects its own pattern and sends only after observing
+all the projectiles specified by the cartridge. A retry repeats the entire
+shell with one sequence number, one rate-limit charge and one receipt. The guest observes the velocity passed
 to `IgnoreOwnColliders` inside `FirearmBase.Fire`, after native spread and
 muzzle processing. It also captures the native random sample immediately
-after the velocity variance lookup. The 96-byte datagram includes the shooter
+after the velocity variance lookup. The 98-byte base includes the shooter
 stream ID, sequence at 32, shooter clock at 36, weapon and ammunition content
 IDs at 40 and 44, and muzzle position and projectile rotation at 48.
 The float32 sample at 76 must lie in [0, 1]. Four uint32 muzzle device IDs
 at 80 through 92 run from the barrel outwards with zero padding at the end.
+The zero-based barrel index and total projectile count occupy bytes 96 and 97.
+The rotation in the muzzle pose at 48 describes the first projectile.
+Each additional pellet contributes three float32 direction components in
+world space from byte 98. At most 92 projectiles fit in a 1190-byte packet.
 A type 5 receipt echoes the stream
 ID and sequence. It confirms delivery only. Clients retry every 75 ms for
 up to 750 ms and keep at most 32 outstanding requests.
 
 The host requires an active endpoint and a recent tracked pose. A 64-entry
 sequence window permits reordering and prevents duplicate shots. The host
-checks content, cartridge compatibility, muzzle reach and obstruction. It uses
+checks the selected barrel's chamber compatibility, cartridge projectile
+count, muzzle reach and obstruction. It rejects a malformed length, non-unit
+direction or backward pellet before spawning any of the pattern. It uses
 the local round's base velocity multiplied by its velocity curve at the
 host prefab's barrel length when that curve exists. The host scales that
 speed by the round's variance using the received roll. It checks each
@@ -866,7 +874,7 @@ momentum using cached host catalog data. Incompatible chains are rejected.
 The native projectile attributes damage to the remote AI entity. The guest
 supplies no victim, speed or damage. Mount compatibility does not prove
 ownership. Full inventory ownership, magazine reconciliation,
-multiple-projectile rounds and latency compensation are pending.
+and latency compensation are pending.
 
 ## Remaining gates
 

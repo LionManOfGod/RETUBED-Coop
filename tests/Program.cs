@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -320,13 +321,16 @@ static partial class Program
         {
             Check(shot.Player == guest.LocalId && shot.Muzzle.Equals(frame.RightHand) &&
                 shot.Weapon == 101 && shot.Round == 202 && shot.Modifiers.Roll == .75f &&
-                shot.Modifiers[0] == 300 && shot.Modifiers[1] == 400 && shot.Modifiers[2] == 0, "shot contents");
+                shot.Modifiers[0] == 300 && shot.Modifiers[1] == 400 && shot.Modifiers[2] == 0 &&
+                shot.Barrel == 1 && shot.Count == 9 && shot.Additional(7).Z == 1, "shot contents");
             delivered++;
         };
         Check(!host.RequestShot(101, 202, frame.RightHand, 50), "wrong role");
         Check(!guest.RequestShot(0, 202, frame.RightHand, 50), "missing weapon");
         Check(!guest.RequestShot(101, 202, frame.RightHand, 50, new ShotModifiers(float.NaN)), "invalid roll");
-        Check(guest.RequestShot(101, 202, frame.RightHand, 50, new ShotModifiers(.75f, 300, 400)), "guest firing");
+        var pattern = Enumerable.Repeat(new PelletDirection(0, 0, 1), 8).ToArray();
+        Check(guest.RequestShot(101, 202, frame.RightHand, 50, new ShotModifiers(.75f, 300, 400), 1, pattern), "guest firing");
+        pattern[7] = default; // retries retain the original shell
         guest.Pump(125); // Host deliberately delayed to force a retransmission.
         Thread.Sleep(25);
         host.Pump(130);
@@ -362,6 +366,27 @@ static partial class Program
         guest.Pump(930);
         Check(guest.PendingShots == 0 && guest.Dropped == 1, "shot timeout");
 
+        var pellets = Enumerable.Repeat(new PelletDirection(0, 0, 1), ShotRequest.MaxProjectiles - 1).ToArray();
+        pellets[0] = new PelletDirection(.6f, 0, .8f);
+        var shell = new ShotRequest(1, 2, 3, 4, 5, frame.RightHand, default, 1, pellets);
+        pellets[0] = default;
+        var data = new byte[ShotRequest.Maximum];
+        shell.Encode(data, id.ToByteArray(), 1);
+        Check(shell.Valid && shell.Length == data.Length && data.Length <= 1200 &&
+            ShotRequest.TryDecode(data, data.Length, id.ToByteArray(), 1, out var volley) &&
+            volley.Additional(0).X == .6f && volley.Additional(1).Z == 1 && volley.Barrel == 1, "maximum shell");
+        Check(!ShotRequest.TryDecode(data, data.Length - 12, id.ToByteArray(), 1, out _), "missing final pellet");
+        data[97] = 0;
+        Check(!ShotRequest.TryDecode(data, ShotRequest.Size, id.ToByteArray(), 1, out _), "empty shell");
+        data[97] = ShotRequest.MaxProjectiles;
+        foreach (var bad in new[] { float.NaN, float.PositiveInfinity, 0f, 2f })
+        {
+            PosePacket.WriteFloat(data, data.Length - 4, bad);
+            Check(!ShotRequest.TryDecode(data, data.Length, id.ToByteArray(), 1, out _), "invalid final pellet");
+        }
+        Check(!new ShotRequest(1, 2, 3, 4, 5, frame.RightHand, default, 0,
+            Enumerable.Repeat(new PelletDirection(0,0,1), ShotRequest.MaxProjectiles).ToArray()).Valid, "too many pellets");
+
         var window = new ShotWindow();
         ShotRequest Shot(uint sequence, uint time = 50) =>
             new ShotRequest(1, sequence, time, 101, 202, frame.RightHand);
@@ -373,7 +398,7 @@ static partial class Program
         Check(!window.Admit(Shot(2), frame, 80) && window.Admit(Shot(3), frame, 80), "refill");
         Check(!window.Admit(Shot(4, 400), frame, 81) && !window.Admit(Shot(4), Frame(2, 900), 82),
               "stale and future timestamps");
-        Console.WriteLine("PASS shot retry, acknowledgement, endpoint, rate, age and replay checks");
+        Console.WriteLine("PASS shotgun patterns, bounded shells, shot retry, acknowledgement, endpoint, rate, age and replay checks");
     }
 
     static void Healing()

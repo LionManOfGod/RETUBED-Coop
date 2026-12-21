@@ -516,6 +516,24 @@ try {
                     throw "Projectile speed differs ($guestSpeed vs $hostSpeed)."
                 }
                 Write-Host "PASS matching native projectile direction and speed $hostSpeed"
+                if ($env:RETUBED_COOP_BUCKSHOT -eq '1') {
+                    $pelletPattern = 'Pellet (\d+) direction=\(([-\d.]+), ([-\d.]+), ([-\d.]+)\) speed=([\d.]+)'
+                    $native = @(Select-String -LiteralPath $guestLog.FullName -Pattern $pelletPattern)
+                    $replica = @(Select-String -LiteralPath $log.FullName -Pattern $pelletPattern)
+                    if ($native.Count -ne 9 -or $replica.Count -ne 9) { throw 'Expected nine 00 buck pellets on both peers.' }
+                    for ($i = 0; $i -lt 9; $i++) {
+                        $a = $native[$i].Matches[0].Groups
+                        $b = $replica[$i].Matches[0].Groups
+                        if ([int]$a[1].Value -ne $i -or [int]$b[1].Value -ne $i) { throw 'Pellet order differs.' }
+                        foreach ($field in 2..5) {
+                            $epsilon = if ($field -eq 5) { 0.001 } else { 0.00001 }
+                            if ([Math]::Abs([double]$a[$field].Value - [double]$b[$field].Value) -gt $epsilon) {
+                                throw "Pellet $i differs at field $field."
+                            }
+                        }
+                    }
+                    Write-Host 'PASS matching nine-pellet pattern and speeds'
+                }
             }
             $expected = Select-String -LiteralPath $log.FullName -Pattern 'Final host target health=(\S+)' |
                 Select-Object -Last 1

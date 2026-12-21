@@ -4,6 +4,7 @@ using Footlong;
 using Footlong.Ballistics;
 using Footlong.Ballistics.Content;
 using Footlong.Content;
+using Footlong.FirearmModules;
 using HarmonyLib;
 using System.Reflection.Emit;
 using UnityEngine;
@@ -19,6 +20,15 @@ namespace RetubedCoop
         private readonly CombatItems items;
         private readonly Dictionary<ulong, RemoteTarget> targets;
         private readonly Stopwatch clock;
+        private struct Volley
+        {
+            internal Vector3 First;
+            internal PelletDirection[] Extra;
+            internal int Count;
+        }
+
+        private readonly bool trace = Environment.GetEnvironmentVariable("RETUBED_COOP_REPLY") == "1";
+        public int LastCount { get; private set; }
         public Vector3 LastVelocity { get; private set; }
         public int Submitted { get; private set; }
         public int Spawned { get; private set; }
@@ -47,6 +57,8 @@ namespace RetubedCoop
             var variance = AccessTools.PropertyGetter(typeof(ItemRoundDef), nameof(ItemRoundDef.VelocityVariance));
             var random = AccessTools.PropertyGetter(typeof(UnityEngine.Random), nameof(UnityEngine.Random.value));
             var sample = generator.DeclareLocal(typeof(float));
+            // Keep partial shells local to this Fire call, including nested discharges.
+            var volley = generator.DeclareLocal(typeof(Volley));
             bool capture = false;
             int count = 0, samples = 0;
             foreach (var op in instructions)
@@ -65,35 +77,51 @@ namespace RetubedCoop
                 if (!op.Calls(ignore)) { yield return op; continue; }
                 count++;
                 yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(op);
+                yield return new CodeInstruction(OpCodes.Ldarg_2);
                 yield return new CodeInstruction(OpCodes.Ldloc, sample);
+                yield return new CodeInstruction(OpCodes.Ldloca, volley);
                 yield return CodeInstruction.Call(typeof(GuestFire), nameof(Projectile));
             }
             if (count != 1 || samples != 1) throw new InvalidOperationException("Unrecognized native projectile path.");
         }
 
-        private static void Projectile(Ballistics.ProjectileBuild build, Transform muzzle, Vector3 velocity, FirearmBase gun, float roll)
+        private static void Projectile(Ballistics.ProjectileBuild build, Transform muzzle, Vector3 velocity, FirearmBase gun, Barrel barrel, float roll, ref Volley volley)
         {
             FirearmBase.IgnoreOwnColliders(build, muzzle, velocity);
-            local?.OnLocalShot(gun, muzzle, velocity, roll);
+            local?.OnLocalShot(gun, barrel, muzzle, velocity, roll, ref volley);
         }
 
-        private void OnLocalShot(FirearmBase firearm, Transform muzzle, Vector3 velocity, float roll)
+        private void OnLocalShot(FirearmBase firearm, Barrel barrel, Transform muzzle, Vector3 velocity, float roll, ref Volley volley)
         {
             if (session.LocalHealth.HasValue && session.LocalHealth.Value.Phase != Life.Standing) return;
             if (!firearm.itemDef || !muzzle || !(velocity.sqrMagnitude > 0 && velocity.sqrMagnitude < float.MaxValue)) return;
-            var barrels = firearm.GetBarrels();
-            if (barrels.Length != 1 || !barrels[0].MuzzleTransform) return;
-            var chamber = barrels[0].chamber;
+            var chamber = barrel.chamber;
             if (chamber == null || !chamber.Loaded()) return;
             var round = chamber.LoadedRound();
-            if (round == null || !round.fired || !round.def || round.roundDef.NumProjectiles != 1 ||
-                !items.TryGetId(firearm.itemDef, out uint gunId) || !items.TryGetId(round.def, out uint roundId)) return;
-            if (!ReadDevices(barrels[0].AttachedMuzzles, roll, out var mods)) return;
-            LastVelocity = velocity;
+            if (round == null || !round.fired || !round.def) return;
+            int count = round.roundDef.NumProjectiles;
+            if (count < 1 || count > ShotRequest.MaxProjectiles || volley.Count >= count) return;
+            if (trace && count > 1) ReturnFireTrial.TracePellet(volley.Count, velocity);
+            if (volley.Count == 0)
+            {
+                volley.First = velocity;
+                if (count > 1) volley.Extra = new PelletDirection[count - 1];
+            }
+            else
+            {
+                var dir = velocity.normalized;
+                volley.Extra[volley.Count - 1] = new PelletDirection(dir.x, dir.y, dir.z);
+            }
+            if (++volley.Count != count) return;
+            int index = Array.IndexOf(firearm.GetBarrels(), barrel);
+            if ((uint)index > byte.MaxValue || !items.TryGetId(firearm.itemDef, out uint gunId) ||
+                !items.TryGetId(round.def, out uint roundId) || !ReadDevices(barrel.AttachedMuzzles, roll, out var mods)) return;
+            LastVelocity = volley.First;
+            LastCount = count;
             var p = muzzle.position;
-            var q = Quaternion.LookRotation(velocity);
+            var q = Quaternion.LookRotation(volley.First);
             var pose = new TrackedPose(p.x, p.y, p.z, q.x, q.y, q.z, q.w);
-            if (session.RequestShot(gunId, roundId, pose, clock.ElapsedMilliseconds, mods)) Submitted++;
+            if (session.RequestShot(gunId, roundId, pose, clock.ElapsedMilliseconds, mods, (byte)index, volley.Extra)) Submitted++;
         }
 
         private void OnRequest(ShotRequest shot)
@@ -101,7 +129,7 @@ namespace RetubedCoop
             if (!targets.TryGetValue(shot.Player, out var target) || !target.Active ||
                 !items.TryGetValue(shot.Weapon, out var weapon) || !items.TryGetValue(shot.Round, out var ammo) ||
                 !weapon.TryGetProperty<ItemFirearmDef>(out var firearm) ||
-                !ammo.TryGetProperty<ItemRoundDef>(out var round) || round.NumProjectiles != 1 ||
+                !ammo.TryGetProperty<ItemRoundDef>(out var round) || round.NumProjectiles != shot.Count ||
                 !round.ProjectileDef || !round.ParentType || Array.IndexOf(firearm.RoundTypes, round.ParentType) < 0)
                 return;
 
@@ -121,10 +149,27 @@ namespace RetubedCoop
             var source = Singleton<Player>.I.GetDamageSource();
             source.entity = target.Id;
             source.weaponName = DamageSourceUtility.GetWeaponName(weapon);
-            var velocity = rotation * Vector3.forward * speed;
-            Ballistics.Instance.Spawn(round.ProjectileDef.Baked(), velocity)
-                .WithPosition(muzzle).WithSource(source);
-            LastVelocity = velocity;
+            var forward = rotation * Vector3.forward;
+            // Validate the entire pattern before spawning any of it.
+            for (int i = 0; i < shot.Count - 1; i++)
+            {
+                var d = shot.Additional(i);
+                if (Vector3.Dot(forward, new Vector3(d.X, d.Y, d.Z)) <= 0) return;
+            }
+            var prefab = round.ProjectileDef.Baked();
+            LastVelocity = forward * speed;
+            for (int i = 0; i < shot.Count; i++)
+            {
+                var direction = forward;
+                if (i > 0)
+                {
+                    var d = shot.Additional(i - 1);
+                    direction = new Vector3(d.X, d.Y, d.Z).normalized;
+                }
+                Ballistics.Instance.Spawn(prefab, direction * speed).WithPosition(muzzle).WithSource(source);
+                if (trace && shot.Count > 1) ReturnFireTrial.TracePellet(i, direction * speed);
+            }
+            LastCount = shot.Count;
             Spawned++;
             if (session.Sandbox) RangeScores.GuestShot(eye);
         }

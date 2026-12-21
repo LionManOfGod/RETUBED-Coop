@@ -28,6 +28,7 @@ namespace RetubedCoop
         private sealed class Profile
         {
             internal float Length;
+            internal readonly HashSet<RoundTypeDef> Rounds = new HashSet<RoundTypeDef>();
             internal MuzzleDeviceProperties Properties;
             internal readonly HashSet<MountTypeDef> Accepts = new HashSet<MountTypeDef>();
             internal readonly HashSet<MountTypeDef> Fits = new HashSet<MountTypeDef>();
@@ -40,13 +41,14 @@ namespace RetubedCoop
             }
         }
 
-        private readonly Dictionary<uint, Profile> weapons = new Dictionary<uint, Profile>();
-        private readonly Dictionary<uint, Profile> accessories = new Dictionary<uint, Profile>();
+        private readonly Dictionary<ulong, Profile> weapons = new Dictionary<ulong, Profile>();
+        private readonly Dictionary<ulong, Profile> accessories = new Dictionary<ulong, Profile>();
 
-        private Profile Resolve(uint id, bool gun)
+        private Profile Resolve(uint id, bool gun, byte index = 0)
         {
+            ulong key = ((ulong)id << 8) | index;
             var cache = gun ? weapons : accessories;
-            if (cache.TryGetValue(id, out var known)) return known;
+            if (cache.TryGetValue(key, out var known)) return known;
             if (!items.TryGetValue(id, out var def) || (!gun && !def.HasProperty<ItemStorableDef>())) return null;
             ObjectHandle<GameObject> handle = null;
             try
@@ -56,8 +58,10 @@ namespace RetubedCoop
                 if (gun)
                 {
                     var barrels = handle.Object.GetComponentInChildren<FirearmBase>(true)?.GetBarrels();
-                    if (barrels == null || barrels.Length != 1) return cache[id] = null;
-                    var barrel = barrels[0];
+                    if (barrels == null || index >= barrels.Length) return cache[key] = null;
+                    var barrel = barrels[index];
+                    foreach (var type in barrel.chamber.compatibleRoundTypes)
+                        if (type.TryGetAsset(out var asset) && asset) profile.Rounds.Add(asset);
                     profile.Length = barrel.Length();
                     profile.AddMount(barrel.muzzleAttachmentMount);
                     if (barrel.hasDefaultMuzzle) profile.Properties = barrel.defaultMuzzle;
@@ -65,27 +69,27 @@ namespace RetubedCoop
                 else
                 {
                     if (!handle.Object.TryGetComponent<MuzzleDevice>(out var device) ||
-                        !handle.Object.TryGetComponent<Attachment>(out var part)) return cache[id] = null;
+                        !handle.Object.TryGetComponent<Attachment>(out var part)) return cache[key] = null;
                     profile.Properties = device.MuzzleProperties;
                     foreach (var point in part.AttachPoints)
                         foreach (var type in point.CompatibleMounts)
                             if (type.TryGetAsset(out var asset) && asset) profile.Fits.Add(asset);
                     foreach (var mount in part.SubMounts) profile.AddMount(mount);
                 }
-                return cache[id] = profile;
+                return cache[key] = profile;
             }
             catch (Exception e)
             {
                 Debug.LogWarning($"[Coop] Cannot resolve firing data for {def.name}: {e.Message}");
-                return cache[id] = null;
+                return cache[key] = null;
             }
             finally { handle?.Release(); }
         }
 
         private float Speed(ShotRequest shot, ItemRoundDef round)
         {
-            var profile = Resolve(shot.Weapon, true);
-            if (profile == null || !(profile.Length > 0 && profile.Length < float.MaxValue)) return 0;
+            var profile = Resolve(shot.Weapon, true, shot.Barrel);
+            if (profile == null || !profile.Rounds.Contains(round.ParentType) || !(profile.Length > 0 && profile.Length < float.MaxValue)) return 0;
             var mods = shot.Modifiers;
             var curve = round.VelMultCurve == null ? null : round.VelMultCurve.VelMultCurve;
             float length = profile.Length;
