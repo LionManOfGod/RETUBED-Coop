@@ -5,7 +5,10 @@ namespace RetubedCoop
 {
     public sealed partial class PoseSession
     {
-        private const int BalanceSize = 40;
+        private const int BalanceSize = 72;
+        internal Guid RewardId { get; private set; }
+        internal Resources3 Earned { get; private set; }
+        internal int EarnedXP { get; private set; }
         private readonly byte[] walletPacket = new byte[BalanceSize];
         private uint walletSequence;
         public int LocalBalance { get; private set; }
@@ -60,12 +63,25 @@ namespace RetubedCoop
         {
             if (Sandbox || host != null) return;
             LocalBalance = wallets.Balance(LocalId);
+            var local = wallets.Account(LocalId);
+            if (local != null)
+            {
+                RewardId = local.RewardId;
+                Earned = new Resources3(local.Meat, local.Metal, local.Mustard);
+                EarnedXP = local.Experience;
+            }
             ++walletSequence;
             foreach (var route in routes)
             {
                 PosePacket.WriteHeader(walletPacket, session, room, 12, route.Key);
                 PosePacket.Write(walletPacket, 32, walletSequence);
                 PosePacket.Write(walletPacket, 36, (uint)wallets.Balance(route.Key));
+                var account = wallets.Account(route.Key);
+                PosePacket.Write(walletPacket, 40, (uint)(account?.Meat ?? 0));
+                PosePacket.Write(walletPacket, 44, (uint)(account?.Metal ?? 0));
+                PosePacket.Write(walletPacket, 48, (uint)(account?.Mustard ?? 0));
+                PosePacket.Write(walletPacket, 52, (uint)(account?.Experience ?? 0));
+                (account?.RewardId ?? Guid.Empty).ToByteArray().CopyTo(walletPacket, 56);
                 Send(walletPacket, route.Value, BalanceSize);
             }
         }
@@ -77,6 +93,15 @@ namespace RetubedCoop
             uint sequence = PosePacket.Read(incoming, 32);
             uint value = PosePacket.Read(incoming, 36);
             if (value > int.MaxValue || (hasBalance && unchecked((int)(sequence - walletSequence)) <= 0)) return false;
+            int meat = (int)PosePacket.Read(incoming,40), metal = (int)PosePacket.Read(incoming,44);
+            int mustard = (int)PosePacket.Read(incoming,48), xp = (int)PosePacket.Read(incoming,52);
+            var bytes = new byte[16];
+            Array.Copy(incoming, 56, bytes, 0, 16);
+            var ledger = new Guid(bytes);
+            if ((meat | metal | mustard | xp) < 0 || (ledger == Guid.Empty && (meat | metal | mustard | xp) != 0)) return false;
+            RewardId = ledger;
+            Earned = new Resources3(meat, metal, mustard);
+            EarnedXP = xp;
             walletSequence = sequence;
             hasBalance = true;
             LocalBalance = (int)value;

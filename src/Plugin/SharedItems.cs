@@ -692,7 +692,14 @@ namespace RetubedCoop
                 var oldOwner = lease.Owner;
                 var oldHand = lease.Hand;
                 Drive(item, body, now);
-                if (body.Capsule && TryUseCapsule(item, body, now)) continue;
+                if (session.CampaignEnabled && !session.Sandbox && lease.Owner != 0 && lease.Owner != session.LocalId &&
+                    !lease.Stored && (oldOwner != lease.Owner || oldHand > Side.Right))
+                    Singleton<EventTracker>.I.Track(EventTracker.EventType.Grab, item);
+                if (body.Capsule && TryUseCapsule(item, body, now))
+                {
+                    Singleton<EventTracker>.I.Track(EventTracker.EventType.UsePowerup, body.Capsule, items[body.Content]);
+                    continue;
+                }
                 bool changed = resumed || oldOwner != lease.Owner || oldHand != lease.Hand;
                 if (!changed && now < nextSend) continue;
                 if (session.Playing && !changed && lease.Owner == 0 && item.Rigidbody.IsSleeping())

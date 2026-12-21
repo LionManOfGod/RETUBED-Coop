@@ -11,6 +11,15 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, Guid> profiles = new Dictionary<ulong, Guid>();
         private long nextProfile;
         public event Action<ulong, Guid> ProfileJoined;
+        internal IEnumerable<ulong> RewardGuests()
+        {
+            if (CampaignSeed.HasValue) return party.Keys;
+            var joined = new List<ulong>();
+            foreach (var id in routes.Keys)
+                if (profiles.ContainsKey(id)) joined.Add(id);
+            return joined;
+        }
+
         public bool ProfilesReady
         {
             get

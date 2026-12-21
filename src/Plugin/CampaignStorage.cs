@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace RetubedCoop
 {
-    internal sealed class CampaignStorage : IDisposable
+    internal sealed partial class CampaignStorage : IDisposable
     {
         private static CampaignStorage active;
         private readonly Harmony patch = new Harmony("org.retubed.coop.stash");
@@ -31,6 +31,7 @@ namespace RetubedCoop
             this.trial = trial;
             slot = directory;
             Stock = new CampaignStock(directory);
+            RecoverReward();
             session.ProfileJoined += Bind;
         }
 

@@ -16,7 +16,7 @@ namespace RetubedCoop
     {
         private readonly GameObject root = new GameObject("Co-op work order test");
         private readonly UnityAction<Event, object, object[]> handle;
-        private readonly Objective tube, extracted, kills;
+        private readonly Objective tube, extracted, kills, grabs, capsules;
         private readonly List<ItemDef> items = new List<ItemDef>();
         private readonly List<ItemDef> sent = new List<ItemDef>();
 
@@ -38,6 +38,8 @@ namespace RetubedCoop
                 order.objectives.Add(goal);
                 return goal;
             }
+            grabs = Add(Event.Grab);
+            capsules = Add(Event.UsePowerup);
             kills = Add(Event.Kill);
             tube = Add(Event.FacilityItemExtractedViaTube);
             extracted = Add(Event.FacilityItemExtracted);
@@ -48,6 +50,11 @@ namespace RetubedCoop
 
         private void Observe(Event kind, object source, object[] data)
         {
+            if (kind == Event.Grab || kind == Event.UsePowerup)
+            {
+                handle(kind, source, data);
+                return;
+            }
             if (kind != Event.FacilityItemExtracted && kind != Event.FacilityItemExtractedViaTube) return;
             if (!ReferenceEquals(source, Singleton<Facility>.I) || data.Length != 1 || !(data[0] is ItemDef item))
                 throw new InvalidOperationException("Invalid guest extraction payload.");
@@ -79,6 +86,13 @@ namespace RetubedCoop
             Test(guest.Id, 1);
             Test(player.AIEntity, 2);
             Debug.Log("[Orders] PASS host and guest kill objectives preserve shooter.");
+            if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HEAL") is "1" or "mouth")
+            {
+                // The trial uses one guest capsule, then crushes one native host capsule.
+                if (grabs.progress == 0 || capsules.progress != 2)
+                    throw new InvalidOperationException($"Missing guest pickup or powerup credit: {grabs.progress}/{capsules.progress}");
+                Debug.Log("[Orders] PASS shared pickup and powerup objectives.");
+            }
         }
 
         public void Dispose()

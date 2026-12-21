@@ -28,6 +28,10 @@ namespace RetubedCoop
         private CampaignStorage storage;
         private CampaignOrders orders;
         private OrderCredit orderCredit;
+        private OrderRewards rewards;
+        private PersonalRewards personal;
+        private bool rewardTriggered;
+        private bool RewardTrial => smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REWARD") == "1";
         private CampaignWrist wrist;
         private WorkOrderManager.WorkOrderSaveData beforeGuest;
         private readonly List<SharedItems.Carry> carried = new List<SharedItems.Carry>();
@@ -147,6 +151,8 @@ namespace RetubedCoop
                 }
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage?.Stock);
                 session.SetProfile(CampaignAccount.Profile(data));
+                rewards = new OrderRewards(session, storage);
+                personal = new PersonalRewards(data);
                 if (!guest) session.Departing += now =>
                 {
                     orders?.Save(now, true);
@@ -206,9 +212,30 @@ namespace RetubedCoop
 
         private void CheckReturnedHub(long now)
         {
-            if (!session.HasPage || session.Tracks.Count != 1 || (guest && !session.LocalHealth.HasValue) ||
+            if (!session.HasPage || (session.Tracks.Count != 1 && !(RewardTrial && rewardTriggered)) || (guest && !session.LocalHealth.HasValue) ||
                 (menu && guest && !arrived)) return;
-            if (session.StashCount != (sandboxReturn ? 0 : 1) || appliedPhase != Life.Standing || player.CurrentHealth != player.MaxHealth ||
+            if (RewardTrial && hubVerifiedAt != 0)
+            {
+                if (!guest && !rewardTriggered)
+                {
+                    if (now < hubVerifiedAt) return;
+                    storage.TrialReward(items);
+                    rewardTriggered = true;
+                    hubVerifiedAt = now + 2000;
+                }
+                if (session.StashCount != 2 || session.LocalBalance != (guest ? 23 : 63) ||
+                    session.EarnedXP < 11 || session.Earned.Meat != 3 || session.Earned.Metal != 4 ||
+                    session.Earned.Mustard != 5 || ExperienceManager.CurrentExperience < 11 ||
+                    EconomyManager.CurrentMeat < 3 || EconomyManager.CurrentMetal < 4 || EconomyManager.CurrentMustard < 5)
+                    return;
+                if (guest && !rewardTriggered)
+                {
+                    rewardTriggered = true;
+                    hubVerifiedAt = now + 700;
+                }
+                if (now >= hubVerifiedAt) Logger.LogInfo("PASS shared task payout and private stash.");
+            }
+            else if (session.StashCount != (sandboxReturn ? 0 : 1) || appliedPhase != Life.Standing || player.CurrentHealth != player.MaxHealth ||
                 (!guest && wallets.Balance(session.LocalId) != (sandboxReturn ? 0 : 40)))
                 throw new InvalidOperationException("Unexpected account or health after Hub return.");
             if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 1200 : menu ? 3800 : 2500);
@@ -236,7 +263,7 @@ namespace RetubedCoop
                 if (menu && session?.CampaignSeed == null) UpdateStation(now);
                 else CloseStation();
                 if (session == null && (!smoke || !menu)) return;
-                if (smoke && now > (CampaignTravel.ChainTrial ? 480000 : campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
+                if (smoke && now > (CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (session == null) return;
                 storage?.Stock.RequireClean();
@@ -462,6 +489,7 @@ namespace RetubedCoop
                     sandboxItems?.Update(now);
                     shared.Update(now, smoke);
                     bank?.Update(now);
+                    personal?.Update(session);
                     stores?.Update(now,stashPanel?.Verified == true);
                     recycler?.Update(now);
                 }
@@ -912,6 +940,12 @@ namespace RetubedCoop
 
         private void StopSession()
         {
+            var endingRewards = personal;
+            personal = null;
+            try { endingRewards?.Dispose(); }
+            catch (Exception error) { Logger.LogError(error); }
+            rewards?.Dispose();
+            rewards = null;
             var closingOrders = orders;
             orders = null;
             if (session != null && !session.Sandbox)

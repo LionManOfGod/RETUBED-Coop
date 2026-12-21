@@ -273,6 +273,7 @@ namespace RetubedCoop
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
             if (host == null && length >= 4 && incoming[3] == 4) return ReceiveShot(source, length, now);
+            if (length >= 4 && incoming[3] == 12) return ReceiveBalance(length);
             if (length >= 4 && incoming[3] == 42) return ReceiveOrders(length);
             if (length >= 4 && incoming[3] == 41) return ReceiveSlowdown(length);
             if (length >= 4 && incoming[3] == 40) return ReceiveScan(source,length,now);
@@ -307,7 +308,6 @@ namespace RetubedCoop
             if (length == withdrawal.Length) return ReceiveWithdrawal(source, length, now);
             if (length >= TubeSize && (incoming[3] == 16 || incoming[3] == 17)) return ReceivePack(source, length, now);
             if (length == ResourceSize) return ReceiveResources(source, length, now);
-            if (length == BalanceSize) return ReceiveBalance(length);
             if (length == VoicePacket.Size) return ReceiveVoice(source, length, now);
             if (length == WorldPing.Size) return ReceivePing(source, length, now);
             if (host != null && length == ShotRequest.AckSize) return ReceiveReceipt(length);

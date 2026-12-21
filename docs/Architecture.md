@@ -37,7 +37,31 @@ states, and each objective's progress and target. The guest uses detached
 rows in the native wrist list and detail dialog. It keeps read marks
 in memory for the scene, hides and blocks abandonment, and never adds
 display rows to the guest's running orders. The host remains the only
-source of campaign progress. Guest gameplay credit is a separate task.
+source of campaign progress.
+
+### Contribution and shared rewards
+
+On the host, generic and procedural kill handlers accept the host or any
+tracked squad entity after the game's filters run. The damage source
+stays unchanged. The host publishes native grab and capsule events for
+accepted guest actions. A committed guest tube deposit emits both native
+extraction events per serialized part. Opening a grid, withdrawing from
+it and rejected transfers give no extraction credit.
+
+The host intercepts the native completion payout after the loot roll.
+It serializes each reward once and writes a pending payout in the slot
+before paying anyone. Each account update includes the full payout and
+its receipt. A restart replays remaining recipients before wallet binding.
+Named story receipts use the work order reference. Generated orders use
+a receipt per live assignment. Recreating a generated assignment after
+a crash can lose this association. Campaign unlock flags stay host-side.
+
+The account's optional reward section stores a marker, ledger GUID, four
+nonnegative totals and length-prefixed receipt strings. Earlier accounts
+load with zero totals. The private balance packet carries cumulative
+amounts so repeats cannot issue additional rewards. Native resource
+spending is recorded locally per ledger. XP updates avoid replaying
+native level-up loot when a player reconnects.
 
 ## Hub station
 
@@ -75,13 +99,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v27 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v28 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 27 |
+| 2 | Version 28 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -542,9 +566,11 @@ count starts at bit 8. Other VendOS applications still need integration.
 ## Personal ATM balances
 
 ATM navigation and the displayed balance are local. Each host wallet is
-keyed by player stream for this session. Type 12 is a 40-byte direct
+keyed by player stream for this session. Type 12 is a 72-byte direct
 balance update with the recipient in the header, sequence at byte 32
-and nonnegative balance at 36. Type 13 is a 48-byte withdrawal request
+and nonnegative balance at 36. Cumulative task meat, metal, mustard and XP
+occupy bytes 40 through 55. The last 16 bytes identify the recipient’s
+reward ledger for local spending. Type 13 is a 48-byte withdrawal request
 with sequence, tracked pose time, outlet position hash and denomination
 at offsets 32, 36, 40 and 44. Requests retry for 450 ms. The host checks
 the sender, current pose, proximity, player state, machine availability,

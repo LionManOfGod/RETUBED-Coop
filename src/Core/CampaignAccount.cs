@@ -8,13 +8,19 @@ namespace RetubedCoop
     // One host writer per campaign. Native object records never come from a guest.
     public sealed class CampaignAccount
     {
-        private const int Magic = 0x31434352, MaxItems = 10000, MaxBytes = 32 * 1024 * 1024;
+        private const int Magic = 0x31434352, RewardMagic = 0x32434352, MaxItems = 10000, MaxBytes = 32 * 1024 * 1024;
         private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
         private readonly string path;
         private readonly Guid profile;
         private readonly List<string> stash = new List<string>();
         public IReadOnlyList<string> Stash => stash;
         public int Balance { get; private set; }
+        private readonly HashSet<string> receipts = new HashSet<string>(StringComparer.Ordinal);
+        internal Guid RewardId { get; private set; }
+        internal int Meat { get; private set; }
+        internal int Metal { get; private set; }
+        internal int Mustard { get; private set; }
+        internal int Experience { get; private set; }
         internal Guid Owner => profile;
         internal bool Exists => File.Exists(path);
         internal bool InFolder(string directory) => string.Equals(Path.GetFullPath(path),
@@ -54,7 +60,8 @@ namespace RetubedCoop
             using (var input = File.OpenRead(path))
             using (var reader = new BinaryReader(input, Utf8))
             {
-                if (input.Length > MaxBytes || reader.ReadInt32() != Magic ||
+                int format = reader.ReadInt32();
+                if (input.Length > MaxBytes || (format != Magic && format != RewardMagic) ||
                     new Guid(reader.ReadBytes(16)) != profile) throw new InvalidDataException("Wrong account format or owner.");
                 Balance = reader.ReadInt32();
                 int count = reader.ReadInt32();
@@ -64,6 +71,30 @@ namespace RetubedCoop
                     int size = reader.ReadInt32();
                     if (size <= 0 || size > input.Length - input.Position) throw new InvalidDataException("Invalid stash record.");
                     stash.Add(Utf8.GetString(reader.ReadBytes(size)));
+                }
+                // Legacy accounts ended after the last stash record.
+                if (format == Magic)
+                {
+                    if (input.Position != input.Length) throw new InvalidDataException("Trailing legacy account data.");
+                    return;
+                }
+                if (input.Length - input.Position < 40) throw new InvalidDataException("Truncated work order receipts.");
+                if (reader.ReadInt32() != 0x3152574F) throw new InvalidDataException("Invalid reward data.");
+                RewardId = new Guid(reader.ReadBytes(16));
+                if (RewardId == Guid.Empty) throw new InvalidDataException("Missing reward ledger.");
+                Meat = reader.ReadInt32();
+                Metal = reader.ReadInt32();
+                Mustard = reader.ReadInt32();
+                Experience = reader.ReadInt32();
+                int paid = reader.ReadInt32();
+                if ((Meat | Metal | Mustard | Experience | paid) < 0 || paid > 100000)
+                    throw new InvalidDataException("Invalid reward totals.");
+                for (int i = 0; i < paid; i++)
+                {
+                    int size = reader.ReadInt32();
+                    if (size <= 0 || size > 4096 || size > input.Length - input.Position ||
+                        !receipts.Add(Utf8.GetString(reader.ReadBytes(size))))
+                        throw new InvalidDataException("Invalid work order receipt.");
                 }
                 if (input.Position != input.Length) throw new InvalidDataException("Trailing account data.");
             }
@@ -103,6 +134,35 @@ namespace RetubedCoop
             catch { stash.Insert(index, record); throw; }
         }
 
+        internal bool Paid(string key) => receipts.Contains(key);
+
+        internal void Reward(string key, int money, int meat, int metal, int mustard, int xp, string[] additions)
+        {
+            if (Paid(key)) return;
+            if (string.IsNullOrEmpty(key) || Utf8.GetByteCount(key) > 4096 || receipts.Count >= 100000 ||
+                (money | meat | metal | mustard | xp) < 0) throw new InvalidDataException("Invalid work order reward.");
+            var before = (Meat, Metal, Mustard, Experience, RewardId);
+            if (RewardId == Guid.Empty) RewardId = Guid.NewGuid();
+            receipts.Add(key);
+            try
+            {
+                checked
+                {
+                    Meat += meat;
+                    Metal += metal;
+                    Mustard += mustard;
+                    Experience += xp;
+                    Save(Balance + money, additions);
+                }
+            }
+            catch
+            {
+                (Meat, Metal, Mustard, Experience, RewardId) = before;
+                receipts.Remove(key);
+                throw;
+            }
+        }
+
         public void Save(int balance, params string[] additions)
         {
             if (balance < 0 || additions.Length > MaxItems - stash.Count) throw new InvalidDataException("Account limits exceeded.");
@@ -110,12 +170,23 @@ namespace RetubedCoop
             using (var output = new FileStream(pending, FileMode.Create, FileAccess.Write, FileShare.None))
             using (var writer = new BinaryWriter(output, Utf8))
             {
-                writer.Write(Magic);
+                writer.Write(receipts.Count == 0 ? Magic : RewardMagic);
                 writer.Write(profile.ToByteArray());
                 writer.Write(balance);
                 writer.Write(stash.Count + additions.Length);
                 foreach (var record in stash) WriteRecord(writer, record);
                 foreach (var record in additions) WriteRecord(writer, record);
+                if (receipts.Count > 0)
+                {
+                    writer.Write(0x3152574F);
+                    writer.Write(RewardId.ToByteArray());
+                    writer.Write(Meat);
+                    writer.Write(Metal);
+                    writer.Write(Mustard);
+                    writer.Write(Experience);
+                    writer.Write(receipts.Count);
+                    foreach (var receipt in receipts) WriteRecord(writer, receipt);
+                }
                 writer.Flush();
                 output.Flush(true);
             }

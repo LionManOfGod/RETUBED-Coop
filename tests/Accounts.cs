@@ -99,9 +99,59 @@ static partial class Program
         Console.WriteLine("PASS private room codes, peer restrictions, discovery and gameplay");
     }
 
+    static void Rewards()
+    {
+        var directory = Directory.CreateTempSubdirectory("coop-rewards-");
+        try
+        {
+            var ids = Enumerable.Range(0,4).Select(_ => Guid.NewGuid()).ToArray();
+            var slot = directory.FullName;
+            var wallets = new Wallets();
+            var loot = new[] { "rolled-item-one", "rolled-item-two" };
+            for (int i = 0; i < ids.Length; i++)
+            {
+                var account = new CampaignAccount(slot, ids[i]);
+                account.Save(i * 100, "original");
+                var legacy = new CampaignAccount(slot, ids[i]);
+                // Simulate interruption after only two accounts received the reward.
+                if (i < 2) legacy.Reward("story", 23, 3, 4, 5, 11, loot);
+            }
+            for (int i = 0; i < ids.Length; i++)
+            {
+                ulong player = (ulong)(i + 1);
+                var account = new CampaignAccount(slot, ids[i]);
+                wallets.Bind(player, account);
+                account.Reward("story", 23, 3, 4, 5, 11, loot);
+                wallets.Refresh(player);
+                var saved = new CampaignAccount(slot, ids[i]);
+                Check(saved.Paid("story") && saved.Stash.Skip(1).SequenceEqual(loot) &&
+                    saved.Balance == i * 100 + 23 && wallets.Balance(player) == saved.Balance &&
+                    saved.Meat == 3 && saved.Metal == 4 && saved.Mustard == 5 && saved.Experience == 11 &&
+                    saved.RewardId != Guid.Empty, "full four-player reward and replay protection");
+                saved.Remove(1);
+                saved.Reward("story", 23, 3, 4, 5, 11, loot);
+                Check(saved.Stash.Count == 2 && saved.Balance == account.Balance, "withdrawn reward cannot be replayed");
+                bool failed = false;
+                try { saved.Reward("broken", 1,2,3,4,5,new[]{""}); }
+                catch (InvalidDataException) { failed = true; }
+                Check(failed && !saved.Paid("broken") && saved.Meat == 3 && saved.Experience == 11 &&
+                    !new CampaignAccount(slot, ids[i]).Paid("broken"), "failed payout rolls back receipt and resources");
+                string path = Path.Combine(slot, ids[i].ToString("N") + ".account");
+                using (var stream = File.OpenWrite(path))
+                    stream.SetLength(stream.Length - (40 + 4 + "story".Length));
+                failed = false;
+                try { new CampaignAccount(slot, ids[i]); } catch (InvalidDataException) { failed = true; }
+                Check(failed, "missing receipt block cannot be mistaken for a legacy account");
+            }
+        }
+        finally { directory.Delete(true); }
+        Console.WriteLine("PASS full four-player rewards, interrupted payout replay and failed writes");
+    }
+
     static void Accounts()
     {
         Stock();
+        Rewards();
         PrivateRooms();
         var key = Guid.NewGuid();
         using (var room = new HubDiscovery(IPAddress.Loopback, 91, 654321, key))
@@ -283,13 +333,29 @@ static partial class Program
                 tick += 30;
             }
             Check(moves == 2 && guest.PageStart == 6 && guest.Visible[0] == 42, "deposit and paging");
+            var paidWallets = new Wallets();
+            var recipient = new CampaignAccount(Path.Combine(path.FullName, "paid"), profile);
+            paidWallets.Bind(guest.LocalId, recipient);
+            recipient.Reward("story/tube", 23, 3, 4, 5, 11, new[] { "reward gear" });
+            paidWallets.Refresh(guest.LocalId);
+            gear.Add(81);
+            host.RefreshStash(guest.LocalId);
+            host.PublishBalances(paidWallets);
+            host.PublishBalances(paidWallets);
+            host.Pump(805);
+            Thread.Sleep(20);
+            guest.Pump(825);
+            Check(guest.Visible[1] == 81 && guest.StashCount == 8 && guest.PageStart == 6 &&
+                guest.RewardId == recipient.RewardId && guest.EarnedXP == 11 && guest.LocalBalance == 23 &&
+                guest.Earned.Meat == 3 && guest.Earned.Metal == 4 && guest.Earned.Mustard == 5 &&
+                host.RewardId == Guid.Empty, "reward ledger and live private stash refresh");
             Console.WriteLine("PASS private stash pages, withdrawal retries, deposit and paging");
             rival.Publish(Frame(1, 950));
             rival.SetProfile(profile);
             rival.Pump(960);
             Thread.Sleep(20);
             host.Pump(970);
-            Check(!host.ProfilesReady && joins == 1, "reject duplicate profile");
+            Check(!host.ProfilesReady && joins == 1 && host.RewardGuests().Single() == guest.LocalId, "reject duplicate profile");
             Console.WriteLine("PASS private campaign profile binding, retries and duplicate refusal");
             guest.DisconnectHub();
             guest.Publish(Frame(2, 1000));
@@ -299,7 +365,7 @@ static partial class Program
             rival.Pump(1400);
             Thread.Sleep(20);
             host.Pump(1410);
-            Check(joins == 2 && host.ProfilesReady, "same profile rejoined after disconnect");
+            Check(joins == 2 && host.ProfilesReady && host.RewardGuests().Single() == rival.LocalId, "same profile rejoined after disconnect");
             host.DisconnectHub();
             Thread.Sleep(20);
             rival.Pump(1420);

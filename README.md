@@ -272,7 +272,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 27. Magazines preserve up to
+seconds. Both peers need protocol version 28. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -308,8 +308,24 @@ Guests see the host's active work orders in their wrist menus in the Hub
 and facilities. The list refreshes about once a second and includes
 objectives, progress, help text and rewards in the host's language.
 Reading these entries leaves the guest's saved history alone. Only the
-host can abandon an order. Guest objective credit and synchronized NPC
-conversations remain unfinished.
+host can abandon an order. Guest kills, pickup of shared items, capsule
+use and confirmed pneumatic extractions count toward matching objectives.
+NPC conversations and other guest-only actions still need integration.
+
+Each member gets the **full** task reward. In the Hub this includes the host
+and connected guests with loaded profiles. In a facility it includes the
+whole deployed party, even downed players and players who lose connection.
+Joining later does not grant earlier rewards. The host rolls the loot once.
+Every recipient gets the same saved items in their private stash, full cash
+in their wallet, personal resources and XP. Resources beyond native storage
+capacity wait for room. Keep each PC's `build/lab/coop/personal` folder
+to preserve its spending history. Unsupported stash assemblies can still
+be unavailable for withdrawal.
+
+To test equal rewards use `RETUBED_COOP_TRIAL_REWARD=1` with the paired
+Hub exit trial. It completes the same task twice in the disposable host
+profile, reloads both accounts and compares the exact item records and
+the change in each player's money, XP and resources.
 
 Each player has a private stash panel in the Hub. Hold a shared item
 over Store for half a second to put it in your stash. Other players

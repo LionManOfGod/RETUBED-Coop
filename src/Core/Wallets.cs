@@ -19,6 +19,8 @@ namespace RetubedCoop
             balances.Add(player, account.Balance);
         }
 
+        internal void Refresh(ulong player) => balances[player] = accounts[player].Balance;
+
         private void Set(ulong player, int value)
         {
             if (accounts.TryGetValue(player, out var account)) account.Save(value);

@@ -109,6 +109,13 @@ namespace RetubedCoop
             return true;
         }
 
+        internal void RefreshStash(ulong id)
+        {
+            if (host != null || CampaignSeed.HasValue || ReadStash == null || !plans.TryGetValue(id, out var plan)) return;
+            plan.Contents = ReadStash(id);
+            nextPage = 0;
+        }
+
         private void TickStash(long now)
         {
             if (CampaignSeed.HasValue) return;

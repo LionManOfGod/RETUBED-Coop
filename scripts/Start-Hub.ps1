@@ -293,6 +293,10 @@ try {
                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS two guest payments and one unlock' -Quiet)) {
                     throw "Coin lock payment failed in $path"
                 }
+                if ($env:RETUBED_COOP_TRIAL_REWARD -eq '1' -and
+                    !(Select-String -LiteralPath $path -SimpleMatch 'PASS shared task payout and private stash.' -Quiet)) {
+                    throw 'Missing shared task payout confirmation.'
+                }
                 if ($env:RETUBED_COOP_TRIAL_HUB_EXIT -eq '1' -and
                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS party extracted to Hub with full health and private stash' -Quiet)) {
                     throw "Party extraction failed in $path"
