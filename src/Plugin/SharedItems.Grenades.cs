@@ -132,7 +132,7 @@ namespace RetubedCoop
                 }
                 if (Cap != null)
                 {
-                    if (!Cap.Turn(Rotation(hand))) return;
+                    if (!Cap.Turn(Rotation(hand),frame.CapButton,main == Side.Right)) return;
                 }
                 else if ((delta-start).sqrMagnitude < .10f*.10f || delta.sqrMagnitude < .12f*.12f) return;
                 tracking = false;

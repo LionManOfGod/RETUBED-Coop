@@ -8,8 +8,10 @@ namespace RetubedCoop
 {
     internal sealed partial class HandoffTrial
     {
-        private readonly bool pinTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") is "1" or "M84" or "No69";
-        private readonly bool capTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") == "No69";
+        private readonly bool pinTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") is "1" or "M84" or "No69" or "Buttons" or "RightButtons";
+        private readonly bool capTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") is "No69" or "Buttons" or "RightButtons";
+        private readonly bool buttonTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") is "Buttons" or "RightButtons";
+        private readonly bool rightButtons = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PIN") == "RightButtons";
         private bool sawThread, sawPause, sawReverse;
         private byte partialTurn;
         private long capRemovedAt;
@@ -269,7 +271,7 @@ namespace RetubedCoop
         public PoseFrame Reach(SharedItems shared, PoseFrame frame, long now)
         {
             var state = GunState(shared);
-            if (state.Id == 0 || released) return frame;
+            if (state.Id == 0 || released || (pinTrial && shared.Count == 0)) return frame;
             var p = granted == 0 ? state.Pose : initial;
             float lift = granted == 0 ? 0 : Mathf.Clamp01((now - granted) / 600f) * .52f;
             var head = new TrackedPose(p.X, p.Y + .85f, p.Z + .4f, 0, 0, 0, 1);
@@ -287,7 +289,7 @@ namespace RetubedCoop
                         var pin = shared.TrialPin(state);
                         float degrees = elapsed < 1700 ? .4f*(elapsed-850) :
                             elapsed < 2450 ? -.4f*(elapsed-2100) : -140+.4f*(elapsed-2450);
-                        var q = Quaternion.AngleAxis(degrees,shared.TrialCapAxis(state.Id));
+                        var q = buttonTrial ? Quaternion.identity : Quaternion.AngleAxis(degrees,shared.TrialCapAxis(state.Id));
                         offHand = new TrackedPose(pin.x,pin.y,pin.z,q.x,q.y,q.z,q.w);
                     }
                     if (capRemovedAt != 0 && now > capRemovedAt+450)
@@ -297,7 +299,11 @@ namespace RetubedCoop
                         hand = new TrackedPose(hand.X,hand.Y+time*4,hand.Z-time*5,q.x,q.y,q.z,q.w);
                         released = time > .15f;
                     }
-                    return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,offHand,hand),twist,!released);
+                    byte button = !buttonTrial || !twist ? (byte)0 : elapsed >= 2100 && elapsed < 2500 ? (byte)1 : (byte)2;
+                    if (rightButtons)
+                        return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,hand,offHand),
+                            !released,twist,scriptedCap:button == 0 ? (byte)0 : (byte)(3-button));
+                    return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,offHand,hand),twist,!released,scriptedCap:button);
                 }
                 bool second = twoPins && elapsed >= 1800;
                 if (second) elapsed -= 950;
@@ -542,6 +548,7 @@ namespace RetubedCoop
                         Debug.Log("[Pins] Ribbon released in flight.");
                     }
                     if (!sawPause || !sawReverse || !sawThread || !leverOut || !blastSeen || shared.Count != 0) return false;
+                    if (buttonTrial) Debug.Log("[Pins] PASS stationary wrist button turns.");
                     Debug.Log("[Pins] PASS shared item handoff, cap, ribbon, impact and retirement");
                     return true;
                 }

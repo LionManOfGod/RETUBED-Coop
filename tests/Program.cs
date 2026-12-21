@@ -522,6 +522,22 @@ static partial class Program
         Step(1100);
         Check(guest.State.Progress == 100,"right hand grip");
         var sessionKey = Guid.NewGuid().ToByteArray();
+        for (byte button=1;button<=2;button++)
+        {
+            bool left = button == 1;
+            var grip = new Grip(10,5,80);
+            var capFrame = new PoseFrame(7,1,h,hand,hand,leftGrip:left ? default : grip,rightGrip:left ? grip : default,
+                leftSqueeze:left,rightSqueeze:!left,capButton:button);
+            var capPacket = new PosePacket(1,capFrame);
+            var bytes = new byte[capPacket.Length];
+            Check(capPacket.Encode(bytes,sessionKey,7) && PosePacket.TryDecode(bytes,bytes.Length,sessionKey,7,out var result) &&
+                result.Frame.CapButton == button && result.Frame.RescueHand == Side.None &&
+                (left ? result.Frame.RightGrip : result.Frame.LeftGrip).Trigger == 80,"cap controls preserve trigger and rescue fields");
+            bytes[325] = 12;
+            Check(!PosePacket.TryDecode(bytes,bytes.Length,sessionKey,7,out _),"invalid cap direction");
+        }
+        Check(!new PoseFrame(1,1,h,hand,hand,capButton:1).IsValid &&
+            !new PoseFrame(1,1,h,hand,hand,leftGrip:new Grip(1,1),capButton:2).IsValid,"cap requires two hands");
         var grabPacket = new PosePacket(1,pose);
         var grabBytes = new byte[grabPacket.Length];
         Check(grabPacket.Encode(grabBytes,sessionKey,7) &&

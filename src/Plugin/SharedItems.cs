@@ -1080,7 +1080,19 @@ namespace RetubedCoop
             contact = default;
         }
 
-        public PoseFrame Request(PoseFrame p, bool gripLeft, bool gripRight, byte leftTrigger = 0, byte rightTrigger = 0)
+        private byte CapInput(Contact contact, Grip main, InteractionHand off, byte? scripted)
+        {
+            if (!contact.Matches(main) || !views.TryGetValue(main.Id,out var view) ||
+                view.State.Grenade != 8 || view.Grenade?.Cap == null) return 0;
+            if (scripted.HasValue) return scripted.Value;
+            var input = Singleton<Footlong.Input>.I;
+            if (!input || !off || off.IsHoldingSomething) return 0;
+            bool primary = input.GetButton(Footlong.Input.XRKeyCode.Primary,off.xrHand);
+            bool secondary = input.GetButton(Footlong.Input.XRKeyCode.Secondary,off.xrHand);
+            return primary == secondary ? (byte)0 : primary ? (byte)1 : (byte)2;
+        }
+
+        public PoseFrame Request(PoseFrame p, bool gripLeft, bool gripRight, byte leftTrigger = 0, byte rightTrigger = 0, byte? scriptedCap = null)
         {
             waitLeft &= gripLeft;
             waitRight &= gripRight;
@@ -1098,12 +1110,15 @@ namespace RetubedCoop
             var rightRef = Reference(right, player.RightInteractionHand);
             bool braceLeft = CurrentMount(contactLeft) && rightRef.IsValid && contactLeft.Fore != 0 && contactLeft.Matches(right) && p.LeftGun.Item == 0;
             bool braceRight = CurrentMount(contactRight) && leftRef.IsValid && contactRight.Fore != 0 && contactRight.Matches(left) && p.RightGun.Item == 0;
+            byte capButton = p.LeftGun.Item != 0 || p.RightGun.Item != 0 ? (byte)0 :
+                right.Id != 0 ? CapInput(contactLeft,right,player.LeftInteractionHand,scriptedCap) :
+                CapInput(contactRight,left,player.RightInteractionHand,scriptedCap);
             return requested = new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
                 p.LeftGun, p.RightGun, braceLeft ? right.WithTrigger(contactLeft.Mount != null ? leftTrigger : (byte)0) : left.WithTrigger(leftTrigger),
                 braceRight ? left.WithTrigger(contactRight.Mount != null ? rightTrigger : (byte)0) : right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot, p.Pockets,
                 contactLeft.Fore == 0 && contactLeft.Matches(right) && !contactLeft.Support && p.LeftGun.Item == 0,
                 contactRight.Fore == 0 && contactRight.Matches(left) && !contactRight.Support && p.RightGun.Item == 0,
-                leftRef, rightRef, braceLeft ? contactLeft.Fore : braceRight ? contactRight.Fore : (byte)0);
+                leftRef, rightRef, braceLeft ? contactLeft.Fore : braceRight ? contactRight.Fore : (byte)0,capButton:capButton);
         }
 
         public void Dispose()

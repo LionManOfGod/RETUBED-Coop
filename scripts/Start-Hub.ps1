@@ -571,7 +571,10 @@ try {
         if ($Rifle -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS rifle aim and release' -Quiet)) {
             throw 'Missing rifle foregrip verification.'
         }
-        if ($Handoff -and $env:RETUBED_COOP_TRIAL_PIN -eq 'No69') {
+        if ($Handoff -and $env:RETUBED_COOP_TRIAL_PIN -in 'No69','Buttons','RightButtons') {
+            if ($env:RETUBED_COOP_TRIAL_PIN -in 'Buttons','RightButtons' -and !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Pins] PASS stationary wrist button turns.' -Quiet)) {
+                throw 'Missing button-only turn'
+            }
             foreach ($proof in @('[Pins] Partial cap turn retained','[Pins] Reverse turn reduced cap progress','[Pins] Cap removed.',
                     '[Pins] Ribbon released in flight.', '[Pins] PASS shared item handoff, cap, ribbon, impact and retirement')) {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }

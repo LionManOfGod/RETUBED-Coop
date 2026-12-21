@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v33 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v34 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -124,7 +124,7 @@ Header offsets are in bytes.
 | 264, 292 | Left and right holster world poses, zero if absent, otherwise within 1.5 m of head |
 | 320 | Bits 0–27 mark additional pockets. Bits 28 and 29 indicate left and right empty-hand slide grips. Bits 30 and 31 indicate left and right grip references |
 | 324 | Foregrip selection. Zero is idle, 1–127 select built-in grips, 128–151 select mounted parts |
-| 325 | Rescue hand, 0 idle, 1 left, 2 right |
+| 325 | Bits 0–1 rescue hand (0 idle, 1 left, 2 right), bits 2–3 cap button (0 idle, 1 primary, 2 secondary). Upper bits must be zero. |
 | 326 | If rescuing, the other player's nonzero 64-bit ID |
 | After rescue field | In increasing set-bit order, one nonzero capacity byte and one world pose per pocket |
 | After pockets | Optional left then right controller-relative references. Each requires a grip request for that hand and a position within 25 cm of the controller |
@@ -334,7 +334,11 @@ grip preserves partial travel. Guests rotate and translate the cap mesh
 on a separate pivot. The No. 69 uses the native ribbon and impact logic.
 Grenade throws also transfer angular velocity from successive hand poses,
 limited to 18 radians per second. Samples over 150 ms apart or over
-90 degrees apart supply no spin. Guest button-assisted turning is open.
+90 degrees apart supply no spin. A cap button requires an offhand
+squeeze and an opposite grip. The host checks physical contact, tracking
+age and the prefab's button setting before applying the configured step,
+direction and return stroke. Buttons use the cap hand's mapping and
+leave weapon trigger values intact. Pressing both supplies no turn.
 
 Remote hitboxes derive from PlayerHitbox for native melee overlap queries.
 A session hook redirects MeleeHit for these volumes to the corresponding

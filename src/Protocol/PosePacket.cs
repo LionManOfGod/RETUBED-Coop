@@ -8,7 +8,7 @@ namespace RetubedCoop
     {
         public const int Size = 326;
         public const int Maximum = Size + Holster.Count * 29 + 56;
-        public const byte Version = 33;
+        public const byte Version = 34;
         public int Length
         {
             get
@@ -113,7 +113,7 @@ namespace RetubedCoop
             WritePose(buffer, 292, Frame.RightSlot.Anchor);
             uint mask = 0;
             int cursor = Size;
-            buffer[325] = (byte)Frame.RescueHand;
+            buffer[325] = (byte)((byte)Frame.RescueHand | (Frame.CapButton << 2));
             if (Frame.Patient != 0)
             {
                 Write(buffer, cursor, (uint)Frame.Patient);
@@ -183,7 +183,8 @@ namespace RetubedCoop
             uint mask = flags & ((1u << Holster.Count) - 1);
             bool leftRef = (flags & (1u << 30)) != 0, rightRef = (flags & (1u << 31)) != 0;
             int end = length - (leftRef ? 28 : 0) - (rightRef ? 28 : 0);
-            var side = (Side)buffer[325];
+            var side = (Side)(buffer[325] & 3);
+            byte capButton = (byte)(buffer[325] >> 2);
             int start = Size + (side == Side.None ? 0 : 8);
             if (end < start || (end-start)%29 != 0) return false;
             ulong patient = side == Side.None ? 0 : Read(buffer, Size) | ((ulong)Read(buffer, Size+4) << 32);
@@ -206,7 +207,7 @@ namespace RetubedCoop
                 ReadGun(buffer, 124), ReadGun(buffer, 184),
                 new Grip(Read(buffer, 244), Read(buffer, 248), buffer[260]), new Grip(Read(buffer, 252), Read(buffer, 256), buffer[261]),
                 new Holster(buffer[262], ReadPose(buffer, 264)), new Holster(buffer[263], ReadPose(buffer, 292)), pockets,
-                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right, buffer[324], patient, side);
+                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right, buffer[324], patient, side, capButton);
             if (!frame.IsValid) return false;
             packet = new PosePacket(player, frame);
             return true;

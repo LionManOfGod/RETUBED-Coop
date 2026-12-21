@@ -16,7 +16,9 @@ namespace RetubedCoop
             private readonly Quaternion rotation;
             private readonly float limit, pitch, deadzone;
             private Quaternion previous;
-            private float slack;
+            private float slack, buttonPosition, resetTarget = -1;
+            private readonly bool invert, buttonsEnabled;
+            private readonly float leftStep, rightStep, turnTime;
             private Transform pivot;
             private Vector3 pivotHome, viewAxis;
             private Quaternion pivotRotation;
@@ -31,6 +33,11 @@ namespace RetubedCoop
                 limit = fields.Field<float>("turns").Value;
                 pitch = fields.Field<float>("millimetersPerTurn").Value*.001f;
                 deadzone = fields.Field<float>("deadzoneTurns").Value*.5f;
+                invert = fields.Field<bool>("invertButtonInput").Value;
+                leftStep = fields.Field<float>("buttonTurnsLeftHand").Value;
+                rightStep = fields.Field<float>("buttonTurnsRightHand").Value;
+                turnTime = fields.Field<float>("turnTime").Value;
+                buttonsEnabled = fields.Field<bool>("canButtonTurn").Value;
                 // The shared body can be registered after a local partial turn.
                 bool initialized = moving.gameObject.scene.IsValid();
                 home = initialized ? fields.Field<Vector3>("startPos").Value : moving.localPosition;
@@ -83,9 +90,37 @@ namespace RetubedCoop
             {
                 previous = Quaternion.Inverse(moving.parent.rotation)*off;
                 slack = 0;
+                buttonPosition = 0;
+                resetTarget = -1;
             }
 
-            internal bool Turn(Quaternion off)
+            private float ButtonTurn(byte button, bool left)
+            {
+                if (!buttonsEnabled || !(turnTime > 0)) return 0;
+                float speed = Mathf.Clamp(TimeManager.InteractionDeltaTime,0,.05f)/turnTime;
+                // Between quarter turns the fingers reset without moving the cap.
+                if (resetTarget >= 0)
+                {
+                    buttonPosition = Mathf.MoveTowards(buttonPosition,resetTarget,speed);
+                    if (buttonPosition == resetTarget) resetTarget = -1;
+                    return 0;
+                }
+                if (button == 0) return 0;
+                float step = left ? leftStep : rightStep;
+                bool forward = (button == 2) != invert;
+                float target = forward ? 1 : 0;
+                if (buttonPosition == target)
+                {
+                    resetTarget = 1-target;
+                    return 0;
+                }
+                float next = Mathf.MoveTowards(buttonPosition,target,speed);
+                float turns = step*(next-buttonPosition);
+                buttonPosition = next;
+                return turns;
+            }
+
+            internal bool Turn(Quaternion off, byte button, bool left)
             {
                 var current = Quaternion.Inverse(moving.parent.rotation)*off;
                 var delta = current*Quaternion.Inverse(previous);
@@ -97,6 +132,7 @@ namespace RetubedCoop
                 float next = Mathf.Clamp(slack+turn,-deadzone,deadzone);
                 turn += slack-next;
                 slack = next;
+                turn += ButtonTurn(button,left);
                 if (Mathf.Abs(turn) < .00001f) return false;
                 float position = Mathf.Clamp(fields.Field<float>("posTurns").Value+turn,Mathf.Min(0,limit),Mathf.Max(0,limit));
                 fields.Field("posTurns").SetValue(position);
