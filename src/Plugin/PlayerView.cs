@@ -274,12 +274,37 @@ namespace RetubedCoop
             Debug.Log($"[Look] Glove {which} {glove.name} bones={fingers[side].Length}");
         }
 
+        private RemoteTarget handTarget;
+        internal void AlignHands(RemoteTarget target, PoseFrame frame, Appearance look)
+        {
+            handTarget = target;
+            AlignHand(target.LeftBox, 0, frame.LeftGrip.Id != 0 || frame.LeftGun.Item != 0, look);
+            AlignHand(target.RightBox, 1, frame.RightGrip.Id != 0 || frame.RightGun.Item != 0, look);
+        }
+
+        private void AlignHand(RemoteHitbox box, int side, bool gripping, Appearance look)
+        {
+            var joints = fingers[side];
+            var anchor = markers[side+1];
+            var center = anchor.position;
+            if ((gripping || look.HeldItems[side] != 0) && look.Seen[side+1] &&
+                joints != null && joints.Length >= 2 && joints[0] && joints[1])
+            {
+                // HandPose.GetPalmPosition offsets bone zero in wrist space.
+                var palm = joints[0].position + joints[0].rotation * new Vector3(0, -.024f, .0191f);
+                if ((palm-center).sqrMagnitude <= .09f) center = palm;
+            }
+            box.transform.position = center;
+        }
+
         internal bool TrialWrist(int side, GrabPoint point)
         {
             var joints = fingers[side];
             if (!point || !point.mainPose || joints == null || !joints[1]) return false;
             var pose = point.mainPose.GetHandPose(side == 0 ? Hand.Left : Hand.Right);
-            return Vector3.Distance(joints[1].position,point.transform.TransformPoint(pose.bonePositions[1])) < .015f &&
+            var box = side == 0 ? handTarget.LeftBox : handTarget.RightBox;
+            return Vector3.Distance(box.transform.position,point.transform.TransformPoint(pose.GetPalmPosition())) < .025f &&
+                Vector3.Distance(joints[1].position,point.transform.TransformPoint(pose.bonePositions[1])) < .015f &&
                 Quaternion.Angle(joints[1].rotation,point.transform.rotation*pose.boneRotations[1]) < 4;
         }
 

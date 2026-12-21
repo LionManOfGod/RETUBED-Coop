@@ -467,9 +467,14 @@ current head direction. If none are usable, the player remains down
 without a teleport. The desktop test uses a temporary native death plane
 and separate moving, obstructed and removed floor fixtures. Campaign
 hazards and headset comfort still need playtesting.
-The test uses a common maximum health for all players. Hand colliders follow
-controller anchors. Native held-item palm offsets and unscripted melee
-encounters still need headset playtesting.
+The test uses a common maximum health for all players. Free hand colliders follow
+controller anchors. For shared grips, guns and visible personal items,
+the host computes the palm center from the rendered glove using the
+native HandPose offset. Missing bones or a center over 30 cm from the
+controller fall back to the controller. The desktop rifle trial checks
+both hitboxes within 2.5 cm of the native grip palms, including after
+foregrip reinstallation. Headset tracking and unscripted melee encounters
+still need playtesting.
 
 ## Enemy replication
 
