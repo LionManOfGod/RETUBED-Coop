@@ -8,6 +8,17 @@ namespace RetubedCoop
 {
     internal sealed partial class SharedItems
     {
+        internal TrackedPose TrialInstall(uint id, TrackedPose gun, TrackedPose mount)
+        {
+            var view = views[id];
+            if (!GripOffset(view.Asset.Object.transform,view.Handle,Side.Left,
+                Reference(new Grip(id,view.State.Epoch),player.LeftInteractionHand),out var offset,out var rotation))
+                throw new InvalidOperationException("Missing loose grip calibration");
+            var q = Rotation(gun)*Rotation(mount)*Quaternion.Inverse(rotation);
+            var p = Position(gun)+Rotation(gun)*Position(mount)-q*offset;
+            return new TrackedPose(p.x,p.y,p.z,q.x,q.y,q.z,q.w);
+        }
+
         internal void TrialRifle(uint id, int index, out Vector3 pivot, out Vector3 front)
         {
             var view = views[id];
@@ -32,6 +43,8 @@ namespace RetubedCoop
         private Attachment verticalPart;
         private bool detached, heldPart, droppedPart, recoveredPart;
         private uint partId;
+        private TrackedPose savedMount;
+        private bool installed, usedAgain;
         private bool verticalAim, verticalReleased;
         private bool alternateAim, alternateReleased;
         private Vector3 pivot, front;
@@ -62,7 +75,8 @@ namespace RetubedCoop
         {
             bool mounted = elapsed >= 5300;
             bool alternate = elapsed >= 3150 && !mounted;
-            bool brace = (elapsed >= 1000 && elapsed < 2600) || (alternate && elapsed < 4750) || (mounted && elapsed < 8250);
+            bool reuse = elapsed >= 11500 && elapsed < 13000;
+            bool brace = reuse || (elapsed >= 1000 && elapsed < 2600) || (alternate && elapsed < 4750) || (mounted && elapsed < 8250);
             if (!brace) sampled = false;
             var off = frame.LeftHand;
             if (brace)
@@ -72,23 +86,29 @@ namespace RetubedCoop
                     shared.TrialRifle(s.Id,mounted ? 2 : alternate ? 1 : 0,out pivot,out front);
                     sampled = true;
                 }
-                var angle = (mounted ? 40f : alternate ? -35f : 25f)*Mathf.Clamp01((elapsed-(mounted ? 5600 : alternate ? 3450 : 1300))/400f);
+                float target = reuse ? -30f : mounted ? 40f : alternate ? -35f : 25f;
+                int start = reuse ? 11800 : mounted ? 5600 : alternate ? 3450 : 1300;
+                var angle = target*Mathf.Clamp01((elapsed-start)/400f);
                 var axis = (front-pivot).normalized;
                 var normal = Vector3.Cross(axis, Mathf.Abs(axis.x) < .9f ? Vector3.right : Vector3.up);
                 var point = pivot + Quaternion.AngleAxis(angle,normal)*(front-pivot);
-                if (mounted && elapsed > 7100)
+                if (mounted && elapsed > 7100 && !reuse)
                     point += Vector3.left * Mathf.Min(.32f,(elapsed-7100)*.00055f);
                 off = new TrackedPose(point.x,point.y,point.z,0,0,0,1);
             }
-            bool pickup = elapsed >= 8800 && elapsed < 9800 && droppedPart;
+            if (s.PartCount == 1 && !detached) savedMount = s.Parts[0].Pose;
+            bool pickup = elapsed >= 8800 && elapsed < 11100 && droppedPart;
             if (pickup)
             {
                 var loose = shared.States().FirstOrDefault(p => p.Id == partId);
-                if (loose.Owner == 0) off = loose.Pose;
+                if (loose.Id == 0) off = hand;
+                else if (loose.Owner == 0) off = loose.Pose;
+                else if (elapsed >= 9650) off = shared.TrialInstall(partId,s.Pose,savedMount);
                 else off = new TrackedPose(hand.X-.4f,hand.Y,hand.Z,0,0,0,1);
             }
             var pose = new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,off,hand);
-            var request = shared.Request(pose,brace || pickup,elapsed < 10400,elapsed >= 6200 && elapsed < 7350 ? (byte)255 : (byte)0,
+            var request = shared.Request(pose,brace || pickup,elapsed < 13600,
+                (elapsed >= 6200 && elapsed < 7350) || (elapsed >= 10300 && elapsed < 10900) ? (byte)255 : (byte)0,
                 elapsed >= 2100 && elapsed < 2400 ? (byte)255 : (byte)0);
             if (mounted && verticalAim && (s.PartCount == 0 || request.LeftGrip.Id != s.Id))
             {
@@ -108,9 +128,10 @@ namespace RetubedCoop
             float turn = Quaternion.Angle(neutral,facing);
             bool mounted = elapsed >= 5300;
             bool alternate = elapsed >= 3150 && !mounted;
-            float goal = mounted ? 40 : alternate ? 35 : 25;
+            bool reuse = elapsed >= 11500;
+            float goal = reuse ? 30 : mounted ? 40 : alternate ? 35 : 25;
             var fore = guest ? null : mounted ? vertical : grips[alternate ? 1 : 0];
-            if (!(mounted ? verticalAim : alternate ? alternateAim : steered) && s.Shots == 1 && Mathf.Abs(turn-goal) < 2)
+            if (!(reuse ? usedAgain : mounted ? verticalAim : alternate ? alternateAim : steered) && s.Shots == 1 && Mathf.Abs(turn-goal) < 2)
             {
                 bool matched = false;
                 if (guest) matched = shared.GripMatchesHost(s.Id);
@@ -120,11 +141,14 @@ namespace RetubedCoop
                     avatar.TrialWrist(1,item.GetComponent<SelfLoadingFirearm>().mainGrip))
                 {
                     matched = true;
-                    avatar.CaptureGrip(item.transform,mounted ? "vertical.png" : alternate ? "magwell.png" : "rifle.png",verticalPart);
+                    avatar.CaptureGrip(item.transform,reuse ? "reinstalled.png" : mounted ? "vertical.png" : alternate ? "magwell.png" : "rifle.png",verticalPart);
                 }
                 if (matched)
                 {
-                    if (mounted) verticalAim = true; else if (alternate) alternateAim = true; else steered = true;
+                    if (reuse) usedAgain = true;
+                    else if (mounted) verticalAim = true;
+                    else if (alternate) alternateAim = true;
+                    else steered = true;
                     Debug.Log($"[CoopTrial] Rifle steered {turn} degrees");
                 }
             }
@@ -143,6 +167,9 @@ namespace RetubedCoop
                     (guest ? shared.GripMatchesHost(part.Id) : shared.FindBody(part.Id) == verticalPart.GetComponent<Interactable>()))
                     recoveredPart = true;
             }
+            if (recoveredPart && s.PartCount == 1 && s.Parts[0].LooseId == partId && shared.Count == 1 &&
+                (guest ? shared.HasAttachmentView(s.Id) : verticalPart.Attached && verticalPart.AttachedMount.name == "_HandguardRailBottom"))
+                installed = true;
             if (turn < 2 && (!guest || shared.GripMatchesHost(s.Id)))
             {
                 if (steered && elapsed > 2600 && !alternate && !mounted) returnedAim = true;

@@ -18,22 +18,67 @@ namespace RetubedCoop
                 var main = lease.Hand == Side.Left ? frame.LeftGrip : frame.RightGrip;
                 var other = lease.Hand == Side.Left ? frame.RightGrip : frame.LeftGrip;
                 long age = now - track.ReceivedAt;
-                if (!gun.Reload.Pressed(main,other,lease.Id,lease.Epoch,age) ||
-                    gun.Gun.GetMagazineWells().Length != 1) continue;
-                var well = gun.Gun.GetMagazineWell(0);
-                if (!well || well.HasUnlockedMagazine || !Clear(frame.Head,PresencePlugin.Capture(well.transform))) continue;
+                if (!gun.Reload.Pressed(main,other,lease.Id,lease.Epoch,age)) continue;
                 var item = FindBody(other.Id);
                 if (!item || !bodies.TryGetValue(item,out var spare) || spare.Suspended || !spare.Driven ||
                     spare.Lease.Owner != lease.Owner || spare.Lease.Epoch != other.Epoch ||
                     spare.Lease.Hand != (lease.Hand == Side.Left ? Side.Right : Side.Left) ||
-                    !item.TryGetComponent<Magazine>(out var mag) || mag.IsInserted || !mag.Insertable ||
-                    mag.RecentlyRemoved || !well.CompatibleType(mag.ContainerType) ||
-                    (item.transform.position - well.transform.position).sqrMagnitude > .18f*.18f ||
                     !Clear(frame.Head,PresencePlugin.Capture(item.transform))) continue;
+                if (item.TryGetComponent<Attachment>(out var part))
+                {
+                    if (InstallGrip(entry.Key,gun,item,spare,part,frame.Head)) return;
+                    continue;
+                }
+                if (gun.Gun.GetMagazineWells().Length != 1) continue;
+                var well = gun.Gun.GetMagazineWell(0);
+                if (!well || well.HasUnlockedMagazine || !Clear(frame.Head,PresencePlugin.Capture(well.transform))) continue;
+                if (!item.TryGetComponent<Magazine>(out var mag) || mag.IsInserted || !mag.Insertable ||
+                    mag.RecentlyRemoved || !well.CompatibleType(mag.ContainerType) ||
+                    (item.transform.position - well.transform.position).sqrMagnitude > .18f*.18f) continue;
                 SwapMagazine(entry.Key,gun,item,spare,mag,well);
                 // A swap changes the registry. Other players can reload on the next update.
                 return;
             }
+        }
+
+        private bool InstallGrip(Interactable weapon, Body gun, Interactable item, Body spare,
+            Attachment part, TrackedPose head)
+        {
+            if (part.Attached || !MountedGrip(part.gameObject) || gun.Snapshot.PartCount >= ItemState.MaxParts ||
+                (item.transform.position-weapon.transform.position).sqrMagnitude > .9f*.9f) return false;
+            foreach (var sub in part.SubMounts)
+                if (sub && sub.MountedAttachments.Count != 0) return false;
+            AttachmentMount best = null;
+            int slot = 0, point = 0;
+            float rail = 0, score = .15f;
+            bool flip = false;
+            foreach (var mount in weapon.GetComponentsInChildren<AttachmentMount>())
+            {
+                if (!mount.TryFit(part,out _,out int index,out int attach,out _,out float pos,
+                    out bool reversed,out float distance,out float linear) ||
+                    mount.Mounts[index].IsSemiPermanent || !mount.Mounts[index].IsRail ||
+                    !(linear <= .075f && distance < score) ||
+                    !Clear(head,PresencePlugin.Capture(mount.transform))) continue;
+                best = mount;
+                slot = index;
+                point = attach;
+                rail = pos;
+                flip = reversed;
+                score = distance;
+            }
+            if (!best) return false;
+            Restore(item,spare,false);
+            if (!part.DirectAttach(best,slot,point,rail,flip,0)) return false;
+            spare.Lease.Release();
+            bodies.Remove(item);
+            gun.Installed ??= new System.Collections.Generic.Dictionary<Attachment,uint>();
+            gun.Installed[part] = spare.Lease.Id;
+            weapon.grabAllowed = weapon.Root.grabAllowed = false;
+            gun.Locked = weapon.Root;
+            weapon.virtualRigidbody.IsKinematic = true;
+            nextSend = 0;
+            Debug.Log($"[Coop] Guest installed {part.name} on {best.name} id={spare.Lease.Id}");
+            return true;
         }
 
         private void SwapMagazine(Interactable weapon, Body gun, Interactable item, Body spare,

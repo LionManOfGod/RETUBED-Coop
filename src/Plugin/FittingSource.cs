@@ -59,16 +59,21 @@ namespace RetubedCoop
                 };
         }
 
-        public ItemState.Part[] Snapshot(CombatItems items, Transform source, ItemState.Part[] previous, Attachment[] mounted)
+        public ItemState.Part[] Snapshot(CombatItems items, Transform source, ItemState.Part[] previous, Attachment[] mounted,
+            Dictionary<Attachment,uint> installed)
         {
             Read(items, source, source.position, source.rotation, false);
+            if (installed != null)
+                for (int i=0; i<count; i++)
+                    if (attachments[i] && installed.TryGetValue(attachments[i],out uint id))
+                        parts[i] = new ItemState.Part(parts[i].Item,parts[i].Pose,id);
             System.Array.Copy(attachments, mounted, count);
             if (count == 0) return null;
             if (previous != null && previous.Length == count)
             {
                 int i=0;
                 while (i<count && previous[i].Item == parts[i].Item &&
-                    previous[i].Pose.Equals(parts[i].Pose)) i++;
+                    previous[i].LooseId == parts[i].LooseId && previous[i].Pose.Equals(parts[i].Pose)) i++;
                 if (i == count) return previous;
             }
             var snapshot = new ItemState.Part[count];

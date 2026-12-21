@@ -349,7 +349,7 @@ namespace RetubedCoop
                 started = now;
                 if (!guest) item = Spawn(player.Head.position);
             }
-            if (now - started > 15000)
+            if (now - started > (rifle ? 20000 : 15000))
                 throw new TimeoutException($"Handoff failed. Count={shared.Count}, granted={granted}, moved={moved}, released={released}");
             if (!guest && !offered)
             {
@@ -559,10 +559,13 @@ namespace RetubedCoop
             if (!guest && (!item.Root.IsBeingHeld || now - recovered < 1200)) return false;
             if (rifle)
             {
-                if (!heldPart || !droppedPart || !recoveredPart || shared.Count != 2)
+                if (!heldPart || !droppedPart || !recoveredPart)
                     throw new InvalidOperationException($"Detached grip held={heldPart} dropped={droppedPart} recovered={recoveredPart} count={shared.Count}");
                 Debug.Log("[CoopTrial] PASS guest removed and dropped foregrip");
-                if (!verticalAim || !verticalReleased || s.PartCount != 0 || (guest && shared.HasAttachmentView(s.Id)))
+                if (!usedAgain || !installed || shared.Count != 1 || s.PartCount != 1 || s.Parts[0].LooseId != partId)
+                    throw new InvalidOperationException($"Reinstall failed installed={installed} aimed={usedAgain} count={shared.Count} parts={s.PartCount}");
+                Debug.Log("[CoopTrial] PASS guest reinstalled foregrip");
+                if (!verticalAim || !verticalReleased || (guest && !shared.HasAttachmentView(s.Id)))
                     throw new InvalidOperationException($"Mounted foregrip aim={verticalAim} release={verticalReleased} parts={s.PartCount}");
                 if (!alternateAim || !alternateReleased)
                     throw new InvalidOperationException($"Rifle magwell aim={alternateAim} release={alternateReleased}");

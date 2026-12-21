@@ -140,6 +140,7 @@ namespace RetubedCoop
             public DetachLatch Detach;
             public ItemState Snapshot;
             public Attachment[] Mounted;
+            public Dictionary<Attachment,uint> Installed;
             public Attachment SelectedMount;
             public GrabPoint SelectedPoint;
             public long Refresh;
@@ -232,7 +233,8 @@ namespace RetubedCoop
             else
             {
                 gun = null;
-                if (!loot && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>()) return;
+                if (!loot && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
+                    !(item.TryGetComponent<Attachment>(out var part) && !part.Attached && MountedGrip(item.gameObject))) return;
             }
             bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun,
                 Mounted = gun ? new Attachment[ItemState.MaxParts] : null,
@@ -678,7 +680,7 @@ namespace RetubedCoop
                 body.Snapshot = Last = new ItemState(lease.Id, body.Content, lease.Epoch, ++body.Sequence, lease.Owner,
                     lease.Hand, PresencePlugin.Capture(item.transform), chamber,
                     body.Shots, muzzle, magazine, rounds, magazinePose,
-                    body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts, body.Mounted) : null, magazine == 0 ? 0 : body.InsertedId,
+                    body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts, body.Mounted, body.Installed) : null, magazine == 0 ? 0 : body.InsertedId,
                     body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0);
                 session.PublishItem(Last);
             }
@@ -691,19 +693,21 @@ namespace RetubedCoop
         private readonly HashSet<uint> insertedIds = new HashSet<uint>();
         private bool waitLeft, waitRight;
 
+        private void RetireLoose(uint id)
+        {
+            if (id == 0 || !insertedIds.Add(id)) return;
+            if (left.Id == id) waitLeft = true;
+            if (right.Id == id) waitRight = true;
+            if (!views.TryGetValue(id,out var loose)) return;
+            loose.Dispose();
+            views.Remove(id);
+        }
+
         private void Receive(ItemState state, long now)
         {
             if (insertedIds.Contains(state.Id)) return;
-            if (state.InsertedId != 0 && insertedIds.Add(state.InsertedId))
-            {
-                if (left.Id == state.InsertedId) waitLeft = true;
-                if (right.Id == state.InsertedId) waitRight = true;
-                if (views.TryGetValue(state.InsertedId,out var loose))
-                {
-                    loose.Dispose();
-                    views.Remove(state.InsertedId);
-                }
-            }
+            RetireLoose(state.InsertedId);
+            for (int i=0; i<state.PartCount; i++) RetireLoose(state.Parts[i].LooseId);
             if (!views.TryGetValue(state.Id, out var view))
             {
                 if (views.Count >= Limit || !items.TryGetValue(state.Content, out var item)) return;

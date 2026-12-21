@@ -4,12 +4,12 @@ namespace RetubedCoop
 
     public readonly struct ItemState
     {
-        public const int Size = 160, MaxParts = 24, MaxSize = Size + 32 * MaxParts;
+        public const int Size = 160, MaxParts = 24, PartSize = 36, MaxSize = Size + PartSize * MaxParts;
         public readonly struct Part
         {
-            public readonly uint Item;
+            public readonly uint Item, LooseId;
             public readonly TrackedPose Pose;
-            public Part(uint item, TrackedPose pose) { Item = item; Pose = pose; }
+            public Part(uint item, TrackedPose pose, uint looseId = 0) { Item = item; Pose = pose; LooseId = looseId; }
             public bool Valid => Item != 0 && Pose.IsValid &&
                 Pose.X*Pose.X + Pose.Y*Pose.Y + Pose.Z*Pose.Z <= 4;
         }
@@ -18,7 +18,14 @@ namespace RetubedCoop
         private bool ValidParts()
         {
             if (PartCount > MaxParts) return false;
-            for (int i=0; i<PartCount; i++) if (!Parts[i].Valid) return false;
+            for (int i=0; i<PartCount; i++)
+            {
+                if (!Parts[i].Valid) return false;
+                var retired = Parts[i].LooseId;
+                if (retired == 0) continue;
+                if (Chamber == ChamberState.None || retired == Id || retired == InsertedId) return false;
+                for (int j=0; j<i; j++) if (Parts[j].LooseId == retired) return false;
+            }
             return true;
         }
         public readonly uint Id, Content, Epoch, Sequence;
@@ -70,10 +77,11 @@ namespace RetubedCoop
             PosePacket.Write(buffer, 156, InsertedId);
             for (int i=0; i<PartCount; i++)
             {
-                PosePacket.Write(buffer, Size + i*32, Parts[i].Item);
-                PosePacket.WritePose(buffer, Size + i*32 + 4, Parts[i].Pose);
+                PosePacket.Write(buffer, Size + i*PartSize, Parts[i].Item);
+                PosePacket.WritePose(buffer, Size + i*PartSize + 4, Parts[i].Pose);
+                PosePacket.Write(buffer, Size + i*PartSize + 32, Parts[i].LooseId);
             }
-            return Size + PartCount*32;
+            return Size + PartCount*PartSize;
         }
 
         internal static bool Decode(byte[] bytes, int length, byte[] session, uint room, out ItemState state)
@@ -84,10 +92,11 @@ namespace RetubedCoop
                 id > uint.MaxValue) return false;
             uint flags = PosePacket.Read(bytes,84);
             int count = (int)((flags >> 8) & 65535);
-            if (length != Size + count*32) return false;
+            if (length != Size + count*PartSize) return false;
             var parts = count == 0 ? null : new Part[count];
             for (int i=0; i<count; i++)
-                parts[i] = new Part(PosePacket.Read(bytes,Size+i*32), PosePacket.ReadPose(bytes,Size+i*32+4));
+                parts[i] = new Part(PosePacket.Read(bytes,Size+i*PartSize), PosePacket.ReadPose(bytes,Size+i*PartSize+4),
+                    PosePacket.Read(bytes,Size+i*PartSize+32));
             state = new ItemState((uint)id, PosePacket.Read(bytes, 32), PosePacket.Read(bytes, 36),
                 PosePacket.Read(bytes, 40), PosePacket.Read(bytes, 44) | ((ulong)PosePacket.Read(bytes, 48) << 32),
                 (Side)PosePacket.Read(bytes, 52), PosePacket.ReadPose(bytes, 56),

@@ -711,13 +711,19 @@ static partial class Program
         Thread.Sleep(20);
         host.Pump(180);
         var mount = new TrackedPose(.2f, .1f, .04f, 0,0,0,1);
-        var rail = new ItemState.Part[] { new ItemState.Part(43, mount), new ItemState.Part(51, mount) };
+        var rail = new ItemState.Part[] { new ItemState.Part(43, mount), new ItemState.Part(51, mount, 18) };
         var fitted = new ItemState(8,22,4,11,guest.LocalId,Side.Right,point,
             ChamberState.Live,0,point,11,7,point,rail);
         var extended = new byte[ItemState.MaxSize];
         int size = fitted.Encode(extended, room.ToByteArray(), 1);
-        Check(size == ItemState.Size + 64 && !ItemState.Decode(extended, size-32, room.ToByteArray(),1,out _),
+        Check(size == ItemState.Size + 72 && !ItemState.Decode(extended, size-ItemState.PartSize, room.ToByteArray(),1,out _),
             "truncated shared attachment list");
+        foreach (uint invalid in new uint[] { 8, 18 })
+        {
+            PosePacket.Write(extended,ItemState.Size+32,invalid);
+            Check(!ItemState.Decode(extended,size,room.ToByteArray(),1,out _),"self or duplicate retired attachment");
+        }
+        PosePacket.Write(extended,ItemState.Size+32,0);
         PosePacket.WriteFloat(extended,ItemState.Size+4,3f);
         Check(!ItemState.Decode(extended,size,room.ToByteArray(),1,out _), "out of reach accessory");
         PosePacket.WriteFloat(extended,ItemState.Size+4,float.NaN);
@@ -726,7 +732,7 @@ static partial class Program
         fittedGuest.ItemReceived += (s,_) =>
         {
             if (partsReceived++ == 0)
-                Check(s.PartCount == 2 && s.Parts[1].Item == 51 && s.Parts[0].Pose.Equals(mount) &&
+                Check(s.PartCount == 2 && s.Parts[1].Item == 51 && s.Parts[1].LooseId == 18 && s.Parts[0].Pose.Equals(mount) &&
                     s.Magazine == 11 && s.Owner == guest.LocalId, "shared attachments and magazine");
             else Check(s.PartCount == 0 && s.Owner == 0, "detachment and release");
         };

@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v12 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v13 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 12 |
+| 2 | Version 13 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -544,8 +544,10 @@ live or spent) in the low byte, a mounted part count in bits 8–23
 and normalized bolt travel (0–255) in the high byte. Offset 88 holds cumulative shots. Offset 92 holds the muzzle pose.
 Offsets 120 and 124 contain magazine content ID and round count. The
 magazine pose starts at 128. Offset 156 holds the former shared ID of a guest-inserted magazine so peers can retire its loose view, or zero. Up to 24 attachments follow at offset 160.
-Each uses a 4-byte catalog ID and a 28-byte pose relative to the base
-weapon. Submounts use that same frame. Guests replace the full list on
+Each uses a 4-byte catalog ID, a 28-byte pose relative to the base
+weapon and a 4-byte former loose ID (zero for an untracked part).
+Guests retire that loose ID and ignore delayed snapshots for it. The
+maximum item packet is 1024 bytes. Submounts use that same frame. Guests replace the full list on
 each accepted update and release unused models. Unused fields are zero.
 The host publishes ownership changes immediately and
 repeats complete state at up to 20 Hz. Guests discard old sequences and
@@ -650,6 +652,15 @@ registers the actual accessory as a shared body and assigns it to the
 support hand with the existing 750 ms carry acknowledgement window.
 The guest replaces the support contact with the new item's grip.
 A dropped accessory remains available as a loose item.
+
+To install a loose foregrip the guest must hold the rifle and accessory
+in opposite hands with fresh matching leases. The host uses the same
+trigger release and press checks as magazine insertion. It checks
+visibility and native rail compatibility and takes the best native fit
+within 7.5 cm. Semi-permanent rails, accessories with attached children
+and full attachment lists are excluded. Successful native attachment
+retires the loose body and repeats its former ID in the mounted snapshot.
+Guests must release their support grip before grabbing the rail again.
 
 An empty hand can grip a single spring-loaded slide within 16 cm.
 The host checks the active gun lease, pose age, reach, clear path and

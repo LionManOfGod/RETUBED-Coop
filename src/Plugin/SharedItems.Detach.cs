@@ -38,7 +38,8 @@ namespace RetubedCoop
                     track.ReceivedAt,now) || bodies.Count >= Limit) continue;
                 var item = part.GetComponent<Interactable>();
                 if (!item || !part.Detach(false)) continue;
-                Register(item,true);
+                body.Installed?.Remove(part);
+                Register(item,session.CampaignEnabled);
                 if (bodies.TryGetValue(item,out var loose) && loose.Lease.Owner == 0)
                 {
                     loose.Suspended = false;

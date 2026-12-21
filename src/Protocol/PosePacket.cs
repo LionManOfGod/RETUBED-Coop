@@ -3,12 +3,12 @@ using System.Runtime.InteropServices;
 
 namespace RetubedCoop
 {
-    // V12 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
+    // V13 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
     public readonly struct PosePacket
     {
         public const int Size = 325;
         public const int Maximum = Size + Holster.Count * 29 + 56;
-        public const byte Version = 12;
+        public const byte Version = 13;
         public int Length
         {
             get

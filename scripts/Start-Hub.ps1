@@ -404,6 +404,9 @@ try {
         if ($Rifle -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest removed and dropped foregrip' -Quiet)) {
             throw 'Missing guest foregrip removal and release.'
         }
+        if ($Rifle -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest reinstalled foregrip' -Quiet)) {
+            throw 'Missing guest foregrip installation verification.'
+        }
         if ($Rifle -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS rifle aim and release' -Quiet)) {
             throw 'Missing rifle foregrip verification.'
         }
