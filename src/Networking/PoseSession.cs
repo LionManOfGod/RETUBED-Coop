@@ -174,7 +174,7 @@ namespace RetubedCoop
             Broadcast(healthBuffer, 0, HealthSnapshot.Size);
             if (tracks.TryGetValue(player,out var track))
             {
-                track.ObserveLife(state.Phase);
+                track.ObserveLife(state);
                 if (track.RestartReceipt != null) ConfirmRestart(player,track);
             }
             return true;
@@ -335,7 +335,7 @@ namespace RetubedCoop
             }
             if (length >= 4 && (incoming[3] == 10 || incoming[3] == 11)) return ReceiveDoors(source, length, now);
             if (length == profilePacket.Length && incoming[3] == 18) return ReceiveProfile(source, length);
-            if (length == withdrawal.Length) return ReceiveWithdrawal(source, length, now);
+            if (length == withdrawal.Length && incoming[3] == 13) return ReceiveWithdrawal(source, length, now);
             if (length >= TubeSize && (incoming[3] == 16 || incoming[3] == 17)) return ReceivePack(source, length, now);
             if (length == ResourceSize) return ReceiveResources(source, length, now);
             if (length == VoicePacket.Size) return ReceiveVoice(source, length, now);

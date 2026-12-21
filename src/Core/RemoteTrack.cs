@@ -7,14 +7,25 @@ namespace RetubedCoop
         private bool incapacitated;
         private uint? interruptedThrough;
 
-        internal void ObserveLife(Life phase)
+        private uint? revivedAt;
+        private uint? lastHealth;
+
+        internal void ObserveLife(HealthSnapshot health)
         {
+            if (lastHealth.HasValue && unchecked((int)(health.Revision - lastHealth.Value)) <= 0) return;
+            lastHealth = health.Revision;
+            var phase = health.Phase;
+            if (incapacitated && phase == Life.Standing) revivedAt = health.Revision;
             if (Initialized && (incapacitated || phase != Life.Standing))
                 interruptedThrough = Latest.TimeMilliseconds;
             incapacitated = phase != Life.Standing;
         }
 
-        internal bool AllowsInput(uint stamp) => !incapacitated &&
+        // A newer pose can be in flight at revival. The request itself must
+        // acknowledge a standing health revision from this life.
+        internal bool AllowsInput(uint stamp, uint seen) => !incapacitated &&
+            (!revivedAt.HasValue || (unchecked((int)(seen - revivedAt.Value)) >= 0 &&
+                unchecked((int)(lastHealth.Value - seen)) >= 0)) &&
             (!interruptedThrough.HasValue || unchecked((int)(stamp - interruptedThrough.Value)) > 0);
 
         internal long NextResume;

@@ -5,7 +5,7 @@ namespace RetubedCoop
 {
     public sealed partial class PoseSession
     {
-        private readonly byte[] scanPacket = new byte[80];
+        private readonly byte[] scanPacket = new byte[84];
         private uint scanSequence;
         private long scanUntil, scanRetry;
         public event Action<ulong,uint,uint,int,TrackedPose> Scanned;
@@ -31,6 +31,7 @@ namespace RetubedCoop
             PosePacket.Write(scanPacket,44,epoch);
             PosePacket.Write(scanPacket,48,(uint)price);
             PosePacket.WritePose(scanPacket,52,scanner);
+            PosePacket.Write(scanPacket, 80, LocalHealth?.Revision ?? 0);
             scanUntil = now+300;
             scanRetry = now;
             RetryScan(now);
@@ -62,7 +63,7 @@ namespace RetubedCoop
                 (track.LastScan.HasValue && (unchecked((int)(sequence-track.LastScan.Value)) <= 0 ||
                 now-track.ScanAt < 250)) || !InReach(track.Latest,box,epoch,scanner)) return false;
             track.LastScan = sequence;
-            if (!track.AllowsInput(stamp) || !CanInteract(sender)) return false;
+            if (!track.AllowsInput(stamp, PosePacket.Read(incoming, 80)) || !CanInteract(sender)) return false;
             track.ScanAt = now;
             Scanned?.Invoke(sender,box,epoch,(int)price,scanner);
             return true;

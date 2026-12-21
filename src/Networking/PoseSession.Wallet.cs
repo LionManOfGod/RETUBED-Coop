@@ -13,7 +13,7 @@ namespace RetubedCoop
         private uint walletSequence;
         public int LocalBalance { get; private set; }
         private bool hasBalance;
-        private readonly byte[] withdrawal = new byte[48];
+        private readonly byte[] withdrawal = new byte[52];
         private long requestUntil, retryAt;
         private uint withdrawalSequence;
         public event Action<ulong, uint, int, PoseFrame> WithdrawalRequested;
@@ -27,6 +27,7 @@ namespace RetubedCoop
             PosePacket.Write(withdrawal, 36, localFrame.TimeMilliseconds);
             PosePacket.Write(withdrawal, 40, machine);
             PosePacket.Write(withdrawal, 44, (uint)amount);
+            PosePacket.Write(withdrawal, 48, LocalHealth?.Revision ?? 0);
             requestUntil = now + 450;
             retryAt = now;
             RetryWithdrawal(now);
@@ -44,7 +45,7 @@ namespace RetubedCoop
 
         private bool ReceiveWithdrawal(IPEndPoint source, int length, long now)
         {
-            if (Sandbox || host != null || !PosePacket.ReadHeader(incoming, length, session, room, 13, 48,
+            if (Sandbox || host != null || !PosePacket.ReadHeader(incoming, length, session, room, 13, withdrawal.Length,
                 out ulong id) || !routes.TryGetValue(id, out var route) || !route.Equals(source)) return false;
             var track = tracks[id];
             uint sequence = PosePacket.Read(incoming, 32);
@@ -58,7 +59,7 @@ namespace RetubedCoop
                 now - track.WithdrewAt < 400))) return false;
             // Consume the sequence even on denial so retries cannot pay after revival.
             track.LastWithdrawal = sequence;
-            if (!track.AllowsInput(stamp) || !CanInteract(id)) return false;
+            if (!track.AllowsInput(stamp, PosePacket.Read(incoming, 48)) || !CanInteract(id)) return false;
             track.WithdrewAt = now;
             WithdrawalRequested?.Invoke(id, machine, (int)amount, track.Latest);
             return true;

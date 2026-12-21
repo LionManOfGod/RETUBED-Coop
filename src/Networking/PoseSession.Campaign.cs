@@ -54,7 +54,7 @@ namespace RetubedCoop
         public uint TravelExit { get; private set; }
         private readonly Dictionary<ulong,uint> triedExit = new Dictionary<ulong,uint>();
         private long exitUntil, nextExit;
-        private readonly byte[] exitRequest = new byte[40];
+        private readonly byte[] exitRequest = new byte[44];
 
         public void PullExit(long now, bool toHub = false, uint handle = 0)
         {
@@ -69,6 +69,7 @@ namespace RetubedCoop
                 PosePacket.WriteHeader(exitRequest, session, room, toHub ? (byte)25 : (byte)21, LocalId);
                 PosePacket.Write(exitRequest, 32, localFrame.TimeMilliseconds);
                 PosePacket.Write(exitRequest, 36, handle);
+                PosePacket.Write(exitRequest, 40, LocalHealth?.Revision ?? 0);
                 exitUntil = now + 900;
                 nextExit = now;
             }
@@ -87,7 +88,7 @@ namespace RetubedCoop
                 (triedExit.TryGetValue(id, out var last) && unchecked((int)(stamp - last)) <= 0)) return false;
             // A rejected pull must not become valid when a door opens during UDP retries.
             triedExit[id] = stamp;
-            if (!track.AllowsInput(stamp) || !CanInteract(id) || (toHub ? CanExtract : CanAdvance)?.Invoke(id, track.Latest, handle) != true) return false;
+            if (!track.AllowsInput(stamp, PosePacket.Read(incoming, 40)) || !CanInteract(id) || (toHub ? CanExtract : CanAdvance)?.Invoke(id, track.Latest, handle) != true) return false;
             // A standing guest can carry a downed host through the exit.
             if (toHub) EndRun(now,true);
             else Advance(now,handle);

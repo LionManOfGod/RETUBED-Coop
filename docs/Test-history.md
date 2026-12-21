@@ -6,6 +6,22 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 54 shooter credit
+
+`Start-Hub.ps1 -Pair -Pistol` passed in host `player_20261221_162455.log` and guest `player_20261221_162507.log`. The exact shared pistol contributed one guest shot. On handback, an unknown shooter and a native fire call on the empty chamber produced no Shoot event or extra progress. Host health filters applied again. Belt, chest rig and hand transfers passed. Both peers reported zero exceptions. A loaded return shot from the host still needs testing.
+
+The personal pistol regression `Start-Hub.ps1 -Pair -ReturnFire` passed with host `player_20261221_162552.log` and guest `player_20261221_162604.log`. The live shot damaged the host's guard and contributed one guest objective increment. Both peers agreed on direction, projectile speed 251.4376 and final health 38.2713165. Zero exceptions.
+
+## Protocol 54 delayed controls
+
+The loopback test queues a newer pose along with five inputs before the host sees any of them. It publishes Down and Standing before reading the socket. The requests have plausible timestamps but lack the new standing health revision. All five were denied. Fresh actions succeeded after the guest received the revival. Coverage includes a second revival, ordinary health changes, an unpublished revision and rollover of the pose clock and health revision.
+
+The paired desktop campaign with `RETUBED_COOP_TRIAL_NEXT=1` and seed `-2000510018` passed in host `player_20261221_162306.log` and guest `player_20261221_162318.log`. A locked exit blocked both players. The downed host could not use the unlocked exit. The standing guest carried the party and equipment to Offices. Both peers agreed on the recycler, private extraction and 30 facility actors. Zero exceptions.
+
+## Protocol 54 equipment drops
+
+The three-peer loopback trial `ReorderedGear` discarded the final outfit packet to the observer before an interrupted second restart. The host dropped one gun and one magazine. Repeated receipts cleared the observer's hand without changing an unrelated pocket in the previous outfit. The other player retained the original gun. Physical wear and pocket reconciliation still need live testing under loss.
+
 ## Protocol 53 interrupted checkout
 
 Paired desktop campaign trials use seed `-2000510018` and a funded guest. After the native scan delay and before debit, the host applies fatal damage and immediately revives the guest in the callback. It restores the original health and keeps the box in hand so the grip and offer checks still pass. A fresh scan must find the entire price in the wallet, the same unsold box and no outstanding delivery. This test skips the physical fall and the three-second rescue. The automated squad test separately exercises the timed revival, disconnect and rejoin, and nonlethal damage.

@@ -43,6 +43,9 @@ static partial class Program
             guest.PullExit(now,handle:3);
             guest.Pump(now+1);
         }
+        // This pose and its controls are still in flight at revival. The host
+        // knows only stamp 80, so a timestamp check alone would accept them.
+        guest.Publish(Holding(3,99));
         Act(100);
         // Leave the first copies queued in the host socket through both life changes.
         Check(host.PublishHealth(guest.LocalId,new HealthSnapshot(1,0,Life.Down,30000)) &&
@@ -51,7 +54,7 @@ static partial class Program
         Check(guest.Waiting==ResourceAction.None && guest.CanInteract(guest.LocalId),"revival clears queued controls");
         Pump(host,130);
         Check(host.Playing && doors+scans+payments+machines+pulls==0,"delayed first copies blocked after revival");
-        guest.Publish(Holding(3,140));
+        guest.Publish(Holding(4,140));
         Pump(host,150);
         Act(160);
         Pump(host,170);
@@ -59,11 +62,17 @@ static partial class Program
             $"fresh pose and new presses accepted immediately {doors} {scans} {payments} {machines} {pulls} playing={host.Playing}");
         var track = new RemoteTrack();
         Check(track.Accept(Holding(1,uint.MaxValue-5),1),"near rollover");
-        track.ObserveLife(Life.Down);
+        track.ObserveLife(new HealthSnapshot(uint.MaxValue,0,Life.Down,30000));
         Check(track.Accept(Holding(2,2),2),"wrapped pose");
-        track.ObserveLife(Life.Standing);
-        Check(!track.AllowsInput(uint.MaxValue) && !track.AllowsInput(2) && track.AllowsInput(3),
+        track.ObserveLife(new HealthSnapshot(0,1));
+        Check(!track.AllowsInput(uint.MaxValue,0) && !track.AllowsInput(2,0) && track.AllowsInput(3,0),
             "revival cutoff survives wrap");
+        Check(!track.AllowsInput(3,uint.MaxValue) && !track.AllowsInput(3,1),"stale or unpublished health revision");
+        track.ObserveLife(new HealthSnapshot(1,20));
+        Check(track.AllowsInput(3,0) && track.AllowsInput(3,1),"healing keeps prior standing controls valid");
+        track.ObserveLife(new HealthSnapshot(2,0,Life.Down,30000));
+        track.ObserveLife(new HealthSnapshot(3,1));
+        Check(!track.AllowsInput(3,1) && track.AllowsInput(3,3),"second revival invalidates previous life");
         Console.WriteLine("PASS delayed first exit, checkout, door, resource and ATM requests across revival");
     }
 

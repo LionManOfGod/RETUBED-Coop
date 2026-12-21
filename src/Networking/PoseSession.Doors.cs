@@ -7,7 +7,7 @@ namespace RetubedCoop
     {
         // Indexes address the ordered facility door list included in the layout check.
         public const int MaxDoors = 200, MaxCoinLocks = 200;
-        private const int DoorSize = 40 + MaxDoors, PressSize = 44;
+        private const int DoorSize = 40 + MaxDoors, PressSize = 48;
         private readonly byte[] doorBuffer = new byte[DoorSize + MaxCoinLocks * 4];
         private readonly byte[] pressBuffer = new byte[PressSize];
         private uint doorSequence, pressSequence;
@@ -40,6 +40,7 @@ namespace RetubedCoop
             PosePacket.Write(pressBuffer, 32, ++pressSequence);
             PosePacket.Write(pressBuffer, 36, localFrame.TimeMilliseconds);
             PosePacket.Write(pressBuffer, 40, (uint)index);
+            PosePacket.Write(pressBuffer, 44, LocalHealth?.Revision ?? 0);
             pressing = true;
             pressedAt = repeatAt = now;
             Send(pressBuffer, host, PressSize);
@@ -90,7 +91,7 @@ namespace RetubedCoop
                 (track.LastPress.HasValue && (unchecked((int)(request - track.LastPress.Value)) <= 0 ||
                 now - track.PressedAt < 350))) return false;
             track.LastPress = request;
-            if (!track.AllowsInput(stamp) || !CanInteract(player)) return false;
+            if (!track.AllowsInput(stamp, PosePacket.Read(incoming, 44)) || !CanInteract(player)) return false;
             track.PressedAt = now;
             DoorPressed?.Invoke(player, (int)index, track.Latest);
             return true;

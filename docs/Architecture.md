@@ -159,7 +159,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 53 |
+| 2 | Version 54 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -587,6 +587,11 @@ requests consume their sequence or exit timestamp so a retry after
 revival cannot reuse the same action. At revival the host remembers the
 latest guest pose timestamp. Exit, door, ATM withdrawal, scan and recycler
 requests at or before that timestamp are rejected even on first arrival.
+Protocol 54 also includes the guest's last received health revision in
+each request. The host remembers the first standing revision it sends
+after incapacitation and accepts only revisions from that point through
+the latest one sent. This rejects older requests even if their pose was
+in flight at revival. Ordinary health changes leave the lower bound intact.
 The guest drops queued retries as soon as a non-standing health update
 arrives, including when revival arrives in the same network pump.
 A denied grid draw or send after
@@ -679,7 +684,8 @@ Both peers start in the saved stage. Later advances use normal packets.
 The identifier selects a local file and grants no access to another
 player's save. Ready is an automatic map comparison. There is no player ready prompt.
 Type 21 requests a level and type 25 requests Hub extraction. Both use
-40 bytes with pose time at 32 and a one-based exit ID at 36. Sandbox
+44 bytes with pose time at 32, a one-based exit ID at 36 and the guest's
+health revision at 40. Sandbox
 returns use zero. Facility exits are numbered by world X, Y and Z in
 centimetres. The layout fingerprint includes the exit positions, door
 presence and destination biome and stage. Each peer resolves the host's
@@ -803,6 +809,7 @@ of who used the dispenser.
 
 Types 14 and 15 are 64 bytes. The request has sequence, pose timestamp,
 station ID, action and three resource amounts at offsets 32 through 56.
+The request includes the guest's health revision at offset 60.
 Requests repeat every 150 ms. Responses include sequence, acknowledged
 request, station ID, result, three level balances and a status word at 60.
 Status bits 0 and 1 indicate the extended shelf and open chute. The object
@@ -815,9 +822,10 @@ keyed by player stream for this session. Type 12 is a 72-byte direct
 balance update with the recipient in the header, sequence at byte 32
 and nonnegative balance at 36. Cumulative task meat, metal, mustard and XP
 occupy bytes 40 through 55. The last 16 bytes identify the recipient’s
-reward ledger for local spending. Type 13 is a 48-byte withdrawal request
+reward ledger for local spending. Type 13 is a 52-byte withdrawal request
 with sequence, tracked pose time, outlet position hash and denomination
-at offsets 32, 36, 40 and 44. Requests retry for 450 ms. The host checks
+at offsets 32, 36, 40 and 44, followed by the guest's health revision at 48.
+Requests retry for 450 ms. The host checks
 the sender, current pose, proximity, player state, machine availability,
 denomination and funds. The wallet holds the amount in memory while the
 host creates and registers a physical coin. The host then saves the debit
@@ -1039,8 +1047,8 @@ lights and slot availability without firing the native unlock event again.
 Only registered facility coin locks use this path. ATMs keep their separate
 account rules.
 
-Guest presses use type 11, a 44-byte request with sequence, tracked frame
-time and door index. A press repeats for up to 350 ms. The host checks
+Guest presses use type 11, a 48-byte request with sequence, tracked frame
+time, door index and the guest's health revision at offset 44. A press repeats for up to 350 ms. The host checks
 the endpoint, sequence, rate, tracking age and player state. It requires
 an active unlocked control within 45 cm of either hand and 1.8 m of the
 head. The closest eligible open, close or toggle control runs its native
@@ -1127,9 +1135,9 @@ pocket ownership. Guest views use the native box shape, decal and labels.
 
 For static checkout the host checks the box barcode against the scanner
 volume every 50 ms while held. For handheld checkout a guest sends type
-40 (80 bytes) with sender ID in the header, sequence at 32, pose timestamp
+40 (84 bytes) with sender ID in the header, sequence at 32, pose timestamp
 at 36, box ID at 40, grip epoch at 44, displayed price at 48 and reader
-pose at 52. Retries stop after 300 ms. The host validates the endpoint,
+pose at 52. The guest's health revision follows at 80. Retries stop after 300 ms. The host validates the endpoint,
 sequence, timing, matching grip and reader proximity to the opposite
 hand. It transforms the barcode into the matching scanner volume and
 checks orientation and line of sight. The host uses its own price.
@@ -1244,7 +1252,10 @@ same seed. Only successful registrations clear the visual. Type 50
 (40 bytes) repeats the appearance sequence and dropped-slot mask to the
 remaining observers every 500 ms. Bits 0 through 5 represent physical
 wearables, 6 through 29 are pockets and grid contents and the last two bits are
-the left and right hands. Cosmetic clothing stays on the avatar.
+the left and right hands. If an observer misses the final outfit, a newer
+drop receipt can still clear fixed hand and worn slots. Pocket and stack
+indexes require a matching outfit sequence because their contents can move.
+Cosmetic clothing stays on the avatar.
 Belts, chest rigs and backpacks can drop as separate physical items after the host
 successfully registers every occupied pocket in the carrier's mask.
 Guest cleanup removes confirmed contents first. The host rejects

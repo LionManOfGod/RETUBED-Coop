@@ -66,6 +66,7 @@ namespace RetubedCoop
             PosePacket.Write(resourceRequest, 40, machine);
             PosePacket.Write(resourceRequest, 44, (uint)action);
             amount.Write(resourceRequest, 48);
+            PosePacket.Write(resourceRequest, 60, LocalHealth?.Revision ?? 0);
             retryResources = now;
             RetryResources(now);
             return true;
@@ -129,7 +130,7 @@ namespace RetubedCoop
             if (unchecked((int)(seq - reply.Id)) <= 0) return false;
             var track = tracks[id];
             int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
-            bool valid = CanInteract(id) && track.AllowsInput(stamp) && age >= -150 && age <= 1500 && now - track.ReceivedAt <= 350 &&
+            bool valid = CanInteract(id) && track.AllowsInput(stamp, PosePacket.Read(incoming, 60)) && age >= -150 && age <= 1500 && now - track.ReceivedAt <= 350 &&
                 (action != ResourceAction.Dispense || value.Any) && (action == ResourceAction.Open ||
                 now - reply.LastAction >= 350);
             if (valid && action != ResourceAction.Open) reply.LastAction = now;
