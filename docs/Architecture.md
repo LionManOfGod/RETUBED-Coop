@@ -108,13 +108,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v41 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v42 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 41 |
+| 2 | Version 42 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -1042,21 +1042,25 @@ successfully registers every occupied pocket in the carrier's mask.
 Guest cleanup removes confirmed contents first. The host rejects
 overlapping masks or references to missing pockets. Unmapped contents,
 over-capacity grids and other harnessed gear prevent carrier transfer.
-A pack tethered to its own occupied slot is eligible. Its supported guns
-and magazines occupy the final hidden slots. On reconnect the guest clears
+A pack tethered to its own occupied slot is eligible. Its supported guns,
+magazines and simple loot occupy the final hidden slots. On reconnect the guest clears
 confirmed originals, releases any remaining contents locally, then detaches
 the pack tether before destroying the original. The host removes disconnected
 members from the travel list when changing levels or returning to the Hub.
 
-Guests send the host type 51 for supported personal self-loading firearms
-and magazines alongside each full appearance update. The packet uses a
+Guests send the host type 51 for supported personal self-loading firearms,
+magazines and simple loot alongside each full appearance update. Guest
+extractor previews remain under their original host leases and are excluded. The packet uses a
 sequence, pose timestamp, pocket or hand index, item token and catalog ID
 at offsets 32 through 48. The extraction format from byte 52 carries the
 instance seed, ordered rounds, chamber, magazine and fitted parts.
 Snapshots are limited to 1200 bytes. The host checks the route, freshness,
 appearance sequence and visible catalog item. A missing or mismatched
 snapshot leaves the original with the guest. Reconstruction uses local
-catalog prefabs and native insertion and attachment checks. A round trip
+catalog prefabs and native insertion and attachment checks. For seed-only
+drops the source, host prefab and spawned object must each be a standalone
+storable with one serialization root and no saved component state. Wearables,
+attachments, firearms, ammo containers and grids use separate rules. A round trip
 must match the snapshot before the host registers a shared item. Only
 one physical drop per guest token is allowed during the level. The
 disconnect trial uses a holstered M1911A1 with a loaded chamber, a

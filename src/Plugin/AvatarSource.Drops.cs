@@ -47,9 +47,10 @@ namespace RetubedCoop
                     if (!entry || next >= Appearance.Capacity || !ReferenceEquals(entry.inStorage,grid)) return false;
                     var item = SharedItems.Primary(entry.interactable);
                     if (!item || System.Array.IndexOf(pocketRoots,item,0,next) >= 0 ||
-                        (!item.GetComponent<Magazine>() && !item.GetComponent<SelfLoadingFirearm>()) ||
                         !item.TryGetComponent<SerializableObjectRoot>(out var root) ||
-                        !catalog.TryGetId(root.ItemDef.GetAsset(),out look.Items[next])) return false;
+                        !catalog.TryGetId(root.ItemDef.GetAsset(),out look.Items[next]) ||
+                        (!item.GetComponent<Magazine>() && !item.GetComponent<SelfLoadingFirearm>() &&
+                            !SimpleLoot(item.gameObject,root.ItemDef.GetAsset()))) return false;
                     pocketRoots[next] = item;
                     look.Mounts[next] = new TrackedPose(0,0,0,0,0,0,1);
                     look.Scale[next] = 1;
@@ -149,7 +150,34 @@ namespace RetubedCoop
             gearAt = 0;
         }
 
-        private Interactable trialPackMag;
+        private Interactable trialPackMag, trialPackLoot;
+        private Storable offlineLoot;
+        private int offlineSeed;
+        private bool checkedOffline;
+
+        internal void ChangeTrialPack(bool reconnected)
+        {
+            if (checkedOffline) return;
+            if (!reconnected)
+            {
+                if (offlineLoot) return;
+                var def = catalog.TrialItem("extref://footlong.base/MetalContainer_Small");
+                var loot = Items.SpawnItem(def,player.Head.position+Vector3.up,Quaternion.identity);
+                offlineLoot = loot.GetComponent<Storable>();
+                offlineSeed = loot.GetComponent<SerializableObjectRoot>().InstanceSeed;
+                var grids = slots[4].GetMainStored().GetComponentsInChildren<GridStorage>(true);
+                if (!grids.Any(grid => grid.DumpStore(offlineLoot,false)) || !offlineLoot.IsInStorage)
+                    throw new System.InvalidOperationException("Offline loot did not fit in trial pack.");
+                Debug.Log($"[Disconnect] Added offline loot seed={offlineSeed}");
+                return;
+            }
+            if (!offlineLoot || offlineLoot.IsInStorage || !offlineLoot.gameObject.activeInHierarchy ||
+                offlineLoot.GetComponent<SerializableObjectRoot>().InstanceSeed != offlineSeed ||
+                slots[4].Occupied || slots[4].IsHarnessing || trialPackLoot)
+                throw new System.InvalidOperationException("Unconfirmed loot lost or original backpack still present.");
+            checkedOffline = true;
+            Debug.Log("[Disconnect] PASS retained offline loot and released pack tether.");
+        }
 
         private void EquipTrialPack()
         {
@@ -177,10 +205,16 @@ namespace RetubedCoop
                 }
             }
             var equipped = slots[4].GetMainStored();
-            if (equipped)
-                foreach (var grid in equipped.GetComponentsInChildren<GridStorage>(true))
-                    if (grid.DumpStore(stored,false)) return;
-            throw new System.InvalidOperationException("No backpack grid for trial magazine.");
+            var grids = equipped.GetComponentsInChildren<GridStorage>(true);
+            if (!grids.Any(grid => grid.DumpStore(stored,false)))
+                throw new System.InvalidOperationException("No backpack grid for trial magazine.");
+            var defLoot = catalog.TrialItem("extref://footlong.base/MetalContainer_Small");
+            var loot = Items.SpawnItem(defLoot,player.Head.position+Vector3.up,Quaternion.identity);
+            trialPackLoot = loot.GetComponent<Interactable>();
+            var serial = loot.GetComponent<SerializableObjectRoot>();
+            Debug.Log($"[Disconnect] Pack loot {defLoot.name} seed={serial.InstanceSeed} components={serial.Components.Length} simple={SimpleLoot(loot,defLoot)}");
+            if (!grids.Any(grid => grid.DumpStore(loot.GetComponent<Storable>(),false)))
+                throw new System.InvalidOperationException("No backpack grid for trial loot.");
         }
 
         internal void EquipDisconnectTrial()

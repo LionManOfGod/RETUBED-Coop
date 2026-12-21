@@ -276,7 +276,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 41. Magazines preserve up to
+seconds. All players need protocol version 42. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -304,8 +304,8 @@ Only extractions already accepted by the host stay in the guest's stash.
 
 On a facility disconnect the avatar stays in place until the level changes.
 After 30 seconds, supported equipment drops beside it. The host drops
-backpack magazines and supported self-loading firearms separately from
-the empty pack. The grid and visible pockets share a limit of 24 items.
+backpack magazines, supported self-loading firearms and simple loot
+such as small metal containers separately from the empty pack. The grid and visible pockets share a limit of 24 items.
 If a grid contains unsupported items, exceeds capacity or lacks a confirmed
 snapshot, the pack stays private. On reconnect, confirmed originals are
 removed and any new contents of a dropped pack are released locally.

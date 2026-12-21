@@ -561,7 +561,7 @@ namespace RetubedCoop
                     stores?.Update(now,stashPanel?.Verified == true);
                     recycler?.Update(now);
                 }
-                if (publishAppearance) appearance.Publish(session, now, shared);
+                if (publishAppearance) appearance.Publish(session, now, shared, recycler);
                 if (voice != null && player.Head)
                 {
                     try { voice.Update(player.Head, appliedPhase <= Life.Down, now, player.RightInteractionHand); }
@@ -638,6 +638,8 @@ namespace RetubedCoop
                         resumeAt = pauseAt + (DisconnectTrial ? 32500 : RemoteTrack.TimeoutMs + 900);
                     }
                     if (!guest && DisconnectTrial) shared.CheckDisconnect(now);
+                    if (guest && DisconnectTrial && now >= pauseAt+5000 && (Paused(now) || now >= resumeAt+2000))
+                        appearance.ChangeTrialPack(!Paused(now));
                     if (trialLook && guest && capturedLook && now > resumeAt + 1500) appearance.DrawTrial();
                     if (trialLook && (!capturedLook || (guest ? appearance.DrawFrames < 10 : !sawDraw))) return;
                     if (now < resumeAt + (guest ? 2500 : 1000)) return;

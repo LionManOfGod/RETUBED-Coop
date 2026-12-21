@@ -260,6 +260,13 @@ namespace RetubedCoop
 
         private static Vector3 Position(TrackedPose p) => new Vector3(p.X, p.Y, p.Z);
 
+        internal bool IsPreview(Interactable item)
+        {
+            foreach (var entry in local)
+                if (entry.Primary == item) return true;
+            return false;
+        }
+
         public void Update(long now)
         {
             if (!guest) return;

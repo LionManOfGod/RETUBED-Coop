@@ -364,14 +364,14 @@ namespace RetubedCoop
             Debug.Log($"[Look] Trial hat={slots[0].Worn} belt={slots[3].Worn} handgun={trialPocket} slots={pockets.Count} height={look.Height}");
         }
 
-        public void Publish(PoseSession session, long now, SharedItems shared)
+        public void Publish(PoseSession session, long now, SharedItems shared, LevelRecycler recycler)
         {
             if (now >= gearAt)
             {
                 gearAt = now + 100;
                 Gear();
                 session.PublishLook(look, 0);
-                if (session.Playing && session.HostEndpoint != null) PublishPersonal(session);
+                if (session.Playing && session.HostEndpoint != null) PublishPersonal(session, recycler);
             }
             if (now < handsAt) return;
             handsAt = now + 60;

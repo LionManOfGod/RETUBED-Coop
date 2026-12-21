@@ -16,23 +16,40 @@ namespace RetubedCoop
         private Interactable trialWeapon;
         private bool loggedWeapon;
 
-        private void PublishPersonal(PoseSession session)
+        private void PublishPersonal(PoseSession session, LevelRecycler recycler)
         {
-            for (int i=0; i<look.Count; i++) SendItem(session,i,pocketRoots[i]);
+            for (int i=0; i<look.Count; i++) SendItem(session,recycler,i,pocketRoots[i]);
             var left = player.LeftInteractionHand;
             var right = player.RightInteractionHand;
             var a = left.IsHoldingSomething ? SharedItems.Primary(left.HoldingInteractable) : null;
             var b = right.IsHoldingSomething ? SharedItems.Primary(right.HoldingInteractable) : null;
-            SendItem(session,Appearance.Capacity,a);
-            if (a != b) SendItem(session,Appearance.Capacity+1,b);
+            SendItem(session,recycler,Appearance.Capacity,a);
+            if (a != b) SendItem(session,recycler,Appearance.Capacity+1,b);
         }
 
-        private void SendItem(PoseSession session,int index,Interactable item)
+        // A seed alone is sufficient only for a standalone, stateless item.
+        // Check both the source and the host prefab before accepting a drop.
+        private static bool SimpleLoot(GameObject obj,ItemDef def)
         {
-            if (!item || (!item.GetComponent<SelfLoadingFirearm>() && !item.GetComponent<Magazine>()) ||
+            return obj && def && def.HasProperty<ItemStorableDef>() &&
+                !def.HasProperty<ItemFirearmDef>() && !def.HasProperty<ItemRoundContainerDef>() &&
+                !def.HasProperty<ItemWearableDef>() && obj.GetComponent<Storable>() &&
+                obj.TryGetComponent<Interactable>(out var body) && !body.IsCompoundBody &&
+                !(body.virtualRigidbody && body.virtualRigidbody.parent) &&
+                !obj.GetComponent<Attachment>() && !obj.GetComponent<Magazine>() &&
+                !obj.GetComponent<FirearmBase>() && !obj.GetComponentInChildren<GridStorage>(true) &&
+                obj.TryGetComponent<SerializableObjectRoot>(out var serial) && serial.ItemDef.GetAsset() == def &&
+                serial.Components.Length == 0 && obj.GetComponentsInChildren<SerializableObjectRoot>(true).Length == 1;
+        }
+
+        private void SendItem(PoseSession session,LevelRecycler recycler,int index,Interactable item)
+        {
+            if (!item || recycler?.IsPreview(item) == true ||
                 !item.TryGetComponent<SerializableObjectRoot>(out var serial) ||
                 !catalog.TryGetId(serial.ItemDef.GetAsset(),out uint content)) return;
             if (index < Appearance.Capacity && look.Items[index] != content) return;
+            if (!item.GetComponent<SelfLoadingFirearm>() && !item.GetComponent<Magazine>() &&
+                !SimpleLoot(item.gameObject,serial.ItemDef.GetAsset())) return;
             if (!weaponTokens.TryGetValue(item,out var token))
             {
                 if (nextToken >= 1024) return;
@@ -56,6 +73,7 @@ namespace RetubedCoop
             {
                 var stored = item.Root.GetComponent<Storable>();
                 if (stored && stored.IsInStorage) stored.inStorage.Remove(stored);
+                if (item == trialPackLoot) Debug.Log("[Disconnect] PASS removed guest backpack loot.");
                 if (item == trialPackMag) Debug.Log("[Disconnect] PASS removed guest backpack magazine.");
                 if (item == trialWeapon) Debug.Log("[Disconnect] PASS removed guest pistol assembly.");
                 shared.ConsumeAssembly(item);
@@ -67,11 +85,19 @@ namespace RetubedCoop
 
         internal bool DropPersonal(SharedItems shared,uint content,ExtractedItem data,TrackedPose anchor)
         {
-            if (!catalog.TryGetValue(content,out var def) ||
-                (data.Gun != null ? !def.HasProperty<ItemFirearmDef>() : !def.HasProperty<ItemRoundContainerDef>())) return false;
+            if (!catalog.TryGetValue(content,out var def)) return false;
+            bool simple = data.Gun == null && data.Rounds == null;
+            if (!simple && (data.Gun != null ? !def.HasProperty<ItemFirearmDef>() : !def.HasProperty<ItemRoundContainerDef>())) return false;
             var spawned = new List<GameObject>();
             try
             {
+                if (simple)
+                {
+                    if (!def.HasProperty<ItemStorableDef>()) return false;
+                    var prefab = def.Prefab.GetHandle();
+                    try { if (!SimpleLoot(prefab.Object,def)) return false; }
+                    finally { prefab.Release(); }
+                }
                 // Validate attachment prefabs before instantiating anything from a peer snapshot.
                 if (data.Gun != null)
                     foreach (var mount in data.Gun.Mounts)
@@ -85,7 +111,7 @@ namespace RetubedCoop
                 var obj = Items.SpawnItem(def,point,Quaternion.identity);
                 if (!obj) return false;
                 spawned.Add(obj);
-                if (!obj.TryGetComponent<Interactable>(out var root) ||
+                if ((simple && !SimpleLoot(obj,def)) || !obj.TryGetComponent<Interactable>(out var root) ||
                     !obj.TryGetComponent<SerializableObjectRoot>(out var serial) ||
                     (data.Gun != null ? !PrivateExtraction.RestoreWeapon(obj,data,spawned,catalog) :
                         !PrivateExtraction.Restore(obj,data,catalog))) return false;

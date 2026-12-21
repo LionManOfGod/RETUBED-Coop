@@ -27,6 +27,7 @@ namespace RetubedCoop
         }
 
         private readonly PrivateExtraction extraction;
+        internal bool IsPreview(Interactable item) => extraction.IsPreview(item);
         private bool lifted;
         private static LevelRecycler active;
         private readonly Harmony patch = new Harmony("org.retubed.coop.recycler");

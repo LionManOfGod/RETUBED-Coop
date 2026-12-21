@@ -53,11 +53,15 @@ static partial class Program
         gear.GridCount = 1;
         size = gear.Encode(malformed,key.ToByteArray(),12,guest.LocalId,0,90);
         Check(!parsed.Accept(malformed,size,0,90),"belt pocket cannot masquerade as hidden backpack content");
-        gear.Count = 2;
+        gear.Count = 3;
+        gear.GridCount = 2;
+        gear.Items[2] = 81;
+        gear.Scale[2] = 1;
+        gear.Mounts[2] = new TrackedPose(0,0,0,0,0,0,1);
         gear.Items[1] = 80;
         gear.Scale[1] = 1;
         gear.Mounts[1] = new TrackedPose(0,0,0,0,0,0,1);
-        gear.PocketMasks[4] = 2;
+        gear.PocketMasks[4] = 6;
         gear.Worn[4] = 93;
         gear.WearTokens[4] = 6;
         var mag = new ExtractedItem(42,new[] {(12u,false)});
@@ -65,10 +69,22 @@ static partial class Program
         guest.PublishLook(gear,0);
         guest.PublishPersonal(gear,0,2,78,mag);
         guest.PublishPersonal(gear,1,7,80,mag);
+        guest.PublishPersonal(gear,2,9,81,new ExtractedItem(-719));
+        guest.PublishPersonal(gear,2,10,81,new ExtractedItem(-720));
         Pump(100);
         int made = 0, belts = 0, packs = 0;
-        host.DropWearable = (_,slot,_,_,_) => { Check(made==2 && (slot==3 || slot==4),"carriers wait for contents"); if (slot==3) belts++; else packs++; return true; };
-        host.SpawnPersonal = (_,_,_) => { made++; return true; };
+        host.DropWearable = (_,slot,_,_,_) => { Check(made==3 && (slot==3 || slot==4),"carriers wait for contents"); if (slot==3) belts++; else packs++; return true; };
+        int loot = 0;
+        host.SpawnPersonal = (content,item,_) =>
+        {
+            if (content==81)
+            {
+                Check(item.Seed==-719 && item.Gun==null && item.Rounds==null,"preserve original simple loot identity");
+                loot++;
+            }
+            made++;
+            return true;
+        };
         string cleared = "";
         guest.RemoveWearable = token => cleared += token.ToString();
         for (uint t=2000;t<=30000;t+=2000)
@@ -78,23 +94,40 @@ static partial class Program
         }
         var visible = viewer.Looks[guest.LocalId];
         Check(viewer.Parked(guest.LocalId) && visible.RemovedGear==0 && made==0,"observer sees original for grace period");
-        Check(visible.Count==2 && visible.VisibleCount==1 && visible.GridCount==1,"hidden magazine stays inside the pack");
+        Check(visible.Count==3 && visible.VisibleCount==1 && visible.GridCount==2,"hidden magazine stays inside the pack");
         Pump(30100);
         Pump(30600);
-        Check(visible.RemovedGear==((3u<<Appearance.PhysicalSlots) | 24u) && made==2 && belts==1 && packs==1,"observer clears one pocket on repeated drop notice");
+        Check(visible.RemovedGear==((7u<<Appearance.PhysicalSlots) | 24u) && made==3 && belts==1 && packs==1,"observer clears one pocket on repeated drop notice");
         guest.Publish(Frame(3,30700));
         Pump(30700);
         guest.Publish(Frame(4,30800));
-        Check(cleared=="7263","clear pocket before removing rig");
+        Check(cleared=="97263" && loot==1,"clear pocket before removing rig");
         gear.Items[0] = 79;
         gear.WearTokens[3] = 5;
         gear.WearTokens[4] = 8;
         guest.PublishLook(gear,0);
+        guest.PublishPersonal(gear,1,11,80,mag);
+        guest.PublishPersonal(gear,2,12,81,new ExtractedItem(54));
+        int rejected = 0;
+        host.SpawnPersonal = (content,item,_) =>
+        {
+            if (content==80 && item.Seed==42) { made++; return true; }
+            Check(content==81 && item.Seed==54,"only current loot reaches the host validator");
+            rejected++;
+            return false;
+        };
         Pump(30800);
         Check(!viewer.Parked(guest.LocalId) && visible.RemovedGear==0 && visible.Items[0]==79,
             "returning guest can fill the cleared pocket with another item");
         Pump(61000);
-        Check(made==2 && belts==1 && packs==1,"missing snapshots keep both replacement carriers private");
+        Check(made==4 && rejected==1 && belts==1 && packs==1,"failed restore keeps replacement pack private");
+        guest.Publish(Frame(5,61100));
+        Pump(61100);
+        guest.Publish(Frame(6,61200));
+        Pump(61200);
+        Check(cleared=="9726311","remove only the successfully transferred magazine on partial failure");
+        Console.WriteLine("PASS declined loot keeps backpack and unconfirmed contents private");
+        Console.WriteLine("PASS mixed backpack loot seed and duplicate snapshot rejection");
         Console.WriteLine("PASS hidden backpack slots, ordered cleanup and incomplete pack protection");
         Console.WriteLine("PASS loaded carrier drop, incomplete update and overlapping pocket rejection");
         Console.WriteLine("PASS third peer sees personal gear release and replacement after reconnect");

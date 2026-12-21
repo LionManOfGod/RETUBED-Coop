@@ -11,7 +11,7 @@ The first release targets two friends on separate PCs. Design and test capacity 
 | Campaign helper | Native checkpoint recovery, persisted procedural payout IDs and replay trial | C2 replay a generated assignment across a process restart, then verify NPC credit |
 | Network and voice helper | Local per-player mute and push-to-talk reset on focus loss | V1 headset and controller checks |
 | Sandbox helper | Fixed-kit signal and guarded guest restoration | S1 verify a native fixed-kit course and retry rules |
-| Integration | Loaded belt, chest rig and backpack drops, content checks and joint trials | G1 mixed backpack inventory safety, then C1 and N1 session persistence |
+| Integration | Loaded belt, chest rig and backpack drops, content checks and joint trials | C1 campaign progression and N1 session persistence |
 
 Keep one owner for shared packet numbers, session startup, scene teardown and test registration. The helpers can work independently on the listed areas. Run desktop pairs sequentially because the lab shares ports and profiles.
 
@@ -29,7 +29,7 @@ Keep one owner for shared packet numbers, session startup, scene teardown and te
 
 | ID | State | Work and acceptance test |
 | --- | --- | --- |
-| G1 | Open | Extend the 30-second drop to mixed backpack grids, other harnessed gear and unsupported pocket contents. A tethered pack with supported gun or magazine contents can drop within the 24-slot limit. Loaded belts and chest rigs drop separately from their confirmed contents. Verify an exact-once transfer under packet loss. Keep unconfirmed contents safe, including changes made while disconnected. |
+| G1 | Open | Extend the 30-second drop to other harnessed gear, stacked loot and unsupported pocket contents. A tethered pack with supported guns, magazines and simple loot can drop within the 24-slot limit. Loaded belts and chest rigs drop separately from their confirmed contents. Verify an exact-once transfer under packet loss. Keep unconfirmed contents safe, including changes made while disconnected. |
 | G2 | Open | Reconcile personal ammunition, magazines, attachments and loadout ownership with the host. Test both directions of handoff, trade, theft prevention, holster, draw, reload, removal, death and reconnect. Ensure a guest cannot spend or fire another player's inventory. |
 | G3 | Open | Extend shared weapon and stash support past the tested pistol and rifle. Cover internal magazines, multi-barrel actions, charging handles, accessory modifiers, compound objects, native pockets and bag grids. Round-trip rounds and attachments through travel, extraction and withdrawal. |
 | G4 | Open | Finish teammate contact and carrying, downed input restrictions and spectator controls. Check that grabs, remote panels and scripted actions cannot bypass incapacitation. Validate friendly fire, interruption of a three-second revive, one-health return, bleed-out and squad wipe. |
@@ -54,13 +54,13 @@ Keep one owner for shared packet numbers, session startup, scene teardown and te
 - [ ] **Four-player load.** Repeat with four players and measure host CPU, frame times, packet rates, bandwidth, interaction delay and voice quality. Include a crowded fight and a guest leaving mid-level.
 - [ ] **Distribution.** Verify a clean install, upgrade, rollback, disabled-mod solo launch, dependencies, version mismatch and save backup instructions. Review the package for game assets and personal files. Publishing requires direction from the project owner.
 
-## Latest checks • protocol 41
+## Latest checks • protocol 42
 
-- **Build and automated checks passed.** The plugin compiled, checkout compatibility passed and 67 test groups passed. These include interrupted carrier transfers, microphone focus transitions, work-order checkpoint selection and fixed-kit packet validation.
-- **Two-client facility trial passed.** Host log `player_20261221_094858.log` and guest log `player_20261221_094910.log` show the 30-second drop of a Bandito backpack, chest rig, belt, loaded pistol, two-round backpack magazine, five-round chest magazine and hard hat. Reconnect removed the guest originals. The automated missing-snapshot test kept an unconfirmed carrier private.
+- **Build and automated checks passed.** The plugin compiled, checkout compatibility passed and 69 test groups passed. These include interrupted carrier transfers, microphone focus transitions, work-order checkpoint selection and fixed-kit packet validation.
+- **Two-client facility trial passed.** Host log `player_20261221_095856.log` and guest log `player_20261221_095908.log` show the 30-second drop of a Bandito backpack, chest rig, belt, loaded pistol, two-round backpack magazine, metal container, five-round chest magazine and hard hat. Reconnect removed the confirmed originals and released the tether. A second metal container added while offline survived locally without a host duplicate. A simulated failed item restore kept the unconfirmed item and carrier private.
 - **Three-endpoint voice test passed.** A host mute leaves the other guest’s playback intact. Muting and unmuting do not affect other speakers. Headset input remains unverified.
 - **Two-client large sandbox trial passed on protocol 40.** Both games exited cleanly after 15 practical layouts, scoring, spinner reset and Hub return. The trial did not trigger a native fixed-kit grant.
-- **Two-client reward and Hub return trial passed.** Host log `player_20261221_095236.log` and guest log `player_20261221_095248.log` show a clean return. Replaying a generated assignment from the pre-payment checkpoint kept both saved balances and XP unchanged. A new assignment from the same template paid both players again. Duplicate story completion paid both players once. A separate native checkpoint recovered its objective and generated assignment ID from backup and preserved the truncated primary byte for byte.
+- **Two-client reward and Hub return trial passed on protocol 41.** Host log `player_20261221_095236.log` and guest log `player_20261221_095248.log` show a clean return. Replaying a generated assignment from the pre-payment checkpoint kept both saved balances and XP unchanged. A new assignment from the same template paid both players again. Duplicate story completion paid both players once. A separate native checkpoint recovered its objective and generated assignment ID from backup and preserved the truncated primary byte for byte.
 - **Still unverified in game.** Interrupted procedural payment across process restart, fixed-kit delivery and restarts, headset voice input, WAN play and four-player load.
 
 ## Regression checks to keep passing

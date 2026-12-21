@@ -490,6 +490,19 @@ try {
                 if (@(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] Cleared guest carrier ').Count -ne 2) {
                     throw 'Expected two guest carrier removals.'
                 }
+                $loot = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Pack loot (\S+) seed=(-?\d+) components=0 simple=True')
+                if ($loot.Count -ne 1) { throw 'Missing stateless backpack item.' }
+                $lootIdentity = "Restored personal $($loot[0].Matches[0].Groups[1].Value) seed=$($loot[0].Matches[0].Groups[2].Value) "
+                if (@(Select-String -LiteralPath $log.FullName -SimpleMatch $lootIdentity).Count -ne 1 -or
+                    @(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] PASS removed guest backpack loot.').Count -ne 1) {
+                    throw 'Expected one matching mixed backpack drop and one guest cleanup.'
+                }
+                $offline = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Added offline loot seed=(-?\d+)')
+                if ($offline.Count -ne 1 -or
+                    (Select-String -LiteralPath $log.FullName -SimpleMatch "Restored personal MetalContainer_Small seed=$($offline[0].Matches[0].Groups[1].Value) " -Quiet) -or
+                    !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] PASS retained offline loot and released pack tether.' -Quiet)) {
+                    throw 'Offline backpack addition lost or duplicated.'
+                }
                 $sentPistol = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Sent personal pistol index=\d+ seed=(-?\d+)')
                 if ($sentPistol.Count -ne 1) { throw 'Missing personal pistol snapshot.' }
                 $identity = $sentPistol[0].Matches[0].Groups[1].Value

@@ -44,7 +44,7 @@ namespace RetubedCoop
                 personalGear.Add(id,slots = new PersonalItem[Appearance.Capacity+2]);
             if (slots[index].Snapshot != null && slots[index].Sequence == look.Sequence[0]) return false;
             var snapshot = ExtractedItem.Read(incoming,length);
-            if (snapshot == null || (snapshot.Gun == null && snapshot.Rounds == null)) return false;
+            if (snapshot == null) return false;
             slots[index] = new PersonalItem { Sequence=look.Sequence[0], Token=token, Content=content, Snapshot=snapshot };
             return true;
         }
