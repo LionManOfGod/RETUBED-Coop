@@ -8,7 +8,7 @@ namespace RetubedCoop
     {
         private enum View { Stash, Board, Pick, Price, Review }
         private View view;
-        private int row, price;
+        private int row, price, detailPage;
         private uint revision, selected;
         private PoseSession.Offer review;
         private string NameOf(uint id) =>
@@ -26,6 +26,7 @@ namespace RetubedCoop
                 if (button == PoseSession.Deposit && !session.Offers.Any(o => o.Mine)) view = View.Pick;
                 else if (button < session.Offers.Length && session.Offers[button].Token != 0)
                 {
+                    detailPage = 0;
                     review = session.Offers[button];
                     view = View.Review;
                 }
@@ -47,6 +48,8 @@ namespace RetubedCoop
                         view = View.Board;
                     }
                 }
+                else if (button == PoseSession.Next && review.Details.Length>4)
+                    detailPage = (detailPage+1)%((review.Details.Length+3)/4);
                 else if (button == PoseSession.Deposit)
                 {
                     session.Choose(review.Mine ? PoseSession.Unlist : PoseSession.BuyItem,now,review.Token,(uint)review.Price);
@@ -129,8 +132,25 @@ namespace RetubedCoop
             else
             {
                 labels[9].text = "REVIEW     " + balance;
-                labels[1].text = NameOf(review.Product);
-                labels[2].text = review.Price == 0 ? "Free" : $"Price    {review.Price:N0}";
+                labels[0].text = NameOf(review.Product);
+                labels[1].text = review.Price == 0 ? "Free" : $"Price    {review.Price:N0}";
+                var details = review.Details;
+                for (int i=0;i<4 && detailPage*4+i<details.Length;i++)
+                {
+                    var d = details[detailPage*4+i];
+                    labels[2+i].text = d.Type switch
+                    {
+                        TradeDetail.Kind.Part => "Included    " + NameOf(d.Product),
+                        TradeDetail.Kind.Magazine => NameOf(d.Product) + $"    {d.Rounds} live" +
+                            (d.Spent>0 ? $"    {d.Spent} spent" : ""),
+                        TradeDetail.Kind.Empty => "Chamber    Empty",
+                        TradeDetail.Kind.Live => "Chamber    Live round",
+                        TradeDetail.Kind.Spent => "Chamber    Spent case",
+                        TradeDetail.Kind.More => "Additional parts not shown",
+                        _ => "Details unavailable"
+                    };
+                }
+                if (details.Length>4) labels[7].text = $"More  {detailPage+1}/{(details.Length+3)/4}";
                 bool enough = session.LocalBalance >= review.Price;
                 labels[10].text = review.Mine ? "Remove your listing and keep the item" :
                     enough ? "The item goes to your private stash" : "Insufficient funds";

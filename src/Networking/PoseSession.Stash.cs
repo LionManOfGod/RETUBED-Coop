@@ -9,7 +9,7 @@ namespace RetubedCoop
         public const int Rows = 6;
         public const int Previous = Rows, Next = Rows + 1, Deposit = Rows + 2;
         private const int PageSize = 144, ChoiceSize = 52;
-        private readonly byte[] page = new byte[PageSize], choice = new byte[ChoiceSize];
+        private readonly byte[] page = new byte[PageSize + 4*TradeDetail.Limit*TradeDetail.Size], choice = new byte[ChoiceSize];
         private long nextPage, nextChoice;
         private uint choiceId;
         private bool pendingChoice;
@@ -48,15 +48,15 @@ namespace RetubedCoop
                 int index = plan.Start + i;
                 PosePacket.Write(page, 56 + 4 * i, index < plan.Contents.Length ? plan.Contents[index] : 0);
             }
-            WriteOffers(player,plan);
-            if (endpoint == null) DisplayPage(page);
-            else Send(page, endpoint, PageSize);
+            int length = WriteOffers(player,plan);
+            if (endpoint == null) DisplayPage(page,length);
+            else Send(page, endpoint, length);
         }
 
-        private bool DisplayPage(byte[] bytes)
+        private bool DisplayPage(byte[] bytes,int length)
         {
             if (PosePacket.Read(bytes, 32) != choiceId || PosePacket.Read(bytes, 40) > 10000 ||
-                PosePacket.Read(bytes, 36) > PosePacket.Read(bytes, 40) || !DisplayOffers(bytes))
+                PosePacket.Read(bytes, 36) > PosePacket.Read(bytes, 40) || !DisplayOffers(bytes,length))
                 return false;
             pendingChoice = false;
             PageStart = (int)PosePacket.Read(bytes, 36);
@@ -147,8 +147,8 @@ namespace RetubedCoop
         {
             if (!CampaignEnabled || CampaignSeed.HasValue) return false;
             if (host != null)
-                return PosePacket.ReadHeader(incoming, length, session, room, 19, PageSize,
-                    out var player) && player == LocalId && DisplayPage(incoming);
+                return length >= PageSize && length <= page.Length && PosePacket.ReadHeader(incoming, length, session, room, 19, length,
+                    out var player) && player == LocalId && DisplayPage(incoming,length);
             return PosePacket.ReadHeader(incoming, length, session, room, 20, ChoiceSize, out var id) &&
                 routes.TryGetValue(id, out var endpoint) && endpoint.Equals(source) &&
                 ApplyChoice(id, PosePacket.Read(incoming, 32), PosePacket.Read(incoming, 36), PosePacket.Read(incoming, 40), PosePacket.Read(incoming, 44), PosePacket.Read(incoming,48), now);

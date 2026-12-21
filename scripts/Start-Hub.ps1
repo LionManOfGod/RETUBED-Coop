@@ -205,6 +205,7 @@ try {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_TRADE -eq '1') {
             if (!$log -or $log.LastWriteTime -lt $started -or
+                ($HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Trade] PASS loaded magazine, live chamber and suppressor preview' -Quiet)) -or
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Trade] PASS private stash sale' -Quiet) -or
                 (!$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Trade] PASS reopened both accounts' -Quiet)) -or
                 !(Select-String -LiteralPath "$($log.FullName).summary.txt" -Pattern '^exceptions: 0 ' -Quiet)) {

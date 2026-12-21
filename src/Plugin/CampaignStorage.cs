@@ -62,6 +62,7 @@ namespace RetubedCoop
         public void OpenHub(CombatItems items, Player player, SharedItems shared, bool returning)
         {
             var initialized = new HashSet<Guid>();
+            session.DescribeTrade = record => Describe(record,items);
             session.TradeRecord = (id,index) => accounts.TryGetValue(id,out var account) &&
                 index >= 0 && index < account.Stash.Count ? account.Stash[index] : null;
             session.SettleTrade = (seller,buyer,index,record,price) =>
@@ -213,6 +214,7 @@ namespace RetubedCoop
 
         public void BeginFacility()
         {
+            session.DescribeTrade = null;
             session.TradeRecord = null;
             session.SettleTrade = null;
             session.ReadStash = null;

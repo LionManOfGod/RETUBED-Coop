@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 51 trade review
+
+- **Desktop sale.** Host `player_20261221_125210.log` listed a loaded M1911A1 for 10. Guest `player_20261221_125222.log` checked a live chamber, the seven-round magazine with three live rounds and the Magma45 suppressor before confirming. The captured panel showed the correct wallet, price and parts. The host reopened both accounts and matched the exact three-object record. Both logs had zero exceptions.
+- **Interrupted sale.** `./tests/StoreRestart.ps1 -Trade` interrupted host `player_20261221_125347.log` after guest `player_20261221_125400.log` reviewed the loaded weapon. Fresh host `player_20261221_125426.log` and guest `player_20261221_125439.log` completed the buyer write exactly once without changing the seller payment. All four logs reported zero exceptions.
+- **Automated checks.** All 85 groups and build compatibility passed. Four local UDP peers checked the listing preview, cancellation, a changed assembly and competing buyers. Truncated payloads, extra bytes and invalid detail kinds left the displayed offer unchanged.
+
 ## Protocol 50 campaign variants and history
 
 - **Reproduction.** With seed `-2000510018`, a copied six-facility campaign generated Infected Reach on host `player_20261221_124155.log` and Upper Reach on guest `player_20261221_124207.log`. The layout check stopped play.

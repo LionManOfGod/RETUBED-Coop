@@ -94,6 +94,14 @@ static partial class Program
             host.SetProfile(Guid.NewGuid());
             host.ReadStash = id => wallets.Account(id).Stash.Select(x=>x=="listed"?10u:11u).ToArray();
             host.TradeRecord = (id,index) => wallets.Account(id).Stash.ElementAtOrDefault(index);
+            var preview = new[] { new TradeDetail(TradeDetail.Kind.Live),
+                new TradeDetail(TradeDetail.Kind.Magazine,210,3,1),new TradeDetail(TradeDetail.Kind.Part,220) };
+            int inspections = 0;
+            host.DescribeTrade = record =>
+            {
+                inspections++;
+                return record=="listed" ? preview : Array.Empty<TradeDetail>();
+            };
             int sales=0,draws=0;
             host.MoveStashItem = (_,_,_,_,_) => { draws++; return true; };
             host.SettleTrade = (from,to,index,record,price) =>
@@ -121,9 +129,26 @@ static partial class Program
             var offer = b.Offers[0];
             Check(offer.Token!=0 && offer.Price==60 && offer.Product==10 && !offer.Mine &&
                 seller.Offers[0].Mine && b.Visible.All(v=>v==0) && c.Offers[1].Token==0,"only one public item");
+            Check(inspections==1 && offer.Details.SequenceEqual(preview) && c.Offers[0].Details.SequenceEqual(preview)
+                && seller.Offers[0].Details.SequenceEqual(preview) && b.Offers[1].Details.Length==0,
+                "one preview per listing sent only for the listed item");
+            var bad = new byte[152];
+            PosePacket.Write(bad,48,5000);
+            PosePacket.Write(bad,80,2);
+            PosePacket.Write(bad,84,10);
+            PosePacket.Write(bad,92,256);
+            preview[1].Write(bad,144);
+            Check(!b.DisplayOffers(bad,151),"truncated detail");
+            PosePacket.Write(bad,92,0);
+            Check(!b.DisplayOffers(bad,152),"trailing detail");
+            PosePacket.Write(bad,92,256);
+            PosePacket.Write(bad,148,255);
+            Check(!b.DisplayOffers(bad,152) && b.Offers[0].Token==offer.Token &&
+                b.Offers[0].Details.SequenceEqual(preview),"bad kind preserves previous review");
             Check(host.Choose(PoseSession.BuyItem,tick,offer.Token,1) && sales==0,"refuse changed price");
             Check(seller.Choose(PoseSession.Unlist,tick,offer.Token),"cancel");
             Pump();
+            Check(b.Offers[0].Details.Length==0 && b.Offers[0].Token==0,"cancelled listing erased preview");
             Check(host.Choose(PoseSession.BuyItem,tick,offer.Token,60) && sales==0,"cancelled token refused");
             seller.Choose(PoseSession.ListItem,tick,0,60);
             Pump();
@@ -169,7 +194,7 @@ static partial class Program
             Thread.Sleep(20);
             host.Pump(tick+300);
             Check(host.Offers.All(x=>x.Token==0) && wallets.Account(seller.LocalId).Stash.Count==1,"delist on disconnect");
-            Console.WriteLine("PASS four-player UDP trading, privacy, changed assembly, stale draw, competing buyers, gifts, host sale and disconnect");
+            Console.WriteLine("PASS four-player UDP trading, preview validation, privacy, changed assembly, stale draw, competing buyers, gifts, host sale and disconnect");
         }
         finally { root.Delete(true); }
     }

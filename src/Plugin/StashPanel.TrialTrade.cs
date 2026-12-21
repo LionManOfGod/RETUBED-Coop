@@ -62,6 +62,11 @@ namespace RetubedCoop
                     if (view != View.Review || review.Mine || review.Price != 10)
                         throw new InvalidOperationException("Incorrect guest offer.");
                     Snapshot("trade-review.png");
+                    if (review.Details.Length != 3 || labels[2].text != "Chamber    Live round" ||
+                        !labels[3].text.Contains("7rd") || !labels[3].text.Contains("3 live") ||
+                        !labels[4].text.Contains("Magma45"))
+                        throw new InvalidOperationException($"Incorrect preview {labels[2].text}, {labels[3].text}, {labels[4].text}");
+                    Debug.Log("[Trade] PASS loaded magazine, live chamber and suppressor preview");
                     Tap(8);
                     return;
                 }

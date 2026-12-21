@@ -309,7 +309,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 50. Magazines preserve up to
+seconds. All players need protocol version 51. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -465,8 +465,10 @@ native objects cannot be stored here.
 select your own stash row. Enter a price with the keypad or leave it
 at zero to give the item away. Select List to publish one offer to
 everyone in the room. Select your own offer and Remove to cancel it.
-Other players see only the base item name and price. Confirm the
-configuration with your friend before buying. Select Buy or Accept
+Select an offer to review its price, included parts, magazine counts and
+chamber status. Use More to cycle through longer lists. Some saved
+configurations have unavailable details. The review shows up to 28
+entries and flags longer lists. Other stash rows stay private. Select Buy or Accept
 to move the entire saved item into your private stash and pay the seller.
 There is no loose pickup. The first accepted buyer gets the item.
 Unsold listings expire on disconnect or level travel.

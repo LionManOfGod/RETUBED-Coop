@@ -12,18 +12,21 @@ namespace RetubedCoop
             internal readonly uint Token, Product;
             internal readonly int Price;
             internal readonly bool Mine;
-            internal Offer(uint token,uint product,int price,bool mine)
+            internal readonly TradeDetail[] Details;
+            internal Offer(uint token,uint product,int price,bool mine,TradeDetail[] details)
             {
                 Token = token;
                 Product = product;
                 Price = price;
                 Mine = mine;
+                Details = details;
             }
         }
         internal readonly Offer[] Offers = new Offer[4];
         internal TradeResult TradeStatus { get; private set; }
         internal uint StashRevision { get; private set; }
         internal Func<ulong,int,string> TradeRecord;
+        internal Func<string,TradeDetail[]> DescribeTrade;
         internal Func<ulong,ulong,int,string,int,bool> SettleTrade;
         private uint lastToken, pageStamp, displayedStamp;
 
@@ -32,6 +35,7 @@ namespace RetubedCoop
             internal uint Token, Product;
             internal int Index, Price;
             internal string Record;
+            internal TradeDetail[] Details;
         }
 
         private void Delist(ulong id)
@@ -42,13 +46,13 @@ namespace RetubedCoop
             nextPage = 0;
         }
 
-        private void WriteOffers(ulong player,Plan plan)
+        private int WriteOffers(ulong player,Plan plan)
         {
             PosePacket.Write(page,44,plan.Revision);
             PosePacket.Write(page,48,++pageStamp);
             PosePacket.Write(page,52,(uint)plan.Result);
             Array.Clear(page,80,64);
-            int at = 80;
+            int at = 80, end = PageSize;
             foreach (var pair in plans)
             {
                 var sale = pair.Value.Sale;
@@ -56,25 +60,44 @@ namespace RetubedCoop
                 PosePacket.Write(page,at,sale.Token);
                 PosePacket.Write(page,at+4,sale.Product);
                 PosePacket.Write(page,at+8,(uint)sale.Price);
-                PosePacket.Write(page,at+12,pair.Key == player ? 1u : 0u);
+                PosePacket.Write(page,at+12,(pair.Key == player ? 1u : 0u) | ((uint)sale.Details.Length<<8));
+                foreach (var detail in sale.Details)
+                {
+                    detail.Write(page,end);
+                    end += TradeDetail.Size;
+                }
                 at += 16;
             }
+            return end;
         }
 
-        private bool DisplayOffers(byte[] bytes)
+        internal bool DisplayOffers(byte[] bytes,int length)
         {
+            if (length<PageSize || length>bytes.Length) return false;
             uint stamp = PosePacket.Read(bytes,48);
             if (HasPage && unchecked((int)(stamp-displayedStamp)) <= 0) return false;
+            int end = PageSize;
             for (int i=0;i<Offers.Length;i++)
             {
                 int at = 80+16*i;
-                if (PosePacket.Read(bytes,at+8) > MaxPrice || PosePacket.Read(bytes,at+12) > 1) return false;
+                uint flags = PosePacket.Read(bytes,at+12);
+                int count = (int)(flags>>8);
+                if (PosePacket.Read(bytes,at+8)>MaxPrice || (flags & 254)!=0 || count>TradeDetail.Limit ||
+                    (PosePacket.Read(bytes,at)==0 && flags!=0) || end+count*TradeDetail.Size>length) return false;
+                for (int n=0;n<count;n++,end+=TradeDetail.Size)
+                    if (!TradeDetail.Read(bytes,end).Valid) return false;
             }
+            if (end!=length) return false;
+            end = PageSize;
             for (int i=0;i<Offers.Length;i++)
             {
                 int at = 80+16*i;
+                uint flags = PosePacket.Read(bytes,at+12);
+                int count = (int)(flags>>8);
+                var details = count==0 ? Array.Empty<TradeDetail>() : new TradeDetail[count];
+                for (int n=0;n<count;n++,end+=TradeDetail.Size) details[n] = TradeDetail.Read(bytes,end);
                 Offers[i] = new Offer(PosePacket.Read(bytes,at),PosePacket.Read(bytes,at+4),
-                    (int)PosePacket.Read(bytes,at+8),PosePacket.Read(bytes,at+12) != 0);
+                    (int)PosePacket.Read(bytes,at+8),(flags & 1)!=0,details);
             }
             StashRevision = PosePacket.Read(bytes,44);
             displayedStamp = stamp;
@@ -93,8 +116,10 @@ namespace RetubedCoop
                 if (index >= plan.Contents.Length || plan.Contents[index] == 0) return;
                 string record = TradeRecord(id,index);
                 if (record == null) return;
+                var details = DescribeTrade?.Invoke(record) ?? Array.Empty<TradeDetail>();
+                if (details.Length > TradeDetail.Limit || Array.Exists(details,d => !d.Valid)) return;
                 plan.Sale = new Listing { Token=++lastToken, Product=plan.Contents[index], Price=(int)price,
-                    Index=index, Record=record };
+                    Index=index, Record=record, Details=details };
                 plan.Result = TradeResult.Listed;
                 return;
             }

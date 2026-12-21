@@ -143,7 +143,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 50 |
+| 2 | Version 51 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -894,13 +894,12 @@ and destination debit. It does not persist an active run after that point.
 ## Private Hub stash
 
 The host resolves the account from the sender's bound profile. Type 19
-is a 144-byte page sent only to that player. Offsets 32, 36 and 40 give
+is a 144–1040 byte page sent only to that player. Offsets 32, 36 and 40 give
 the last applied sequence, first row index and item count. Offsets 44, 48 and 52 carry
 the stash revision, page sequence and status. Six catalog
 IDs start at 56. Zero means unavailable or unused. Save JSON stays on
 the host. Four 16-byte public offers start at 80. Each has an offer token,
-base item ID, price and recipient-specific ownership flag. Unused entries
-are zeroed. Type 20 sends 52 bytes with sequence and action at 32 and 36. Actions 0–5
+base item ID, price and a packed word with recipient ownership at bit 0 and detail count from bit 8. Bits 1–7 are zero. Unused entries are zeroed. At 144 the page appends up to 28 eight-byte details per offer in board order. Each carries a catalog ID and a word containing kind (low byte), live count (12 bits) and spent count (12 bits). Kinds 1–7 mean part, magazine, empty chamber, live chamber, spent chamber, unknown and truncated. Receivers validate all counts, kinds and the exact page length before updating the board. Type 20 sends 52 bytes with sequence and action at 32 and 36. Actions 0–5
 withdraw a visible row, 6 and 7 change page and 8 deposits a held body
 using its ID and lease epoch at 40 and 44. Action 9 lists a row and price,
 10 accepts a token and price, and 11 removes the sender's token. Offset 48
@@ -925,7 +924,12 @@ sends only the base item ID.
 The Hub allows one listing per connected player. Listings live in memory
 for the current Hub session. The host binds each one to a specific saved
 object in the seller's account. Listing does not remove or replicate the
-saved JSON. Removing that row invalidates the offer. The first accepted
+saved JSON. At listing time the host reads the saved assembly once for the
+review panel. It sends catalog IDs for included parts and counts live and
+spent magazine rounds separately. Chamber details come from saved barrels.
+Missing data is marked unavailable. Longer reviews cycle four lines at a
+time. If more than 28 entries would be needed, the last line indicates
+truncation. Removing that row invalidates the offer. The first accepted
 buyer gets the complete object, including all serialized attachments.
 The host rechecks owner, price, current listing, available funds after
 reservations, account capacity and the contents of both files.
