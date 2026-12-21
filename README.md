@@ -517,12 +517,20 @@ Use `-Combat` on both clients or enter the campaign. Each player operates
 the ATM menu locally. Keep holding the coin as it touches the slot. The
 current holder gets the deposit, even if a teammate withdrew the coin.
 Unheld coins receive no credit. Each withdrawal creates one shared physical
-coin. Campaign wallets persist on the host. Standalone combat wallets
-start empty on each launch.
+coin. Campaign wallets persist on the host. Uncollected Hub withdrawals
+return at the same ATM when the host reopens the campaign slot. Anyone
+can collect the coin. Once picked up it follows the usual loose-item rules.
+Standalone combat wallets start empty on each launch.
 
 Run `./scripts/Start-Hub.ps1 -Bank` for a paired desktop test. Only the
 trial funds a 50-unit host withdrawal. The guest takes that coin, deposits
 it into their own account and withdraws it again.
+
+`./tests/StoreRestart.ps1 -Cash` repeats the handoff in a disposable
+campaign. It stops the test host after the guest withdrawal, starts
+fresh processes and verifies recovery and pickup under a save lock.
+Add `-Bundle` to leave one withdrawal from each wallet at the machine
+and test the native two-coin grab.
 
 ## Live enemy trial
 

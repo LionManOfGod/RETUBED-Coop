@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture)
+param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle)
+if ($Bundle -and !$Cash) { throw 'Use -Bundle with -Cash.' }
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
@@ -8,7 +9,9 @@ $proof = "$lab/purchase-$fixture"
 $vars = @{
     RETUBED_COOP_TRIAL_PURCHASE = 'write'
     RETUBED_COOP_PURCHASE_LAB = $proof
-    RETUBED_COOP_TRIAL_STORE = '1'
+    RETUBED_COOP_TRIAL_BUNDLE = [int]$Bundle.IsPresent
+    RETUBED_COOP_TRIAL_CASH = [int]$Cash.IsPresent
+    RETUBED_COOP_TRIAL_STORE = $(if ($Cash) { '0' } else { '1' })
     RETUBED_COOP_TRIAL_SEED = '-2000510018'
 }
 $prior = @{}
@@ -62,17 +65,26 @@ try {
     $slot = "$lab/PairHost/profiles/$fresh/coop/slot-1"
     function Get-StoreHeader { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$slot/stores.bin"),0,4) }
     if ((Get-StoreHeader) -ne 'STK3') { throw 'Expected outstanding delivery in copied slot.' }
-    $account = Get-ChildItem "$slot/guests/*.account"
-    if (@($account).Count -ne 1) { throw 'Expected one guest.' }
-    $hash = (Get-FileHash -LiteralPath $account.FullName).Hash
+    $record = (Get-Content -LiteralPath "$dir/committed" -Raw).Trim().Split(' ')
+    $units = if ($Bundle) { 2 } else { 1 }
+    if ($record.Count -ne 2 -or $record[0].Split(',').Count -ne $units) { throw 'Wrong number of paid items.' }
+    $accounts = @(Get-ChildItem "$slot/guests/*.account")
+    if ($Cash) { $accounts += @(Get-ChildItem "$slot/host/*.account") }
+    if ($accounts.Count -ne (1 + [int]$Cash.IsPresent)) { throw 'Missing campaign account.' }
+    $hashes = @{}
+    foreach ($account in $accounts) { $hashes[$account.FullName] = (Get-FileHash -LiteralPath $account.FullName).Hash }
     Write-Host "Recovering in $fresh"
     $env:RETUBED_COOP_PURCHASE_LAB = $dir.FullName
     $env:RETUBED_COOP_TRIAL_PURCHASE = 'read'
     $env:RETUBED_COOP_TRIAL_STORE = '0'
     & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh
-    if ((Get-StoreHeader) -ne 'STK1' -or (Get-FileHash -LiteralPath $account.FullName).Hash -ne $hash -or
-        !(Test-Path -LiteralPath "$dir/collected")) { throw 'Unexpected receipt or guest account after pickup.' }
-    Write-Host 'PASS host pickup after checkout restart and save lock with unchanged buyer account.'
+    if ((Get-StoreHeader) -ne 'STK1' -or !(Test-Path -LiteralPath "$dir/collected")) {
+        throw 'Unexpected receipt after pickup.'
+    }
+    foreach ($file in $hashes.Keys) {
+        if ((Get-FileHash -LiteralPath $file).Hash -ne $hashes[$file]) { throw "Pickup changed $file" }
+    }
+    Write-Host "PASS host pickup of $units item(s) after restart and save lock with unchanged account files."
 } finally {
     foreach ($name in $prior.Keys) { [Environment]::SetEnvironmentVariable($name,$prior[$name]) }
 }

@@ -51,12 +51,12 @@ namespace RetubedCoop
         private Dictionary<Guid,Delivery> deliveries = new Dictionary<Guid,Delivery>();
         internal IReadOnlyCollection<Delivery> Deliveries => deliveries.Values;
 
-        internal bool Collect(Guid id)
+        internal bool Collect(params Guid[] ids)
         {
             RequireClean();
-            if (!deliveries.ContainsKey(id)) return false;
+            if (ids == null || ids.Length == 0 || ids.Length > deliveries.Count) return false;
             var next = new Dictionary<Guid,Delivery>(deliveries);
-            next.Remove(id);
+            foreach (var id in ids) if (!next.Remove(id)) return false;
             Commit(stores,goods:next);
             return true;
         }
@@ -215,6 +215,19 @@ namespace RetubedCoop
             else if (buyer.Balance != payment.Before)
                 throw new InvalidDataException("Pending checkout does not match the saved wallet.");
             Commit(stores);
+        }
+
+        internal static string OutletKey(uint machine, int amount) =>
+            FormattableString.Invariant($"atm/{machine:X8}/{amount}");
+
+        internal bool PayCash(Wallets wallets, ulong player, bool host, uint machine, int amount,
+            uint product, Guid receipt, Func<Action> stage)
+        {
+            if (amount <= 0 || product == 0 || receipt == Guid.Empty) return false;
+            string key = OutletKey(machine,amount);
+            var coin = new Delivery(receipt,key,product,new TrackedPose(0,0,0,0,0,0,1));
+            return wallets.PayCash(player,amount,stage,() =>
+                Purchase(wallets,player,host,amount,key,Restock.Always,Array.Empty<Box>(),new[] { coin }));
         }
 
         internal bool Purchase(Wallets wallets,ulong buyer,bool host,int price,string key,Restock rule,Box[] remaining, Delivery[] batch = null)

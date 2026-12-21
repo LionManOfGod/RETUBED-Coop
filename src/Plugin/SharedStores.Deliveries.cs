@@ -13,23 +13,49 @@ namespace RetubedCoop
         private readonly Dictionary<Interactable,Guid> parcels = new Dictionary<Interactable,Guid>();
         private readonly HashSet<Guid> placed = new HashSet<Guid>();
 
-        private static bool BeforeGrab(InteractionHand __instance, Interactable __0) =>
-            active == null || !__0 || __instance.HoldingInteractable || active.Collect(__0);
-
-        private bool Collect(Interactable item)
+        private static bool BeforeGrab(InteractionHand __instance, Interactable __0)
         {
-            if (!parcels.TryGetValue(item,out var id)) return true;
+            if (active == null || !__0 || __instance.HoldingInteractable) return true;
+            if (active.desktopGrab) __0.disableHandlingAudio.Set(20);
+            return active.Collect(__0);
+        }
+
+        // Create can grab an empty root and attach the coins afterwards.
+        // Check the finished bundle before any physics or network update.
+        private static void AfterBundle(MultiGrabInstance __result)
+        {
+            if (active == null || !__result || active.parcels.Count == 0) return;
+            var root = __result.GetComponent<Interactable>();
+            if (root && root.IsBeingHeld && !active.Collect(root)) root.ForceDrop();
+        }
+
+        internal bool Collect(Interactable item)
+        {
+            if (parcels.Count == 0) return true;
+            // A native multi-grab holds its compound root instead of the
+            // individual coins. Commit the entire grab in one replacement.
+            var bundle = item.GetComponent<MultiGrabInstance>();
+            var members = new List<Interactable>();
+            if (parcels.ContainsKey(item)) members.Add(item);
+            if (bundle)
+                foreach (var child in bundle.children)
+                    if (child && child.TryGetComponent<Interactable>(out var part) && parcels.ContainsKey(part))
+                        members.Add(part);
+            if (members.Count == 0) return true;
             try
             {
-                if (!records.Collect(id)) return false;
+                if (!records.Collect(members.ConvertAll(member => parcels[member]).ToArray())) return false;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 Debug.LogWarning("[Store] Pickup delayed until the slot is writable. " + ex.Message);
                 return false;
             }
-            parcels.Remove(item);
-            placed.Remove(id);
+            foreach (var member in members)
+            {
+                placed.Remove(parcels[member]);
+                parcels.Remove(member);
+            }
             return true;
         }
 
@@ -37,6 +63,32 @@ namespace RetubedCoop
         {
             parcels.Add(item,id);
             placed.Add(id);
+        }
+
+        internal bool PayCash(ulong player,uint machine,int amount,ItemDef coin,Transform outlet)
+        {
+            if (!shared.Catalog.TryGetId(coin,out var product)) return false;
+            var receipt = Guid.NewGuid();
+            Interactable item = null;
+            if (!records.PayCash(wallets,player,player == session.LocalId,machine,amount,product,receipt,
+                () => shared.StageCash(coin,outlet,out item))) return false;
+            Track(item,receipt);
+            return true;
+        }
+
+        internal bool HasPending => records.Deliveries.Count > placed.Count;
+
+        internal void RestoreCash(uint machine,int amount,ItemDef coin,Transform outlet)
+        {
+            if (!shared.Catalog.TryGetId(coin,out var product)) return;
+            string key = CampaignStock.OutletKey(machine,amount);
+            foreach (var unit in records.Deliveries)
+            {
+                if (unit.Shop != key || unit.Product != product || placed.Contains(unit.Id)) continue;
+                if (shared.StageCash(coin,outlet,out var item) == null) return;
+                Track(item,unit.Id);
+                Debug.Log($"[ATM] Restored uncollected cash amount={amount} product={product}");
+            }
         }
 
         private static void LoadMagazine(GameObject obj, ItemDef def)

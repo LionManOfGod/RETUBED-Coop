@@ -285,8 +285,9 @@ namespace RetubedCoop
             return item && bodies.ContainsKey(item);
         }
 
-        internal Action StageCash(ItemDef coin, Transform outlet)
+        internal Action StageCash(ItemDef coin, Transform outlet, out Interactable staged)
         {
+            staged = null;
             if (guest || bodies.Count >= Limit) return null;
             var root = Items.SpawnItem(coin, outlet.position, outlet.rotation);
             if (!root) return null;
@@ -304,7 +305,7 @@ namespace RetubedCoop
                 if (item)
                 {
                     Register(item);
-                    if (bodies.ContainsKey(item)) return Discard;
+                    if (bodies.ContainsKey(item)) { staged = item; return Discard; }
                 }
             }
             catch { Discard(); throw; }

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using RetubedCoop;
 
 static partial class Program
@@ -45,6 +46,66 @@ static partial class Program
             Check(wallet.PayCash(7,30,Stage) && coins == 1 && discarded == 1 && wallet.Balance(7) == 30 &&
                 Open().Balance == 70 && Open().Stash[0] == "tool","exactly one committed cash payout");
             Check(wallet.Commit(7) && Open().Balance == 30,"original loadout hold survives ATM payout");
+            foreach (bool host in new[] { true,false })
+            {
+                string slot = Path.Combine(folder,host ? "slot-1" : "slot-2");
+                string bank = Path.Combine(slot,host ? "host" : "guests");
+                CampaignAccount Saved() => new CampaignAccount(bank,owner);
+                var buyer = Saved();
+                buyer.Save(100,"kept");
+                var wallets = new Wallets();
+                wallets.Bind(8,buyer);
+                var records = new CampaignStock(slot);
+                var receipt = Guid.NewGuid();
+                const uint machine = 911, product = 201;
+                int loose = 0;
+                Action Spawn()
+                {
+                    Check(wallets.Balance(8) == 10 && Saved().Balance == 100,
+                        "pending cash reserves funds without committing early");
+                    loose++;
+                    return () => loose--;
+                }
+                bool Pay() => records.PayCash(wallets,8,host,machine,50,product,receipt,Spawn);
+                Check(wallets.Reserve(8,40),"reserve campaign loadout");
+                using (records.LockPickupTrial())
+                {
+                    bool denied = false;
+                    try { Pay(); } catch (IOException) { denied = true; }
+                    Check(denied && loose == 0 && wallets.Balance(8) == 60 && Saved().Balance == 100,
+                        "locked ATM journal retracts the coin");
+                }
+                Check(Pay() && loose == 1 && wallets.Balance(8) == 10 && Saved().Balance == 50,
+                    "Hub withdrawal commits one public payout");
+                records = records.Reopen();
+                var payout = records.Deliveries.Single();
+                Check(payout.Shop == CampaignStock.OutletKey(machine,50) && payout.Id == receipt &&
+                    payout.Product == product && Saved().Stash.Single() == "kept","cash identity survives process loss");
+                wallets.Cancel(8);
+                Check(!records.PayCash(wallets,8,host,machine,50,product,receipt,() =>
+                    { loose++; return () => loose--; }) && loose == 1 && Saved().Balance == 50,
+                    "a pending payout cannot charge twice");
+                records.CompletedLevel();
+                Check(records.Collect(receipt) && !records.Reopen().Collect(receipt) &&
+                    Saved().Balance == 50,"pickup clears only the outstanding payment");
+            }
+            var group = new CampaignStock(Path.Combine(folder,"bundle"));
+            const string key = "atm/00000001/50";
+            var a = new CampaignStock.Delivery(Guid.NewGuid(),key,201,new TrackedPose(0,0,0,0,0,0,1));
+            var b = new CampaignStock.Delivery(Guid.NewGuid(),key,201,a.Pose);
+            Check(group.Purchase(wallet,7,true,0,key,CampaignStock.Restock.Always,
+                Array.Empty<CampaignStock.Box>(),new[] { a,b }),"stage two coins");
+            Check(!group.Collect(a.Id,a.Id) && !group.Collect(a.Id,Guid.NewGuid()) &&
+                group.Reopen().Deliveries.Count == 2,"partial or duplicate multi-grab refused");
+            using (group.LockPickupTrial())
+            {
+                bool refused = false;
+                try { group.Collect(a.Id,b.Id); } catch (IOException) { refused = true; }
+                Check(refused && group.Deliveries.Count == 2 && group.Reopen().Deliveries.Count == 2,
+                    "failed multi-grab keeps both receipts");
+            }
+            Check(group.Collect(a.Id,b.Id) && group.Reopen().Deliveries.Count == 0,"multi-grab accepted once");
+            Console.WriteLine("PASS durable host and guest ATM withdrawals, reservation, lock, retry and collection");
             Console.WriteLine("PASS cash payout creation, staged debit, failed save cleanup and durable balance");
         }
         finally { Directory.Delete(folder,true); }

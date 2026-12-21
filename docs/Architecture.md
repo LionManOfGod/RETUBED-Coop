@@ -766,10 +766,16 @@ the sender, current pose, proximity, player state, machine availability,
 denomination and funds. The wallet holds the amount in memory while the
 host creates and registers a physical coin. The host then saves the debit
 before the next physics or network tick. Failed registration releases
-the hold. A failed save retracts the coin and releases the hold without
-a second save. A host exit during creation leaves the prior saved total.
-After a successful save the coin belongs to the live world and follows
-its normal lifetime. A host crash does not persist loose world cash.
+the hold. A failed payment retracts the staged coin. In the campaign
+Hub the host uses the same payment journal as checkout. An incomplete
+debit follows the checkout refund path. A committed withdrawal records
+one public pickup per coin under the outlet hash and denomination,
+with the catalog ID and a unique delivery GUID. This leaves shelf stock
+unchanged. Recovery waits for a matching active ATM, valid denomination,
+matching coin and room in the shared item registry. The first successful
+pickup retires the record. A native multi-grab clears its pending records
+in a single replacement. Held or dropped coins, level withdrawals and
+standalone sessions do not use these recovery records.
 
 Only the host processes physical ATM contacts. It checks the native host
 hand or a fresh matching guest grip and consumes the coin once. Dropped

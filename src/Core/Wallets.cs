@@ -37,7 +37,7 @@ namespace RetubedCoop
 
         // Synchronous on the host game thread. No physics or network tick can
         // expose the staged coin before the durable balance change succeeds.
-        internal bool PayCash(ulong player,int amount,System.Func<System.Action> stage)
+        internal bool PayCash(ulong player,int amount,System.Func<System.Action> stage,System.Func<bool> settle = null)
         {
             if (player == 0 || amount <= 0 || stage == null || payouts.ContainsKey(player) ||
                 amount > Balance(player)) return false;
@@ -46,9 +46,20 @@ namespace RetubedCoop
             {
                 var discard = stage();
                 if (discard == null) return false;
-                try { Set(player,Total(player)-amount); }
-                catch { discard(); throw; }
-                return true;
+                // Keep the reentry guard while the durable checkout rechecks the
+                // available balance and debits it through Withdraw.
+                bool paid = false;
+                try
+                {
+                    if (settle == null) Set(player,Total(player)-amount);
+                    else
+                    {
+                        payouts[player] = 0;
+                        if (!settle()) return false;
+                    }
+                    return paid = true;
+                }
+                finally { if (!paid) discard(); }
             }
             finally { payouts.Remove(player); }
         }

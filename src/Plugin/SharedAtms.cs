@@ -31,6 +31,9 @@ namespace RetubedCoop
         private readonly Harmony patch = new Harmony("org.retubed.coop.atm");
         private readonly PoseSession session;
         private readonly Wallets wallets;
+        private readonly SharedStores hub;
+        private long nextRecovery;
+        private uint trialCoin;
         private readonly SharedItems shared;
         private readonly Func<ulong, bool> standing;
         private readonly bool guest, trial;
@@ -45,10 +48,11 @@ namespace RetubedCoop
         public bool Verified => finished;
 
         public SharedAtms(PoseSession session, Wallets wallets, SharedItems shared, Player player,
-            Func<ulong, bool> standing, bool guest, bool trial)
+            Func<ulong, bool> standing, bool guest, bool trial, SharedStores hub)
         {
             this.session = session;
             this.wallets = wallets;
+            this.hub = guest || session.Playing ? null : hub;
             this.shared = shared;
             this.standing = standing;
             this.player = player;
@@ -67,7 +71,13 @@ namespace RetubedCoop
                 ids.Add(id, machine);
                 slots.Add(slot, machine);
                 machines.Add(ui, machine);
-                if (trial) test = machine;
+                if (trial)
+                {
+                    test = machine;
+                    var option = Array.Find(ui.denominations, x => x.amount == 50);
+                    if (option == null || !option.coin.TryGetAsset(out var def) || !shared.Catalog.TryGetId(def,out trialCoin))
+                        throw new InvalidOperationException("Missing test denomination.");
+                }
             }
             if (trial && test == null) throw new InvalidOperationException("Missing Hub ATM.");
             if (machines.Count == 0) return;
@@ -115,7 +125,11 @@ namespace RetubedCoop
                 !coin.TryGetProperty<ItemMoneyDef>(out var money) || money.Denomination != amount) return;
             try
             {
-                if (!wallets.PayCash(who, amount, () => shared.StageCash(coin, machine.Outlet))) return;
+                if (hub != null)
+                {
+                    if (!hub.PayCash(who,id,amount,coin,machine.Outlet)) return;
+                }
+                else if (!wallets.PayCash(who,amount,() => shared.StageCash(coin,machine.Outlet,out _))) return;
             }
             catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
             {
@@ -126,7 +140,16 @@ namespace RetubedCoop
             if (trial)
             {
                 Debug.Log($"[ATM] Payout host={who == session.LocalId} amount={amount} balance={wallets.Balance(who)}");
-                if (who != session.LocalId && credited && wallets.Balance(who) == 0) paid = true;
+                if (who != session.LocalId && credited && wallets.Balance(who) == 0)
+                {
+                    paid = true;
+                    if (hub != null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_BUNDLE") == "1")
+                    {
+                        if (!wallets.Deposit(session.LocalId,2,50)) throw new InvalidOperationException("Trial funding failed.");
+                        test.Ui.Withdraw(50);
+                    }
+                    hub?.ConfirmCashTrial(id,amount,trialCoin);
+                }
             }
         }
 
@@ -144,8 +167,18 @@ namespace RetubedCoop
             var item = bundle && bundle.children.Count > 0 ? bundle.children[0].GetComponent<Interactable>() : handItem;
             if (!item || !item.isActiveAndEnabled) return false;
             var money = SerializableObjectRoot.GetItemDefProperty<ItemMoneyDef>(item.gameObject);
-            if (money == null || !bank.wallets.Deposit(holder, unchecked((uint)item.GetInstanceID()), money.Denomination))
+            if (money == null || (bank.hub != null && !bank.hub.Collect(item))) return false;
+            try
+            {
+                if (!bank.wallets.Deposit(holder, unchecked((uint)item.GetInstanceID()), money.Denomination))
+                    return false;
+            }
+            catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
+            {
+                machine.NextDeposit = bank.now + 500;
+                Debug.LogWarning("[ATM] Deposit delayed until account is writable. " + error.Message);
                 return false;
+            }
             machine.NextDeposit = bank.now + 200;
             bank.sendAt = 0;
             if (bundle) bundle.RemoveChild(bundle.children[0]);
@@ -162,12 +195,26 @@ namespace RetubedCoop
         public void Update(long time)
         {
             now = time;
+            if (hub != null && now >= nextRecovery)
+            {
+                nextRecovery = now + 1000;
+                if (hub.HasPending)
+                    foreach (var machine in ids.Values)
+                    {
+                        if (!machine.Working) continue;
+                        foreach (var d in machine.Ui.denominations)
+                            if (d.amount > 0 && d.coin.TryGetAsset(out var coin) &&
+                                coin.TryGetProperty<ItemMoneyDef>(out var money) && money.Denomination == d.amount)
+                                hub.RestoreCash(machine.Id,d.amount,coin,machine.Outlet);
+                    }
+            }
             if (!guest && now >= sendAt)
             {
                 session.PublishBalances(wallets);
                 sendAt = now + 250;
             }
-            if (!trial || finished || session.Tracks.Count == 0) return;
+            if (!trial || finished || session.Tracks.Count == 0 || !session.ProfilesReady ||
+                (session.CampaignEnabled && !session.HasPage)) return;
             if (started == 0)
             {
                 started = now;
@@ -193,11 +240,11 @@ namespace RetubedCoop
                 Debug.Log("[ATM] Guest requested local withdrawal.");
             }
             if (guest && requested && session.LocalBalance == 0 &&
-                shared.States().Any(s => s.Id != firstCoin && s.Owner == 0)) paid = true;
+                shared.States().Any(s => s.Content == trialCoin && s.Id != firstCoin && s.Owner == 0)) paid = true;
             if (!paid) return;
             if (paidAt == 0) paidAt = now;
             if (now - paidAt < 750) return;
-            if (shared.Count != 1 || session.LocalBalance != 0) throw new InvalidOperationException("Duplicate ATM payout.");
+            if (shared.States().Count(s => s.Content == trialCoin) != 1 || session.LocalBalance != 0) throw new InvalidOperationException("Duplicate ATM payout.");
             Debug.Log("[ATM] PASS transferred coin, private balance and single shared payout");
             finished = true;
         }
@@ -207,6 +254,7 @@ namespace RetubedCoop
             if (!trial || !guest || requested || finished) return frame;
             foreach (var state in shared.States())
             {
+                if (state.Content != trialCoin) continue;
                 if (firstCoin == 0) firstCoin = state.Id;
                 if (state.Id != firstCoin) continue;
                 if (grabbed == 0)

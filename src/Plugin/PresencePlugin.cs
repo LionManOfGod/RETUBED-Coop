@@ -62,6 +62,7 @@ namespace RetubedCoop
         private SandboxItems sandboxItems;
         private LevelRecycler recycler;
         private bool bankingTrial;
+        private bool CashRestart => StoreRestart == "write" && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CASH") == "1";
         private HandoffTrial handoff;
         private ReviveTrial revive;
         private ThreatTrial trial;
@@ -413,14 +414,14 @@ namespace RetubedCoop
                         }
                         else if (campaign != null && !session.Playing)
                         {
-                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested || RejoinTrial != null || PayoutRestart != null || StoreRestart == "read");
-                            stashPanel = new StashPanel(session, items, shared, smoke && StoreRestart != "read" && PayoutRestart == null && RejoinTrial == null && !returned && !CampaignTravel.RestartTrial, guest);
+                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested || RejoinTrial != null || PayoutRestart != null || StoreRestart == "read" || CashRestart);
+                            stashPanel = new StashPanel(session, items, shared, smoke && !CashRestart && StoreRestart != "read" && PayoutRestart == null && RejoinTrial == null && !returned && !CampaignTravel.RestartTrial, guest);
                         }
                         if (campaign != null && !session.Sandbox) stores = new SharedStores(session,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
                             id => id == session.LocalId ? local.Phase == Life.Standing :
                             session.ProfilesReady &&
-                            targets.TryGetValue(id, out var peer) && peer.Active, guest, bankingTrial);
+                            targets.TryGetValue(id, out var peer) && peer.Active, guest, bankingTrial || CashRestart, stores);
                         enemies = new EnemyReplication(session, guest, items);
                         fire = new GuestFire(session, items, targets, clock, guest, smoke && reply != null);
                     }
@@ -545,7 +546,7 @@ namespace RetubedCoop
                         }
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber > 0 && RejoinTrial == null)
                             frame = campaign.CarryPose(shared, appearance.Mounts(frame));
-                        if (bankingTrial) frame = bank.Reach(frame, now);
+                        if (bankingTrial || CashRestart) frame = bank.Reach(frame, now);
                         if (revive != null)
                         {
                             frame = revive.Reach(frame, session, guest, BodyFor);

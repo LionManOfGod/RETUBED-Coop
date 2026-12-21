@@ -8,6 +8,21 @@ namespace RetubedCoop
 {
     internal sealed partial class SharedStores
     {
+        private bool desktopGrab;
+        private int retryFrame;
+
+        internal void ConfirmCashTrial(uint machine,int amount,uint product)
+        {
+            var saved = records.Reopen().Deliveries;
+            int count = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_BUNDLE") == "1" ? 2 : 1;
+            if (saved.Count != count || parcels.Count != count || saved.Any(p =>
+                p.Shop != CampaignStock.OutletKey(machine,amount) || p.Product != product || !parcels.ContainsValue(p.Id)))
+                throw new InvalidOperationException("Unexpected cash receipt.");
+            string ids = string.Join(",",saved.Select(p => p.Id.ToString("N")));
+            Debug.Log($"[ATM] Committed before pickup {ids} product={product} amount={amount}");
+            Signal("committed",ids+" "+product);
+        }
+
         private static string Proof(string name) =>
             Path.Combine(Environment.GetEnvironmentVariable("RETUBED_COOP_PURCHASE_LAB"),name);
 
@@ -30,41 +45,65 @@ namespace RetubedCoop
             if (!session.HasPage || !session.ProfilesReady || session.Tracks.Count != 1) return false;
             var proof = File.ReadAllText(Proof("committed")).Split(' ');
             uint content = uint.Parse(proof[1]);
+            var ids = proof[0].Split(',').Select(value => Guid.ParseExact(value,"N")).ToArray();
             if (guest)
             {
                 if (!File.Exists(Proof("observed")) && session.LocalBalance == 0 &&
-                    shared.States().Count(x => x.Content == content && x.Owner == 0) == 1)
+                    shared.States().Count(x => x.Content == content && x.Owner == 0) == ids.Length)
                     Signal("observed",content.ToString());
                 return false;
             }
             if (!File.Exists(Proof("observed")) || parcels.Count == 0) return false;
-            if (parcels.Count != 1 || parcels.Values.Single() != Guid.ParseExact(proof[0],"N") ||
-                records.Deliveries.Single().Product != content || wallets.Balance(session.Tracks.Keys.Single()) != 0)
+            if (parcels.Count != ids.Length || ids.Any(id => !parcels.ContainsValue(id)) ||
+                records.Deliveries.Any(p => p.Product != content) || wallets.Balance(session.Tracks.Keys.Single()) != 0)
                 throw new InvalidOperationException("Restored purchase or wallet changed.");
-            var parcel = parcels.Keys.Single();
+            var parcel = parcels.Keys.First();
             var hand = player.RightInteractionHand;
             if (hand.IsHoldingSomething) return false;
-            // Desktop hands lack the VR motion samples used by grip sounds.
-            parcel.disableHandlingAudio.Set(20);
-            using (records.LockPickupTrial())
-            {
-                hand.ForceGrab(parcel);
-                if (hand.IsHoldingSomething || parcel.IsBeingHeld || parcels.Count != 1 ||
-                    records.Reopen().Deliveries.Single().Id != parcels.Values.Single())
-                    throw new InvalidOperationException("Pickup escaped a failed save.");
-            }
-            Debug.Log("[Store] PASS host pickup blocked while save locked.");
-            hand.ForceGrab(parcel);
-            if (hand.HoldingInteractable != parcel || parcels.Count != 0 || records.Reopen().Deliveries.Count != 0)
-                throw new InvalidOperationException("Host pickup retry did not commit.");
+            if (Time.frameCount < retryFrame) return false;
+            // Desktop hands lack the motion samples used by grip audio and
+            // the VR collider that is normally repositioned on release.
             var collider = hand.collider;
+            void Grab()
+            {
+                if (ids.Length == 1) { hand.ForceGrab(parcel); return; }
+                var coins = parcels.Keys.Select(item => item.throwable).ToList();
+                if (!coins[0].multiGrabProfile) throw new InvalidOperationException("Missing native coin multi-grab profile.");
+                var bundle = MultiGrabInstance.Create(coins[0].multiGrabProfile,coins,hand,false);
+                if (!bundle || bundle.children.Count != ids.Length)
+                    throw new InvalidOperationException("Incomplete multi-grab.");
+                parcel = bundle.GetComponent<Interactable>();
+            }
             try
             {
                 hand.collider = null;
+                desktopGrab = true;
+                if (retryFrame == 0)
+                {
+                    using (records.LockPickupTrial())
+                    {
+                        Grab();
+                        if (hand.IsHoldingSomething || parcel.IsBeingHeld || parcels.Count != ids.Length ||
+                            !records.Reopen().Deliveries.Select(p => p.Id).OrderBy(id => id).SequenceEqual(ids.OrderBy(id => id)))
+                            throw new InvalidOperationException("Pickup escaped a failed save.");
+                    }
+                    Debug.Log("[Store] PASS host pickup blocked while save locked.");
+                    // The native container dissolves on the frame after a release.
+                    retryFrame = Time.frameCount + 3;
+                    return false;
+                }
+                Grab();
+                if (hand.HoldingInteractable != parcel || parcels.Count != 0 || records.Reopen().Deliveries.Count != 0)
+                    throw new InvalidOperationException("Host pickup retry did not commit.");
                 parcel.ForceDrop();
             }
-            finally { hand.collider = collider; }
+            finally
+            {
+                desktopGrab = false;
+                hand.collider = collider;
+            }
             Debug.Log($"[Store] PASS restored public product={content} collected once.");
+            if (ids.Length > 1) Debug.Log($"[ATM] PASS native multi-grab collected {ids.Length} coins together.");
             Signal("collected",content.ToString());
             return false;
         }
