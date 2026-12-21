@@ -162,7 +162,7 @@ namespace RetubedCoop
         private readonly byte[] consumedPacket = new byte[36];
         public bool PublishConsumed(uint id)
         {
-            if (host != null || !Playing || Sandbox || id == 0) return false;
+            if (host != null || !CampaignEnabled || Sandbox || id == 0) return false;
             PosePacket.WriteHeader(consumedPacket, session, room, 38, LocalId);
             PosePacket.Write(consumedPacket, 32, id);
             Broadcast(consumedPacket, 0, consumedPacket.Length);
@@ -249,6 +249,7 @@ namespace RetubedCoop
             RetryPack(now);
             RetryResources(now);
             RetryWithdrawal(now);
+            RetryScan(now);
             RetryPress(now);
             TickTravel(now);
             TickBay(now);
@@ -263,12 +264,13 @@ namespace RetubedCoop
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
             if (length == TravelSize && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (length >= 4 && incoming[3] == 40) return ReceiveScan(source,length,now);
             if (length >= 4 && incoming[3] == 39) return ReceiveEffects(length);
             if (length >= 4 && incoming[3] == 38)
             {
-                if (host == null || !Playing || Sandbox ||
+                if (host == null || !CampaignEnabled || Sandbox ||
                     !PosePacket.ReadHeader(incoming,length,session,room,38,consumedPacket.Length,out var sender) ||
-                    sender != leader) return false;
+                    (Playing ? sender != leader : !tracks.ContainsKey(sender))) return false;
                 uint consumed = PosePacket.Read(incoming,32);
                 if (consumed == 0) return false;
                 ItemConsumed?.Invoke(consumed);

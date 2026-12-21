@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v18 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v19 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 18 |
+| 2 | Version 19 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -257,7 +257,7 @@ own round. Empty magazines and manual cycling without a shot earn no refill.
 The desktop trial checks both peers after two shots with the effect and
 a third after Cleanse.
 
-For an explicitly consumed facility item, the host sends type 38 with
+For an explicitly consumed campaign item in the Hub or facility, the host sends type 38 with
 the item ID at offset 32. The 36-byte message repeats three times.
 Guests discard the loose view, suppress further updates for that ID
 in this scene and require grip release before another pickup. Lost
@@ -631,10 +631,36 @@ lifetime. A disconnected stream loses its marker. The last accepted
 sequence survives tracking stalls. Each client draws at most four unlit
 mesh markers with no physics or scripts attached to the marker objects.
 
+## Store checkout
+
+Guests hide locally generated sale boxes and restore them when leaving
+co-op. The host sends shared box poses with a type 8 variant. The word
+at 84 is exactly 0x00010000. A 12-byte suffix at offset 160 gives the
+product catalog ID, quantity (1–100) and discounted price (0–2147483647)
+as uint32 values. Sale boxes cannot carry weapon state, attachments or
+pocket ownership. Guest views use the native box shape, decal and labels.
+
+For static checkout the host checks the box barcode against the scanner
+volume every 50 ms while held. For handheld checkout a guest sends type
+40 (80 bytes) with sender ID in the header, sequence at 32, pose timestamp
+at 36, box ID at 40, grip epoch at 44, displayed price at 48 and reader
+pose at 52. Retries stop after 300 ms. The host validates the endpoint,
+sequence, timing, matching grip and reader proximity to the opposite
+hand. It transforms the barcode into the matching scanner volume and
+checks orientation and line of sight. The host uses its own price.
+
+Only one checkout can be pending per box. After the native scan delay,
+the same player must still hold the same offer with the same epoch.
+An unavailable merchant, insufficient funds or failed delivery leaves
+the box for sale. A partial delivery is removed before publication.
+A successful sale retires the box and publishes the contents as shared
+items. Stock changes are session-local. The purchase skips the native
+solo store save and uses the buyer's co-op wallet.
+
 ## Shared items
 
 Hub combat tracks up to 24 melee objects and single-barrel self-loading
-firearms first picked up by the host. Campaign mode allows 512 shared
+firearms first picked up by the host. The campaign Hub allows 128 objects including store stock. Facilities allow 512 shared
 objects including up to 480 initial drops. Each client reads spawned loot
 from active loot points and checks a sorted catalog of item IDs at
 admission. Spawn counts can differ. Only host drops are replicated. Structural containers are excluded.

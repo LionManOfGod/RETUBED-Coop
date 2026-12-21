@@ -10,10 +10,10 @@ using Object = UnityEngine.Object;
 
 namespace RetubedCoop
 {
-    // The sole physical body stays in the host's scene. Guests never instantiate item scripts.
+    // The sole physical body stays in the host scene. Guest item scripts never run.
     internal sealed partial class SharedItems : IDisposable
     {
-        private int Limit => session.Playing ? 512 : 24;
+        private int Limit => session.Playing ? 512 : session.CampaignEnabled ? 128 : 24;
         private readonly PoseSession session;
         private readonly CombatItems items;
         private readonly Player player;
@@ -107,11 +107,13 @@ namespace RetubedCoop
             public void Dispose()
             {
                 foreach (var part in Mounted) part.Dispose();
+                if (Box != null) Box.Dispose();
                 if (Root) Object.Destroy(Root.gameObject);
                 if (Sound) Sound.ReleaseSampleData();
                 MagazineAsset?.Release();
                 Asset.Release();
             }
+            public BoxDisplay Box;
             public bool Following;
             public GrabPoint Handle;
             public Transform Slide;
@@ -137,6 +139,7 @@ namespace RetubedCoop
             public uint Content, Sequence, Shots, InsertedId;
             public Magazine Inserted;
             public ReloadLatch Reload;
+            public StoreBox Stock;
             public PowerupCapsule Capsule;
             public TriggerLatch Crush;
             public uint CrushEpoch;
@@ -226,7 +229,7 @@ namespace RetubedCoop
         {
             item = Primary(item);
             if (guest || !item || bodies.Count >= Limit || bodies.ContainsKey(item) ||
-                !item.throwable || !item.virtualRigidbody || !item.Rigidbody || item.IsCompoundBody ||
+                !item.throwable || (!item.virtualRigidbody && !loot) || !item.Rigidbody || item.IsCompoundBody ||
                 !item.TryGetComponent<SerializableObjectRoot>(out var root)) return;
             var def = root.ItemDef.GetAsset();
             if (!def || !items.TryGetId(def, out uint content)) return;
@@ -338,7 +341,8 @@ namespace RetubedCoop
 
         internal bool CanStoreAssembly(Interactable item)
         {
-            var group = item.virtualRigidbody.parent;
+            if (item.TryGetComponent<StoreBox>(out var box) && box.Purchasable && !box.Purchased) return false;
+            var group = item.virtualRigidbody ? item.virtualRigidbody.parent : null;
             if (!group) return true;
             foreach (var member in group.childBodies)
             {
@@ -351,7 +355,7 @@ namespace RetubedCoop
 
         internal void ConsumeAssembly(Interactable item)
         {
-            var group = item.virtualRigidbody.parent;
+            var group = item.virtualRigidbody ? item.virtualRigidbody.parent : null;
             if (!group) { Consume(item); return; }
             var members = group.childBodies.ToArray();
             if (item.Root.IsBeingHeld) item.Root.ForceDrop();
@@ -410,6 +414,7 @@ namespace RetubedCoop
             body.Locked = null;
             item.grabAllowed = true;
             if (item.virtualRigidbody) item.virtualRigidbody.IsKinematic = false;
+            else if (item.Rigidbody) item.Rigidbody.isKinematic = false;
             if (item.Rigidbody && !item.Rigidbody.isKinematic)
                 item.Rigidbody.linearVelocity = throwing ? Vector3.ClampMagnitude(body.Velocity, 8f) : Vector3.zero;
         }
@@ -477,7 +482,11 @@ namespace RetubedCoop
             body.Locked = interaction;
             interaction.grabAllowed = false;
             item.grabAllowed = false;
-            if (!body.Driven || !item.Rigidbody.isKinematic) item.virtualRigidbody.IsKinematic = true;
+            if (!body.Driven || !item.Rigidbody.isKinematic)
+            {
+                if (item.virtualRigidbody) item.virtualRigidbody.IsKinematic = true;
+                else item.Rigidbody.isKinematic = true;
+            }
             if (!body.Driven)
             {
                 body.Driven = true;
@@ -693,11 +702,17 @@ namespace RetubedCoop
                     chamber = !barrel.chamber.Loaded() ? ChamberState.Empty :
                         barrel.chamber.LoadedRound().fired ? ChamberState.Spent : ChamberState.Live;
                 }
+                var stock = default(ItemState.Offer);
+                if (body.Stock)
+                {
+                    if (!body.Stock.Contents || !items.TryGetId(body.Stock.Contents,out uint product)) continue;
+                    stock = new ItemState.Offer(product,body.Stock.ContentsQuantity,body.Stock.PriceWithDiscount);
+                }
                 body.Snapshot = Last = new ItemState(lease.Id, body.Content, lease.Epoch, ++body.Sequence, lease.Owner,
                     lease.Hand, PresencePlugin.Capture(item.transform), chamber,
                     body.Shots, muzzle, magazine, rounds, magazinePose,
                     body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts, body.Mounted, body.Installed) : null, magazine == 0 ? 0 : body.InsertedId,
-                    body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0);
+                    body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0,stock);
                 session.PublishItem(Last);
             }
             foreach (var item in gone) bodies.Remove(item);
@@ -778,7 +793,17 @@ namespace RetubedCoop
                     view.Fore = Foregrips(view.Asset.Object, view.Handle);
                 }
                 var copies = state.Chamber == ChamberState.None ? null : new Dictionary<Renderer,Renderer>();
-                if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root, copies: copies) == 0)
+                if (state.Stock.Product != 0)
+                {
+                    if (!session.CampaignEnabled || session.Sandbox || !items.TryGetValue(state.Stock.Product,out var product) ||
+                        !asset.Object.GetComponent<StoreBox>() || !product.HasProperty<ItemSellableDef>())
+                    {
+                        view.Dispose();
+                        return;
+                    }
+                    view.Box = new BoxDisplay(view.Root,asset.Object,product,state.Stock);
+                }
+                else if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root, copies: copies) == 0)
                 {
                     Object.Destroy(view.Root.gameObject);
                     view.Asset.Release();
@@ -825,8 +850,10 @@ namespace RetubedCoop
                     if (state.Hand == Side.Right && right.Id == 0) right = new Grip(state.Id, state.Epoch);
                 }
             }
-            else if (view.State.Content != state.Content || unchecked((int)(state.Sequence - view.State.Sequence)) <= 0)
+            else if (view.State.Content != state.Content || view.State.Stock.Product != state.Stock.Product ||
+                view.State.Stock.Quantity != state.Stock.Quantity || unchecked((int)(state.Sequence - view.State.Sequence)) <= 0)
                 return;
+            if (view.Box != null && state.Stock.Price != view.State.Stock.Price) view.Box.SetPrice(state.Stock.Price);
             if (view.Slide) view.Slide.localPosition = Vector3.back * (view.Stroke * state.Bolt / 255f);
             RenderAttachments(view, state);
             if (state.Magazine != view.State.Magazine)

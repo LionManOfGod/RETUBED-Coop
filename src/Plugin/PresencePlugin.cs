@@ -45,6 +45,7 @@ namespace RetubedCoop
         private SharedItems shared;
         private Wallets wallets = new Wallets();
         private SharedAtms bank;
+        private SharedStores stores;
         private SandboxItems sandboxItems;
         private LevelRecycler recycler;
         private bool bankingTrial;
@@ -269,6 +270,7 @@ namespace RetubedCoop
                             storage?.OpenHub(items, player, shared, returned);
                             stashPanel = new StashPanel(session, items, shared, smoke && !returned, guest);
                         }
+                        if (campaign != null && !session.Sandbox) stores = new SharedStores(session,wallets,shared,guest,smoke && !returned);
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
                             id => id == session.LocalId ? local.Phase == Life.Standing :
                             session.ProfilesReady &&
@@ -297,7 +299,7 @@ namespace RetubedCoop
 
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && !returned && stashPanel != null)
-                    campaign.TrialStashDone = stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
+                    campaign.TrialStashDone = stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
                         shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
                             s.Hand == Side.Right && HandoffTrial.Equipped(s) &&
                             session.Tracks.TryGetValue(s.Owner, out var peer) && now - peer.ReceivedAt <= 150 &&
@@ -332,7 +334,8 @@ namespace RetubedCoop
                         if (shared != null && guest)
                         {
                             if (smoke && sandboxItems != null) frame = sandboxItems.Reach(frame, now);
-                            else if (smoke && stashPanel != null) frame = stashPanel.Reach(frame);
+                            else if (smoke && stashPanel != null)
+                                frame = stores?.Testing == true && stashPanel.Verified ? stores.Reach(frame) : stashPanel.Reach(frame);
                             else if (handoff != null) frame = handoff.Reach(shared, appearance.Mounts(frame), now);
                             else if (!smoke)
                             {
@@ -415,6 +418,7 @@ namespace RetubedCoop
                     sandboxItems?.Update(now);
                     shared.Update(now, smoke);
                     bank?.Update(now);
+                    stores?.Update(now,stashPanel?.Verified == true);
                     recycler?.Update(now);
                 }
                 if (publishAppearance) appearance.Publish(session, now);
@@ -897,6 +901,8 @@ namespace RetubedCoop
             stashPanel = null;
             recycler?.Dispose();
             recycler = null;
+            stores?.Dispose();
+            stores = null;
             bank?.Dispose();
             bank = null;
             sandboxItems?.Dispose();

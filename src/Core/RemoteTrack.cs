@@ -4,7 +4,8 @@ namespace RetubedCoop
     {
         internal uint? LastPing, LastPress;
         internal long PressedAt, WithdrewAt;
-        internal uint? LastWithdrawal;
+        internal uint? LastWithdrawal, LastScan;
+        internal long ScanAt;
         internal long PingAt = -WorldPing.Cooldown;
         internal readonly VoiceWindow Voice = new VoiceWindow();
         internal readonly ShotWindow Shots = new ShotWindow();

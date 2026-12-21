@@ -32,11 +32,12 @@ namespace RetubedCoop
                 var item = pair.Key;
                 var body = pair.Value;
                 var lease = body.Lease;
-                if (!item || !item.isActiveAndEnabled || body.Suspended || !body.Driven ||
+                if (body.Stock || !item || !item.isActiveAndEnabled || body.Suspended || !body.Driven ||
                     item.IsBeingHeld || item.IsCompoundBody || lease.Owner == 0 || lease.Owner == session.LocalId ||
                     !session.Tracks.TryGetValue(lease.Owner, out var track) || now - track.ReceivedAt > 350 ||
                     !Allowed(lease.Owner)) continue;
-                if (item.throwable && item.throwable.Storable && item.throwable.Storable.IsInStorage) continue;
+                if (!item.throwable || !item.TryGetComponent<SerializableObjectRoot>(out var root) || !root.enabled ||
+                    (item.throwable.Storable && item.throwable.Storable.IsInStorage)) continue;
                 var saved = ObjectSerialization.SaveObjectState(item.gameObject);
                 if (saved == null || saved.Objects.Count == 0)
                     throw new InvalidOperationException("Unable to save guest gear before travel.");

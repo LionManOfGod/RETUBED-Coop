@@ -197,8 +197,7 @@ Float halves the holder's gravity. Cleanse clears the holder's active effects.
 Infinite Ammo replaces the round fed after a shot from a supported
 single-barrel self-loading firearm while the same player holds it.
 Quad Damage follows the shooter at impact through the game’s ballistic damage checks.
-Guest Slowmo, Muscle Meat and vendor payments
-remain open. For the desktop campaign trial use
+Guest Slowmo and Muscle Meat remain open. For the desktop campaign trial use
 `RETUBED_COOP_TRIAL_HEAL=1` for the trigger or
 `RETUBED_COOP_TRIAL_HEAL=mouth` for eating, or `RETUBED_COOP_TRIAL_EFFECTS=1`
 for Ghost, Shield, Float, Quad Damage, Infinite Ammo and Cleanse with seed `-2000510018`.
@@ -214,7 +213,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 18. Magazines preserve up to
+seconds. Both peers need protocol version 19. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -267,6 +266,23 @@ behind. The host uses the game's own equipment rules.
 The desktop test uses disposable gear
 and saves a panel image as `stash.png` in each test profile.
 
+## Store checkout
+
+In campaign co-op, the host supplies the stock and discounted prices.
+Hold a box with its barcode facing the counter scanner, or scan it with
+the handheld reader in your other hand. Keep holding it until checkout
+finishes. Only the holder pays. The contents appear unboxed in the
+shared world. Other players can pick them up. If a sale fails, move
+the box away from the counter and try again. Unpaid boxes cannot enter
+a co-op stash or travel to another level.
+
+Use `RETUBED_COOP_TRIAL_STORE=1` for the fixed scanner or
+`RETUBED_COOP_TRIAL_STORE=handheld` for the handheld scanner with
+`./scripts/Start-Hub.ps1 -Pair -Campaign` and seed `-2000510018`.
+The trial needs an open Hub store with paid stock. It uses a scripted
+scanner pose, checks rejection with an empty wallet, then funds the
+guest with the exact price and compares the delivered item on both clients.
+
 ## ATMs
 
 Use `-Combat` on both clients or enter the campaign. Each player operates
@@ -274,7 +290,7 @@ the ATM menu locally. Keep holding the coin as it touches the slot. The
 current holder gets the deposit, even if a teammate withdrew the coin.
 Unheld coins receive no credit. Each withdrawal creates one shared physical
 coin. Campaign wallets persist on the host. Standalone combat wallets
-start empty on each launch. Store checkout from these balances is pending.
+start empty on each launch.
 
 Run `./scripts/Start-Hub.ps1 -Bank` for a paired desktop test. Only the
 trial funds a 50-unit host withdrawal. The guest takes that coin, deposits

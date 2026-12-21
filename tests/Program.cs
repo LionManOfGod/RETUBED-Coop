@@ -742,6 +742,18 @@ static partial class Program
         Thread.Sleep(20);
         host.Pump(132);
         Check(host.Tracks[guest.LocalId].Latest.Equals(request), "grip round trip");
+        var stock = new ItemState(8, 22, 4, 9, guest.LocalId, Side.Right, point,stock:new ItemState.Offer(77,2,1000));
+        var offer = new byte[ItemState.MaxSize];
+        int offerSize = stock.Encode(offer,room.ToByteArray(),1);
+        Check(stock.Valid && ItemState.Decode(offer,offerSize,room.ToByteArray(),1,out var shelf) &&
+            shelf.Stock.Product == 77 && shelf.Stock.Price == 1000 && shelf.Stock.Quantity == 2 &&
+            !ItemState.Decode(offer,offerSize-1,room.ToByteArray(),1,out _), "store offer round trip");
+        foreach (int at in new[] { ItemState.Size, ItemState.Size+4, ItemState.Size+8 })
+        {
+            stock.Encode(offer,room.ToByteArray(),1);
+            PosePacket.Write(offer,at,at == ItemState.Size ? 0 : uint.MaxValue);
+            Check(!ItemState.Decode(offer,offerSize,room.ToByteArray(),1,out _), "invalid store offer");
+        }
         var state = new ItemState(8, 22, 4, 9, guest.LocalId, Side.Right, point);
         var gun = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point, ChamberState.Spent, 1, point);
         var loaded = new ItemState(8, 22, 4, 10, guest.LocalId, Side.Right, point,
@@ -941,8 +953,46 @@ static partial class Program
         Console.WriteLine("PASS wearable, holster and fitting relay, glove joints, removal, expiry and sender checks");
     }
 
+    static void StoreScans()
+    {
+        var room = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(room,30,bind) { CampaignEnabled = true };
+        using var guest = new PoseSession(room,30,bind,host.LocalEndpoint) { CampaignEnabled = true };
+        var hand = new TrackedPose(0,1,0,0,0,0,1);
+        var box = new TrackedPose(.6f,1,0,0,0,0,1);
+        var grip = new Grip(7,2);
+        int scans = 0, retired = 0;
+        host.Scanned += (buyer,id,epoch,price,scanner) =>
+        {
+            Check(buyer == guest.LocalId && id == 7 && epoch == 2 && price == 250 && scanner.X == 0,"reader data");
+            scans++;
+        };
+        guest.ItemConsumed += id => { Check(id == 7,"wrong retired box"); retired++; };
+        guest.Publish(new PoseFrame(1,10,hand,hand,box,rightGrip:grip));
+        Thread.Sleep(20);
+        host.Pump(20);
+        host.Publish(new PoseFrame(1,20,hand,hand,box));
+        Check(!guest.ScanOffer(7,1,250,hand,30) && !guest.ScanOffer(7,2,250,box,30) &&
+            !guest.ScanOffer(7,2,-1,hand,30) && guest.ScanOffer(7,2,250,hand,30) &&
+            !guest.ScanOffer(7,2,250,hand,31),"scanner hand, epoch, price and cooldown");
+        Thread.Sleep(20);
+        host.Pump(50);
+        guest.Pump(130);
+        Thread.Sleep(20);
+        host.Pump(150);
+        Check(scans == 1 && host.PublishConsumed(7) && !guest.PublishConsumed(7),"checkout replay or retirement");
+        guest.Pump(350);
+        Check(guest.ScanOffer(7,2,250,hand,360),"second trigger");
+        Thread.Sleep(20);
+        host.Pump(390);
+        Check(scans == 1 && retired == 1,"stale hand or missing retirement");
+        Console.WriteLine("PASS checkout scanner hand, price, freshness, retry and Hub retirement");
+    }
+
     static void Main()
     {
+        StoreScans();
         Avatars();
         Accounts();
         CampaignRetries();

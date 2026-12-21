@@ -313,6 +313,19 @@ try {
                 }
                 Write-Host 'PASS station host, guest spawn, disconnect and rejoin'
             }
+            if ($env:RETUBED_COOP_TRIAL_STORE -in '1','handheld') {
+                $sale = 'PASS checkout box=\d+ product=\d+ item=\d+ price=[1-9]\d*'
+                $hostSale = @(Select-String -LiteralPath $log.FullName -Pattern $sale)
+                $guestSale = @(Select-String -LiteralPath $peer.FullName -Pattern $sale)
+                if ($hostSale.Count -ne 1 -or $guestSale.Count -ne 1 -or
+                    $hostSale[0].Matches[0].Value -ne $guestSale[0].Matches[0].Value -or
+                    !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS insufficient funds rejected' -Quiet) -or
+                    ($env:RETUBED_COOP_TRIAL_STORE -eq 'handheld' -and
+                     !(Select-String -LiteralPath $peer.FullName -SimpleMatch 'Handheld requested=True' -Quiet))) {
+                    throw 'Missing or mismatched co-op store purchase.'
+                }
+                Write-Host $hostSale[0].Matches[0].Value
+            }
             $loaded = 'PASS loadout views=([0-9,]+)'
             $hostItems = Select-String -LiteralPath $log.FullName -Pattern $loaded | Select-Object -Last 1
             $guestItems = Select-String -LiteralPath $peer.FullName -Pattern $loaded | Select-Object -Last 1

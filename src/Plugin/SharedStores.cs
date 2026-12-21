@@ -1,0 +1,190 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using Footlong;
+using Footlong.Content;
+using HarmonyLib;
+using TMPro;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace RetubedCoop
+{
+    internal sealed partial class SharedStores : IDisposable
+    {
+        private static SharedStores active;
+        private readonly Harmony patch = new Harmony("org.retubed.coop.checkout");
+        private static readonly System.Reflection.MethodInfo barcode = AccessTools.Method(typeof(StoreCheckOut),"IsScanningBarCode");
+        private readonly PoseSession session;
+        private readonly Wallets wallets;
+        private readonly SharedItems shared;
+        private readonly bool guest, trial;
+        private readonly HashSet<StoreBox> stock = new HashSet<StoreBox>();
+        private StoreCheckOut[] tills = Array.Empty<StoreCheckOut>();
+        private long now, nextSearch, nextScan;
+        private readonly HashSet<StoreBox> pending = new HashSet<StoreBox>();
+        private Store saving;
+
+        public SharedStores(PoseSession session,Wallets wallets,SharedItems shared,bool guest,bool smoke)
+        {
+            this.session = session;
+            this.wallets = wallets;
+            this.shared = shared;
+            this.guest = guest;
+            string test = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STORE");
+            trial = smoke && !session.Playing && test is "1" or "handheld";
+            handheld = trial && test == "handheld";
+            active = this;
+            try
+            {
+                if (guest) patch.Patch(AccessTools.Method(typeof(StoreCheckOut),"UpdateHandheld"),
+                    prefix:new HarmonyMethod(typeof(SharedStores),nameof(BeforeTrigger)),
+                    postfix:new HarmonyMethod(typeof(SharedStores),nameof(AfterTrigger)));
+                else session.Scanned += RemoteScan;
+                patch.Patch(AccessTools.Method(typeof(StoreCheckOut),"Scan"),
+                    prefix:new HarmonyMethod(typeof(SharedStores),nameof(Scan)));
+                patch.Patch(AccessTools.Method(typeof(StoreCheckOut),"UpdateStatic"),
+                    prefix:new HarmonyMethod(typeof(SharedStores),nameof(Static)));
+                patch.Patch(AccessTools.Method(typeof(StoreCheckOut),"Update"),
+                    postfix:new HarmonyMethod(typeof(SharedStores),nameof(Balance)));
+                patch.Patch(AccessTools.Method(typeof(Store),"SaveCurrentStock"),
+                    prefix:new HarmonyMethod(typeof(SharedStores),nameof(Save)));
+            }
+            catch { Dispose(); throw; }
+        }
+
+        private static bool Static() => active == null;
+        private static bool Save(Store __instance) => active == null || active.saving != __instance;
+        private static void Balance(TMP_Text ___moneyBalanceDisplay)
+        {
+            if (active != null && ___moneyBalanceDisplay)
+                ___moneyBalanceDisplay.text = active.session.LocalBalance.ToString("N0");
+        }
+
+        private static bool Scan(StoreCheckOut __instance, StoreBox __0, ref IEnumerator __result)
+        {
+            if (active == null) return true;
+            __result = active.Checkout(__instance,__0,active.session.LocalId);
+            return false;
+        }
+
+        private static bool Matches(StoreCheckOut till,StoreBox box,TrackedPose? scanner = null) =>
+            till && till.isActiveAndEnabled && box && box.isActiveAndEnabled && box.Purchasable &&
+            !box.Purchased && box.Contents && till.store && till.store == box.store &&
+            (scanner.HasValue ? Inside(till,box.Shape,scanner.Value) : (bool)barcode.Invoke(till,new object[]{box}));
+
+        public void Update(long time,bool ready)
+        {
+            now = time;
+            if (now >= nextSearch)
+            {
+                nextSearch = now + 1000;
+                tills = Object.FindObjectsByType<StoreCheckOut>(FindObjectsSortMode.None);
+                stock.RemoveWhere(box => !box);
+                foreach (var box in Object.FindObjectsByType<StoreBox>(FindObjectsSortMode.None))
+                {
+                    if (!box.Purchasable || box.Purchased || !box.store || !box.Contents || stock.Contains(box)) continue;
+                    if (guest) box.gameObject.SetActive(false);
+                    else if (!shared.StockBox(box)) continue;
+                    stock.Add(box);
+                }
+            }
+            if (trial && ready && !Verified) Inspect();
+            if (guest || now < nextScan) return;
+            nextScan = now+50;
+            foreach (var box in stock)
+            {
+                if (!box || pending.Contains(box)) continue;
+                var holder = shared.CurrentHolder(box.GetComponent<Interactable>(),now);
+                if (holder == 0) continue;
+                foreach (var till in tills)
+                {
+                    if (!till || till.type != StoreCheckOut.Type.Static || !Matches(till,box)) continue;
+                    till.StartCoroutine((IEnumerator)AccessTools.Method(typeof(StoreCheckOut),"ScanFX").Invoke(till,null));
+                    till.StartCoroutine(Checkout(till,box,holder));
+                    break;
+                }
+            }
+        }
+
+        private IEnumerator Checkout(StoreCheckOut till,StoreBox box,ulong buyer,TrackedPose? scanner = null)
+        {
+            if (guest || !stock.Contains(box) || !Matches(till,box,scanner) || !session.ProfilesReady) yield break;
+            var item = box.GetComponent<Interactable>();
+            int price = box.PriceWithDiscount;
+            var product = box.Contents;
+            int quantity = box.ContentsQuantity;
+            uint epoch = shared.StockEpoch(item);
+            if (epoch == 0 || price < 0 || shared.CurrentHolder(item,now) != buyer || !pending.Add(box)) yield break;
+            try
+            {
+                yield return new WaitForSeconds((float)AccessTools.Field(typeof(StoreCheckOut),"scanDelay").GetValue(till));
+                if (active != this || !Matches(till,box,scanner) || box.PriceWithDiscount != price ||
+                    box.Contents != product || box.ContentsQuantity != quantity || !shared.Matches(item,epoch) ||
+                    shared.CurrentHolder(item,now) != buyer || !session.ProfilesReady) yield break;
+                bool paid = !box.store.DisallowCheckout() &&
+                    (price == 0 ? Deliver(box) : wallets.Withdraw(buyer,price,() => Deliver(box)));
+                if (!paid)
+                {
+                    Play(till,"errorSound");
+                    box.store.FailedPurchase(box);
+                    if (trial) Rejected(box,buyer,price);
+                    while (till.type == StoreCheckOut.Type.Static && active == this && Matches(till,box) && shared.CurrentHolder(item,now) == buyer) yield return null;
+                    yield break;
+                }
+                stock.Remove(box);
+                saving = box.store;
+                try
+                {
+                    box.Purchase();
+                    box.store.Purchased(box);
+                }
+                finally { saving = null; shared.Consume(item); }
+                session.PublishBalances(wallets);
+                Play(till,"purchaseSound");
+                if (trial) Bought(buyer,price);
+            }
+            finally { pending.Remove(box); }
+        }
+
+        private static void Play(StoreCheckOut till,string sound) =>
+            Singleton<Audio>.I.PlaySound((FMODUnity.EventReference)AccessTools.Field(typeof(StoreCheckOut),sound).GetValue(till),till.transform);
+
+        // Deliver the contents directly. A partial batch is rolled back before
+        // the next item broadcast, so nobody can collect an unpaid item.
+        private bool Deliver(StoreBox box)
+        {
+            var made = new List<GameObject>();
+            bool complete = false;
+            try
+            {
+                if (box.ContentsQuantity < 1 || box.ContentsQuantity > 100) return false;
+                for (int i=0; i<box.ContentsQuantity; ++i)
+                {
+                    var obj = Items.SpawnItem(box.Contents,box.transform.position + Vector3.up*.04f*i,box.transform.rotation);
+                    if (!obj) return false;
+                    made.Add(obj);
+                    if (box.Contents.TryGetProperty<ItemRoundContainerDef>(out var ammo))
+                        obj.GetComponentInChildren<Magazine>()?.LoadWithRound(ammo.DefaultRound);
+                    if (!shared.DeliverProduct(obj.GetComponent<Interactable>(),box.Contents)) return false;
+                }
+                return complete = true;
+            }
+            finally
+            {
+                if (!complete)
+                    foreach (var obj in made)
+                        if (obj.TryGetComponent<Interactable>(out var item)) shared.Consume(item);
+                        else Object.Destroy(obj);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (active == this) active = null;
+            session.Scanned -= RemoteScan;
+            patch.UnpatchSelf();
+            if (guest) foreach (var box in stock) if (box) box.gameObject.SetActive(true);
+        }
+    }
+}

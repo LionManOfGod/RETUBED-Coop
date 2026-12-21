@@ -113,7 +113,8 @@ namespace RetubedCoop
 
         internal static bool Complete(Interactable root, int count)
         {
-            if (!root || !root.virtualRigidbody) return false;
+            if (!root) return false;
+            if (!root.virtualRigidbody) return count == 1 && root.Rigidbody && !root.IsCompoundBody && root.throwable;
             var group = root.virtualRigidbody.parent;
             if (count == 1) return !group;
             return group && group.root == root.virtualRigidbody && group.childBodies.Count == count &&
@@ -122,10 +123,10 @@ namespace RetubedCoop
 
         private bool Put(ulong id, Interactable held, SharedItems shared)
         {
-            if (held.IsCompoundBody || !held.TryGetComponent<Storable>(out _) ||
+            if (held.IsCompoundBody || !shared.CanStoreAssembly(held) || !held.TryGetComponent<Storable>(out _) ||
                 !held.TryGetComponent<SerializableObjectRoot>(out _)) return false;
             var state = ObjectSerialization.SaveObjectState(held.gameObject);
-            if (!Supported(state) || !Complete(held, state.Objects.Count) || !shared.CanStoreAssembly(held)) return false;
+            if (!Supported(state) || !Complete(held, state.Objects.Count)) return false;
             var account = accounts[id];
             account.Save(account.Balance, JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings()));
             shared.ConsumeAssembly(held);

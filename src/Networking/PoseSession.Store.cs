@@ -1,0 +1,67 @@
+using System;
+using System.Net;
+
+namespace RetubedCoop
+{
+    public sealed partial class PoseSession
+    {
+        private readonly byte[] scanPacket = new byte[80];
+        private uint scanSequence;
+        private long scanUntil, scanRetry;
+        public event Action<ulong,uint,uint,int,TrackedPose> Scanned;
+
+        private static bool InReach(PoseFrame frame,uint box,uint epoch,TrackedPose scanner)
+        {
+            bool left = frame.LeftGrip.Id == box && frame.LeftGrip.Epoch == epoch;
+            var other = left ? frame.RightGrip : frame.LeftGrip;
+            return box != 0 && epoch != 0 && scanner.IsValid && other.Id == 0 &&
+                (left || (frame.RightGrip.Id == box && frame.RightGrip.Epoch == epoch)) &&
+                ItemLease.DistanceSquared(frame.Head,scanner) <= 3.24f &&
+                ItemLease.DistanceSquared(left ? frame.RightHand : frame.LeftHand,scanner) <= .16f;
+        }
+
+        public bool ScanOffer(uint box,uint epoch,int price,TrackedPose scanner,long now)
+        {
+            if (host == null || !CampaignEnabled || Sandbox || price < 0 || now < scanUntil ||
+                !InReach(localFrame,box,epoch,scanner)) return false;
+            PosePacket.WriteHeader(scanPacket,session,room,40,LocalId);
+            PosePacket.Write(scanPacket,32,++scanSequence);
+            PosePacket.Write(scanPacket,36,localFrame.TimeMilliseconds);
+            PosePacket.Write(scanPacket,40,box);
+            PosePacket.Write(scanPacket,44,epoch);
+            PosePacket.Write(scanPacket,48,(uint)price);
+            PosePacket.WritePose(scanPacket,52,scanner);
+            scanUntil = now+300;
+            scanRetry = now;
+            RetryScan(now);
+            return true;
+        }
+
+        private void RetryScan(long now)
+        {
+            if (now < scanRetry || now >= scanUntil) return;
+            Send(scanPacket,host,scanPacket.Length);
+            scanRetry = now+90;
+        }
+
+        private bool ReceiveScan(IPEndPoint source,int length,long now)
+        {
+            if (host != null || !CampaignEnabled || Sandbox ||
+                !PosePacket.ReadHeader(incoming,length,session,room,40,scanPacket.Length,out var sender) ||
+                !routes.TryGetValue(sender,out var route) || !route.Equals(source) ||
+                !tracks.TryGetValue(sender,out var track) || now-track.ReceivedAt > 200) return false;
+            uint sequence = PosePacket.Read(incoming,32);
+            int age = unchecked((int)(track.Latest.TimeMilliseconds-PosePacket.Read(incoming,36)));
+            uint box = PosePacket.Read(incoming,40), epoch = PosePacket.Read(incoming,44);
+            uint price = PosePacket.Read(incoming,48);
+            var scanner = PosePacket.ReadPose(incoming,52);
+            if (age < -100 || age > 350 || price > int.MaxValue ||
+                (track.LastScan.HasValue && (unchecked((int)(sequence-track.LastScan.Value)) <= 0 ||
+                now-track.ScanAt < 250)) || !InReach(track.Latest,box,epoch,scanner)) return false;
+            track.LastScan = sequence;
+            track.ScanAt = now;
+            Scanned?.Invoke(sender,box,epoch,(int)price,scanner);
+            return true;
+        }
+    }
+}
