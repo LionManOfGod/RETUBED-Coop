@@ -14,15 +14,25 @@ namespace RetubedCoop
         private readonly CombatItems catalog;
         private readonly bool trial, guest;
         private uint trialItem;
-        private bool hidden;
+        private bool hidden, releaseTrialGrip;
         public bool Verified { get; private set; }
 
+        private TrackedPose trialHand;
         public PoseFrame Reach(PoseFrame frame)
         {
+            // A deposited item retires its grip until the player releases the controller.
+            if (releaseTrialGrip)
+            {
+                releaseTrialGrip = false;
+                return shared.Request(frame, false, false);
+            }
             if (trialItem == 0 || (hidden && !Verified)) return frame;
             var target = shared.States().FirstOrDefault(x => x.Id == trialItem);
             if (target.Id == 0) return frame;
-            var p = target.Pose;
+            // Once gripped, the gun follows the controller with a native grip offset.
+            // Feeding the gun pose back into the hand would add that offset every frame.
+            if (target.Owner != session.LocalId || !trialHand.IsValid) trialHand = target.Pose;
+            var p = trialHand;
             var head = new TrackedPose(p.X, p.Y + .25f, p.Z, 0, 0, 0, 1);
             return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, p, p), false, true);
         }
@@ -35,7 +45,7 @@ namespace RetubedCoop
         private bool pressed, trialDrawn, trialLogged;
         private long depositSince;
         private Grip depositing;
-        private long trialAt;
+        private long trialAt, reportGripAt;
         private int hover = -1;
 
         public StashPanel(PoseSession session, CombatItems catalog, SharedItems shared, bool trial, bool guest)
@@ -171,6 +181,13 @@ namespace RetubedCoop
                     Select(backgrounds[0].transform.position, false, now);
                     trialDrawn = true;
                 }
+                if (!guest && Verified && HandoffTrial.TravelTrial && now >= reportGripAt)
+                {
+                    reportGripAt = now + 5000;
+                    var gun = shared.States().FirstOrDefault(s => s.Id == trialItem);
+                    var grip = session.Tracks.TryGetValue(gun.Owner, out var track) ? track.Latest.RightGrip : default;
+                    Debug.Log($"[Carry] Hub gun {gun.Id}/{gun.Epoch} hand={gun.Hand} equipped={HandoffTrial.Equipped(gun)} grip={grip.Id}/{grip.Epoch}");
+                }
                 if (trialDrawn && !Verified)
                 {
                     var items = shared.States().Where(s => s.Id != 0 && catalog[s.Content].name == (HandoffTrial.TravelTrial ? "M1911A1" : "MetalContainer_Small"))
@@ -185,6 +202,7 @@ namespace RetubedCoop
                     if (!hidden && items.Length == 1 && items[0].Id != trialItem && session.StashCount == (guest ? 1 : 0))
                     {
                         hidden = true;
+                        releaseTrialGrip = guest;
                         Debug.Log("[Stash] PASS private deposit");
                         if (guest) session.Choose(0, now);
                     }

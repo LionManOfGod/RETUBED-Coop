@@ -142,7 +142,8 @@ Run `./scripts/Start-Hub.ps1 -Pair -Campaign` to test two desktop clients.
 For a trusted LAN test, add `-Campaign` to both launch commands below.
 The host starts a campaign with the game's usual panel and grinder once
 friends have joined. There is no ready check or late join. Anyone can use
-the unlocked next-level handle to move the party together. Where the
+an unlocked level handle to move the party together. The host checks the
+specific grinder and door, then sends the chosen route to everyone. Where the
 Hub exit is available, either player can use it to end the run and
 return everyone through the extraction scoreboard. Finish sending
 loot through your own extraction grid before leaving.
@@ -157,7 +158,8 @@ desktop campaign trial. It unlocks and funds an offer on the disposable host pro
 To extend the desktop trial through the next-level handle, set
 `$env:RETUBED_COOP_TRIAL_NEXT = '1'` and
 `$env:RETUBED_COOP_TRIAL_SEED = '-2000510018'` before launching the pair.
-The guest pulls the handle with a downed host. Both clients check the
+The trial checks locked-door rejection, then the guest pulls the unlocked
+handle with a downed host. Both clients check the
 host's recovery, a draw from the left hip and two loaded pistols with
 suppressors, one in the right hand and one in the Operator Light chest rig.
 To test a guest taking the whole party back to the Hub, use the same seed
@@ -218,7 +220,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 24. Magazines preserve up to
+seconds. Both peers need protocol version 25. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 

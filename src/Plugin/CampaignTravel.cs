@@ -70,11 +70,21 @@ namespace RetubedCoop
                 !ReferenceEquals(__0, Facility.Run?.GetCurrentLevel()?.results?.extractedLoot);
         }
 
-        private SosigGrinder nextGrinder;
-        private readonly Dictionary<SosigGrinder, Door> hubExits = new Dictionary<SosigGrinder, Door>();
-        private bool Available(SosigGrinder grinder) =>
-            grinder && grinder.isActiveAndEnabled && !grinder.Locked &&
-            hubExits.TryGetValue(grinder, out var door) && (!door || !door.IsLocked);
+        private sealed class Exit
+        {
+            public SosigGrinder Grinder;
+            public Door Door;
+            public FacilityRun.Level Level;
+            public uint Id;
+            public bool Available => Grinder && Grinder.isActiveAndEnabled && !Grinder.Locked &&
+                (ReferenceEquals(Door, null) || (Door && !Door.IsLocked));
+            public bool Near(PoseFrame pose) => Available &&
+                Vector3.Distance(Grinder.GetPosition(), new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z)) <= 4f;
+        }
+        private readonly List<Exit> exits = new List<Exit>();
+        private Exit FindExit(uint id) => id > 0 && id <= exits.Count ? exits[(int)id-1] : null;
+        private Exit TrialTarget(bool hub) => exits.FirstOrDefault(e => e.Available &&
+            (hub ? e.Level == null : e.Level != null && e.Level == Facility.Run.GetNextLevel()));
         private int currentStage;
         private bool continuing;
         private long scoreboardAt;
@@ -90,39 +100,56 @@ namespace RetubedCoop
                     c.network.PullExit(c.time, true);
                 return false;
             }
-            if (c.hubExits.ContainsKey(__instance))
-            {
-                if (c.network.Playing && c.Available(__instance)) c.network.PullExit(c.time, true);
-                return false;
-            }
-            if (!c.nextGrinder || __instance != c.nextGrinder) return true;
-            if (c.network.Playing && !__instance.Locked) c.network.PullExit(c.time);
+            var exit = c.exits.Find(e => e.Grinder == __instance);
+            if (c.network.Playing && exit != null && exit.Available)
+                c.network.PullExit(c.time, exit.Level == null, exit.Id);
+            // Never let an unbound facility handle start a solo transition.
             return false;
         }
 
         private void BindExit()
         {
-            var next = Facility.Run.GetNextLevel();
-            nextGrinder = null;
-            hubExits.Clear();
+            exits.Clear();
+            var type = typeof(FacilityLevelExit);
+            var grinderField = AccessTools.Field(type, "grinder");
+            var destination = AccessTools.Field(type, "destination");
+            var otherLevel = AccessTools.Field(type, "otherLevel");
+            var door = AccessTools.Field(type, "door");
             foreach (var exit in UnityEngine.Object.FindObjectsByType<FacilityLevelExit>(FindObjectsSortMode.None))
             {
-                var type = typeof(FacilityLevelExit);
-                var grinder = (SosigGrinder)AccessTools.Field(type, "grinder").GetValue(exit);
+                var grinder = (SosigGrinder)grinderField.GetValue(exit);
                 if (!grinder) continue;
-                if ((FacilityLevelExit.Destination)AccessTools.Field(type, "destination").GetValue(exit) ==
-                    FacilityLevelExit.Destination.Hub)
-                    hubExits[grinder] = (Door)AccessTools.Field(type, "door").GetValue(exit);
-                else if (next != null && AccessTools.Field(type, "otherLevel").GetValue(exit) == next)
-                    nextGrinder = grinder;
+                bool hub = (FacilityLevelExit.Destination)destination.GetValue(exit) == FacilityLevelExit.Destination.Hub;
+                var level = hub ? null : (FacilityRun.Level)otherLevel.GetValue(exit);
+                if (!hub && level == null) continue;
+                exits.Add(new Exit { Grinder = grinder, Door = (Door)door.GetValue(exit), Level = level });
             }
-            network.CanExtract = (player, pose) => hubExits.Keys.Any(g => Available(g) &&
-                Vector3.Distance(g.GetPosition(), new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z)) <= 4f);
-            Debug.Log($"[Campaign] Hub exits={hubExits.Count} available={hubExits.Keys.Count(Available)}");
-            network.CanAdvance = (player, pose) => nextGrinder && nextGrinder.isActiveAndEnabled &&
-                !nextGrinder.Locked && Vector3.Distance(nextGrinder.GetPosition(),
-                    new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z)) <= 4f;
-            Debug.Log("[Campaign] Next-level handle=" + (bool)nextGrinder);
+            // Unity discovery order differs between peers. Include the numbered table in layout agreement.
+            Vector3Int Position(Exit e) => Vector3Int.RoundToInt(e.Grinder.GetPosition() * 100f);
+            exits.Sort((a,b) => {
+                var p = Position(a);
+                var q = Position(b);
+                int d = p.x.CompareTo(q.x);
+                if (d == 0) d = p.y.CompareTo(q.y);
+                if (d == 0) d = p.z.CompareTo(q.z);
+                return d;
+            });
+            Add(exits.Count);
+            for (int i = 0; i < exits.Count; i++)
+            {
+                var e = exits[i];
+                var p = Position(e);
+                if (i > 0 && Position(exits[i-1]) == p)
+                    throw new InvalidOperationException("Ambiguous facility exit position " + p);
+                e.Id = (uint)i+1;
+                Add(p.x); Add(p.y); Add(p.z);
+                Add(e.Level?.pointer.biome ?? -1);
+                Add(e.Level?.pointer.stage ?? -1);
+                Add(e.Door ? 1 : 0);
+            }
+            network.CanExtract = (player, pose, id) => FindExit(id) is Exit e && e.Level == null && e.Near(pose);
+            network.CanAdvance = (player, pose, id) => FindExit(id) is Exit e && e.Level != null && e.Near(pose);
+            Debug.Log($"[Campaign] Facility exits={exits.Count} available={exits.Count(e => e.Available)}");
         }
 
         public bool TrialStashDone, TrialExit, TrialHub;
@@ -131,7 +158,7 @@ namespace RetubedCoop
         {
             TrialHub = true;
             if (!client) return;
-            var grinder = hubExits.Keys.FirstOrDefault(Available);
+            var grinder = TrialTarget(true)?.Grinder;
             if (!grinder) throw new InvalidOperationException("No available Hub exit.");
             if (exitTrialAt == 0) exitTrialAt = time + 700;
             if (time < exitTrialAt) return;
@@ -141,7 +168,7 @@ namespace RetubedCoop
         }
         public PoseFrame ExitPose(PoseFrame pose)
         {
-            var target = TrialHub ? hubExits.Keys.FirstOrDefault(Available) : nextGrinder;
+            var target = TrialTarget(TrialHub)?.Grinder;
             if ((!TrialExit && !TrialHub) || !target) return pose;
             var p = target.GetPosition();
             var head = new TrackedPose(p.x, p.y + .7f, p.z, 0, 0, 0, 1);
@@ -154,6 +181,7 @@ namespace RetubedCoop
         public void TestNext(SharedItems shared)
         {
             TrialExit = true;
+            var nextGrinder = TrialTarget(false)?.Grinder;
             if (!nextGrinder) throw new InvalidOperationException("No next-level handle.");
             if (!client)
             {
@@ -163,6 +191,21 @@ namespace RetubedCoop
                     var pose = peer.Value.Latest;
                     if (ItemLease.DistanceSquared(pose.Head, ExitPose(pose).Head) > .01f) continue;
                     if (pose.Slot(TrialChest).Capacity == 0) continue;
+                    var exit = TrialTarget(false);
+                    if (!exit.Door || !network.CanAdvance(peer.Key, pose, exit.Id) ||
+                        network.CanExtract(peer.Key, pose, exit.Id) || network.CanAdvance(peer.Key, pose, uint.MaxValue))
+                        throw new InvalidOperationException("Invalid trial exit binding.");
+                    try
+                    {
+                        exit.Door.Lock();
+                        exit.Grinder.GrindPlayer();
+                        if (!exit.Door.IsLocked || !network.Playing || network.CanAdvance(peer.Key, pose, exit.Id))
+                            throw new InvalidOperationException("Locked exit accepted a pull.");
+                    }
+                    finally { exit.Door.Unlock(); }
+                    if (!network.CanAdvance(peer.Key, pose, exit.Id))
+                        throw new InvalidOperationException("Unlocked exit unavailable.");
+                    Debug.Log("[Campaign] PASS locked exit rejected for host and guest.");
                     shared.TrialGear(peer.Key, pose, time);
                     supplied = true;
                     Debug.Log("[Carry] Trial exit gear assigned.");
@@ -342,7 +385,7 @@ namespace RetubedCoop
             if (session.StageNumber != currentStage)
             {
                 currentStage = session.StageNumber;
-                var next = Facility.Run.GetNextLevel();
+                var next = FindExit(session.TravelExit)?.Level;
                 if (!generated || next == null) throw new InvalidOperationException("Missing next stage.");
                 TrialExit = false;
                 continuing = true;
@@ -372,7 +415,11 @@ namespace RetubedCoop
                 // Only the desktop fixture acts on the host's behalf.
                 if (!smoke || guest || !TrialStashDone || launched || session.Tracks.Count == 0 || !session.ProfilesReady ||
                     session.StashCount != 0 || !session.HasPage) return false;
-                if (joined == 0) joined = now;
+                if (joined == 0)
+                {
+                    joined = now;
+                    Debug.Log("[Campaign] Hub trial prerequisites met.");
+                }
                 if (now - joined < 3000) return false;
                 launched = true;
                 if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SANDBOX") == "1")
@@ -436,10 +483,10 @@ namespace RetubedCoop
             }
             Doors = new FacilityDoors(Add);
             Loot = new FacilityLoot(Add);
+            BindExit();
             Debug.Log($"[Campaign] Generated seed={run.seed} level={run.GetCurrentLevel().level.RefId} rooms={map.rooms.Count} layout={fingerprint:X8}");
             session.ConfirmLayout(fingerprint);
             generated = facility;
-            BindExit();
             reported = true;
             if (guest) RemoveGuestEnemies();
             return true;
@@ -490,7 +537,11 @@ namespace RetubedCoop
                 AccessTools.Field(typeof(FacilityCampaignScreen), "_loadout").SetValue(screen, config.GetLoadout());
                 AccessTools.Field(typeof(FacilityCampaignScreen), "_campaign").SetValue(screen, campaign);
                 if (PaidTrial) TrialLoadout(panel, screen, config, mode);
-                else panel.GoToFacility(config, mode);
+                else
+                {
+                    Debug.Log("[Campaign] Requesting native launch with " + config.GetLoadout());
+                    panel.GoToFacility(config, mode);
+                }
                 return;
             }
             Debug.Log("[Campaign] Loading host campaign seed=" + seed);

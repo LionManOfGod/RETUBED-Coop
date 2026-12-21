@@ -285,6 +285,9 @@ try {
                 }
             }
             if ($env:RETUBED_COOP_TRIAL_NEXT -eq '1') {
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Campaign] PASS locked exit rejected for host and guest.' -Quiet)) {
+                    throw 'Missing locked next-level handle verification.'
+                }
                 $checks = @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] PASS durable travel checkpoint count=')
                 $debits = @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] PASS durable travel debit')
                 if ($checks.Count -ne 2 -or !$checks[0].Line.EndsWith('count=1') -or

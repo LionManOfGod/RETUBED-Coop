@@ -135,7 +135,7 @@ namespace RetubedCoop
             Add(sandboxMap.Guid.ToString());
             foreach (var id in ContentLoadManager.GetAssetsOfType<ItemDef>().Select(i => i.RefId.ToString())
                 .OrderBy(id => id, StringComparer.Ordinal)) Add(id);
-            network.CanExtract = (id, pose) => true;
+            network.CanExtract = (id, pose, handle) => handle == 0;
             network.ConfirmLayout(fingerprint);
             reported = true;
             Debug.Log("[Sandbox] Loaded " + sandboxMap.RefId + " catalog=" + fingerprint);

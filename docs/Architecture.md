@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v24 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v25 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 24 |
+| 2 | Version 25 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -369,18 +369,26 @@ outstanding reservation. Guest launch uses the free procedural selection.
 Type 9 uses a 48-byte packet with the previous scene header, phase at
 byte 32, signed seed at 36, layout fingerprint at 40 and campaign index
 shifted left one bit plus the random weather flag at 44. Load (1) carries
-the seed. Ready (2) echoes it with the guest fingerprint. The host sends
+the seed and uses byte 40 for the previous map's exit ID, zero on first
+launch. Ready (2) echoes it with the guest fingerprint. The host sends
 Play (3) only after every admitted endpoint agrees, or Reject (4) on
 mismatch. Load, Ready and Play retry every 200 ms while awaiting progress.
 A first valid facility pose confirms Play. Loading times out after 120 s.
 Ready is an automatic map comparison. There is no player ready prompt.
-Type 21 requests the next level with a pose timestamp at 32. The host
-checks the endpoint, tracking freshness and proximity to the unlocked
-exit. A host pull advances directly. The party repeats the layout check
-with a new gameplay room and the same campaign seed.
+Type 21 requests a level and type 25 requests Hub extraction. Both use
+40 bytes with pose time at 32 and a one-based exit ID at 36. Sandbox
+returns use zero. Facility exits are numbered by world X, Y and Z in
+centimetres. The layout fingerprint includes the exit positions, door
+presence and destination biome and stage. Each peer resolves the host's
+selected ID against that table before leaving the current map.
 
-A type 25 request uses the same timestamp and endpoint checks for a
-Hub exit. The host checks the grinder, its door lock and guest proximity.
+The host checks the sender, pose age, exact destination type, distance
+within four metres and the grinder and door locks. Rejected pulls cannot
+become valid on retry after unlocking. Host pulls use the same local
+lock checks. Normal, special and warp routes use the native destination.
+The party repeats the layout check in a fresh gameplay room with the
+same campaign seed.
+
 Type 26 announces successful extraction with a fresh session GUID. It
 uses the same type 24 receipt as the wipe path. Only the first result
 can end a run. Each peer uses the game's successful facility exit and

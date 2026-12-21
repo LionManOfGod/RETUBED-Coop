@@ -410,20 +410,29 @@ static partial class Program
             host.PullExit(75);
             Check(host.Playing && host.StageNumber == 0, "sandbox cannot advance to a facility");
         }
+        host.PullExit(76, true, sandbox ? 1u : 0u);
+        Check(host.Playing && !host.Returning, "reject mismatched facility and sandbox handles");
         guest.Publish(Frame(2, 80));
-        guest.PullExit(81, true);
+        uint handle = sandbox ? 0u : 3u;
+        guest.PullExit(81, true, handle);
         guest.Pump(82);
         Thread.Sleep(20);
         host.Pump(90);
         Check(!host.Returning && host.Playing, "reject unavailable Hub exit");
         if (guestPull)
         {
-            host.CanExtract = (who, pose) => who == guest.LocalId;
+            host.CanExtract = (who, pose, exit) => who == guest.LocalId && exit == handle;
+            guest.Pump(205);
+            Thread.Sleep(20);
+            host.Pump(207);
+            Check(host.Playing && !host.Returning, "unavailable Hub pull stays rejected on retry");
+            guest.Publish(Frame(3, 210));
+            guest.PullExit(215, true, handle);
             guest.Pump(220);
             Thread.Sleep(20);
             host.Pump(230);
         }
-        else host.PullExit(230, true);
+        else host.PullExit(230, true, handle);
         Check(host.Extracted && !host.EndWipedRun(231), "successful exit wins once");
         Thread.Sleep(20);
         guest.Pump(240);
@@ -793,20 +802,34 @@ static partial class Program
         other.Publish(Frame(10, 12600));
         Thread.Sleep(20);
         host.Pump(12610);
-        guest.PullExit(12615);
+        guest.PullExit(12615, handle: 7);
         guest.Pump(12620);
         Thread.Sleep(20);
         host.Pump(12630);
         Check(host.Playing && host.StageNumber == 0, "reject unavailable exit");
-        host.CanAdvance = (who, pose) => who == guest.LocalId;
+        host.CanAdvance = (who, pose, exit) => who == guest.LocalId && exit == 7;
         guest.Pump(12750);
         Thread.Sleep(20);
         host.Pump(12760);
+        Thread.Sleep(20);
+        Check(host.Playing && host.StageNumber == 0, "locked pull cannot advance on retry after unlock");
+        guest.Publish(Frame(11, 12761));
+        guest.PullExit(12762, handle: 8);
+        guest.Pump(12762);
+        Thread.Sleep(20);
+        host.Pump(12763);
+        Check(host.Playing && host.StageNumber == 0, "wrong handle cannot borrow a nearby exit");
+        guest.Publish(Frame(12, 12764));
+        guest.PullExit(12765, handle: 7);
+        guest.Pump(12765);
+        Thread.Sleep(20);
+        host.Pump(12766);
         Thread.Sleep(20);
         guest.Pump(12770);
         other.Pump(12770);
         Check(!host.Playing && host.StageNumber == 1 && guest.StageNumber == 1 && other.StageNumber == 1,
             "guest exit advances whole group");
+        Check(host.TravelExit == 7 && guest.TravelExit == 7 && other.TravelExit == 7, "guest destination agreed");
         host.ConfirmLayout(99);
         guest.ConfirmLayout(99);
         other.ConfirmLayout(99);
@@ -818,12 +841,13 @@ static partial class Program
         guest.Pump(12820);
         other.Pump(12820);
         Check(host.Playing && guest.Playing && other.Playing, "matching next stage");
-        host.PullExit(12900);
+        host.PullExit(12900, handle: 2);
         host.Pump(12900);
         Thread.Sleep(20);
         guest.Pump(12910);
         other.Pump(12910);
         Check(host.StageNumber == 2 && guest.StageNumber == 2 && other.StageNumber == 2, "host exit");
+        Check(host.TravelExit == 2 && guest.TravelExit == 2 && other.TravelExit == 2, "host destination agreed");
         Console.WriteLine("PASS guest and host next-level handles with three peers");
         host.ConfirmLayout(123);
         guest.ConfirmLayout(123);

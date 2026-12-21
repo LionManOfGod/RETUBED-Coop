@@ -38,22 +38,25 @@ namespace RetubedCoop
         }
 
         public int StageNumber { get; private set; }
-        public Func<ulong, PoseFrame, bool> CanAdvance, CanExtract;
+        public Func<ulong, PoseFrame, uint, bool> CanAdvance, CanExtract;
+        public uint TravelExit { get; private set; }
+        private readonly Dictionary<ulong,uint> triedExit = new Dictionary<ulong,uint>();
         private long exitUntil, nextExit;
-        private readonly byte[] exitRequest = new byte[36];
+        private readonly byte[] exitRequest = new byte[40];
 
-        public void PullExit(long now, bool toHub = false)
+        public void PullExit(long now, bool toHub = false, uint handle = 0)
         {
-            if (!Playing || (Sandbox && !toHub)) return;
+            if (!Playing || (Sandbox ? !toHub || handle != 0 : handle == 0)) return;
             if (host == null)
             {
                 if (toHub) EndRun(now, true);
-                else Advance(now);
+                else Advance(now, handle);
             }
             else
             {
                 PosePacket.WriteHeader(exitRequest, session, room, toHub ? (byte)25 : (byte)21, LocalId);
                 PosePacket.Write(exitRequest, 32, localFrame.TimeMilliseconds);
+                PosePacket.Write(exitRequest, 36, handle);
                 exitUntil = now + 900;
                 nextExit = now;
             }
@@ -66,14 +69,21 @@ namespace RetubedCoop
                 !PosePacket.ReadHeader(incoming, length, session, room, toHub ? (byte)25 : (byte)21, exitRequest.Length, out var id) ||
                 !routes.TryGetValue(id, out var route) || !route.Equals(source) ||
                 !tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 400) return false;
-            int age = unchecked((int)(track.Latest.TimeMilliseconds - PosePacket.Read(incoming, 32)));
-            if (age < -150 || age > 1000 || (toHub ? CanExtract : CanAdvance)?.Invoke(id, track.Latest) != true) return false;
-            PullExit(now, toHub);
+            uint stamp = PosePacket.Read(incoming, 32), handle = PosePacket.Read(incoming, 36);
+            int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
+            if (age < -150 || age > 1000 || (Sandbox ? !toHub || handle != 0 : handle == 0) ||
+                (triedExit.TryGetValue(id, out var last) && unchecked((int)(stamp - last)) <= 0)) return false;
+            // A rejected pull must not become valid when a door opens during UDP retries.
+            triedExit[id] = stamp;
+            if ((toHub ? CanExtract : CanAdvance)?.Invoke(id, track.Latest, handle) != true) return false;
+            PullExit(now, toHub, handle);
             return true;
         }
 
-        private void Advance(long now)
+        private void Advance(long now, uint handle)
         {
+            TravelExit = handle;
+            triedExit.Clear();
             Playing = false;
             layout = 0;
             layouts.Clear();
@@ -137,10 +147,12 @@ namespace RetubedCoop
             if (host != null)
             {
                 if (CampaignSeed.HasValue && id != leader) return false;
-                if (phase == Travel.Load && fingerprint == 0)
+                if (phase == Travel.Load)
                 {
-                    if (Playing && Sandbox) return false;
-                    if (Playing) Advance(now);
+                    // Load carries the agreed previous map's exit index in the fingerprint field.
+                    if (Playing && (Sandbox || fingerprint == 0)) return false;
+                    if (!Playing && fingerprint != TravelExit) return false;
+                    if (Playing) Advance(now, fingerprint);
                     else if (!CampaignSeed.HasValue) { CampaignOptions = options; BeginTravel(id, seed, now); }
                     return true;
                 }
@@ -163,7 +175,7 @@ namespace RetubedCoop
             PosePacket.WriteHeader(travel, session, hub, 9, LocalId);
             PosePacket.Write(travel, 32, (uint)phase);
             PosePacket.Write(travel, 36, unchecked((uint)CampaignSeed.Value));
-            PosePacket.Write(travel, 40, phase == Travel.Load ? 0 : layout);
+            PosePacket.Write(travel, 40, phase == Travel.Load ? TravelExit : layout);
             PosePacket.Write(travel, 44, CampaignOptions);
             Send(travel, endpoint, TravelSize);
         }
