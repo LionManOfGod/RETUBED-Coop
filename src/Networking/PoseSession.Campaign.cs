@@ -120,6 +120,7 @@ namespace RetubedCoop
             enemies.Clear();
             healthStates.Clear();
             LocalHealth = null;
+            hazardUntil = 0;
             effectsReceived = false;
             slowReceived = false;
             pings.Clear();

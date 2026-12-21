@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v28 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v29 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -424,8 +424,21 @@ While incapacitated, the local locomotion controller skips input and
 clears the teleport release latch, arm swing momentum and move vector.
 Headset tracking, gravity and scene-directed travel continue. Returning
 to Standing restores normal input. These local restrictions assume
-cooperative clients. Direct scripted death paths, interactions that
-bypass hand grabs, spectator mode and save cleanup remain open.
+cooperative clients. Interactions that bypass hand grabs,
+spectator mode and save cleanup remain open.
+
+The local Player.Died prefix intercepts Kill and SetHealth(0) during
+co-op combat. It keeps native health at one and suppresses the solo
+transition. The host downs its own squad member directly. Guests send
+a 36-byte type 43 packet with their last observed health revision at
+offset 32. The host checks the room, endpoint, pose freshness (500 ms),
+standing state and revision before downing only the sender. A guest
+retries every 100 ms for up to 2.5 seconds with the latest revision.
+A non-standing snapshot or level change clears the request. A lost
+connection can still exhaust the retry window. For an airborne scripted
+death more than 50 cm below the last grounded position, the next health
+update attempts to return the player there. Moving platforms and real
+death-plane falls still need in-game verification.
 The test uses unarmored hitboxes and a common maximum health for all players.
 
 ## Enemy replication

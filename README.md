@@ -272,7 +272,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 28. Magazines preserve up to
+seconds. Both peers need protocol version 29. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -431,7 +431,8 @@ clears when holstered. The guest checks its receipt and the guard's replicated
 damage state. The scripted shot and guard are confined to desktop tests.
 
 Revive runs a separate desktop pair with scripted head and hand poses. It checks
-lethal damage to the host, a guest rescue, a host rescue and a squad wipe.
+lethal damage to the host, a guest rescue, a scripted guest kill, a host
+rescue and a squad wipe triggered by setting host health directly to zero.
 Each client checks that going down releases a held magazine, blocks another
 grab, clears movement and teleport input, and allows pickup after revival.
 
@@ -586,7 +587,9 @@ a firearm about 32 cm below their head for five seconds. The marker turns
 green as revival progresses. Going down releases held equipment and
 disables controller locomotion, jumping, teleporting and grabbing.
 Head and hand tracking, pings and proximity voice remain available
-while downed. A revive restores 30% health. After 60 seconds
+while downed. Scripted kills also go through the squad revive system.
+After a lethal fall the mod attempts to return the downed player to
+their last grounded position. A revive restores 30% health. After 60 seconds
 the player is out. Gray means eliminated or wiped. If a survivor advances
 to the next facility, downed and eliminated teammates return at 30% health.
 Standing players keep their current health. Respawning does not recover

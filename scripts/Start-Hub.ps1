@@ -574,6 +574,10 @@ try {
         if ($Handoff -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared item handoff' -Quiet)) {
             throw 'Missing shared item transfer confirmation.'
         }
+        if ($Revive) {
+            $proof = if ($HostAddress) { 'PASS guest scripted kill reported.' } else { 'PASS host scripted death intercepted.' }
+            if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
+        }
         if ($Revive -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS downed movement and pickup blocked, grab restored on revive.' -Quiet)) {
             throw 'Missing downed movement and pickup verification.'
         }

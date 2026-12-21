@@ -1,0 +1,47 @@
+using System;
+using System.Net;
+
+namespace RetubedCoop
+{
+    public sealed partial class PoseSession
+    {
+        // The sender can only report its own scripted death. The host owns
+        // the life transition and acknowledges it via normal health snapshots.
+        private readonly byte[] hazard = new byte[36];
+        private long hazardUntil, nextHazard;
+        internal Func<ulong,uint,bool> ApplyHazard;
+        internal bool AwaitingHazard => hazardUntil != 0;
+
+        internal void ReportHazard(long now)
+        {
+            if (host == null || Returning || AwaitingHazard || (CampaignSeed.HasValue && !Playing) ||
+                (LocalHealth.HasValue && LocalHealth.Value.Phase != Life.Standing)) return;
+            hazardUntil = now + 2500;
+            nextHazard = now;
+            RetryHazard(now);
+        }
+
+        private void RetryHazard(long now)
+        {
+            if (!AwaitingHazard) return;
+            if (now >= hazardUntil || (LocalHealth.HasValue && LocalHealth.Value.Phase != Life.Standing))
+            {
+                hazardUntil = 0;
+                return;
+            }
+            if (!LocalHealth.HasValue || now < nextHazard) return;
+            PosePacket.WriteHeader(hazard, session, room, 43, LocalId);
+            PosePacket.Write(hazard, 32, LocalHealth.Value.Revision);
+            Send(hazard, host, hazard.Length);
+            nextHazard = now + 100;
+        }
+
+        private bool ReceiveHazard(IPEndPoint source, int length, long now)
+        {
+            if (host != null || !PosePacket.ReadHeader(incoming, length, session, room, 43, hazard.Length, out var id) ||
+                !routes.TryGetValue(id, out var route) || !route.Equals(source) ||
+                !tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 500) return false;
+            return ApplyHazard?.Invoke(id, PosePacket.Read(incoming, 32)) == true;
+        }
+    }
+}

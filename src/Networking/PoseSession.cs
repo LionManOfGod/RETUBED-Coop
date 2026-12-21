@@ -246,6 +246,7 @@ namespace RetubedCoop
             }
             if (Returning) { TickReturn(now); return; }
             if (host != null) RetryShots(now);
+            RetryHazard(now);
             PublishProfile(now);
             TickStash(now);
             RetrySpawn(now);
@@ -270,6 +271,7 @@ namespace RetubedCoop
             if (CampaignSeed.HasValue && !Playing) return false;
             if (host == null && length >= 4 && incoming[3] == 4) return ReceiveShot(source, length, now);
             if (length >= 4 && incoming[3] == 12) return ReceiveBalance(length);
+            if (length >= 4 && incoming[3] == 43) return ReceiveHazard(source, length, now);
             if (length >= 4 && incoming[3] == 42) return ReceiveOrders(length);
             if (length >= 4 && incoming[3] == 41) return ReceiveSlowdown(length);
             if (length >= 4 && incoming[3] == 40) return ReceiveScan(source,length,now);

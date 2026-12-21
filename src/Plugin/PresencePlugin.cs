@@ -311,7 +311,18 @@ namespace RetubedCoop
                         tint = new MaterialPropertyBlock();
                         local = squad.Join(session.LocalId, player.MaxHealth);
                         if (!guest) session.AllowVoice = session.AllowPing = CanPing;
-                        gate = new DownedFireGate(player);
+                        gate = new DownedFireGate(player, () =>
+                        {
+                            if (guest) session.ReportHazard(clock.ElapsedMilliseconds);
+                            else local.Damage(local.Maximum);
+                        });
+                        if (!guest) session.ApplyHazard = (id, revision) =>
+                        {
+                            if (!targets.TryGetValue(id, out var peer) || !peer.Active ||
+                                peer.Member.State.Revision != revision || peer.Member.Phase != Life.Standing) return false;
+                            peer.Member.Damage(peer.Member.Maximum);
+                            return true;
+                        };
                         if (!guest) nativeHealing = new NativeHealing(player, local);
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
@@ -733,7 +744,7 @@ namespace RetubedCoop
                 if (resend) lastHealthSend = now;
             }
             revive?.BeforeGate(player, items, state.Phase);
-            gate.Set(state.Phase);
+            gate.Set(session.AwaitingHazard ? Life.Down : state.Phase);
             revive?.AfterGate(player, state.Phase);
             float native = state.Phase == Life.Standing ? state.Health : 1;
             if (player.CurrentHealth != native) player.SetHealth(native);
@@ -1003,6 +1014,7 @@ namespace RetubedCoop
             quadDamage = null;
             ammo?.Dispose();
             ammo = null;
+            if (session != null) session.ApplyHazard = null;
             gate?.Dispose();
             gate = null;
             stashPanel?.Dispose();

@@ -12,13 +12,23 @@ namespace RetubedCoop
         private static Player owner;
         private static bool blocked;
 
-        public DownedFireGate(Player player)
+        private static Action scriptedDeath;
+        private Vector3? grounded;
+        private bool recoverFall;
+
+        public DownedFireGate(Player player, Action onDeath)
         {
             owner = player;
+            scriptedDeath = () =>
+            {
+                if (owner.CharacterController && !owner.CharacterController.IsGrounded) recoverFall = true;
+                onDeath();
+            };
             void Prefix(Type type, string method, string handler) =>
                 patch.Patch(AccessTools.Method(type, method), prefix: new HarmonyMethod(typeof(DownedFireGate), handler));
             try
             {
+                Prefix(typeof(Player), "Died", nameof(AllowDeath));
                 Prefix(typeof(FirearmBase), nameof(FirearmBase.Fire), nameof(AllowShot));
                 Prefix(typeof(InteractionHand), "Grab", nameof(AllowGrab));
                 Prefix(typeof(InteractionHand), nameof(InteractionHand.DistanceGrab), nameof(AllowGrab));
@@ -28,10 +38,31 @@ namespace RetubedCoop
             catch { Dispose(); throw; }
         }
 
+        private static bool AllowDeath(Player __instance)
+        {
+            if (!owner || owner != __instance) return true;
+            __instance.SetHealth(1);
+            scriptedDeath();
+            return false;
+        }
+
         public void Set(Life phase)
         {
             blocked = phase != Life.Standing;
-            if (!blocked || !owner) return;
+            if (!owner) return;
+            // Do not teleport during the native character physics callback.
+            if (recoverFall)
+            {
+                recoverFall = false;
+                if (grounded.HasValue && owner.transform.position.y < grounded.Value.y - .5f)
+                    owner.Teleport(grounded.Value, owner.transform.forward);
+            }
+            if (!blocked)
+            {
+                if (owner.CharacterController && owner.CharacterController.IsGrounded)
+                    grounded = owner.transform.position;
+                return;
+            }
             if (owner.CharacterController) owner.CharacterController.SetMoveVector(Vector3.zero);
             Release(owner.LeftInteractionHand);
             Release(owner.RightInteractionHand);
@@ -82,6 +113,7 @@ namespace RetubedCoop
         public void Dispose()
         {
             blocked = false;
+            scriptedDeath = null;
             owner = null;
             patch.UnpatchSelf();
         }

@@ -1130,6 +1130,7 @@ static partial class Program
         Accounts();
         OrderTests();
         DatagramRecovery();
+        HazardTests();
         CampaignRetries();
         Campaign(true);
         Campaign(false);

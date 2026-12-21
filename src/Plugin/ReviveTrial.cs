@@ -15,11 +15,11 @@ namespace RetubedCoop
         private bool sawHostProgress, sawGuestProgress, sawHostRecovery, sawGuestRecovery;
 
         private Interactable probe;
-        private bool checkedDown, checkedRecovery;
+        private bool checkedDown, checkedRecovery, triggered;
 
         internal void BeforeGate(Player player, CombatItems items, Life phase)
         {
-            if (phase != Life.Down || checkedDown) return;
+            if (phase != Life.Down || checkedDown || probe) return;
             var hand = player.RightInteractionHand;
             probe = Items.SpawnItem(items.TrialItem("extref://footlong.base/M1911A1_7rd_Magazine"),
                 hand.transform.position, Quaternion.identity).GetComponent<Interactable>();
@@ -100,6 +100,15 @@ namespace RetubedCoop
                     sawHostProgress |= host.Phase == Life.Down && host.Progress >= 4000;
                     sawGuestProgress |= mine.Phase == Life.Down && mine.Progress >= 4000 && player.CurrentHealth == 1;
                     sawHostRecovery |= sawHostProgress && host.Health == restored;
+                    if (sawHostRecovery && !triggered && mine.Phase == Life.Standing)
+                    {
+                        triggered = true;
+                        BeforeGate(player, new CombatItems(), Life.Down);
+                        player.Kill(default);
+                        if (player.IsDead || player.CurrentHealth != 1 || !session.AwaitingHazard)
+                            throw new InvalidOperationException("Guest scripted kill bypassed squad.");
+                        Debug.Log("[CoopTrial] PASS guest scripted kill reported.");
+                    }
                     sawGuestRecovery |= sawGuestProgress && mine.Health == restored && player.CurrentHealth == restored;
                     if (mine.Phase != Life.Wiped || host.Phase != Life.Wiped) return false;
                     if (!sawHostRecovery || !sawGuestRecovery || player.CurrentHealth != 1)
@@ -118,7 +127,6 @@ namespace RetubedCoop
                 case 1:
                     if (local.Phase != Life.Standing || player.CurrentHealth != restored) break;
                     Debug.Log("[CoopTrial] Guest revived native host");
-                    remote.RecordHit(player.AIEntity, player.MaxHealth * 2);
                     stage++;
                     break;
                 case 2:
@@ -129,7 +137,10 @@ namespace RetubedCoop
                     break;
                 case 3:
                     if (now - settled < 1200) break;
-                    DownHost(player, local);
+                    player.SetHealth(0);
+                    if (player.IsDead || local.Phase != Life.Down || player.CurrentHealth != 1)
+                        throw new InvalidOperationException("Host zero-health setter bypassed squad.");
+                    Debug.Log("[CoopTrial] PASS host scripted death intercepted.");
                     remote.RecordHit(player.AIEntity, player.MaxHealth * 2);
                     settled = now;
                     stage++;
