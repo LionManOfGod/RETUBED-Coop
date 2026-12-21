@@ -431,10 +431,12 @@ clears when holstered. The guest checks its receipt and the guard's replicated
 damage state. The scripted shot and guard are confined to desktop tests.
 
 Revive runs a separate desktop pair with scripted head and hand poses. It checks
-lethal damage to the host, a guest rescue, a scripted guest kill, a host
-rescue and a squad wipe triggered by setting host health directly to zero.
+lethal damage to the host, a guest rescue, a guest crossing a temporary death plane,
+a host rescue and a squad wipe triggered by setting host health directly to zero.
 Each client checks that going down releases a held magazine, blocks another
 grab, clears movement and teleport input, and allows pickup after revival.
+The guest checks landing selection on a moving test platform, including
+a blocked spot and a missing floor.
 
 ## Shared items and firearms
 
@@ -589,7 +591,7 @@ disables controller locomotion, jumping, teleporting and grabbing.
 Head and hand tracking, pings and proximity voice remain available
 while downed. Scripted kills also go through the squad revive system.
 After a lethal fall the mod attempts to return the downed player to
-their last grounded position. A revive restores 30% health. After 60 seconds
+a recent grounded position with room to stand. A revive restores 30% health. After 60 seconds
 the player is out. Gray means eliminated or wiped. If a survivor advances
 to the next facility, downed and eliminated teammates return at 30% health.
 Standing players keep their current health. Respawning does not recover

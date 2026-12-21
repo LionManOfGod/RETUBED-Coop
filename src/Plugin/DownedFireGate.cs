@@ -13,15 +13,14 @@ namespace RetubedCoop
         private static bool blocked;
 
         private static Action scriptedDeath;
-        private Vector3? grounded;
-        private bool recoverFall;
+        private readonly FallRecovery fall = new FallRecovery();
 
         public DownedFireGate(Player player, Action onDeath)
         {
             owner = player;
             scriptedDeath = () =>
             {
-                if (owner.CharacterController && !owner.CharacterController.IsGrounded) recoverFall = true;
+                fall.Request(owner);
                 onDeath();
             };
             void Prefix(Type type, string method, string handler) =>
@@ -51,16 +50,10 @@ namespace RetubedCoop
             blocked = phase != Life.Standing;
             if (!owner) return;
             // Do not teleport during the native character physics callback.
-            if (recoverFall)
-            {
-                recoverFall = false;
-                if (grounded.HasValue && owner.transform.position.y < grounded.Value.y - .5f)
-                    owner.Teleport(grounded.Value, owner.transform.forward);
-            }
+            fall.Resolve(owner);
             if (!blocked)
             {
-                if (owner.CharacterController && owner.CharacterController.IsGrounded)
-                    grounded = owner.transform.position;
+                fall.Record(owner);
                 return;
             }
             if (owner.CharacterController) owner.CharacterController.SetMoveVector(Vector3.zero);

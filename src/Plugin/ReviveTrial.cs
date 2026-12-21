@@ -16,6 +16,70 @@ namespace RetubedCoop
 
         private Interactable probe;
         private bool checkedDown, checkedRecovery, triggered;
+        private Vector3 beforeFall;
+        private bool fallChecked;
+
+        private static void TestLanding()
+        {
+            var platform = new GameObject("Trial platform");
+            var obstruction = new GameObject("Trial obstacle");
+            try
+            {
+                var history = new FallRecovery();
+                var origin = new Vector3(1000, 1000, 1000);
+                platform.transform.position = origin - Vector3.up * .1f;
+                platform.AddComponent<BoxCollider>().size = new Vector3(5, .2f, 3);
+                Physics.SyncTransforms();
+                history.Remember(origin, 1);
+                history.Remember(origin + Vector3.right, 1);
+                platform.transform.position += Vector3.forward * 4;
+                Physics.SyncTransforms();
+                var first = origin + Vector3.forward * 4 + Vector3.up * .04f;
+                void Check(Vector3 expected)
+                {
+                    if (!history.Landing(origin.y - 2, 1, 1, out var point) || Vector3.Distance(point, expected) > .01f)
+                        throw new InvalidOperationException($"Wrong recovery floor {point}, expected {expected}.");
+                }
+                Check(first + Vector3.right);
+                obstruction.transform.position = first + Vector3.right + Vector3.up;
+                obstruction.AddComponent<BoxCollider>();
+                Physics.SyncTransforms();
+                Check(first);
+                platform.SetActive(false);
+                if (history.Landing(origin.y - 2, 1, 1, out _))
+                    throw new InvalidOperationException("Returned to a missing floor.");
+                Debug.Log("[CoopTrial] PASS moved, obstructed and removed recovery floors.");
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(platform);
+                UnityEngine.Object.Destroy(obstruction);
+            }
+        }
+
+        private void Fall(Player player)
+        {
+            TestLanding();
+            var controller = player.CharacterController;
+            beforeFall = player.transform.position;
+            Debug.Log($"[CoopTrial] Fall origin={beforeFall} grounded={controller.IsGrounded} velocity={controller.Velocity}");
+            // An inactive, disposable plane uses the native crossing check without
+            // replacing the Hub's singleton or invoking its scene-specific callbacks.
+            var root = new GameObject("Trial death plane");
+            root.SetActive(false);
+            try
+            {
+                root.transform.position = beforeFall + Vector3.down;
+                var plane = root.AddComponent<DeathPlane>();
+                AccessTools.Field(typeof(DeathPlane), "onPass").SetValue(plane, new UnityEngine.Events.UnityEvent());
+                controller.SetPosition(beforeFall + Vector3.down * 2, false);
+                controller.Velocity = Vector3.down * 6;
+                if (!plane.IsPointPastPlane(player.transform.position))
+                    throw new InvalidOperationException("Trial player did not cross death plane.");
+                AccessTools.Method(typeof(DeathPlane), "Update").Invoke(plane, null);
+            }
+            finally { UnityEngine.Object.Destroy(root); }
+        }
 
         internal void BeforeGate(Player player, CombatItems items, Life phase)
         {
@@ -30,6 +94,14 @@ namespace RetubedCoop
         internal void AfterGate(Player player, Life phase)
         {
             var hand = player.RightInteractionHand;
+            if (triggered && phase == Life.Down && !fallChecked)
+            {
+                var offset = Vector3.Distance(player.transform.position, beforeFall);
+                if (offset > .2f || player.CharacterController.Velocity.y < -1)
+                    throw new InvalidOperationException($"Unsafe fall return offset={offset} velocity={player.CharacterController.Velocity}");
+                fallChecked = true;
+                Debug.Log("[CoopTrial] PASS death plane returned guest within reach.");
+            }
             if (phase == Life.Down && !checkedDown)
             {
                 if (hand.IsHoldingSomething) throw new InvalidOperationException("Downed hand retained equipment.");
@@ -104,14 +176,14 @@ namespace RetubedCoop
                     {
                         triggered = true;
                         BeforeGate(player, new CombatItems(), Life.Down);
-                        player.Kill(default);
+                        Fall(player);
                         if (player.IsDead || player.CurrentHealth != 1 || !session.AwaitingHazard)
                             throw new InvalidOperationException("Guest scripted kill bypassed squad.");
                         Debug.Log("[CoopTrial] PASS guest scripted kill reported.");
                     }
                     sawGuestRecovery |= sawGuestProgress && mine.Health == restored && player.CurrentHealth == restored;
                     if (mine.Phase != Life.Wiped || host.Phase != Life.Wiped) return false;
-                    if (!sawHostRecovery || !sawGuestRecovery || player.CurrentHealth != 1)
+                    if (!sawHostRecovery || !sawGuestRecovery || !fallChecked || player.CurrentHealth != 1)
                         throw new InvalidOperationException("Missing guest-side recovery or wipe.");
                     Debug.Log("[CoopTrial] PASS guest saw both revives and wipe");
                     return true;

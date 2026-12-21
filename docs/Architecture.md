@@ -435,10 +435,16 @@ offset 32. The host checks the room, endpoint, pose freshness (500 ms),
 standing state and revision before downing only the sender. A guest
 retries every 100 ms for up to 2.5 seconds with the latest revision.
 A non-standing snapshot or level change clears the request. A lost
-connection can still exhaust the retry window. For an airborne scripted
-death more than 50 cm below the last grounded position, the next health
-update attempts to return the player there. Moving platforms and real
-death-plane falls still need in-game verification.
+connection can still exhaust the retry window. When a scripted death occurs during a fall more than
+50 cm below the last recorded floor, the next health update attempts
+recovery outside the physics callback. The mod samples grounded positions
+every 150 ms and keeps up to twelve distinct positions relative to their
+supporting colliders. It checks newest first, verifies the surface is
+still present and checks capsule clearance before teleporting with the
+current head direction. If none are usable, the player remains down
+without a teleport. The desktop test uses a temporary native death plane
+and separate moving, obstructed and removed floor fixtures. Campaign
+hazards and headset comfort still need playtesting.
 The test uses unarmored hitboxes and a common maximum health for all players.
 
 ## Enemy replication

@@ -575,6 +575,9 @@ try {
             throw 'Missing shared item transfer confirmation.'
         }
         if ($Revive) {
+            if ($HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS death plane returned guest within reach.' -Quiet)) {
+                throw 'Missing guest fall recovery.'
+            }
             $proof = if ($HostAddress) { 'PASS guest scripted kill reported.' } else { 'PASS host scripted death intercepted.' }
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
         }
