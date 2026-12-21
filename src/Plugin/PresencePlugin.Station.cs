@@ -96,7 +96,8 @@ namespace RetubedCoop
                     }
                     discovery = new HubDiscovery(bind, RoomFingerprint(), selector, Guid.Empty, privateRoom, target);
                     message = privateRoom == null ? "Looking for room " + station.Code : "Looking for private room...";
-                    deadline = now + 12000;
+                    // In desktop pairs the guest can load first under asset contention.
+                    deadline = now + (smoke ? 90000 : 12000);
                 }
                 if (discovery != null && (session == null || session.Tracks.Count < PoseSession.MaxPeers))
                 {

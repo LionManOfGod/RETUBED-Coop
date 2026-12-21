@@ -291,7 +291,7 @@ remain reserved until the level ends.
 ## Campaign accounts
 
 The host can add `-CampaignSlot 2` to `-Campaign` to use a different set of
-wallets and stashes. Slots range from 1 to 99 and default to 1. Keep the
+wallets, stashes and host work orders. Slots range from 1 to 99 and default to 1. Keep the
 same host and slot to resume those accounts. Each PC keeps a local
 `build/lab/coop/player.id` file. Back up the entire `build/lab/coop` folder
 before clearing build output. Smoke tests use disposable profiles instead.
@@ -300,6 +300,12 @@ Only use this prototype with trusted friends. Profile IDs travel directly
 to the host in plaintext and do not authenticate players. The host saves
 wallet changes and completed extractions separately for each player.
 Each run starts at the first facility. Solo saves stay separate.
+
+The host saves native work orders and objective counters to
+`slot-N/WorkOrders.json.gz` every five seconds during active campaign play,
+on departure and on disconnect. The previous snapshot uses the .bak suffix.
+Storage is local to the host. Guests still see their local work-order UI.
+Guest objective credit and synchronized NPC conversations remain unfinished.
 
 Each player has a private stash panel in the Hub. Hold a shared item
 over Store for half a second to put it in your stash. Other players

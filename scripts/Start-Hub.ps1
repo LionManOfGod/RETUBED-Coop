@@ -173,6 +173,18 @@ try {
         if (!$log -or $log.LastWriteTime -lt $started -or !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS Hub capture' -Quiet)) {
             throw 'Missing Hub smoke-test confirmation. Inspect the lab logs.'
         }
+        if ($Campaign) {
+            $orders = Join-Path $profile "coop/slot-$CampaignSlot/WorkOrders.json.gz"
+            if ($HostAddress) {
+                if (Test-Path -LiteralPath $orders) { throw 'Guest created a host work order file.' }
+            } else {
+                if (!(Test-Path -LiteralPath $orders)) { throw 'Host work order checkpoint missing.' }
+                if ((Select-String -LiteralPath $log.FullName -Pattern 'Reopened co-op Hub|PASS sandbox return' -Quiet) -and
+                    !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS native host work order checkpoint restored.' -Quiet)) {
+                    throw 'Host work order restore failed.'
+                }
+            }
+        }
         $facilityTrial = $Campaign -and $env:RETUBED_COOP_TRIAL_SANDBOX -ne '1'
         if ($Campaign -and !$facilityTrial) {
             if (Select-String -LiteralPath $log.FullName -SimpleMatch 'at Footlong.ConfigurableRespawningBullseye.OnHit' -Quiet) {

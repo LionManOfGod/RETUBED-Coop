@@ -6,6 +6,22 @@ compiler and managed assemblies. The launcher copies the loader core, codec and
 this plugin to an ignored lab directory. Every fresh session has a separate
 userdata path. Pair mode also separates host and guest loaders, profiles and logs.
 
+## Host work orders
+
+CampaignOrders copies the ten native WorkOrderSaveData collections to a
+detached save component. Its scope provides the game's reference converters.
+The live manager continues to use the disposable profile. Only a campaign
+host can replace the slot file. The host checkpoints before range travel,
+skips sandbox updates and restores the checkpoint when the Hub reopens.
+A guest keeps an in-memory snapshot of the original Hub orders in case
+they later host a new slot in the same process. An existing slot takes
+precedence. Loading uses the game's version migration before modifying
+live collections, then rebuilds running orders, wrist UI and NPC offers.
+
+Desktop campaign trials insert an objective counter in disposable host
+data. Returning to the Hub requires reading the counter from disk.
+This checks persistence separately from gameplay event attribution.
+
 ## Hub station
 
 The default launch creates no network sockets until Host or Join.

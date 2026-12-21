@@ -26,6 +26,8 @@ namespace RetubedCoop
         private PoseSession simulated;
         private CampaignTravel campaign;
         private CampaignStorage storage;
+        private CampaignOrders orders;
+        private WorkOrderManager.WorkOrderSaveData beforeGuest;
         private readonly List<SharedItems.Carry> carried = new List<SharedItems.Carry>();
         private StashPanel stashPanel;
         private uint sequence;
@@ -135,11 +137,17 @@ namespace RetubedCoop
                 string data = Path.Combine(smoke ? folder.FullName : folder.Parent.Parent.FullName, "coop");
                 if (!int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT"), out int slot) ||
                     slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
-                if (!guest) storage = new CampaignStorage(session, wallets, Path.Combine(data, "slot-" + slot), smoke);
+                if (!guest)
+                {
+                    string slotFolder = Path.Combine(data, "slot-" + slot);
+                    storage = new CampaignStorage(session, wallets, slotFolder, smoke);
+                    orders = new CampaignOrders(slotFolder, smoke);
+                }
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage?.Stock);
                 session.SetProfile(CampaignAccount.Profile(data));
                 if (!guest) session.Departing += now =>
                 {
+                    orders?.Save(now, true);
                     if (session.Sandbox) return;
                     shared?.Pack(carried, now, storage);
                     squad.AdvanceStage(session.StageNumber);
@@ -230,6 +238,7 @@ namespace RetubedCoop
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (session == null) return;
                 storage?.Stock.RequireClean();
+                if (!session.Sandbox && player) orders?.Save(now);
                 if (campaign != null && sceneHandle != 0)
                 {
                     if (session.Playing && player && sceneHandle != SceneManager.GetActiveScene().handle)
@@ -253,6 +262,16 @@ namespace RetubedCoop
                     player = UnityEngine.Object.FindFirstObjectByType<Player>();
                     if (!player) return;
                     sceneHandle = SceneManager.GetActiveScene().handle;
+                    if (campaign != null && !session.Playing)
+                    {
+                        if (guest && beforeGuest == null)
+                            beforeGuest = CampaignOrders.Snapshot(Singleton<WorkOrderManager>.I);
+                        if (!guest)
+                        {
+                            orders.Open(beforeGuest, returned);
+                            beforeGuest = null;
+                        }
+                    }
                     if (combat)
                     {
                         tint = new MaterialPropertyBlock();
@@ -263,7 +282,11 @@ namespace RetubedCoop
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
                         shared = new SharedItems(session, items, player, guest, targets);
-                        if (session.Sandbox) sandboxItems = new SandboxItems(shared, guest, smoke, items, player, session, targets);
+                        if (session.Sandbox)
+                        {
+                            orders?.TestRangeIsolation();
+                            sandboxItems = new SandboxItems(shared, guest, smoke, items, player, session, targets);
+                        }
                         else if (session.Playing)
                         {
                             campaign.CommitLoadout();
@@ -876,8 +899,20 @@ namespace RetubedCoop
             if (smoke) Application.Quit(1);
         }
 
+        private void OnApplicationQuit()
+        {
+            if (session != null && !session.Sandbox) orders?.Save(clock.ElapsedMilliseconds, true);
+        }
+
         private void StopSession()
         {
+            var closingOrders = orders;
+            orders = null;
+            if (session != null && !session.Sandbox)
+            {
+                try { closingOrders?.Save(clock.ElapsedMilliseconds, true); }
+                catch (Exception error) { Logger.LogError(error); }
+            }
             LeaveScene();
             campaign?.Dispose();
             campaign = null;
