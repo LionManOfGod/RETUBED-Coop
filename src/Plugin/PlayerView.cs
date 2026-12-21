@@ -265,6 +265,13 @@ namespace RetubedCoop
                 items[state.Fittings[1].Item].name.Contains("Magma45");
         }
 
+        public bool ChangedTrialGear(Appearance state) =>
+            Dressed && parts[0].Visuals.Count == 0 && parts[Appearance.Slots] == null &&
+            parts[3].Mount && parts[3].Mount.gameObject.activeInHierarchy && items[parts[3].Id].name.Contains("Belt_Tac_Rookie") &&
+            parts[6].Visuals.Count > 0 && items.TryGetValue(parts[6].Id, out var outfit) &&
+            outfit.name.Contains("Handy") && parts[7].Id == 0 && parts[8].Id == 0 &&
+            state.Seen[1] && state.Seen[2];
+
         public bool HasHandMagazine(Appearance state, HeldGunView hand) =>
             state.Fittings[0].Parent == Appearance.Capacity+1 &&
             TrialParts(state, hand.RootFor(state.Fittings[0].ParentId));

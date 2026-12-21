@@ -94,6 +94,9 @@ namespace RetubedCoop
             }
         }
 
+        private static readonly System.Reflection.FieldInfo PocketIndicator =
+            AccessTools.Field(typeof(Pocket), "pocketRenderer");
+
         internal static int AddRigidMeshes(Transform template, Transform parent, bool worn = false,
             Dictionary<Renderer, Renderer> copies = null)
         {
@@ -102,7 +105,11 @@ namespace RetubedCoop
             {
                 if (!renderer.enabled || renderer.GetComponent<SosigSkinner>() ||
                     !renderer.TryGetComponent<MeshFilter>(out var mesh) || !mesh.sharedMesh) continue;
-                if (worn && renderer.name == "Sphere" && renderer.GetComponentInParent<Pocket>(true)) continue;
+                if (worn)
+                {
+                    var pocket = renderer.GetComponentInParent<Pocket>(true);
+                    if (pocket && (renderer.name == "Sphere" || renderer == (Renderer)PocketIndicator?.GetValue(pocket))) continue;
+                }
                 var child = Child(parent, renderer.name);
                 var matrix = template.worldToLocalMatrix * renderer.transform.localToWorldMatrix;
                 child.localPosition = matrix.GetColumn(3);

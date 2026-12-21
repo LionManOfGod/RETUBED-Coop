@@ -744,9 +744,10 @@ namespace RetubedCoop
                         view.Capture(look, guest);
                         capturedLook = true;
                     }
-                    if (trialLook && capturedLook && !guest && !sawDraw && look.Count == 0 && view.HasHandMagazine(look, guns[entry.Key][1]))
+                    if (trialLook && capturedLook && !guest && !sawDraw && look.Count == 0 && view.ChangedTrialGear(look) && view.HasHandMagazine(look, guns[entry.Key][1]))
                     {
                         sawDraw = true;
+                        Debug.Log("[Look] PASS live outfit swap, hat removal, default gloves and retained belt.");
                         Debug.Log("[Look] PASS remote holster cleared. Magazine and Magma45 visible on drawn pistol.");
                     }
                 }

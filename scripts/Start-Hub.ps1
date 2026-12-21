@@ -335,6 +335,9 @@ try {
                 (!$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS remote holster cleared. Magazine and Magma45 visible on drawn pistol.' -Quiet))) {
                 throw 'Remote player appearance or holster trial incomplete.'
             }
+            if (!$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS live outfit swap' -Quiet)) {
+                throw 'Remote live gear change incomplete.'
+            }
             Write-Host 'PASS mirror clothing, gloves and native holster'
         }
         if ($Pair -and !$Combat -and !$Threat -and !$Revive) {

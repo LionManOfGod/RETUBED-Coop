@@ -109,6 +109,7 @@ namespace RetubedCoop
         }
 
         private Pocket trialPocket;
+        private Storable originalOutfit;
         private Attachment trialSuppressor;
         private Interactable drawnTrial;
         // Desktop hands lack tracking. Translate the captured root and muzzle together
@@ -170,6 +171,11 @@ namespace RetubedCoop
             if (!trialPocket) return;
             var stored = trialPocket.GetMainStored();
             if (!stored) throw new System.Exception("Trial holster is empty.");
+            // Exercise live equipment replacement after the peer captured the first outfit.
+            foreach (int index in new[] { 0, 7, 8, 6 })
+                if (slots[index].Occupied) slots[index].Remove(slots[index].GetMainStored());
+            if (!originalOutfit) throw new System.Exception("Missing original trial outfit.");
+            slots[6].Store(originalOutfit, false);
             trialPocket.Remove(stored);
             trialPocket = null;
             var grip = drawnTrial = stored.GetComponent<Interactable>();
@@ -189,7 +195,8 @@ namespace RetubedCoop
             if (!slots[3].Occupied) slots[3].Store(Spawn("Item/Belt_Tac_Rookie"), false);
             if (guest)
             {
-                if (slots[6].Occupied) slots[6].Remove(slots[6].GetMainStored());
+                originalOutfit = slots[6].GetMainStored();
+                if (originalOutfit) slots[6].Remove(originalOutfit);
                 slots[6].Store(Spawn("Outfit Security"), false);
             }
             if (guest && !slots[7].Occupied) slots[7].Store(Spawn("Item/Gloves_Camo_1"), false);

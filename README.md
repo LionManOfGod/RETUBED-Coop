@@ -42,7 +42,10 @@ other gear follow the wearer’s occupied slots. Both glove rigs follow the wear
 and finger poses. If one glove slot is occupied, both hands use that
 glove as they do in the game. An occupied native holster displays its
 item until the owner draws it. These visuals grant no access to another
-player's pockets. Shared handoffs still use the grip system.
+player's pockets. Guests carrying shared items use the two synchronized
+hip slots. Shared items still need integration with native pockets.
+Local pocket guides stay hidden. The Rookie belt provides pocket locations
+without a separate visible belt mesh on its worn model.
 
 Each appearance update carries up to 24 visible pocket items plus 24
 magazines and attachments combined. Large updates use two packets.
@@ -51,7 +54,10 @@ next complete update.
 
 The desktop appearance trial uses `$env:RETUBED_COOP_TRIAL_LOOK = '1'`
 with `./scripts/Start-Hub.ps1 -Pair -Combat`. Each disposable profile
-receives an `avatar.png` portrait of the other player.
+receives an `avatar.png` portrait of the other player. After both portraits,
+the guest changes outfits, removes the hat and gloves, and draws the pistol.
+The host checks the new outfit, default hands, retained belt, empty holster
+and the magazine and suppressor on the gun.
 
 ## Multiplayer station
 
