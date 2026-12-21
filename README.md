@@ -162,6 +162,12 @@ The trial checks locked-door rejection, then the guest pulls the unlocked
 handle with a downed host. Both clients check the
 host's recovery, a draw from the left hip and two loaded pistols with
 suppressors, one in the right hand and one in the Operator Light chest rig.
+To test a shortcut, keep the seed and next-level settings above and set
+`RETUBED_COOP_TRIAL_ALTERNATE=1`. Add `RETUBED_COOP_TRIAL_COIN_LOCK=1`
+for two guest payments or `RETUBED_COOP_TRIAL_CARD=1` for a guest using
+the shortcut's keycard reader. Both routes skip Offices and should take
+the party straight from Upper Reach to Warehouses.
+
 To test a guest taking the whole party back to the Hub, use the same seed
 with `RETUBED_COOP_TRIAL_HUB_EXIT=1` and leave `RETUBED_COOP_TRIAL_NEXT` unset.
 

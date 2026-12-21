@@ -83,8 +83,12 @@ namespace RetubedCoop
         }
         private readonly List<Exit> exits = new List<Exit>();
         private Exit FindExit(uint id) => id > 0 && id <= exits.Count ? exits[(int)id-1] : null;
+        private bool AlternateTrial => smoke && HandoffTrial.TravelTrial &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ALTERNATE") == "1";
         private Exit TrialTarget(bool hub) => exits.FirstOrDefault(e => e.Available &&
-            (hub ? e.Level == null : e.Level != null && e.Level == Facility.Run.GetNextLevel()));
+            (hub ? e.Level == null : e.Level != null && (e.Level != Facility.Run.GetNextLevel()) == AlternateTrial));
+        private FacilityRun.Level expectedLevel;
+        private uint cardExitId;
         private int currentStage;
         private bool continuing;
         private long scoreboardAt;
@@ -146,7 +150,20 @@ namespace RetubedCoop
                 Add(e.Level?.pointer.biome ?? -1);
                 Add(e.Level?.pointer.stage ?? -1);
                 Add(e.Door ? 1 : 0);
+                if (AlternateTrial && currentStage == 0 && e.Level != null && e.Level != Facility.Run.GetNextLevel() &&
+                    e.Door && e.Door.IsLocked && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CARD") == "1")
+                {
+                    var group = (SecLockGroup)AccessTools.Field(typeof(Door), "secLocks").GetValue(e.Door);
+                    if (group && group.locks.Any(r => r && r.isActiveAndEnabled))
+                    {
+                        Doors.TrialExitReaders = group;
+                        cardExitId = e.Id;
+                    }
+                }
+                if (smoke) Debug.Log($"[Campaign] Exit {e.Id} to {e.Level?.level.RefId ?? "Hub"} available={e.Available} default={e.Level == Facility.Run.GetNextLevel()}");
             }
+            if (AlternateTrial && currentStage == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CARD") == "1" && !Doors.TrialExitReaders)
+                throw new InvalidOperationException("No security reader on an alternate exit.");
             network.CanExtract = (player, pose, id) => FindExit(id) is Exit e && e.Level == null && e.Near(pose);
             network.CanAdvance = (player, pose, id) => FindExit(id) is Exit e && e.Level != null && e.Near(pose);
             Debug.Log($"[Campaign] Facility exits={exits.Count} available={exits.Count(e => e.Available)}");
@@ -387,6 +404,11 @@ namespace RetubedCoop
                 currentStage = session.StageNumber;
                 var next = FindExit(session.TravelExit)?.Level;
                 if (!generated || next == null) throw new InvalidOperationException("Missing next stage.");
+                if (cardExitId != 0 && session.TravelExit != cardExitId)
+                    throw new InvalidOperationException("Guest took a different exit from the unlocked reader.");
+                if (AlternateTrial && next == Facility.Run.GetNextLevel())
+                    throw new InvalidOperationException("Alternate handle selected the default route.");
+                expectedLevel = next;
                 TrialExit = false;
                 continuing = true;
                 scoreboardAt = 0;
@@ -446,6 +468,16 @@ namespace RetubedCoop
             var run = Facility.Run;
             if (run.seed != session.CampaignSeed.Value || !run.config.isMultiLevelRun)
                 throw new InvalidOperationException("Wrong campaign loaded.");
+            if (expectedLevel != null)
+            {
+                var actual = run.GetCurrentLevel();
+                if (actual == null || run.currentStage.biome != expectedLevel.pointer.biome ||
+                    run.currentStage.stage != expectedLevel.pointer.stage || actual.seed != expectedLevel.seed ||
+                    actual.level.RefId != expectedLevel.level.RefId)
+                    throw new InvalidOperationException("Facility loaded a different destination from the selected exit.");
+                if (AlternateTrial) Debug.Log($"[Campaign] PASS alternate route {run.currentStage.biome}/{run.currentStage.stage} {actual.level.RefId}");
+                expectedLevel = null;
+            }
             var map = facility.levelGen.level.layout;
             if (map.rooms.Count == 0) throw new InvalidOperationException("Empty generated facility.");
             Add(run.seed);

@@ -288,6 +288,15 @@ try {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Campaign] PASS locked exit rejected for host and guest.' -Quiet)) {
                     throw 'Missing locked next-level handle verification.'
                 }
+                if ($env:RETUBED_COOP_TRIAL_ALTERNATE -eq '1') {
+                    $pattern = '^\[Campaign\] PASS alternate route \d+/\d+ .+'
+                    $hostRoute = @(Select-String -LiteralPath $log.FullName -Pattern $pattern)
+                    $guestRoute = @(Select-String -LiteralPath $peer.FullName -Pattern $pattern)
+                    if ($hostRoute.Count -ne 1 -or $guestRoute.Count -ne 1 -or $hostRoute[0].Line -cne $guestRoute[0].Line) {
+                        throw 'Missing or mismatched alternate route.'
+                    }
+                    Write-Host $hostRoute[0].Line
+                }
                 $checks = @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] PASS durable travel checkpoint count=')
                 $debits = @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Carry] PASS durable travel debit')
                 if ($checks.Count -ne 2 -or !$checks[0].Line.EndsWith('count=1') -or

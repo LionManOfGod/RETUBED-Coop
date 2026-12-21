@@ -386,6 +386,8 @@ The host checks the sender, pose age, exact destination type, distance
 within four metres and the grinder and door locks. Rejected pulls cannot
 become valid on retry after unlocking. Host pulls use the same local
 lock checks. Normal, special and warp routes use the native destination.
+After the scoreboard, each peer checks the loaded biome, stage, level ID
+and seed against the selected destination before confirming the layout.
 The party repeats the layout check in a fresh gameplay room with the
 same campaign seed.
 

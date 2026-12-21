@@ -8,6 +8,7 @@ namespace RetubedCoop
 {
     internal sealed partial class FacilityDoors
     {
+        internal SecLockGroup TrialExitReaders;
         private bool testCards;
         private int readerIndex, accepts;
         private long cardStarted, rejectedAt, acquired;
@@ -18,8 +19,10 @@ namespace RetubedCoop
 
         private void PrepareCards()
         {
-            readerIndex = Array.FindIndex(readers, r => (lockAsset.GetValue(r) as SecLockDef)?.name == "SecLock_L2");
-            if (readerIndex < 0) throw new InvalidOperationException("Trial needs a level 2 reader.");
+            readerIndex = Array.FindIndex(readers, r => TrialExitReaders
+                ? TrialExitReaders.locks.Contains(r)
+                : (lockAsset.GetValue(r) as SecLockDef)?.name == "SecLock_L2");
+            if (readerIndex < 0) throw new InvalidOperationException("Missing trial keycard reader.");
             var reader = readers[readerIndex];
             reader.onAcceptCard.AddListener(OnAccept);
             var min = (Transform)CardField("insertPosMin").GetValue(reader);
@@ -30,7 +33,18 @@ namespace RetubedCoop
             discard = pickup + Vector3.up * .35f;
             var defs = ContentLoadManager.GetAssetsOfType<ItemDef>();
             low = defs.First(d => d.name == "SecCard_L0");
-            high = defs.First(d => d.name == "SecCard_L2");
+            high = TrialExitReaders ? defs.First(d =>
+            {
+                if (!d.name.StartsWith("SecCard_", StringComparison.Ordinal)) return false;
+                var handle = d.Prefab.GetHandle();
+                try
+                {
+                    var card = handle.Object.GetComponent<SecCard>();
+                    return card && reader.CanUnlockWith(card);
+                }
+                finally { handle.Release(); }
+            }) : defs.First(d => d.name == "SecCard_L2");
+            Debug.Log($"[CardTrial] Trying {low.name} then {high.name} on {lockAsset.GetValue(reader)}");
             if (!shared.Catalog.TryGetId(low,out lowId) || !shared.Catalog.TryGetId(high,out highId))
                 throw new InvalidOperationException("Missing keycard assets.");
             Debug.Log($"[CardTrial] reader={readerIndex} target={target} pickup={pickup} min={min.position} max={max.position}");
