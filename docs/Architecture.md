@@ -1044,19 +1044,28 @@ Stores within generated levels use their own scene stock.
 
 The host prepares the merchandise before charging. For a paid Hub sale
 it first replaces `stores.bin` with the previous shelf records and a pending
-payment. This temporary format uses the STK2 header and a 25-byte suffix
+payment. The pending file uses STK2 (STK4 with outstanding deliveries) and a 25-byte suffix
 containing the profile GUID, a host flag and the two expected balances.
 After the account debit, one atomic replacement writes the new stock and
-clears the payment by returning to STK1. Only then can the goods enter the
+clears the payment by returning to STK1 or STK3. Only then can the goods enter the
 next world broadcast. Free Hub sales have no account debit.
 
 When opening a slot, the host resolves a pending payment before binding
-wallets. The post-debit balance triggers a refund. The original balance
+wallets. Refund only when the balance matches the debit and the backup matches the pre-debit wallet, inventory, resources and receipts. The original balance
 requires no change. If recovery stops after refunding, the next open sees
 the original balance and only clears the marker. A missing account,
 unexpected balance or malformed record stops loading. The store backup
-keeps the last clean inventory. Like other loose items, purchased goods
-are not persisted in the shared world after the sale commits.
+keeps the last clean inventory.
+
+STK3 and STK4 add a count and one record per uncollected Hub item after
+the shelves and before any payment suffix. Each record contains a unique
+GUID, shop key, catalog ID and shop-relative pose. A committed batch and
+its shelf change share the same atomic write. The host respawns these
+items as public pickups when the shop becomes available. The first native
+grab or accepted guest grip removes its record. If saving fails, the
+pickup is refused and the record stays available. Restocking does not
+clear uncollected goods. Once collected, normal loose item rules apply.
+Older builds cannot load the extended file while deliveries remain.
 
 ## Shared items
 

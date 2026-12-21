@@ -486,15 +486,18 @@ preserves stock at shops that require a successful level. When the slot
 has no stock record, the host's current shelves seed the co-op shop.
 Disconnecting reveals the original solo boxes. If the host closes during
 a Hub payment, reopening the slot refunds an unfinished debit. Completed
-purchases stay charged. Store purchased gear in your stash before leaving
-to keep it across sessions.
+purchases stay charged. Uncollected Hub items return at their shop when
+the slot reopens. Anyone can pick them up. Once picked up, stash them
+before leaving to keep them across sessions. Collect outstanding items
+before downgrading to a build without purchase recovery.
 
 Use `RETUBED_COOP_TRIAL_STORE=1` for the fixed scanner or
 `RETUBED_COOP_TRIAL_STORE=handheld` for the handheld scanner with
 `./scripts/Start-Hub.ps1 -Pair -Campaign` and seed `-2000510018`.
 The trial needs an open Hub store with paid stock. It uses a scripted
 scanner pose, checks rejection with an empty wallet, then funds the
-guest with the exact price and compares the delivered item on both clients.
+guest with the exact price. It clears the spawned goods, reopens the slot,
+restores the product once and compares the pickup on both clients.
 It also reloads the host's saved stock and checks the original solo boxes.
 For a shop that refreshes after a level, add `RETUBED_COOP_TRIAL_HUB_EXIT=1`
 or `RETUBED_COOP_TRIAL_WIPE=1` to check stock on return.

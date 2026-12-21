@@ -7,7 +7,7 @@ The first release targets two friends on separate PCs. Design and test capacity 
 ## Next work, in order
 
 1. **Protect saves and ownership (C4, N1c, G1–G2).** Interrupt checkout, trading, extraction and a guest restart with the same item. Account for each item ID and each wallet change once. Test both sides of the 30-second deadline and travel with an absent player.
-2. **Finish campaign progression (C1–C3, C5).** Repeat checkpoint recovery with clean logs, prove alternate routes and story progress, and compare a second run after reopening the host slot. Repeat with a wipe.
+2. **Finish campaign progression (C1–C3, C5).** Prove alternate routes and story progress, and compare a second run after reopening the host slot. Repeat with a wipe.
 3. **Finish physical play (G3–G4, A1, E1, S1).** Expand supported gear and machines, then exercise enemy target changes, revives, range scoring and resets with the same equipment.
 4. **Qualify network and voice (N2–N4, V1).** Test admission and packet loss locally before the two-PC LAN and private internet trials. Use the P2 checklist for release evidence.
 
@@ -15,10 +15,10 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 | Owner | Current scope | Next independent check |
 | --- | --- | --- |
-| Storage helper | C4 • Match interrupted purchases to the pre-debit account | Recover committed but uncollected goods and prevent duplicate pickup |
+| Storage helper | C4 • Restore public Hub purchases and protect interrupted debits | Check abrupt shutdown and host pickup, then interrupted trades |
 | Task helper | C2 • Use the guest shooter's health and position for kill conditions | Compare two different rooms, then test equipment, status, movement and events without an actor |
 | Network helper | N2 • Bind timed-out Hub seats to the returning connection | Verify new-ID ownership, expired invitations and full-room feedback |
-| Integration | C1 • Compare both routes, gear and run history across every default exit | Repeat from a copied checkpoint with zero exceptions, then test a second run in the same slot |
+| Integration | C1 • Compare both routes, gear and run history across every default exit | Test a second run in the same slot and compare story state |
 
 Keep one integration owner for packet numbers, startup, scene teardown and test registration. Run desktop pairs sequentially because the lab shares ports. V1, N4 and P2 require hardware or network evidence in addition to local tests.
 
@@ -36,10 +36,10 @@ The host stays online. A lost connection with the guest process still running al
 
 | ID | State | Work and acceptance test |
 | --- | --- | --- |
-| C1 | Open | Host checkpoints persist flags and work orders. Scoreboard restart restored the route, native scores, party health and gear at the second and third facilities. Verify story conversations, upgrades, run history across multiple campaigns, alternate exits, later biomes and interrupted recovery on one peer. Repeat the resumed route through the final facility with clean logs on the current build. Keep a new slot and solo campaign independent. |
+| C1 | Open | Host checkpoints persist flags and work orders. Scoreboard restart restored the route, native scores, party health and gear at the second and third facilities. Verify story conversations, upgrades, run history across multiple campaigns, alternate exits, later biomes and interrupted recovery on one peer. Repeat the route after a second run and verify both history entries. Keep a new slot and solo campaign independent. |
 | C2 | Open | Two-player procedural payout recovery and completion while a teammate is offline passed on desktop. Kill health filters passed on desktop. Verify area, status, movement and equipment filters, NPC conversations and non-kill guest interactions. Verify a disconnect during the save itself and a four-player in-game campaign with a parked teammate. Exercise a prolonged storage outage during a native Hub transition. |
 | C3 | Open | Finish scripted level interactions, alternate routes, puzzles and terminal effects. Verify the host starts naturally without a ready check and any eligible player can move the party through each exit. Confirm stale or locked handles have no effect. |
-| C4 | Open | ATM withdrawal now stages the coin before writing the debit. Recover goods after a committed sale followed by a crash before pickup. Define and test player-to-player trade settlement, including interrupted exchanges. Verify abrupt host shutdown during ATM delivery, compound withdrawals and interrupted travel. Check item IDs, wallets and stash counts before and after each failure. Restore backups safely and preserve solo saves. |
+| C4 | Open | ATM withdrawal now stages the coin before writing the debit. Verify uncollected Hub purchases across abrupt process shutdown and test host pickup while storage is locked. Define and test player-to-player trade settlement, including interrupted exchanges. Verify abrupt host shutdown during ATM delivery, compound withdrawals and interrupted travel. Check item IDs, wallets and stash counts before and after each failure. Restore backups safely and preserve solo saves. |
 | C5 | Verify | Run extraction, wipe and successful completion back to the Hub. Verify completed deposits remain private and unextracted world items receive no credit. Repeat after a fresh process and compare every account and order counter. |
 
 ## P0 • Keep players and items consistent
@@ -74,8 +74,8 @@ The host stays online. A lost connection with the guest process still running al
 ## What is already covered
 
 - **N1 and G1** • Local desktop pairs rejoined before and after the equipment deadline. Tests include a private extraction in progress, a new guest process in the second facility and a parked guest earning rewards. Third-observer coverage is still limited to simulation.
-- **C1 and C5** • A desktop pair traversed all six default facilities from the Hub and extracted with zero exceptions. Separate runs recovered scores and gear from scoreboard checkpoints. A separate wipe checked host history isolation between slots. Scripted travel alone cannot establish story completion.
-- **C2 and C4** • Desktop pairs recovered interrupted task payments and tested an ATM handoff. Storage tests reject refunds with mismatched pre-debit account data. Committed purchases still need pickup recovery.
+- **C1 and C5** • A desktop pair traversed all six default facilities from the Hub and extracted with zero exceptions. A copied Warehouses checkpoint also restored scores and gear through Bridge with zero exceptions. A separate wipe checked host history isolation between slots. Scripted travel alone cannot establish story completion.
+- **C2 and C4** • Desktop pairs recovered interrupted task payments and tested an ATM handoff. Storage tests reject refunds with mismatched pre-debit account data. The fixed scanner trial restored one uncollected purchase from disk and cleared it on guest pickup.
 - **N2** • Local UDP tests cover full rooms, invalid profile renewals and a valid port change. Initial registration and attaching an existing profile to a fresh player ID still assume trusted participants.
 
 See [test history and log references](Test-history.md). Record the commit, protocol, player count, level, seed, input devices, network type, log names and before/after account totals when closing a task. Keep private tickets and account files out of public reports.
