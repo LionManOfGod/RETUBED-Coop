@@ -272,7 +272,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 30. Magazines preserve up to
+seconds. Both peers need protocol version 31. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -422,6 +422,9 @@ the guest with protective gear, compare coverage to native slots, and check
 guard fire, melee contacts, a friendly-fire hand hit and live armor removal.
 The same trial checks guest damage from a host blast and verifies that
 cover, range and force-only explosions prevent overpressure damage.
+Guests see a custom particle burst and hear a synthesized directional
+sound for nearby host explosions. The test checks particle emission and
+the audio playback request. Headset sound and appearance need playtesting.
 
 ReturnFire launches two isolated desktop clients. After the guard lands two
 hits, the test stops its attack and fires a native guest pistol at the guard.

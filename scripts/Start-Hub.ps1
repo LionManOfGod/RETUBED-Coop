@@ -611,6 +611,9 @@ try {
                     if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
                 }
             }
+            if ($HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Armor] PASS remote blast particles and spatial audio queued' -Quiet)) {
+                throw 'Missing remote blast presentation'
+            }
             $armorProof = if ($HostAddress) { 'PASS removed guest armor.' } else { 'PASS native protection reduced guard damage and cleared after removal.' }
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $armorProof -Quiet)) {
                 throw "Missing armor verification $armorProof"

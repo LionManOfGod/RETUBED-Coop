@@ -11,7 +11,20 @@ namespace RetubedCoop
         // Only the host subscribes. The native explosion still handles its local Player.
         private void OnExplosion(Vector3 origin, UnityEngine.Object source)
         {
-            if (source is not ForceExplosion blast || !blast || targets.Count == 0) return;
+            if (!source || targets.Count == 0) return;
+            var kind = source switch
+            {
+                FragExplosion => BlastKind.Frag,
+                StunExplosion => BlastKind.Stun,
+                CryoExplosion => BlastKind.Cryo,
+                VoltExplosion => BlastKind.Volt,
+                ChaffExplosion => BlastKind.Chaff,
+                CleanseExplosion => BlastKind.Cleanse,
+                GravSinkExplosion => BlastKind.Gravity,
+                _ => BlastKind.Force
+            };
+            session.PublishBlast(kind,origin.x,origin.y,origin.z);
+            if (source is not ForceExplosion blast) return;
             var fields = Traverse.Create(blast);
             if (!fields.Field<bool>("DoesOverpressureDamage").Value) return;
             var radius = fields.Field<Vector2>("forceRadiusMinMax").Value;

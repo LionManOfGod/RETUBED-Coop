@@ -84,6 +84,7 @@ namespace RetubedCoop
         private long lastAppliedAt;
         private readonly Dictionary<ulong, HealthSnapshot> health = new Dictionary<ulong, HealthSnapshot>();
         private Player player;
+        private BlastDisplay blasts;
         private Material markerMaterial;
 
         private SceneCleanup cleanup;
@@ -506,6 +507,7 @@ namespace RetubedCoop
                 Render();
                 if (markerMaterial && player.Head)
                 {
+                    if (combat && guest && blasts == null) blasts = new BlastDisplay(session,player.Head,markerMaterial);
                     if (pings == null) pings = new PingDisplay(session, markerMaterial);
                     if (!smoke && appliedPhase != Life.Out && appliedPhase != Life.Wiped) pings.Input(player, now);
                     pings.Render(player.Head.position, player.Head.up, now);
@@ -1058,6 +1060,8 @@ namespace RetubedCoop
             campaign?.Doors?.Dispose();
             voice?.Dispose();
             voice = null;
+            blasts?.Dispose();
+            blasts = null;
             pings?.Dispose();
             pings = null;
             nativeHealing?.Dispose();

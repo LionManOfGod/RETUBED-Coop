@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v30 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v31 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -302,7 +302,17 @@ The native head and torso transforms share a position, so one sample at
 the tracked head combines both half-strength contributions. The calculation
 uses squared falloff, the blast's player scale, difficulty, platform and
 guest resistance. Self-inflicted overpressure counts. Only host explosions
-drive this path. It does not replicate grenade handling, effects or sounds.
+drive this path.
+
+Type 45 is a 52-byte cosmetic host event. The header identifies the host,
+followed by a sequence at 32, effect kind at 36 and XYZ floats at 40–48.
+The host sends two copies. Guests check the host endpoint and room, reject
+invalid positions and kinds, and track 32 sequence numbers across wraparound.
+The receiver combines cues within 10 cm and 80 ms, allowing a specific
+effect to replace a generic force tint. Up to twelve pooled particle bursts
+play within 65 m using a generated mono clip and spatial audio. No cue
+spawns a native grenade payload or changes health. Both copies can be lost.
+Grenade handling and native payload visuals are separate work.
 
 Remote hitboxes derive from PlayerHitbox for native melee overlap queries.
 A session hook redirects MeleeHit for these volumes to the corresponding
