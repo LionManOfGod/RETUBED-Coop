@@ -841,19 +841,23 @@ composition on guests, native storage and melee damage attribution remain open.
 
 ## Guest-local fire
 
-A native gunshot event from a single-barrel firearm with one projectile per
-round submits a type 4 request. The 76-byte datagram includes the shooter
+A native projectile spawn from a single-barrel firearm with one projectile
+per round submits a type 4 request. The guest observes the velocity passed
+to `IgnoreOwnColliders` inside `FirearmBase.Fire`, after native spread and
+muzzle processing. It sends the direction only. The 76-byte datagram includes the shooter
 stream ID, sequence at 32, shooter clock at 36, weapon and ammunition content
-IDs at 40 and 44, and muzzle pose at 48. A type 5 receipt echoes the stream
+IDs at 40 and 44, and muzzle position and projectile rotation at 48. A type 5 receipt echoes the stream
 ID and sequence. It confirms delivery only. Clients retry every 75 ms for
 up to 750 ms and keep at most 32 outstanding requests.
 
 The host requires an active endpoint and a recent tracked pose. A 64-entry
 sequence window permits reordering and prevents duplicate shots. The host
 checks content, cartridge compatibility, muzzle reach and obstruction. It uses
-the local round's base velocity and native projectile prefab and attributes
-damage to the remote AI entity. The guest supplies no victim or damage.
-Attachment modifiers, full inventory ownership, magazine reconciliation,
+the local round's base velocity multiplied by its velocity curve at the
+host prefab's barrel length when that curve exists. Barrel lengths are cached
+per weapon for the session. The native projectile attributes damage to the
+remote AI entity. The guest supplies no victim, speed or damage.
+Attachment speed modifiers, velocity variance, full inventory ownership, magazine reconciliation,
 multiple-projectile rounds and latency compensation are pending.
 
 ## Remaining gates

@@ -33,6 +33,7 @@ namespace RetubedCoop
         private float mustard;
         private ulong enemyId;
         private long impactAt;
+        private bool observed;
 
         public void Cleanup()
         {
@@ -43,13 +44,16 @@ namespace RetubedCoop
         {
             shooter = target;
             guard.brain.RemoveAllBehaviors();
-            // Leave the weapon in place for the replicated firing pose.
-            // The trial removes decision making, then empties the NPC gun.
+            // Keep the replicated weapon visible. A queued reload restores
+            // RoundsLeft from _capacity even after removing AI behaviors.
             var held = guard.hands.DominantHand.Holding;
             if (!held || !held.Gun) held = guard.hands.NonDominantHand.Holding;
             if (held && held.Gun)
+            {
+                HarmonyLib.AccessTools.Field(typeof(SosigGun), "_capacity").SetValue(held.Gun, 0);
                 HarmonyLib.AccessTools.PropertySetter(typeof(SosigGun), nameof(SosigGun.RoundsLeft))
                     .Invoke(held.Gun, new object[] { 0 });
+            }
             var head = guard.body.HeadLink;
             impact = head.collider.gameObject.AddComponent<TrialImpact>();
             impact.ExpectedSource = target.Id;
@@ -61,6 +65,11 @@ namespace RetubedCoop
         public bool HostDone(Sosig guard, GuestFire fire, long elapsed)
         {
             var head = guard.body.HeadLink;
+            if (!observed && fire.Spawned > 0)
+            {
+                observed = true;
+                Debug.Log($"[CoopTrial] Host projectile direction={fire.LastVelocity.normalized.ToString("F7")} speed={fire.LastVelocity.magnitude:F4} head={head.collider.bounds.center}");
+            }
             if (elapsed > 12000)
                 throw new TimeoutException($"Return fire incomplete. Spawned={fire.Spawned}, hit={impact.Hit}, integrity={head.Integrity}, mustard={guard.body.Mustard}");
             if (!impact.Hit || fire.Spawned != 1 ||
@@ -100,6 +109,8 @@ namespace RetubedCoop
                 return false;
             }
 
+            // Allow the native guard to settle after its burst and use a fresh pose.
+            if (now - started < 800) return false;
             EnemySnapshot enemy = null;
             foreach (var track in session.Enemies.Values)
                 if (track.Latest.Shots > 0) enemy = track.Latest;
@@ -121,6 +132,7 @@ namespace RetubedCoop
             Debug.Log($"[CoopTrial] Guest firing {pistol.name} at {direction} from {muzzle.position}");
             TrialGun = HeldGunView.Capture(items, pistol, new TrackedPose(eye.x, eye.y, eye.z, 0, 0, 0, 1));
             pistol.Fire(barrel.chamber, barrel);
+            Debug.Log($"[CoopTrial] Guest projectile direction={fire.LastVelocity.normalized.ToString("F7")} speed={fire.LastVelocity.magnitude:F4} barrel={barrel.Length()}");
             if (fire.Submitted != 1) throw new InvalidOperationException("Native firing did not produce a guest shot.");
             shotAt = now;
             return false;

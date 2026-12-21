@@ -496,6 +496,22 @@ try {
         if ($Threat -and $Pair -and !$HostAddress) {
             $guestLog = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($ReturnFire) {
+                $vector = 'projectile direction=\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)'
+                $sent = @(Select-String -LiteralPath $guestLog.FullName -Pattern "Guest $vector")
+                $received = @(Select-String -LiteralPath $log.FullName -Pattern "Host $vector")
+                if ($sent.Count -ne 1 -or $received.Count -ne 1) {
+                    throw 'Expected one native projectile and one host projectile.'
+                }
+                foreach ($axis in 1..3) {
+                    $a = [double]$sent[0].Matches[0].Groups[$axis].Value
+                    $b = [double]$received[0].Matches[0].Groups[$axis].Value
+                    if ([Math]::Abs($a - $b) -gt 0.00001) {
+                        throw "Guest projectile direction differs on axis $axis ($a vs $b)."
+                    }
+                }
+                Write-Host 'PASS matching native projectile direction'
+            }
             $expected = Select-String -LiteralPath $log.FullName -Pattern 'Final host target health=(\S+)' |
                 Select-Object -Last 1
             $actual = Select-String -LiteralPath $guestLog.FullName -Pattern 'Final guest target health=(\S+)' |

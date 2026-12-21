@@ -334,7 +334,8 @@ simulated guest and checks its received health snapshot.
 
 ReturnFire launches two isolated desktop clients. After the guard lands two
 hits, the test stops its attack and fires a native guest pistol at the guard.
-The host checks that a single projectile credited to the guest caused damage.
+The test compares the native and host projectile directions to within 0.00001
+per axis. The host checks that a single projectile credited to the guest caused damage.
 The host also checks the guest pistol appears in its AI targeting state and
 clears when holstered. The guest checks its receipt and the guard's replicated
 damage state. The scripted shot and guard are confined to desktop tests.
@@ -466,7 +467,10 @@ head and torso hitboxes on the host and applies health to guests. Peers show
 held firearm meshes and the host supplies each guest's aim to native AI. Host-side
 enemies appear as visual proxies on guests, using the guest's local game assets.
 Guest fire currently supports single-barrel, single-projectile rounds. Host
-ballistics use the round's base velocity. Ammo reconciliation and attachment effects on guest-local shots remain pending. The headset path
+ballistics follow the guest's actual projectile direction, including spread.
+The host computes speed from its own round and barrel length. Velocity
+variance, attachment speed effects and ammo reconciliation for guest-local
+guns remain pending. The headset path
 does not spawn a guard.
 
 In combat, a red head marker means a teammate is down. Hold a hand without
