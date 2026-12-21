@@ -12,7 +12,7 @@ namespace RetubedCoop
 {
     // Each PC owns its native player state. Only the host retains a manifest
     // of the separate guest leases already staged in campaign accounts.
-    internal sealed class CampaignTransit
+    internal sealed partial class CampaignTransit
     {
         internal sealed class Lease
         {
@@ -33,6 +33,8 @@ namespace RetubedCoop
             public bool Host;
             public string Level;
             public FacilityRun.Config Config;
+            public CompletedLevel[] Completed;
+            public int TotalScore;
             public SavedPlayerState Player;
             public Guid[] Guests;
             public float[] Health;
@@ -84,7 +86,8 @@ namespace RetubedCoop
             if (pending != null || stage <= 0 || next == null || run == null)
                 throw new InvalidOperationException("Missing or overlapping campaign transition.");
             var save = new Snapshot {
-                Version=1, Stage=stage, Seed=run.seed, Biome=next.pointer.biome, Floor=next.pointer.stage,
+                Version=2, Completed=Scores(run), TotalScore=run.GetTotalScore(),
+                Stage=stage, Seed=run.seed, Biome=next.pointer.biome, Floor=next.pointer.stage,
                 LevelSeed=next.seed, Level=next.level.RefId, Config=run.config, Owner=profile,
                 Host=storage != null, Player=player,
                 Guests=storage?.TravelParty() ?? Array.Empty<Guid>(),
@@ -103,13 +106,14 @@ namespace RetubedCoop
                 stream.Flush(true);
             }
             var restored = JsonConvert.DeserializeObject<Snapshot>(File.ReadAllText(temp),settings);
-            if (restored == null || restored.Version != 1 || restored.Stage != stage || restored.Seed != run.seed ||
+            if (restored == null || restored.Version != 2 || restored.Stage != stage || restored.Seed != run.seed ||
                 restored.Biome != next.pointer.biome || restored.Floor != next.pointer.stage || restored.LevelSeed != next.seed ||
                 restored.Level != next.level.RefId || restored.Owner != profile || restored.Host != save.Host ||
                 restored.Config?.campaign.RefId != run.config.campaign.RefId ||
                 !restored.Guests.SequenceEqual(save.Guests) || restored.Leases.Length != carried.Count ||
                 JsonConvert.SerializeObject(restored.Player,settings) != JsonConvert.SerializeObject(player,settings))
                 throw new InvalidDataException("Lost campaign state while saving travel.");
+            VerifyScores(run,restored);
             var rebound = storage?.BindTravel(restored.Leases);
             File.Move(temp,path);
             pending = path;
@@ -119,6 +123,7 @@ namespace RetubedCoop
                 carried.AddRange(rebound);
             }
             FLSceneManager.PlayerStateBetweenScenes = restored.Player;
+            Debug.Log($"[Transit] Saved scores levels={save.Completed.Length} total={save.TotalScore}");
             Debug.Log($"[Transit] Saved {key} step={stage} seed={run.seed} destination={save.Level} levelSeed={next.seed} native={player!=null} leases={carried.Count}");
         }
 
@@ -126,8 +131,8 @@ namespace RetubedCoop
         {
             string path = Path.Combine(directory,key.ToString("N").ToUpperInvariant()+".json");
             var saved = JsonConvert.DeserializeObject<Snapshot>(File.ReadAllText(path),SaveManager.GetJsonSettings());
-            if (saved == null || saved.Version != 1 || saved.Owner != profile || saved.Host != (storage != null) ||
-                !saved.Config.isMultiLevelRun || saved.Stage < 1 || saved.Stage > 65535 ||
+            if (saved == null || (saved.Version != 1 && saved.Version != 2) || saved.Owner != profile || saved.Host != (storage != null) ||
+                saved.Config == null || !saved.Config.isMultiLevelRun || saved.Stage < 1 || saved.Stage > 65535 ||
                 (storage == null && (saved.Stage != stage || saved.Seed != seed || saved.Leases.Length != 0)) ||
                 (storage != null && !saved.Guests.SequenceEqual(storage.TravelParty())))
                 throw new InvalidDataException("Recovery requires the original campaign, host and party.");
@@ -135,9 +140,10 @@ namespace RetubedCoop
             saved.Config.seed = saved.Seed;
             var run = new FacilityRun(saved.Config);
             run.currentStage = new FacilityRun.StagePointer(saved.Biome,saved.Floor);
-            var next = run.GetCurrentLevel();
+            var next = FindLevel(run,run.currentStage);
             if (next == null || next.level.RefId != saved.Level || next.seed != saved.LevelSeed)
                 throw new InvalidDataException("Saved destination no longer matches installed content.");
+            RestoreScores(run,saved);
             if (storage != null)
             {
                 var leases = storage.BindTravel(saved.Leases);
@@ -157,6 +163,7 @@ namespace RetubedCoop
             if (run.seed != resume.Seed || run.GetCurrentLevel().seed != resume.LevelSeed ||
                 run.GetCurrentLevel().level.RefId != resume.Level)
                 throw new InvalidDataException("Wrong campaign recovery destination.");
+            RestoreScores(run,resume);
             FLSceneManager.BeforeSceneExit += SupplyPlayer;
             Debug.Log($"[Transit] Resuming {Recovery:N} step={resume.Stage} seed={run.seed} destination={resume.Level} levelSeed={resume.LevelSeed} leases={carried.Count}");
         }
@@ -196,6 +203,11 @@ namespace RetubedCoop
         internal void Arrived()
         {
             if (pending == null) return;
+            if (resume?.Version == 2)
+            {
+                VerifyScores(Facility.Run,resume);
+                Debug.Log($"[Transit] Restored scores levels={resume.Completed.Length} total={resume.TotalScore}");
+            }
             File.Delete(pending);
             pending = null;
             resume = null;

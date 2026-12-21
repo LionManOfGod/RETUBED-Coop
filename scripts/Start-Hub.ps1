@@ -226,7 +226,8 @@ try {
             } else {
                 @('[Transit] Resuming ', '[Transit] Supplied native player state before loading.',
                   '[Transit] Retired checkpoint after layout agreement.', 'PASS host respawn at 30 percent',
-                  'PASS equipped chest rig pistol', 'PASS right hand retained and left hip retrieved',
+                  'PASS equipped chest rig pistol',
+                  $(if ($env:RETUBED_COOP_TRIAL_CHAIN -eq '1') { 'PASS both hands and chest rig retained' } else { 'PASS right hand retained and left hip retrieved' }),
                   'PASS whole party reached next facility', 'PASS Hub capture')
             }
             if ($HostAddress -and $env:RETUBED_COOP_TRIAL_TRANSIT -eq 'read') {
@@ -393,6 +394,9 @@ try {
                 if ($heal.Count -ne 1 -or !$heal[0].Line.EndsWith("trigger=$trigger")) {
                     throw 'Expected one use by the selected capsule input.'
                 }
+            }
+            if ($env:RETUBED_COOP_TRIAL_HUB_EXIT -eq '1' -or $env:RETUBED_COOP_TRIAL_WIPE -eq '1') {
+                & "$project/tests/VerifyRunHistory.ps1" -Session $Session -HostLog $log.FullName -CampaignSlot $CampaignSlot -Wipe:($env:RETUBED_COOP_TRIAL_WIPE -eq '1')
             }
             if ($env:RETUBED_COOP_TRIAL_NEXT -eq '1') {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Campaign] PASS locked exit rejected for host and guest.' -Quiet)) {

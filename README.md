@@ -361,13 +361,23 @@ facility change, the host can launch with `-Campaign -ResumeCampaign` and
 the same campaign slot. Invite the original players on their original
 profiles. Guests join normally. Leave the stash and Hub gear alone and
 start through the host's usual campaign lever. The saved run determines
-the destination, equipment and health. The host pays no new loadout fee.
+the destination, equipment and health. Each PC restores its previous level
+scores and route from its own checkpoint. Older checkpoints lack those
+scores. The host pays no new loadout fee.
 
 Recovery needs a matching local checkpoint on each PC. Starting a fresh
 campaign retires the old host checkpoint. Once the new map is agreed,
 the transition checkpoint is removed. This does not recover a game closed
 mid-fight. Run `./tests/TravelRestart.ps1` after building to test the
-scoreboard restart with two disposable desktop pairs.
+scoreboard restart with two disposable desktop pairs. Add `-ThirdFacility`
+to restart after two completed levels and extract to the Hub.
+
+**Campaign history.** The host's campaign panel reads completed runs from
+`run-history.json` in the current co-op slot. Clearing the history there
+affects that slot. Guest sessions do not write a second run history.
+Individual level scores can differ between players. Task rewards still
+pay the same amount to everyone eligible. Run `./tests/HistoryWipe.ps1` to
+check that a wipe in slot 2 leaves slot 1's history untouched.
 
 The host saves native work orders, objective counters and campaign flags to
 `slot-N/WorkOrders.json.gz` every five seconds during active campaign play,

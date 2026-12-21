@@ -159,7 +159,7 @@ namespace RetubedCoop
                     actor.Teleport(feet,facing * Vector3.forward);
                     Logger.LogInfo("Returned to last tracked position.");
                 };
-                campaign = new CampaignTravel(session, guest, smoke, wallets,storage?.Stock);
+                campaign = new CampaignTravel(session, guest, smoke, wallets,storage);
                 var profile = CampaignAccount.Profile(data);
                 session.SetProfile(profile);
                 var transit = new CampaignTransit(guest ? data : Path.Combine(data,"slot-" + slot),
@@ -266,6 +266,7 @@ namespace RetubedCoop
                     throw new InvalidOperationException($"Store return mismatch before={levelShopsBefore} expected={expected} actual={storage.Stock.LevelStockCount}");
                 Logger.LogInfo($"[Store] PASS Hub return extracted={successfulReturn} saved level shops={expected}");
             }
+            if (!sandboxReturn) campaign.VerifyHistory(successfulReturn);
             Logger.LogInfo(sandboxReturn ? "PASS sandbox return with unchanged account" : successfulReturn ? "PASS party extracted to Hub with full health and private stash" :
                 "PASS squad wipe returned party to Hub with full health and private stash");
             Logger.LogInfo("PASS Hub capture with independent desktop peer");

@@ -826,6 +826,15 @@ session and stage. The game reads the file back before making it active.
 The host records player profile IDs and health after handling revives.
 Each shared item references the owner's stash row and exact saved record.
 
+Version 2 also saves the completed levels, their exit destinations, native
+score fields and cumulative total. A restart validates the level references,
+seeds, weather, game mode and path to the destination against the regenerated
+map. It restores played flags and score results before loading. The extracted
+loot lists stay empty to prevent a second deposit. After layout agreement
+each PC compares the restored scores and total before retiring its file.
+Version 1 checkpoints can resume without the missing scores. A guest that
+restarted mid-level may have only a partial score history.
+
 With `-ResumeCampaign`, the host requires one pending transition and the
 original party. Both sides regenerate the campaign and compare destination
 reference and seed. The game receives the saved player state immediately
@@ -833,6 +842,16 @@ before scene exit. Gear is rebound using current peer IDs and checked
 against the original account and stash contents. Layout agreement retires
 the file before shared gear is debited. This covers the scoreboard window.
 There is no cross-PC atomic commit when one PC exits earlier than another.
+
+## Completed campaign runs
+
+While the campaign session owns the game hooks, native history calls use
+the host slot's `run-history.json`. The host records the final date, biome,
+floor, death flag and total score once per run on extraction or wipe.
+A temporary file is flushed and replaced with a backup of the previous list.
+Guests receive an empty history view. Guest writes and clears are ignored.
+The host can clear the list in the Hub. Removing the co-op hooks restores
+the game's profile history calls.
 
 ## Guest gear during travel
 

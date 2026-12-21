@@ -28,14 +28,15 @@ namespace RetubedCoop
             return false;
         }
 
-        public CampaignTravel(PoseSession session, bool guest, bool trial, Wallets wallets,CampaignStock stock)
+        public CampaignTravel(PoseSession session, bool guest, bool trial, Wallets wallets,CampaignStorage storage)
         {
             network = session;
             client = guest;
             smoke = trial;
             active = this;
             this.wallets = wallets;
-            this.stock = stock;
+            stock = storage?.Stock;
+            PatchHistory(storage?.HistoryPath);
             patch.Patch(AccessTools.Method(typeof(StoreManager),"CompletedFacilityLevel"),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(RestockAfterLevel)));
             PatchLoadout();
@@ -573,7 +574,8 @@ namespace RetubedCoop
                 if (now < scoreboardAt) return true;
                 Transit.Stage(expectedLevel,currentStage);
                 continuing = false;
-                if (smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == "write")
+                if (smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == "write" &&
+                    (!ChainTrial || currentStage == 2))
                 {
                     Debug.Log("[Transit] PASS stopped at scoreboard before travel.");
                     Application.Quit(0);
