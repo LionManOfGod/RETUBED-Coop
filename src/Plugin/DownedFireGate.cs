@@ -14,6 +14,7 @@ namespace RetubedCoop
         private readonly Harmony patch = new Harmony("org.retubed.coop.downed");
         private static Player owner;
         private static bool blocked;
+        private static float hostVisibleSince;
 
         private static Action scriptedDeath;
         private readonly FallRecovery fall = new FallRecovery();
@@ -57,12 +58,12 @@ namespace RetubedCoop
 
         // Native sight queries include recent observations. Also invalidate an already
         // selected threat when there is no other candidate to replace it.
-        private static bool Eligible(Entity id)
+        private static bool Eligible(Entity id, float seen = float.PositiveInfinity)
         {
             if (peers == null) return true;
-            if (blocked && owner && owner.AIEntity == id) return false;
+            if ((blocked || seen < hostVisibleSince) && owner && owner.AIEntity == id) return false;
             foreach (var peer in peers.Values)
-                if (peer.Id == id) return peer.Active;
+                if (peer.Id == id) return peer.Active && seen >= peer.VisibleSince;
             return true;
         }
 
@@ -73,7 +74,7 @@ namespace RetubedCoop
 
         private static void FilterMemory(Threat __instance, ref bool __result)
         {
-            if (__result) __result = Eligible(__instance.entity);
+            if (__result) __result = Eligible(__instance.entity, __instance.lastSeenTime);
         }
 
         private static bool LocalTrigger(Collider __0) => !__0 || !__0.GetComponent<RemoteHitbox>();
@@ -95,6 +96,7 @@ namespace RetubedCoop
 
         public void Set(Life phase)
         {
+            if (blocked && phase == Life.Standing) hostVisibleSince = Time.timeSinceLevelLoad;
             blocked = phase != Life.Standing;
             if (!owner) return;
             // Do not teleport during the native character physics callback.
@@ -157,6 +159,7 @@ namespace RetubedCoop
         public void Dispose()
         {
             blocked = false;
+            hostVisibleSince = 0;
             scriptedDeath = null;
             owner = null;
             peers = null;

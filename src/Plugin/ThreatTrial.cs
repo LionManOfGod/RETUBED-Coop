@@ -22,7 +22,7 @@ namespace RetubedCoop
         private bool sawLocal;
         private bool selected;
         private bool switching, hostDown;
-        private Threat remembered;
+        private Threat guestSight, hostSight;
         internal readonly bool TestSwitch = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SWITCH") == "1";
         public Vector3 Displacement { get; private set; } = Vector3.right;
 
@@ -61,7 +61,7 @@ namespace RetubedCoop
                     {
                         if (!brain.HasMainThreat || threat.entity != target.Id || !threat.canSee)
                             throw new InvalidOperationException("Guard lost the guest before downing.");
-                        remembered = threat;
+                        guestSight = threat;
                         target.Member.Damage(target.Member.Maximum);
                         switching = true;
                         deadline = now + 5000;
@@ -73,11 +73,11 @@ namespace RetubedCoop
                     {
                         if (target.Member.Phase != Life.Down || host.Phase != Life.Standing)
                             throw new InvalidOperationException($"Expected one survivor, host={host.Phase}, guest={target.Member.Phase}.");
-                        if (remembered.IsValid(60))
+                        if (guestSight.IsValid(60))
                             throw new InvalidOperationException("Guard retained a downed guest.");
                         if (!brain.HasMainThreat || !threat.canSee || threat.entity != player.AIEntity) return false;
                         Debug.Log("[CoopTrial] PASS guard switched from downed guest to visible host.");
-                        remembered = threat;
+                        hostSight = threat;
                         target.Member.Revive();
                         target.Member.Heal(target.Member.Maximum);
                         host.Damage(host.Maximum);
@@ -85,7 +85,9 @@ namespace RetubedCoop
                         deadline = now + 5000;
                         return false;
                     }
-                    if (remembered.IsValid(60) || host.Phase != Life.Down || !target.Active)
+                    if (guestSight.IsValid(60))
+                        throw new InvalidOperationException("Revival restored a pre-damage sighting.");
+                    if (hostSight.IsValid(60) || host.Phase != Life.Down || !target.Active)
                         throw new InvalidOperationException("Guard retained a downed host or lost the revived guest.");
                     if (!brain.HasMainThreat || !threat.canSee || threat.entity != target.Id) return false;
                     Debug.Log("[CoopTrial] PASS guard switched from downed host to revived guest.");

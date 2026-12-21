@@ -416,7 +416,11 @@ and `Threat.IsValid` results. The former excludes incapacitated players
 and parked guests from recent observations before ranking. The latter
 invalidates a selected threat even if the query finds no replacement.
 The host's native 1 HP while down cannot make them eligible. Remote
-players must be connected with positive squad health. Native team,
+players must be connected with positive squad health. On return to standing
+or reconnection the host records the scene time using the same scaled
+clock as native threats. A remembered sighting older than that boundary
+stays invalid until the guard sees the player again. The target entity
+remains stable for damage attribution and ownership. Native team,
 visibility, scoring and memory rules still apply to eligible targets.
 Both patches are removed with the local incapacitation controls.
 

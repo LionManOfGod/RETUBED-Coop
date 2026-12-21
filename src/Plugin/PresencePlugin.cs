@@ -1019,7 +1019,10 @@ namespace RetubedCoop
                 bool resend = now - lastHealthSend >= 150;
                 SendHealth(session.LocalId, state, resend);
                 foreach (var entry in targets)
+                {
+                    entry.Value.SyncLife();
                     SendHealth(entry.Key, entry.Value.Member.State, resend);
+                }
                 if (resend) lastHealthSend = now;
             }
             revive?.BeforeGate(player, items, state.Phase);
@@ -1135,6 +1138,11 @@ namespace RetubedCoop
                     {
                         squad.Join(id,player.MaxHealth);
                         targets[id].SetConnected(true);
+                        if (DisconnectTrial && RejoinTrial != null)
+                        {
+                            targets[id].VerifyFilter(player.AIEntity, local.Phase == Life.Standing);
+                            targets[id].CheckParking(false);
+                        }
                         Logger.LogInfo("Reconnected to standing avatar.");
                         if (DisconnectTrial && session.RouteChanges > 0)
                             Logger.LogInfo("PASS verified new guest endpoint on reconnect.");
@@ -1145,8 +1153,14 @@ namespace RetubedCoop
                     view.SyncParkedWear(frozen,combat ? guns[id] : null);
                 if (!guest && targets[id].Member.Connected)
                 {
+                    if (DisconnectTrial && RejoinTrial != null) targets[id].CheckParking(true);
                     squad.Leave(id);
                     targets[id].SetConnected(false);
+                    if (DisconnectTrial && RejoinTrial != null)
+                    {
+                        targets[id].VerifyFilter(player.AIEntity, local.Phase == Life.Standing);
+                        targets[id].CheckParking(false);
+                    }
                     sawDisconnect = true;
                     resumedPackets = session.Accepted;
                     Logger.LogInfo("Keeping disconnected avatar in level.");

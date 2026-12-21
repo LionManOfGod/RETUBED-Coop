@@ -44,8 +44,21 @@ namespace RetubedCoop
             RightBox = RemoteHitbox.Attach(this, right, rightBox, false, "right hand");
         }
 
+        internal float VisibleSince { get; private set; }
+        private bool wasIncapacitated;
+
+        // The native threat clock uses scaled time since this scene loaded.
+        // Keep the same entity for ownership and require a new sighting on return.
+        internal void SyncLife()
+        {
+            bool incapacitated = Member.Phase != Life.Standing;
+            if (wasIncapacitated && !incapacitated) VisibleSince = Time.timeSinceLevelLoad;
+            wasIncapacitated = incapacitated;
+        }
+
         internal void SetConnected(bool connected)
         {
+            if (connected) VisibleSince = Time.timeSinceLevelLoad;
             if (HeadBox) HeadBox.gameObject.SetActive(connected);
             if (TorsoBox) TorsoBox.gameObject.SetActive(connected);
             if (LeftBox) LeftBox.gameObject.SetActive(connected);
@@ -119,6 +132,29 @@ namespace RetubedCoop
             }
             else if (ArmedWrites > 0) Holstered = true;
             Writes++;
+        }
+
+        private Threat beforeParking;
+
+        internal void CheckParking(bool before)
+        {
+            if (before)
+            {
+                beforeParking.Update(entity, true, false);
+                if (!beforeParking.IsValid(600)) throw new InvalidOperationException("Missing initial guest sighting.");
+                return;
+            }
+            if (beforeParking.IsValid(600))
+                throw new InvalidOperationException("Stale guest sighting survived parking or returned on reconnect.");
+            if (!Member.Connected)
+            {
+                Debug.Log("[Rejoin] PASS parked guest excluded from threat memory.");
+                return;
+            }
+            var fresh = new Threat();
+            fresh.Update(entity, true, false);
+            if (!fresh.IsValid(600)) throw new InvalidOperationException("Fresh guest sighting rejected after reconnect.");
+            Debug.Log("[Rejoin] PASS only a fresh sighting targets the reconnected guest.");
         }
 
         public void VerifyFilter(Entity nativePlayer, bool hostStanding)

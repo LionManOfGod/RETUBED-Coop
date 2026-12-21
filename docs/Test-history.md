@@ -4,6 +4,9 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 ## Protocol 52 enemy target switching
 
+- `tests/GuestRestart.ps1` used host `player_20261221_143025.log` and guest logs `player_20261221_143039.log` and `player_20261221_143320.log`. The guest restarted in Upper Reach with 73 health and eight distinct drop receipts. The host checked the native threat filter and a scripted native sighting on the real guest entity. The sighting was valid before parking and invalid both while parked and after return. A new sighting succeeded. This tests eligibility independently of guard movement and line of sight. All three exited with zero exceptions. Content handle warnings also appeared in prior desktop trials and need separate investigation.
+- `-SwitchTargets` in `player_20261221_143405.log` verified that the guard's original guest sighting stayed invalid after revival, then observed the guard acquiring the revived guest again. No exceptions.
+
 - `-SwitchTargets` in `player_20261221_142624.log` passed with one native guard and a simulated guest. After two projectile hits the script downed the guest, then revived and healed the guest and downed the host. The guard visibly selected each survivor and the previous threat failed the native validity check both times. The test protected the host against incidental crossfire after an earlier run ended in a wipe.
 - `-Pair -Threat` used normal damage in two desktop processes. Host `player_20261221_142737.log` and guest `player_20261221_142750.log` agreed on 38.2632561 guest health. Both exited without exceptions. All 90 automated groups and build compatibility passed. The paired run did not exercise the scripted switches.
 

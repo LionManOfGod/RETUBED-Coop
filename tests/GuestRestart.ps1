@@ -46,6 +46,9 @@ try {
             throw "Missing $($required[$i]) in $($logs[$i].Name)"
         }
     }
+    foreach ($proof in 'PASS parked guest excluded from threat memory.', 'PASS only a fresh sighting targets the reconnected guest.') {
+        if (!(Select-String -LiteralPath $logs[0].FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
+    }
     if ($ParkedReward) {
         $totals = ' (cash=\d+ xp=\d+ meat=\d+ metal=\d+ mustard=\d+)'
         $paid = @(Select-String -LiteralPath $logs[0].FullName -Pattern ('PASS parked reward' + $totals))
