@@ -401,6 +401,9 @@ try {
         if ($Pistol -and !$Magazine -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest chest rig storage and draw' -Quiet)) {
             throw 'Missing shared chest rig verification.'
         }
+        if ($Rifle -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest removed and dropped foregrip' -Quiet)) {
+            throw 'Missing guest foregrip removal and release.'
+        }
         if ($Rifle -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS rifle aim and release' -Quiet)) {
             throw 'Missing rifle foregrip verification.'
         }

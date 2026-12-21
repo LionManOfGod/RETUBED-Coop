@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v11 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v12 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 11 |
+| 2 | Version 12 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -624,7 +624,8 @@ within 12 cm. Each peer enumerates distinct grip points in prefab order.
 Eligible points have a hand pose, sit over 4 cm forward of the main
 grip and span at least 6 cm but less than 80 cm from it. Each braced
 pose repeats the chosen index and the same item ID and epoch on both
-hands. Only the main hand sends calibration and trigger input. An
+hands. Only the main hand sends calibration. The support hand can
+send trigger pressure for mounted grips. An
 out-of-range index cannot steer the weapon. The original hand retains its lease and
 calibration. There is no second pickup or slide request. Both peers
 rotate the authored grip axis toward the support hand around the main
@@ -639,8 +640,16 @@ attachment references in snapshot order and checks the selected part
 is still attached. Built-in enumeration excludes attachment children.
 The guest uses the first Aimable grip on the selected accessory and
 transforms its anchor and glove pose through the replicated rail pose.
-Removing the mounted visual cancels steering and reserves that squeeze
-until release. The attachment itself stays under host control.
+Removing the mounted visual cancels steering. For guest removal the
+host requires a released support trigger followed by at least 500 ms
+at 180/255 or above on the same attachment and lease. A sample gap
+above 150 ms, rifle trigger pressure above 10/255, a blocked path or
+a support hand over 12 cm from the grip cancels the gesture.
+Semi-permanent mounts are excluded. The host calls native Detach,
+registers the actual accessory as a shared body and assigns it to the
+support hand with the existing 750 ms carry acknowledgement window.
+The guest replaces the support contact with the new item's grip.
+A dropped accessory remains available as a loose item.
 
 An empty hand can grip a single spring-loaded slide within 16 cm.
 The host checks the active gun lease, pose age, reach, clear path and

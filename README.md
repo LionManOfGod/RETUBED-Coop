@@ -179,7 +179,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 11. Magazines preserve up to
+seconds. Both peers need protocol version 12. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -298,7 +298,10 @@ The nearest eligible grip stays selected until you let go. Release the
 front grip to return to one-handed aim or switch grips. On the M4A1,
 you can hold the handguard, the magazine well or a compatible mounted
 foregrip. Have the host fit the accessory before handing over the rifle.
-If the grip is removed, let go and squeeze again to select another grip.
+To remove a detachable foregrip, keep both grips closed and release
+both triggers. Hold the support-hand trigger for half a second while
+keeping the rifle trigger released. The accessory stays in your support
+hand. Release that hand to drop it for anyone to pick up.
 
 To reload, hold a compatible shared magazine in the opposite hand.
 Keep the gun trigger released. Bring the magazine center within 18 cm
@@ -331,11 +334,11 @@ Magma45 suppressor through guest pickup, release and host recovery.
 Rifle uses the M4A1. The guest moves the foregrip through a 25-degree
 turn, fires, releases the handguard, then turns 35 degrees the other
 way using the magazine well. The guest turns 40 degrees using a K vertical
-grip on the bottom rail. The host removes it during the squeeze and
-both clients verify the return to one-handed aim. The host checks both
+grip on the bottom rail. The guest removes the grip, drops it and picks
+it up again. Both clients check the same item ID and one-handed aim. The host checks both
 wrists and saves `rifle.png`, `magwell.png` and `vertical.png`. Desktop firearm tests
 cover the M1911A1 and M4A1. Custom charging handles, native inventory
-integration, guest attachment installation and removal
+integration, guest attachment installation, removal of other accessories
 and melee damage credit still need work.
 
 ## Teammate pings

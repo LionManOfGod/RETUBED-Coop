@@ -83,6 +83,13 @@ static partial class Program
             Check(!PosePacket.TryDecode(foreBytes,foreBytes.Length,session,45,out _),
                 "reject mismatched foregrip ID, epoch, support trigger or version");
         }
+        var removal = new PoseFrame(15,37,plain.Head,plain.LeftHand,plain.RightHand,
+            leftGrip:new Grip(10,3,255),rightGrip:new Grip(10,3),rightReference:reference,foregrip:128);
+        Check(new PosePacket(player,removal).Encode(foreBytes,session,45) &&
+            PosePacket.TryDecode(foreBytes,foreBytes.Length,session,45,out var removeDecoded) &&
+            removeDecoded.Frame.Equals(removal),"mounted foregrip trigger");
+        foreBytes[324] = 152;
+        Check(!PosePacket.TryDecode(foreBytes,foreBytes.Length,session,45,out _),"invalid attachment index");
         var reversed = new PoseFrame(15,37,plain.Head,plain.LeftHand,plain.RightHand,
             leftGrip:new Grip(10,3,255),rightGrip:new Grip(10,3),leftReference:reference,foregrip:1);
         Check(new PosePacket(player,reversed).Encode(foreBytes,session,45) &&
@@ -593,6 +600,21 @@ static partial class Program
         swap.Pressed(primary,spare,10,1,0);
         Check(!swap.Pressed(primary.WithTrigger(255),press,10,1,10) && !swap.Pressed(primary,press,10,1,10),
             "firing hand blocks reload until next press");
+        var remove = new DetachLatch();
+        bool Pull(int t, byte support = 255, byte main = 0, int part = 1, uint epoch = 1) =>
+            remove.Read(epoch,part,main,support,t,t);
+        for (int i=0; i<=600; i+=100) Check(!Pull(i),"held on initial contact");
+        Check(!Pull(650,0) && !Pull(700) && !Pull(800) && !Pull(900) && !Pull(1000) &&
+            !Pull(1100) && !Pull(1199) && Pull(1200) && !Pull(1201),"one removal after sustained press");
+        foreach (int kind in new[] {0,1,2,3})
+        {
+            remove = default;
+            Pull(0,0);
+            for (int t=50; t<=450; t+=100) Check(!Pull(t),"short squeeze");
+            Check(!(kind == 0 ? Pull(550,main:20) : kind == 1 ? Pull(550,part:2) :
+                kind == 2 ? Pull(550,epoch:2) : Pull(601)),"main trigger, mount, epoch or stale sample cancels");
+        }
+        Console.WriteLine("PASS mounted grip release, dwell, single removal and cancellation");
         var latch = new TriggerLatch();
         Check(latch.Read(255, 0) == 0 && latch.Read(0, 0) == 0 && latch.Read(128, 10) > .5f,
             "release trigger before trigger use");

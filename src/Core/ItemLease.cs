@@ -25,6 +25,38 @@ namespace RetubedCoop
         }
     }
 
+    // Require a release on this exact mount, then 500 ms of fresh samples.
+    internal struct DetachLatch
+    {
+        private uint epoch;
+        private int mount;
+        private long last, start;
+        private bool armed, pressing;
+
+        internal bool Read(uint current, int part, byte main, byte support, long received, long now)
+        {
+            if (main > 10 || received > now || now-received > 150)
+            {
+                this = default;
+                return false;
+            }
+            if (current != epoch || part != mount || received < last || received-last > 150)
+                this = new DetachLatch { epoch = current, mount = part };
+            last = received;
+            if (support <= 10) armed = true;
+            if (!armed || support < 180)
+            {
+                pressing = false;
+                return false;
+            }
+            if (!pressing) start = received;
+            pressing = true;
+            if (received-start < 500) return false;
+            armed = pressing = false;
+            return true;
+        }
+    }
+
     // An offhand press belongs to one particular pair of item leases.
     internal struct ReloadLatch
     {

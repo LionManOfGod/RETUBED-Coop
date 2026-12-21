@@ -116,7 +116,7 @@ namespace RetubedCoop
             if (leftFingers) Debug.Log("[CoopTrial] Matched left glove fingers");
         }
 
-        private ItemState GunState(SharedItems shared) => reload ?
+        private ItemState GunState(SharedItems shared) => reload || rifle ?
             shared.States().FirstOrDefault(s => s.Chamber != ChamberState.None) : shared.Last;
         private Attachment suppressor;
         private long droppedAt;
@@ -404,7 +404,7 @@ namespace RetubedCoop
             var s = GunState(shared);
             if (s.Id == 0) return false;
             if (id == 0) id = s.Id;
-            if (id != s.Id || (!reload && shared.Count != 1)) throw new InvalidOperationException($"Shared identity changed id={s.Id}, count={shared.Count}.");
+            if (id != s.Id || (!reload && !rifle && shared.Count != 1)) throw new InvalidOperationException($"Shared identity changed id={s.Id}, count={shared.Count}.");
             if (s.Owner != 0 && (s.Owner == session.LocalId) == guest)
             {
                 if (!guest && pistol && avatars.TryGetValue(s.Owner,out var avatar)) CheckHands(session,s,avatar);
@@ -559,6 +559,9 @@ namespace RetubedCoop
             if (!guest && (!item.Root.IsBeingHeld || now - recovered < 1200)) return false;
             if (rifle)
             {
+                if (!heldPart || !droppedPart || !recoveredPart || shared.Count != 2)
+                    throw new InvalidOperationException($"Detached grip held={heldPart} dropped={droppedPart} recovered={recoveredPart} count={shared.Count}");
+                Debug.Log("[CoopTrial] PASS guest removed and dropped foregrip");
                 if (!verticalAim || !verticalReleased || s.PartCount != 0 || (guest && shared.HasAttachmentView(s.Id)))
                     throw new InvalidOperationException($"Mounted foregrip aim={verticalAim} release={verticalReleased} parts={s.PartCount}");
                 if (!alternateAim || !alternateReleased)

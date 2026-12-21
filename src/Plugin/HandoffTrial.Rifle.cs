@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Footlong;
 using UnityEngine;
 
@@ -29,7 +30,8 @@ namespace RetubedCoop
         private GrabPoint[] grips;
         private GrabPoint vertical;
         private Attachment verticalPart;
-        private bool detached;
+        private bool detached, heldPart, droppedPart, recoveredPart;
+        private uint partId;
         private bool verticalAim, verticalReleased;
         private bool alternateAim, alternateReleased;
         private Vector3 pivot, front;
@@ -60,7 +62,7 @@ namespace RetubedCoop
         {
             bool mounted = elapsed >= 5300;
             bool alternate = elapsed >= 3150 && !mounted;
-            bool brace = (elapsed >= 1000 && elapsed < 2600) || (alternate && elapsed < 4750) || (mounted && elapsed < 7500);
+            bool brace = (elapsed >= 1000 && elapsed < 2600) || (alternate && elapsed < 4750) || (mounted && elapsed < 8250);
             if (!brace) sampled = false;
             var off = frame.LeftHand;
             if (brace)
@@ -74,16 +76,24 @@ namespace RetubedCoop
                 var axis = (front-pivot).normalized;
                 var normal = Vector3.Cross(axis, Mathf.Abs(axis.x) < .9f ? Vector3.right : Vector3.up);
                 var point = pivot + Quaternion.AngleAxis(angle,normal)*(front-pivot);
+                if (mounted && elapsed > 7100)
+                    point += Vector3.left * Mathf.Min(.32f,(elapsed-7100)*.00055f);
                 off = new TrackedPose(point.x,point.y,point.z,0,0,0,1);
             }
-            var pose = new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,off,hand);
-            var request = shared.Request(pose,brace,elapsed < 8100,0,
-                elapsed >= 2100 && elapsed < 2400 ? (byte)255 : (byte)0);
-            if (mounted && s.PartCount == 0 && verticalAim)
+            bool pickup = elapsed >= 8800 && elapsed < 9800 && droppedPart;
+            if (pickup)
             {
-                if (request.Foregrip != 0 || request.LeftGrip.Id != 0 || request.LeftSqueeze || shared.HasAttachmentView(s.Id))
+                var loose = shared.States().FirstOrDefault(p => p.Id == partId);
+                if (loose.Owner == 0) off = loose.Pose;
+                else off = new TrackedPose(hand.X-.4f,hand.Y,hand.Z,0,0,0,1);
+            }
+            var pose = new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,off,hand);
+            var request = shared.Request(pose,brace || pickup,elapsed < 10400,elapsed >= 6200 && elapsed < 7350 ? (byte)255 : (byte)0,
+                elapsed >= 2100 && elapsed < 2400 ? (byte)255 : (byte)0);
+            if (mounted && verticalAim && (s.PartCount == 0 || request.LeftGrip.Id != s.Id))
+            {
+                if (request.Foregrip != 0 || request.LeftGrip.Id == s.Id || request.LeftSqueeze)
                     throw new InvalidOperationException("Detached grip still active.");
-                detached = true;
             }
             else if (brace && (request.Foregrip != (mounted ? 128 : alternate ? 2 : 1) || request.LeftGrip.Id != s.Id || request.LeftSqueeze))
                 throw new InvalidOperationException("Offhand missed rifle.");
@@ -118,16 +128,26 @@ namespace RetubedCoop
                     Debug.Log($"[CoopTrial] Rifle steered {turn} degrees");
                 }
             }
-            if (!guest && verticalAim && !detached && elapsed >= 6500)
+            if (verticalAim && s.PartCount == 0 && (guest ? !shared.HasAttachmentView(s.Id) : !verticalPart.Attached))
             {
-                if (!verticalPart.Detach(false)) throw new InvalidOperationException("Grip failed to detach.");
                 detached = true;
+                var part = shared.States().FirstOrDefault(p => p.Id != 0 && p.Id != s.Id);
+                if (part.Id != 0 && part.Owner == s.Owner && part.Hand == Side.Left && elapsed > 7700 &&
+                    (guest ? shared.GripMatchesHost(part.Id) : shared.FindBody(part.Id) == verticalPart.GetComponent<Interactable>()))
+                {
+                    heldPart = true;
+                    if (partId == 0) partId = part.Id;
+                }
+                if (heldPart && part.Id == partId && part.Owner == 0) droppedPart = true;
+                if (droppedPart && part.Id == partId && part.Owner == s.Owner && part.Hand == Side.Left &&
+                    (guest ? shared.GripMatchesHost(part.Id) : shared.FindBody(part.Id) == verticalPart.GetComponent<Interactable>()))
+                    recoveredPart = true;
             }
             if (turn < 2 && (!guest || shared.GripMatchesHost(s.Id)))
             {
                 if (steered && elapsed > 2600 && !alternate && !mounted) returnedAim = true;
                 if (alternateAim && elapsed > 4750 && !mounted) alternateReleased = true;
-                if (verticalAim && detached && s.PartCount == 0 && elapsed < 7400 && !verticalReleased)
+                if (verticalAim && detached && s.PartCount == 0 && elapsed < 8100 && !verticalReleased)
                 {
                     verticalReleased = true;
                     Debug.Log("[CoopTrial] PASS detached foregrip cleared during squeeze");

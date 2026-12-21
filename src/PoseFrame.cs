@@ -113,11 +113,13 @@ namespace RetubedCoop
             LeftReference = leftReference; RightReference = rightReference;
         }
 
+        public const int MountedStart = 128;
+        private bool ValidSupport(Grip grip) => grip.Trigger == 0 || Foregrip >= MountedStart;
         private bool ValidForegrip => Foregrip == 0 ||
-            (LeftGrip.Id != 0 && LeftGrip.Id == RightGrip.Id && LeftGrip.Epoch == RightGrip.Epoch &&
+            (Foregrip < MountedStart + ItemState.MaxParts && LeftGrip.Id != 0 && LeftGrip.Id == RightGrip.Id && LeftGrip.Epoch == RightGrip.Epoch &&
              LeftGun.Item == 0 && RightGun.Item == 0 &&
-             ((LeftReference.Empty && LeftGrip.Trigger == 0 && !RightReference.Empty) ||
-              (RightReference.Empty && RightGrip.Trigger == 0 && !LeftReference.Empty)));
+             ((LeftReference.Empty && ValidSupport(LeftGrip) && !RightReference.Empty) ||
+              (RightReference.Empty && ValidSupport(RightGrip) && !LeftReference.Empty)));
 
         public bool IsValid => ValidForegrip && ValidReference(LeftReference, LeftGrip, LeftGun) &&
             ValidReference(RightReference, RightGrip, RightGun) && (!LeftSqueeze || (LeftGrip.Id == 0 && LeftGun.Item == 0)) &&

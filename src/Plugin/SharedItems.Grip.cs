@@ -30,6 +30,7 @@ namespace RetubedCoop
         private static GrabPoint Handle(GameObject root)
         {
             if (root.TryGetComponent<SelfLoadingFirearm>(out var gun)) return gun.mainGrip;
+            if (root.GetComponent<Attachment>()) return MountedGrip(root);
             if (root.TryGetComponent<Magazine>(out var magazine) && magazine.GrabPoints != null)
                 foreach (var entry in magazine.GrabPoints)
                     if (entry != null && entry.grabPoint) return entry.grabPoint;
@@ -55,7 +56,7 @@ namespace RetubedCoop
             return offset.sqrMagnitude <= .65f*.65f;
         }
 
-        private const int MountedStart = 128;
+        private const int MountedStart = PoseFrame.MountedStart;
 
         internal static GrabPoint MountedGrip(GameObject root)
         {
@@ -250,7 +251,7 @@ namespace RetubedCoop
             var off = side == Side.Left ? frame.RightHand : frame.LeftHand;
             var fore = HostPoint(body,frame.Foregrip);
             if (fore && age >= 0 && age <= 150 && other.Id == body.Lease.Id &&
-                other.Epoch == body.Lease.Epoch && other.Trigger == 0 &&
+                other.Epoch == body.Lease.Epoch && (frame.Foregrip >= MountedStart || other.Trigger == 0) &&
                 (side == Side.Left ? frame.RightGun : frame.LeftGun).Item == 0 &&
                 ItemLease.DistanceSquared(frame.Head,off) <= 2.25f && Clear(frame.Head,off))
                 Steer(item.transform,body.Gun.mainGrip,item.transform.InverseTransformPoint(fore.transform.position),

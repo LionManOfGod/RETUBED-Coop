@@ -137,6 +137,7 @@ namespace RetubedCoop
             public uint Content, Sequence, Shots, InsertedId;
             public Magazine Inserted;
             public ReloadLatch Reload;
+            public DetachLatch Detach;
             public ItemState Snapshot;
             public Attachment[] Mounted;
             public Attachment SelectedMount;
@@ -393,6 +394,7 @@ namespace RetubedCoop
             body.Driven = false;
             body.HasGripPose = false;
             body.Reload = default;
+            body.Detach = default;
             if (body.Locked) body.Locked.grabAllowed = true;
             body.Locked = null;
             item.grabAllowed = true;
@@ -572,7 +574,11 @@ namespace RetubedCoop
                     grip.Trigger <= 10 && ItemLease.DistanceSquared(frame.Head,off) <= 2.25f &&
                     (!squeeze || Clear(frame.Head,off));
                 bool sliding = c.Slide.Pull(body.Gun, squeeze, valid, localHand);
-                c.Pressure = c.Latch.Read(grip.Trigger, sliding ? 151 : age);
+                // A braced pose carries support pressure for detachment. Only the
+                // calibrated primary hand can drive the firearm.
+                bool primary = frame.Foregrip == 0 ||
+                    (lease.Hand == Side.Left ? frame.LeftReference : frame.RightReference).IsValid;
+                c.Pressure = c.Latch.Read(grip.Trigger, sliding || !primary ? 151 : age);
                 if (!Clear(frame.Head, PresencePlugin.Capture(muzzle))) c.Pressure = 0;
                 PeakPressure = Mathf.Max(PeakPressure, c.Peak);
                 CreditedShots += c.Credited;
@@ -677,6 +683,7 @@ namespace RetubedCoop
                 session.PublishItem(Last);
             }
             foreach (var item in gone) bodies.Remove(item);
+            DetachForegrips(now);
             ReloadHeldGuns(now);
             if (now >= nextSend) nextSend = now + 50;
         }
@@ -699,10 +706,19 @@ namespace RetubedCoop
             }
             if (!views.TryGetValue(state.Id, out var view))
             {
-                if (views.Count >= Limit || !items.TryGetValue(state.Content, out var item) ||
-                    (state.Chamber == ChamberState.None ? !session.CampaignEnabled && !item.HasProperty<ItemRoundContainerDef>() && !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>() :
-                        !item.HasProperty<ItemFirearmDef>())) return;
-                view = new View { Asset = item.Prefab.GetHandle(), Root = new GameObject("Shared " + item.name).transform };
+                if (views.Count >= Limit || !items.TryGetValue(state.Content, out var item)) return;
+                bool loose = state.Chamber == ChamberState.None;
+                if (!loose && !item.HasProperty<ItemFirearmDef>()) return;
+                bool accessory = loose && !session.CampaignEnabled && !item.HasProperty<ItemRoundContainerDef>() &&
+                    !item.HasProperty<ItemMeleeWeaponDef>() && !item.HasProperty<ItemMoneyDef>();
+                if (accessory && !item.HasProperty<ItemStorableDef>()) return;
+                var asset = item.Prefab.GetHandle();
+                if (accessory && (!asset.Object || !asset.Object.GetComponent<Attachment>()))
+                {
+                    asset.Release();
+                    return;
+                }
+                view = new View { Asset = asset, Root = new GameObject("Shared " + item.name).transform };
                 view.Handle = Handle(view.Asset.Object);
                 if (view.Handle)
                 {
@@ -738,6 +754,19 @@ namespace RetubedCoop
                 }
                 PresencePlugin.Move(view.Root, state.Pose, 1);
                 views.Add(state.Id, view);
+                if (state.Owner == session.LocalId && view.Asset.Object.GetComponent<Attachment>())
+                {
+                    if (state.Hand == Side.Left && left.Id == 0 && contactLeft.Mount?.Id == state.Content)
+                    {
+                        contactLeft = default;
+                        left = new Grip(state.Id,state.Epoch);
+                    }
+                    if (state.Hand == Side.Right && right.Id == 0 && contactRight.Mount?.Id == state.Content)
+                    {
+                        contactRight = default;
+                        right = new Grip(state.Id,state.Epoch);
+                    }
+                }
                 if (session.Playing && state.Owner == session.LocalId)
                 {
                     if (state.Hand == Side.Left && left.Id == 0) left = new Grip(state.Id, state.Epoch);
@@ -931,8 +960,8 @@ namespace RetubedCoop
             bool braceLeft = CurrentMount(contactLeft) && rightRef.IsValid && contactLeft.Fore != 0 && contactLeft.Matches(right) && p.LeftGun.Item == 0;
             bool braceRight = CurrentMount(contactRight) && leftRef.IsValid && contactRight.Fore != 0 && contactRight.Matches(left) && p.RightGun.Item == 0;
             return requested = new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
-                p.LeftGun, p.RightGun, braceLeft ? right.WithTrigger(0) : left.WithTrigger(leftTrigger),
-                braceRight ? left.WithTrigger(0) : right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot, p.Pockets,
+                p.LeftGun, p.RightGun, braceLeft ? right.WithTrigger(contactLeft.Mount != null ? leftTrigger : (byte)0) : left.WithTrigger(leftTrigger),
+                braceRight ? left.WithTrigger(contactRight.Mount != null ? rightTrigger : (byte)0) : right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot, p.Pockets,
                 contactLeft.Fore == 0 && contactLeft.Matches(right) && !contactLeft.Support && p.LeftGun.Item == 0,
                 contactRight.Fore == 0 && contactRight.Matches(left) && !contactRight.Support && p.RightGun.Item == 0,
                 leftRef, rightRef, braceLeft ? contactLeft.Fore : braceRight ? contactRight.Fore : (byte)0);
