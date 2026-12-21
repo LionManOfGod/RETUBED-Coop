@@ -468,6 +468,15 @@ try {
                  !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Tube] PASS recalled preview removed without extraction.' -Quiet))) {
                 throw 'Missing host original or guest preview cleanup after recall.'
             }
+            if ($env:RETUBED_COOP_TRIAL_DISCONNECT -eq '1') {
+                foreach ($proof in @('[Disconnect] PASS retained avatar and released physical belt item at 30 seconds.',
+                        'Reconnected to standing avatar.')) {
+                    if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
+                }
+                if (!(Select-String -LiteralPath $peer.FullName -SimpleMatch 'Returned to last tracked position.' -Quiet)) {
+                    throw 'Missing guest position correction.'
+                }
+            }
             if ($env:RETUBED_COOP_TRIAL_HOST_RETRY -eq '1' -and
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Tube] PASS locked host stash recovered from disk.' -Quiet)) {
                 throw 'Missing host extraction recovery proof.'

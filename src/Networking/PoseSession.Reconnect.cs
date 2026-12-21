@@ -1,0 +1,74 @@
+using System;
+using System.Net;
+
+namespace RetubedCoop
+{
+    public sealed partial class PoseSession
+    {
+        internal const int EquipmentGraceMs = 30000;
+        internal bool Parked(ulong id) => Playing && inactive.ContainsKey(id);
+        internal bool HoldEquipment(ulong id, long now)
+        {
+            if (!Playing || !tracks.TryGetValue(id, out var track) && !inactive.TryGetValue(id, out track)) return false;
+            long age = now - track.ReceivedAt;
+            return age > 350 && age < EquipmentGraceMs;
+        }
+
+        internal Action<TrackedPose,float> RestorePosition;
+        private readonly byte[] resumePacket = new byte[68];
+        private uint? restoredSequence;
+        private uint restoredThrough;
+
+        // A new pose from the original party endpoint requests a return. Keep
+        // the old anchor authoritative until a post-teleport sample arrives.
+        private bool ResumeReady(IPEndPoint source, ulong id, RemoteTrack track, uint sequence, long now)
+        {
+            if (unchecked((int)(sequence - track.Latest.Sequence)) <= 0) return false;
+            if (track.ResumedThrough.HasValue)
+                return unchecked((int)(sequence - track.ResumedThrough.Value)) > 0;
+            if (now < track.NextResume) return false;
+            track.NextResume = now + 150;
+            PosePacket.WriteHeader(resumePacket,session,room,46,id);
+            PosePacket.Write(resumePacket,32,track.Latest.Sequence);
+            PosePacket.WritePose(resumePacket,36,track.Latest.Head);
+            PosePacket.WriteFloat(resumePacket,64,looks.TryGetValue(id,out var look) && look.Seen[0] ? look.Height : 1.65f);
+            Send(resumePacket,source,resumePacket.Length);
+            return false;
+        }
+
+        private bool ReceiveResume(IPEndPoint source, int length)
+        {
+            if (!Playing) return false;
+            if (host == null)
+            {
+                if (!PosePacket.ReadHeader(incoming,length,session,room,47,40,out var id) ||
+                    !party.TryGetValue(id,out var peer) || !peer.Equals(source) ||
+                    !inactive.TryGetValue(id,out var track) || track.NextResume == 0 ||
+                    PosePacket.Read(incoming,32) != track.Latest.Sequence) return false;
+                uint through = PosePacket.Read(incoming,36);
+                if (unchecked((int)(through - track.Latest.Sequence)) <= 0) return false;
+                track.ResumedThrough = through;
+                return true;
+            }
+            if (!PosePacket.ReadHeader(incoming,length,session,room,46,resumePacket.Length,out var owner) ||
+                owner != LocalId || !localFrame.Head.IsValid) return false;
+            uint anchor = PosePacket.Read(incoming,32);
+            if (unchecked((int)(localFrame.Sequence-anchor)) <= 0) return false;
+            if (restoredSequence != anchor)
+            {
+                if (restoredSequence.HasValue && unchecked((int)(anchor-restoredSequence.Value)) <= 0) return false;
+                var head = PosePacket.ReadPose(incoming,36);
+                float height = PosePacket.ReadFloat(incoming,64);
+                if (!head.IsValid || !(height >= .3f && height <= 3f)) return false;
+                RestorePosition?.Invoke(head,height);
+                restoredThrough = localFrame.Sequence;
+                restoredSequence = anchor;
+            }
+            PosePacket.WriteHeader(resumePacket,session,room,47,LocalId);
+            PosePacket.Write(resumePacket,32,anchor);
+            PosePacket.Write(resumePacket,36,restoredThrough);
+            Send(resumePacket,host,40);
+            return true;
+        }
+    }
+}

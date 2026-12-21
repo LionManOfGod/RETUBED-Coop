@@ -45,6 +45,8 @@ namespace RetubedCoop
         private long resumeAt;
         private long resumedPackets;
         private bool sawDisconnect;
+        private bool DisconnectTrial => smoke && session.Playing &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DISCONNECT") == "1";
         private bool guest;
         private readonly Dictionary<ulong, RemoteTarget> targets = new Dictionary<ulong, RemoteTarget>();
         private ProximityVoice voice;
@@ -150,6 +152,13 @@ namespace RetubedCoop
                     storage = new CampaignStorage(session, wallets, slotFolder, smoke);
                     orders = new CampaignOrders(slotFolder, smoke);
                 }
+                if (guest) session.RestorePosition = (head,height) =>
+                {
+                    var feet = new Vector3(head.X,head.Y-height,head.Z);
+                    var facing = Quaternion.Euler(0,new Quaternion(head.Qx,head.Qy,head.Qz,head.Qw).eulerAngles.y,0);
+                    player.Teleport(feet,facing * Vector3.forward);
+                    Logger.LogInfo("Returned to last tracked position.");
+                };
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage?.Stock);
                 session.SetProfile(CampaignAccount.Profile(data));
                 rewards = new OrderRewards(session, storage);
@@ -612,8 +621,9 @@ namespace RetubedCoop
                     if (pauseAt == 0)
                     {
                         pauseAt = now + 1000;
-                        resumeAt = pauseAt + RemoteTrack.TimeoutMs + 900;
+                        resumeAt = pauseAt + (DisconnectTrial ? 32500 : RemoteTrack.TimeoutMs + 900);
                     }
+                    if (!guest && DisconnectTrial) shared.CheckDisconnect(now);
                     if (trialLook && guest && capturedLook && now > resumeAt + 1500) appearance.DrawTrial();
                     if (trialLook && (!capturedLook || (guest ? appearance.DrawFrames < 10 : !sawDraw))) return;
                     if (now < resumeAt + (guest ? 2500 : 1000)) return;
@@ -891,7 +901,28 @@ namespace RetubedCoop
         {
             removed.Clear();
             foreach (var avatar in avatars)
-                if (!session.Tracks.ContainsKey(avatar.Key)) removed.Add(avatar.Key);
+            {
+                ulong id = avatar.Key;
+                if (!session.Parked(id))
+                {
+                    if (!session.Tracks.ContainsKey(id)) removed.Add(id);
+                    else if (!guest && !targets[id].Member.Connected)
+                    {
+                        squad.Join(id,player.MaxHealth);
+                        targets[id].SetConnected(true);
+                        Logger.LogInfo("Reconnected to standing avatar.");
+                    }
+                    continue;
+                }
+                if (!guest && targets[id].Member.Connected)
+                {
+                    squad.Leave(id);
+                    targets[id].SetConnected(false);
+                    sawDisconnect = true;
+                    resumedPackets = session.Accepted;
+                    Logger.LogInfo("Keeping disconnected avatar in level.");
+                }
+            }
             foreach (var id in removed) RemoveAvatar(id);
             if (smoke && removed.Count != 0)
             {

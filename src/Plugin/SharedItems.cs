@@ -472,6 +472,17 @@ namespace RetubedCoop
             }
             if (lease.Owner == session.LocalId) lease.Release();
             if (!body.Driven && (!interaction.grabAllowed || !item.grabAllowed || item.Rigidbody.isKinematic)) return;
+            if (body.Driven && lease.Owner != 0 && session.HoldEquipment(lease.Owner,now))
+            {
+                body.Velocity = Vector3.zero;
+                if (body.Control != null)
+                {
+                    body.Control.Pressure = 0;
+                    body.Control.Latch.Reset();
+                    body.Control.Slide.Release();
+                }
+                return;
+            }
             ulong old = lease.Owner;
             int required = 1;
             if (old != 0 && !lease.Stored && session.Tracks.TryGetValue(old, out var wearer) &&

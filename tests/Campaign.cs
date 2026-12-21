@@ -832,10 +832,19 @@ static partial class Program
         guest.Pump(9270);
         Thread.Sleep(20);
         // Expire the route before the queued receipt reaches the host.
-        host.Pump(12500);
+        host.Pump(12300);
         Check(guest.Transferring && stored == 3 && returned == 1 && !host.Tracks.ContainsKey(guest.LocalId),
             "keep unresolved reservation across tracking loss");
-        guest.Publish(Frame(9, 12510));
+        guest.Publish(Frame(9, 12310));
+        other.Publish(Frame(9, 12310));
+        Thread.Sleep(20);
+        host.Pump(12320);
+        Thread.Sleep(20);
+        guest.Pump(12330);
+        other.Pump(12330);
+        Check(host.Parked(guest.LocalId) && host.Parked(other.LocalId), "return waits for position correction");
+        guest.Publish(Frame(10, 12510));
+        other.Publish(Frame(10, 12510));
         guest.Pump(12510);
         Thread.Sleep(20);
         host.Pump(12520);
@@ -843,8 +852,8 @@ static partial class Program
         guest.Pump(12530);
         Check(!guest.Transferring && returned == 2 && committed == 1 && stored == 3 && reserved == 3,
             "restore without repeating local storage on route recovery");
-        guest.Publish(Frame(10, 12600));
-        other.Publish(Frame(10, 12600));
+        guest.Publish(Frame(11, 12600));
+        other.Publish(Frame(11, 12600));
         Thread.Sleep(20);
         host.Pump(12610);
         guest.PullExit(12615, handle: 7);
@@ -858,13 +867,13 @@ static partial class Program
         host.Pump(12760);
         Thread.Sleep(20);
         Check(host.Playing && host.StageNumber == 0, "locked pull cannot advance on retry after unlock");
-        guest.Publish(Frame(11, 12761));
+        guest.Publish(Frame(12, 12761));
         guest.PullExit(12762, handle: 8);
         guest.Pump(12762);
         Thread.Sleep(20);
         host.Pump(12763);
         Check(host.Playing && host.StageNumber == 0, "wrong handle cannot borrow a nearby exit");
-        guest.Publish(Frame(12, 12764));
+        guest.Publish(Frame(13, 12764));
         guest.PullExit(12765, handle: 7);
         guest.Pump(12765);
         Thread.Sleep(20);

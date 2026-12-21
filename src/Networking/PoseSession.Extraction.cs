@@ -20,7 +20,7 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, Transfer> transfers = new Dictionary<ulong, Transfer>();
         private readonly Dictionary<uint, (ulong Player, uint Epoch, uint Content)> privateItems =
             new Dictionary<uint, (ulong, uint, uint)>();
-        internal const int PackGraceMs = 30000;
+        internal const int PackGraceMs = EquipmentGraceMs;
         private readonly Dictionary<ulong,Queue<Transfer>> recalls = new();
         private readonly List<uint> lostItems = new();
         private long nextRecall;

@@ -16,7 +16,7 @@ namespace RetubedCoop
         private bool disposed;
         internal Vector3 HeadPosition => head.position;
         public Entity Id => entity;
-        public bool Active => !disposed && head && Health > 0;
+        public bool Active => !disposed && head && Member.Connected && Health > 0;
         public Squad.Member Member { get; }
         public float Health => Member.Health;
         internal bool Ghost, InfiniteAmmo, QuadDamage;
@@ -26,17 +26,25 @@ namespace RetubedCoop
         public Entity LastAttacker { get; private set; }
         public int HitCount { get; private set; }
 
-        internal RemoteHitbox TorsoBox, LeftBox, RightBox;
+        internal RemoteHitbox HeadBox, TorsoBox, LeftBox, RightBox;
         public void AttachHitboxes(Player player, Transform left, Transform right)
         {
             var headBox = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxHead").GetValue(player);
             var torsoBox = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxTorso").GetValue(player);
-            RemoteHitbox.Attach(this, head, headBox, false);
+            HeadBox = RemoteHitbox.Attach(this, head, headBox, false);
             TorsoBox = RemoteHitbox.Attach(this, head, torsoBox, true);
             var leftBox = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxHandLeft").GetValue(player);
             var rightBox = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxHandRight").GetValue(player);
             LeftBox = RemoteHitbox.Attach(this, left, leftBox, false, "left hand");
             RightBox = RemoteHitbox.Attach(this, right, rightBox, false, "right hand");
+        }
+
+        internal void SetConnected(bool connected)
+        {
+            if (HeadBox) HeadBox.gameObject.SetActive(connected);
+            if (TorsoBox) TorsoBox.gameObject.SetActive(connected);
+            if (LeftBox) LeftBox.gameObject.SetActive(connected);
+            if (RightBox) RightBox.gameObject.SetActive(connected);
         }
 
         public void RecordHit(Entity attacker, float damage, string kind = "ballistic")

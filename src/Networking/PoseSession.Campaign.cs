@@ -82,6 +82,8 @@ namespace RetubedCoop
 
         private void Advance(long now, uint handle)
         {
+            if (host == null)
+                foreach (var id in inactive.Keys) party.Remove(id);
             TravelExit = handle;
             triedExit.Clear();
             Playing = false;
@@ -116,6 +118,7 @@ namespace RetubedCoop
             tracks.Clear();
             looks.Clear();
             OrderBoard = orderPending = null;
+            restoredSequence = null;
             inactive.Clear();
             routes.Clear();
             requestUntil = 0;

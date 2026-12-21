@@ -219,7 +219,7 @@ namespace RetubedCoop
                 inactive[id] = tracks[id];
                 tracks.Remove(id);
                 routes.Remove(id);
-                looks.Remove(id);
+                if (!Playing) looks.Remove(id);
                 healthStates.Remove(id);
                 Bodies.Remove(id);
                 pings.Remove(id);
@@ -273,6 +273,7 @@ namespace RetubedCoop
             if (CampaignSeed.HasValue && !Playing) return false;
             if (host == null && length >= 4 && incoming[3] == 4) return ReceiveShot(source, length, now);
             if (length >= 4 && incoming[3] == 12) return ReceiveBalance(length);
+            if (length >= 4 && (incoming[3] == 46 || incoming[3] == 47)) return ReceiveResume(source,length);
             if (length >= 4 && incoming[3] == 45) return ReceiveBlast(length);
             if (length >= 4 && incoming[3] == 44) return ReceiveBody(length,now);
             if (length >= 4 && incoming[3] == 43) return ReceiveHazard(source, length, now);
@@ -351,7 +352,10 @@ namespace RetubedCoop
                     if (inactive.Count >= 256) return false;
                     track = new RemoteTrack();
                 }
+                else if (host == null && Playing && !ResumeReady(source,id,track,packet.Frame.Sequence,now)) return false;
                 if (!track.Accept(packet.Frame, now)) return false;
+                track.NextResume = 0;
+                track.ResumedThrough = null;
                 inactive.Remove(id);
                 tracks.Add(id, track);
                 if (host == null) routes.Add(id, source);

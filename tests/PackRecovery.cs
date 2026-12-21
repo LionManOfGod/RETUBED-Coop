@@ -63,18 +63,35 @@ static partial class Program
                 Guest(start+70);
             }
         }
+        Host(3090);
+        Check(host.Parked(guest.LocalId) && host.HoldEquipment(guest.LocalId,30089) &&
+            !host.HoldEquipment(guest.LocalId,30090), "stationary avatar outlives equipment grace");
         Host(30089);
         Check(guest.Transferring && returned.Count == 0 && credited == 1,"preserve temporary disconnect");
         Host(30090);
         Host(30100);
         Check(returned.SetEquals(new uint[]{2,3}) && credited == 1,"recover stored and unconfirmed without credit");
-        guest.Publish(Frame(3,30200));
-        Host(30210);
-        Host(30365); // force a duplicate before acknowledging
-        Guest(30375);
-        Host(30385);
-        Guest(30400);
-        Host(30415);
+        int restored = 0;
+        guest.RestorePosition = (pose,height) =>
+        {
+            Check(pose.Equals(Frame(2,80).Head) && height == 1.65f,"host supplies frozen position");
+            restored++;
+        };
+        guest.Publish(Frame(3,30110));
+        Host(30120);
+        guest.Publish(Frame(4,30270));
+        Host(30280);
+        Guest(30290);
+        Host(30300);
+        Check(host.Parked(guest.LocalId) && restored == 1,"repeat resume cannot teleport twice");
+        guest.Publish(Frame(5,30310));
+        Host(30320);
+        Check(!host.Parked(guest.LocalId) && host.Tracks.ContainsKey(guest.LocalId),"fresh pose reclaims avatar");
+        Host(30475); // force a duplicate before acknowledging
+        Guest(30485);
+        Host(30495);
+        Guest(30500);
+        Host(30515);
         Guest(30580);
         Host(30600);
         Guest(30615);
@@ -98,8 +115,8 @@ static partial class Program
         for (uint item=4; item<=5; item++)
         {
             attempts = 0;
-            long start = item*10000;
-            guest.Publish(Frame(item,(uint)start));
+            long start = 31000 + (item-4)*1800;
+            guest.Publish(Frame(item+2,(uint)start));
             Check(guest.RequestPack(item,7,123,start),"start save failure fixture");
             Host(start+10);
             Guest(start+20);
@@ -128,5 +145,16 @@ static partial class Program
             }
         }
         Console.WriteLine("PASS guest extraction save retries, duplicate suppression and permanent failure rollback");
+        Host(40000);
+        Check(host.Parked(guest.LocalId),"second interruption holds the avatar");
+        host.PullExit(40010,handle:7);
+        host.ConfirmLayout(98);
+        Host(40020);
+        Check(host.Playing && host.StageNumber == 1 && !host.Parked(guest.LocalId) &&
+            !host.Tracks.ContainsKey(guest.LocalId),"offline player cannot block next level");
+        guest.Publish(Frame(8,40030));
+        Host(40040);
+        Check(host.Tracks.Count == 0,"old level pose cannot revive an expired avatar");
+        Console.WriteLine("PASS disconnected avatar removal on next level and stale room rejection");
     }
 }

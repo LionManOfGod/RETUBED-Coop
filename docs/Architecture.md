@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v35 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v36 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -997,8 +997,31 @@ without a usable grip. A confirmed owner renders against the local
 controller while the epoch matches, the update is at most 150 ms old
 and the predicted root is within 35 cm of the host position.
 Host grabs are disabled
-while the guest holds it. Release, a tracking gap over 350 ms, a blocked
-path or incapacitation restores native physics and increments the epoch.
+while the guest holds it. Release, a blocked path or incapacitation restores
+native physics and increments the epoch. In the Hub a tracking gap over
+350 ms also releases the item. In a running level the host freezes the
+guest's shared hand and pocket items after 350 ms of silence, cancels
+trigger pressure and releases them without throwing at 30 seconds from
+the last pose. The deadline matches private extractor recovery.
+
+After three seconds the route expires. Each peer retains the last avatar
+in the level. The host disables its hitboxes, AI targeting and participation
+in revives and wipe checks. Health is retained. The frozen appearance of
+personal gear is visual only. Personal-only loadouts and wearables do not
+yet have authoritative physical drops. The host removes disconnected
+members from the travel list when changing levels or returning to the Hub.
+
+A fresh pose from the original guest ID and party endpoint requests a
+return. The host sends type 46 (68 bytes) with the last accepted sequence,
+head pose and height. The guest teleports once and acknowledges with
+type 47 (40 bytes), including the anchor sequence and last pre-teleport
+sequence. Retries repeat the acknowledgment. The host accepts movement
+again only after a newer pose. A new process or changed endpoint cannot
+claim the old body. There is no host migration.
+
+For a paired campaign lab run, RETUBED_COOP_TRIAL_DISCONNECT=1 pauses
+guest pose traffic for 32.5 seconds and checks a physical belt item,
+avatar retention and return.
 An old request cannot reclaim the released object. Release speed is capped
 at 8 m/s. Native host storage suspends generated items, invalidates
 outstanding grips and retains their IDs for later retrieval.
