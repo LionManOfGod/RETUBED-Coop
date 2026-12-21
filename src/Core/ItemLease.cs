@@ -136,7 +136,8 @@ namespace RetubedCoop
                 var hand = Hand == Side.Left ? frame.LeftHand : frame.RightHand;
                 for (Side slot = Side.LeftHip; slot <= Side.RightHip; slot++)
                 {
-                    var hip = Hip(frame.Head, slot);
+                    if (frame.Slot(slot).Capacity == Holster.Occupied) continue;
+                    var hip = frame.Hip(slot);
                     if (DistanceSquared(hand, hip) > .14f * .14f ||
                         DistanceSquared(item, hip) > .42f * .42f || !available(Owner, slot)) continue;
                     Hand = slot;
@@ -158,11 +159,12 @@ namespace RetubedCoop
                 var frame = held.Latest;
                 if (Stored)
                 {
+                    if (frame.Slot(Hand).Capacity == Holster.Occupied) { Release(); return; }
                     for (Side side = Side.Left; side <= Side.Right; side++)
                     {
                         if (!Wants(frame, side)) continue;
                         var hand = side == Side.Left ? frame.LeftHand : frame.RightHand;
-                        if (DistanceSquared(hand, Hip(frame.Head, Hand)) > .3f * .3f) continue;
+                        if (DistanceSquared(hand, frame.Hip(Hand)) > .3f * .3f) continue;
                         Hand = side;
                         break;
                     }

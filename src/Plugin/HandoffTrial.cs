@@ -14,6 +14,10 @@ namespace RetubedCoop
         private long spareHeld, chamberedAt;
         private TrackedPose spareStart;
         private bool swapped;
+        public bool TestBelt => pistol && !reload;
+        private long stowed, drawn;
+        private bool aligned, restoredGrip;
+        private Quaternion heldRotation;
 
         private ItemState GunState(SharedItems shared) => reload ?
             shared.States().FirstOrDefault(s => s.Chamber != ChamberState.None) : shared.Last;
@@ -139,6 +143,20 @@ namespace RetubedCoop
             }
             long after = now-chamberedAt;
             if (chamberedAt != 0 && after >= 400 && after < 750) trigger = 255;
+            if (TestBelt && granted != 0 && elapsed >= 1450)
+            {
+                // Translate the equipped belt into the scripted hand's space.
+                var slot = frame.RightSlot;
+                if (slot.Capacity == 0 || slot.Capacity == Holster.Occupied)
+                    throw new InvalidOperationException("Missing free native right holster.");
+                var a = slot.Anchor;
+                var anchor = new TrackedPose(hand.X, hand.Y, hand.Z, a.Qx, a.Qy, a.Qz, a.Qw);
+                if (drawn != 0)
+                    hand = new TrackedPose(hand.X, hand.Y + Mathf.Min(.25f, (now-drawn)*.0006f),hand.Z,0,0,0,1);
+                var mounted = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, offHand, hand,
+                    rightSlot: new Holster(slot.Capacity, anchor));
+                return shared.Request(mounted, false, stowed != 0 && now-stowed >= 850 && (drawn == 0 || now-drawn < 700));
+            }
             var pose = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, offHand, hand);
             return shared.Request(pose, pick, granted == 0 || (reload ? chamberedAt == 0 || after < 1350 : elapsed < 1600), seat, trigger);
         }
@@ -216,6 +234,26 @@ namespace RetubedCoop
                 }
                 if (!guest && (item.Root.grabAllowed || !item.Rigidbody.isKinematic))
                     throw new InvalidOperationException($"Guest ownership inconsistent after {now-granted} ms. Host grab={item.grabAllowed} root={item.Root.name} rootGrab={item.Root.grabAllowed} kinematic={item.Rigidbody.isKinematic}");
+                if (TestBelt && !guest && s.Hand == Side.Right)
+                {
+                    if (stowed == 0) heldRotation = item.transform.rotation;
+                    else if (drawn != 0 && now-drawn >= 250)
+                        restoredGrip |= Quaternion.Angle(heldRotation, item.transform.rotation) < 2;
+                }
+                if (TestBelt && s.Hand == Side.RightHip)
+                {
+                    if (stowed == 0) stowed = now;
+                    if (!guest && !aligned && now-stowed >= 300)
+                    {
+                        var a = session.Tracks[s.Owner].Latest.RightSlot.Anchor;
+                        var storable = item.GetComponent<Storable>();
+                        var origin = storable.PocketOrigin;
+                        aligned = !item.Rigidbody.detectCollisions &&
+                            Vector3.Distance(origin.WorldPosition(storable.transform), new Vector3(a.X,a.Y,a.Z)) < .015f &&
+                            Quaternion.Angle(origin.WorldRotation(storable.transform), new Quaternion(a.Qx,a.Qy,a.Qz,a.Qw)) < 2;
+                    }
+                }
+                if (TestBelt && stowed != 0 && drawn == 0 && s.Hand == Side.Right) drawn = now;
                 if (s.Pose.Y - initial.Y > .35f) moved = true;
                 if (reload && s.PartCount == 1 && (!guest || shared.HasAttachmentView(id))) sawMounted = true;
             }
@@ -287,7 +325,13 @@ namespace RetubedCoop
                     Debug.Log("[CoopTrial] PASS shared Magma45 through pickup and return");
                     Debug.Log("[CoopTrial] PASS shared magazine fed second shot");
                 }
-                else Debug.Log($"[CoopTrial] PASS guest fired shared pistol once, chamber={s.Chamber}");
+                else
+                {
+                    if (drawn == 0 || (!guest && (!aligned || !restoredGrip)))
+                        throw new InvalidOperationException($"Guest belt failed draw={drawn} aligned={aligned} restored={restoredGrip}");
+                    Debug.Log("[CoopTrial] PASS shared pistol stowed and drawn from native belt");
+                    Debug.Log($"[CoopTrial] PASS guest fired shared pistol once, chamber={s.Chamber}");
+                }
             }
             Debug.Log($"[CoopTrial] PASS shared item handoff id={id} epoch={s.Epoch}");
             return true;

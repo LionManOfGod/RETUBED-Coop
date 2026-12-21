@@ -128,7 +128,7 @@ namespace RetubedCoop
             public long Refresh;
             public SelfLoadingFirearm Gun;
             public SharedTriggers.Control Control;
-            public bool Driven, OnBelt, Collisions, Generated, Suspended;
+            public bool Driven, OnBelt, HasGripPose, Collisions, Generated, Suspended;
             public Interactable Locked;
             public Vector3 Offset, Velocity, LastPosition;
             public Quaternion Rotation;
@@ -365,6 +365,7 @@ namespace RetubedCoop
             if (body.OnBelt && item.Rigidbody) item.Rigidbody.detectCollisions = body.Collisions;
             body.OnBelt = false;
             body.Driven = false;
+            body.HasGripPose = false;
             body.Reload = default;
             if (body.Locked) body.Locked.grabAllowed = true;
             body.Locked = null;
@@ -381,6 +382,9 @@ namespace RetubedCoop
             return true;
         }
 
+        private bool CanStow(ulong owner, Side slot) =>
+            (session.Playing || session.Tracks[owner].Latest.Slot(slot).Capacity != 0) && FreeSlot(owner, slot);
+
         private void Drive(Interactable item, Body body, long now)
         {
             var lease = body.Lease;
@@ -395,7 +399,7 @@ namespace RetubedCoop
             if (lease.Owner == session.LocalId) lease.Release();
             if (!body.Driven && (!interaction.grabAllowed || !item.grabAllowed || item.Rigidbody.isKinematic)) return;
             ulong old = lease.Owner;
-            lease.Resolve(session.Tracks, now, pose, Allowed, Clear, session.Playing ? FreeSlot : (Func<ulong, Side, bool>)null);
+            lease.Resolve(session.Tracks, now, pose, Allowed, Clear, CanStow);
             if (lease.Owner == 0)
             {
                 Restore(item, body, old != 0 && session.Tracks.TryGetValue(old, out var track) &&
@@ -423,6 +427,7 @@ namespace RetubedCoop
                     var inverse = Quaternion.Inverse(Rotation(start));
                     body.Offset = inverse * (item.transform.position - Position(start));
                     body.Rotation = inverse * item.transform.rotation;
+                    body.HasGripPose = true;
                     if (body.Gun) body.Control = triggers.Start(body.Gun, targets[lease.Owner]);
                 }
             }
@@ -437,8 +442,25 @@ namespace RetubedCoop
                     body.OnBelt = true;
                     body.Velocity = Vector3.zero;
                 }
-                var hip = Position(ItemLease.Hip(frame.Head, lease.Hand));
-                item.Rigidbody.MovePosition(hip + (item.Rigidbody.position - item.transform.position));
+                var anchor = frame.Hip(lease.Hand);
+                var hip = Position(anchor);
+                var turn = Quaternion.identity;
+                var capacity = frame.Slot(lease.Hand).Capacity;
+                if (capacity != 0)
+                {
+                    var stored = item.GetComponent<Storable>();
+                    if (!stored || !stored.enabled || !stored.GetAllowPocket() || (int)stored.GetPocketSize() >= capacity)
+                    {
+                        lease.Release();
+                        Restore(item, body, false);
+                        return;
+                    }
+                    var origin = stored.PocketOrigin;
+                    turn = Rotation(anchor) * Quaternion.Inverse(origin.WorldRotation(stored.transform));
+                    hip -= turn * (origin.WorldPosition(stored.transform) - item.transform.position);
+                    item.Rigidbody.MoveRotation(turn * item.Rigidbody.rotation);
+                }
+                item.Rigidbody.MovePosition(hip + turn * (item.Rigidbody.position - item.transform.position));
                 body.LastPosition = hip;
                 body.LastMove = remote.ReceivedAt;
                 return;
@@ -449,8 +471,13 @@ namespace RetubedCoop
             {
                 item.Rigidbody.detectCollisions = body.Collisions;
                 body.OnBelt = false;
-                body.Offset = Vector3.zero;
-                body.Rotation = Quaternion.Inverse(rotation) * item.transform.rotation;
+                // Pocket alignment changes the world pose, never the saved hand-relative grip.
+                if (!body.HasGripPose)
+                {
+                    body.Offset = Vector3.zero;
+                    body.Rotation = Quaternion.Inverse(rotation) * item.transform.rotation;
+                    body.HasGripPose = true;
+                }
                 if (body.Gun) body.Control = triggers.Start(body.Gun, targets[lease.Owner]);
             }
             Vector3 point = Position(hand) + rotation * body.Offset;
@@ -676,7 +703,7 @@ namespace RetubedCoop
             view.Seen = now;
         }
 
-        private Grip Select(TrackedPose hand, bool pressed, Grip current, Grip other)
+        private Grip Select(PoseFrame frame, TrackedPose hand, bool pressed, Grip current, Grip other)
         {
             if (!pressed) return default;
             if (current.Id != 0)
@@ -692,7 +719,8 @@ namespace RetubedCoop
                 var state = view.State;
                 bool stored = state.Owner == session.LocalId && state.Hand >= Side.LeftHip;
                 if ((state.Owner != 0 && !stored) || state.Id == other.Id) continue;
-                float distance = ItemLease.DistanceSquared(hand, state.Pose);
+                var target = stored && frame.Slot(state.Hand).Capacity != 0 ? frame.Hip(state.Hand) : state.Pose;
+                float distance = ItemLease.DistanceSquared(hand, target);
                 if (distance > best) continue;
                 best = distance;
                 result = new Grip(state.Id, state.Epoch);
@@ -704,10 +732,10 @@ namespace RetubedCoop
         {
             waitLeft &= gripLeft;
             waitRight &= gripRight;
-            left = Select(p.LeftHand, gripLeft && !waitLeft, left, right);
-            right = Select(p.RightHand, gripRight && !waitRight, right, left);
+            left = Select(p, p.LeftHand, gripLeft && !waitLeft, left, right);
+            right = Select(p, p.RightHand, gripRight && !waitRight, right, left);
             return new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
-                p.LeftGun, p.RightGun, left.WithTrigger(leftTrigger), right.WithTrigger(rightTrigger));
+                p.LeftGun, p.RightGun, left.WithTrigger(leftTrigger), right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot);
         }
 
         public void Dispose()

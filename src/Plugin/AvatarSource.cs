@@ -17,6 +17,21 @@ namespace RetubedCoop
         private readonly WearableSlot[] slots;
         private readonly HashSet<Pocket> pockets = new HashSet<Pocket>();
         private long gearAt, handsAt;
+        private Pocket leftHolster, rightHolster;
+
+        private static Holster ReadSlot(Pocket pocket, TrackedPose head)
+        {
+            if (!pocket || !pocket.isActiveAndEnabled || (pocket.virtualPocket && !pocket.virtualPocketSource))
+                return default;
+            byte capacity = pocket.Occupied || pocket.IsHarnessing ? Holster.Occupied : (byte)(1 + (int)pocket.size);
+            var slot = new Holster(capacity, PresencePlugin.Capture(pocket.transform));
+            return slot.ValidFor(head) ? slot : default;
+        }
+
+        public PoseFrame Mounts(PoseFrame frame) =>
+            new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head, frame.LeftHand, frame.RightHand,
+                frame.LeftGun, frame.RightGun, frame.LeftGrip, frame.RightGrip,
+                ReadSlot(leftHolster, frame.Head), ReadSlot(rightHolster, frame.Head));
 
         public AvatarSource(Player player, CombatItems catalog)
         {
@@ -49,6 +64,7 @@ namespace RetubedCoop
             Held(player.LeftInteractionHand, 0);
             Held(player.RightInteractionHand, 1);
             pockets.Clear();
+            leftHolster = rightHolster = null;
             foreach (var pocket in player.pockets.AllPockets()) if (pocket) pockets.Add(pocket);
             for (int i = 0; i < slots.Length; i++)
             {
@@ -65,7 +81,13 @@ namespace RetubedCoop
                     if (offset.sqrMagnitude <= 9) look.Gear[i-2] = Pose(offset, inv*t.rotation);
                 }
                 if (gear) foreach (var pocket in gear.GetComponentsInChildren<Pocket>(true))
-                    if (pocket) pockets.Add(pocket);
+                {
+                    if (!pocket) continue;
+                    pockets.Add(pocket);
+                    if (i != 3 || !pocket.isActiveAndEnabled || !pocket.name.Contains("Holster")) continue;
+                    if (pocket.name.Contains("_L")) leftHolster = pocket;
+                    else if (pocket.name.Contains("_R")) rightHolster = pocket;
+                }
             }
             // A single glove slot dresses both hands in the native GloveSwitcher.
             if (look.Worn[7] == 0) look.Worn[7] = look.Worn[8];
@@ -185,6 +207,14 @@ namespace RetubedCoop
             player.RightInteractionHand.doNotDrop.Set(20);
             Debug.Log("[Look] Draw grip " + HeldGunView.Held(player.RightInteractionHand));
             Debug.Log("[Look] Removed pistol from native holster.");
+        }
+
+        public void TrialBelt()
+        {
+            if (!slots[3].Occupied)
+                slots[3].Store(Items.SpawnItem(catalog.TrialItem("extref://footlong.base/Item/Belt_Tac_Rookie"),
+                    player.Head.position + Vector3.up, Quaternion.identity).GetComponent<Storable>(), false);
+            Gear();
         }
 
         public void DressTrial(bool guest)

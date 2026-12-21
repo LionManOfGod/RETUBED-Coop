@@ -16,7 +16,9 @@ namespace RetubedCoop
             public uint Content;
             public CompoundObjectState Saved;
             public Vector3 Offset;
-            public Quaternion Rotation;
+            public Quaternion Rotation, GripRotation;
+            public Vector3 GripOffset;
+            public bool HasGripPose;
             public long Deadline;
         }
 
@@ -39,6 +41,7 @@ namespace RetubedCoop
                 {
                     Owner = lease.Owner, Slot = lease.Hand, Content = body.Content, Saved = saved,
                     Rotation = lease.Stored ? item.transform.rotation : body.Rotation,
+                    HasGripPose = body.HasGripPose, GripRotation = body.Rotation, GripOffset = body.Offset,
                     Offset = lease.Stored ? Vector3.zero : body.Offset
                 });
                 Debug.Log($"[Carry] Saved {lease.Hand} content={body.Content} parts={saved.Objects.Count} instance={saved.Objects[0].InstanceSeed}");
@@ -56,7 +59,7 @@ namespace RetubedCoop
                 {
                     var frame = track.Latest;
                     var anchor = entry.Slot == Side.Left ? frame.LeftHand : entry.Slot == Side.Right ?
-                        frame.RightHand : ItemLease.Hip(frame.Head, entry.Slot);
+                        frame.RightHand : frame.Hip(entry.Slot);
                     if (ItemLease.DistanceSquared(anchor, frame.Head) > 2.25f)
                     {
                         if (now < entry.Deadline) continue;
@@ -107,6 +110,12 @@ namespace RetubedCoop
                 if (body.Content == entry.Content)
                 {
                     body.Lease.Resume(entry.Owner, entry.Slot, now);
+                    if (body.Lease.Stored && entry.HasGripPose)
+                    {
+                        body.HasGripPose = true;
+                        body.Rotation = entry.GripRotation;
+                        body.Offset = entry.GripOffset;
+                    }
                     if (HandoffTrial.TravelTrial && entry.Slot == Side.Right) trialPistol = root;
                     Debug.Log($"[Carry] Restored {entry.Slot} content={body.Content} parts={roots.Length} instance={root.GetComponent<SerializableObjectRoot>().InstanceSeed}");
                     return true;

@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v5 pose datagram is exactly 262 bytes. All numbers are little endian.
+Each v7 pose datagram is exactly 320 bytes. All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 6 |
+| 2 | Version 7 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -42,6 +42,8 @@ Header offsets are in bytes.
 | 124, 184 | Left and right firearm, each a uint32 content ID, root pose and muzzle pose |
 | 244, 252 | Left and right grip requests, each a uint32 item ID and uint32 ownership epoch |
 | 260, 261 | Left and right shared trigger pressure, zero to 255 |
+| 262, 263 | Left and right holster capacity, 0 absent, 1–4 small through extra large, 255 occupied |
+| 264, 292 | Left and right holster world poses, zero if absent, otherwise within 1.5 m of head |
 
 Empty slots are zeroed. Firearm roots and muzzles must lie within 2.5 m of
 the head. Two hands on the same firearm transmit one model. In combat mode,
@@ -554,7 +556,14 @@ checks the physical item is within 42 cm of the slot. Hand selectors 3 and
 4 indicate left and right hip. Stored items are kinematic with collisions
 disabled and shared trigger control removed. Only the owner can draw one
 by gripping near it. Slots are temporary and drop items on tracking loss.
-They approximate the waist from the headset and do not use native pockets.
+For belt pockets named Holster with _L or _R, the guest supplies the live
+transform and occupancy. The host checks the item's native pocket permission
+and size, then aligns its PocketOrigin to the mount. The saved hand-relative
+offset and rotation survive storage and travel so the owner can draw with
+the original grip. A newly occupied pocket
+releases the shared item. Shared items remain physical host objects, outside
+the guest's personal inventory. One mount per side is supported. Missing
+mounts use headset-relative hips in levels and disable storage in the Hub.
 
 While a guest holds a shared firearm, scoped Harmony patches supply the
 trigger and grip inputs to the host's native fire control and attribute

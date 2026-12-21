@@ -65,6 +65,39 @@ static partial class Program
         owner.Accept(Pose(14, 0), 980);
         resumed.Resolve(tracks, 990, hip, _ => true, (_, _) => true);
         Check(resumed.Owner == 0, "unconfirmed hand returns to world");
+        var mount = new TrackedPose(1.46f, 1.25f, .25f, 0, 1, 0, 0);
+        var free = new Holster(2, mount);
+        var busy = new Holster(Holster.Occupied, mount);
+        PoseFrame Native(uint seq, Holster slot, uint claim = 0) =>
+            new PoseFrame(seq, seq, head, other, mount, rightGrip: claim == 0 ? default : new Grip(9, claim),
+                rightSlot: slot);
+        var wire = new byte[PosePacket.Size];
+        Check(new PosePacket(1, Native(15, free)).Encode(wire, key, 4) &&
+            PosePacket.TryDecode(wire, wire.Length, key, 4, out var native) &&
+            native.Frame.Hip(Side.RightHip).Equals(mount) && native.Frame.RightSlot.Capacity == 2,
+            "native holster packet");
+        wire[263] = 5;
+        Check(!PosePacket.TryDecode(wire, wire.Length, key, 4, out _) &&
+            !Native(15, new Holster(0, mount)).IsValid && !Native(15, new Holster(1, default)).IsValid &&
+            !Native(15, new Holster(1, new TrackedPose(4,1,0,0,0,0,1))).IsValid, "reject bad anchors");
+        var mounted = new ItemLease(9);
+        void TrySlot(uint seq, Holster slot, uint claim = 0)
+        {
+            owner.Accept(Native(seq, slot, claim), seq + 1000);
+            mounted.Resolve(tracks, seq + 1000, mount, _ => true, (_,_) => true, (_,_) => true);
+        }
+        TrySlot(15, busy, 1);
+        TrySlot(16, busy);
+        Check(mounted.Owner == 0 && mounted.Epoch == 2, "occupied native holster refuses release");
+        TrySlot(17, free, 2);
+        TrySlot(18, free);
+        Check(mounted.Stored, "store at displaced native anchor");
+        TrySlot(19, free, 3);
+        Check(mounted.Hand == Side.Right, "draw at displaced native anchor");
+        TrySlot(20, free);
+        TrySlot(21, busy);
+        Check(mounted.Owner == 0 && mounted.Epoch == 5, "local gear takes priority over shared lease");
+        Console.WriteLine("PASS native holster pose, occupancy, release and draw");
         Console.WriteLine("PASS resumed hand acknowledgement, release, hip draw and timeout");
         Console.WriteLine("PASS private hip storage, retrieval, contention, wire state and expiry");
     }

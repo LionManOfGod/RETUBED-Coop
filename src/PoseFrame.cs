@@ -48,6 +48,18 @@ namespace RetubedCoop
             : Root.IsValid && Muzzle.IsValid && Near(Root, head) && Near(Muzzle, head);
     }
 
+    public readonly struct Holster
+    {
+        // Zero means no native anchor. Capacities 1..4 correspond to Small..ExtraLarge.
+        public const byte Occupied = 255;
+        public readonly byte Capacity;
+        public readonly TrackedPose Anchor;
+        public Holster(byte capacity, TrackedPose anchor) { Capacity = capacity; Anchor = anchor; }
+        public bool ValidFor(TrackedPose head) => Capacity == 0 ? Anchor.Empty :
+            (Capacity <= 4 || Capacity == Occupied) && Anchor.IsValid &&
+            ItemLease.DistanceSquared(Anchor, head) <= 2.25f;
+    }
+
     public readonly struct PoseFrame
     {
         public readonly uint Sequence, TimeMilliseconds;
@@ -55,20 +67,26 @@ namespace RetubedCoop
 
         public readonly HeldGun LeftGun, RightGun;
         public readonly Grip LeftGrip, RightGrip;
+        public readonly Holster LeftSlot, RightSlot;
+        public Holster Slot(Side side) => side == Side.LeftHip ? LeftSlot : RightSlot;
+        public TrackedPose Hip(Side side) => Slot(side).Capacity == 0 ? ItemLease.Hip(Head, side) : Slot(side).Anchor;
 
         public PoseFrame(uint sequence, uint timeMilliseconds, TrackedPose head,
                          TrackedPose leftHand, TrackedPose rightHand,
                          HeldGun leftGun = default, HeldGun rightGun = default,
-                         Grip leftGrip = default, Grip rightGrip = default)
+                         Grip leftGrip = default, Grip rightGrip = default,
+                         Holster leftSlot = default, Holster rightSlot = default)
         {
             Sequence = sequence;
             TimeMilliseconds = timeMilliseconds;
             Head = head; LeftHand = leftHand; RightHand = rightHand;
             LeftGun = leftGun; RightGun = rightGun;
             LeftGrip = leftGrip; RightGrip = rightGrip;
+            LeftSlot = leftSlot; RightSlot = rightSlot;
         }
 
         public bool IsValid => Head.IsValid && LeftHand.IsValid && RightHand.IsValid &&
-            LeftGun.ValidFor(Head) && RightGun.ValidFor(Head) && LeftGrip.Valid && RightGrip.Valid;
+            LeftGun.ValidFor(Head) && RightGun.ValidFor(Head) && LeftGrip.Valid && RightGrip.Valid &&
+            LeftSlot.ValidFor(Head) && RightSlot.ValidFor(Head);
     }
 }

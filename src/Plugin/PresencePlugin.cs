@@ -264,6 +264,7 @@ namespace RetubedCoop
                     appearance = new AvatarSource(player, items);
                     trialLook = smoke && pair && campaign == null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOOK") == "1";
                     if (trialLook) appearance.DressTrial(guest);
+                    if (guest && handoff != null && handoff.TestBelt) appearance.TrialBelt();
                     Logger.LogInfo(session.Sandbox ? "Sandbox player found." : session.Playing ? "Facility player found." : "Hub player found.");
                 }
                 if (sceneHandle != SceneManager.GetActiveScene().handle)
@@ -304,13 +305,13 @@ namespace RetubedCoop
                         {
                             if (smoke && sandboxItems != null) frame = sandboxItems.Reach(frame, now);
                             else if (smoke && stashPanel != null) frame = stashPanel.Reach(frame);
-                            else if (handoff != null) frame = handoff.Reach(shared, frame, now);
+                            else if (handoff != null) frame = handoff.Reach(shared, appearance.Mounts(frame), now);
                             else if (!smoke)
                             {
                                 var lh = player.LeftInteractionHand;
                                 var rh = player.RightInteractionHand;
                                 bool active = appliedPhase == Life.Standing;
-                                frame = shared.Request(frame, active && lh.GripInput && !lh.IsHoldingSomething,
+                                frame = shared.Request(appearance.Mounts(frame), active && lh.GripInput && !lh.IsHoldingSomething,
                                     active && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
                             }
                         }
@@ -338,6 +339,7 @@ namespace RetubedCoop
                                 var drawn = appearance.TrialPose(gun, hand, p);
                                 frame = new PoseFrame(frame.Sequence,frame.TimeMilliseconds,p,TestHand(-.39f),hand,default,drawn);
                             }
+                            if (trialLook) frame = appearance.Mounts(frame);
                             session.Publish(frame);
                             appearance.Publish(session, now);
                             if (trialLook && guest) appearance.CheckDraw(frame.RightGun);
@@ -741,10 +743,13 @@ namespace RetubedCoop
                     view.Update(look, blend, combat ? guns[entry.Key] : null);
                     if (trialLook && !capturedLook && pauseAt != 0 && clock.ElapsedMilliseconds > resumeAt + 500)
                     {
+                        if (frame.LeftSlot.Capacity != Holster.Occupied && frame.RightSlot.Capacity != Holster.Occupied)
+                            throw new InvalidOperationException("Remote belt missing occupied holster.");
+                        Debug.Log($"[Look] Received native holsters L={frame.LeftSlot.Capacity} R={frame.RightSlot.Capacity}");
                         view.Capture(look, guest);
                         capturedLook = true;
                     }
-                    if (trialLook && capturedLook && !guest && !sawDraw && look.Count == 0 && view.ChangedTrialGear(look) && view.HasHandMagazine(look, guns[entry.Key][1]))
+                    if (trialLook && capturedLook && !guest && !sawDraw && look.Count == 0 && frame.RightSlot.Capacity > 0 && frame.RightSlot.Capacity < Holster.Occupied && view.ChangedTrialGear(look) && view.HasHandMagazine(look, guns[entry.Key][1]))
                     {
                         sawDraw = true;
                         Debug.Log("[Look] PASS live outfit swap, hat removal, default gloves and retained belt.");
