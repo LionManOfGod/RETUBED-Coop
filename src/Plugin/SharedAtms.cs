@@ -130,7 +130,7 @@ namespace RetubedCoop
                 return false;
             var rb = __0.attachedRigidbody;
             var handItem = rb.GetComponent<Interactable>();
-            var holder = bank.shared.CoinHolder(handItem, bank.now);
+            var holder = bank.shared.CurrentHolder(handItem, bank.now);
             if (holder == 0 || !bank.standing(holder)) return false;
             var bundle = rb.GetComponent<MultiGrabInstance>();
             var item = bundle && bundle.children.Count > 0 ? bundle.children[0].GetComponent<Interactable>() : handItem;
@@ -141,7 +141,7 @@ namespace RetubedCoop
             machine.NextDeposit = bank.now + 200;
             bank.sendAt = 0;
             if (bundle) bundle.RemoveChild(bundle.children[0]);
-            bank.shared.ConsumeCoin(item);
+            bank.shared.Consume(item);
             if (bank.trial)
             {
                 bank.credited = holder != bank.session.LocalId && bank.wallets.Balance(holder) == 50 &&

@@ -174,6 +174,18 @@ try {
             if (!$actual -or !$remote -or $actual.Matches[0].Groups[1].Value -ne $remote.Matches[0].Groups[1].Value) {
                 throw 'Public dispenser pickup or final balance diverged.'
             }
+            $packId = ($actual.Matches[0].Groups[1].Value -split ' ')[0]
+            $tube = "PASS private extraction $packId"
+            if ((Select-String -LiteralPath $log.FullName,$peer.FullName -SimpleMatch '[Tube] Testing' -Quiet) -or
+                $env:RETUBED_COOP_TRIAL_SEED -eq '-2000510018') {
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "$tube added=0" -Quiet) -or
+                    !(Select-String -LiteralPath $peer.FullName -SimpleMatch "$tube added=1" -Quiet)) {
+                    throw 'Private extraction did not credit only the guest.'
+                }
+                Write-Host "PASS private pneumatic extraction $packId"
+            } else {
+                Write-Warning 'No open extraction grid in this layout. Private extraction was skipped.'
+            }
             Write-Host "PASS matching public pickup $($actual.Matches[0].Groups[1].Value)"
             Write-Host "PASS matching recycler $($credited.Matches[0].Groups[1].Value)"
             Write-Host "PASS matching loot $($body.Matches[0].Groups[1].Value)"

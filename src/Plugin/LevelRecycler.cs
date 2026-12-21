@@ -26,6 +26,8 @@ namespace RetubedCoop
             public long OpenAt;
         }
 
+        private readonly PrivateExtraction extraction;
+        private bool lifted;
         private static LevelRecycler active;
         private readonly Harmony patch = new Harmony("org.retubed.coop.recycler");
         private readonly Dictionary<uint, Station> stations = new Dictionary<uint, Station>();
@@ -79,6 +81,7 @@ namespace RetubedCoop
                 }
             }
             Debug.Log($"[Recycler] Terminals={stations.Count} pack types={modules.Count}");
+            extraction = new PrivateExtraction(session, shared, items, modules, guest);
             if (stations.Count == 0) return;
             fixture = stations.OrderBy(pair => pair.Key).First().Value;
             try
@@ -217,6 +220,7 @@ namespace RetubedCoop
         public void Update(long time)
         {
             now = time;
+            extraction.Update(now);
             if (!guest && time >= nextSend)
             {
                 nextSend = time + 150;
@@ -232,6 +236,7 @@ namespace RetubedCoop
         public PoseFrame Reach(PoseFrame frame)
         {
             if (!trial || !guest || fixture == null || Verified) return frame;
+            if (lifted) return extraction.Reach(frame);
             if (second && pack != 0)
             {
                 var p = pickup;
@@ -247,6 +252,11 @@ namespace RetubedCoop
         public void Check()
         {
             if (fixture == null) throw new InvalidOperationException("Missing facility recycler.");
+            if (lifted)
+            {
+                Verified = extraction.Check(pack, now);
+                return;
+            }
             if (started == 0)
             {
                 started = now;
@@ -269,7 +279,7 @@ namespace RetubedCoop
                     if (state.Content != content || state.Id <= firstPack) continue;
                     if (pack == 0)
                     {
-                        if (!guest && (!spawned || shared.TrialBody(state.Id) != spawned))
+                        if (!guest && (!spawned || shared.FindBody(state.Id) != spawned))
                             throw new InvalidOperationException("Missed resource pack at spawn.");
                         pack = state.Id;
                         pickup = state.Pose;
@@ -280,7 +290,7 @@ namespace RetubedCoop
                     if (state.Pose.Y > pickup.Y + .12f && now - held > (guest ? 500 : 200))
                     {
                         Debug.Log($"[Recycler] PASS guest lifted host-dispensed public pack id={pack} metal={session.Pool.Metal}");
-                        Verified = true;
+                        lifted = true;
                     }
                 }
                 return;
@@ -315,7 +325,7 @@ namespace RetubedCoop
                 {
                     var sensor = machine.RecycleChuteSensor;
                     var volumes = (Transform[])AccessTools.Field(typeof(VendoObjectSensor), "_senseVolumes").GetValue(sensor);
-                    var item = shared.TrialBody(pack);
+                    var item = shared.FindBody(pack);
                     item.Rigidbody.isKinematic = true;
                     item.Rigidbody.position = volumes[0].position;
                     moved = true;
@@ -350,6 +360,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            extraction.Dispose();
             session.MachineStatus -= Apply;
             session.ResourceHandler = null;
             if (active != this) return;

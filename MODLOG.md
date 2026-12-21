@@ -247,3 +247,22 @@ spent the restored 200 metal and the guest lifted pack 37. Both clients
 reported the same pack and zero metal. The runner compares those results.
 Both processes exited successfully with the existing shutdown exceptions.
 All 16 standalone test groups passed. The pickup used simulated hand poses.
+
+## Private guest extraction of public resource packs
+
+Added host reservations for held resource packs near extraction stations.
+Guests hold the pack near the open grid for 550 ms. Failed grid placement
+restores the original host body with a fresh grip epoch. Accepted packs
+move into the guest's native container and leave shared circulation.
+
+On seed -2000510018, the desktop fixture repositioned public pack 37
+at the station after guest pickup. Six test packs filled the guest grid.
+Both clients saw the same pack 37 return to the level. After removing
+the fillers, the guest grabbed it again and sent the container. Native
+facility extraction counts increased by one on the guest and zero on the
+host. Both processes exited with code zero. Existing Throwable and
+VirtualJoint exceptions appeared on shutdown. All 18 standalone groups
+passed, including receipt recovery after a route timeout.
+
+A permanent disconnect can strand a reservation. General shared loot,
+durable co-op saves, and actual VR controls remain unverified or unfinished.

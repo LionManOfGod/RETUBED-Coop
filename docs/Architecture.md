@@ -139,7 +139,20 @@ friendlies, loot, alert behavior and events before cleanup need further work.
 
 The Hub uses each client's native inventory and resource panel. Pneumatic
 station controls, storage capacity and extraction remain client-local.
-Shared guest items still need a handoff into the local native container.
+Guests can pass resource packs from a live hand into an open extraction
+grid. The host checks the item ID, content, grip epoch, active holder and
+distance to an extraction station. The guest checks the private container
+and grid capacity. No container inventory is sent to peers.
+
+Types 16 and 17 use 60 bytes. A sequence, item ID, epoch, content ID and
+phase start at offset 32. Each guest has one outstanding transfer. The host
+suspends the physical body and invalidates its grip before replying. A
+guest stores the pack once and retries the result every 150 ms until the
+host confirms deletion or restoration. The last outcome survives a
+temporary tracking timeout. A permanent disconnect can leave a reserved
+pack unavailable for the rest of the level because the host cannot know
+whether the guest stored it. Durable reconciliation and transfers of
+stateful items still need implementation.
 
 In campaign facilities, native VendOS owns one host pool of meat, metal
 and mustard capped at 5,000 each. The pool resets with the level. Menu

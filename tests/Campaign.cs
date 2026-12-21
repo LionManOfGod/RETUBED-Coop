@@ -230,6 +230,60 @@ static partial class Program
         Check(operations == 1 && guest.Waiting == ResourceAction.None &&
             guest.Pool.Metal == 0 && other.Pool.Metal == 0, "single public dispense after retry");
         Console.WriteLine("PASS level resource limits, shared debit, retries and acknowledgement");
+        int reserved = 0, stored = 0, returned = 0, committed = 0;
+        host.ReservePack = (player, item, epoch, content, now) =>
+        {
+            if (player != guest.LocalId || item != 37 || content != 123 || epoch != reserved + 1) return false;
+            reserved++;
+            return true;
+        };
+        guest.StorePack = (item, content) => ++stored == 2;
+        other.StorePack = (item, content) => throw new Exception("Private pack leaked.");
+        host.FinishPack = (item, accepted) => { if (accepted) committed++; else returned++; };
+        Check(!guest.RequestPack(0, 1, 123, 7410) && !host.RequestPack(37, 1, 123, 7410), "invalid transfer");
+        for (uint attempt = 1; attempt <= 3; attempt++)
+        {
+            long start = 7420 + attempt * 400;
+            guest.Publish(Frame(4 + attempt, (uint)start));
+            other.Publish(Frame(4 + attempt, (uint)start));
+            Check(guest.RequestPack(37, Math.Min(attempt, 2u), 123, start) &&
+                !guest.RequestPack(38, 1, 123, start), "one transfer per player");
+            Check(other.RequestPack(37, attempt, 123, start), "contending transfer");
+            guest.Pump(start + 150);
+            Thread.Sleep(20);
+            host.Pump(start + 160);
+            Thread.Sleep(20);
+            guest.Pump(start + 170);
+            other.Pump(start + 170);
+            guest.Pump(start + 325);
+            Thread.Sleep(20);
+            host.Pump(start + 335);
+            Thread.Sleep(20);
+            guest.Pump(start + 345);
+            Check(!guest.Transferring && !other.Transferring, "transfer settled");
+        }
+        Check(reserved == 2 && stored == 2 && returned == 1 && committed == 1, "private extraction exactly once");
+        guest.Publish(Frame(8, 9050));
+        Check(guest.RequestPack(37, 3, 123, 9050), "start interrupted extraction");
+        Thread.Sleep(20);
+        host.Pump(9060);
+        Thread.Sleep(20);
+        guest.Pump(9070);
+        Thread.Sleep(20);
+        // Expire the route before the queued receipt reaches the host.
+        host.Pump(12500);
+        Check(guest.Transferring && stored == 3 && returned == 1 && !host.Tracks.ContainsKey(guest.LocalId),
+            "keep unresolved reservation across tracking loss");
+        guest.Publish(Frame(9, 12510));
+        guest.Pump(12510);
+        Thread.Sleep(20);
+        host.Pump(12520);
+        Thread.Sleep(20);
+        guest.Pump(12530);
+        Check(!guest.Transferring && returned == 2 && committed == 1 && stored == 3 && reserved == 3,
+            "restore without repeating local storage on route recovery");
+        Console.WriteLine("PASS extraction receipt recovery after tracking timeout");
+        Console.WriteLine("PASS private pack transfer, full container return, retries, contention and stale epoch");
         Console.WriteLine("PASS door input, cooldown, duplicate, stale tracking and lock flags");
         Console.WriteLine("PASS campaign barrier, long load, frozen roster, layout mismatch and facility poses");
     }

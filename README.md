@@ -65,8 +65,13 @@ the recycler, drop shared objects into the chute and press recycle.
 Dispensed packs appear on the shared shelf for anyone to take.
 
 Pneumatic loot extractors are private. Their controls and contents stay
-on each client. Guest transfer of shared objects into native extraction
-containers and persistent personal stashes are still pending.
+on each client. As a guest, hold a shared resource pack within 23 cm
+of the center of an open extraction grid for 0.55 seconds. When the
+pack appears in the grid, use the normal send lever. If the grid is full,
+the pack returns to the level. The guest can remove a stored pack locally.
+Other shared loot and persistent personal stashes are still pending.
+If the guest disconnects mid-transfer and never returns, the pack may
+remain reserved until the level ends.
 
 ## ATMs
 

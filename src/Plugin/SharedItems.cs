@@ -111,7 +111,7 @@ namespace RetubedCoop
             }
         }
 
-        internal Interactable TrialBody(uint id)
+        internal Interactable FindBody(uint id)
         {
             foreach (var pair in bodies) if (pair.Value.Lease.Id == id) return pair.Key;
             return null;
@@ -167,7 +167,7 @@ namespace RetubedCoop
             return false;
         }
 
-        public ulong CoinHolder(Interactable item, long now)
+        public ulong CurrentHolder(Interactable item, long now)
         {
             if (!item || !item.isActiveAndEnabled) return 0;
             // Local native hands take precedence over last frame's lease.
@@ -185,7 +185,19 @@ namespace RetubedCoop
             return grip.Id == lease.Id && grip.Epoch == lease.Epoch ? lease.Owner : 0;
         }
 
-        public void ConsumeCoin(Interactable item)
+        internal bool Reserve(Interactable item, ulong playerId, uint epoch, uint content, long now)
+        {
+            if (!item || !bodies.TryGetValue(item, out var body) || body.Suspended ||
+                !body.Generated || body.Content != content || body.Lease.Epoch != epoch ||
+                CurrentHolder(item, now) != playerId) return false;
+            Restore(item, body, false);
+            body.Suspended = true;
+            body.Lease.Invalidate();
+            item.gameObject.SetActive(false);
+            return true;
+        }
+
+        public void Consume(Interactable item)
         {
             if (bodies.TryGetValue(item, out var body))
             {
