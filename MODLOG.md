@@ -107,3 +107,19 @@ The first screenshots showed rotation near the floor. Using the viewer's
 up direction kept both symbols upright in the second capture. All eight
 standalone test groups passed. The desktop pair exercises placement with
 scripted rays. Live controller gesture and aim alignment still need VR.
+
+## Proximity voice
+
+Added 20 ms mono Opus packets, range-limited host relay, per-speaker
+buffering and loss concealment, head-mounted spatial audio sources and
+opt-in push-to-talk. Launch defaults to listen-only. Plain Pair uses
+synthetic 400 Hz and 700 Hz signals without microphone or sound output.
+
+The 1.1.7 codec built in .NET but required System.Runtime.Extensions in
+Unity. That host also hit the intermittent VirtualJoint shutdown exception.
+Switched to the pinned Concentus 1.1.6 net35 package and verified matching
+binaries in the build and both lab clients. Both decoded the other tone,
+matched ping coordinates and exited with zero exceptions. Nine standalone
+groups passed, including malformed frame recovery, jitter, packet loss,
+replay filtering and guest-to-guest proximity outside host hearing range.
+Hardware capture, audible playback and VR control conflicts remain untested.

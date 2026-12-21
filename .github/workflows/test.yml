@@ -10,4 +10,5 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - run: ./scripts/Get-Codec.ps1
       - run: dotnet run --project tests -c Release

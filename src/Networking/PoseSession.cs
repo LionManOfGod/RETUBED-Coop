@@ -224,6 +224,7 @@ namespace RetubedCoop
         private bool Process(IPEndPoint source, int length, long now)
         {
             if (host != null && !host.Equals(source)) return false;
+            if (length == VoicePacket.Size) return ReceiveVoice(source, length, now);
             if (length == WorldPing.Size) return ReceivePing(source, length, now);
             if (host == null && length == ShotRequest.Size) return ReceiveShot(source, length, now);
             if (host != null && length == ShotRequest.AckSize) return ReceiveReceipt(length);

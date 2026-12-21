@@ -12,6 +12,8 @@ foreach ($required in @($compiler, $dotnet, "$managed\Footlong.dll", "$core\BepI
 }
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 $refs = Get-ChildItem "$managed\*.dll","$core\BepInEx.dll","$core\0Harmony.dll" | ForEach-Object { "-r:$($_.FullName)" }
+& "$PSScriptRoot/Get-Codec.ps1"
+$refs += "-r:$output/Concentus.dll"
 $sources = (Get-ChildItem "$project\src" -Recurse -Filter '*.cs').FullName
 $previous = $env:DOTNET_ROLL_FORWARD
 try {

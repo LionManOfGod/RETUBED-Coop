@@ -1,5 +1,7 @@
 [CmdletBinding()]
 param(
+    [ValidateSet('Off','Listen','PushToTalk')]
+    [string]$Voice = 'Listen',
     [switch]$Smoke,
     [switch]$Threat,
     [switch]$ReturnFire,
@@ -51,7 +53,9 @@ if (!(Test-Path -LiteralPath "$project\build\RetubedCoop.dll")) { throw 'Run Bui
 New-Item -ItemType Directory -Force -Path "$loader\core","$loader\plugins",$logs,$profile | Out-Null
 Copy-Item "$Root\recompdata\mods\BepInEx\core\*.dll" "$loader\core" -Force
 Copy-Item "$project\build\RetubedCoop.dll" "$loader\plugins" -Force
+Copy-Item "$project\build\Concentus.dll" "$loader\plugins" -Force
 $variables = @{
+    RETUBED_COOP_VOICE = $Voice
     RETUBED_COOP_SESSION = "$Session"
     RETUBED_COOP_BIND = "$BindAddress"
     RETUBED_COOP_HOST = "$HostAddress"
@@ -102,6 +106,9 @@ try {
             throw 'Missing Hub smoke-test confirmation. Inspect the lab logs.'
         }
         if ($Pair -and !$Combat -and !$Threat -and !$Revive) {
+            if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS received and decoded remote Opus tone' -Quiet)) {
+                throw 'Missing Opus voice confirmation.'
+            }
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS both ping kinds rendered and expired' -Quiet)) {
                 throw 'Missing ping render and expiry confirmation.'
             }

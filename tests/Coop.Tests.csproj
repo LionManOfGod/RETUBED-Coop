@@ -5,6 +5,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="Concentus" HintPath="../build/Concentus.dll" />
     <Compile Include="../src/PoseFrame.cs;../src/Core/**/*.cs;../src/Protocol/**/*.cs;../src/Networking/**/*.cs" />
   </ItemGroup>
 </Project>

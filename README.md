@@ -4,7 +4,7 @@ An experimental, unofficial two-player VR co-op mod for [RETUBED](https://github
 
 **Hub prototype.** The isolated lab exchanges head and hand poses over UDP and
 supports two-way projectile damage against a host-controlled guard. Campaign
-play, shared weapon ownership, voice, persistence and internet matchmaking are pending.
+play, shared weapon ownership, persistence and internet matchmaking are pending.
 
 ## Run the lab
 
@@ -13,11 +13,17 @@ The plugin build needs an installed Windows RETUBED port with BepInEx 5 enabled.
 Set `RETUBED_ROOT` if this checkout is outside the installation's ModDev folder.
 
 ```powershell
+./scripts/Get-Codec.ps1
 dotnet run --project tests -c Release
 ./scripts/Build.ps1
 ./scripts/Start-Hub.ps1 -Smoke
 ./scripts/Start-Hub.ps1 -Pair
 ```
+
+Get-Codec downloads the pinned Concentus 1.1.6 NuGet package on first use
+and verifies its SHA-256 hash. Build also runs this step. The codec stays in
+the ignored build directory. See the [Concentus project](https://github.com/lostromb/concentus)
+for the source and license.
 
 Close the game before each launch. Smoke runs one desktop game and a simulated
 peer. Pair runs two desktop games with independent profiles, loader directories
@@ -65,10 +71,23 @@ triangle for danger. If the ray misses, the marker appears 12 metres ahead.
 A new ping replaces your previous one. Pings last six seconds and work
 while downed. These gestures still need a headset check.
 
+## Proximity voice
+
+The default is listen-only. On a trusted LAN, add `-Voice PushToTalk` to
+the launcher and hold the left stick button to send the default microphone.
+Release to stop. Use `-Voice Off` to disable local playback and capture.
+A host still relays guest audio. The host receives all transmitted audio.
+Other guests receive it within 20 m. Room traffic is unencrypted.
+
+Plain Pair exchanges synthetic tones without microphone access or playback.
+On two headsets check that speech follows the speaker's head, fades with
+distance and stops beyond 20 m. Check push-to-talk release and focus loss.
+Actual microphone capture, audible output and button conflicts need live tests.
+
 ## Two-PC headset check
 
 Use the same game build and copy the same built `build/RetubedCoop.dll` into
-both checkouts. Choose each PC's own LAN address for BindAddress. Start the host
+both checkouts. Run Get-Codec on both PCs. Choose each PC's own LAN address for BindAddress. Start the host
 first and share its printed session GUID privately with the guest.
 
 ```powershell

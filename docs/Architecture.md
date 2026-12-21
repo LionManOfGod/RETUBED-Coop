@@ -108,6 +108,32 @@ The trial offsets the desktop guest pose to avoid overlapping the host.
 Headset play uses real tracked positions.
 A scene transition stops tracking. There is no general reliable control channel yet.
 
+## Proximity voice
+
+The build uses Concentus 1.1.6 from NuGet. Its net35 assembly only requires
+mscorlib and System.Core. The 1.1.7 netstandard build required an assembly
+absent from the tested Unity runtime. Get-Codec checks the archive hash
+before extracting it. The managed codec is a separate local dependency.
+
+Type 7 carries a 20 ms mono Opus frame at 16 kHz, fixed at 24 kbit/s.
+The 100 bytes include the common header, uint32 sequence and sender time
+at offsets 32 and 36 and 60 bytes of audio at 40. There are no retries.
+Each stream has a 32-packet replay window and an eight-frame burst budget
+refilling at 50 Hz. Receivers check the bound sender, frame age and recent
+tracking. Guests submit to the host, which forwards only to other players
+within 20 m of the sender. Distance also gates local decoding. The host
+can relay a nearby pair even if the host is elsewhere. Combat allows
+standing and downed senders. This transport provides no confidentiality.
+
+A per-speaker jitter buffer waits 60 ms, reorders frames and uses Opus loss
+concealment across small gaps. Decoding runs on the main thread. A bounded
+PCM ring feeds a mono streaming AudioClip attached to the remote head with
+linear distance attenuation and Doppler disabled. The trial reads the same
+ring directly in silent mode and checks the expected remote tone frequency.
+Playback and microphone hardware remain unverified. Push-to-talk starts
+capture only when enabled and focused with a peer present. Release, pause,
+focus loss, incapacitation beyond downed state or session disposal ends it.
+
 ## Teammate pings
 
 Type 6 is a 56-byte message. The stream ID identifies the sender. Offsets
@@ -152,5 +178,6 @@ multiple-projectile rounds and latency compensation are pending.
 4. Prototype shared item ownership, ammunition and authoritative shots.
 5. Compare generated rooms and mods before facility entry.
 6. Add online rooms and relay after provider eligibility and SDK checks.
-7. Complete voice, verify ping gestures in VR, finish spectator and respawn handling, economy, isolated campaign saves and sandbox.
+7. Verify live voice and ping controls in VR. Add individual mute, spectator
+   and respawn handling, economy, isolated campaign saves and sandbox.
 8. Measure four-player performance and test full campaigns before release.

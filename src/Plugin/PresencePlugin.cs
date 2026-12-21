@@ -31,6 +31,7 @@ namespace RetubedCoop
         private bool sawDisconnect;
         private bool guest;
         private readonly Dictionary<ulong, RemoteTarget> targets = new Dictionary<ulong, RemoteTarget>();
+        private ProximityVoice voice;
         private PingTrial pingTrial;
         private PingDisplay pings;
         private ReviveTrial revive;
@@ -131,13 +132,17 @@ namespace RetubedCoop
                     {
                         tint = new MaterialPropertyBlock();
                         local = squad.Join(session.LocalId, player.MaxHealth);
-                        if (!guest) session.AllowPing = CanPing;
+                        if (!guest) session.AllowVoice = session.AllowPing = CanPing;
                         gate = new DownedFireGate(player);
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
                         enemies = new EnemyReplication(session, guest, items);
                         fire = new GuestFire(session, items, targets, clock, guest);
                     }
+                    string mode = Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE");
+                    if (pingTrial != null || (!smoke && mode != "Off"))
+                        voice = new ProximityVoice(session, avatars, !smoke && mode == "PushToTalk",
+                            pingTrial != null, guest);
                     Logger.LogInfo("Hub player found.");
                 }
                 if (sceneHandle != SceneManager.GetActiveScene().handle)
@@ -200,6 +205,16 @@ namespace RetubedCoop
                     }
                     SyncHealth(now);
                 }
+                if (voice != null && player.Head)
+                {
+                    try { voice.Update(player.Head, appliedPhase <= Life.Down, now); }
+                    catch (Exception error) when (!smoke)
+                    {
+                        Logger.LogWarning("Voice unavailable. " + error.Message);
+                        voice.Dispose();
+                        voice = null;
+                    }
+                }
                 if (smoke && avatars.Count == 1 && session.Accepted >= 20 &&
                     (pair || (simulated != null && simulated.Accepted >= 20)))
                 {
@@ -213,7 +228,7 @@ namespace RetubedCoop
                     }
                     if (now < resumeAt + (guest ? 2500 : 1000)) return;
                     if (!guest && (!sawDisconnect || session.Accepted < resumedPackets + 10)) return;
-                    if (pingTrial != null && (pings == null ||
+                    if (pingTrial != null && (!voice.Verified || pings == null ||
                         !pingTrial.Done(session, pings, player.Head.position, guest, now))) return;
                     if (revive != null && !revive.Done(now, player, local, probe, session)) return;
                     if (trial != null)
@@ -506,6 +521,8 @@ namespace RetubedCoop
         private void StopSession()
         {
             if (player && local != null) player.OnTakeDamage -= Damaged;
+            voice?.Dispose();
+            voice = null;
             pings?.Dispose();
             pings = null;
             gate?.Dispose();
@@ -523,6 +540,16 @@ namespace RetubedCoop
             foreach (var id in removed) RemoveAvatar(id);
             if (markerMaterial) Destroy(markerMaterial);
             markerMaterial = null;
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) voice?.StopMic();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused) voice?.StopMic();
         }
 
         private void OnDestroy() => StopSession();

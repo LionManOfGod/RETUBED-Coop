@@ -429,8 +429,90 @@ static class Program
         Console.WriteLine("PASS ping gesture, admission, relay, cooldown, spoof rejection, disconnect and expiry");
     }
 
+    static void Voice()
+    {
+        var encoder = new VoiceEncoder();
+        var stream = new VoiceStream();
+        var samples = new float[VoicePacket.Samples];
+        var frames = new byte[10][];
+        for (int f = 0; f < frames.Length; f++)
+        {
+            for (int i = 0; i < samples.Length; i++)
+                samples[i] = .2f * (float)Math.Sin(2 * Math.PI * 500 * i / VoicePacket.Rate);
+            frames[f] = (byte[])encoder.Encode(samples).Clone();
+        }
+        foreach (int i in new[] { 1, 0, 2, 4, 5, 6, 7, 8, 9 })
+            stream.Insert(unchecked(uint.MaxValue + (uint)i), frames[i], 0, 0);
+        stream.Update(59);
+        stream.Read(samples);
+        Check(Array.TrueForAll(samples, x => x == 0), "voice prebuffer");
+        stream.Update(240);
+        Check(stream.Invalid == 0 && stream.Decoded == 9 && stream.Concealed == 1, "Opus loss and reorder");
+        var pcm = new float[VoicePacket.Samples * 10];
+        stream.Read(pcm);
+        int crossings = 0;
+        for (int i = 1; i < pcm.Length; i++) if (pcm[i-1] <= 0 && pcm[i] > 0) crossings++;
+        Check(crossings > 75 && crossings < 130 && Array.Exists(pcm, x => x > .05f), "Opus tone round trip");
+        stream.Read(samples);
+        Check(Array.TrueForAll(samples, x => x == 0), "voice underrun");
+        stream.Reset();
+        var malformed = new byte[VoicePacket.Payload];
+        malformed[0] = 3; // Code 3 requires a nonzero Opus frame count.
+        stream.Insert(1, malformed, 0, 300);
+        stream.Update(360);
+        stream.Read(samples);
+        Check(stream.Invalid == 1 && Array.TrueForAll(samples, x => x == 0), "malformed voice is silent");
+        stream.Insert(2, frames[1], 0, 380);
+        stream.Update(380);
+        Check(stream.Decoded == 10, "decoder recovers after malformed frame");
+        var window = new VoiceWindow();
+        for (uint i = 0; i < 8; i++) Check(window.Accept(i, 0), "voice burst");
+        Check(!window.Accept(8, 0) && window.Accept(8, 20) && !window.Accept(8, 40), "voice rate and replay");
+
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(id, 1, bind);
+        using var a = new PoseSession(id, 1, bind, host.LocalEndpoint);
+        using var b = new PoseSession(id, 1, bind, host.LocalEndpoint);
+        using var c = new PoseSession(id, 1, bind, host.LocalEndpoint);
+        PoseFrame At(float x, uint sequence)
+        {
+            var pose = new TrackedPose(x, 1, 0, 0, 0, 0, 1);
+            return new PoseFrame(sequence, sequence * 20, pose, pose, pose);
+        }
+        int near = 0, far = 0, self = 0, local = 0;
+        a.VoiceReceived += (_,_,_,_,_) => self++;
+        host.VoiceReceived += (_,_,_,_,_) => local++;
+        b.VoiceReceived += (player,seq,data,offset,_) =>
+        {
+            Check(player == a.LocalId && seq == 0 && data[offset] == frames[0][0], "voice content");
+            near++;
+        };
+        c.VoiceReceived += (_,_,_,_,_) => far++;
+        for (uint i = 1; i <= 3; i++)
+        {
+            host.Publish(At(40, i)); a.Publish(At(0, i)); b.Publish(At(19, i)); c.Publish(At(20, i));
+            Thread.Sleep(12);
+            host.Pump(i * 20);
+        }
+        using var spoof = new UdpClient(bind);
+        var bytes = new byte[VoicePacket.Size];
+        VoicePacket.Encode(bytes, id.ToByteArray(), 1, a.LocalId, 22, 70, frames[0]);
+        spoof.Send(bytes, bytes.Length, host.LocalEndpoint);
+        spoof.Send(bytes, bytes.Length, b.LocalEndpoint);
+        Check(a.SendVoice(frames[0], 70) && !a.SendVoice(new byte[1], 70), "voice payload size");
+        Thread.Sleep(20);
+        host.Pump(75);
+        Thread.Sleep(20);
+        a.Pump(80); b.Pump(80); c.Pump(80);
+        Check(near == 1 && self == 0 && local == 0 && far == 0 && host.Rejected > 0 &&
+            b.Rejected > 0, "voice routing and spoofing");
+        Console.WriteLine("PASS Opus, loss concealment, jitter, replay, proximity and guest-to-guest voice");
+    }
+
     static void Main()
     {
+        Voice();
         Pings();
         Revives();
         Codec();
