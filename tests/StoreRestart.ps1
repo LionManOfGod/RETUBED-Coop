@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial)
+param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial,[switch]$Handoff)
+if ($Handoff) { $Cash = $true; $Bundle = $true; if ($Partial) { throw 'Run the two bundle tests separately.' } }
 if ($Partial) { $Cash = [switch]$true; $Bundle = [switch]$true }
 if ($BeforeCredit) { $Deposit = [switch]$true }
 if ($Deposit -and ($Bundle -or $Trade)) { throw 'Use -Deposit separately.' }
@@ -14,6 +15,7 @@ $proof = "$lab/purchase-$fixture"
 $vars = @{
     RETUBED_COOP_TRIAL_PURCHASE = 'write'
     RETUBED_COOP_PURCHASE_LAB = $proof
+    RETUBED_COOP_TRIAL_CASH_HANDOFF = [int]$Handoff.IsPresent
     RETUBED_COOP_TRIAL_PARTIAL = [int]$Partial.IsPresent
     RETUBED_COOP_TRIAL_PRE_CREDIT = [int]$BeforeCredit.IsPresent
     RETUBED_COOP_TRIAL_DEPOSIT = [int]$Deposit.IsPresent
@@ -141,6 +143,12 @@ try {
         throw 'Unexpected receipt after pickup.'
     }
     foreach ($file in $hashes.Keys) {
+        if ($Handoff) {
+            if ([BitConverter]::ToInt32([IO.File]::ReadAllBytes($file),20) -ne 50 -or
+                [BitConverter]::ToInt32([IO.File]::ReadAllBytes("$file.bak"),20) -ne 0 -or
+                (Test-Path -LiteralPath "$file.deposit")) { throw 'Incorrect holder payment after bundle handoff.' }
+            continue
+        }
         if ($Partial -and (Split-Path (Split-Path $file) -Leaf) -eq 'host') {
             if ([BitConverter]::ToInt32([IO.File]::ReadAllBytes($file),20) -ne 100 -or
                 [BitConverter]::ToInt32([IO.File]::ReadAllBytes("$file.bak"),20) -ne 50 -or
@@ -149,6 +157,7 @@ try {
         }
         if ((Get-FileHash -LiteralPath $file).Hash -ne $hashes[$file]) { throw "Pickup changed $file" }
     }
+    if ($Handoff) { Write-Host 'PASS two slot contacts, host and guest each received 50 once.'; return }
     if ($Partial) { Write-Host 'PASS bundle paid 50 then 100 to holder only through locked retry.'; return }
     Write-Host "PASS host pickup of $units item(s) after restart and save lock with unchanged account files."
 } finally {

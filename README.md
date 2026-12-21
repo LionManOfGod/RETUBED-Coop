@@ -576,7 +576,8 @@ current holder gets the deposit, even if a teammate withdrew the coin.
 Unheld coins receive no credit. Each withdrawal creates one shared physical
 coin. Campaign wallets persist on the host. Uncollected Hub withdrawals
 return at the same ATM when the host reopens the campaign slot. Anyone
-can collect the coin. Once picked up it follows the usual loose-item rules.
+can collect the coin. Pickup ends withdrawal recovery. A dropped coin is
+ordinary loot. Losing it gives no refund and the ATM won't replace it.
 Once the host records a deposit decision, a restart finishes crediting
 the holder. A loose coin can still be lost if the host stops before that
 decision. Back up the entire slot including pending files.
@@ -592,7 +593,9 @@ fresh processes and verifies recovery and pickup under a save lock.
 Add `-Bundle` to leave one withdrawal from each wallet at the machine
 and test the native two-coin grab. Run `./tests/StoreRestart.ps1 -Partial`
 to test both deposits with a locked save between them. This uses a native
-hand and scripted deposit timing.
+hand and scripted deposit timing. Run `./tests/StoreRestart.ps1 -Handoff`
+to put a two-coin bundle against the physical slot, release the second
+coin and let the guest deposit it. Each wallet should finish with 50.
 
 Run `./tests/StoreRestart.ps1 -Deposit` separately to lock a guest save
 during a deposit and interrupt the disposable host after the retry saves

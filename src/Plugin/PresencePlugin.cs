@@ -568,7 +568,7 @@ namespace RetubedCoop
                         }
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber > 0 && RejoinTrial == null)
                             frame = campaign.CarryPose(shared, appearance.Mounts(frame));
-                        if (bankingTrial || CashRestart) frame = bank.Reach(frame, now);
+                        if (bankingTrial || CashRestart || (StoreRestart == "read" && SharedAtms.HandoffTrial)) frame = bank.Reach(frame, now);
                         if (revive != null)
                         {
                             frame = revive.Reach(frame, session, guest, BodyFor);

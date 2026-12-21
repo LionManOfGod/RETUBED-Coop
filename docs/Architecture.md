@@ -844,7 +844,8 @@ recovery removes the decision without another payment. A mismatched file
 blocks recovery. Keep the whole campaign slot together during backup,
 including pending files. A crash before the decision can still lose a
 loose coin picked up earlier. Collected loose cash follows normal item
-rules and gets no separate recovery record. Each successful contact
+rules and gets no separate recovery record. A drop or transfer never
+reopens a withdrawal or refunds the original owner. Each successful contact
 credits one coin. The game returns the last coin of a two-coin bundle
 to the hand, and the next contact checks its current holder again.
 Dropped and hip-stored coins cannot credit an account. Campaign wallets survive

@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 53 ATM handoff
+
+`StoreRestart.ps1 -Handoff -ResumeFixture 6ccd5272-9d69-4c93-84e7-3ed5b7221ba6` used a copy of the two outstanding 50-unit withdrawals. Host `player_20261221_160351.log` and guest `player_20261221_160403.log` passed with zero exceptions. The host could not pick up the bundle while the receipt file was locked. The retry retired both receipts. The desktop fixture positioned the held bundle at the slot during physics ticks because a single move let the simulated hand pull it back to spawn. The real slot trigger paid the host 50 and left the second coin in hand. The test released that coin at the outlet. The guest grabbed it over the network and deposited it at the slot. Both account files held 50, both backups held zero and no pending decision or shared coin remained. This covers sequential pickup on one PC. Simultaneous grabs, packet loss and headset handling remain open.
+
+The `-Partial` regression on the same fixture passed with host `player_20261221_160434.log` and guest `player_20261221_160446.log`. The locked second deposit left the host at 50. Retry raised the host to 100 once and left the guest at zero. Both logs reported zero exceptions.
+
 ## Protocol 53 second campaign payouts
 
 The starting fixture is a copy of the same completed six-facility profile for each route. Work orders are scripted after returning to the Hub. Each account should receive two generated assignment payments and one story payment, totaling 23 cash, 11 XP, 3 meat, 4 metal, 5 mustard and one matching serialized container. Spending 1 meat, 2 metal and 3 mustard should leave 2 of each on reopening. The restart check compares the saved accounts, spending records and history byte for byte, compares the work-order fields and checks each live player's ledger, XP, balance, stash count and applied resources.

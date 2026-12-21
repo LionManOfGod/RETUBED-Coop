@@ -50,6 +50,8 @@ namespace RetubedCoop
             if (phase == "write") return guest && File.Exists(Proof("committed"));
             if (File.Exists(Proof("collected")))
             {
+                if (guest && SharedAtms.HandoffTrial && (session.LocalBalance != 50 ||
+                    shared.States().Any(x => x.Content == uint.Parse(File.ReadAllText(Proof("collected")))))) return false;
                 if (guest && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PARTIAL") == "1" &&
                     (session.LocalBalance != 0 || shared.States().Any(x => x.Content == uint.Parse(File.ReadAllText(Proof("collected"))))))
                     return false;
@@ -83,6 +85,12 @@ namespace RetubedCoop
                 if (!File.Exists(Proof("observed")) && session.LocalBalance == 0 &&
                     shared.States().Count(x => x.Content == content && x.Owner == 0) == ids.Length)
                     Signal("observed",content.ToString());
+                return false;
+            }
+            if (SharedAtms.HandoffTrial && SharedAtms.CheckHandoff(content))
+            {
+                if (records.Reopen().Deliveries.Count != 0) throw new InvalidOperationException("Outstanding cash after handoff.");
+                Signal("collected",content.ToString());
                 return false;
             }
             if (!File.Exists(Proof("observed")) || parcels.Count == 0) return false;
@@ -127,6 +135,12 @@ namespace RetubedCoop
                 Grab();
                 if (hand.HoldingInteractable != parcel || parcels.Count != 0 || records.Reopen().Deliveries.Count != 0)
                     throw new InvalidOperationException("Host pickup retry did not commit.");
+                if (SharedAtms.HandoffTrial)
+                {
+                    AvatarSource.PrepareDesktopHands(player);
+                    SharedAtms.BeginHandoff(hand,parcel);
+                    return false;
+                }
                 if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PARTIAL") == "1")
                 {
                     try { SharedAtms.TrialBundle(hand,parcel); }

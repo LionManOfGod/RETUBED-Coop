@@ -11,6 +11,23 @@ using Object = UnityEngine.Object;
 
 namespace RetubedCoop
 {
+    // The desktop player pulls held objects back to the spawn point each tick.
+    [DefaultExecutionOrder(31000)]
+    internal sealed class BundleSlotTrial : MonoBehaviour
+    {
+        internal Rigidbody Body;
+        internal Vector3 Target;
+
+        private void FixedUpdate()
+        {
+            if (!Body) return;
+            Body.rotation = Quaternion.identity;
+            Body.position = Target - Body.centerOfMass;
+            Body.linearVelocity = Vector3.zero;
+            Body.angularVelocity = Vector3.zero;
+        }
+    }
+
     internal sealed class SharedAtms : IDisposable
     {
         private sealed class Machine
@@ -50,6 +67,7 @@ namespace RetubedCoop
         public SharedAtms(PoseSession session, Wallets wallets, SharedItems shared, Player player,
             Func<ulong, bool> standing, bool guest, bool trial, SharedStores hub)
         {
+            handoff = HandoffTrial;
             this.session = session;
             this.wallets = wallets;
             this.hub = guest || session.Playing ? null : hub;
@@ -71,7 +89,7 @@ namespace RetubedCoop
                 ids.Add(id, machine);
                 slots.Add(slot, machine);
                 machines.Add(ui, machine);
-                if (trial)
+                if (trial || handoff)
                 {
                     test = machine;
                     var option = Array.Find(ui.denominations, x => x.amount == 50);
@@ -79,7 +97,12 @@ namespace RetubedCoop
                         throw new InvalidOperationException("Missing test denomination.");
                 }
             }
-            if (trial && test == null) throw new InvalidOperationException("Missing Hub ATM.");
+            if ((trial || handoff) && test == null) throw new InvalidOperationException("Missing Hub ATM.");
+            if (handoff)
+            {
+                slotPoint = test.Slot.GetComponentsInChildren<Collider>().First(c => c.isTrigger).bounds.center;
+                Debug.Log($"[ATM] Handoff slot={slotPoint} outlet={test.Outlet.position}");
+            }
             if (machines.Count == 0) return;
             try
             {
@@ -153,6 +176,78 @@ namespace RetubedCoop
             }
         }
 
+        internal static bool HandoffTrial => Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CASH_HANDOFF") == "1" &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") == "read";
+        private Interactable bundleRoot, remainder;
+        private InteractionHand trialHand;
+        private bool moved, passed;
+        private readonly bool handoff;
+        private int contacts;
+
+        internal static void BeginHandoff(InteractionHand hand,Interactable root)
+        {
+            var bank = active;
+            var bundle = root.GetComponent<MultiGrabInstance>();
+            if (!bundle || bundle.children.Count != 2) throw new InvalidOperationException("Expected two held coins.");
+            bank.bundleRoot = root;
+            bank.remainder = bundle.children[1].interactable;
+            bank.trialHand = hand;
+            hand.doNotDrop.Set(30);
+            bank.started = bank.now;
+            Debug.Log("[ATM] Bundle ready for physical slot contact.");
+        }
+
+        internal static bool CheckHandoff(uint content)
+        {
+            var bank = active;
+            if (!bank.trialHand) return false;
+            var host = bank.session.LocalId;
+            var guest = bank.session.Tracks.Keys.Single();
+            int a = bank.wallets.Balance(host), b = bank.wallets.Balance(guest);
+            if (bank.now-bank.started > 18000)
+                throw new TimeoutException($"Handoff stalled contacts={bank.contacts} host={a} guest={b} moved={bank.moved} passed={bank.passed}");
+            if (!bank.moved)
+            {
+                if (a != 0 || b != 0 || bank.trialHand.HoldingInteractable != bank.bundleRoot)
+                    throw new InvalidOperationException("Bundle grip changed before deposit.");
+                var driver = bank.bundleRoot.gameObject.AddComponent<BundleSlotTrial>();
+                driver.Body = bank.bundleRoot.Rigidbody;
+                driver.Target = bank.slotPoint;
+                bank.moved = true;
+                return false;
+            }
+            if (!bank.passed)
+            {
+                if (a == 0)
+                {
+                    if (bank.now-bank.started > 5000)
+                    {
+                        DownedFireGate.Release(bank.trialHand);
+                        throw new TimeoutException($"Bundle position={bank.bundleRoot.Rigidbody.position}");
+                    }
+                    return false;
+                }
+                if (a != 50 || b != 0 || bank.trialHand.HoldingInteractable != bank.remainder || bank.contacts != 1)
+                    throw new InvalidOperationException("Wrong holder or missing remainder after first contact.");
+                bank.wallets.Account(host).VerifyCheckout(50,false);
+                DownedFireGate.Release(bank.trialHand);
+                var rb = bank.remainder.Rigidbody;
+                rb.position = bank.test.Outlet.position;
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                bank.passed = true;
+                Debug.Log("[ATM] PASS first contact paid host, released second coin.");
+                return false;
+            }
+            if (b == 0) return false;
+            if (a != 50 || b != 50 || bank.contacts != 2 || bank.remainder ||
+                bank.shared.States().Any(s => s.Content == content)) return false;
+            bank.wallets.Account(host).VerifyCheckout(50,false);
+            bank.wallets.Account(guest).VerifyCheckout(50,false);
+            Debug.Log("[ATM] PASS second contact paid guest only.");
+            return true;
+        }
+
         private bool blockedTrial;
         private bool DepositTrial => trial && hub != null &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DEPOSIT") == "1";
@@ -200,7 +295,9 @@ namespace RetubedCoop
             }
             machine.NextDeposit = bank.now + 200;
             bank.sendAt = 0;
-            if (bundle) bundle.RemoveChild(bundle.children[0]);
+            if (bundle)
+                DownedFireGate.WithHandCollider(handItem.MainHoldingHand, () => bundle.RemoveChild(bundle.children[0]));
+            if (bank.handoff) bank.contacts++;
             bank.shared.Consume(item);
             if (bank.trial)
             {
@@ -317,7 +414,13 @@ namespace RetubedCoop
 
         public PoseFrame Reach(PoseFrame frame, long time)
         {
-            if (!trial || !guest || requested || finished) return frame;
+            if ((!trial && !handoff) || !guest || requested || finished) return frame;
+            if (handoff && firstCoin == 0)
+            {
+                var coins = shared.States().Where(s => s.Content == trialCoin).ToArray();
+                if (coins.Length >= 2) { moved = true; return frame; }
+                if (!moved || coins.Length != 1 || coins[0].Owner != 0 || session.LocalBalance != 0) return frame;
+            }
             foreach (var state in shared.States())
             {
                 if (state.Content != trialCoin) continue;
