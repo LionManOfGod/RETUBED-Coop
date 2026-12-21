@@ -469,6 +469,10 @@ try {
                 throw 'Missing host original or guest preview cleanup after recall.'
             }
             if ($env:RETUBED_COOP_TRIAL_DISCONNECT -eq '1') {
+                if (@(Select-String -LiteralPath $log.FullName -SimpleMatch '[Disconnect] Dropped wearable slot=0 ').Count -ne 1 -or
+                    @(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] PASS removed original guest headwear.').Count -ne 1) {
+                    throw 'Expected one physical headwear drop and one guest removal.'
+                }
                 foreach ($proof in @('[Disconnect] PASS retained avatar and released physical belt item at 30 seconds.',
                         'Reconnected to standing avatar.',
                         'PASS verified new guest endpoint on reconnect.')) {

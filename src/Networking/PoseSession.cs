@@ -227,6 +227,7 @@ namespace RetubedCoop
 
             expired.Clear();
             ExpirePacks(now);
+            ExpireWear(now);
             foreach (var enemy in enemies)
                 if (now - enemy.Value.ReceivedAt >= RemoteTrack.TimeoutMs) expired.Add(enemy.Key);
             foreach (ulong id in expired) enemies.Remove(id);
@@ -273,6 +274,7 @@ namespace RetubedCoop
             if (CampaignSeed.HasValue && !Playing) return false;
             if (host == null && length >= 4 && incoming[3] == 4) return ReceiveShot(source, length, now);
             if (length >= 4 && incoming[3] == 12) return ReceiveBalance(length);
+            if (length >= 4 && incoming[3] == 50) return ReceiveWear(length);
             if (length >= 4 && (incoming[3] == 48 || incoming[3] == 49)) return ReceiveRoute(source,length,now);
             if (length >= 4 && (incoming[3] == 46 || incoming[3] == 47)) return ReceiveResume(source,length);
             if (length >= 4 && incoming[3] == 45) return ReceiveBlast(length);
@@ -364,6 +366,7 @@ namespace RetubedCoop
                 if (!track.Accept(packet.Frame, now)) return false;
                 track.NextResume = 0;
                 track.ResumedThrough = null;
+                droppedWear.Remove(id);
                 checks.Remove(id);
                 inactive.Remove(id);
                 tracks.Add(id, track);

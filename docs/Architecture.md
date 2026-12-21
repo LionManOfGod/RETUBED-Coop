@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v37 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v38 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -249,7 +249,9 @@ inventory scripts, physics or interactions are instantiated.
 
 Players send a complete appearance snapshot at most every 100 ms. It
 includes sequence, pose timestamp, height, pocket count, nine wearable
-IDs, three gear mounts and up to 24 visible pocket items. Each item
+IDs, three gear mounts, six pairs of wearable tokens and instance seeds
+and up to 24 visible pocket items. Each pair occupies eight bytes starting
+at offset 168. A zero token excludes that slot from physical drops. Each pocket item
 uses 36 bytes for catalog ID, pose relative to head yaw and scale.
 The low byte of the count stores the number of pockets and the upper
 bits count trailing 40-byte fittings. Each fitting identifies a pocket
@@ -259,7 +261,7 @@ replaces the entire list, with up to 24 fittings even at full pocket capacity.
 Type 27 carries snapshots up to 1200 bytes. Larger snapshots use type 35
 for the first 1200 bytes and type 36 for the remainder with a repeated
 40-byte header, sequence and timestamp. Each receiver buffers at most one
-incomplete snapshot per player (1992 bytes). Pages may arrive in either
+incomplete snapshot per player (2040 bytes). Pages may arrive in either
 order. Only a complete, validated snapshot replaces the visible gear or
 gets relayed. The next full update recovers from loss.
 Types 28 and 29 send left and right glove roots relative to the
@@ -1007,16 +1009,22 @@ the last pose. The deadline matches private extractor recovery.
 
 After three seconds the route expires. Each peer retains the last avatar
 in the level. The host disables its hitboxes, AI targeting and participation
-in revives and wipe checks. Health is retained. The frozen appearance of
-personal gear is visual only. Personal-only loadouts and wearables do not
-yet have authoritative physical drops. The host removes disconnected
+in revives and wipe checks. Health is retained. For simple noncosmetic wearables, the host checks
+the latest appearance was received within one second of the last pose,
+validates the catalog slot and reconstructs one physical item with the
+same seed. Only successful registrations clear the visual. Type 50
+(40 bytes) repeats the appearance sequence and dropped-slot mask to the
+remaining observers every 500 ms. Personal-only weapons, loaded rigs,
+bags and items with extra serialized state are excluded. Cosmetic
+clothing stays on the avatar. The host removes disconnected
 members from the travel list when changing levels or returning to the Hub.
 
 A fresh pose from the original guest ID and party endpoint requests a
-return. The host sends type 46 (68 bytes) with the last accepted sequence,
-head pose and height. The guest teleports once and acknowledges with
-type 47 (40 bytes), including the anchor sequence and last pre-teleport
-sequence. Retries repeat the acknowledgment. The host accepts movement
+return. The host sends type 46 (92 bytes) with the last accepted sequence,
+head pose, height and six dropped item tokens. The guest teleports once,
+removes only the original objects identified by those tokens and
+acknowledges with type 47 (44 bytes), including the anchor sequence,
+last pre-teleport sequence and cleared-slot mask. Retries repeat the acknowledgment. The host accepts movement
 again only after a newer pose. A new process cannot claim the old body.
 There is no host migration.
 

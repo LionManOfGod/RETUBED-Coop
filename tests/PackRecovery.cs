@@ -25,6 +25,24 @@ static partial class Program
         Guest(70);
         Check(guest.Playing && host.Playing,"recovery campaign start");
         guest.Publish(Frame(2,80));
+        var wear = new Appearance { Height=1.65f };
+        wear.Worn[0] = 43;
+        wear.WearTokens[0] = 75;
+        wear.WearSeeds[0] = -456;
+        wear.Worn[1] = 52;
+        wear.WearTokens[1] = 76;
+        guest.PublishLook(wear,0);
+        int drops = 0;
+        host.DropWearable = (owner,slot,item,seed,head) =>
+        {
+            if (slot == 1) return false;
+            Check(owner == guest.LocalId && slot == 0 && item == 43 && seed == -456 &&
+                head.Equals(Frame(2,80).Head),"drop exact wearable at frozen pose");
+            drops++;
+            return true;
+        };
+        var originals = new HashSet<uint> {75,76,77};
+        guest.RemoveWearable = token => originals.Remove(token);
         Host(90);
         var returned = new HashSet<uint>();
         var previews = new HashSet<uint>();
@@ -67,9 +85,12 @@ static partial class Program
         Check(host.Parked(guest.LocalId) && host.HoldEquipment(guest.LocalId,30089) &&
             !host.HoldEquipment(guest.LocalId,30090), "stationary avatar outlives equipment grace");
         Host(30089);
+        Check(drops == 0 && host.Looks[guest.LocalId].Worn[0] == 43,"headwear retained through grace");
         Check(guest.Transferring && returned.Count == 0 && credited == 1,"preserve temporary disconnect");
         Host(30090);
         Host(30100);
+        Check(drops == 1 && host.Looks[guest.LocalId].Worn[0] == 0 && host.Looks[guest.LocalId].Worn[1] == 52,
+            "one physical drop, retain unsuccessful slot");
         Check(returned.SetEquals(new uint[]{2,3}) && credited == 1,"recover stored and unconfirmed without credit");
         int restored = 0;
         guest.RestorePosition = (pose,height) =>
@@ -83,6 +104,8 @@ static partial class Program
         Host(30280);
         Guest(30290);
         Host(30300);
+        Check(originals.SetEquals(new uint[]{76,77}) && drops == 1,"only committed item removed across duplicate replies");
+        Console.WriteLine("PASS parked wearable drop, failed slot and exact original cleanup");
         Check(host.Parked(guest.LocalId) && restored == 1,"repeat resume cannot teleport twice");
         guest.Publish(Frame(5,30310));
         Host(30320);
@@ -145,15 +168,20 @@ static partial class Program
             }
         }
         Console.WriteLine("PASS guest extraction save retries, duplicate suppression and permanent failure rollback");
-        Host(40000);
+        guest.Publish(Frame(8,34290));
+        guest.PublishLook(wear,0);
+        Host(34300);
+        Check(host.Looks[guest.LocalId].Worn[0] == 43,"stale trial wearable received before repeated disconnect");
+        Host(65000);
+        Check(drops == 1,"replayed wearable token cannot create another drop");
         Check(host.Parked(guest.LocalId),"second interruption holds the avatar");
-        host.PullExit(40010,handle:7);
+        host.PullExit(65010,handle:7);
         host.ConfirmLayout(98);
-        Host(40020);
+        Host(65020);
         Check(host.Playing && host.StageNumber == 1 && !host.Parked(guest.LocalId) &&
             !host.Tracks.ContainsKey(guest.LocalId),"offline player cannot block next level");
-        guest.Publish(Frame(8,40030));
-        Host(40040);
+        guest.Publish(Frame(9,65030));
+        Host(65040);
         Check(host.Tracks.Count == 0,"old level pose cannot revive an expired avatar");
         Console.WriteLine("PASS disconnected avatar removal on next level and stale room rejection");
     }

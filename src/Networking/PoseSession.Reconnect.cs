@@ -15,7 +15,7 @@ namespace RetubedCoop
         }
 
         internal Action<TrackedPose,float> RestorePosition;
-        private readonly byte[] resumePacket = new byte[68];
+        private readonly byte[] resumePacket = new byte[68+Appearance.PhysicalSlots*4];
         private uint? restoredSequence;
         private uint restoredThrough;
 
@@ -32,6 +32,7 @@ namespace RetubedCoop
             PosePacket.Write(resumePacket,32,track.Latest.Sequence);
             PosePacket.WritePose(resumePacket,36,track.Latest.Head);
             PosePacket.WriteFloat(resumePacket,64,looks.TryGetValue(id,out var look) && look.Seen[0] ? look.Height : 1.65f);
+            WriteWear(id);
             Send(resumePacket,source,resumePacket.Length);
             return false;
         }
@@ -41,10 +42,12 @@ namespace RetubedCoop
             if (!Playing) return false;
             if (host == null)
             {
-                if (!PosePacket.ReadHeader(incoming,length,session,room,47,40,out var id) ||
+                if (!PosePacket.ReadHeader(incoming,length,session,room,47,44,out var id) ||
                     !party.TryGetValue(id,out var peer) || !peer.Equals(source) ||
                     !inactive.TryGetValue(id,out var track) || track.NextResume == 0 ||
                     PosePacket.Read(incoming,32) != track.Latest.Sequence) return false;
+                droppedWear.TryGetValue(id,out var receipt);
+                if (PosePacket.Read(incoming,40) != (receipt?.Mask ?? 0)) return false;
                 uint through = PosePacket.Read(incoming,36);
                 if (unchecked((int)(through - track.Latest.Sequence)) <= 0) return false;
                 track.ResumedThrough = through;
@@ -64,10 +67,12 @@ namespace RetubedCoop
                 restoredThrough = localFrame.Sequence;
                 restoredSequence = anchor;
             }
+            uint mask = ClearWear();
             PosePacket.WriteHeader(resumePacket,session,room,47,LocalId);
             PosePacket.Write(resumePacket,32,anchor);
             PosePacket.Write(resumePacket,36,restoredThrough);
-            Send(resumePacket,host,40);
+            PosePacket.Write(resumePacket,40,mask);
+            Send(resumePacket,host,44);
             return true;
         }
     }

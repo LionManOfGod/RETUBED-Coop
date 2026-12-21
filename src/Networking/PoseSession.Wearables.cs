@@ -1,0 +1,88 @@
+using System;
+using System.Collections.Generic;
+
+namespace RetubedCoop
+{
+    public sealed partial class PoseSession
+    {
+        internal Func<ulong,int,uint,int,TrackedPose,bool> DropWearable;
+        internal Action<uint> RemoveWearable;
+        private sealed class WearReceipt
+        {
+            internal readonly uint[] Tokens = new uint[Appearance.PhysicalSlots];
+            internal uint Sequence, Mask;
+            internal long Next;
+        }
+        private readonly Dictionary<ulong,WearReceipt> droppedWear = new();
+        private readonly HashSet<(ulong,uint)> transferredWear = new();
+        private readonly byte[] wearPacket = new byte[40];
+
+        private void ExpireWear(long now)
+        {
+            if (host != null || !Playing || DropWearable == null) return;
+            foreach (var pair in inactive)
+            {
+                ulong id = pair.Key;
+                var track = pair.Value;
+                if (now-track.ReceivedAt < EquipmentGraceMs || !looks.TryGetValue(id,out var look) ||
+                    !look.Seen[0] || track.ReceivedAt-look.Received[0] > 1000) continue;
+                if (!droppedWear.TryGetValue(id,out var receipt))
+                {
+                    receipt = new WearReceipt { Sequence=look.Sequence[0] };
+                    droppedWear.Add(id,receipt);
+                    for (int i=0; i<Appearance.PhysicalSlots; i++)
+                    {
+                        uint token = look.WearTokens[i];
+                        if (token == 0 || token > 1024 || transferredWear.Contains((id,token)) ||
+                            !DropWearable(id,i,look.Worn[i],look.WearSeeds[i],track.Latest.Head)) continue;
+                        transferredWear.Add((id,token));
+                        receipt.Tokens[i] = token;
+                        receipt.Mask |= 1u << i;
+                        look.Worn[i] = 0;
+                    }
+                    // A handshake crossing the deadline needs the new receipts.
+                    if (receipt.Mask != 0) { track.ResumedThrough = null; track.NextResume = 0; }
+                }
+                if (receipt.Mask == 0 || now < receipt.Next) continue;
+                receipt.Next = now+500;
+                PosePacket.WriteHeader(wearPacket,session,room,50,id);
+                PosePacket.Write(wearPacket,32,receipt.Sequence);
+                PosePacket.Write(wearPacket,36,receipt.Mask);
+                Broadcast(wearPacket,id,40);
+            }
+        }
+
+        private bool ReceiveWear(int length)
+        {
+            if (host == null || !Playing || !PosePacket.ReadHeader(incoming,length,session,room,50,40,out var id) ||
+                !Parked(id) || !looks.TryGetValue(id,out var look) || !look.Seen[0] ||
+                unchecked((int)(PosePacket.Read(incoming,32)-look.Sequence[0])) < 0) return false;
+            uint mask = PosePacket.Read(incoming,36);
+            if (mask == 0 || mask >= 1u << Appearance.PhysicalSlots) return false;
+            for (int i=0; i<Appearance.PhysicalSlots; i++)
+                if ((mask & (1u << i)) != 0) look.Worn[i] = 0;
+            return true;
+        }
+
+        private void WriteWear(ulong id)
+        {
+            droppedWear.TryGetValue(id,out var receipt);
+            for (int i=0; i<Appearance.PhysicalSlots; i++)
+                PosePacket.Write(resumePacket,68+i*4,receipt?.Tokens[i] ?? 0);
+        }
+
+        private uint ClearWear()
+        {
+            uint mask = 0;
+            for (int i=0; i<Appearance.PhysicalSlots; i++)
+            {
+                uint token = PosePacket.Read(incoming,68+i*4);
+                if (token == 0) continue;
+                if (RemoveWearable == null) continue;
+                RemoveWearable(token);
+                mask |= 1u << i;
+            }
+            return mask;
+        }
+    }
+}

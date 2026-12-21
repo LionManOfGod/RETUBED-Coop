@@ -132,6 +132,13 @@ namespace RetubedCoop
             parts[i] = null;
         }
 
+        internal void SyncParkedWear(Appearance look)
+        {
+            if (!built) return;
+            for (int i=0; i<Appearance.PhysicalSlots; i++)
+                if (look.Worn[i] == 0 && parts[i]?.Id != 0) Dress(i,0);
+        }
+
         private void Dress(int i, uint id)
         {
             if (parts[i]?.Id == id) return;

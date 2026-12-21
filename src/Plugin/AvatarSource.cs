@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace RetubedCoop
 {
-    internal sealed class AvatarSource
+    internal sealed partial class AvatarSource
     {
         private static readonly System.Reflection.FieldInfo Proxy = AccessTools.Field(typeof(Pocket), "proxyRenderer");
         private static readonly System.Reflection.FieldInfo WornPrefab = AccessTools.Field(typeof(WearableSlot), "wearingPrefabInst");
@@ -74,6 +74,8 @@ namespace RetubedCoop
             }
             Held(player.LeftInteractionHand, 0);
             Held(player.RightInteractionHand, 1);
+            System.Array.Clear(look.WearTokens,0,Appearance.PhysicalSlots);
+            System.Array.Clear(look.WearSeeds,0,Appearance.PhysicalSlots);
             pockets.Clear();
             leftHolster = rightHolster = null;
             System.Array.Clear(mounts, 0, mounts.Length);
@@ -84,6 +86,7 @@ namespace RetubedCoop
                 look.Worn[i] = 0;
                 if (!worn || !worn.Def || !worn.Def.Item) continue;
                 catalog.TryGetId(worn.Def.Item, out look.Worn[i]);
+                if (i < Appearance.PhysicalSlots) RememberWear(i);
                 var gear = (GameObject)WornPrefab.GetValue(slots[i]);
                 if (!gear) gear = slots[i].Storage.storableRoot;
                 if (gear && i >= 2 && i <= 4)

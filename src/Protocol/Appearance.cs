@@ -6,7 +6,10 @@ namespace RetubedCoop
     public sealed class Appearance
     {
         public const int Slots = 9, Capacity = 24, Fingers = 26;
-        public const int Header = 168, MaxSize = 1200, FittingSize = 40, MaxFittings = 24;
+        internal const int PhysicalSlots = 6;
+        internal readonly uint[] WearTokens = new uint[PhysicalSlots];
+        internal readonly int[] WearSeeds = new int[PhysicalSlots];
+        public const int Header = 168 + PhysicalSlots*8, MaxSize = 1200, FittingSize = 40, MaxFittings = 24;
         internal const int MaxSnapshot = Header + Capacity * 36 + MaxFittings * FittingSize;
         internal const byte First = 35, Last = 36;
         internal const int Prefix = 40;
@@ -56,6 +59,11 @@ namespace RetubedCoop
             PosePacket.Write(b, 44, (uint)(Count | (fitted << 8)));
             for (int i = 0; i < Slots; i++) PosePacket.Write(b, 48 + 4*i, Worn[i]);
             for (int i=0; i<3; i++) PosePacket.WritePose(b,84+i*28,Gear[i]);
+            for (int i=0; i<PhysicalSlots; i++)
+            {
+                PosePacket.Write(b,168+i*8,WearTokens[i]);
+                PosePacket.Write(b,172+i*8,unchecked((uint)WearSeeds[i]));
+            }
             for (int i = 0; i < Count; i++)
             {
                 int at = Header + i*36;
@@ -160,6 +168,11 @@ namespace RetubedCoop
                     if (!mount.Empty && !Local(mount,3f)) return false;
                 }
                 for (int i=0; i<3; i++) Gear[i] = PosePacket.ReadPose(b,84+i*28);
+                for (int i=0; i<PhysicalSlots; i++)
+                {
+                    WearTokens[i] = PosePacket.Read(b,168+i*8);
+                    WearSeeds[i] = unchecked((int)PosePacket.Read(b,172+i*8));
+                }
                 Height = height;
                 Count = (int)n;
                 for (int i = 0; i < Slots; i++) Worn[i] = PosePacket.Read(b, 48 + 4*i);

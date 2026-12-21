@@ -119,6 +119,8 @@ namespace RetubedCoop
             looks.Clear();
             OrderBoard = orderPending = null;
             checks.Clear();
+            droppedWear.Clear();
+            transferredWear.Clear();
             nextRenewal = 0;
             restoredSequence = null;
             inactive.Clear();

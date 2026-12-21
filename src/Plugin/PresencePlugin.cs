@@ -381,6 +381,16 @@ namespace RetubedCoop
                             pingTrial != null, guest);
                     if (items == null) items = new CombatItems();
                     appearance = new AvatarSource(player, items);
+                    if (session.Playing)
+                    {
+                        if (guest)
+                        {
+                            session.RemoveWearable = appearance.RemoveWear;
+                            if (DisconnectTrial) appearance.EquipDisconnectTrial();
+                        }
+                        else session.DropWearable = (id,slot,content,seed,head) =>
+                            appearance.DropWear(shared,slot,content,seed,head);
+                    }
                     trialLook = smoke && pair && campaign == null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOOK") == "1";
                     if (trialLook) appearance.DressTrial(guest);
                     if (combatTest && guest && RemoteHitbox.ArmorTrial) appearance.ArmorTrial();
@@ -916,6 +926,8 @@ namespace RetubedCoop
                     }
                     continue;
                 }
+                if (session.Looks.TryGetValue(id,out var frozen) && viewsByPlayer.TryGetValue(id,out var view))
+                    view.SyncParkedWear(frozen);
                 if (!guest && targets[id].Member.Connected)
                 {
                     squad.Leave(id);
@@ -1126,6 +1138,7 @@ namespace RetubedCoop
             fire = null;
             enemies?.Dispose();
             enemies = null;
+            if (session != null) { session.DropWearable = null; session.RemoveWearable = null; }
             appearance?.CleanupTrial();
             appearance = null;
             player = null;
