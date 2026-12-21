@@ -4,13 +4,14 @@ param(
     [Parameter(Mandatory)][string]$HostLog,
     [ValidateRange(1,99)][int]$CampaignSlot = 1,
     [int]$Stage = 0,
+    [int]$Biome = 0,
     [switch]$Wipe
 )
 $ErrorActionPreference = 'Stop'
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
 $path = "$lab/PairHost/profiles/$Session/coop/slot-$CampaignSlot/run-history.json"
 $runs = @(Get-Content -LiteralPath $path -Raw | ConvertFrom-Json)
-if ($runs.Count -ne 1 -or $runs[0].died -ne $Wipe.IsPresent -or $runs[0].depthLevel -ne $Stage) {
+if ($runs.Count -ne 1 -or $runs[0].died -ne $Wipe.IsPresent -or $runs[0].depthLevel -ne $Stage -or $runs[0].depthBiome -ne $Biome) {
     throw 'Unexpected co-op campaign history.'
 }
 $run = $runs[0]

@@ -295,7 +295,7 @@ namespace RetubedCoop
                 else if (menu && session?.CampaignSeed == null) UpdateStation(now);
                 else CloseStation();
                 if (session == null && (!smoke || !menu)) return;
-                if (smoke && now > (RejoinTrial != null || CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
+                if (smoke && now > (CampaignTravel.FullTrial ? 1200000 : RejoinTrial != null || CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (session == null) return;
                 storage?.Stock.RequireClean();
@@ -384,7 +384,7 @@ namespace RetubedCoop
                         }
                         else if (session.Playing)
                         {
-                            if (guest && smoke && CampaignTravel.RestartTrial)
+                            if (guest && smoke && CampaignTravel.RestartTrial && campaign.Transit.ResumeStage > 0)
                                 campaign.Transit.VerifyTrialWear(player);
                             if (guest && TicketsEnabled) SaveGuestReturn();
                             if (campaign.Rejoining != null)

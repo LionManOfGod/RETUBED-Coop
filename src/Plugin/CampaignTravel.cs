@@ -95,6 +95,9 @@ namespace RetubedCoop
         private Exit FindExit(uint id) => id > 0 && id <= exits.Count ? exits[(int)id-1] : null;
         internal static bool ChainTrial => HandoffTrial.TravelTrial &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CHAIN") == "1";
+        internal static bool FullTrial => ChainTrial &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_FULL") == "1";
+        private bool LastTrialLevel => FullTrial ? Facility.Run.GetNextLevel() == null : currentStage == 2;
         private bool AlternateTrial => smoke && HandoffTrial.TravelTrial &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ALTERNATE") == "1";
         private Exit TrialTarget(bool hub) => exits.FirstOrDefault(e => e.Available &&
@@ -279,7 +282,7 @@ namespace RetubedCoop
                 if (standingHead.Empty)
                 {
                     var point = new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z);
-                    if (ChainTrial && currentStage == 2)
+                    if (ChainTrial && LastTrialLevel)
                     {
                         var hub = TrialTarget(true) ?? throw new InvalidOperationException("Missing final Hub exit.");
                         point = hub.Grinder.GetPosition();
@@ -335,8 +338,12 @@ namespace RetubedCoop
                 checkedStage = true;
                 Debug.Log($"[Campaign] PASS whole party reached next facility step={currentStage} level={Facility.Run.GetCurrentLevel().level.RefId}");
                 exitTrialAt = time + 1500;
+                // The stationary desktop players remain in the starter-kit volume.
+                // Its native five-second wait uses scaled time, even on slow loads.
+                restartTravelAt = Time.time + 7f;
             }
-            if (currentStage == 2)
+            if (Time.time < restartTravelAt) return;
+            if (LastTrialLevel)
             {
                 if (time >= exitTrialAt)
                 {
@@ -349,7 +356,7 @@ namespace RetubedCoop
             // move both gripped objects through walls, triggering a forced drop.
             if (client || time < exitTrialAt) return;
             var exit = TrialTarget(false);
-            if (exit == null) throw new InvalidOperationException("Missing second exit.");
+            if (exit == null) throw new InvalidOperationException($"No available default exit after step {currentStage}.");
             foreach (var peer in network.Tracks)
             {
                 var frame = peer.Value.Latest;
@@ -359,7 +366,8 @@ namespace RetubedCoop
                     continue;
                 }
                 exit.Grinder.GrindPlayer();
-                Debug.Log("[Campaign] Host pulled second next-level handle.");
+                Debug.Log(currentStage == 1 ? "[Campaign] Host pulled second next-level handle." :
+                    $"[Campaign] Host pulled next-level handle after step {currentStage}.");
                 break;
             }
         }
@@ -440,12 +448,17 @@ namespace RetubedCoop
             var manager = Singleton<AIManager>.I;
             if (!manager) return;
             clear = true;
-            foreach (var actor in manager.sosigs)
+            // Remove guest copies from target selection immediately. Unity defers
+            // destruction and some actors only unregister when they have an AI entity.
+            for (int i = manager.sosigs.Count - 1; i >= 0; --i)
             {
-                if (!actor || actor.team == AIManager.Team.Friendly) continue;
+                var actor = manager.sosigs[i];
+                if (!actor) { manager.sosigs.RemoveAt(i); continue; }
+                if (actor.team == AIManager.Team.Friendly) continue;
                 clear = false;
                 if (!actor.body || !actor.hands) continue;
                 actor.DestroySosig();
+                manager.sosigs.RemoveAt(i);
                 removed++;
             }
         }
@@ -634,6 +647,12 @@ namespace RetubedCoop
             }
             var map = facility.levelGen.level.layout;
             if (map.rooms.Count == 0) throw new InvalidOperationException("Empty generated facility.");
+            if (smoke && FullTrial)
+            {
+                var point = run.currentStage;
+                var total = run.bakedCampaign.Sum(b => b.levels.Length);
+                Debug.Log($"[Route] step={currentStage} count={total} biome={point.biome} floor={point.stage} last={LastTrialLevel} level={run.GetCurrentLevel().level.RefId}");
+            }
             Add(run.seed);
             foreach (var biome in run.bakedCampaign)
             {

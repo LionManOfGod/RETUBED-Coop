@@ -372,6 +372,13 @@ mid-fight. Run `./tests/TravelRestart.ps1` after building to test the
 scoreboard restart with two disposable desktop pairs. Add `-ThirdFacility`
 to restart after two completed levels and extract to the Hub.
 
+Run `./tests/FullCampaign.ps1` to follow the default exits from a fresh
+Hub to the last facility. Add `-ResumeFixture <profile-guid>` to copy a
+paired scoreboard checkpoint and test the remaining route. The script
+compares both layouts at every stop, checks carried item IDs and verifies
+the host reopened a single run history entry. Review exception warnings
+separately. Scripted travel skips normal combat and story objectives.
+
 **Campaign history.** The host's campaign panel reads completed runs from
 `run-history.json` in the current co-op slot. Clearing the history there
 affects that slot. Guest sessions do not write a second run history.

@@ -183,6 +183,14 @@ try {
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_FULL -eq '1') {
+            if (!$log -or $log.LastWriteTime -lt $started -or
+                !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS party extracted to Hub with full health and private stash' -Quiet)) {
+                throw "Missing campaign completion in $log"
+            }
+            Write-Host "PASS campaign extraction $($log.Name)"
+            return
+        }
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_PAYOUT -in @('write','read')) {
             $expected = "[Orders] PASS payout restart $env:RETUBED_COOP_TRIAL_PAYOUT"
             if (!$log -or $log.LastWriteTime -lt $started -or
