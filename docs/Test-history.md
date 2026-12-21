@@ -2,6 +2,11 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 52 tethered equipment
+
+- The paired campaign disconnect trial with `RETUBED_COOP_TRIAL_HARNESS=1` used host `player_20261221_143646.log` and guest `player_20261221_143659.log`. The guest tethered a hard hat, chest rig, belt and loaded pistol in addition to the native pack tether. At 30 seconds the host retained the avatar and released four wearables, two magazines (five and two rounds), one metal container and one pistol (seed `-965963096`, chamber occupied, three rounds and one mount). After changing endpoint the guest returned to the parked position, cleared the confirmed originals and kept the offline addition. Both processes exited with zero exceptions. The three extra harness assertions were checked against the completed guest log.
+- A separate review of 60 recent paired logs found content handle warnings at native call sites, including projectile effects, Sosig effects and mirror storage. This does not isolate the cause. Compare repeated scene transitions with and without co-op before attributing the warnings.
+
 ## Protocol 52 enemy target switching
 
 - `tests/GuestRestart.ps1` used host `player_20261221_143025.log` and guest logs `player_20261221_143039.log` and `player_20261221_143320.log`. The guest restarted in Upper Reach with 73 health and eight distinct drop receipts. The host checked the native threat filter and a scripted native sighting on the real guest entity. The sighting was valid before parking and invalid both while parked and after return. A new sighting succeeded. This tests eligibility independently of guard movement and line of sight. All three exited with zero exceptions. Content handle warnings also appeared in prior desktop trials and need separate investigation.

@@ -1223,11 +1223,13 @@ Belts, chest rigs and backpacks can drop as separate physical items after the ho
 successfully registers every occupied pocket in the carrier's mask.
 Guest cleanup removes confirmed contents first. The host rejects
 overlapping masks or references to missing pockets. Unmapped contents,
-over-capacity grids and other harnessed gear prevent carrier transfer.
-A pack tethered to its own occupied slot is eligible. Its supported guns,
+over-capacity grids and tethers to drawn or mismatched items prevent carrier transfer.
+A physical wearable or pocket item can be tethered to its own occupied slot.
+Both ends of the tether must agree, including a virtual pocket linked to
+its physical source. A backpack's supported guns,
 magazines and simple loot occupy the final hidden slots. On reconnect the guest clears
 confirmed originals, releases any remaining contents locally, then detaches
-the pack tether before destroying the original. The host removes disconnected
+the wearable and pocket tethers before destroying the original. The host removes disconnected
 members from the travel list when changing levels or returning to the Hub.
 
 Guests send the host type 51 for supported personal self-loading firearms,
@@ -1354,7 +1356,9 @@ can cancel using Disconnect while the check is pending.
 
 For a paired campaign lab run, RETUBED_COOP_TRIAL_DISCONNECT=1 pauses
 guest pose traffic for 32.5 seconds and checks a physical belt item,
-avatar retention, changed guest endpoint and return.
+avatar retention, changed guest endpoint and return. Add
+`RETUBED_COOP_TRIAL_HARNESS=1` to tether the hat, rig, belt and loaded
+pistol and check that confirmed originals release their tethers.
 
 An old request cannot reclaim the released object. Release speed is capped
 at 8 m/s. Native host storage suspends generated items, invalidates

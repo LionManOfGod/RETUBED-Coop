@@ -78,7 +78,7 @@ namespace RetubedCoop
             }
             foreach (var source in sources)
             {
-                if (!source || source.virtualPocket || source.IsHarnessing) return false;
+                if (!source || source.virtualPocket || !OwnTether(source)) return false;
                 if (!source.Occupied) continue;
                 var entry = source.GetMainStored();
                 if (!entry || slot < 2 || slot > 4) return false;
@@ -91,12 +91,23 @@ namespace RetubedCoop
             return true;
         }
 
+        // A drawn item may still be tethered to an empty slot. Never claim
+        // its carrier on the strength of a different item or a missing item.
+        private static bool OwnTether(IStorage slot)
+        {
+            var stored = slot.GetMainStored();
+            var tether = slot.GetHarnessed();
+            if (!tether) return !stored || !stored.IsHarnessed;
+            return stored && tether == stored && stored.IsHarnessed &&
+                stored.HarnessedTo.IsStorage(slot);
+        }
+
         private void RememberWear(int index)
         {
             var slot = slots[index];
             if (!slot || look.Worn[index] == 0) return;
             var stored = slot.GetMainStored();
-            if (!stored || (slot.IsHarnessing && (index != 4 || slot.GetHarnessed() != stored)) ||
+            if (!stored || !OwnTether(slot) ||
                 !TryPocketMask(stored,index,out uint mask)) return;
             if (index == 4 && (nextToken >= 1024 && !tokens.ContainsKey(stored) || !AppendPack(stored,ref mask))) return;
             if (!tokens.TryGetValue(stored,out uint token))
@@ -134,7 +145,11 @@ namespace RetubedCoop
                 // any new contents locally before retiring the original carrier.
                 foreach (var source in sources)
                 {
-                    if (!source || !source.Occupied) continue;
+                    if (!source) continue;
+                    // A newly drawn or swapped item can still point at this
+                    // carrier during the outage. Release only this pocket's tether.
+                    if (source.IsHarnessing) source.SetHarnessed(null);
+                    if (!source.Occupied) continue;
                     var item = source.GetMainStored();
                     if (!item) continue;
                     source.Remove(item);
@@ -180,6 +195,13 @@ namespace RetubedCoop
                 offlineLoot.GetComponent<SerializableObjectRoot>().InstanceSeed != offlineSeed ||
                 slots[4].Occupied || slots[4].IsHarnessing || trialPackLoot)
                 throw new System.InvalidOperationException("Unconfirmed loot lost or original backpack still present.");
+            if (HarnessTrial)
+            {
+                foreach (int i in new[]{0,2,3})
+                    if (slots[i].Occupied || slots[i].IsHarnessing)
+                        throw new System.InvalidOperationException("Original wearable still tethered " + i);
+                Debug.Log("[Disconnect] PASS released wearable tethers.");
+            }
             checkedOffline = true;
             Debug.Log("[Disconnect] PASS retained offline loot and released pack tether.");
         }
@@ -222,6 +244,8 @@ namespace RetubedCoop
                 throw new System.InvalidOperationException("No backpack grid for trial loot.");
         }
 
+        private static bool HarnessTrial => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HARNESS") == "1";
+
         internal void EquipDisconnectTrial()
         {
             if (!slots[0].Occupied)
@@ -231,6 +255,15 @@ namespace RetubedCoop
             EquipTrialPistol();
             EquipTrialMagazine();
             EquipTrialPack();
+            if (HarnessTrial)
+            {
+                foreach (int i in new[]{0,2,3})
+                    if (!slots[i].SetHarnessed(slots[i].GetMainStored()) || !OwnTether(slots[i]))
+                        throw new System.InvalidOperationException("Failed to tether trial wearable " + i);
+                if (!rightHolster.SetHarnessed(rightHolster.GetMainStored()) || !OwnTether(rightHolster))
+                    throw new System.InvalidOperationException("Failed to tether trial pistol.");
+                Debug.Log("[Disconnect] PASS tethered hat, chest, belt and pistol.");
+            }
             Gear();
             foreach (int i in new[]{2,3,4})
             {

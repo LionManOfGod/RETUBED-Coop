@@ -72,6 +72,12 @@ namespace RetubedCoop
             if (item)
             {
                 var stored = item.Root.GetComponent<Storable>();
+                if (stored && stored.IsHarnessed)
+                {
+                    stored.ClearHarnessed();
+                    if (item == trialWeapon && !stored.IsHarnessed)
+                        Debug.Log("[Disconnect] PASS released pistol tether.");
+                }
                 if (stored && stored.IsInStorage) stored.inStorage.Remove(stored);
                 if (item == trialPackLoot) Debug.Log("[Disconnect] PASS removed guest backpack loot.");
                 if (item == trialPackMag) Debug.Log("[Disconnect] PASS removed guest backpack magazine.");

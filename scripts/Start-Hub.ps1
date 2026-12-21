@@ -636,6 +636,13 @@ try {
                     !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] PASS retained offline loot and released pack tether.' -Quiet)) {
                     throw 'Offline backpack addition lost or duplicated.'
                 }
+                if ($env:RETUBED_COOP_TRIAL_HARNESS -eq '1') {
+                    foreach ($proof in 'tethered hat, chest, belt and pistol.', 'released pistol tether.', 'released wearable tethers.') {
+                        if (@(Select-String -LiteralPath $peer.FullName -SimpleMatch "[Disconnect] PASS $proof").Count -ne 1) {
+                            throw "Missing or repeated tether check $proof"
+                        }
+                    }
+                }
                 $sentPistol = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Sent personal pistol index=\d+ seed=(-?\d+)')
                 if ($sentPistol.Count -ne 1) { throw 'Missing personal pistol snapshot.' }
                 $identity = $sentPistol[0].Matches[0].Groups[1].Value
