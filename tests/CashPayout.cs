@@ -5,12 +5,61 @@ using RetubedCoop;
 
 static partial class Program
 {
+    static void CompetingCashGrips(string folder)
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        CampaignAccount Open(Guid id) => new CampaignAccount(folder,id);
+        var wallet = new Wallets();
+        wallet.Bind(2,Open(first));
+        wallet.Bind(4,Open(second));
+        var tracks = new System.Collections.Generic.Dictionary<ulong,RemoteTrack> {
+            [4] = new RemoteTrack(), [2] = new RemoteTrack()
+        };
+        var coin = new ItemLease(71);
+        var head = new TrackedPose(0,1,0,0,0,0,1);
+        var slot = new TrackedPose(0,1,.4f,0,0,0,1);
+        PoseFrame Reach(uint seq,uint epoch,float z=.4f) => new PoseFrame(seq,seq*33,head,head,
+            new TrackedPose(0,1,z,0,0,0,1),rightGrip:epoch == 0 ? default : new Grip(71,epoch));
+        void Tick(long t) => coin.Resolve(tracks,t,slot,_=>true,(_,_)=>true);
+        bool Contact(long t) => wallet.Deposit(coin.ConfirmedHolder(tracks,t),71,50);
+
+        Check(tracks[4].Accept(Reach(1,1),10) && tracks[2].Accept(Reach(1,1),10),"both reach for cash");
+        Tick(10);
+        Check(coin.ConfirmedHolder(tracks,210)==2 && !Contact(211),"tie breaks by player ID and lost poses expire");
+        Check(tracks[2].Accept(Reach(5,1,2),220) && !Contact(220),"out-of-reach grip cannot pay before next physics step");
+        Check(tracks[2].Accept(Reach(6,1),230),"valid grip restored");
+        bool blocked = false;
+        using (wallet.Account(2).LockDepositTrial())
+        {
+            try { Contact(230); }
+            catch (IOException) { blocked = true; }
+        }
+        Check(blocked && wallet.Balance(2)==0,"save lock leaves coin unpaid");
+        Check(tracks[2].Accept(Reach(8,0),240) && !tracks[2].Accept(Reach(7,1),241) &&
+            !Contact(241),"old grip cannot undo release");
+        Tick(242);
+        Check(tracks[4].Accept(Reach(9,1),250),"contender retries with stale grip");
+        Tick(250);
+        Check(coin.Owner==0 && !Contact(250),"old epoch cannot take released coin");
+        Check(tracks[4].Accept(Reach(11,coin.Epoch),300),"contender sees released coin");
+        Tick(300);
+        Check(tracks[4].Accept(Reach(12,coin.Epoch),510),"contender keeps holding through cooldown");
+        Tick(510);
+        Check(tracks[2].Accept(Reach(12,1),710) && tracks[4].Accept(Reach(13,coin.Epoch),730),"retry after cooldown");
+        Tick(731);
+        Check(Contact(731) && !Contact(732) && Open(first).Balance==0 && Open(second).Balance==50,
+            "only new holder paid once after failed contact");
+        Console.WriteLine("PASS competing ATM grips, missing poses, delayed release and saved retry after transfer");
+    }
+
     static void CashPayout()
     {
         var folder = Path.Combine(Path.GetTempPath(),"coop-atm-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try
         {
+            CompetingCashGrips(Path.Combine(folder,"competing"));
             var owner = Guid.NewGuid();
             CampaignAccount Open() => new CampaignAccount(folder,owner);
             var account = Open();

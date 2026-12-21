@@ -353,12 +353,8 @@ namespace RetubedCoop
                 return hand && (hand == player.LeftInteractionHand || hand == player.RightInteractionHand)
                     ? session.LocalId : 0;
             }
-            if (!bodies.TryGetValue(item, out var body) || !body.Driven || body.Lease.Stored) return 0;
-            var lease = body.Lease;
-            if (!Allowed(lease.Owner) || !session.Tracks.TryGetValue(lease.Owner, out var track) ||
-                now - track.ReceivedAt > 200) return 0;
-            var grip = lease.Hand == Side.Left ? track.Latest.LeftGrip : track.Latest.RightGrip;
-            return grip.Id == lease.Id && grip.Epoch == lease.Epoch ? lease.Owner : 0;
+            if (!bodies.TryGetValue(item, out var body) || !body.Driven || !Allowed(body.Lease.Owner)) return 0;
+            return body.Lease.ConfirmedHolder(session.Tracks, now);
         }
 
         internal Side TakeLocalCopy(Interactable item)

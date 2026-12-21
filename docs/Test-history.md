@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 53 competing grips
+
+The `CompetingCashGrips` test uses two simulated guest tracks, the host item lease and disk-backed campaign wallets. Equal reach with the higher player ID processed first selected the lower player ID. A 201 ms gap, a matching grip outside arm reach and a released grip each failed to pay. A locked wallet left the coin available. An older pose arriving after release could not reclaim it and the second guest needed the new grip epoch. After the retry delay the second guest received 50 once. Reopening both accounts confirmed balances of zero and 50. This test injects sequence gaps and reordered input directly. It does not model a physical slot or real network loss.
+
+The desktop handoff regression with these checks passed in `player_20261221_160710.log` and `player_20261221_160722.log`. Each wallet received 50 once and both peers exited with zero exceptions.
+
 ## Protocol 53 ATM handoff
 
 `StoreRestart.ps1 -Handoff -ResumeFixture 6ccd5272-9d69-4c93-84e7-3ed5b7221ba6` used a copy of the two outstanding 50-unit withdrawals. Host `player_20261221_160351.log` and guest `player_20261221_160403.log` passed with zero exceptions. The host could not pick up the bundle while the receipt file was locked. The retry retired both receipts. The desktop fixture positioned the held bundle at the slot during physics ticks because a single move let the simulated hand pull it back to spawn. The real slot trigger paid the host 50 and left the second coin in hand. The test released that coin at the outlet. The guest grabbed it over the network and deposited it at the slot. Both account files held 50, both backups held zero and no pending decision or shared coin remained. This covers sequential pickup on one PC. Simultaneous grabs, packet loss and headset handling remain open.

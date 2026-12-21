@@ -149,6 +149,15 @@ namespace RetubedCoop
                 (left ? p.LeftGun : p.RightGun).Item == 0;
         }
 
+        // A contact can run after a new pose arrives but before Resolve moves
+        // or releases the body. Revalidate the actual hand at transaction time.
+        public ulong ConfirmedHolder(IReadOnlyDictionary<ulong, RemoteTrack> tracks, long now)
+        {
+            if (Owner == 0 || Stored || !tracks.TryGetValue(Owner, out var track)) return 0;
+            long age = now - track.ReceivedAt;
+            return age >= 0 && age <= 200 && Wants(track.Latest, Hand) ? Owner : 0;
+        }
+
         public bool Stored => Hand >= Side.LeftHip && Hand <= Side.LastPocket;
 
         public static TrackedPose Hip(TrackedPose head, Side slot)

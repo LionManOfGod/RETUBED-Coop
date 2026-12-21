@@ -829,7 +829,11 @@ in a single replacement. Held or dropped coins, level withdrawals and
 standalone sessions do not use these recovery records.
 
 Only the host processes physical ATM contacts. It checks the native host
-hand or a fresh matching guest grip. The pickup hook clears the public
+hand or a fresh matching guest grip. A remote contact requires the active
+owner's latest pose to be at most 200 ms old. The same hand must still
+request this item and epoch within 1.5 m of the head, without holding a
+personal gun. Even during a save retry, the host repeats these checks
+before paying the current holder. The pickup hook clears the public
 delivery receipt on grab. The ATM refuses a coin with a pending receipt.
 The host checks the hand after native Grab returns and forces release
 if recording collection fails. For a compound grab it also checks the
