@@ -137,6 +137,7 @@ namespace RetubedCoop
             RequireClean();
             if (account == null || !account.Exists || !account.InFolder(Folder(host)) || price <= 0 || price > account.Balance)
                 throw new InvalidOperationException("Invalid campaign checkout account.");
+            account.VerifyCheckout(account.Balance,debited:false);
             Commit(stores,new Payment(account.Owner,(byte)(host ? 1 : 0),account.Balance,account.Balance-price));
         }
 
@@ -144,7 +145,11 @@ namespace RetubedCoop
         {
             var buyer = new CampaignAccount(Folder(payment.Host),payment.Owner);
             if (!buyer.Exists) throw new InvalidDataException("Missing wallet for pending checkout.");
-            if (buyer.Balance == payment.After) buyer.Save(payment.Before);
+            if (buyer.Balance == payment.After)
+            {
+                buyer.VerifyCheckout(payment.Before,debited:true);
+                buyer.Save(payment.Before);
+            }
             else if (buyer.Balance != payment.Before)
                 throw new InvalidDataException("Pending checkout does not match the saved wallet.");
             Commit(stores);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace RetubedCoop
@@ -46,14 +47,18 @@ namespace RetubedCoop
             return existing;
         }
 
-        public CampaignAccount(string directory, Guid profile)
+        public CampaignAccount(string directory, Guid profile) : this(directory,profile,false) { }
+
+        private CampaignAccount(string directory, Guid profile, bool backup)
         {
             if (profile == Guid.Empty) throw new ArgumentException(nameof(profile));
             this.profile = profile;
             Directory.CreateDirectory(directory);
             path = Path.Combine(directory, profile.ToString("N") + ".account");
+            if (backup) path += ".bak";
             if (!File.Exists(path))
             {
+                if (backup) throw new InvalidDataException("Missing pre-debit checkout backup.");
                 if (File.Exists(path + ".bak")) throw new InvalidDataException("Missing account with existing backup.");
                 return;
             }
@@ -98,6 +103,18 @@ namespace RetubedCoop
                 }
                 if (input.Position != input.Length) throw new InvalidDataException("Trailing account data.");
             }
+        }
+
+        // A shop debit changes only the balance. The primary before payment
+        // and the backup after payment must agree with the same account state.
+        internal void VerifyCheckout(int before, bool debited)
+        {
+            var original = new CampaignAccount(Path.GetDirectoryName(path),profile,debited);
+            if (!original.Exists || original.Balance != before || original.RewardId != RewardId ||
+                original.Meat != Meat || original.Metal != Metal || original.Mustard != Mustard ||
+                original.Experience != Experience || !receipts.SetEquals(original.receipts) ||
+                !stash.SequenceEqual(original.stash,StringComparer.Ordinal))
+                throw new InvalidDataException("Checkout conflicts with saved account state.");
         }
 
         // Travel writes ordinary stash records. Only this live account can redeem

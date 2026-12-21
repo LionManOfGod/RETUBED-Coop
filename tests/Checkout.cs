@@ -93,6 +93,62 @@ static partial class Program
                 File.Move(original+".offline",original);
                 Check(!new CampaignStock(missing).NeedsRecovery,"restoring the wallet allows recovery");
 
+                // A payment can have the expected post-debit balance while a
+                // different version of this profile owns the stash or ledger.
+                string guarded = Path.Combine(slot,"guarded");
+                string accounts = Path.Combine(guarded,host ? "host" : "guests");
+                string primary = Path.Combine(accounts,owner.ToString("N")+".account");
+                string journal = Path.Combine(guarded,"stores.bin");
+                var stale = new CampaignAccount(accounts,owner);
+                stale.Save(60,"rig:13","pistol:42");
+                var live = new CampaignAccount(accounts,owner);
+                live.Reward("quest-1",0,1,2,3,4,Array.Empty<string>());
+                var guardedStock = new CampaignStock(guarded);
+                bool rejected = false;
+                try { guardedStock.Prepare(stale,host,35); } catch (InvalidDataException) { rejected = true; }
+                Check(rejected && !File.Exists(journal) && !guardedStock.NeedsRecovery,
+                    "stale wallet with same cash cannot erase a reward ledger");
+                guardedStock.Prepare(live,host,35);
+                live.Save(25);
+                byte[] debit = File.ReadAllBytes(primary);
+                byte[] originalBackup = File.ReadAllBytes(primary+".bak");
+                byte[] intent = File.ReadAllBytes(journal);
+                void RefuseRefund(string reason)
+                {
+                    var saved = File.ReadAllBytes(primary);
+                    var pending = File.ReadAllBytes(journal);
+                    bool refused = false;
+                    try { new CampaignStock(guarded); } catch (InvalidDataException) { refused = true; }
+                    Check(refused && File.ReadAllBytes(primary).SequenceEqual(saved) &&
+                        File.ReadAllBytes(journal).SequenceEqual(pending),reason);
+                }
+
+                File.Move(primary+".bak",primary+".offline");
+                RefuseRefund("missing pre-debit backup cannot authorize a refund");
+                File.Move(primary+".offline",primary+".bak");
+                using (var writer = new BinaryWriter(File.OpenWrite(journal)))
+                {
+                    writer.BaseStream.Seek(-8,SeekOrigin.End);
+                    writer.Write(600);
+                }
+                RefuseRefund("damaged original balance cannot increase a refund");
+                File.WriteAllBytes(journal,intent);
+                live.Save(25,"magazine:43");
+                File.WriteAllBytes(primary+".bak",originalBackup);
+                RefuseRefund("different stash with expected balance blocks recovery");
+                File.WriteAllBytes(primary,debit);
+                var changed = new CampaignAccount(accounts,owner);
+                changed.Reward("quest-2",0,0,0,0,0,Array.Empty<string>());
+                File.WriteAllBytes(primary+".bak",originalBackup);
+                RefuseRefund("different receipt set with matching balances blocks recovery");
+                File.WriteAllBytes(primary,debit);
+                guardedStock = new CampaignStock(guarded);
+                var recovered = new CampaignAccount(accounts,owner);
+                Check(!guardedStock.NeedsRecovery && recovered.Balance == 60 && recovered.Paid("quest-1") &&
+                    recovered.Meat == 1 && recovered.Experience == 4 &&
+                    recovered.Stash.SequenceEqual(new[] { "rig:13","pistol:42" }),
+                    "restoring correct files permits refund with original gear and rewards");
+
                 var damaged = Path.Combine(slot,"damaged");
                 string damagedFolder = Path.Combine(damaged,host ? "host" : "guests");
                 var damagedBuyer = new CampaignAccount(damagedFolder,owner);
