@@ -18,6 +18,15 @@ they later host a new slot in the same process. An existing slot takes
 precedence. Loading uses the game's version migration before modifying
 live collections, then rebuilds running orders, wrist UI and NPC offers.
 
+The same file stores the host's native flag values keyed by content reference.
+This covers campaign level and loadout unlocks, dialogue choices, upgrades
+and work-order flag rewards. The default outfit grant remains local to
+the disposable profile. The host restores the flag dictionary before
+rebuilding orders and NPC offers. Direct restoration avoids replaying
+flag change events. A legacy checkpoint has no flag history and gains
+a snapshot on its next save. This records progression separately from
+the in-progress run, its seed, destination and carried equipment.
+
 Desktop campaign trials insert an objective counter in disposable host
 data. Returning to the Hub requires reading the counter from disk.
 This checks persistence separately from gameplay event attribution.

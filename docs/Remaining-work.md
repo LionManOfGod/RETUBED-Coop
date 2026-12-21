@@ -19,7 +19,7 @@ Keep one owner for shared packet numbers, session startup, scene teardown and te
 
 | ID | State | Work and acceptance test |
 | --- | --- | --- |
-| C1 | Open | Finish the host's separate co-op campaign progression. Persist unlocked levels, story state, checkpoints and the next playable destination. Close and reopen the host slot and resume through the final facility. Keep a new slot and solo campaign independent. |
+| C1 | Open | Host checkpoints now persist native flags and work orders. Verify story conversations and upgrades. Persist the next playable destination, run seed and each player's equipment together. Native later stages skip starting equipment. Close and reopen the host slot and resume through the final facility. Keep a new slot and solo campaign independent. |
 | C2 | Open | Cover every host work order, NPC conversation and guest-only objective. Verify procedural reward IDs during an interrupted payout across a process restart, track the actor, reject duplicate credit, and award the same full loot, money, resources and XP to every eligible party member exactly once. Test a disconnect during completion and a restart halfway through payout. |
 | C3 | Open | Finish scripted level interactions, alternate routes, puzzles and terminal effects. Verify the host starts naturally without a ready check and any eligible player can move the party through each exit. Confirm stale or locked handles have no effect. |
 | C4 | Open | Define and test crash recovery for ATM debits before cash appears, undelivered trades, compound withdrawals and interrupted travel. Check item IDs, wallets and stash counts before and after each failure. Restore backups safely and preserve solo saves. |
@@ -57,6 +57,7 @@ Keep one owner for shared packet numbers, session startup, scene teardown and te
 ## Latest checks • protocol 42
 
 - **Build and automated checks passed.** The plugin compiled, checkout compatibility passed and 69 test groups passed. These include interrupted carrier transfers, microphone focus transitions, work-order checkpoint selection and fixed-kit packet validation.
+- **Fresh-process unlock trial passed.** `./tests/CampaignProgress.ps1` set the native Bunker 2 Offices flag in a disposable host profile. The second host restored that unlock from only `WorkOrders.json.gz`. Both pairs exited cleanly. See host logs `player_20261221_100245.log` and `player_20261221_100401.log`. The trial did not resume an interrupted run.
 - **Two-client facility trial passed.** Host log `player_20261221_095856.log` and guest log `player_20261221_095908.log` show the 30-second drop of a Bandito backpack, chest rig, belt, loaded pistol, two-round backpack magazine, metal container, five-round chest magazine and hard hat. Reconnect removed the confirmed originals and released the tether. A second metal container added while offline survived locally without a host duplicate. A simulated failed item restore kept the unconfirmed item and carrier private.
 - **Three-endpoint voice test passed.** A host mute leaves the other guest’s playback intact. Muting and unmuting do not affect other speakers. Headset input remains unverified.
 - **Two-client large sandbox trial passed on protocol 40.** Both games exited cleanly after 15 practical layouts, scoring, spinner reset and Hub return. The trial did not trigger a native fixed-kit grant.

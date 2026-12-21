@@ -13,7 +13,7 @@ namespace RetubedCoop
 {
     // Never point a live save component at the co-op slot. Native autosaves
     // (including guest and range activity) must stay in disposable userdata.
-    internal sealed class CampaignOrders
+    internal sealed partial class CampaignOrders
     {
         // Native reload creates new WorkOrderData objects. Persist each receipt
         // alongside the ordered list of assignments in the same compressed file.
@@ -21,6 +21,9 @@ namespace RetubedCoop
         {
             [Newtonsoft.Json.JsonProperty]
             public string[] CoopReceipts { get; set; }
+
+            [Newtonsoft.Json.JsonProperty]
+            public Dictionary<ExternalReference,int> CoopFlags { get; set; }
 
             internal void Validate()
             {
@@ -93,7 +96,7 @@ namespace RetubedCoop
         public static Data Snapshot(WorkOrderManager manager)
         {
             manager.SaveAllWorkorders();
-            var snapshot = new Checkpoint();
+            var snapshot = new Checkpoint { CoopFlags = CaptureFlags() };
             Copy(manager.SaveData, snapshot);
             return snapshot;
         }
@@ -117,6 +120,7 @@ namespace RetubedCoop
                 ((Checkpoint)saved).Validate();
                 return (Data)saved;
             }
+            var checkFlag = trial && !returning ? FlagTrial(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_FLAGS")) : null;
             Data restore = OrderCheckpoint.Read(path, Load, out bool recovered) ?? beforeGuest;
             if (recovered) Debug.LogWarning("[Orders] Recovered host work orders from the previous checkpoint.");
             // Make the in-memory value different so a no-op restore cannot pass.
@@ -129,6 +133,8 @@ namespace RetubedCoop
                 if (restore is Checkpoint checkpoint && checkpoint.CoopReceipts != null)
                     for (int i = 0; i < checkpoint.CoopReceipts.Length; i++)
                         receipts.Add(restore.TransientWorkOrdersProcTemplate[i], checkpoint.CoopReceipts[i]);
+                // A legacy slot opened after guest play must not inherit guest unlocks.
+                RestoreFlags((restore as Checkpoint)?.CoopFlags ?? (beforeGuest as Checkpoint)?.CoopFlags);
                 Copy(restore, current);
                 manager.runningWorkOrders.Clear();
                 manager.ReloadWorkorders();
@@ -136,6 +142,7 @@ namespace RetubedCoop
                 Singleton<StoryWorkOrderManager>.I?.FillNPCQuests();
                 Debug.Log("[Orders] Restored host work orders.");
             }
+            checkFlag?.Invoke();
             if (trial && !returning) current.ObjectiveProgress[Probe] = 17;
             if (trial && returning)
             {
@@ -151,7 +158,7 @@ namespace RetubedCoop
             string folder = Directory.CreateDirectory(path + ".test-" + Guid.NewGuid().ToString("N")).FullName;
             string stem = Path.Combine(folder, "WorkOrders");
             string primary = stem + OrderCheckpoint.Extension;
-            var sample = new Checkpoint();
+            var sample = new Checkpoint { CoopFlags = CaptureFlags() };
             Copy(current, sample);
             var template = ContentLoadManager.GetAssetsOfType<WorkOrderProcTemplate>().First();
             var npc = ContentLoadManager.GetAssetsOfType<NPCIdentity>().First();

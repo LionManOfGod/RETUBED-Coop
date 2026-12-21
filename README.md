@@ -313,7 +313,7 @@ removed and any new contents of a dropped pack are released locally.
 ## Campaign accounts
 
 The host can add `-CampaignSlot 2` to `-Campaign` to use a different set of
-wallets, stashes and host work orders. Slots range from 1 to 99 and default to 1. Keep the
+wallets, stashes, host work orders and campaign unlocks. Slots range from 1 to 99 and default to 1. Keep the
 same host and slot to resume those accounts. Each PC keeps a local
 `build/lab/coop/player.id` file. Back up the entire `build/lab/coop` folder
 before clearing build output. Smoke tests use disposable profiles instead.
@@ -323,11 +323,16 @@ to the host in plaintext and do not authenticate players. The host saves
 wallet changes and completed extractions separately for each player.
 Each run starts at the first facility. Solo saves stay separate.
 
-The host saves native work orders and objective counters to
+The host saves native work orders, objective counters and campaign flags to
 `slot-N/WorkOrders.json.gz` every five seconds during active campaign play,
 on departure and on disconnect. The previous snapshot uses the .bak suffix.
 For a missing or detectably damaged work-order file the host validates
 the backup before restoring it and preserves a damaged primary separately.
+Older checkpoints start recording flags on the next save.
+To verify unlock persistence on desktop,
+run `./tests/CampaignProgress.ps1` after building. It launches two pairs
+in sequence with fresh profiles, transferring only the host checkpoint.
+
 Guests see the host's active work orders in their wrist menus in the Hub
 and facilities. The list refreshes about once a second and includes
 objectives, progress, help text and rewards in the host's language.
