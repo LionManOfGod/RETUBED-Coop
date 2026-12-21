@@ -101,6 +101,22 @@ namespace RetubedCoop
             }
         }
 
+        private void EquipTrialMagazine()
+        {
+            var obj = Items.SpawnItem(catalog.TrialItem("extref://footlong.base/M1911A1_7rd_Magazine"),
+                player.Head.position+Vector3.up,Quaternion.identity);
+            var ammo = catalog.TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911");
+            if (!obj.GetComponent<Magazine>().LoadWithRound(ammo,5)) throw new InvalidOperationException("Trial rig ammo.");
+            var stored = obj.GetComponent<Storable>();
+            for (int i=8; i<18; i++)
+                if (mounts[i] && mounts[i].CanStore(stored))
+                {
+                    mounts[i].Store(stored,false);
+                    return;
+                }
+            throw new InvalidOperationException("No chest pocket for trial magazine.");
+        }
+
         private void EquipTrialPistol()
         {
             TrialBelt();

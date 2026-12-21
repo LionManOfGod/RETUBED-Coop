@@ -43,6 +43,7 @@ namespace RetubedCoop
 
             public void Dispose()
             {
+                Stream.Reset();
                 if (source)
                 {
                     source.Stop();
@@ -57,6 +58,7 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, Speaker> speakers = new Dictionary<ulong, Speaker>();
         private readonly List<ulong> removed = new List<ulong>();
         private readonly bool trial, guest;
+        private readonly VoiceFocusGate focus = new VoiceFocusGate();
         private bool pushToTalk;
         private readonly float[] pcm = new float[VoicePacket.Samples];
         private VoiceEncoder encoder;
@@ -82,6 +84,7 @@ namespace RetubedCoop
 
         private void Receive(ulong id, uint sequence, byte[] data, int offset, long now)
         {
+            if (!trial && !focus.CanListen(Application.isFocused)) return;
             try { Queue(id, sequence, data, offset, now); }
             catch (Exception error) when (!trial)
             {
@@ -104,6 +107,11 @@ namespace RetubedCoop
 
         public void Update(Transform head, bool allowed, long now)
         {
+            if (!trial && !focus.CanListen(Application.isFocused))
+            {
+                Suspend();
+                return;
+            }
             if (!trial && !checkedListener)
             {
                 checkedListener = true;
@@ -155,8 +163,10 @@ namespace RetubedCoop
                 return;
             }
             if (!pushToTalk) return;
-            if (!allowed || session.Tracks.Count == 0 || !head || !Application.isFocused ||
-                !Singleton<Input>.I.GetButton(Input.XRKeyCode.StickButton, Input.XRHand.Left))
+            var input = Singleton<Input>.I;
+            bool eligible = allowed && session.Tracks.Count != 0 && head && input;
+            if (!focus.CanSpeak(Application.isFocused, eligible,
+                eligible && input.GetButton(Input.XRKeyCode.StickButton, Input.XRHand.Left)))
             {
                 StopMic();
                 return;
@@ -201,7 +211,27 @@ namespace RetubedCoop
             }
         }
 
-        public void StopMic()
+        public void SetFocused(bool value)
+        {
+            focus.SetFocused(value);
+            if (!value && !trial) Suspend();
+        }
+
+        public void SetPaused(bool value)
+        {
+            focus.SetPaused(value);
+            if (value && !trial) Suspend();
+        }
+
+        private void Suspend()
+        {
+            focus.Disarm();
+            StopMic();
+            foreach (var speaker in speakers.Values) speaker.Dispose();
+            speakers.Clear();
+        }
+
+        private void StopMic()
         {
             if (!mic) return;
             Microphone.End(null);
@@ -213,10 +243,8 @@ namespace RetubedCoop
 
         public void Dispose()
         {
-            StopMic();
             session.VoiceReceived -= Receive;
-            foreach (var speaker in speakers.Values) speaker.Dispose();
-            speakers.Clear();
+            Suspend();
             if (listener) Object.Destroy(listener);
         }
     }

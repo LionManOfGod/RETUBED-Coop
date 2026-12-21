@@ -103,7 +103,7 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v39 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
+Each v40 pose datagram has a 326-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1194 bytes maximum since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
@@ -227,6 +227,11 @@ The three-gun course appends spinner hubs (139) and plates (137 intact,
 138 broken). Guests follow the host's hinge and plate transforms and
 hide broken plates. Native course reset restores the plate model and
 mass. The mod also restores its health for the next round.
+An optional last entry of kind 140 carries a fixed-kit grant serial while
+a practical course is active. The guest uses the local course definition
+once after arriving with free hands, pockets and noncosmetic slots.
+Occupied or tethered equipment skips the grant. At the 240-entry limit
+there is no room for this extra entry.
 The guest applies poses and glow changes to existing course objects
 and restores their prior transforms and physics on course exit.
 
@@ -251,7 +256,7 @@ Players send a complete appearance snapshot at most every 100 ms. It
 includes sequence, pose timestamp, height, pocket count, nine wearable
 IDs, three gear mounts, six pairs of wearable tokens and instance seeds
 and up to 24 visible pocket items. Each pair occupies eight bytes starting
-at offset 168. A zero token excludes that slot from physical drops. Each pocket item
+at offset 168. Six 32-bit pocket masks follow at offset 216. A zero token excludes that slot from physical drops. Each pocket item
 uses 36 bytes for catalog ID, pose relative to head yaw and scale.
 The low byte of the count stores the number of pockets and the upper
 bits count trailing 40-byte fittings. Each fitting identifies a pocket
@@ -261,7 +266,7 @@ replaces the entire list, with up to 24 fittings even at full pocket capacity.
 Type 27 carries snapshots up to 1200 bytes. Larger snapshots use type 35
 for the first 1200 bytes and type 36 for the remainder with a repeated
 40-byte header, sequence and timestamp. Each receiver buffers at most one
-incomplete snapshot per player (2040 bytes). Pages may arrive in either
+incomplete snapshot per player (2064 bytes). Pages may arrive in either
 order. Only a complete, validated snapshot replaces the visible gear or
 gets relayed. The next full update recovers from loss.
 Types 28 and 29 send left and right glove roots relative to the
@@ -882,6 +887,8 @@ ring directly in silent mode and checks the expected remote tone frequency.
 Playback and microphone hardware remain unverified. Push-to-talk starts
 capture only when enabled and focused with a peer present. Release, pause,
 focus loss, incapacitation beyond downed state or session disposal ends it.
+Pause and focus loss clear local speaker queues. After interruption the
+stick must be released and pressed again before capture resumes.
 
 ## Teammate pings
 
@@ -1017,7 +1024,11 @@ same seed. Only successful registrations clear the visual. Type 50
 remaining observers every 500 ms. Bits 0 through 5 represent physical
 wearables, 6 through 29 are visible pockets and the last two bits are
 the left and right hands. Cosmetic clothing stays on the avatar.
-Loaded rigs and bags are excluded from the wearable transfer. The host removes disconnected
+Belts and chest rigs can drop as separate physical items after the host
+successfully registers every occupied pocket in the carrier's mask.
+Guest cleanup removes confirmed contents first. The host rejects
+overlapping masks or references to missing pockets. Unmapped contents,
+harnessed gear and bag grids prevent carrier transfer. The host removes disconnected
 members from the travel list when changing levels or returning to the Hub.
 
 Guests send the host type 51 for supported personal self-loading firearms
@@ -1218,6 +1229,8 @@ and latency compensation are pending.
 
 ## Remaining gates
 
+The [prioritized work list](Remaining-work.md) tracks acceptance criteria and release evidence.
+
 The desktop lab covers Hub sessions, selected facility transitions, host
 work orders and payouts, private accounts, extraction, sandbox challenges
 and selected combat interactions. A passing desktop trial covers its
@@ -1234,7 +1247,7 @@ VR performance.
   compound storage and extraction. Test item counts across trading,
   holstering, death, scene changes and reconnects.
 - Complete physical teammate interactions and incapacitation restrictions.
-  Resolve spectator controls, individual voice mute and guest fixed kits
+  Resolve spectator controls, individual voice mute and fixed-kit restarts
   in sandbox.
 - Finish session admission, identity protection, content and settings
   compatibility, clock synchronization and buffered movement. Account for

@@ -1157,12 +1157,12 @@ namespace RetubedCoop
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused) voice?.StopMic();
+            voice?.SetFocused(focused);
         }
 
         private void OnApplicationPause(bool paused)
         {
-            if (paused) voice?.StopMic();
+            voice?.SetPaused(paused);
         }
 
         private void OnDestroy() { CloseStation(); StopSession(); cleanup?.Dispose(); }

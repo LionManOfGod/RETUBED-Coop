@@ -473,6 +473,13 @@ try {
                     @(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] PASS removed original guest headwear.').Count -ne 1) {
                     throw 'Expected one physical headwear drop and one guest removal.'
                 }
+                foreach ($expected in @('Dropped wearable slot=2 item=OperatorLightRig ', 'Dropped wearable slot=3 item=Belt_Tac_Rookie ',
+                        'Restored personal M1911A1_7rd_Magazine seed=-?\d+ chamber= rounds=5 ')) {
+                    if (@(Select-String -LiteralPath $log.FullName -Pattern $expected).Count -ne 1) { throw "Missing unique rig drop $expected" }
+                }
+                if (@(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] Cleared guest carrier ').Count -ne 2) {
+                    throw 'Expected two guest carrier removals.'
+                }
                 $sentPistol = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Sent personal pistol index=\d+ seed=(-?\d+)')
                 if ($sentPistol.Count -ne 1) { throw 'Missing personal pistol snapshot.' }
                 $identity = $sentPistol[0].Matches[0].Groups[1].Value

@@ -13,16 +13,44 @@ namespace RetubedCoop
         private uint nextToken;
         private Storable trialHat;
 
-        // Only independent roots with no mutable component state or inventory
-        // can be reconstructed from the catalogue and native instance seed.
-        private static bool SimpleWear(Storable item, int slot, out SerializableObjectRoot root)
+        // A rig is rebuilt empty. Each occupied source pocket needs an
+        // independent, successful drop before the host claims the rig.
+        private static bool SupportedWear(Storable item, int slot, out SerializableObjectRoot root)
         {
             root = null;
-            return item && item.wearable && item.wearable.Def && (int)item.wearable.Def.slot == slot &&
-                !ItemWearableDef.IsCosmetic(item.wearable.Def.slot) && item.interactable &&
-                !item.interactable.IsCompoundBody && item.TryGetComponent(out root) &&
-                root.Components.Length == 0 && item.GetComponentsInChildren<SerializableObjectRoot>(true).Length == 1 &&
-                !item.GetComponentInChildren<Pocket>(true) && !item.GetComponentInChildren<Bag>(true);
+            if (!item || !item.wearable || !item.wearable.Def || (int)item.wearable.Def.slot != slot ||
+                ItemWearableDef.IsCosmetic(item.wearable.Def.slot) || !item.interactable ||
+                item.interactable.IsCompoundBody || !item.TryGetComponent(out root) ||
+                item.GetComponentsInChildren<SerializableObjectRoot>(true).Length != 1 ||
+                item.GetComponentInChildren<Bag>(true) || item.GetComponentInChildren<GridStorage>(true)) return false;
+            foreach (var component in root.Components)
+                if (!(component.Target is Pocket)) return false;
+            return true;
+        }
+
+        private readonly Dictionary<Storable,Pocket[]> carrierPockets = new();
+
+        private bool TryPocketMask(Storable stored,int slot,out uint mask)
+        {
+            mask = 0;
+            if (!carrierPockets.TryGetValue(stored,out var sources))
+            {
+                if (!SupportedWear(stored,slot,out _)) return false;
+                carrierPockets.Add(stored,sources = stored.GetComponentsInChildren<Pocket>(true));
+            }
+            foreach (var source in sources)
+            {
+                if (!source || source.virtualPocket || source.IsHarnessing) return false;
+                if (!source.Occupied) continue;
+                var entry = source.GetMainStored();
+                if (!entry || slot < 2 || slot > 4) return false;
+                var root = SharedItems.Primary(entry.interactable);
+                if (!root) return false;
+                int index = System.Array.IndexOf(pocketRoots,root,0,look.Count);
+                if (index < 0 || (mask & (1u << index)) != 0) return false;
+                mask |= 1u << index;
+            }
+            return true;
         }
 
         private void RememberWear(int index)
@@ -30,13 +58,14 @@ namespace RetubedCoop
             var slot = slots[index];
             if (!slot || slot.IsHarnessing || look.Worn[index] == 0) return;
             var stored = slot.GetMainStored();
-            if (!stored) return;
+            if (!stored || !TryPocketMask(stored,index,out uint mask)) return;
             if (!tokens.TryGetValue(stored,out uint token))
             {
-                if (nextToken >= 1024 || !SimpleWear(stored,index,out _)) return;
+                if (nextToken >= 1024) return;
                 tokens.Add(stored,token=++nextToken);
                 originals.Add(token,stored);
             }
+            look.PocketMasks[index] = mask;
             look.WearTokens[index] = token;
             look.WearSeeds[index] = stored.GetComponent<SerializableObjectRoot>().InstanceSeed;
         }
@@ -44,6 +73,22 @@ namespace RetubedCoop
         internal void RemoveWear(uint token)
         {
             if (!originals.TryGetValue(token,out var stored) || !stored) return;
+            if (carrierPockets.TryGetValue(stored,out var sources))
+            {
+                // A guest may have changed pockets during the outage. Release
+                // any new contents locally before retiring the original carrier.
+                foreach (var source in sources)
+                {
+                    if (!source || !source.Occupied) continue;
+                    var item = source.GetMainStored();
+                    if (!item) continue;
+                    source.Remove(item);
+                    item.interactable.Root.transform.position = player.Head.position + Vector3.down*.5f;
+                }
+                if (trialHat && sources.Length > 0)
+                    Debug.Log($"[Disconnect] Cleared guest carrier {stored.name}");
+                carrierPockets.Remove(stored);
+            }
             stored.inStorage?.Remove(stored);
             if (stored.interactable.IsBeingHeld) stored.interactable.ForceDrop();
             stored.gameObject.SetActive(false);
@@ -61,7 +106,15 @@ namespace RetubedCoop
                     player.Head.position+Vector3.up,Quaternion.identity).GetComponent<Storable>(),false);
             trialHat = slots[0].GetMainStored();
             EquipTrialPistol();
-            if (!SimpleWear(trialHat,0,out _)) throw new System.InvalidOperationException("Unsupported trial headwear.");
+            EquipTrialMagazine();
+            Gear();
+            foreach (int i in new[]{2,3})
+            {
+                var stored = slots[i].GetMainStored();
+                var components = stored.GetComponent<SerializableObjectRoot>().Components;
+                Debug.Log($"[Disconnect] Rig slot={i} mask={look.PocketMasks[i]} token={look.WearTokens[i]} components={string.Join(",",System.Array.ConvertAll(components,c => c.Target?.GetType().Name))}");
+            }
+            if (!SupportedWear(trialHat,0,out _)) throw new System.InvalidOperationException("Unsupported trial headwear.");
         }
 
         internal bool DropWear(SharedItems shared,int slot,uint content,int seed,TrackedPose head)
@@ -73,7 +126,7 @@ namespace RetubedCoop
             var obj = Items.SpawnItem(def,point,Quaternion.identity);
             if (!obj) return false;
             var item = obj.GetComponent<Storable>();
-            if (!SimpleWear(item,slot,out var root) || !shared.Deploy(item.interactable))
+            if (!SupportedWear(item,slot,out var root) || !shared.Deploy(item.interactable))
             {
                 Object.Destroy(obj);
                 return false;

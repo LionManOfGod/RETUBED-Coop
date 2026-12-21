@@ -11,7 +11,9 @@ namespace RetubedCoop
         internal uint RemovedGear;
         internal readonly uint[] WearTokens = new uint[PhysicalSlots];
         internal readonly int[] WearSeeds = new int[PhysicalSlots];
-        public const int Header = 168 + PhysicalSlots*8, MaxSize = 1200, FittingSize = 40, MaxFittings = 24;
+        internal readonly uint[] PocketMasks = new uint[PhysicalSlots];
+        private const int MaskOffset = 168 + PhysicalSlots*8;
+        public const int Header = MaskOffset + PhysicalSlots*4, MaxSize = 1200, FittingSize = 40, MaxFittings = 24;
         internal const int MaxSnapshot = Header + Capacity * 36 + MaxFittings * FittingSize;
         internal const byte First = 35, Last = 36;
         internal const int Prefix = 40;
@@ -63,6 +65,7 @@ namespace RetubedCoop
             for (int i=0; i<3; i++) PosePacket.WritePose(b,84+i*28,Gear[i]);
             for (int i=0; i<PhysicalSlots; i++)
             {
+                PosePacket.Write(b,MaskOffset+i*4,PocketMasks[i]);
                 PosePacket.Write(b,168+i*8,WearTokens[i]);
                 PosePacket.Write(b,172+i*8,unchecked((uint)WearSeeds[i]));
             }
@@ -148,6 +151,15 @@ namespace RetubedCoop
                 int end = Header + n * 36;
                 if (!(height >= .2f && height <= 3f) || n > Capacity || fitted > MaxFittings ||
                     length != end + fitted * FittingSize) return false;
+                uint assigned = 0;
+                for (int i=0; i<PhysicalSlots; i++)
+                {
+                    uint mask = PosePacket.Read(b,MaskOffset+i*4);
+                    if (mask == 0) continue;
+                    if (i < 2 || i > 4 || (mask >> n) != 0 || (assigned & mask) != 0 ||
+                        PosePacket.Read(b,168+i*8) == 0 || PosePacket.Read(b,48+i*4) == 0) return false;
+                    assigned |= mask;
+                }
                 for (int i=0; i<fitted; i++)
                 {
                     int at = end + i*FittingSize;
@@ -172,6 +184,7 @@ namespace RetubedCoop
                 for (int i=0; i<3; i++) Gear[i] = PosePacket.ReadPose(b,84+i*28);
                 for (int i=0; i<PhysicalSlots; i++)
                 {
+                    PocketMasks[i] = PosePacket.Read(b,MaskOffset+i*4);
                     WearTokens[i] = PosePacket.Read(b,168+i*8);
                     WearSeeds[i] = unchecked((int)PosePacket.Read(b,172+i*8));
                 }

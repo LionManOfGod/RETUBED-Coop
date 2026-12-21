@@ -86,7 +86,6 @@ namespace RetubedCoop
                 look.Worn[i] = 0;
                 if (!worn || !worn.Def || !worn.Def.Item) continue;
                 catalog.TryGetId(worn.Def.Item, out look.Worn[i]);
-                if (i < Appearance.PhysicalSlots) RememberWear(i);
                 var gear = (GameObject)WornPrefab.GetValue(slots[i]);
                 if (!gear) gear = slots[i].Storage.storableRoot;
                 if (gear && i >= 2 && i <= 4)
@@ -139,6 +138,8 @@ namespace RetubedCoop
                     (uint)look.Count, look.Items[look.Count]);
                 look.Scale[look.Count++] = scale;
             }
+            System.Array.Clear(look.PocketMasks,0,Appearance.PhysicalSlots);
+            for (int i=0; i<Appearance.PhysicalSlots; i++) RememberWear(i);
         }
 
         private void Hand(PoseSession session, InteractionHand hand, int side, SharedItems shared)

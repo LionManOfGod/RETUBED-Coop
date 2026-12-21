@@ -30,8 +30,12 @@ namespace RetubedCoop
                 {
                     receipt = new WearReceipt { Sequence=look.Sequence[0] };
                     droppedWear.Add(id,receipt);
+                    DropPersonal(id,track,look,receipt);
                     for (int i=0; i<Appearance.PhysicalSlots; i++)
                     {
+                        // Do not remove a carrier while any of its contents remain private.
+                        uint required = look.PocketMasks[i] << Appearance.PhysicalSlots;
+                        if ((receipt.Mask & required) != required) continue;
                         uint token = look.WearTokens[i];
                         if (token == 0 || token > 1024 || transferredWear.Contains((id,token)) ||
                             !DropWearable(id,i,look.Worn[i],look.WearSeeds[i],track.Latest.Head)) continue;
@@ -40,7 +44,6 @@ namespace RetubedCoop
                         receipt.Mask |= 1u << i;
                         look.Worn[i] = 0;
                     }
-                    DropPersonal(id,track,look,receipt);
                     look.RemovedGear = receipt.Mask;
                     // A handshake crossing the deadline needs the new receipts.
                     if (receipt.Mask != 0) { track.ResumedThrough = null; track.NextResume = 0; }
@@ -77,7 +80,8 @@ namespace RetubedCoop
         private uint ClearWear()
         {
             uint mask = 0;
-            for (int i=0; i<Appearance.DropSlots; i++)
+            // Empty the native pockets before removing their owner.
+            for (int i=Appearance.DropSlots-1; i>=0; i--)
             {
                 uint token = PosePacket.Read(incoming,68+i*4);
                 if (token == 0) continue;

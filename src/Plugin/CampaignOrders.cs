@@ -60,14 +60,21 @@ namespace RetubedCoop
             var manager = Singleton<WorkOrderManager>.I;
             if (!manager || manager.SaveData == null) throw new InvalidOperationException("Missing host work orders.");
             var current = manager.SaveData;
-            ISaveComponent saved = new Data();
-            saved.Initialize(current.Scope, path);
-            Data restore = beforeGuest;
-            if (File.Exists(saved.FilePath))
+            Data Load(string stem)
             {
-                saved.LoadFromFile();
-                restore = (Data)saved;
+                ISaveComponent saved = new Data();
+                saved.Initialize(current.Scope, stem);
+                if (new FileInfo(saved.FilePath).Length < 18)
+                    throw new InvalidDataException("Truncated work order gzip file.");
+                try { saved.LoadFromFile(); }
+                catch (Newtonsoft.Json.JsonReaderException ex)
+                {
+                    throw new InvalidDataException("Malformed work order JSON.", ex);
+                }
+                return (Data)saved;
             }
+            Data restore = OrderCheckpoint.Read(path, Load, out bool recovered) ?? beforeGuest;
+            if (recovered) Debug.LogWarning("[Orders] Recovered host work orders from the previous checkpoint.");
             // Make the in-memory value different so a no-op restore cannot pass.
             if (trial && returning) current.ObjectiveProgress[Probe] = -1;
             if (trial && returning && (restore == null || !restore.ObjectiveProgress.TryGetValue(Probe, out int value) || value != 17))
@@ -106,7 +113,7 @@ namespace RetubedCoop
             pending.Initialize(manager.SaveData.Scope, path + ".pending");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             pending.SaveToFile();
-            string destination = path + ".json.gz";
+            string destination = path + OrderCheckpoint.Extension;
             if (File.Exists(destination)) File.Replace(pending.FilePath, destination, destination + ".bak");
             else File.Move(pending.FilePath, destination);
         }

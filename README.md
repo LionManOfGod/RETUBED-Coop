@@ -7,6 +7,8 @@ campaign travel, individual stashes and wallets. Full campaign progression,
 compound gear support and built-in internet matchmaking are pending.
 Private Tailscale rooms are experimental and still need a real WAN test.
 
+See the [prioritized work list](docs/Remaining-work.md) for remaining implementation and release tests.
+
 ## Run the lab
 
 Use PowerShell from the repository root. Standalone tests need the .NET 10 SDK.
@@ -156,8 +158,10 @@ standard and practical cards and failure handling with known inputs.
 Practical courses share the host’s start panel, entrance barrier, paper hit zones,
 steel movement and the host's result card. The host counts accepted
 guest shots and checks each shooter's position for boundary penalties.
-Players keep their range guns when a course resets. Fixed kits are
-issued to the host only. The large-range desktop test uses the first
+Players keep their range guns when a course resets. When the host receives
+a fixed kit, guests attempt to equip the same local kit once after arrival.
+Occupied hands, noncosmetic slots, pockets or tethered gear skip the grant.
+Native guest kit restoration still needs a dedicated in-game check. The large-range desktop test uses the first
 onboarding course. The guest shoots a paper target moved into the
 firing bay, waits for the A-zone glow, then teleports near the
 original steel plate and shoots it. The host checks the native hit
@@ -314,6 +318,8 @@ Each run starts at the first facility. Solo saves stay separate.
 The host saves native work orders and objective counters to
 `slot-N/WorkOrders.json.gz` every five seconds during active campaign play,
 on departure and on disconnect. The previous snapshot uses the .bak suffix.
+For a missing or detectably damaged work-order file the host validates
+the backup before restoring it and preserves a damaged primary separately.
 Guests see the host's active work orders in their wrist menus in the Hub
 and facilities. The list refreshes about once a second and includes
 objectives, progress, help text and rewards in the host's language.

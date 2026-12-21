@@ -78,7 +78,8 @@ namespace RetubedCoop
             hooks.Patch(AccessTools.Method(typeof(Course), "ResetPlayerKit"),
                 prefix: new HarmonyMethod(typeof(RangeScores), nameof(SoloKit)));
             hooks.Patch(AccessTools.Method(typeof(Course), "GiveKit"),
-                prefix: new HarmonyMethod(typeof(RangeScores), nameof(AllowKit)));
+                prefix: new HarmonyMethod(typeof(RangeScores), nameof(AllowKit)),
+                postfix: new HarmonyMethod(typeof(RangeScores), nameof(KitIssued)));
         }
 
         private static bool HostCourse() => active == null || !active.guest;
@@ -93,7 +94,8 @@ namespace RetubedCoop
         private static bool SteelHit(PopTarget __instance) =>
             active == null || !active.guest || !active.course || __instance.GetComponentInParent<Course>() != active.course;
         private static bool SoloKit() => active == null;
-        private static bool AllowKit(int ____ipsecMode) => active == null || (!active.guest && ____ipsecMode == 1);
+        private static bool AllowKit(Course __instance, int ____ipsecMode) => active == null ||
+            (!active.guest && active.course == __instance && ____ipsecMode == 1 && active.courseKit == 0);
 
         private static uint CourseId(Course c)
         {
@@ -118,6 +120,7 @@ namespace RetubedCoop
             course = null;
             panel = null;
             courseId = coursePhase = 0;
+            courseKit = 0;
         }
 
         private void Remember(Transform t)

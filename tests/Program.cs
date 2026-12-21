@@ -1201,6 +1201,9 @@ static partial class Program
         Campaign(false);
         Handoff();
         Voice();
+        VoiceFocus();
+        OrderCheckpointTests();
+        RangeKitPackets();
         Pings();
         Healing();
         Revives();

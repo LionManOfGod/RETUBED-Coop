@@ -3,6 +3,9 @@ namespace RetubedCoop
     public struct RangeTarget
     {
         public const uint Hidden = 136, Plate = 137, BrokenPlate = 138, Spinner = 139;
+        // Optional final entry on an active practical course. Id is a grant serial,
+        // never a network-selected item or a serialized inventory.
+        public const uint FixedKit = 140;
         public uint Id, Kind;
         public TrackedPose Pose;
         public float X, Y, Z;
@@ -10,11 +13,12 @@ namespace RetubedCoop
         // bits per scoring zone plus a miss flag. Only the two best hits count.
         internal static bool ValidKind(uint kind)
         {
-            if (kind < 8 || (kind >= Hidden && kind <= Spinner)) return true;
+            if (kind < 8 || (kind >= Hidden && kind <= FixedKit)) return true;
             uint flags = kind - 8;
             return flags < 128 && (flags & 3) + ((flags >> 2) & 3) + ((flags >> 4) & 3) <= 2;
         }
         internal bool Valid => Id != 0 && ValidKind(Kind) && Pose.IsValid &&
+            (Kind != FixedKit || (X == 0 && Y == 0 && Z == 0)) &&
             (Kind < 3 || Kind > 5 || (X >= 0 && X <= 4 && X == (int)X &&
                 Y >= 0 && Y <= 15 && Y == (int)Y && Z >= 0 && Z <= 1)) &&
             System.Math.Abs(X) <= 100 && System.Math.Abs(Y) <= 100 && System.Math.Abs(Z) <= 100;
@@ -31,10 +35,19 @@ namespace RetubedCoop
         private uint targetSequence;
         private int pages, expected;
 
+        private static bool ValidKitPlacement(RangeTarget[] values, int count)
+        {
+            for (int i = 0; i < count; i++)
+                if (values[i].Kind == RangeTarget.FixedKit)
+                    return i > 0 && i == count - 1 && (values[0].Kind == 3 || values[0].Kind == 4);
+            return true;
+        }
+
         public bool PublishTargets(RangeTarget[] values, int count)
         {
             if (!Sandbox || !Playing || host != null || values == null || count < 0 ||
                 count > TargetLimit || count > values.Length) return false;
+            if (!ValidKitPlacement(values, count)) return false;
             for (int i=0; i<count; i++) if (!values[i].Valid) return false;
             var b = targetPacket;
             PosePacket.WriteHeader(b, session, room, 34, LocalId);
@@ -91,6 +104,7 @@ namespace RetubedCoop
             pages |= bit;
             if (pages == (1 << System.Math.Max(1,(total+TargetsPerPage-1)/TargetsPerPage))-1)
             {
+                if (!ValidKitPlacement(staging, total)) return false;
                 var previous = Targets;
                 Targets = staging;
                 staging = previous;

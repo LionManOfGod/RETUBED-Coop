@@ -48,6 +48,10 @@ namespace RetubedCoop
             foreach (var s in steel) Add(s.transform, s.scored ? 7u : 6u);
             foreach (var hub in spinners) Add(hub, RangeTarget.Spinner);
             foreach (var plate in plates) Add(plate.transform, plate.Broken ? RangeTarget.BrokenPlate : RangeTarget.Plate);
+            if (courseKit != 0 && coursePhase != 5 && count < PoseSession.TargetLimit)
+                session.Targets[count++] = new RangeTarget {
+                    Kind = RangeTarget.FixedKit, Id = courseKit, Pose = session.Targets[0].Pose
+                };
             return count;
         }
 
@@ -72,6 +76,8 @@ namespace RetubedCoop
             var header = entries[0];
             if (header.Kind > 5 || !courses.TryGetValue(header.Id,out var selected)) return 0;
             if (course != selected) SelectCourse(selected);
+            uint grant = entries[count-1].Kind == RangeTarget.FixedKit ? entries[count-1].Id : 0;
+            if (grant != 0) count--;
             if (count != StageTargets + 1) return 0;
             for (int i=1; i<count; i++)
                 if (entries[i].Id != i || !MatchesTarget(i-1,entries[i].Kind)) return 0;
@@ -85,6 +91,7 @@ namespace RetubedCoop
                 blend = 1;
             }
             ApplyPanel((int)header.Y,header.Z);
+            if (grant != 0 && coursePhase != 5) ReceiveKit(grant);
             for (int i=1; i<count; i++)
             {
                 var entry = entries[i];
