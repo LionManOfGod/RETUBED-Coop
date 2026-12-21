@@ -371,6 +371,9 @@ try {
         if ($Pistol -and !$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS shared glove fingers and trigger' -Quiet)) {
             throw 'Missing remote glove grip and trigger verification.'
         }
+        if ($Pistol -and !$Magazine -and !$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS two-handed pistol support' -Quiet)) {
+            throw 'Missing two-handed pistol support verification.'
+        }
         if ($Magazine -and !$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS slide glove release' -Quiet)) {
             throw 'Missing remote slide grip and release verification.'
         }

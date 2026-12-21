@@ -20,7 +20,8 @@ namespace RetubedCoop
         private bool rigAligned;
         private bool aligned, restoredGrip, nativeGrip, leftGrip;
         private Quaternion heldRotation;
-        private bool slideFingers, releasedSlide;
+        private bool slideFingers, releasedSlide, supportLeft, supportRight, supportReleased;
+        private GrabPoint supportPoint;
         private GrabPoint[] slidePoints;
         private bool rightFingers, leftFingers, triggerFingers, freedFingers;
 
@@ -66,6 +67,27 @@ namespace RetubedCoop
                     Debug.Log("[CoopTrial] Matched pressed trigger fingers");
                 }
             }
+            if (TestBelt && (s.Hand == Side.Right || s.Hand == Side.Left))
+            {
+                if (!supportPoint) supportPoint = SharedItems.SupportPoint(item.gameObject, gun);
+                int off = s.Hand == Side.Right ? 0 : 1;
+                if (avatar.TrialFingers(off,look))
+                {
+                    bool braced = Matches(supportPoint,look,off,false);
+                    if (off == 0 && braced && s.Shots == 1 && !supportLeft && avatar.TrialWrist(off,supportPoint))
+                    {
+                        supportLeft = true;
+                        avatar.CaptureGrip(item.transform, "support.png");
+                        Debug.Log("[CoopTrial] Matched left support after firing");
+                    }
+                    if (off == 0 && !braced && supportLeft) supportReleased = true;
+                    if (off == 1 && braced && !supportRight && avatar.TrialWrist(off,supportPoint))
+                    {
+                        supportRight = true;
+                        Debug.Log("[CoopTrial] Matched right support on draw");
+                    }
+                }
+            }
             if (rightFingers && s.Hand == Side.RightHip && !Matches(gun,look,1,false) && !Matches(gun,look,1,true))
                 freedFingers = true;
             if (reload && !slideFingers && s.Bolt >= 230 && s.Shots == 0 && avatar.TrialFingers(0,look))
@@ -74,7 +96,7 @@ namespace RetubedCoop
                 if (slidePoints.Any(point => Matches(point,look,0,false)))
                 {
                     slideFingers = true;
-                    avatar.CaptureGrip(item.transform, true);
+                    avatar.CaptureGrip(item.transform, "slide.png");
                     Debug.Log("[CoopTrial] PASS slide glove grip");
                 }
             }
@@ -177,6 +199,22 @@ namespace RetubedCoop
             throw new InvalidOperationException("No standalone melee item.");
         }
 
+        private static PoseFrame Brace(SharedItems shared, PoseFrame frame, ItemState state, TrackedPose head,
+            TrackedPose primary, bool right, byte trigger, Holster[] pockets = null)
+        {
+            var root = state.Pose;
+            var q = new Quaternion(root.Qx,root.Qy,root.Qz,root.Qw);
+            var point = new Vector3(root.X,root.Y,root.Z) + q * new Vector3(0,-.05f,-.06f);
+            var off = new TrackedPose(point.x,point.y,point.z,0,0,0,1);
+            var pose = new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,
+                right ? off : primary, right ? primary : off, pockets:pockets);
+            var request = shared.Request(pose,true,true,0,trigger);
+            if (request.LeftSqueeze || request.RightSqueeze ||
+                (right ? request.LeftGrip : request.RightGrip).Id != 0)
+                throw new InvalidOperationException("Support grabbed slide or loose item.");
+            return request;
+        }
+
         public PoseFrame Reach(SharedItems shared, PoseFrame frame, long now)
         {
             var state = GunState(shared);
@@ -233,6 +271,8 @@ namespace RetubedCoop
             }
             long after = now-chamberedAt;
             if (chamberedAt != 0 && after >= 400 && after < 750) trigger = 255;
+            if (TestBelt && granted != 0 && elapsed >= 675 && elapsed < 1150)
+                return Brace(shared,frame,state,head,hand,true,trigger);
             if (TestBelt && granted != 0 && elapsed >= 1450)
             {
                 if (drawn != 0 && now-drawn >= 600)
@@ -247,6 +287,8 @@ namespace RetubedCoop
                     float lower = rigDrawn == 0 ? 0 : Mathf.Min(.25f,(now-rigDrawn)*.0006f);
                     var reach = new TrackedPose(chest.X,chest.Y-lower,chest.Z,0,.5f,0,.8660254f);
                     bool drawLeft = rigStored != 0 && now-rigStored >= 850;
+                    if (rigDrawn != 0 && now-rigDrawn >= 575 && now-rigDrawn < 1000)
+                        return Brace(shared,frame,state,head,reach,false,0,extra);
                     var wearing = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head,
                         drawLeft ? reach : offHand, drawLeft ? head : chest, pockets: extra);
                     return shared.Request(wearing, drawLeft && (rigDrawn == 0 || now-rigDrawn < 1100), false);
@@ -472,6 +514,9 @@ namespace RetubedCoop
             {
                 if (!guest)
                 {
+                    if (TestBelt && !(supportLeft && supportReleased && supportRight))
+                        throw new InvalidOperationException($"Support left={supportLeft} released={supportReleased} right={supportRight} point={supportPoint}");
+                    if (TestBelt) Debug.Log("[CoopTrial] PASS two-handed pistol support");
                     if (reload && !releasedSlide) throw new InvalidOperationException($"Missing rendered slide grip or release. Grip={slideFingers}");
                     if (!rightFingers || !leftFingers || !triggerFingers || (TestBelt && !freedFingers))
                         throw new InvalidOperationException($"Glove pose right={rightFingers} left={leftFingers} press={triggerFingers} released={freedFingers}");

@@ -114,7 +114,7 @@ namespace RetubedCoop
             public GrabPoint Handle;
             public Transform Slide;
             public GrabPoint[] SlideHandles;
-            public GrabPoint SlideGrip;
+            public GrabPoint SlideGrip, Support;
             public float Stroke;
             public Vector3 SlideOrigin;
             public ItemState State;
@@ -675,6 +675,7 @@ namespace RetubedCoop
                         !item.HasProperty<ItemFirearmDef>())) return;
                 view = new View { Asset = item.Prefab.GetHandle(), Root = new GameObject("Shared " + item.name).transform };
                 view.Handle = Handle(view.Asset.Object);
+                if (view.Handle) view.Support = SupportPoint(view.Asset.Object, view.Handle);
                 var copies = state.Chamber == ChamberState.None ? null : new Dictionary<Renderer,Renderer>();
                 if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root, copies: copies) == 0)
                 {
@@ -783,29 +784,73 @@ namespace RetubedCoop
             return result;
         }
 
-        private bool slideLeft, slideRight;
-
-        private bool NearSlide(TrackedPose off, Grip main)
+        // Keep the first contact until release. A supporting palm must never turn
+        // into a slide pull, a loose pickup or a grip on a different firearm.
+        private struct Contact
         {
-            if (main.Id == 0 || !views.TryGetValue(main.Id, out var view) || !view.Slide ||
+            public Grip Main;
+            public bool Support;
+            public bool Active => Main.Id != 0;
+            public bool Matches(Grip main) => Active && Main.Id == main.Id && Main.Epoch == main.Epoch;
+        }
+        private Contact contactLeft, contactRight;
+
+        internal static GrabPoint SupportPoint(GameObject root, GrabPoint main)
+        {
+            foreach (var grip in root.GetComponentsInChildren<PistolGrip>(true))
+            {
+                // The game's public OffHandGrip getter returns mainGrip.
+                if (grip.MainGrip == main && AccessTools.Field(typeof(PistolGrip),"offHandGrip")?.GetValue(grip)
+                    is GrabPoint support && support && support != main && support.mainPose)
+                    return support;
+            }
+            return null;
+        }
+
+        private Contact ContactAt(TrackedPose off, Grip main, Side mainSide)
+        {
+            if (!off.IsValid || main.Id == 0 || !views.TryGetValue(main.Id, out var view) ||
                 view.State.Owner != session.LocalId || view.State.Epoch != main.Epoch ||
-                view.State.Hand > Side.Right) return false;
-            var anchor = view.Slide.TransformPoint(view.SlideOrigin);
-            return (Position(off)-anchor).sqrMagnitude <= .16f*.16f;
+                view.State.Hand != mainSide) return default;
+            var position = Position(off);
+            float slide = view.Slide ? (position-view.Slide.TransformPoint(view.SlideOrigin)).sqrMagnitude
+                : float.PositiveInfinity;
+            if (view.Support)
+            {
+                var template = view.Asset.Object.transform;
+                var local = view.Root.InverseTransformPoint(position);
+                var grip = template.InverseTransformPoint(view.Support.transform.position);
+                float distance = (local-grip).sqrMagnitude;
+                if (distance <= .105f*.105f)
+                {
+                    float nearest = float.PositiveInfinity;
+                    if (view.Slide)
+                        foreach (var point in view.SlideHandles)
+                        {
+                            var handle = template.InverseTransformPoint(point.transform.position) + view.Slide.localPosition;
+                            nearest = Mathf.Min(nearest, (local-handle).sqrMagnitude);
+                        }
+                    if (distance < nearest)
+                        return new Contact { Main = main, Support = true };
+                }
+            }
+            return slide <= .16f*.16f ? new Contact { Main = main } : default;
         }
 
         public PoseFrame Request(PoseFrame p, bool gripLeft, bool gripRight, byte leftTrigger = 0, byte rightTrigger = 0)
         {
             waitLeft &= gripLeft;
             waitRight &= gripRight;
-            // A slide pull owns this squeeze until release, even crossing loose loot.
-            slideLeft = gripLeft && !waitLeft && (slideLeft || (left.Id == 0 && NearSlide(p.LeftHand,right)));
-            slideRight = gripRight && !waitRight && (slideRight || (right.Id == 0 && NearSlide(p.RightHand,left)));
-            left = Select(p, p.LeftHand, gripLeft && !waitLeft && !slideLeft, left, right);
-            right = Select(p, p.RightHand, gripRight && !waitRight && !slideRight, right, left);
+            if (!gripLeft || waitLeft) contactLeft = default;
+            else if (!contactLeft.Active && left.Id == 0) contactLeft = ContactAt(p.LeftHand,right,Side.Right);
+            if (!gripRight || waitRight) contactRight = default;
+            else if (!contactRight.Active && right.Id == 0) contactRight = ContactAt(p.RightHand,left,Side.Left);
+            left = Select(p, p.LeftHand, gripLeft && !waitLeft && !contactLeft.Active, left, right);
+            right = Select(p, p.RightHand, gripRight && !waitRight && !contactRight.Active, right, left);
             return requested = new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
                 p.LeftGun, p.RightGun, left.WithTrigger(leftTrigger), right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot, p.Pockets,
-                slideLeft && p.LeftGun.Item == 0, slideRight && p.RightGun.Item == 0,
+                contactLeft.Matches(right) && !contactLeft.Support && p.LeftGun.Item == 0,
+                contactRight.Matches(left) && !contactRight.Support && p.RightGun.Item == 0,
                 Reference(left, player.LeftInteractionHand), Reference(right, player.RightInteractionHand));
         }
 

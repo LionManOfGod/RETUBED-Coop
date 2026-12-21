@@ -75,9 +75,28 @@ namespace RetubedCoop
             var target = Position(pose) + q*offset;
             if (!pose.IsValid || (target-Position(state.Pose)).sqrMagnitude > .35f*.35f) return false;
             view.Root.SetPositionAndRotation(target, q*rotation);
-            hands.Hold(state.Hand,view.Handle,view.Asset.Object.transform,offset,rotation,request.Trigger);
+            var contact = isLeft ? contactRight : contactLeft;
+            bool supported = contact.Support && contact.Matches(request) && view.Support &&
+                FollowSupport(view, !isLeft, scripted);
+            hands.Hold(state.Hand,view.Handle,view.Asset.Object.transform,offset,rotation,request.Trigger,supported);
             if (view.Slide && request.Trigger <= 10) FollowSlide(view, !isLeft, scripted);
             else view.SlideGrip = null;
+            return true;
+        }
+
+        private bool FollowSupport(View view, bool offLeft, bool scripted)
+        {
+            var controller = offLeft ? player.LeftInteractionHand : player.RightInteractionHand;
+            if (controller.IsHoldingSomething || (!scripted && !controller.GripInput)) return false;
+            var pose = scripted ? (offLeft ? requested.LeftHand : requested.RightHand)
+                : PresencePlugin.Capture(controller.ControllerRefTransform());
+            var template = view.Asset.Object.transform;
+            var grip = template.InverseTransformPoint(view.Support.transform.position);
+            if (!pose.IsValid || (view.Root.InverseTransformPoint(Position(pose))-grip).sqrMagnitude > .16f*.16f)
+                return false;
+            var inverse = Quaternion.Inverse(Rotation(pose));
+            hands.Hold(offLeft ? Side.Left : Side.Right, view.Support, template,
+                inverse*(view.Root.position-Position(pose)), inverse*view.Root.rotation, 0);
             return true;
         }
 

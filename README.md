@@ -283,6 +283,11 @@ center. After the host confirms a grab, the guest renders it against the local
 controller between updates. Release the trigger after pickup, then squeeze
 to fire. The native chamber, magazine and selector remain on the host.
 
+To brace a shared pistol with a native support grip, squeeze your empty
+hand around the grip below the slide. Either hand can support the other.
+The main hand still controls aim and ownership. Release the support grip
+before pulling the slide or picking up another item.
+
 To reload, hold a compatible shared magazine in the opposite hand.
 Keep the gun trigger released. Bring the magazine center within 18 cm
 of the well, then release and squeeze the magazine hand's trigger while
@@ -300,7 +305,8 @@ hand's space. The host checks the pocket origin within 1.5 cm and 2 degrees
 and checks grip alignment in the right hand and on a left-hand draw
 rotated 60 degrees. The host checks the rendered fingers against the
 guest's transmitted poses and saves a close-up as `grip.png` in its
-disposable profile. Magazine checks the opposite hand's grip on the
+disposable profile. It also checks both support wrists against the native
+grip within 1.5 cm and 4 degrees and saves `support.png`. Magazine checks the opposite hand's grip on the
 loose magazine. It starts with a
 closed slide, empty chamber and two rounds in a seated magazine. The guest
 racks the slide beside a loose magazine. The host checks that the offhand
@@ -309,7 +315,7 @@ the glove releases before firing. The guest fires twice, then swaps in the
 spare and fires a third time. The Magazine trial also checks a
 Magma45 suppressor through guest pickup, release and host recovery.
 Only the M1911A1 has been tested.
-Custom charging handles, native inventory integration, attachment controls, alternate grips
+Custom charging handles, native inventory integration, attachment controls, rifle support grips
 and melee damage credit still need work.
 
 ## Teammate pings

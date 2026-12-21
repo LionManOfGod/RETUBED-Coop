@@ -69,11 +69,11 @@ namespace RetubedCoop
         private void LateUpdate() { left?.Apply(false); right?.Apply(false); }
         private void OnDisable() => Update();
 
-        private static void BlendTrigger(GrabPoint point, HandPose pose, Hand hand, byte pressure)
+        private static void BlendGrip(GrabPoint point, HandPose pose, Hand hand, byte pressure, bool supported)
         {
-            if (pressure <= 10 || point.alternatePoses == null) return;
+            if ((!supported && pressure <= 10) || point.alternatePoses == null) return;
             // Trigger poses under the safety, slide catch or mag release belong to
-            // those interactions. Only follow children of active trigger layers.
+            // those interactions. Only follow children of active layers.
             void Blend(GrabPoint.AlternatePose alternate, int depth)
             {
                 var blend = alternate.blendBehaviour;
@@ -84,8 +84,9 @@ namespace RetubedCoop
                 float value;
                 switch (blend.id)
                 {
-                    case "TRIGGER_TOUCH": value = 1; break;
-                    case "TRIGGER_PRESS": value = pressure / 255f; break;
+                    case "TWOHANDED" when supported: value = 1; break;
+                    case "TRIGGER_TOUCH" when pressure > 10: value = 1; break;
+                    case "TRIGGER_PRESS" when pressure > 10: value = pressure / 255f; break;
                     default: return;
                 }
                 var to = alternate.poseAsset.GetHandPose(hand);
@@ -102,7 +103,7 @@ namespace RetubedCoop
         }
 
         public void Hold(Side side, GrabPoint point, Transform template, Vector3 offset,
-            Quaternion rotation, byte pressure)
+            Quaternion rotation, byte pressure, bool supported = false)
         {
             var target = side == Side.Left ? left : right;
             if (!point.mainPose) return;
@@ -114,7 +115,7 @@ namespace RetubedCoop
             if (!HandPose.Valid(source)) return;
             var pose = target.Pose;
             pose.Copy(source);
-            BlendTrigger(point, pose, hand, pressure);
+            BlendGrip(point, pose, hand, pressure, supported);
 
             // Wrist (bone 1) is authored in grab-point space. Other bones are parent-relative.
             var center = controller.ControllerRefTransform();

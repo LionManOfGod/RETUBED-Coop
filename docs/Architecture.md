@@ -599,6 +599,17 @@ is required after pickup or a 150 ms tracking gap. The native selector,
 chamber, bolt and first magazine well determine the result. Guest views
 render rigid meshes, magazine pose, muzzle flashes and base gunshot audio.
 Host-held shared guns are excluded from the ordinary hand mesh stream.
+On shared pistols, a free controller within 10.5 cm of the native
+support point selects support when that point is closer than the slide
+handles. The guest reads the serialized PistolGrip.offHandGrip because
+the current game's OffHandGrip getter returns the main grip. Each
+offhand choice is bound to the primary item ID and epoch until release.
+Support sends neither a slide request nor a second pickup. The support
+glove follows the firearm within 16 cm and the main glove applies the
+native TWOHANDED layer alongside trigger layers. Both poses travel in
+the hand packets. Primary aim, recoil and lease rules stay unchanged.
+Automatic transfer to the supporting hand on primary release remains open.
+
 An empty hand can grip a single spring-loaded slide within 16 cm.
 The host checks the active gun lease, pose age, reach, clear path and
 released gun trigger. Hand displacement along the gun axis drives native

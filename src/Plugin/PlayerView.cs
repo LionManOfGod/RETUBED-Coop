@@ -251,6 +251,15 @@ namespace RetubedCoop
             Debug.Log($"[Look] Glove {which} {glove.name} bones={fingers[side].Length}");
         }
 
+        internal bool TrialWrist(int side, GrabPoint point)
+        {
+            var joints = fingers[side];
+            if (!point || !point.mainPose || joints == null || !joints[1]) return false;
+            var pose = point.mainPose.GetHandPose(side == 0 ? Hand.Left : Hand.Right);
+            return Vector3.Distance(joints[1].position,point.transform.TransformPoint(pose.bonePositions[1])) < .015f &&
+                Quaternion.Angle(joints[1].rotation,point.transform.rotation*pose.boneRotations[1]) < 4;
+        }
+
         internal bool TrialFingers(int side, Appearance look)
         {
             var joints = fingers[side];
@@ -264,17 +273,17 @@ namespace RetubedCoop
             return true;
         }
 
-        internal void CaptureGrip(Transform gun, bool slide = false)
+        internal void CaptureGrip(Transform gun, string file = "grip.png")
         {
             var renderers = markers[2].GetComponentsInChildren<Renderer>()
-                .Concat(slide ? markers[1].GetComponentsInChildren<Renderer>() : System.Array.Empty<Renderer>())
+                .Concat(file != "grip.png" ? markers[1].GetComponentsInChildren<Renderer>() : System.Array.Empty<Renderer>())
                 .Concat(gun.GetComponentsInChildren<Renderer>()).ToArray();
             var layers = renderers.Select(r => r.gameObject.layer).ToArray();
             try
             {
                 foreach (var r in renderers) r.gameObject.layer = 30;
                 StashPanel.Capture(gun.position + gun.right*.39f + gun.up*.11f + gun.forward*.13f,
-                    gun, slide ? "slide.png" : "grip.png", 1 << 30);
+                    gun, file, 1 << 30);
             }
             finally
             {
