@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v16 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
+Each v17 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 16 |
+| 2 | Version 17 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -219,7 +219,7 @@ The host retains health across tracking stalls for the same stream ID.
 
 The host records the actual gain from Player.Heal. Each guest has a separate
 native status effect collection on the host. HealingStatusEffect restores
-health there. Ghost, Shield and Float use status timers with no player
+health there. Ghost, Shield, Float and Infinite Ammo use status timers with no player
 callbacks on the host. The remote AI writer sets perceived range to zero
 while Ghost is active. The hit receiver applies Shield before changing
 health. These modifiers update on use and on each subsequent tick. The
@@ -231,13 +231,24 @@ then exceed 80 percent. Alternatively the held item must come within
 Effects clear on disconnection, incapacitation or scene teardown.
 
 Type 39 carries only the holder's effects to their current endpoint.
-The 64-byte snapshot contains a sequence at 32, the most recent Cleanse
-item ID at 36, and three pairs of float32 seconds remaining and magnitude
-at 40 (Ghost), 48 (Shield) and 56 (Float). The host sends on use and every
+The 72-byte snapshot contains a sequence at 32, the most recent Cleanse
+item ID at 36, and four pairs of float32 seconds remaining and magnitude
+at 40 (Ghost), 48 (Shield), 56 (Float) and 64 (Infinite Ammo).
+The host sends on use and every
 150 ms afterward. The guest rejects stale sequences and invalid timers and
 processes a given Cleanse ID once. The holder's native player receives
 the status indicators and LowGravityStatusEffect. Repeated snapshots
 update existing timers. Teardown removes the specific mirrored instances.
+
+In campaign play, a discharge from a single-barrel self-loading gun records
+the active holder, seated magazine, round count and top cartridge on the host.
+The next feed consumes that record. It must occur within half a second
+with the same holder, active effect and unchanged magazine contents.
+A successful feed from index zero that removes exactly one round restores
+one fresh cartridge of the same type to that slot. The chamber keeps its
+own round. Empty magazines and manual cycling without a shot earn no refill.
+The desktop trial checks both peers after two shots with the effect and
+a third after Cleanse.
 
 For an explicitly consumed facility item, the host sends type 38 with
 the item ID at offset 32. The 36-byte message repeats three times.

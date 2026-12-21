@@ -500,12 +500,12 @@ static partial class Program
         Check(!host.PressDoor(7, 5900) && !guest.PressDoor(200, 5900) &&
             guest.PressDoor(7, 5900) && !guest.PressDoor(7, 5901), "door role, bounds and cooldown");
         int effectUpdates = 0, misdirected = 0;
-        other.EffectsChanged += (_,_,_,_) => misdirected++;
-        guest.EffectsChanged += (cleanse,ghost,shield,gravity) =>
+        other.EffectsChanged += (_,_,_,_,_) => misdirected++;
+        guest.EffectsChanged += (cleanse,ghost,shield,gravity,ammo) =>
         {
             Check(cleanse == 34 && ghost.Seconds == 15 && ghost.Magnitude == 1 &&
                 shield.Seconds == 10 && shield.Magnitude == .9f &&
-                gravity.Seconds == 5 && gravity.Magnitude == .5f, "capsule state values");
+                gravity.Seconds == 5 && gravity.Magnitude == .5f && ammo.Seconds == 8 && ammo.Magnitude == 1, "capsule state values");
             effectUpdates++;
         };
         Check(!guest.PublishEffects(other.LocalId,0,default,default,default) &&
@@ -515,7 +515,7 @@ static partial class Program
             new PoseSession.TimedEffect(1,1.1f), new PoseSession.TimedEffect(1,float.NegativeInfinity) })
             Check(!host.PublishEffects(guest.LocalId,0,default,bad,default), "invalid timed effect");
         Check(host.PublishEffects(guest.LocalId,34,new PoseSession.TimedEffect(15,1),
-            new PoseSession.TimedEffect(10,.9f),new PoseSession.TimedEffect(5,.5f)), "send personal effects");
+            new PoseSession.TimedEffect(10,.9f),new PoseSession.TimedEffect(5,.5f),new PoseSession.TimedEffect(8,1)), "send personal effects");
         int consumedCount = 0;
         guest.ItemConsumed += id =>
         {

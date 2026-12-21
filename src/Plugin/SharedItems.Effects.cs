@@ -8,20 +8,21 @@ namespace RetubedCoop
 {
     internal sealed partial class SharedItems
     {
-        private StatusEffect ghostView, shieldView, gravityView;
+        private StatusEffect ghostView, shieldView, gravityView, ammoView;
         private uint lastCleanse;
 
-        private void ApplyEffects(uint clear, TimedEffect ghost, TimedEffect shield, TimedEffect gravity)
+        private void ApplyEffects(uint clear, TimedEffect ghost, TimedEffect shield, TimedEffect gravity, TimedEffect ammo)
         {
             if (!player || !(player.StatusEffects is StatusEffectCollection effects)) return;
             if (clear != 0 && clear != lastCleanse)
             {
                 lastCleanse = clear;
                 effects.Clear();
-                ghostView = shieldView = gravityView = null;
+                ghostView = shieldView = gravityView = ammoView = null;
             }
             Mirror(effects, ref ghostView, CommonStatusEffects.Ghost, typeof(StatusEffect), ghost);
             Mirror(effects, ref shieldView, CommonStatusEffects.DamageResistance, typeof(StatusEffect), shield);
+            Mirror(effects, ref ammoView, CommonStatusEffects.InfiniteAmmo, typeof(StatusEffect), ammo);
             Mirror(effects, ref gravityView, CommonStatusEffects.LowGravity, typeof(LowGravityStatusEffect), gravity);
         }
 
@@ -49,6 +50,7 @@ namespace RetubedCoop
             if (!guest || !player || !(player.StatusEffects is StatusEffectCollection effects)) return;
             if (ghostView != null) effects.RemoveEffect(ghostView);
             if (shieldView != null) effects.RemoveEffect(shieldView);
+            if (ammoView != null) effects.RemoveEffect(ammoView);
             if (gravityView != null) effects.RemoveEffect(gravityView);
         }
     }

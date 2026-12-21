@@ -64,6 +64,7 @@ namespace RetubedCoop
         private NativeHealing nativeHealing;
         private HealingTrial healingTrial;
         private EffectTrial effectTrial;
+        private InfiniteAmmo ammo;
         private Life appliedPhase;
         private MaterialPropertyBlock tint;
         private uint? appliedRevision;
@@ -249,6 +250,7 @@ namespace RetubedCoop
                         if (session.Sandbox) sandboxItems = new SandboxItems(shared, guest, smoke, items, player, session, targets);
                         else if (session.Playing)
                         {
+                            ammo = new InfiniteAmmo(player);
                             campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0, targets, shared);
                             campaign.Loot.Bind(shared, guest);
                             if (smoke && session.StageNumber == 0 &&
@@ -882,6 +884,8 @@ namespace RetubedCoop
             nativeHealing = null;
             healingTrial = null;
             effectTrial = null;
+            ammo?.Dispose();
+            ammo = null;
             gate?.Dispose();
             gate = null;
             stashPanel?.Dispose();

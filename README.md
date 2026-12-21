@@ -184,14 +184,16 @@ Losing tracking for over 350 ms drops the item.
 To use a shared health capsule in a facility, hold it to your mouth or
 release and squeeze the trigger while gripping it. The holder heals over
 time. A downed teammate still needs a revive. Use the same controls for
-Ghost, Shield, Float and Cleanse. Ghost sets AI perception range for
+Ghost, Shield, Float, Infinite Ammo and Cleanse. Ghost sets AI perception range for
 the holder to zero. Shield reduces incoming co-op hitbox damage by 90%.
 Float halves the holder's gravity. Cleanse clears the holder's active effects.
-Guest Slowmo, Infinite Ammo, Muscle Meat, Quad Damage and vendor payments
+Infinite Ammo replaces the round fed after a shot from a supported
+single-barrel self-loading firearm while the same player holds it.
+Guest Slowmo, Muscle Meat, Quad Damage and vendor payments
 remain open. For the desktop campaign trial use
 `RETUBED_COOP_TRIAL_HEAL=1` for the trigger or
 `RETUBED_COOP_TRIAL_HEAL=mouth` for eating, or `RETUBED_COOP_TRIAL_EFFECTS=1`
-for Ghost, Shield, Float and Cleanse with seed `-2000510018`.
+for Ghost, Shield, Float, Infinite Ammo and Cleanse with seed `-2000510018`.
 
 ## Recyclers and extraction
 
@@ -204,7 +206,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 16. Magazines preserve up to
+seconds. Both peers need protocol version 17. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 

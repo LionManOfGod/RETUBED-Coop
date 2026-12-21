@@ -26,21 +26,22 @@ namespace RetubedCoop
                 new TimedEffect(PosePacket.ReadFloat(packet, at), PosePacket.ReadFloat(packet, at+4));
         }
 
-        private readonly byte[] effectPacket = new byte[64];
+        private readonly byte[] effectPacket = new byte[72];
         private uint effectSequence;
         private bool effectsReceived;
-        public event Action<uint,TimedEffect,TimedEffect,TimedEffect> EffectsChanged;
+        public event Action<uint,TimedEffect,TimedEffect,TimedEffect,TimedEffect> EffectsChanged;
 
-        public bool PublishEffects(ulong player, uint cleanse, TimedEffect ghost, TimedEffect shield, TimedEffect gravity)
+        public bool PublishEffects(ulong player, uint cleanse, TimedEffect ghost, TimedEffect shield, TimedEffect gravity, TimedEffect ammo = default)
         {
             if (host != null || !Playing || Sandbox || !routes.TryGetValue(player,out var endpoint) ||
-                !ghost.Valid || !shield.Valid || !gravity.Valid) return false;
+                !ghost.Valid || !shield.Valid || !gravity.Valid || !ammo.Valid) return false;
             PosePacket.WriteHeader(effectPacket, session, room, 39, LocalId);
             PosePacket.Write(effectPacket,32,++effectSequence);
             PosePacket.Write(effectPacket,36,cleanse);
             ghost.Write(effectPacket,40);
             shield.Write(effectPacket,48);
             gravity.Write(effectPacket,56);
+            ammo.Write(effectPacket,64);
             Send(effectPacket,endpoint,effectPacket.Length);
             return true;
         }
@@ -55,10 +56,11 @@ namespace RetubedCoop
             var ghost = TimedEffect.Read(incoming,40);
             var shield = TimedEffect.Read(incoming,48);
             var gravity = TimedEffect.Read(incoming,56);
-            if (!ghost.Valid || !shield.Valid || !gravity.Valid) return false;
+            var ammo = TimedEffect.Read(incoming,64);
+            if (!ghost.Valid || !shield.Valid || !gravity.Valid || !ammo.Valid) return false;
             effectSequence = sequence;
             effectsReceived = true;
-            EffectsChanged?.Invoke(PosePacket.Read(incoming,36),ghost,shield,gravity);
+            EffectsChanged?.Invoke(PosePacket.Read(incoming,36),ghost,shield,gravity,ammo);
             return true;
         }
     }

@@ -48,6 +48,9 @@ namespace RetubedCoop
             catch { Dispose(); throw; }
         }
 
+        internal static RemoteTarget Holder(SelfLoadingFirearm gun) =>
+            gun.FireControlGroup != null && active.TryGetValue(gun.FireControlGroup, out var c) ? c.Shooter : null;
+
         public Control Start(SelfLoadingFirearm gun, RemoteTarget shooter)
         {
             var control = new Control { Gun = gun, Shooter = shooter };

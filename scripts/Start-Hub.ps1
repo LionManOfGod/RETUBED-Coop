@@ -230,7 +230,9 @@ try {
                     throw "Health capsule trial failed in $path"
                 }
                 if ($env:RETUBED_COOP_TRIAL_EFFECTS -eq '1' -and
-                    !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest ghost, shield, gravity and cleanse' -Quiet)) {
+                    (!(Select-String -LiteralPath $path -SimpleMatch 'Verified pistol shots=2 rounds=3 chamber=Live' -Quiet) -or
+                     !(Select-String -LiteralPath $path -SimpleMatch 'Verified pistol shots=3 rounds=2 chamber=Live' -Quiet) -or
+                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest ghost, shield, gravity and cleanse' -Quiet))) {
                     throw "Capsule effects trial failed in $path"
                 }
                 if ($env:RETUBED_COOP_TRIAL_CARD -eq '1' -and
