@@ -38,7 +38,8 @@ namespace RetubedCoop
         private Interactable pistol, hammer;
         private uint hammerId;
         private HammerImpact impact;
-        private long impactStarted;
+        private long impactStarted, hammerGrip;
+        private bool heldHit, thrownHit, caught;
         private TrackedPose hammerPose;
         private uint gunId, observedShots;
         private long triggerAt, settledAt;
@@ -66,7 +67,13 @@ namespace RetubedCoop
                 }
                 if (hammerId == 0 || shared.Retired(hammerId)) return shared.Request(frame,false,false);
                 var eye = new TrackedPose(hammerPose.X,hammerPose.Y+.35f,hammerPose.Z,0,0,0,1);
-                return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,eye,hammerPose,hammerPose),false,true);
+                if (hammerGrip == 0 && shared.States().Any(s => s.Id == hammerId && s.Owner == session.LocalId))
+                    hammerGrip = now;
+                long elapsed = hammerGrip == 0 ? 0 : now - hammerGrip;
+                float x = hammerPose.X + Mathf.Clamp01((elapsed - 1200) / 350f) * .42f;
+                var hand = new TrackedPose(x,hammerPose.Y,hammerPose.Z,0,0,0,1);
+                return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,eye,hammerPose,hand),
+                    false,elapsed < 1550);
             }
             if (stage >= 5 && stage <= 6 && (gunId != 0 || stage == 6 || player.StatusEffects.HasEffect(CommonStatusEffects.InfiniteAmmo)))
                 return GunPose(frame,now);
@@ -202,6 +209,7 @@ namespace RetubedCoop
                 if (hammerId == 0) throw new InvalidOperationException("No shared test hammer.");
                 return false;
             }
+            if (heldHit) return CheckThrow(remote,now);
             if (shared.CurrentHolder(hammer,now) == 0) return false;
             var weapon = hammer.GetComponentInChildren<MeleeWeapon>();
             var args = new object[]{ hammer.GetComponentInChildren<Collider>(),0f,0f };
@@ -237,8 +245,65 @@ namespace RetubedCoop
             Debug.Log($"[Effects] PASS physical hammer hit strength={impact.Strength}");
             UnityEngine.Object.Destroy(impact.gameObject);
             Debug.Log($"[Effects] PASS guest hammer attribution and impulse={args[2]}");
-            shared.ConsumeAssembly(hammer);
-            return true;
+            heldHit = true;
+            impact = null;
+            return false;
+        }
+
+        private bool CheckThrow(RemoteTarget remote,long now)
+        {
+            var weapon = hammer.GetComponentInChildren<MeleeWeapon>();
+            if (caught)
+            {
+                if (!hammer.Root.IsBeingHeld || weapon.GetDamageSource().entity != player.AIEntity)
+                    throw new InvalidOperationException("Host pickup retained guest credit.");
+                var hand = hammer.Root.MainHoldingHand;
+                var collider = hand.collider;
+                try { hand.collider = null; hammer.Root.ForceDrop(); }
+                finally { hand.collider = collider; }
+                if (weapon.GetDamageSource().entity == remote.Id)
+                    throw new InvalidOperationException("Guest credit returned after host drop.");
+                Debug.Log("[Effects] PASS host pickup and drop cleared thrower");
+                shared.ConsumeAssembly(hammer);
+                return true;
+            }
+            if (hammer.Rigidbody.isKinematic) return false;
+            if (!impact && !thrownHit)
+            {
+                var rb = hammer.Rigidbody;
+                var velocity = rb.linearVelocity;
+                if (velocity.magnitude < .6f || weapon.GetDamageSource().entity != remote.Id)
+                    throw new InvalidOperationException($"Uncredited or stationary throw velocity={velocity}");
+                var shape = hammer.GetComponentsInChildren<Collider>().First(c => c.enabled && !c.isTrigger);
+                var direction = velocity.normalized;
+                var edge = shape.ClosestPoint(shape.bounds.center + direction);
+                var obj = new GameObject("Co-op thrown hammer target");
+                obj.transform.position = edge + direction * .12f;
+                obj.AddComponent<SphereCollider>().radius = .065f;
+                var target = obj.AddComponent<Rigidbody>();
+                target.useGravity = false;
+                target.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+                impact = obj.AddComponent<HammerImpact>();
+                impact.Expected = rb;
+                impact.Shooter = remote.Id;
+                impactStarted = now;
+                UnityEngine.Object.Destroy(obj,3);
+                Debug.Log($"[Effects] Released guest hammer speed={velocity.magnitude}");
+                return false;
+            }
+            if (impact.Strength <= 0)
+            {
+                if (now - impactStarted > 2000) throw new InvalidOperationException("No credited thrown hammer hit.");
+                return false;
+            }
+            Debug.Log($"[Effects] PASS thrown hammer hit strength={impact.Strength}");
+            thrownHit = true;
+            UnityEngine.Object.Destroy(impact.gameObject);
+            hammer.Root.disableHandlingAudio.Set(3);
+            player.RightInteractionHand.ForceGrab(hammer.Root);
+            player.RightInteractionHand.doNotDrop.Set(2);
+            caught = true;
+            return false;
         }
 
         private bool CheckSlowdown(float expected)

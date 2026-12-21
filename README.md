@@ -199,8 +199,9 @@ single-barrel self-loading firearm while the same player holds it.
 Quad Damage follows the shooter at impact through the game’s ballistic damage checks.
 Slowmo affects the whole facility, including movement, whether the host or
 a guest consumes it. It ends on the game's own timer. Muscle Meat boosts the holder's
-throws and melee attacks and changes their recoil. The host credits held
-shared melee hits to the guest driving the weapon.
+throws and melee attacks and changes their recoil. The host credits hits with a shared
+melee weapon to the guest holding or throwing it. Pickup, storage, loss of
+the thrower or the weapon coming to rest ends that credit.
 For the desktop campaign trial use
 `RETUBED_COOP_TRIAL_HEAL=1` for the trigger or
 `RETUBED_COOP_TRIAL_HEAL=mouth` for eating, or `RETUBED_COOP_TRIAL_EFFECTS=1`
@@ -424,8 +425,7 @@ it up again, reinstalls it and aims through another 30 degrees. Both
 clients check that the loose item disappears and the grip works again. The host checks both
 wrists and saves `rifle.png`, `magwell.png`, `vertical.png` and `reinstalled.png`. Desktop shared firearm tests
 cover the M1911A1 and M4A1. Custom charging handles, native inventory
-integration, installation and removal of other accessories
-and damage credit after throwing a melee weapon still need work.
+integration and installation and removal of other accessories still need work.
 
 ## Teammate pings
 

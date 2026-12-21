@@ -25,9 +25,23 @@ namespace RetubedCoop
                     postfix:new HarmonyMethod(typeof(SharedItems),nameof(Used)));
                 muscleHooks.Patch(AccessTools.Method(typeof(MeleeWeapon),nameof(MeleeWeapon.GetDamageSource)),
                     postfix:new HarmonyMethod(typeof(SharedItems),nameof(CreditMelee)));
+                muscleHooks.Patch(AccessTools.Method(typeof(Throwable),"Grabbed"),
+                    postfix:new HarmonyMethod(typeof(SharedItems),nameof(EndFlight)));
                 muscleHost = this;
             }
             catch { muscleHooks.UnpatchSelf(); throw; }
+        }
+
+        // Match Throwable.IsStationary. Check outside the contact callback so a
+        // collision that stops the weapon still receives the thrower's credit.
+        private static bool AtRest(Rigidbody rb) => !rb || rb.isKinematic || rb.IsSleeping() ||
+            rb.linearVelocity.sqrMagnitude + rb.angularVelocity.sqrMagnitude < .1f;
+
+        private static void EndFlight(Throwable __instance)
+        {
+            if (muscleHost == null) return;
+            var item = Primary(__instance.interactable);
+            if (item && muscleHost.bodies.TryGetValue(item,out var body)) body.Thrower = null;
         }
 
         private static RemoteTarget MeleeHolder(MeleeWeapon weapon)
@@ -36,8 +50,14 @@ namespace RetubedCoop
             if (host == null || !weapon) return null;
             var item = Primary(weapon.Interactable);
             if (!item || item.Root.IsBeingHeld || !host.bodies.TryGetValue(item,out var body) ||
-                !body.Driven || body.Lease.Stored || !host.targets.TryGetValue(body.Lease.Owner,out var target) ||
-                !target.Active) return null;
+                body.Lease.Stored || body.Suspended) return null;
+            if (!body.Driven)
+            {
+                var source = body.Thrower;
+                return body.Lease.Owner == 0 && source != null && source.Active && source.Member.Connected &&
+                    item.Rigidbody && !item.Rigidbody.isKinematic ? source : null;
+            }
+            if (!host.targets.TryGetValue(body.Lease.Owner,out var target) || !target.Active) return null;
             return target;
         }
 

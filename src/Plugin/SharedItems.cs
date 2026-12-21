@@ -158,6 +158,7 @@ namespace RetubedCoop
             public SharedTriggers.Control Control;
             public bool Driven, OnBelt, HasGripPose, Collisions, Generated, Suspended;
             public Interactable Locked;
+            public RemoteTarget Thrower;
             public Vector3 Offset, Velocity, LastPosition;
             public Quaternion Rotation;
             public long LastMove;
@@ -402,7 +403,7 @@ namespace RetubedCoop
             !Physics.Linecast(Position(head), Position(item), Singleton<AIManager>.I.environmentLayerMask &
                 ~(1 << 11), QueryTriggerInteraction.Ignore);
 
-        private static void Restore(Interactable item, Body body, bool throwing, float muscle = 0)
+        private static void Restore(Interactable item, Body body, bool throwing, RemoteTarget thrower = null)
         {
             if (body.Control != null)
             {
@@ -422,7 +423,11 @@ namespace RetubedCoop
             if (item.virtualRigidbody) item.virtualRigidbody.IsKinematic = false;
             else if (item.Rigidbody) item.Rigidbody.isKinematic = false;
             if (item.Rigidbody && !item.Rigidbody.isKinematic)
-                item.Rigidbody.linearVelocity = throwing ? ReleaseVelocity(body.Velocity, muscle) : Vector3.zero;
+            {
+                var velocity = throwing ? ReleaseVelocity(body.Velocity, thrower?.Muscle ?? 0) : Vector3.zero;
+                item.Rigidbody.linearVelocity = velocity;
+                if (velocity.sqrMagnitude >= .1f) body.Thrower = thrower;
+            }
         }
 
         private bool FreeSlot(ulong owner, Side slot)
@@ -447,6 +452,8 @@ namespace RetubedCoop
             var lease = body.Lease;
             var pose = PresencePlugin.Capture(item.transform);
             var interaction = item.Root;
+            if (body.Thrower != null && (interaction.IsBeingHeld || !body.Thrower.Active ||
+                !body.Thrower.Member.Connected || AtRest(item.Rigidbody))) body.Thrower = null;
             if (interaction.IsBeingHeld)
             {
                 Restore(item, body, false);
@@ -476,11 +483,18 @@ namespace RetubedCoop
             }
             if (lease.Owner == 0)
             {
-                Restore(item, body, old != 0 && session.Tracks.TryGetValue(old, out var track) &&
-                    now - track.ReceivedAt < 150 && Allowed(old),
-                    targets.TryGetValue(old, out var previous) ? previous.Muscle : 0);
+                if (body.Driven)
+                {
+                    // A revoked grip, expired tracking or a displaced pocket is a drop.
+                    bool released = previousHand <= Side.Right && old != 0 && Allowed(old) &&
+                        session.Tracks.TryGetValue(old, out var track) && now - track.ReceivedAt < 150 &&
+                        now - body.LastMove < 150 &&
+                        (previousHand == Side.Left ? track.Latest.LeftGrip : track.Latest.RightGrip).Id == 0;
+                    Restore(item, body, released, released ? targets[old] : null);
+                }
                 return;
             }
+            body.Thrower = null;
             var remote = session.Tracks[lease.Owner];
             var frame = remote.Latest;
             // A magazine or muzzle part can rebuild the native compound during a lease.
@@ -661,6 +675,7 @@ namespace RetubedCoop
                 if (!item || !item.gameObject.activeInHierarchy || !item.Rigidbody || item.IsCompoundBody ||
                     (item.Root.throwable && item.Root.throwable.Storable && item.Root.throwable.Storable.IsInStorage))
                 {
+                    body.Thrower = null;
                     Restore(item, body, false);
                     if (body.Generated && item)
                     {

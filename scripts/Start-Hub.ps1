@@ -220,6 +220,8 @@ try {
             }
             if ($env:RETUBED_COOP_TRIAL_EFFECTS -eq '1' -and
                 (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS physical hammer hit strength=' -Quiet) -or
+                 !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS thrown hammer hit strength=' -Quiet) -or
+                 !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS host pickup and drop cleared thrower' -Quiet) -or
                  !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS guest hammer attribution and impulse=3' -Quiet) -or
                  !(Select-String -LiteralPath $log.FullName -SimpleMatch 'Verified guest strength=3 recoil=0.5' -Quiet) -or
                  !(Select-String -LiteralPath $log.FullName -SimpleMatch 'Verified guest strength=0 recoil=0 throw=8' -Quiet) -or

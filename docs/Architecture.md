@@ -247,8 +247,13 @@ root of the magnitude, as in the native throw calculation. While a guest
 holds a shared melee weapon, its host body stays kinematic. The native
 collision handler admits contacts with dynamic bodies for that holder.
 Blunt and cutting calculations query the holder's effect collection. The
-damage source carries the holder's entity. Holstered or released items
-and disconnected or incapacitated holders do not qualify. Guest-local
+damage source carries the holder's entity. A fresh hand release keeps a
+separate thrower reference for collisions while the unowned body is moving.
+Both the release and previous movement must be younger than 150 ms. Rest
+uses the native sleeping or combined squared speed below 0.1 check, outside
+collision processing so a stopping impact still counts. Pickup, storage,
+suspension, disconnection and incapacitation clear attribution. A revoked
+grip or stale tracking only drops the object. Guest-local
 equipment uses the mirrored native player status. Shared melee still uses
 the host's weight-class coefficient.
 
@@ -872,8 +877,7 @@ RoundDisplay meshes, removes stale models and creates no physical rounds.
 Full magazine contents stay authoritative on the host, including hidden
 rounds and those beyond the display limit.
 
-Custom handle animations, attachment modifiers, native storage and thrown
-melee damage attribution remain open.
+Custom handle animations, attachment modifiers and native storage remain open.
 
 ## Guest-local fire
 
