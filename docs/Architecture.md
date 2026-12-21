@@ -45,7 +45,7 @@ Header offsets are in bytes.
 | 262, 263 | Left and right holster capacity, 0 absent, 1–4 small through extra large, 255 occupied |
 | 264, 292 | Left and right holster world poses, zero if absent, otherwise within 1.5 m of head |
 | 320 | Bits 0–27 mark additional pockets. Bits 28 and 29 indicate left and right empty-hand slide grips. Bits 30 and 31 indicate left and right grip references |
-| 324 | One-based index of the selected native foregrip, zero when unused |
+| 324 | Foregrip selection. Zero is idle, 1–127 select built-in grips, 128–151 select mounted parts |
 | 325+ | In increasing set-bit order, one nonzero capacity byte and one world pose per pocket |
 | After pockets | Optional left then right controller-relative references. Each requires a grip request for that hand and a position within 25 cm of the controller |
 
@@ -632,6 +632,15 @@ grip pivot. The host requires a clear path to a free support hand within
 1.5 m of the head and a pose at most 150 ms old. Steering rejects
 angles over 65 degrees, spans below 5 cm and length errors above 14 cm.
 When the support grip disappears, main-hand calibration restores aim.
+
+Mounted foregrips use 128 plus the zero-based attachment index from
+the shared rifle snapshot. The host retains the corresponding native
+attachment references in snapshot order and checks the selected part
+is still attached. Built-in enumeration excludes attachment children.
+The guest uses the first Aimable grip on the selected accessory and
+transforms its anchor and glove pose through the replicated rail pose.
+Removing the mounted visual cancels steering and reserves that squeeze
+until release. The attachment itself stays under host control.
 
 An empty hand can grip a single spring-loaded slide within 16 cm.
 The host checks the active gun lease, pose age, reach, clear path and

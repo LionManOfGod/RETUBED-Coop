@@ -273,16 +273,18 @@ namespace RetubedCoop
             return true;
         }
 
-        internal void CaptureGrip(Transform gun, string file = "grip.png")
+        internal void CaptureGrip(Transform gun, string file = "grip.png", Attachment attachment = null)
         {
             var renderers = markers[2].GetComponentsInChildren<Renderer>()
                 .Concat(file != "grip.png" ? markers[1].GetComponentsInChildren<Renderer>() : System.Array.Empty<Renderer>())
-                .Concat(gun.GetComponentsInChildren<Renderer>()).ToArray();
+                .Concat(gun.GetComponentsInChildren<Renderer>())
+                .Concat(attachment ? attachment.GetComponentsInChildren<Renderer>() : System.Array.Empty<Renderer>())
+                .Distinct().ToArray();
             var layers = renderers.Select(r => r.gameObject.layer).ToArray();
             try
             {
                 foreach (var r in renderers) r.gameObject.layer = 30;
-                var cameraOffset = file == "rifle.png" || file == "magwell.png"
+                var cameraOffset = file == "rifle.png" || file == "magwell.png" || file == "vertical.png"
                     ? gun.right*.9f + gun.up*.16f + gun.forward*.19f
                     : gun.right*.39f + gun.up*.11f + gun.forward*.13f;
                 StashPanel.Capture(gun.position + cameraOffset,

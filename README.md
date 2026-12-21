@@ -296,7 +296,9 @@ On a shared rifle, squeeze an empty hand within 12 cm of the built-in
 foregrip. Move that hand to aim while keeping the rear grip closed.
 The nearest eligible grip stays selected until you let go. Release the
 front grip to return to one-handed aim or switch grips. On the M4A1,
-you can hold the handguard or the magazine well.
+you can hold the handguard, the magazine well or a compatible mounted
+foregrip. Have the host fit the accessory before handing over the rifle.
+If the grip is removed, let go and squeeze again to select another grip.
 
 To reload, hold a compatible shared magazine in the opposite hand.
 Keep the gun trigger released. Bring the magazine center within 18 cm
@@ -328,10 +330,12 @@ spare and fires a third time. The Magazine trial also checks a
 Magma45 suppressor through guest pickup, release and host recovery.
 Rifle uses the M4A1. The guest moves the foregrip through a 25-degree
 turn, fires, releases the handguard, then turns 35 degrees the other
-way using the magazine well. The host checks both wrists and saves
-`rifle.png` and `magwell.png`. Desktop firearm tests
+way using the magazine well. The guest turns 40 degrees using a K vertical
+grip on the bottom rail. The host removes it during the squeeze and
+both clients verify the return to one-handed aim. The host checks both
+wrists and saves `rifle.png`, `magwell.png` and `vertical.png`. Desktop firearm tests
 cover the M1911A1 and M4A1. Custom charging handles, native inventory
-integration, attachment controls, detachable foregrips
+integration, guest attachment installation and removal
 and melee damage credit still need work.
 
 ## Teammate pings

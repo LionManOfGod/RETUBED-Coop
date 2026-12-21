@@ -56,6 +56,7 @@ namespace RetubedCoop
         private sealed class MountedVisual
         {
             public uint Id;
+            public GrabPoint Fore;
             public ObjectHandle<GameObject> Asset;
             public Transform Root;
             public void Dispose()
@@ -88,6 +89,7 @@ namespace RetubedCoop
                     next.Asset = def.Prefab.GetHandle();
                     var prefab = next.Asset.Object;
                     if (!prefab || !prefab.GetComponent<Attachment>()) continue;
+                    next.Fore = MountedGrip(prefab);
                     next.Root = new GameObject(def.name).transform;
                     next.Root.SetParent(view.Root, false);
                     EnemyView.AddRigidMeshes(prefab.transform, next.Root);
@@ -136,6 +138,9 @@ namespace RetubedCoop
             public Magazine Inserted;
             public ReloadLatch Reload;
             public ItemState Snapshot;
+            public Attachment[] Mounted;
+            public Attachment SelectedMount;
+            public GrabPoint SelectedPoint;
             public long Refresh;
             public SelfLoadingFirearm Gun;
             public GrabPoint Support;
@@ -229,6 +234,7 @@ namespace RetubedCoop
                 if (!loot && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>()) return;
             }
             bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun,
+                Mounted = gun ? new Attachment[ItemState.MaxParts] : null,
                 Fore = gun ? Foregrips(gun.gameObject,gun.mainGrip) : null,
                 Support = gun ? SupportPoint(gun.gameObject, gun.mainGrip) : null, Generated = loot });
             Debug.Log($"[Coop] Sharing {def.name} as item {nextId}");
@@ -666,7 +672,7 @@ namespace RetubedCoop
                 body.Snapshot = Last = new ItemState(lease.Id, body.Content, lease.Epoch, ++body.Sequence, lease.Owner,
                     lease.Hand, PresencePlugin.Capture(item.transform), chamber,
                     body.Shots, muzzle, magazine, rounds, magazinePose,
-                    body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts) : null, magazine == 0 ? 0 : body.InsertedId,
+                    body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts, body.Mounted) : null, magazine == 0 ? 0 : body.InsertedId,
                     body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0);
                 session.PublishItem(Last);
             }
@@ -818,6 +824,7 @@ namespace RetubedCoop
             public Grip Main;
             public bool Support;
             public byte Fore;
+            public MountedVisual Mount;
             public bool Active => Main.Id != 0;
             public bool Matches(Grip main) => Active && Main.Id == main.Id && Main.Epoch == main.Epoch;
         }
@@ -843,13 +850,24 @@ namespace RetubedCoop
             var position = Position(off);
             float slide = view.Slide ? (position-view.Slide.TransformPoint(view.SlideOrigin)).sqrMagnitude
                 : float.PositiveInfinity;
-            if (view.Fore != null)
+            if (view.Fore != null || view.Mounted.Count > 0)
             {
-                var local = view.Root.InverseTransformPoint(position);
-                var template = view.Asset.Object.transform;
                 float nearest = .12f*.12f;
                 byte slot = 0;
-                for (int i = 0; i < view.Fore.Length; i++)
+                MountedVisual mount = null;
+                for (int i = 0; i < view.Mounted.Count; i++)
+                {
+                    var part = view.Mounted[i];
+                    if (!part.Fore || !part.Root) continue;
+                    float distance = (position-MountedAnchor(part)).sqrMagnitude;
+                    if (distance >= nearest) continue;
+                    nearest = distance;
+                    slot = (byte)(MountedStart+i);
+                    mount = part;
+                }
+                var local = view.Root.InverseTransformPoint(position);
+                var template = view.Asset.Object.transform;
+                for (int i = 0; view.Fore != null && i < view.Fore.Length; i++)
                 {
                     var point = view.Fore[i];
                     if (!point) continue;
@@ -857,8 +875,9 @@ namespace RetubedCoop
                     if (distance >= nearest) continue;
                     nearest = distance;
                     slot = (byte)(i+1);
+                    mount = null;
                 }
-                if (slot != 0) return new Contact { Main = main, Fore = slot };
+                if (slot != 0) return new Contact { Main = main, Fore = slot, Mount = mount };
             }
             if (view.Support)
             {
@@ -909,8 +928,8 @@ namespace RetubedCoop
             right = Select(p, p.RightHand, gripRight && !waitRight && !contactRight.Active, right, left);
             var leftRef = Reference(left, player.LeftInteractionHand);
             var rightRef = Reference(right, player.RightInteractionHand);
-            bool braceLeft = rightRef.IsValid && contactLeft.Fore != 0 && contactLeft.Matches(right) && p.LeftGun.Item == 0;
-            bool braceRight = leftRef.IsValid && contactRight.Fore != 0 && contactRight.Matches(left) && p.RightGun.Item == 0;
+            bool braceLeft = CurrentMount(contactLeft) && rightRef.IsValid && contactLeft.Fore != 0 && contactLeft.Matches(right) && p.LeftGun.Item == 0;
+            bool braceRight = CurrentMount(contactRight) && leftRef.IsValid && contactRight.Fore != 0 && contactRight.Matches(left) && p.RightGun.Item == 0;
             return requested = new PoseFrame(p.Sequence, p.TimeMilliseconds, p.Head, p.LeftHand, p.RightHand,
                 p.LeftGun, p.RightGun, braceLeft ? right.WithTrigger(0) : left.WithTrigger(leftTrigger),
                 braceRight ? left.WithTrigger(0) : right.WithTrigger(rightTrigger), p.LeftSlot, p.RightSlot, p.Pockets,

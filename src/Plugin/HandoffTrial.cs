@@ -559,6 +559,8 @@ namespace RetubedCoop
             if (!guest && (!item.Root.IsBeingHeld || now - recovered < 1200)) return false;
             if (rifle)
             {
+                if (!verticalAim || !verticalReleased || s.PartCount != 0 || (guest && shared.HasAttachmentView(s.Id)))
+                    throw new InvalidOperationException($"Mounted foregrip aim={verticalAim} release={verticalReleased} parts={s.PartCount}");
                 if (!alternateAim || !alternateReleased)
                     throw new InvalidOperationException($"Rifle magwell aim={alternateAim} release={alternateReleased}");
                 if (!steered || !returnedAim || s.Shots != 1 || (guest ? shared.Flashes != 1 : shared.CreditedShots != 1))
@@ -632,6 +634,11 @@ namespace RetubedCoop
         {
             if (!item) return;
             if (item.Root.IsBeingHeld) Drop();
+            if (verticalPart)
+            {
+                if (verticalPart.Attached) verticalPart.Detach(false);
+                UnityEngine.Object.Destroy(verticalPart.gameObject);
+            }
             if (suppressor)
             {
                 if (suppressor.Attached) suppressor.Detach(false);
