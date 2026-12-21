@@ -43,7 +43,7 @@ namespace RetubedCoop
                 !tracks.TryGetValue(id,out var track) || now-track.ReceivedAt > 500) return false;
             int age = unchecked((int)(track.Latest.TimeMilliseconds-PosePacket.Read(incoming,36)));
             if (age < -200 || age > 750) return false;
-            if (kind == 57) return TrackRepair(id,track,length,now,true);
+            if (kind == 57 || kind == 58) return TrackRepair(id,track,length,now,true);
             if (!AcceptPersonal(incoming,id,track,length,now)) return false;
             TrackRepair(id,track,length,now,false);
             return true;

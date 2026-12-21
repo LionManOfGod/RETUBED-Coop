@@ -159,7 +159,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 55 |
+| 2 | Version 56 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -1306,21 +1306,28 @@ confirmed originals, releases any remaining contents locally, then detaches
 the wearable and pocket tethers before destroying the original. The host removes disconnected
 members from the travel list when changing levels or returning to the Hub.
 
-With protocol 55 a guest sends one type 57 repair packet after each
-nonempty batch of personal records. It shares the type 51 sender, outfit
-sequence and pose timestamp. The word at byte 40 is a 26-bit slot mask.
-From byte 44 the payload is the bytewise XOR of the records, with shorter
-records zero-padded to the longest. In each input the high 16 bits of
-the token word carry the original packet length. The maximum datagram
-size remains 1200 bytes.
+With protocol 56 a guest sends type 57 after each nonempty batch of
+personal records and type 58 when the batch contains at least two items.
+Both carry the type 51 sender, outfit sequence and pose timestamp. The
+word at byte 40 is a 26-bit slot mask. In each input the high 16 bits of
+the token word carry the original packet length. Shorter records receive
+zero padding to the longest record. The maximum datagram remains 1200 bytes.
 
-The host keeps one repair buffer per active guest. It combines accepted
-records from the same sequence and timestamp for up to 500 ms. With
-exactly one missing slot, it checks the reconstructed length and padding,
-restores the slot index and token, then runs normal personal item validation.
-The repair packet may arrive first. A duplicate cannot create another
-transfer. Parking and travel discard the buffers. Two missing slots require
-a later update. This mechanism cannot replace a lost outfit or hand visual.
+From byte 44, type 57 carries the bytewise XOR of the records. Type 58
+uses the same sum with each byte multiplied by the one-based slot number
+in GF(256) with reduction polynomial 0x11d. Either row can recover one
+missing record. For two missing records, the host removes one slot's
+contribution from the weighted sum using the plain sum and divides by
+the XOR of the two distinct weights. The plain sum then yields the other
+record. No round trip to the disconnected guest is required.
+
+The host keeps one pair of buffers per active guest. It combines records
+from the same sequence and timestamp for up to 500 ms. The slot mask and
+packet length must agree between rows. The host checks recovered lengths
+and padding, restores slot indexes and tokens and applies normal personal
+item validation. Repair packets may arrive first. Parking and travel clear
+the buffers. Three missing slots require another update. Repair cannot
+replace a lost outfit or hand visual.
 
 Guests send the host type 51 for supported personal self-loading firearms,
 magazines and simple loot alongside each full appearance update. Guest

@@ -14,7 +14,7 @@ namespace RetubedCoop
         private readonly Dictionary<Interactable,uint> weaponTokens = new();
         private readonly Dictionary<uint,Interactable> weaponOriginals = new();
         private Interactable trialWeapon;
-        private bool loggedWeapon;
+        private bool loggedWeapon, loggedPackOmission;
 
         private static MultiGrabInstance HeldStack(InteractionHand hand) =>
             hand.IsHoldingSomething && hand.HoldingInteractable ?
@@ -89,7 +89,14 @@ namespace RetubedCoop
             }
             var snapshot = PrivateExtraction.Capture(item.gameObject,catalog);
             if (snapshot == null) return;
-            bool omit = trialWeapon == item && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPAIR") == "1";
+            string trial = trialWeapon == item || trialPackMag == item ?
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPAIR") : null;
+            bool omit = trial == "2" || (trialWeapon == item && trial == "1");
+            if (omit && trialPackMag == item && !loggedPackOmission)
+            {
+                loggedPackOmission = true;
+                Debug.Log($"[Disconnect] Suppressing direct pack magazine seed={snapshot.Seed}");
+            }
             session.PublishPersonal(look,index,token,content,snapshot,omit);
             if (trialWeapon == item && !loggedWeapon)
             {

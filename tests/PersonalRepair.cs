@@ -11,6 +11,33 @@ static partial class Program
 {
     static void PersonalRepair()
     {
+        // Include all pocket and hand weights, including pairs whose XOR
+        // exceeds the highest slot number. Exercise every possible byte.
+        const int vectorSize = 304;
+        var p = new byte[vectorSize];
+        var q = new byte[vectorSize];
+        var a = new byte[vectorSize];
+        var b = new byte[vectorSize];
+        var inputs = new byte[Appearance.Capacity+2][];
+        for (int slot=0;slot<inputs.Length;slot++)
+        {
+            var bytes = inputs[slot] = new byte[vectorSize];
+            for (int i=48;i<vectorSize;i++) bytes[i] = unchecked((byte)(i+slot*17));
+        }
+        int pairs = 0;
+        for (int left=0;left<inputs.Length;left++)
+        for (int right=left+1;right<inputs.Length;right++)
+        {
+            Array.Clear(p);
+            Array.Clear(q);
+            PersonalParity.Add(p,q,inputs[left],vectorSize,left);
+            PersonalParity.Add(p,q,inputs[right],vectorSize,right);
+            PersonalParity.Recover(p,q,vectorSize,true,left,right,a,b);
+            Check(a.AsSpan(48).SequenceEqual(inputs[left].AsSpan(48)) &&
+                b.AsSpan(48).SequenceEqual(inputs[right].AsSpan(48)),"recover both slot weights");
+            pairs++;
+        }
+        Console.WriteLine($"PASS personal parity across {pairs} pocket and hand pairs");
         var originals = new[] {
             new ExtractedItem(-41,new[] {(21u,false),(22u,true)},new ExtractedItem.Weapon {
                 Chamber=23, Magazine=24, MagazineSeed=-42,
@@ -22,11 +49,13 @@ static partial class Program
         var socket = typeof(PoseSession).GetField("socket",BindingFlags.Instance | BindingFlags.NonPublic);
         void Pump(PoseSession peer,long now) { Thread.Sleep(15); peer.Pump(now); }
 
-        void Trial(int lost,bool repairFirst,bool stale=false)
+        // Lost bits 0..2 select the gun, magazine and plain item. A nonzero
+        // only/stale argument names a packet type, not a bit in that mask.
+        void Trial(int lost,bool repairFirst,bool recover=true,int only=0,int stale=0)
         {
             var items = originals.ToArray();
             uint[] tokens = { 1024, 317, 903 };
-            string label = $"lost={lost} early={repairFirst} stale={stale}";
+            string label = $"lost={lost} early={repairFirst} only={only} stale={stale}";
             var key = Guid.NewGuid();
             var bind = new IPEndPoint(IPAddress.Loopback,0);
             using var host = new PoseSession(key,12,bind) { CampaignEnabled=true };
@@ -59,48 +88,54 @@ static partial class Program
                 for (int i=0;i<3;i++)
                     guest.PublishPersonal(gear,i,tokens[i],gear.Items[i],items[i]);
                 guest.PublishPersonalRepair(gear);
-                var records = new byte[4][];
-                for (int i=0;i<4;i++)
+                var records = new byte[5][];
+                for (int i=0;i<records.Length;i++)
                 {
                     Check(receiver.Poll(1000000,SelectMode.SelectRead),"missing personal or repair packet "+label);
                     var bytes = new byte[2048];
                     int length = receiver.Receive(bytes);
                     Array.Resize(ref bytes,length);
-                    Check(length>=44 && (bytes[3]==51 || bytes[3]==57),"unexpected personal packet");
-                    int slot = bytes[3]==57 ? 3 : (int)PosePacket.Read(bytes,40);
-                    Check(slot>=0 && slot<4 && records[slot]==null,"one packet per slot and one repair");
+                    Check(length>=44 && (bytes[3]==51 || bytes[3]==57 || bytes[3]==58),"unexpected personal packet");
+                    int slot = bytes[3]==51 ? (int)PosePacket.Read(bytes,40) : bytes[3]==57 ? 3 : 4;
+                    Check(slot>=0 && slot<records.Length && records[slot]==null,"one packet per slot and repair row");
                     records[slot]=bytes;
                 }
-                Check(records[3].Length==records[0].Length && records[3].Length<=ExtractedItem.Maximum,
-                    "one repair datagram bounded by the longest record");
+                Check(records[3].Length==records[0].Length && records[4].Length==records[0].Length &&
+                    records[0].Length<=ExtractedItem.Maximum,"both repair rows bounded by the longest record");
                 Check(records[0].Length>records[1].Length && records[1].Length>records[2].Length,
                     "unequal weapon, magazine and simple loot lengths");
                 return records;
             }
             var packets = Capture();
-            var parity = packets[3];
-            if (stale)
+            if (stale!=0)
             {
-                // Same pose clock, same item definitions, but a different gun.
-                // Only the old parity arrives with the newer outfit's survivors.
-                items[0]=new ExtractedItem(-101,null,new ExtractedItem.Weapon {
-                    Chamber=23, Mounts=new[] {new ExtractedItem.Mount { Item=25,Seed=-102 }}
-                });
+                // Same pose clock, item definitions and lengths. Only the
+                // outfit sequence distinguishes the superseded repair row.
+                var prior = packets;
+                items[0]=new ExtractedItem(-101,items[0].Rounds,items[0].Gun);
                 tokens[0]=110;
                 guest.PublishLook(gear,0);
                 Pump(host,120);
                 Check(host.Looks[guest.LocalId].Sequence[0]==2,"replacement outfit reached host");
                 packets=Capture();
+                int old = stale==57 ? 3 : 4;
+                packets[old]=prior[old];
             }
-            if (repairFirst) { Replay(parity); Pump(host,140); }
+            void Repairs()
+            {
+                int first = repairFirst ? 4 : 3;
+                int second = repairFirst ? 3 : 4;
+                if (only==0 || packets[first][3]==only) Replay(packets[first]);
+                if (only==0 || packets[second][3]==only) Replay(packets[second]);
+            }
+            if (repairFirst) { Repairs(); Pump(host,140); }
             for (int i=2;i>=0;i--) if ((lost & (1<<i))==0) Replay(packets[i]);
             Pump(host,160);
-            if (!repairFirst) { Replay(parity); Pump(host,180); }
-            Replay(parity);
+            if (!repairFirst) { Repairs(); Pump(host,180); }
+            Repairs();
             Pump(host,200);
 
-            bool recoverable = !stale && (lost & (lost-1))==0;
-            int expected = recoverable ? 7 : 7 & ~lost;
+            int expected = recover ? 7 : 7 & ~lost;
             int dropped = 0;
             var pending = new HashSet<uint>();
             for (int i=0;i<3;i++) if ((expected & (1<<i))!=0) pending.Add(tokens[i]);
@@ -132,10 +167,20 @@ static partial class Program
             Check(pending.Count==0,"receipt covers exactly the transferred items "+label);
         }
 
-        Trial(1,true);
-        Trial(2,false);
-        Trial(4,true);
-        Trial(3,false);
+        foreach (int pair in new[] {3,5,6})
+        {
+            Trial(pair,true);
+            Trial(pair,false);
+        }
+        foreach (int row in new[] {57,58})
+        {
+            foreach (int single in new[] {1,2,4}) Trial(single,row==58,only:row);
+            Trial(3,row==57,recover:false,only:row);
+            Trial(5,true,recover:false,stale:row);
+            Trial(5,false,recover:false,stale:row);
+            Trial(1,false,recover:false,only:row,stale:row);
+        }
+        Trial(7,true,recover:false);
         Trial(0,false);
         // 76 header + 6 mounts + 200 rounds = 1196 bytes. Exercise the high
         // length byte, largest token and zero padding of shorter records.
@@ -146,9 +191,11 @@ static partial class Program
                     Item=(uint)(25+i),Seed=-43-i,Flipped=i%2==0,Socket=(byte)i
                 }).ToArray()
             });
-        Trial(1,false);
-        Trial(4,true);
-        Trial(1,false,true);
-        Console.WriteLine("PASS single lost personal item repair, exact drop receipts, double loss and stale parity");
+        originals[1] = new ExtractedItem(51,Enumerable.Range(1,200).Select(i => ((uint)(i+300),i%3==0)).ToArray());
+        Trial(1,false,only:58);
+        Trial(3,true);
+        Trial(5,false);
+        Trial(6,true);
+        Console.WriteLine("PASS single and double personal item repair, exact receipts, excess loss and stale rows");
     }
 }

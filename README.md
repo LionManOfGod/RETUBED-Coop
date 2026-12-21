@@ -315,7 +315,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 55. Magazines preserve up to
+seconds. All players need protocol version 56. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -350,10 +350,10 @@ and handheld stacks share a limit of 24 items. Loose coins
 stay physical until a player deposits them.
 If a grid contains unsupported items, exceeds capacity or lacks a confirmed
 snapshot, the pack stays private. The host can match early weapon data to
-an outfit arriving up to half a second later. If one personal item packet
-is lost, the host can rebuild it from the other records and a recovery
-packet for that outfit. Two missing records or a missing outfit can still
-leave items unconfirmed. A player who takes a
+an outfit arriving up to half a second later. The host can recover up to two missing
+personal item records from the same outfit update if the matching repair
+packets arrive. Three lost records or a missing outfit can still leave
+items unconfirmed. A player who takes a
 dropped weapon keeps it when its previous owner returns. On reconnect,
 confirmed originals are
 removed and any new contents of a dropped pack are released locally.

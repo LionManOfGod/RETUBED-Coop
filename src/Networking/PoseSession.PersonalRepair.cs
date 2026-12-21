@@ -1,16 +1,17 @@
 using System;
 using System.Collections.Generic;
-using System.Net;
 
 namespace RetubedCoop
 {
     public sealed partial class PoseSession
     {
-        // One XOR row per outfit. The token fits in 16 bits, so its unused
+        // Two parity rows per outfit. The token fits in 16 bits, so its unused
         // upper half carries the length XOR without increasing the packet MTU.
         private sealed class PersonalRepairRow
         {
             internal readonly byte[] Data = new byte[ExtractedItem.Maximum];
+            internal readonly byte[] Weighted = new byte[ExtractedItem.Maximum];
+            internal bool HavePlain, HaveWeighted, Recovered;
             internal uint Sequence, Stamp, Seen, Expected;
             internal int Longest, RepairLength;
             internal long Started;
@@ -18,6 +19,8 @@ namespace RetubedCoop
             internal void Begin(uint sequence, uint stamp, long now)
             {
                 Array.Clear(Data,44,Data.Length-44);
+                Array.Clear(Weighted,44,Weighted.Length-44);
+                HavePlain = HaveWeighted = Recovered = false;
                 Sequence = sequence;
                 Stamp = stamp;
                 Started = now;
@@ -25,21 +28,16 @@ namespace RetubedCoop
                 Longest = RepairLength = 0;
             }
 
-            internal void Add(byte[] packet,int length,uint bit)
+            internal void Add(byte[] packet,int length,int index)
             {
-                Seen |= bit;
+                Seen |= 1u << index;
                 Longest = Math.Max(Longest,length);
-                Fold(packet,length);
-                Data[46] ^= (byte)length;
-                Data[47] ^= (byte)(length >> 8);
-            }
-
-            internal void Fold(byte[] packet,int length)
-            {
-                for (int i=44;i<length;i++) Data[i] ^= packet[i];
+                PersonalParity.Add(Data,Weighted,packet,length,index);
             }
         }
 
+        private readonly byte[] firstRepair = new byte[ExtractedItem.Maximum];
+        private readonly byte[] secondRepair = new byte[ExtractedItem.Maximum];
         private readonly PersonalRepairRow outgoingRepair = new();
         private readonly Dictionary<ulong,PersonalRepairRow> repairs = new();
 
@@ -54,7 +52,7 @@ namespace RetubedCoop
                 row.Seen = uint.MaxValue;
                 return;
             }
-            row.Add(personalPacket,length,1u << index);
+            row.Add(personalPacket,length,index);
         }
 
         internal void PublishPersonalRepair(Appearance look)
@@ -62,11 +60,16 @@ namespace RetubedCoop
             var row = outgoingRepair;
             if (host == null || !Playing || row.Seen == 0 || row.Seen == uint.MaxValue ||
                 row.Sequence != look.Sequence[0] || row.Stamp != localFrame.TimeMilliseconds) return;
-            PosePacket.WriteHeader(row.Data,session,room,57,LocalId);
-            PosePacket.Write(row.Data,32,row.Sequence);
-            PosePacket.Write(row.Data,36,row.Stamp);
-            PosePacket.Write(row.Data,40,row.Seen);
-            Send(row.Data,host,row.Longest);
+            void PublishRow(byte[] buffer,byte kind)
+            {
+                PosePacket.WriteHeader(buffer,session,room,kind,LocalId);
+                PosePacket.Write(buffer,32,row.Sequence);
+                PosePacket.Write(buffer,36,row.Stamp);
+                PosePacket.Write(buffer,40,row.Seen);
+                Send(buffer,host,row.Longest);
+            }
+            PublishRow(row.Data,57);
+            if ((row.Seen & (row.Seen-1)) != 0) PublishRow(row.Weighted,58);
             row.Seen = 0;
         }
 
@@ -87,34 +90,61 @@ namespace RetubedCoop
             int delta = unchecked((int)(sequence-row.Sequence));
             if (delta > 0 || (delta < 0 && now-row.Started > 500)) row.Begin(sequence,stamp,now);
             if (sequence != row.Sequence || stamp != row.Stamp || now-row.Started > 500) return false;
+            if (row.Recovered) return false;
             if (parity)
             {
-                if (row.Expected != 0 || (row.Seen & ~field) != 0 || length < row.Longest) return false;
+                bool plain = incoming[3] == 57;
+                if ((plain ? row.HavePlain : row.HaveWeighted) ||
+                    (row.Expected != 0 && (row.Expected != field || row.RepairLength != length)) ||
+                    (row.Seen & ~field) != 0 || length < row.Longest) return false;
                 row.Expected = field;
                 row.RepairLength = length;
-                row.Fold(incoming,length);
+                if (plain) row.HavePlain = true;
+                else row.HaveWeighted = true;
+                var buffer = plain ? row.Data : row.Weighted;
+                for (int i=44;i<length;i++) buffer[i] ^= incoming[i];
             }
             else
             {
-                uint bit = 1u << (int)field;
-                if ((row.Seen & bit) != 0) return false;
-                row.Add(incoming,length,bit);
+                if ((row.Seen & (1u << (int)field)) != 0) return false;
+                row.Add(incoming,length,(int)field);
             }
             uint missing = row.Expected & ~row.Seen;
-            if (missing == 0 || (missing & (missing-1)) != 0) return true;
+            if (missing == 0) return true;
             if ((row.Seen & ~row.Expected) != 0 || row.Longest > row.RepairLength) return false;
-            int size = row.Data[46] | row.Data[47] << 8;
-            if (size < ExtractedItem.Header || Math.Max(size,row.Longest) != row.RepairLength) return false;
-            for (int i=size;i<row.RepairLength;i++) if (row.Data[i] != 0) return false;
-            uint index = 0;
-            while ((missing >> (int)index) != 1) index++;
-            row.Data[46] = row.Data[47] = 0;
-            PosePacket.Write(row.Data,32,sequence);
-            PosePacket.Write(row.Data,36,stamp);
-            PosePacket.Write(row.Data,40,index);
-            // Reconstruct only the missing record, then apply the ordinary
-            // token, ownership, outfit, hand and item validation.
-            return AcceptPersonal(row.Data,id,track,size,now);
+            uint rest = missing & (missing-1);
+            if (rest != 0 && (!row.HavePlain || !row.HaveWeighted || (rest & (rest-1)) != 0)) return true;
+            int first = 0;
+            while ((missing & (1u << first)) == 0) first++;
+            int second = -1;
+            if (rest != 0)
+            {
+                second = first+1;
+                while ((rest & (1u << second)) == 0) second++;
+            }
+            PersonalParity.Recover(row.Data,row.Weighted,row.RepairLength,row.HavePlain,
+                first,second,firstRepair,secondRepair);
+            int a = PrepareRecord(firstRepair,first,row), b = second < 0 ? 0 : PrepareRecord(secondRepair,second,row);
+            if (a == 0 || (second >= 0 && b == 0) || Math.Max(row.Longest,Math.Max(a,b)) != row.RepairLength)
+                return false;
+            // Direct records remain eligible if a reconstructed record fails
+            // ordinary token, ownership, outfit, hand or item validation.
+            row.Recovered = true;
+            bool accepted = AcceptPersonal(firstRepair,id,track,a,now);
+            if (second >= 0) accepted |= AcceptPersonal(secondRepair,id,track,b,now);
+            return accepted;
+        }
+
+        private static int PrepareRecord(byte[] packet,int index,PersonalRepairRow row)
+        {
+            int size = packet[46] | packet[47] << 8;
+            if (size < ExtractedItem.Header || size > row.RepairLength) return 0;
+            for (int i=size;i<row.RepairLength;i++) if (packet[i] != 0) return 0;
+            packet[46] = packet[47] = 0;
+            PosePacket.Write(packet,32,row.Sequence);
+            PosePacket.Write(packet,36,row.Stamp);
+            PosePacket.Write(packet,40,(uint)index);
+            return size;
         }
     }
 }
