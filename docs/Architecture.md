@@ -285,7 +285,7 @@ Releasing, holstering or losing the grip stops the override.
 
 Each guest gets one AI entity on the host. Its native writer follows
 the remote head. Tracking expiry disposes that player's entity and markers.
-Combat mode adds separate head and torso colliders, configured from native
+Combat mode adds separate head, torso and hand colliders, configured from native
 PlayerHitbox layers, materials, radii and multipliers. Each guest's torso
 tracks their height and head yaw. The host resolves the nine worn item IDs
 against its own wearable definitions and ignores incompatible slots.
@@ -293,7 +293,16 @@ For overlapping armor it keeps the highest WornPriority for each region,
 rebuilding the selection when gear changes. Native sub-hitbox comparisons
 select coverage at the local impact point. The native ballistic calculator
 applies protection before the body multiplier, lower torso scaling and
-Shield. Worn IDs are reported by trusted guests. The desktop threat test requires
+Shield. Worn IDs are reported by trusted guests.
+
+Remote hitboxes derive from PlayerHitbox for native melee overlap queries.
+A session hook redirects MeleeHit for these volumes to the corresponding
+squad member. The melee calculator receives the armor region at the
+world contact transformed into local space. Self-hits are ignored. The
+projectile interface has one receiver per volume. Guest colliders skip
+EventOnPlayerEnter and CloseDoorsWhenPlayerEnters to avoid firing solo
+scene events. The armor trial uses a native melee probe and controlled
+contact summaries, plus a host projectile aimed at a tracked guest hand. The desktop threat test requires
 the hostile guard's visible MainThreat and the projectile source to match
 the tracked target and guard respectively.
 
@@ -458,8 +467,9 @@ current head direction. If none are usable, the player remains down
 without a teleport. The desktop test uses a temporary native death plane
 and separate moving, obstructed and removed floor fixtures. Campaign
 hazards and headset comfort still need playtesting.
-The test uses a common maximum health for all players. Guest armor currently
-covers ballistic head and torso hits. Hand hits and melee protection remain open.
+The test uses a common maximum health for all players. Hand colliders follow
+controller anchors. Native held-item palm offsets and unscripted melee
+encounters still need headset playtesting.
 
 ## Enemy replication
 

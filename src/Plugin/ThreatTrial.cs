@@ -2,6 +2,10 @@ using System;
 using System.Linq;
 using Footlong;
 using Footlong.AI;
+using Footlong.Damage;
+using Footlong.Ballistics;
+using Footlong.Ballistics.Content;
+using HarmonyLib;
 using Footlong.Content;
 using UnityEngine;
 using UnityEngine.AI;
@@ -51,6 +55,7 @@ namespace RetubedCoop
                 // Stop the trial guard after a burst so both processes can compare the settled state.
                 if (reply != null) reply.PrepareHost(observer, target);
                 else observer.gameObject.SetActive(false);
+                if (RemoteHitbox.ArmorTrial) TestMelee(player,target);
                 Debug.Log("[CoopTrial] PASS live enemy projectile hit remote player");
                 return true;
             }
@@ -69,6 +74,68 @@ namespace RetubedCoop
                 Debug.Log("[CoopTrial] Native guard tracking remote target");
             }
             return false;
+        }
+
+        private float beforeHand;
+        private int beforeHits;
+
+        internal void FireAtHand(Player player, RemoteTarget target, CombatItems items)
+        {
+            beforeHand = target.Health;
+            beforeHits = target.HitCount;
+            var round = items.TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911").GetProperty<ItemRoundDef>();
+            var origin = target.LeftBox.Collider.bounds.center - Vector3.forward*.25f;
+            Ballistics.Instance.Spawn(round.ProjectileDef.Baked(),Vector3.forward*150f)
+                .WithPosition(origin).WithSource(player.GetDamageSource());
+        }
+
+        internal void CheckHand(Player player, RemoteTarget target)
+        {
+            if (target.LastAttacker != player.AIEntity || target.HitCount != beforeHits+1 ||
+                !(target.Health < beforeHand && target.Health > 0))
+                throw new InvalidOperationException($"Expected one hand hit, got {target.HitCount-beforeHits}.");
+            Debug.Log($"[Armor] PASS host shot guest hand damage={beforeHand-target.Health}.");
+        }
+
+        private void TestMelee(Player player, RemoteTarget target)
+        {
+            var hostHp = player.CurrentHealth;
+            var before = target.Health;
+            var source = player.GetDamageSource();
+            source.entity = observer.AIEntity;
+            var obj = new GameObject("Trial native melee probe");
+            try
+            {
+                var hitter = obj.AddComponent<SosigMeleePlayerHitter>();
+                AccessTools.Field(typeof(SosigMeleePlayerHitter),"radius").SetValue(hitter,.015f);
+                var chest = target.TorsoBox.Collider;
+                obj.transform.position = chest.bounds.center;
+                Physics.SyncTransforms();
+                if (!hitter.CheckForHit(out var hit) || !hit.TryGetComponent<PlayerHitbox>(out var native) ||
+                    native != target.TorsoBox) throw new InvalidOperationException("Native melee probe missed guest chest.");
+                native.MeleeHit(new DamageSummary { collider = hit, position = hit.bounds.center + hit.transform.forward*.1f,
+                    amount = 10, source = source });
+                var loss = before - target.Health;
+                if (!(loss > 0 && loss < 10)) throw new InvalidOperationException($"Unexpected protected melee loss {loss}.");
+                Debug.Log($"[Armor] PASS guest torso melee reduced from 10 to {loss}.");
+                foreach (var hand in new[]{target.LeftBox,target.RightBox})
+                {
+                    before = target.Health;
+                    var contact = new DamageSummary { collider = hand.Collider, position = hand.Collider.bounds.center,
+                        amount = 2, source = source };
+                    var box = hand.Collider.GetComponent<PlayerHitbox>();
+                    box.MeleeHit(contact);
+                    if (Mathf.Abs(before - target.Health - 2) > .001f) throw new InvalidOperationException("Hand melee damage mismatch.");
+                    source.entity = target.Id;
+                    contact.source = source;
+                    box.MeleeHit(contact);
+                    source.entity = observer.AIEntity;
+                    if (Mathf.Abs(before - target.Health - 2) > .001f || player.CurrentHealth != hostHp)
+                        throw new InvalidOperationException("Self-hit or host health changed.");
+                }
+                Debug.Log("[Armor] PASS both guest hands and melee ownership.");
+            }
+            finally { UnityEngine.Object.Destroy(obj); }
         }
 
         public void Cleanup()

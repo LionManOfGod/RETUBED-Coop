@@ -28,6 +28,9 @@ namespace RetubedCoop
             try
             {
                 Prefix(typeof(Player), "Died", nameof(AllowDeath));
+                Prefix(typeof(PlayerHitbox), nameof(PlayerHitbox.MeleeHit), nameof(Melee));
+                Prefix(typeof(CloseDoorsWhenPlayerEnters), "OnTriggerEnter", nameof(LocalTrigger));
+                Prefix(typeof(EventOnPlayerEnter), "OnTriggerEnter", nameof(LocalTrigger));
                 Prefix(typeof(FirearmBase), nameof(FirearmBase.Fire), nameof(AllowShot));
                 Prefix(typeof(InteractionHand), "Grab", nameof(AllowGrab));
                 Prefix(typeof(InteractionHand), nameof(InteractionHand.DistanceGrab), nameof(AllowGrab));
@@ -35,6 +38,15 @@ namespace RetubedCoop
                 Prefix(typeof(LocomotionController), "FixedUpdate", nameof(AllowTravel));
             }
             catch { Dispose(); throw; }
+        }
+
+        private static bool LocalTrigger(Collider __0) => !__0 || !__0.GetComponent<RemoteHitbox>();
+
+        private static bool Melee(PlayerHitbox __instance, Footlong.Damage.DamageSummary __0)
+        {
+            if (__instance is not RemoteHitbox remote) return true;
+            remote.ReceiveMelee(__0);
+            return false;
         }
 
         private static bool AllowDeath(Player __instance)

@@ -25,22 +25,27 @@ namespace RetubedCoop
         public Entity LastAttacker { get; private set; }
         public int HitCount { get; private set; }
 
-        public void AttachHitboxes(Player player)
+        internal RemoteHitbox TorsoBox, LeftBox, RightBox;
+        public void AttachHitboxes(Player player, Transform left, Transform right)
         {
             var headBox = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxHead").GetValue(player);
             var torsoBox = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxTorso").GetValue(player);
             RemoteHitbox.Attach(this, head, headBox, false);
-            RemoteHitbox.Attach(this, head, torsoBox, true);
+            TorsoBox = RemoteHitbox.Attach(this, head, torsoBox, true);
+            var leftBox = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxHandLeft").GetValue(player);
+            var rightBox = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxHandRight").GetValue(player);
+            LeftBox = RemoteHitbox.Attach(this, left, leftBox, false, "left hand");
+            RightBox = RemoteHitbox.Attach(this, right, rightBox, false, "right hand");
         }
 
-        public void RecordHit(Entity attacker, float damage)
+        public void RecordHit(Entity attacker, float damage, bool melee = false)
         {
             if (!Active || !(damage > 0) || float.IsInfinity(damage)) return;
             damage *= 1f - Resistance;
             Member.Damage(damage);
             LastAttacker = attacker;
             HitCount++;
-            Debug.Log($"[CoopTrial] Remote ballistic hit from {attacker}, damage={damage}, health={Health}");
+            Debug.Log($"[CoopTrial] Remote {(melee ? "melee" : "ballistic")} hit from {attacker}, damage={damage}, health={Health}");
         }
         public ArmedComp Arms;
         public int ArmedWrites { get; private set; }

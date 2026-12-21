@@ -407,6 +407,13 @@ namespace RetubedCoop
                         {
                             frame = new PoseFrame(frame.Sequence, frame.TimeMilliseconds,
                                 Offset(frame.Head), Offset(frame.LeftHand), Offset(frame.RightHand));
+                            if (RemoteHitbox.ArmorTrial)
+                            {
+                                var h = frame.Head;
+                                frame = new PoseFrame(frame.Sequence,frame.TimeMilliseconds,h,
+                                    new TrackedPose(h.X-.5f,h.Y-.45f,h.Z,0,0,0,1),
+                                    new TrackedPose(h.X+.5f,h.Y-.45f,h.Z,0,0,0,1));
+                            }
                         }
                         if (combat)
                         {
@@ -616,6 +623,7 @@ namespace RetubedCoop
                         if (confirmedHitAt == 0)
                         {
                             if (!trial.Update(player, probe, now, reply)) return;
+                            if (RemoteHitbox.ArmorTrial) trial.FireAtHand(player,probe,items);
                             confirmedHitAt = now;
                             Logger.LogInfo("PASS live Sosig selected visible remote player");
                         }
@@ -628,6 +636,7 @@ namespace RetubedCoop
                         if (reply != null && !reply.HostDone(trial.Observer, fire, now - confirmedHitAt)) return;
                         if (RemoteHitbox.ArmorTrial)
                         {
+                            trial.CheckHand(player,probe);
                             if (!probe.Armor.Reduced) throw new InvalidOperationException($"No protected hits, regions={probe.Armor.Count}");
                             Logger.LogInfo("[Armor] PASS native protection reduced guard damage and cleared after removal.");
                         }
@@ -899,7 +908,7 @@ namespace RetubedCoop
                         targets.Add(entry.Key, target);
                         if (combat)
                         {
-                            target.AttachHitboxes(player);
+                            target.AttachHitboxes(player, markers[1], markers[2]);
                         }
                     }
                     blend = 1;

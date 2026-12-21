@@ -1,11 +1,12 @@
 using Footlong;
 using Footlong.Ballistics;
+using Footlong.Damage;
 using HarmonyLib;
 using UnityEngine;
 
 namespace RetubedCoop
 {
-    internal sealed class RemoteHitbox : MonoBehaviour, IGetHit
+    internal sealed class RemoteHitbox : PlayerHitbox, IGetHit
     {
         private RemoteTarget owner;
         private float multiplier;
@@ -14,11 +15,11 @@ namespace RetubedCoop
         private float headRadius;
         internal static bool ArmorTrial => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ARMOR") == "1";
 
-        public static void Attach(RemoteTarget target, Transform head, PlayerHitbox template, bool torso)
+        public static RemoteHitbox Attach(RemoteTarget target, Transform anchor, PlayerHitbox template, bool torso, string hand = null)
         {
-            var part = new GameObject(torso ? "Co-op torso hitbox" : "Co-op head hitbox");
+            var part = new GameObject("Co-op " + (hand ?? (torso ? "torso" : "head")) + " hitbox");
             part.layer = template.Collider.gameObject.layer;
-            part.transform.SetParent(head, false);
+            part.transform.SetParent(anchor, false);
             var receiver = part.AddComponent<RemoteHitbox>();
             receiver.owner = target;
             receiver.multiplier = template.DamageMultiplier;
@@ -32,12 +33,32 @@ namespace RetubedCoop
                 receiver.headRadius = ((SphereCollider)nativeHead.Collider).radius;
                 volume = capsule;
             }
-            else
+            else if (template.Collider is SphereCollider original)
             {
                 var sphere = part.AddComponent<SphereCollider>();
-                sphere.radius = ((SphereCollider)template.Collider).radius;
+                sphere.radius = original.radius;
+                sphere.center = original.center;
                 volume = sphere;
             }
+            else if (template.Collider is BoxCollider box)
+            {
+                var copy = part.AddComponent<BoxCollider>();
+                copy.size = box.size;
+                copy.center = box.center;
+                volume = copy;
+            }
+            else
+            {
+                var capsule = (CapsuleCollider)template.Collider;
+                var copy = part.AddComponent<CapsuleCollider>();
+                copy.radius = capsule.radius;
+                copy.height = capsule.height;
+                copy.direction = capsule.direction;
+                copy.center = capsule.center;
+                volume = copy;
+            }
+            AccessTools.Field(typeof(PlayerHitbox), "_collider").SetValue(receiver,volume);
+            receiver.DamageMultiplier = receiver.multiplier;
             receiver.hitVolume = volume;
             volume.isTrigger = template.Collider.isTrigger;
             volume.sharedMaterial = template.Collider.sharedMaterial;
@@ -45,13 +66,14 @@ namespace RetubedCoop
             body.isKinematic = true;
             body.useGravity = false;
             Debug.Log($"[CoopTrial] {part.name} layer={part.layer} trigger={volume.isTrigger} multiplier={receiver.multiplier}");
+            return receiver;
         }
 
         private void LateUpdate()
         {
             if (hitVolume.enabled != owner.Active) hitVolume.enabled = owner.Active;
             if (!owner.Active) return;
-            if (hitVolume is CapsuleCollider capsule)
+            if (headRadius > 0 && hitVolume is CapsuleCollider capsule)
             {
                 var head = transform.parent;
                 float height = owner.Armor.Height;
@@ -61,7 +83,18 @@ namespace RetubedCoop
             }
         }
 
-        public void OnHit(in HitSummary hit)
+        // Native enemies call the nonvirtual PlayerHitbox.MeleeHit. The
+        // session hook redirects only these remote volumes to their member.
+        internal void ReceiveMelee(DamageSummary hit)
+        {
+            if (!owner.Active || hit.source.entity == owner.Id || hit.collider != hitVolume) return;
+            var local = transform.InverseTransformPoint(hit.position);
+            var armor = owner.Armor.At(regions, local);
+            float damage = DamageCalculator.CalculateMeleePlayerDamage(hit,armor,out _);
+            owner.RecordHit(hit.source.entity,damage,true);
+        }
+
+        void IGetHit.OnHit(in HitSummary hit)
         {
             if (!owner.Active || hit.Hits.Length == 0) return;
             var source = hit.Source.Source.entity;
@@ -69,7 +102,7 @@ namespace RetubedCoop
             var local = transform.InverseTransformPoint(hit.AveragePoint);
             var armor = owner.Armor.At(regions, local);
             float scale = multiplier;
-            if (hitVolume is CapsuleCollider torso)
+            if (headRadius > 0 && hitVolume is CapsuleCollider torso)
             {
                 // Player.ProjectileHit scales lower torso hits by height above the feet.
                 float r = torso.radius;
