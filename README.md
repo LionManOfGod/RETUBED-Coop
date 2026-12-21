@@ -179,7 +179,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. Both peers need protocol version 10. Magazines preserve up to
+seconds. Both peers need protocol version 11. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -294,8 +294,9 @@ the pistol with the original hand.
 
 On a shared rifle, squeeze an empty hand within 12 cm of the built-in
 foregrip. Move that hand to aim while keeping the rear grip closed.
-Release the front grip to return to one-handed aim. The first eligible
-aimable foregrip is used. On the M4A1 this is the handguard.
+The nearest eligible grip stays selected until you let go. Release the
+front grip to return to one-handed aim or switch grips. On the M4A1,
+you can hold the handguard or the magazine well.
 
 To reload, hold a compatible shared magazine in the opposite hand.
 Keep the gun trigger released. Bring the magazine center within 18 cm
@@ -326,10 +327,11 @@ the glove releases before firing. The guest fires twice, then swaps in the
 spare and fires a third time. The Magazine trial also checks a
 Magma45 suppressor through guest pickup, release and host recovery.
 Rifle uses the M4A1. The guest moves the foregrip through a 25-degree
-turn, fires, releases the foregrip and returns the rifle to the host.
-The host checks both wrists and saves `rifle.png`. Desktop firearm tests
+turn, fires, releases the handguard, then turns 35 degrees the other
+way using the magazine well. The host checks both wrists and saves
+`rifle.png` and `magwell.png`. Desktop firearm tests
 cover the M1911A1 and M4A1. Custom charging handles, native inventory
-integration, attachment controls, alternate foregrips
+integration, attachment controls, detachable foregrips
 and melee damage credit still need work.
 
 ## Teammate pings

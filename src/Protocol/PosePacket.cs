@@ -3,12 +3,12 @@ using System.Runtime.InteropServices;
 
 namespace RetubedCoop
 {
-    // V10 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
+    // V11 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
     public readonly struct PosePacket
     {
-        public const int Size = 324;
+        public const int Size = 325;
         public const int Maximum = Size + Holster.Count * 29 + 56;
-        public const byte Version = 10;
+        public const byte Version = 11;
         public int Length
         {
             get
@@ -134,6 +134,7 @@ namespace RetubedCoop
                 mask |= 1u << 31;
                 WritePose(buffer,cursor,Frame.RightReference);
             }
+            buffer[324] = Frame.Foregrip;
             Write(buffer, 320, mask | (Frame.LeftSqueeze ? 1u << 28 : 0) | (Frame.RightSqueeze ? 1u << 29 : 0));
             return true;
         }
@@ -194,7 +195,7 @@ namespace RetubedCoop
                 ReadGun(buffer, 124), ReadGun(buffer, 184),
                 new Grip(Read(buffer, 244), Read(buffer, 248), buffer[260]), new Grip(Read(buffer, 252), Read(buffer, 256), buffer[261]),
                 new Holster(buffer[262], ReadPose(buffer, 264)), new Holster(buffer[263], ReadPose(buffer, 292)), pockets,
-                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right);
+                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right, buffer[324]);
             if (!frame.IsValid) return false;
             packet = new PosePacket(player, frame);
             return true;

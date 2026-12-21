@@ -25,13 +25,13 @@ the room. Discovery stops when the campaign begins.
 
 ## Wire format
 
-Each v10 pose datagram has a 324-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1192 bytes maximum). All numbers are little endian.
+Each v11 pose datagram has a 325-byte base, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1193 bytes maximum). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 10 |
+| 2 | Version 11 |
 | 3 | Pose type 1 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -45,7 +45,8 @@ Header offsets are in bytes.
 | 262, 263 | Left and right holster capacity, 0 absent, 1–4 small through extra large, 255 occupied |
 | 264, 292 | Left and right holster world poses, zero if absent, otherwise within 1.5 m of head |
 | 320 | Bits 0–27 mark additional pockets. Bits 28 and 29 indicate left and right empty-hand slide grips. Bits 30 and 31 indicate left and right grip references |
-| 324+ | In increasing set-bit order, one nonzero capacity byte and one world pose per pocket |
+| 324 | One-based index of the selected native foregrip, zero when unused |
+| 325+ | In increasing set-bit order, one nonzero capacity byte and one world pose per pocket |
 | After pockets | Optional left then right controller-relative references. Each requires a grip request for that hand and a position within 25 cm of the controller |
 
 Empty slots are zeroed. Firearm roots and muzzles must lie within 2.5 m of
@@ -618,15 +619,18 @@ throw velocity, releases slide and reload state and disarms the trigger
 until the receiving hand sends a released trigger. Slide pulls cannot
 promote a hand on the guest.
 
-For a rifle, the guest selects the first native Aimable grip at least
-12 cm forward of the main grip and less than 80 cm away. Squeezing
-within 12 cm repeats the existing item ID and epoch in the other grip
-with zero trigger pressure. The original hand retains its lease and
+For a rifle, the guest selects the nearest eligible native Aimable grip
+within 12 cm. Each peer enumerates distinct grip points in prefab order.
+Eligible points have a hand pose, sit over 4 cm forward of the main
+grip and span at least 6 cm but less than 80 cm from it. Each braced
+pose repeats the chosen index and the same item ID and epoch on both
+hands. Only the main hand sends calibration and trigger input. An
+out-of-range index cannot steer the weapon. The original hand retains its lease and
 calibration. There is no second pickup or slide request. Both peers
 rotate the authored grip axis toward the support hand around the main
 grip pivot. The host requires a clear path to a free support hand within
 1.5 m of the head and a pose at most 150 ms old. Steering rejects
-angles over 65 degrees, spans below 10 cm and length errors above 14 cm.
+angles over 65 degrees, spans below 5 cm and length errors above 14 cm.
 When the support grip disappears, main-hand calibration restores aim.
 
 An empty hand can grip a single spring-loaded slide within 16 cm.

@@ -71,6 +71,7 @@ namespace RetubedCoop
         public readonly Holster LeftSlot, RightSlot;
         public readonly Holster[] Pockets;
         public readonly bool LeftSqueeze, RightSqueeze;
+        public readonly byte Foregrip;
         public readonly TrackedPose LeftReference, RightReference;
         internal static bool NearController(TrackedPose p) => p.IsValid &&
             p.X*p.X + p.Y*p.Y + p.Z*p.Z <= .25f*.25f;
@@ -99,7 +100,7 @@ namespace RetubedCoop
                          Grip leftGrip = default, Grip rightGrip = default,
                          Holster leftSlot = default, Holster rightSlot = default, Holster[] pockets = null,
                          bool leftSqueeze = false, bool rightSqueeze = false,
-                         TrackedPose leftReference = default, TrackedPose rightReference = default)
+                         TrackedPose leftReference = default, TrackedPose rightReference = default, byte foregrip = 0)
         {
             Sequence = sequence;
             TimeMilliseconds = timeMilliseconds;
@@ -107,11 +108,18 @@ namespace RetubedCoop
             LeftGun = leftGun; RightGun = rightGun;
             LeftGrip = leftGrip; RightGrip = rightGrip;
             LeftSlot = leftSlot; RightSlot = rightSlot; Pockets = pockets;
+            Foregrip = foregrip;
             LeftSqueeze = leftSqueeze; RightSqueeze = rightSqueeze;
             LeftReference = leftReference; RightReference = rightReference;
         }
 
-        public bool IsValid => ValidReference(LeftReference, LeftGrip, LeftGun) &&
+        private bool ValidForegrip => Foregrip == 0 ||
+            (LeftGrip.Id != 0 && LeftGrip.Id == RightGrip.Id && LeftGrip.Epoch == RightGrip.Epoch &&
+             LeftGun.Item == 0 && RightGun.Item == 0 &&
+             ((LeftReference.Empty && LeftGrip.Trigger == 0 && !RightReference.Empty) ||
+              (RightReference.Empty && RightGrip.Trigger == 0 && !LeftReference.Empty)));
+
+        public bool IsValid => ValidForegrip && ValidReference(LeftReference, LeftGrip, LeftGun) &&
             ValidReference(RightReference, RightGrip, RightGun) && (!LeftSqueeze || (LeftGrip.Id == 0 && LeftGun.Item == 0)) &&
             (!RightSqueeze || (RightGrip.Id == 0 && RightGun.Item == 0)) && Head.IsValid && LeftHand.IsValid && RightHand.IsValid &&
             LeftGun.ValidFor(Head) && RightGun.ValidFor(Head) && LeftGrip.Valid && RightGrip.Valid &&

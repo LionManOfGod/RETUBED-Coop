@@ -282,7 +282,7 @@ namespace RetubedCoop
             try
             {
                 foreach (var r in renderers) r.gameObject.layer = 30;
-                var cameraOffset = file == "rifle.png"
+                var cameraOffset = file == "rifle.png" || file == "magwell.png"
                     ? gun.right*.9f + gun.up*.16f + gun.forward*.19f
                     : gun.right*.39f + gun.up*.11f + gun.forward*.13f;
                 StashPanel.Capture(gun.position + cameraOffset,

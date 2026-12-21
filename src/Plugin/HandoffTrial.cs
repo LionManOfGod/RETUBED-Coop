@@ -559,6 +559,8 @@ namespace RetubedCoop
             if (!guest && (!item.Root.IsBeingHeld || now - recovered < 1200)) return false;
             if (rifle)
             {
+                if (!alternateAim || !alternateReleased)
+                    throw new InvalidOperationException($"Rifle magwell aim={alternateAim} release={alternateReleased}");
                 if (!steered || !returnedAim || s.Shots != 1 || (guest ? shared.Flashes != 1 : shared.CreditedShots != 1))
                     throw new InvalidOperationException($"Rifle turned={steered} returned={returnedAim} shots={s.Shots} flashes={shared.Flashes} credited={shared.CreditedShots}");
                 Debug.Log("[CoopTrial] PASS rifle aim and release");

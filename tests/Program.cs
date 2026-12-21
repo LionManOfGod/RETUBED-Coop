@@ -69,6 +69,31 @@ static partial class Program
         Check(new PosePacket(player, plain).Encode(bytes, session, 45) && Valid(PosePacket.Size),
             "holster clears reused buffer");
         var reference = new TrackedPose(.05f,-.04f,.01f,0,0,0,1);
+        var braced = new PoseFrame(14,36,plain.Head,plain.LeftHand,plain.RightHand,
+            leftGrip:new Grip(10,3),rightGrip:new Grip(10,3,220),rightReference:reference,foregrip:2);
+        var forePacket = new PosePacket(player,braced);
+        var foreBytes = new byte[forePacket.Length];
+        Check(forePacket.Encode(foreBytes,session,45) &&
+            PosePacket.TryDecode(foreBytes,foreBytes.Length,session,45,out var foreDecoded) &&
+            foreDecoded.Frame.Equals(braced), "alternate rifle grip with primary trigger");
+        foreach (int field in new[] {244,248,260,2})
+        {
+            forePacket.Encode(foreBytes,session,45);
+            foreBytes[field] ^= 1;
+            Check(!PosePacket.TryDecode(foreBytes,foreBytes.Length,session,45,out _),
+                "reject mismatched foregrip ID, epoch, support trigger or version");
+        }
+        var reversed = new PoseFrame(15,37,plain.Head,plain.LeftHand,plain.RightHand,
+            leftGrip:new Grip(10,3,255),rightGrip:new Grip(10,3),leftReference:reference,foregrip:1);
+        Check(new PosePacket(player,reversed).Encode(foreBytes,session,45) &&
+            PosePacket.TryDecode(foreBytes,foreBytes.Length,session,45,out var reverseDecoded) &&
+            reverseDecoded.Frame.Equals(reversed), "left-handed rifle grip");
+        Check(new PosePacket(player,plain).Encode(foreBytes,session,45) &&
+            PosePacket.TryDecode(foreBytes,PosePacket.Size,session,45,out var unbraced) &&
+            unbraced.Frame.Equals(plain), "release clears reused foregrip selection");
+        Check(!new PoseFrame(1,2,plain.Head,plain.LeftHand,plain.RightHand,foregrip:1).IsValid,
+            "reject unowned foregrip");
+        Console.WriteLine("PASS alternate foregrip selection and invalid lease rejection");
         var bothHands = new PoseFrame(14,36,plain.Head,plain.LeftHand,plain.RightHand,
             leftGrip:new Grip(10,3),rightGrip:new Grip(11,4),leftReference:reference,rightReference:reference);
         var calibrated = new PosePacket(player,bothHands);
