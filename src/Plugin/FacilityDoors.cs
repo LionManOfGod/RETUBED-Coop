@@ -219,9 +219,10 @@ namespace RetubedCoop
         private void Apply(byte[] packet, int offset, int count, CaptiveSnapshot snapshot)
         {
             if (count != entries.Length) return;
-            if (coldReplay) ObserveColdSnapshot(packet,offset,snapshot.Canned);
+            if (coldReplay) ObserveColdSnapshot(packet,offset,snapshot);
             if (OfficeRelease) ObserveOfficeSnapshot(snapshot);
-            confirmed |= snapshot.Freed;
+            confirmed |= mixedRescue ? DelayMixedRelease(snapshot.Freed) : snapshot.Freed;
+            leaving |= snapshot.Leaving & confirmed;
             received = true;
             for (int i = 0; i < entries.Length; i++)
             {

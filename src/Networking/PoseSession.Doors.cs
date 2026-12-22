@@ -6,19 +6,19 @@ namespace RetubedCoop
     // Same bit order as RoomEligibility. An unbound or absent NPC has neither bit.
     public readonly struct CaptiveSnapshot
     {
-        public readonly uint Known, Freed;
-        public CaptiveSnapshot(uint known, uint freed) { Known = known; Freed = freed; }
+        public readonly uint Known, Freed, Leaving;
+        public CaptiveSnapshot(uint known, uint freed, uint leaving = 0) { Known = known; Freed = freed; Leaving = leaving; }
         public bool? Canned => (Known & 1u) == 0 ? (bool?)null : (Freed & 1u) != 0;
 
-        internal bool Valid(uint eligibility) => (Known & ~eligibility) == 0 && (Freed & ~Known) == 0;
+        internal bool Valid(uint eligibility) => (Known & ~eligibility) == 0 && (Freed & ~Known) == 0 && (Leaving & ~Freed) == 0;
 
         // Retain Canned bits 8/9. The top byte holds merchant known and freed
         // nibbles, leaving the full 200-door and 200-coin capacities intact.
-        internal uint Bits => ((Known & 1u) << 8) | ((Freed & 1u) << 9) |
+        internal uint Bits => ((Known & 1u) << 8) | ((Freed & 1u) << 9) | (Leaving << 10) |
             ((Known >> 1) << 24) | ((Freed >> 1) << 28);
         internal static CaptiveSnapshot FromCounts(uint word) => new CaptiveSnapshot(
             ((word >> 8) & 1u) | ((word >> 23) & 0x1eu),
-            ((word >> 9) & 1u) | ((word >> 27) & 0x1eu));
+            ((word >> 9) & 1u) | ((word >> 27) & 0x1eu), (word >> 10) & 31u);
     }
 
     public sealed partial class PoseSession
@@ -88,7 +88,7 @@ namespace RetubedCoop
                 uint sequence = PosePacket.Read(incoming, 32);
                 uint counts = PosePacket.Read(incoming, 36);
                 int extra = (int)((counts >> 16) & 255u);
-                if (extra > MaxCoinLocks || length != DoorSize + 4*extra || (counts & 0xfc00u) != 0) return false;
+                if (extra > MaxCoinLocks || length != DoorSize + 4*extra || (counts & 0x8000u) != 0) return false;
                 var captives = CaptiveSnapshot.FromCounts(counts);
                 if (!captives.Valid(Sandbox ? 0u : RoomEligibility)) return false;
                 uint count = counts & 255u;

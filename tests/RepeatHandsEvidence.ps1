@@ -39,6 +39,18 @@ function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle,[st
             Set-Content -LiteralPath "$lab/PairGuest/profiles/$($profiles[2])/coop/slot-1/run-history.json" -Value $history
         }
     }
+    $identity = [guid]::NewGuid()
+    for ($guest=0; $guest -le 2; $guest++) {
+        if ($guest -eq 1 -and $case -in 'missingGuest','missingIdentity') { continue }
+        $coop = [IO.Directory]::CreateDirectory("$archive/build/lab/PairGuest/profiles/$($profiles[$guest])/coop").FullName
+        $bytes = $identity.ToByteArray()
+        if (($guest -eq 1 -and $case -eq 'otherFirst') -or ($guest -eq 2 -and $case -eq 'otherSecond')) {
+            $bytes = [guid]::NewGuid().ToByteArray()
+        }
+        if ($guest -eq 0 -and $case -eq 'shortIdentity') { $bytes = [byte[]](1,2,3) }
+        if ($guest -eq 2 -and $case -eq 'emptyIdentity') { $bytes = [guid]::Empty.ToByteArray() }
+        [IO.File]::WriteAllBytes("$coop/player.id",$bytes)
+    }
     $since = (Get-Date).AddMinutes(-1)
     # Write the host first and close it last. Actual file creation order works
     # on filesystems that do not support setting creation times.
@@ -54,8 +66,10 @@ function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle,[st
         $eligible = $Infected -eq 'Guest'
         $effective = if ($eligible) { 1 } else { 2 }
         if ($case -eq 'sameLocal' -and $i -eq 2) { $flag = 1 }
+        $profileRoot = [IO.Path]::GetFullPath("$archive/build/lab/Pair$role/profiles/$profile")
+        if ($i -eq 2 -and $case -eq 'otherRoot') { $profileRoot = $profileRoot.Replace('lab','archive') }
         $lines = @(
-            "[Recomp] user data folder (-recomp-userdata): $archive/build/lab/Pair$role/profiles/$profile"
+            "[Recomp] user data folder (-recomp-userdata): $profileRoot"
             if ($Shuffle) {
                 if ($case -eq 'version' -and $i -eq 2) { '[Info   :BepInEx] Loading [Facility Shuffle 1.11.0]' }
                 else { '[Info   :BepInEx] Loading [Facility Shuffle 1.12.0]' }
@@ -95,7 +109,9 @@ function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle,[st
             } else {
                 '[Campaign] Generated seed=-2000510018 level=UpperReach rooms=24 layout=6B28D79E'
             }
-            if ($i -gt 0) { "$info Saved guest return ticket." }
+            if (($i -gt 0 -and !($i -eq 3 -and $case -in 'noTicket','lateTicket')) -or
+                (!$i -and $case -eq 'hostTicket')) { "$info Saved guest return ticket." }
+            if ($i -eq 2 -and $case -eq 'doubleTicket') { '[Rejoin] Saved guest return ticket.' }
             if ($i -eq 0) {
                 "$info fresh process gapMs=25432 routes=1"
                 if ($case -ne 'held') { "$info PASS four loose pickups confirmed after restart." }
@@ -108,6 +124,7 @@ function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle,[st
                 "$info PASS quitting original guest."
             } else {
                 "$info Restored guest position and health."
+                if ($i -eq 3 -and $case -eq 'lateTicket') { "$info Saved guest return ticket." }
                 foreach ($seed in -100,101,102,103) {
                     $token = [Math]::Abs($seed)-90
                     if ($i -eq 3 -and $seed -eq 103) {
@@ -132,12 +149,15 @@ function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle,[st
         if (!$i) { $server = $file }
         else {
             Add-Content -LiteralPath $file -Value '[PortTest] gap coverage final: fixture'
-            Set-Content -LiteralPath "$file.summary.txt" -Value @($file,'exceptions: 0 (0 distinct)','no crash')
+            $path = if ($case -eq 'otherSummary' -and $i -eq 2) { $file.Replace('PairGuest','PairHost') } else { $file }
+            Set-Content -LiteralPath "$file.summary.txt" -Value @($path,'exceptions: 0 (0 distinct)','no crash')
         }
         Start-Sleep -Milliseconds 25
     }
     Add-Content -LiteralPath $server -Value '[PortTest] gap coverage final: fixture'
     Set-Content -LiteralPath "$server.summary.txt" -Value @($server,'exceptions: 0 (0 distinct)','no crash')
+    if ($case -eq 'lateHost') { [IO.File]::SetLastWriteTimeUtc("$server.summary.txt",[datetime]::UtcNow.AddMinutes(-1)) }
+    if ($case -eq 'lateGuest') { [IO.File]::SetLastWriteTimeUtc("$file.summary.txt",[datetime]::UtcNow.AddMinutes(-1)) }
     try {
         $result = & $verify -VerifySince $since -VerifyUntil (Get-Date).AddMinutes(1) @options 6>&1
     } catch {
@@ -154,6 +174,13 @@ function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle,[st
 New-Item -ItemType Directory -Path $root | Out-Null
 try {
     Test-HandsArchive valid
+    Test-HandsArchive otherRoot 'Unexpected Guest profile root'
+    foreach ($case in 'lateHost','lateGuest','otherSummary') { Test-HandsArchive $case 'Unclean shutdown' }
+    foreach ($case in 'missingIdentity','shortIdentity') { Test-HandsArchive $case 'Missing or malformed hand restart identity.' }
+    foreach ($case in 'emptyIdentity','otherFirst','otherSecond') { Test-HandsArchive $case 'Changed hand restart identity.' }
+    foreach ($case in 'noTicket','hostTicket','doubleTicket') { Test-HandsArchive $case 'Missing unique return ticket' }
+    Test-HandsArchive lateTicket 'Missing, repeated or out-of-order proof'
+    Test-HandsArchive otherSecond 'Changed hand restart identity.' -Shuffle -Infected Guest
     Test-HandsArchive mixed 'Expected one continuous host'
     Test-HandsArchive reused 'Expected one continuous host'
     foreach ($case in 'changed','duplicate','pistol') {

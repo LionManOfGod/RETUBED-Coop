@@ -1,7 +1,9 @@
 # GuestRestart runs ColdReturnProof first for shutdown, profile, startup timing and equipment.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateCount(3,3)][IO.FileInfo[]]$Logs,[guid]$Profile,[switch]$Late)
+param([Parameter(Mandatory)][ValidateCount(3,3)][IO.FileInfo[]]$Logs,[guid]$Profile,[switch]$Late,[switch]$Departure)
 $ErrorActionPreference = 'Stop'
+$parkedState = if ($Departure) { ' leaving=True' } else { '' }
+$replayState = if ($Departure) { ' leaving=True departures=1 repeated=True' } else { '' }
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
 $level = 'extref://footlong.base/FLevel_Bunker3_Warehouses'
@@ -51,7 +53,7 @@ for ($i=0; $i -lt 3; $i++) {
         if ($lines -cmatch '^\[CardTrial\]|^\[Campaign\] Guest selected door ' -or
             $events[$at++] -cne '[Rejoin] Restored guest position and health.' -or
             ($Late -and $events[$at++] -cne '[Rejoin] Restored private gear count=0 loose=0') -or
-            $events[$at++] -cne "[ColdRescue] PASS replay $identity closed=True locked=False freed=True snapshots=2 releases=1 opens=0 local=1" -or
+            $events[$at++] -cne "[ColdRescue] PASS replay $identity closed=True locked=False freed=True snapshots=2 releases=1 opens=0 local=1$replayState" -or
             $events[$at++] -cne "[Rejoin] PASS preserved guest damage and $outcome." -or
             $at -ne $events.Count) { throw 'Invalid cold rescue reader proof.' }
         continue
@@ -83,7 +85,7 @@ for ($i=0; $i -lt 3; $i++) {
         $control = $Matches[1]
         $ordinary = $otherDoor
         if ($events[$at++] -cne 'Keeping disconnected avatar in level.' -or
-            $events[$at++] -cne "[ColdRescue] PASS parked $identity closed=True locked=False freed=True closeCalls=1 local=2") {
+            $events[$at++] -cne "[ColdRescue] PASS parked $identity closed=True locked=False freed=True closeCalls=1 local=2$parkedState") {
             throw 'Missing host closure while parked.'
         }
         if ($Late) {
@@ -112,4 +114,5 @@ if ($null -eq $data.CoopFlags) { throw 'Missing saved cold rescue flags.' }
 $entry = $data.CoopFlags.PSObject.Properties[$key]
 if (!$entry -or $entry.Name -cne $key -or ($entry.Value -isnot [int] -and $entry.Value -isnot [long]) -or
     $entry.Value -ne 2) { throw 'Invalid saved cold rescue flag.' }
-Write-Host "PASS cold rescue $identity after host closure and fresh guest release."
+if ($Departure) { Write-Host "PASS cold rescue $identity after host closure and one replayed departure." }
+else { Write-Host "PASS cold rescue $identity after host closure and fresh guest release." }

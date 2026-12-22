@@ -1,7 +1,8 @@
 # The rescued role starts at 2. Only the host's flag controls room placement.
 [CmdletBinding()]
 param(
-    [ValidateSet('Guest','Host','Release')][string]$RescuedRole,
+    [ValidateSet('Guest','Host','Release','Mixed')][string]$RescuedRole,
+    [switch]$Mixed,
     [ValidateSet(313005738,313005872)][int]$Seed = 313005738
 )
 $ErrorActionPreference = 'Stop'
@@ -13,7 +14,9 @@ if ($env:RETUBED_ROOT -and (Resolve-Path -LiteralPath $env:RETUBED_ROOT).Path -n
 }
 $roots = @(Get-SoloRoots -InstallRoot $install)
 $cases = @('Guest','Host')
-if ($RescuedRole) { $cases = @(@('Guest','Host','Release') -eq $RescuedRole) }
+if ($Mixed -and $RescuedRole) { throw 'Invalid rescue selection. Choose -Mixed or a focused -RescuedRole.' }
+if ($Mixed) { $cases = @('Mixed','Host') }
+if ($RescuedRole) { $cases = @(@('Guest','Host','Release','Mixed') -eq $RescuedRole) }
 $level = 'extref://footlong.base/FLevel_Bunker3_Warehouses'
 $route = if ($Seed -eq 313005738) { '2,0,4,3,1,5' } else { '2,0,1,4,3,5' }
 $levelSeed = if ($Seed -eq 313005738) { 1630029881 } else { 165649523 }
@@ -26,7 +29,34 @@ function Get-RescueLogs([string]$Role) {
     if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -Filter 'player_*.log' -File }
 }
 
-function Read-ReleaseProof([string]$Role,[string[]]$Lines) {
+# A mixed run holds guest confirmation, then exercises the subscribed native
+# callback. Only the host initiates departure. Both peers must confirm it.
+function Read-MixedObservation([string]$Role,[string[]]$Lines) {
+    $events = @($Lines -match '^\[(MixedRescue\]|Release\] (Accepted|PASS))')
+    $guest = $Role -ceq 'Guest'
+    if ($events.Count -ne (5 + [int]$guest) -or $events[0] -cnotmatch '^\[Release\] Accepted ' -or
+        $events[-4] -cnotmatch '^\[Release\] PASS ' -or
+        $events[-3] -cne "[MixedRescue] Start role=$Role local=2 freed=True alive=True leaving=False talk=True callback=$guest") {
+        throw "Invalid rescue observation order or callback for $Role."
+    }
+    if ($guest) {
+        if ($events[1] -cnotmatch '^\[MixedRescue\] Held ms=([1-9]\d{3}) snapshots=([1-9]\d{0,8}) local=2 talk=False freed=False$' -or
+            [int]$Matches[1] -lt 1600 -or [int]$Matches[2] -lt 2) {
+            throw 'Invalid rescue guest confirmation hold.'
+        }
+        Write-Host "Delayed guest confirmation $($Matches[1]) ms across $($Matches[2]) snapshots."
+    }
+    if ($events[-2] -cne "[MixedRescue] Departure role=$Role requested=$(!$guest) confirmed=True") {
+        throw "Invalid rescue departure confirmation for $Role."
+    }
+    if ($events[-1] -cnotmatch "^\[MixedRescue\] Final role=$Role ms=(1[1-9]\d{3}) local=2 alive=(True|False) leaving=(True|False) everLeft=True callback=$guest immediate=False$") {
+        throw "Invalid rescue departure observation for $Role."
+    }
+    if (!$guest -and [int]$Matches[1] -lt 12600) { throw 'Invalid rescue host observation time.' }
+    "alive=$($Matches[2]) leaving=$($Matches[3]) everLeft=True immediate=False"
+}
+
+function Read-ReleaseProof([string]$Role,[string[]]$Lines,[int]$Initial) {
     $events = @($Lines -match '^\[(Release|Campaign\] (Generated |PASS locked press)|CardTrial\] (Rejected|PASS))')
     $server = $Role -ceq 'Host'
     $expected = if ($server) { 8 } else { 7 }
@@ -35,7 +65,7 @@ function Read-ReleaseProof([string]$Role,[string[]]$Lines) {
         throw "Invalid rescue door trial for $Role."
     }
     $ordinary = [int]$Matches[1]
-    if ($events[2] -cnotmatch '^\[Release\] Ready door=(0|[1-9][0-9]{0,2}) reader=(0|[1-9][0-9]{0,2}) local=1$') {
+    if ($events[2] -cnotmatch "^\[Release\] Ready door=(0|[1-9][0-9]{0,2}) reader=(0|[1-9][0-9]{0,2}) local=$Initial$") {
         throw "Invalid rescue reader for $Role."
     }
     $door = [int]$Matches[1]
@@ -49,7 +79,7 @@ function Read-ReleaseProof([string]$Role,[string[]]$Lines) {
     if ($events[-2] -cnotmatch "^\[Release\] Accepted door=$door reader=$reader card=([1-9][0-9]{0,9})$" -or
         [long]$Matches[1] -gt [uint32]::MaxValue) { throw "Invalid rescue card identity for $Role." }
     $card = $Matches[1]
-    $local = if ($server) { 2 } else { 1 }
+    $local = if ($server) { 2 } else { $Initial }
     if ($events[-1] -cnotmatch "^\[Release\] PASS door=$door reader=$reader card=$card control=(-1|0|[1-9][0-9]{0,2}) opens=1 local=$local$" -or
         [int]$Matches[1] -gt 255) { throw "Invalid rescue release proof for $Role." }
     "ordinary=$ordinary door=$door reader=$reader card=$card control=$($Matches[1])"
@@ -86,8 +116,8 @@ function Read-RescueProof([string]$Role,[string]$Rescued,[string]$Profile,[hasht
         ($lines -match '^\[(Error|Fatal)\s*:\s*(RETUBED Co-op|Facility Shuffle)\]|^\w[\w.]*Exception:')) {
         throw "Invalid rescue profile or plugin failure for $Role."
     }
-    $flag = if ($Rescued -eq $Role) { 2 } else { 1 }
-    $eligible = $Rescued -in 'Guest','Release'
+    $flag = if ($Rescued -eq $Role -or ($Rescued -eq 'Mixed' -and $Role -eq 'Guest')) { 2 } else { 1 }
+    $eligible = $Rescued -in 'Guest','Release','Mixed'
     $effective = if ($eligible) { 1 } else { 2 }
     $shuffle = @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle |^\[Info\s*:\s*Facility Shuffle\] (Facility Shuffle ready|Seed )|^\[Campaign\] Applying host route ')
     if ($shuffle.Count -ne (3 + [int]($Role -eq 'Guest')) -or
@@ -127,8 +157,10 @@ function Read-RescueProof([string]$Role,[string]$Rescued,[string]$Profile,[hasht
     $generated = [regex]::Escape("[Campaign] Generated seed=$Seed level=$level ")
     if ($proof[5] -cnotmatch ('^' + $generated + 'rooms=([1-9][0-9]*) layout=([0-9A-F]{8})$') -or
         $Matches[2] -eq '00000000') { throw "Invalid rescue generation for $Role." }
-    $result = [pscustomobject]@{ Placement=$placement; Rooms=$Matches[1]; Layout=$Matches[2]; Generation=$proof[2]; Release=$null }
-    if ($Rescued -eq 'Release') { $result.Release = Read-ReleaseProof $Role $lines }
+    $result = [pscustomobject]@{ Placement=$placement; Rooms=$Matches[1]; Layout=$Matches[2]; Generation=$proof[2]; Release=$null; Departure=$null }
+    if ($Rescued -eq 'Mixed') { $result.Departure = Read-MixedObservation $Role $lines }
+    elseif ($lines -match '^\[MixedRescue\]') { throw "Invalid rescue observation outside the mixed trial for $Role." }
+    if ($Rescued -in 'Release','Mixed') { $result.Release = Read-ReleaseProof $Role $lines $flag }
     elseif ($lines -match '^\[Release\]') { throw "Invalid rescue release outside trial for $Role." }
     $result
 }
@@ -161,16 +193,21 @@ try {
             $peer = Read-RescueProof Guest $rescued $profiles.Guest $previous
             if ($leader.Placement -cne $peer.Placement -or $leader.Rooms -cne $peer.Rooms -or
                 $leader.Layout -cne $peer.Layout -or $leader.Generation -cne $peer.Generation) { throw 'Invalid rescue layout agreement.' }
-            if ($rescued -eq 'Release') {
+            if ($rescued -in 'Release','Mixed') {
                 if (!$leader.Release -or $leader.Release -cne $peer.Release) { throw 'Invalid rescue paired door evidence.' }
                 Confirm-ReleaseCheckpoint $profiles.Host
+                if ($rescued -eq 'Mixed') {
+                    Write-Host "Canned Meat departure Host $($leader.Departure)"
+                    Write-Host "Canned Meat departure Guest $($peer.Departure)"
+                    Write-Host 'Verified host-requested departure on both peers.'
+                }
                 Write-Host "Verified rescue release $($leader.Release)"
             }
             $results[$rescued] = $leader
         }
     }
-    if ($cases.Count -eq 2 -and ($results.Guest.Layout -ceq $results.Host.Layout -or
-        $results.Guest.Generation -cne $results.Host.Generation)) {
+    if ($cases.Count -eq 2 -and ($results[$cases[0]].Layout -ceq $results.Host.Layout -or
+        $results[$cases[0]].Generation -cne $results.Host.Generation)) {
         throw 'Invalid rescue comparison. Expected identical level settings and different layouts.'
     }
     foreach ($rescued in $cases) {

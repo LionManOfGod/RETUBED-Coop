@@ -99,6 +99,25 @@ foreach ($selection in @(@{Work='C5'},@{Work='N1';Related=$true})) {
         }
     }
 }
+$standalone = @(& "$PSScriptRoot/PlanChecks.ps1" -Work C1 6>$null | Where-Object Session -eq $shuffle)
+if ($standalone.Count -ne 1 -or !$standalone[0].Action.StartsWith('./tests/FullCampaign.ps1 -FacilityShuffle -AutoGrid ')) {
+    throw 'Standalone shuffled campaign must check paired actor counts.'
+}
+# Adding economy coverage replaces the supplied victory and folds stock into the shuffled run.
+$prior = @(& "$PSScriptRoot/PlanChecks.ps1" -Work N1 -Related -CompletedProfile $profile 6>$null)
+$wider = @(& "$PSScriptRoot/PlanChecks.ps1" -Work N1,E1 -Related -CompletedProfile $profile 6>$null)
+if ($source -in $prior.Session -or @($wider.Session -eq $source).Count -ne 1 -or ($wider.Action -match "$profile") -or
+    'Vending stock' -in $wider.Session -or
+    @($wider | Where-Object { $_.Session -eq $shuffle -and $_.Action.Contains('-VendoReplacement -AutoGrid') }).Count -ne 1) {
+    throw 'Expected a fresh victory and combined stock check when widening recovery coverage.'
+}
+foreach ($old in $prior) {
+    $retained = @($wider | Where-Object Session -eq $old.Session)
+    if ($retained.Count -ne 1 -or $retained[0].Evidence -cne $old.Evidence -or
+        $retained[0].Action -cne $old.Action.Replace("-CompletedProfile $profile",'-CompletedProfile <guid>')) {
+        throw "Lost recovery coverage for $($old.Session)"
+    }
+}
 $explicit = @(& "$PSScriptRoot/PlanChecks.ps1" -Work C3,C5 -Related -CompletedProfile $profile 6>$null)
 if (@($explicit.Session -eq $source).Count -ne 1 -or @($explicit.Session -eq $shuffle).Count -ne 1 -or
     ($explicit.Action -match "$profile") -or
@@ -153,12 +172,26 @@ if ($merchants.Count -ne 1 -or !$merchants[0].Action.Contains('./tests/CheckStar
 foreach ($case in './tests/CheckStarterMeat.ps1 -RescuedRole Release','./tests/CheckOfficeRooms.ps1 -Release Fashion','./tests/CheckOfficeRooms.ps1 -Release Pocket','./tests/CheckHoardingMeat.ps1 -RescuedRole Release') {
     if (!$merchants[0].Action.Contains($case)) { throw "Missing merchant check $case" }
 }
-$room = @($doors | Where-Object Session -eq 'Warehouses rescue room')
-if ($room.Count -ne 1 -or !$room[0].Action.Contains('./tests/CheckRescueRoom.ps1')) { throw 'Missing rescue room pair.' }
-$release = './tests/GuestRestart.ps1 -RescueRelease -VerifyDrops'
-if (@($doors | Where-Object { $_.Action.Contains($release) }).Count -ne 1 -or
-    !$room[0].Action.Contains($release) -or $room[0].Action.Contains('-RescuedRole Release')) {
-    throw 'Expected only the combined rescue and late return in the full plan.'
+# Mixed includes the reverse layout. Cold replay needs a fresh unrescued
+# guest and a closed entrance, so keep it separate from the mixed pair.
+function Assert-RescuePlan([object[]]$Rows) {
+    $room = @($Rows | Where-Object Session -eq 'Warehouses rescue room')
+    $mixed = './tests/CheckRescueRoom.ps1 -Mixed'
+    $late = './tests/GuestRestart.ps1 -RescueRelease -VerifyDrops -RescueDeparture'
+    $commands = $Rows.Action -join ' '
+    if ($room.Count -ne 1 -or $room[0].Action -cne "$mixed then $late" -or
+        [regex]::Matches($commands,'CheckRescueRoom\.ps1').Count -ne 1 -or
+        [regex]::Matches($commands,'-RescueRelease\b').Count -ne 1 -or
+        [regex]::Matches($commands,'-RescueDeparture\b').Count -ne 1) {
+        throw 'Expected the mixed rescue comparison and one late departure replay.'
+    }
+}
+Assert-RescuePlan $doors
+foreach ($selection in @(@{},@{Work='C1','C2','C3','N1';Related=$true},@{Group='Recovery';Related=$true})) {
+    Assert-RescuePlan @(& "$PSScriptRoot/PlanChecks.ps1" @selection 6>$null)
+}
+if ('Warehouses rescue room' -in (Get-SelectedPlanNames -Work C1,C2,C3,N1)) {
+    throw 'The rescue comparison is a related check.'
 }
 $travel = ($doors | Where-Object Session -eq 'Shuffled recovery').Action
 foreach ($case in '-FacilityShuffle -Uploads -InterruptedPeer Guest','-DelayedArrival -InterruptedPeer Host') {

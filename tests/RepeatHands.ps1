@@ -86,16 +86,20 @@ for ($i=0; $i -lt $logs.Count; $i++) {
         throw "Missing exact $role profile in $($log.Name)."
     }
     $profiles += [guid]::ParseExact($Matches[1],'D')
+    $folder = [IO.Path]::GetFullPath("$lab/Pair$role/profiles/$($profiles[$i])")
+    if ($profile[0] -ne "[Recomp] user data folder (-recomp-userdata): $folder") {
+        throw "Unexpected $role profile root in $($log.Name)."
+    }
     $summary = Get-Item -LiteralPath "$($log.FullName).summary.txt"
     $report = @(Get-Content -LiteralPath $summary.FullName -TotalCount 3)
-    if ($report.Count -ne 3 -or (Split-Path -Leaf $report[0]) -cne $log.Name -or
+    if ($report.Count -ne 3 -or [IO.Path]::GetFullPath($report[0]) -ne $log.FullName -or
+        $log.LastWriteTimeUtc -gt $summary.LastWriteTimeUtc -or
         $report[1] -cne 'exceptions: 0 (0 distinct)' -or $report[2] -cne 'no crash' -or
         @($text -cmatch '^\[PortTest\] gap coverage final: ').Count -ne 1 -or
-        $text -match '^\[(?:Error|Fatal)\s*:RETUBED Co-op\]|^\[Rejoin\] (?:FAIL|ERROR)|^\w[\w.]*Exception:') {
+        $text -match '^\[(?:Error|Fatal)\s*:\s*RETUBED Co-op\]|^\[Rejoin\] (?:FAIL|ERROR)|^\w[\w.]*Exception:') {
         throw "Unclean shutdown in $($log.Name)."
     }
-    if ($i -in 1,2 -and ($log.LastWriteTimeUtc -gt $summary.LastWriteTimeUtc -or
-        $summary.LastWriteTimeUtc -ge $logs[$i+1].CreationTimeUtc)) {
+    if ($i -in 1,2 -and $summary.LastWriteTimeUtc -ge $logs[$i+1].CreationTimeUtc) {
         throw "Overlapping guest lifetimes after $($log.Name)."
     }
     $layout = @($text -cmatch '^\[Campaign\] Generated seed=')
@@ -141,8 +145,11 @@ for ($i=0; $i -lt $logs.Count; $i++) {
     }
     if (!$i) { $hostLayout = $layout[0] }
     if ($layout[0] -cne $hostLayout) { throw 'Restart changed the facility layout.' }
-    if ($i -gt 0 -and @($text -cmatch ($prefix + 'Saved guest return ticket\.$')).Count -ne 1) {
-        throw "Missing unique return ticket in $($log.Name)."
+    $tickets = @($text -cmatch '\[Rejoin\] Saved guest return ticket\.')
+    if ($tickets.Count -ne [int]($i -gt 0) -or ($i -gt 0 -and (
+        $tickets[0] -cnotmatch ($prefix + 'Saved guest return ticket\.$') -or
+        [array]::IndexOf($text,$tickets[0]) -le [array]::IndexOf($text,$layout[0])))) {
+        throw "Missing unique return ticket after layout in $($log.Name)."
     }
     if ($i -lt 2) {
         if ($text -cmatch $short) { throw 'Original launch used shortened startup.' }
@@ -151,6 +158,7 @@ for ($i=0; $i -lt $logs.Count; $i++) {
     $last = -1
     foreach ($step in @(('^\[Info\s+:RETUBED Co-op\] ' + $short + '$'), '^\[Loading\] Waiting for Platform$',
         '^\[Loading\] Loading content$', '^\[Scene\] Begin loading new scene extref://footlong\.base/SceneDef_Hub$',
+        ($prefix + 'Saved guest return ticket\.$'),
         ($prefix + 'Restored guest position and health\.$'),
         '^\[Rejoin\] PASS restored 12 private items with populated belt, rig, pack and headwear\.$',
         ($prefix + 'PASS preserved guest damage and retained equipment\.$'))) {
@@ -165,6 +173,19 @@ if ([guid]::Empty -in $profiles -or $profiles[0] -ne $profiles[1] -or
     (!$replay -and $profiles[0] -ne $original) -or @($profiles[1..3] | Sort-Object -Unique).Count -ne 3 -or
     $logs[0].CreationTimeUtc -ge $logs[1].CreationTimeUtc -or $logs[0].LastWriteTimeUtc -le $logs[3].CreationTimeUtc) {
     throw 'Expected one continuous host and three distinct guest launches.'
+}
+# The launch folders change. Only coop/ follows the same player through both
+# returns. Compare its public identity without opening either return ticket.
+foreach ($id in $profiles[1..3]) {
+    $file = "$lab/PairGuest/profiles/$id/coop/player.id"
+    if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-Item -LiteralPath $file).Length -ne 16) {
+        throw 'Missing or malformed hand restart identity.'
+    }
+    $identity = [guid]::new([IO.File]::ReadAllBytes($file))
+    if ($identity -eq [guid]::Empty -or ($id -ne $profiles[1] -and $identity -ne $writerIdentity)) {
+        throw 'Changed hand restart identity.'
+    }
+    if ($id -eq $profiles[1]) { $writerIdentity = $identity }
 }
 $server,$writer,$first,$second = $lines
 $retired = '^\[Rejoin\] PASS same-frame pickup retired one loose coin\.$'

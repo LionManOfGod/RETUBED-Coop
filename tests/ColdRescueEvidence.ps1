@@ -72,12 +72,17 @@ function New-RescueSample([int]$Index,[switch]$Late) {
 
 function Test-RescueEvidence {
     param([string]$Reject,[int]$Index=-1,[string[]]$Change,[switch]$Late,[switch]$Archive,
-        [guid]$Profile=$original,[switch]$OtherMode)
+        [guid]$Profile=$original,[switch]$OtherMode,[switch]$Departure,[switch]$WrongDeparture)
     for ($i=0; $i -lt 3; $i++) {
         $lines = if ($i -eq $Index) { $Change } elseif ($Late) { $delayed[$i] } else { $early[$i] }
+        if ($Departure -and $i -ne $Index) {
+            $lines = $lines -creplace [regex]::Escape($parked),"$parked leaving=True"
+            $lines = $lines -creplace [regex]::Escape($replay),"$replay leaving=True departures=1 repeated=True"
+        }
         [IO.File]::WriteAllLines($logs[$i].FullName,[string[]]$lines)
     }
     $options = @{ Logs=$logs; Late=($Late.IsPresent -ne $OtherMode.IsPresent) }
+    $options.Departure = ($Departure.IsPresent -ne $WrongDeparture.IsPresent)
     if (!$Archive) { $options.Profile = $Profile }
     try { $output = [string[]]@(& "$tests/VerifyColdRescue.ps1" @options 6>&1) }
     catch {
@@ -85,7 +90,8 @@ function Test-RescueEvidence {
         return
     }
     if ($Reject) { throw "Accepted invalid cold rescue evidence for $Reject." }
-    if ($output.Count -ne 1 -or $output[0] -cne "PASS cold rescue $identity after host closure and fresh guest release.") {
+    $ending = if ($Departure) { 'one replayed departure' } else { 'fresh guest release' }
+    if ($output.Count -ne 1 -or $output[0] -cne "PASS cold rescue $identity after host closure and $ending.") {
         throw "Missing cold rescue proof ($output)."
     }
 }
@@ -112,6 +118,17 @@ try {
     }
     Test-RescueEvidence
     Test-RescueEvidence -Late -Archive
+    Test-RescueEvidence -Departure
+    Test-RescueEvidence -Late -Archive -Departure
+    Test-RescueEvidence 'ordinary marked as departure' -WrongDeparture
+    Test-RescueEvidence 'departure marked as ordinary' -WrongDeparture -Departure
+    Test-RescueEvidence 'missing host intent' 0 $early[0] -Departure
+    Test-RescueEvidence 'missing guest departure' 2 $delayed[2] -Late -Departure
+    foreach ($suffix in 'leaving=False departures=1 repeated=True','leaving=True departures=0 repeated=True',
+        'leaving=True departures=2 repeated=True','leaving=True departures=1 repeated=False') {
+        $invalid = $early[2] -creplace [regex]::Escape($replay),"$replay $suffix"
+        Test-RescueEvidence $suffix 2 $invalid -Departure
+    }
     Test-RescueEvidence -Index 0 -Change ($early[0] -replace 'gapMs=29999','gapMs=3000')
     Test-RescueEvidence -Late -Index 0 -Change ($delayed[0] -replace 'gapMs=42991','gapMs=30000')
     Test-RescueEvidence 'late as retained' -Late -OtherMode

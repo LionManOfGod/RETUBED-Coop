@@ -27,6 +27,8 @@ namespace RetubedCoop
             {
                 hooks.Patch(AccessTools.Method(typeof(CompoundRigidbody), nameof(CompoundRigidbody.UpdateInheritedComponents)),
                     prefix: new HarmonyMethod(typeof(SceneCleanup), nameof(CanRebuild)));
+                hooks.Patch(AccessTools.Method(typeof(CompoundRigidbody), "UnregisterChild", new[] { typeof(VirtualRigidbody) }),
+                    transpiler: new HarmonyMethod(typeof(SceneCleanup), nameof(GuardRemoval)));
                 hooks.Patch(AccessTools.Method(typeof(VisualEffectDef), nameof(VisualEffectDef.ReleasePrefab)),
                     prefix: new HarmonyMethod(typeof(SceneCleanup), nameof(CanRelease)));
                 hooks.Patch(AccessTools.Method(typeof(GrillWeather), "OnDestroy"),
@@ -53,7 +55,69 @@ namespace RetubedCoop
 
         // UnregisterChild still removes the child, but must not add fresh
         // components to a group that's already leaving the scene.
-        private static bool CanRebuild(CompoundRigidbody __instance) => !Leaving(__instance);
+        private static readonly List<(CompoundRigidbody Group, VirtualRigidbody Root, int Frame)> delayed = new();
+
+        private static bool CanRebuild(CompoundRigidbody __instance)
+        {
+            // A legitimate native refresh takes precedence over our pending one.
+            for (int i = delayed.Count - 1; i >= 0; i--)
+                if (ReferenceEquals(delayed[i].Group,__instance)) delayed.RemoveAt(i);
+            return !Leaving(__instance);
+        }
+
+        // Preserve UnregisterChild, including property updates and both callbacks.
+        // Pass the actual removed child to the sole inherited-component refresh.
+        private static IEnumerable<CodeInstruction> GuardRemoval(IEnumerable<CodeInstruction> code)
+        {
+            var original = AccessTools.Method(typeof(CompoundRigidbody),nameof(CompoundRigidbody.UpdateInheritedComponents));
+            var guarded = AccessTools.Method(typeof(SceneCleanup),nameof(RefreshAfterRemoval));
+            int matches = 0;
+            foreach (var instruction in code)
+            {
+                if (!instruction.Calls(original)) { yield return instruction; continue; }
+                matches++;
+                instruction.opcode = System.Reflection.Emit.OpCodes.Ldarg_1;
+                instruction.operand = null;
+                yield return instruction;
+                yield return new CodeInstruction(System.Reflection.Emit.OpCodes.Call,guarded);
+            }
+            if (matches != 1) throw new InvalidOperationException("Unexpected compound removal refresh count.");
+        }
+
+        private static void RefreshAfterRemoval(CompoundRigidbody group, VirtualRigidbody removed)
+        {
+            if (group && group.autoDestroy && !group.gameObject.activeSelf && !Leaving(group) &&
+                group.ChildCount()>0 && DyingGroup(group,removed))
+            {
+                for (int i = 0; i < group.ChildCount(); i++)
+                {
+                    var other = group.GetChild(i);
+                    if (other && other.gameObject.activeInHierarchy)
+                    {
+                        group.UpdateInheritedComponents();
+                        return;
+                    }
+                }
+                for (int i = 0; i < delayed.Count; i++)
+                    if (ReferenceEquals(delayed[i].Group,group)) return;
+                delayed.Add((group,group.root,Time.frameCount));
+                return;
+            }
+            group.UpdateInheritedComponents();
+        }
+
+        private static bool DyingGroup(CompoundRigidbody group, VirtualRigidbody removed)
+        {
+            // A child alone being destroyed does not identify a dying assembly.
+            // A positive root observation covers subsequent unregisters even
+            // after Unity makes the same root compare null during destruction.
+            var root = group.root;
+            if (removed && removed.IsBeingDestroyed && root && root.IsBeingDestroyed) return true;
+            for (int i = 0; i < delayed.Count; i++)
+                if (ReferenceEquals(delayed[i].Group,group))
+                    return !root || ReferenceEquals(delayed[i].Root,root);
+            return false;
+        }
 
         private static bool CanRelease(VisualEffectDef __instance, int ____referenceCount,
             IContentLoadRequest<GameObject> ____effectLoadRequest)
@@ -69,6 +133,14 @@ namespace RetubedCoop
 
         internal static void Drain()
         {
+            for (int i = delayed.Count-1; i >= 0; i--)
+            {
+                var (group,_,frame) = delayed[i];
+                if (frame == Time.frameCount) continue;
+                delayed.RemoveAt(i);
+                if (group && !Leaving(group) && group.gameObject.scene.isLoaded && group.ChildCount()>0)
+                    group.UpdateInheritedComponents();
+            }
             for (int i = pending.Count-1; i >= 0; i--)
             {
                 var entry = pending[i];
@@ -114,6 +186,7 @@ namespace RetubedCoop
             // Plugin destruction may precede scene objects during application quit.
             if (quitting) return;
             Drain();
+            delayed.Clear();
             Application.quitting -= Quitting;
             SceneManager.sceneUnloaded -= Unloaded;
             FLSceneManager.BeforeSceneExit -= Leaving;

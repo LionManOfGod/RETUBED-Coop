@@ -23,13 +23,13 @@ namespace RetubedCoop
             if (string.IsNullOrEmpty(role)) return;
             string local = client ? "Guest" : "Host";
             var hub = UnityEngine.Object.FindFirstObjectByType<HubManager>();
-            if (!smoke || !FieldVendos.TrialProfile(local) || role is not ("guest" or "host" or "release") ||
+            if (!smoke || !FieldVendos.TrialProfile(local) || role is not ("guest" or "host" or "release" or "mixed") ||
                 Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT") != "1" ||
                 network.Sandbox || ShuffleAssembly == null || Transit.Requested || !hub ||
                 CampaignOrders.CannedMeatVisible(hub) || !CaptureRescueEligibility())
                 throw new InvalidOperationException("Expected a fresh disposable shuffled Hub for the rescue trial.");
             rescuedRole = role;
-            bool rescued = role != "release" && client == (role == "guest");
+            bool rescued = role != "release" && client == (role is "guest" or "mixed");
             if (rescued) CampaignOrders.SeedRescueTrial(hub,client);
             trialRescueFlag = FlagManager.GetFlagValue(RescueFlag());
             if (trialRescueFlag != (rescued ? 2 : 1)) throw new InvalidOperationException("Wrong local rescue state.");
@@ -50,8 +50,15 @@ namespace RetubedCoop
                 patch.Patch(AccessTools.Method(typeof(TrappedNPC),"SetFree"),prefix:permit,
                     transpiler:new HarmonyMethod(typeof(CampaignTravel),nameof(RescueGuestWrite)));
                 patch.Patch(AccessTools.Method(typeof(TrappedNPC),"ConversationEnded"),prefix:permit);
+                patch.Patch(AccessTools.Method(typeof(TrappedNPC),"LeaveThroughGrinder"),
+                    prefix:new HarmonyMethod(typeof(FacilityDoors),nameof(FacilityDoors.PermitDeparture)));
             }
-            else network.CaptureRoomEligibility = CaptureStageEligibility;
+            else
+            {
+                network.CaptureRoomEligibility = CaptureStageEligibility;
+                patch.Patch(AccessTools.Method(typeof(TrappedNPC),"LeaveThroughGrinder"),
+                    postfix:new HarmonyMethod(typeof(FacilityDoors),nameof(FacilityDoors.ObserveDeparture)));
+            }
         }
 
         internal static uint RoomBit(string id) => id switch
@@ -125,7 +132,7 @@ namespace RetubedCoop
             {
                 int local = FlagManager.GetFlagValue(flag);
                 if (++active.rescueReads != 1 || active.currentStage != 0 || local != active.trialRescueFlag ||
-                    eligible != (active.rescuedRole is "guest" or "release"))
+                    eligible != (active.rescuedRole is "guest" or "release" or "mixed"))
                     throw new InvalidOperationException("Incorrect host decision during rescue room generation.");
                 Debug.Log($"[Rescue] Layout role={(active.client ? "Guest" : "Host")} local={local} eligible={eligible} effective={effective}");
             }
@@ -136,7 +143,12 @@ namespace RetubedCoop
         {
             // Keep hasSetFree and the native departure coroutine on the guest.
             if (active != null && active.client && !active.network.Sandbox &&
-                active.network.CampaignSeed.HasValue && flag && RoomBit(flag.RefId.RefId) != 0) return;
+                active.network.CampaignSeed.HasValue && flag && RoomBit(flag.RefId.RefId) != 0)
+            {
+                if (active.rescuedRole == "mixed" && flag.RefId.RefId == RescueFlagId)
+                    FacilityDoors.ObserveMixedSuppression(value);
+                return;
+            }
             FlagManager.SetFlagValue(flag,value,option);
         }
 

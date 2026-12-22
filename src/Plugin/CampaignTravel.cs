@@ -773,7 +773,7 @@ namespace RetubedCoop
                 }
             }
             Doors = new FacilityDoors(Add);
-            if (rescuedRole == "release") Doors.ArmRelease(trappedForRelease,releaseEntrances,RescueFlag());
+            if (rescuedRole is "release" or "mixed") Doors.ArmRelease(trappedForRelease,releaseEntrances,RescueFlag());
             else if (starterTrialRole == "release") Doors.ArmRelease(trappedForRelease,releaseEntrances,TrialStarterFlag());
             else if (officeReleaseBit != 0) Doors.ArmRelease(trappedForRelease,releaseEntrances,officeReleaseFlag);
             else if (hoardingTrialRole == "release") Doors.ArmRelease(trappedForRelease,releaseEntrances,TrialHoardingFlag());

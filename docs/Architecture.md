@@ -332,7 +332,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 70 |
+| 2 | Version 71 |
 | 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -1260,16 +1260,21 @@ Both clients enumerate up to 200 active doors in world position and yaw
 order. The map check includes door transforms and each control's action. For multiple controls it also includes position rounded to centimetres and forward vector. Only otherwise indistinguishable controls use the hierarchy path and component ordinal. The host
 sends type 10 every 100 ms. Each snapshot carries a 240-byte base.
 Byte 32 starts the sequence word. The next word contains the door count
-in its low byte and the coin lock count in bits 16–23. Protocol 70
+in its low byte and the coin lock count in bits 16–23. Protocol 71
 uses bit 8 for a known Canned Meat encounter and bit 9 for release.
 Bits 24–27 indicate known merchant encounters and bits 28–31 their
-respective releases, in the same merchant order as Load. Reject release
-without a known encounter, reserved bits 10–15 and any encounter bits
+respective releases, in the same merchant order as Load. Bits 10–14
+record which of the five freed captives started heading for the grinder.
+Reject departure without release, release without a known encounter,
+reserved bit 15 and any encounter bits
 during sandbox or for ineligible rooms. The host repeats
 the release even after the door closes. The guest latches release for
 this facility only and invokes native departure without writing the
 host's progress to the guest profile. A closed door can therefore report
-a freed NPC. A missed room roll sends neither bit.
+a freed NPC. Guest conversations and distance checks cannot start departure
+before the host observes the behavior. This describes the start of movement.
+It does not establish arrival at the grinder or death. A missed room roll
+sets no encounter bits.
 One byte per door starts at offset 40. Bit 0 is desired
 open and bit 1 is locked. Guests discard stale snapshots and apply native
 lock and animation targets. The host owns automatic closing.
@@ -1663,14 +1668,16 @@ A committed deposit stays in the guest account and a completed draw
 stays public. The fresh process has no stale previews to clear. An
 ordinary socket reconnect keeps the original grid during the grace period.
 
-For a restarted guest the host sends type 56 (88 bytes) alongside health
+For a restarted guest the host sends type 56 (92 bytes) alongside health
 updates for up to 15 seconds of tracking after the first accepted pose.
 The first 52 bytes follow the health format with the new packet type.
-The accepted pose sequence follows at offset 52. The final 32 bytes are
-HMAC-SHA256 using the route key over the type 55 tag and the first 56
+The accepted pose sequence follows at offset 52 and the latest host door
+sequence at offset 56. The final 32 bytes are
+HMAC-SHA256 using the route key over the type 55 tag and the first 60
 bytes of this response. The guest verifies the tag and checks that the
 accepted pose came after teleportation and was already sent. Only then
-can it enter play and claim retained equipment. Ordinary health snapshots
+can it enter play and claim retained equipment. The guest accepts only
+door snapshots newer than the confirmed sequence. Ordinary health snapshots
 cannot activate a restarted guest.
 
 The first accepted restart pose contains only tracking. For equipment

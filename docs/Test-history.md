@@ -2,6 +2,60 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 71 captive departure
+
+On 2026-12-22, protocol 70 build
+`90A2C02A8CC2592B49FA7635AE9B3989E20FAFDF1099466766E92104899A005F`
+reproduced divergent departure in Warehouses (013816/013828). The guest
+with existing rescue progress stayed blocked for 1,662 ms across 15
+snapshots. After release its native conversation completion callback
+started departure immediately. The host still saw no departure after
+12,622 ms. Both actors remained alive. The earlier test only warned
+about the difference. Protocol 71 makes the host decision a requirement.
+
+Protocol 71 build
+`E6E22F5D305BD4CF8096CDE9E1AEDBFD2DE2AFE7763E5BFC9F6B7DDEC73F204E`
+(014059/014111) held the guest for 1,733 ms and both peers waited for
+the host to start departure. The run failed cleanup. Both peers logged
+two attempts to add a component during destruction after extraction.
+The launcher rejected the run despite zero reported exceptions.
+
+The host callback build
+`B51D4B95E481F3E46A124C070AFC765866B3CED749D2E6EC49C9A40C140D9C39`
+(014507/014519) reproduced the cleanup failure. Diagnostic build
+`7A677D9CD83328EA872B17BE0748214B081EE3E29BE55C828EAA0FF54DC1D5EE`
+(014715/014727) identified the call on both peers. During live play
+`VirtualRigidbody.OnDestroy` removed a child and rebuilt inherited
+components on an inactive auto-destroy compound with a dying root.
+The scene was still loaded. Neither quitting nor scene exit was active.
+
+Build `0D344B300CCE05A2C8938A15275D0DE72A5DFDF3415777BA8327F0593FC77065`
+passed both shuffled Warehouses pairs on seed 313005738. With a guest
+already rescued (015042/015055), the host supplied the locked room
+at `9,-4,-2,0`, layout `4B9F09C3`, 30 rooms and 37 actors. The guest
+held confirmation for 1,666 ms and 15 snapshots. Both saw one L1
+release on door 34 with card 69 after L0 refusal. The guest completion
+callback did not start departure. The host invoked the native callback
+after five seconds and both observed the behavior. This checks movement
+intent, not full UI dialogue or arrival at the grinder. With the host
+ahead (015233/015245), neither process generated the encounter. Layout
+was `CA4819B4`, 30 rooms and 42 actors. Both pairs passed cleanup and
+all 18 solo entries matched.
+
+The same build passed the paired Magazine trial (015407/015420). The
+guest replaced the magazine, removed and reinstalled the threaded
+Magma45 and fired the third shot. The shared item returned with ID 1,
+epoch 3. In the late rescue replay (015516/015528/015705) the fresh
+guest returned after 78,220 ms to the closed entrance at door 34,
+reader 4 and card 69. It replayed departure once despite repeated host
+updates. All eight transfers were distinct and included the original
+loaded pistol. The two solo roots retained all 18 entries in both trials.
+
+The same build passed `./tests/CheckLocal.ps1 -Compatibility` in
+123 seconds, including all combinations of captive masks, maximum door
+and coin counts, rejection of delayed pre-rejoin door packets and the
+sequence wrap boundary. These are local and single-PC desktop checks.
+
 ## Protocol 70 Infected Reach restarts
 
 On 2026-12-22 build

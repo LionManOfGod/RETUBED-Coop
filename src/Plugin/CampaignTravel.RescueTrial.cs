@@ -24,7 +24,7 @@ namespace RetubedCoop
             var run = Facility.Run;
             var level = run.GetCurrentLevel();
             var facility = Singleton<Facility>.I;
-            bool eligible = rescuedRole is "guest" or "release";
+            bool eligible = rescuedRole is "guest" or "release" or "mixed";
             int expectedSeed = run.seed switch
             {
                 313005738 => 1630029881,
@@ -66,7 +66,7 @@ namespace RetubedCoop
                     locks++;
                 }
                 if (locks == 0) throw new InvalidOperationException("Canned Meat room has no entrance door.");
-                if (rescuedRole == "release")
+                if (rescuedRole is "release" or "mixed")
                 {
                     trappedForRelease = trapped[0];
                     releaseEntrances = room.entranceDoors;

@@ -13,6 +13,7 @@ static partial class Program
         var bind = new IPEndPoint(IPAddress.Loopback, 0);
         using var host = new PoseSession(key, hub, bind) { CampaignEnabled = true };
         host.SetProfile(Guid.NewGuid());
+        host.CaptureRoomEligibility = () => 0x0cu; // Pocket and Fashion
         PoseSession Client(Guid owner)
         {
             var peer = new PoseSession(key, hub, bind, host.LocalEndpoint) { CampaignEnabled = true };
@@ -153,11 +154,31 @@ static partial class Program
         Pump(guest,4420);
         Check(host.Tracks[valid.Player].Latest.Head.X == anchor.Head.X && !guest.Playing &&
               guest.RejoinSequence == 36 && guest.RejoinTime > 200, "post-teleport pose before health");
+        // Record two real type 10 frames, one before each confirmation. Exercise
+        // the exact replay boundary and sequence wrap without a long-running session.
+        var receiver = (System.Net.Sockets.Socket)typeof(PoseSession).GetField("socket",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(guest);
+        typeof(PoseSession).GetField("doorSequence",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+            .SetValue(host,uint.MaxValue - 2u);
+        byte[] HoldDoor(uint expected, uint freed)
+        {
+            host.PublishDoors(new byte[] { 0 },new uint[] { 7 },new CaptiveSnapshot(12,freed));
+            var bytes = new byte[2048];
+            int size;
+            do
+            {
+                Check(receiver.Poll(1000000,System.Net.Sockets.SelectMode.SelectRead),"host sent delayed door");
+                size = receiver.Receive(bytes);
+            } while (bytes[3] != 10);
+            Check(PosePacket.Read(bytes,32) == expected,"held the expected door frame");
+            Array.Resize(ref bytes,size);
+            return bytes;
+        }
+        var olderDoor = HoldDoor(uint.MaxValue-1u,0);
         Check(host.PublishHealth(valid.Player,new HealthSnapshot(9,0,Life.Down,27000)), "send original downed state");
         // Lose the first confirmation and deliver a damaged copy from the
         // same host. A later health publication must be enough to recover.
-        var receiver = (System.Net.Sockets.Socket)typeof(PoseSession).GetField("socket",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(guest);
         var datagram = new byte[2048];
         int length;
         do
@@ -165,14 +186,49 @@ static partial class Program
             Check(receiver.Poll(1000000,System.Net.Sockets.SelectMode.SelectRead),"restart confirmation sent");
             length = receiver.Receive(datagram);
         } while (datagram[3] != 56);
+        const int floor = HealthSnapshot.Size + 4;
+        Check(length == floor+4+32 && PosePacket.Read(datagram,floor) == uint.MaxValue-1u,
+            "confirmation carries latest published door sequence");
+        datagram[floor] ^= 1;
+        socket.SendTo(datagram,length,System.Net.Sockets.SocketFlags.None,guest.LocalEndpoint);
+        long rejectedFloor = guest.Rejected;
+        Check(SpinWait.SpinUntil(() => { guest.Pump(4430); return guest.Rejected>rejectedFloor; },1000) &&
+            !guest.Playing && !guest.LocalHealth.HasValue,"altered door floor cannot activate a restart");
+        datagram[floor] ^= 1;
         datagram[length-1] ^= 1;
         socket.SendTo(datagram,length,System.Net.Sockets.SocketFlags.None,guest.LocalEndpoint);
         Pump(guest,4440);
         Check(!guest.Playing && guest.TakeRetained() == null,"damaged confirmation cannot unlock gear");
+        var equalDoor = HoldDoor(uint.MaxValue,4);
         Check(host.PublishHealth(valid.Player,new HealthSnapshot(9,0,Life.Down,27000)), "repeat restart confirmation");
         Pump(guest,4450);
         Check(guest.Playing && guest.LocalHealth?.Phase == Life.Down && guest.LocalHealth?.Remaining == 27000 &&
             teleports == 1 && !guest.TravelFailed, "downed guest resumes without free revive");
+        int doors = 0, locks = 0;
+        guest.DoorsReceived += (bytes,offset,count,state) =>
+        {
+            Check(PosePacket.Read(bytes,32)==0 && count==1 && bytes[offset]==3 &&
+                state.Known==12 && state.Freed==12 && state.Leaving==4,"only the post-restart mixed merchant update may apply");
+            doors++;
+        };
+        guest.CoinLocksReceived += (bytes,offset,count) =>
+        {
+            Check(count==1 && PosePacket.Read(bytes,offset)==9,"only post-restart coin locks may apply");
+            locks++;
+        };
+        void Delay(byte[] frame,long now)
+        {
+            long rejected = guest.Rejected;
+            socket.SendTo(frame,guest.LocalEndpoint);
+            Check(SpinWait.SpinUntil(() => { guest.Pump(now); return guest.Rejected>rejected; },1000) &&
+                doors==0 && locks==0,"door frame at or below the retry floor rejected before callbacks");
+        }
+        Delay(olderDoor,4451);
+        Delay(equalDoor,4452);
+        host.PublishDoors(new byte[] { 3 },new uint[] { 9 },new CaptiveSnapshot(12,12,4));
+        Check(SpinWait.SpinUntil(() => { guest.Pump(4453); return doors!=0; },1000) && doors==1 && locks==1,
+            "first post-restart wrapped door and coin update delivered once");
+        Console.WriteLine("PASS restart receipt rejects prior and equal door snapshots across retry and wrap");
         var kept = guest.TakeRetained();
         Check(kept != null && kept[3]?.Token == 20 && kept[3].Seed == -330 &&
             kept[Appearance.PhysicalSlots]?.Carrier == 3 && kept[Appearance.PhysicalSlots].Snapshot.Seed == -440 &&

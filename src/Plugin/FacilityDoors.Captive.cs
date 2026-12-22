@@ -26,7 +26,7 @@ namespace RetubedCoop
             public TrappedNPC Actor;
             public Door[] Entrances;
             public SosigNPCConversationRuntime Talk;
-            public bool Bound, Restore;
+            public bool Bound, Restore, Departed;
             public void RestoreInteraction()
             {
                 if (Restore && Talk) Talk.canInteract = true;
@@ -35,7 +35,45 @@ namespace RetubedCoop
         }
 
         private readonly System.Collections.Generic.List<Captive> captives = new();
-        private uint confirmed;
+        private uint confirmed, leaving;
+        private static readonly System.Reflection.MethodInfo LeaveCaptive = AccessTools.Method(typeof(TrappedNPC),"LeaveThroughGrinder");
+        private static readonly Type GrinderBehavior = typeof(TrappedNPC).Assembly.GetType("Footlong.AI.SosigBehaviorEnterGrinder",true);
+
+        private static bool LiveSeller(SosigNPCSpawner spawner) =>
+            spawner && spawner.Sosig && spawner.Sosig.body && spawner.Alive;
+
+        internal static bool PermitDeparture(TrappedNPC __instance)
+        {
+            if (!CampaignTravel.GuestRescueStage(CaptiveFlag(__instance).GetAsset())) return true;
+            // Both the conversation callback and the native distance timer can
+            // request departure. Guests replay only the host's observed intent.
+            if (active == null || !active.guest || !Freed(__instance)) return false;
+            foreach (var entry in active.captives)
+                if (entry.Actor == __instance && entry.Bound && (active.leaving & entry.Bit) != 0)
+                {
+                    var spawner = CaptiveSpawner(__instance);
+                    return LiveSeller(spawner) && spawner.Sosig.brain && !spawner.Sosig.inGrinder;
+                }
+            return false;
+        }
+
+        internal static void ObserveDeparture(TrappedNPC __instance)
+        {
+            var doors = active;
+            if (doors == null || doors.guest || !__instance || !Freed(__instance)) return;
+            foreach (var entry in doors.captives)
+            {
+                if (!entry.Bound || entry.Actor != __instance) continue;
+                var spawner = CaptiveSpawner(__instance);
+                if (LiveSeller(spawner) && spawner.Sosig.brain && spawner.Sosig.brain.HasBehavior(GrinderBehavior))
+                {
+                    doors.confirmed |= entry.Bit;
+                    doors.leaving |= entry.Bit;
+                }
+                return;
+            }
+        }
+
         private TrappedNPC captive => captives.FirstOrDefault(c => c.Bit == 1u)?.Actor;
         private bool releaseConfirmed => ConfirmedRelease(1u);
         private bool ConfirmedRelease(uint bit) => (confirmed & bit) != 0;
@@ -48,7 +86,7 @@ namespace RetubedCoop
                 if (entry.Actor == __instance && entry.Bound)
                 {
                     var spawner = CaptiveSpawner(__instance);
-                    return active.ConfirmedRelease(entry.Bit) && spawner && spawner.Alive;
+                    return active.ConfirmedRelease(entry.Bit) && LiveSeller(spawner);
                 }
             return false;
         }
@@ -110,20 +148,43 @@ namespace RetubedCoop
                 known |= c.Bit;
                 if (!guest)
                 {
-                    if (Freed(actor)) confirmed |= c.Bit;
+                    if (Freed(actor))
+                    {
+                        confirmed |= c.Bit;
+                        var source = CaptiveSpawner(actor);
+                        if (LiveSeller(source) && source.Sosig.brain && source.Sosig.brain.HasBehavior(GrinderBehavior))
+                            leaving |= c.Bit;
+                    }
                     continue;
                 }
                 if (!ConfirmedRelease(c.Bit)) continue;
                 if (!Freed(actor) && actor.isActiveAndEnabled)
                 {
                     var spawner = CaptiveSpawner(actor);
-                    if (!spawner || !spawner.Alive) continue;
+                    if (!LiveSeller(spawner)) continue;
                     FreeCaptive.Invoke(actor,null);
                     if (coldReplay && c.Bit == 1u && Freed(actor)) coldTransitions++;
                 }
-                if (Freed(actor)) c.RestoreInteraction();
+                if (!Freed(actor)) continue;
+                c.RestoreInteraction();
+                if (c.Departed || (leaving & c.Bit) == 0) continue;
+                var seller = CaptiveSpawner(actor);
+                if (!LiveSeller(seller) || !seller.Sosig.brain || seller.Sosig.inGrinder) continue;
+                if (!seller.Sosig.brain.HasBehavior(GrinderBehavior))
+                {
+                    var prior = seller.Sosig;
+                    LeaveCaptive.Invoke(actor,null);
+                    if (coldReplay && c.Bit == 1u && ColdDeparture)
+                    {
+                        if (!LiveSeller(seller) || seller.Sosig != prior || !prior.brain ||
+                            !prior.brain.HasBehavior(GrinderBehavior))
+                            throw new InvalidOperationException("Cold rescue failed to start native departure.");
+                        coldDepartures++;
+                    }
+                }
+                c.Departed = seller.Sosig.brain.HasBehavior(GrinderBehavior);
             }
-            return new CaptiveSnapshot(known,confirmed);
+            return new CaptiveSnapshot(known,confirmed,leaving);
         }
     }
 }

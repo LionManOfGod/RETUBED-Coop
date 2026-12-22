@@ -629,7 +629,7 @@ static partial class Program
         };
         guest.DoorsReceived += (buffer, offset, count, captives) =>
         {
-            Check(captives.Known == 0 && captives.Freed == 0 && !captives.Canned.HasValue &&
+            Check(captives.Known == 0 && captives.Freed == 0 && captives.Leaving == 0 && !captives.Canned.HasValue &&
                 count == 8 && buffer[offset + 7] == 3, "door open and locked flags");
             states++;
         };

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [hashtable]$TradeResult, [switch]$RescueRelease)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [hashtable]$TradeResult, [switch]$RescueRelease, [switch]$RescueDeparture)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($null -ne $TradeResult -and $TradeResult.Count -ne 0) { throw 'Supply an empty trade result table for each run.' }
@@ -7,6 +7,7 @@ if ($PSBoundParameters.ContainsKey('VerifyUntil') -and
     (!$PSBoundParameters.ContainsKey('VerifySince') -or $VerifyUntil -le $VerifySince)) {
     throw 'Use -VerifyUntil only with an earlier -VerifySince to replay an archived pair.'
 }
+if ($RescueDeparture -and !$RescueRelease) { throw 'Use -RescueDeparture with -RescueRelease.' }
 if ($RescueRelease -and (!(($ColdReturn -and $ShortSlides -and !$VerifyDrops) -or
     ($VerifyDrops -and !$ColdReturn -and !$ShortSlides)) -or $Stacks -or $HandStacks -or
     $EarlyReturn -or $SecondFacility -or $KeepEquipment -or $PrivateGrid -or $OfflineHost -or
@@ -75,6 +76,7 @@ $variables = @{
 }
 if ($RescueRelease) {
     $variables.RETUBED_COOP_TRIAL_RESCUE_ROOM = 'release'
+    $variables.RETUBED_COOP_TRIAL_RESCUE_DEPARTURE = [int]$RescueDeparture.IsPresent
     $variables.RETUBED_COOP_TRIAL_SEED = '313005738'
     $variables.RETUBED_COOP_PURCHASE_LAB = $null
 }
@@ -396,7 +398,7 @@ try {
     elseif ($ColdReturn) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides:$ShortSlides }
     elseif ($RescueRelease -and $VerifyDrops) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -Late }
     if ($RescueRelease) {
-        $argsProof = @{ Logs = $logs; Late = $VerifyDrops.IsPresent }
+        $argsProof = @{ Logs = $logs; Late = $VerifyDrops.IsPresent; Departure = $RescueDeparture.IsPresent }
         if (!$PSBoundParameters.ContainsKey('VerifySince')) { $argsProof.Profile = $original }
         & "$PSScriptRoot/VerifyColdRescue.ps1" @argsProof
     }

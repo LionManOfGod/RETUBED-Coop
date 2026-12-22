@@ -18,7 +18,7 @@ function Write-RescueFixture([guid]$Fresh,[string]$Direction) {
         if (!$locked) { throw 'Rescue launcher can overwrite pinned plugin.' }
     }
     $steps.Add($Direction)
-    $enabled = $Direction -cin 'guest','release'
+    $enabled = $Direction -cin 'guest','release','mixed'
     $route = if ($expectedSeed -eq 313005738) { '2,0,4,3,1,5' } else { '2,0,1,4,3,5' }
     $names = if ($expectedSeed -eq 313005738) { 'Warehouses -> Upper Reach -> Stilts -> Habs -> Offices -> Bridge' }
              else { 'Warehouses -> Upper Reach -> Offices -> Stilts -> Habs -> Bridge' }
@@ -33,7 +33,7 @@ function Write-RescueFixture([guid]$Fresh,[string]$Direction) {
         $logs = [IO.Directory]::CreateDirectory("$fakeProject/build/lab/Pair$side/logs").FullName
         $stamp = [datetime]::new(2026,12,22,0,0,0,[DateTimeKind]::Utc).AddSeconds($seen.Count)
         $path = Join-Path $logs ('player_' + $stamp.ToString('yyyyMMdd_HHmmss',[cultureinfo]::InvariantCulture) + '.log')
-        $flag = if ($side -eq $Direction) { 2 } else { 1 }
+        $flag = if ($side -eq $Direction -or ($Direction -eq 'mixed' -and $side -eq 'Guest')) { 2 } else { 1 }
         $lines = @(
             '[Info   :   BepInEx] Loading [Facility Shuffle 1.12.0]'
             '[Info   :Facility Shuffle] Facility Shuffle ready.'
@@ -48,10 +48,10 @@ function Write-RescueFixture([guid]$Fresh,[string]$Direction) {
             "[Rescue] Generated role=$side local=$flag $placement"
             "[Campaign] Generated seed=$expectedSeed level=$level rooms=$total layout=$fingerprint"
         )
-        if ($Direction -ceq 'release') {
+        if ($Direction -cin 'release','mixed') {
             $release = @(
                 '[Campaign] PASS locked press rejected and unlocked door=7'
-                '[Release] Ready door=12 reader=2 local=1'
+                "[Release] Ready door=12 reader=2 local=$flag"
                 '[CardTrial] Rejected L0 and retained grip'
             )
             if ($side -ceq 'Host') {
@@ -69,7 +69,7 @@ function Write-RescueFixture([guid]$Fresh,[string]$Direction) {
                     try { $writer.Write((@{Data=@{CoopFlags=@{$key=$progress}}} | ConvertTo-Json -Depth 5 -Compress)) }
                     finally { $writer.Dispose() }
                 }
-            } else { $final = 1 }
+            } else { $final = $flag }
             $control = if ($expectedSeed -eq 313005872) { -1 } else { 0 }
             $release += @(
                 '[CardTrial] PASS guest keycard rejected then accepted once'
@@ -102,8 +102,47 @@ function Write-RescueFixture([guid]$Fresh,[string]$Direction) {
                 $mark = $release[[int]$Matches[2]]
                 if ($Matches[1] -ceq 'omit') { $release = $release -cne $mark } else { $release += $mark }
             }
+            if ($Direction -ceq 'mixed') {
+                $guestSide = $side -ceq 'Guest'
+                $pass = $release[-1]
+                $release = @($release[0..($release.Count-2)])
+                if ($guestSide) {
+                    $hold = if ($expectedSeed -eq 313005738) { 1600 } else { 9999 }
+                    $release += "[MixedRescue] Held ms=$hold snapshots=2 local=2 talk=False freed=False"
+                }
+                $release += $pass
+                $release += "[MixedRescue] Start role=$side local=2 freed=True alive=True leaving=False talk=True callback=$guestSide"
+                $release += "[MixedRescue] Departure role=$side requested=$(!$guestSide) confirmed=True"
+                $elapsed = if ($guestSide) { 11000 } else { 19999 }
+                $release += "[MixedRescue] Final role=$side ms=$elapsed local=2 alive=$(!$guestSide) leaving=$(!$guestSide) everLeft=True callback=$guestSide immediate=False"
+                switch ($problem) {
+                    'shortHold' { $release = $release -creplace 'ms=1600 ', 'ms=1599 ' }
+                    'longHold' { $release = $release -creplace 'ms=1600 ', 'ms=10000 ' }
+                    'shortHost' { $release = $release -creplace 'ms=19999 ', 'ms=12599 ' }
+                    'shortWait' { $release = $release -creplace 'ms=11000 ', 'ms=10999 ' }
+                    'longWait' { $release = $release -creplace 'ms=19999 ', 'ms=20000 ' }
+                    'oneSnapshot' { $release = $release -creplace 'snapshots=2','snapshots=1' }
+                    'holdTalk' { $release = $release -creplace 'talk=False','talk=True' }
+                    'holdFreed' { $release = $release -creplace 'freed=False','freed=True' }
+                    'lateHold' { if ($guestSide) { $release[-5],$release[-4] = $release[-4],$release[-5] } }
+                    'wrongCallback' { $release = $release -creplace 'callback=True','callback=False' }
+                    "missingDeparture$side" { $release = $release[0..($release.Count-3)] + $release[-1] }
+                    "extraDeparture$side" { $release = $release[0..($release.Count-2)] + $release[-2,-1] }
+                    "earlyDeparture$side" { $release[-3],$release[-2] = $release[-2],$release[-3] }
+                    "lateDeparture$side" { $release[-2],$release[-1] = $release[-1],$release[-2] }
+                    "wrongRequest$side" { $release[-2] = $release[-2].Replace("requested=$(!$guestSide)","requested=$guestSide") }
+                    "unconfirmed$side" { $release[-2] = $release[-2].Replace('confirmed=True','confirmed=False') }
+                    "wrongSide$side" { $release[-2] = $release[-2].Replace("role=$side",'role=Other') }
+                    "neverLeft$side" { $release[-1] = $release[-1].Replace('everLeft=True','everLeft=False') }
+                    "immediate$side" { $release[-1] = $release[-1].Replace('immediate=False','immediate=True') }
+                    'wrongLocal' { if ($guestSide) { $release[-4] = $release[-4].Replace('local=2','local=1') } }
+                    'extraObservation' { $release += $release[-1] }
+                    'noObservation' { $release = $release[0..($release.Count-2)] }
+                }
+            }
             $lines += $release
         } elseif ($problem -eq 'misplaced') { $lines += '[Release] Ready door=12 reader=2 local=1' }
+        if ($problem -eq 'outside') { $lines += '[MixedRescue] unexpected' }
         $exceptions = 0
         if ($side -eq 'Guest') {
             switch ($problem) {
@@ -147,14 +186,15 @@ function Write-RescueFixture([guid]$Fresh,[string]$Direction) {
     }
 }
 
-function Test-RescueWrapper([string]$problem,[string]$Only,[int]$expectedSeed=313005738) {
+function Test-RescueWrapper([string]$problem,[string]$Only,[int]$expectedSeed=313005738,[switch]$CompareMixed) {
     $steps = [Collections.Generic.List[string]]::new()
     $options = @{}
     if ($Only) { $options.RescuedRole = $Only }
     if ($expectedSeed -ne 313005738) { $options.Seed = $expectedSeed }
     $branches = if ($Only) { $Only.ToLowerInvariant() } else { 'guest host' }
+    if ($CompareMixed) { $options.Mixed = $true; $branches = 'mixed host' }
     $reason = $null
-    try { $output = [string[]]@(& "$fakeTests/CheckRescueRoom.ps1" @options 6>&1) }
+    try { $output = [string[]]@(& "$fakeTests/CheckRescueRoom.ps1" @options 6>&1 3>&1) }
     catch {
         $reason = $_.Exception.Message
         if (!$problem -or $reason -cnotmatch '^Invalid rescue ') { throw }
@@ -169,7 +209,13 @@ function Test-RescueWrapper([string]$problem,[string]$Only,[int]$expectedSeed=31
     if (!$problem) {
         $wanted = @()
         if ($Only -eq 'Release') { $wanted += "PASS rescue Release seed=$expectedSeed layout=8877ABCD" }
-        if (!$Only -or $Only -eq 'Guest') { $wanted += "PASS rescue Guest seed=$expectedSeed layout=8877ABCD" }
+        if ($Only -eq 'Mixed' -or $CompareMixed) {
+            $wanted += "PASS rescue Mixed seed=$expectedSeed layout=8877ABCD"
+            if ($output -cnotcontains 'Canned Meat departure Host alive=True leaving=True everLeft=True immediate=False' -or
+                $output -cnotcontains 'Canned Meat departure Guest alive=False leaving=False everLeft=True immediate=False' -or
+                $output -cnotcontains 'Verified host-requested departure on both peers.') { throw 'Missing mixed departure proof.' }
+        }
+        if ((!$Only -and !$CompareMixed) -or $Only -eq 'Guest') { $wanted += "PASS rescue Guest seed=$expectedSeed layout=8877ABCD" }
         if (!$Only -or $Only -eq 'Host') { $wanted += "PASS rescue Host seed=$expectedSeed layout=A9F1DE63" }
         if (!$Only) { $wanted += 'PASS rescue eligibility changed the Warehouses layout.' }
         if ((($output -cmatch '^PASS rescue ') -join '|') -cne ($wanted -join '|')) { throw "Wrong rescue proof ($output)." }
@@ -205,7 +251,7 @@ function Invoke-SoloGuard([string[]]$Roots,[scriptblock]$Action) {
 [CmdletBinding()]
 param([switch]$Pair,[switch]$Campaign,[switch]$FacilityShuffle,[guid]$Session)
 if (!$Pair -or !$Campaign -or !$FacilityShuffle -or $env:RETUBED_COOP_TRIAL_SEED -cne "$expectedSeed" -or
-    $env:RETUBED_COOP_TRIAL_RESCUE_ROOM -cnotin 'guest','host','release' -or
+    $env:RETUBED_COOP_TRIAL_RESCUE_ROOM -cnotin 'guest','host','release','mixed' -or
     @(Get-ChildItem Env:RETUBED_COOP_TRIAL_*).Count -ne 2 -or
     (Test-Path Env:RETUBED_COOP_TRADE_INTERRUPT) -or (Test-Path Env:RETUBED_COOP_PURCHASE_LAB)) {
     throw 'Wrong rescue launcher settings.'
@@ -217,6 +263,22 @@ Write-RescueFixture $Session $env:RETUBED_COOP_TRIAL_RESCUE_ROOM
     Test-RescueWrapper -Only Host
     Test-RescueWrapper -Only Release
     Test-RescueWrapper -Only Release -expectedSeed 313005872
+    Test-RescueWrapper -Only Mixed
+    Test-RescueWrapper -Only Mixed -expectedSeed 313005872
+    Test-RescueWrapper -CompareMixed
+    Test-RescueWrapper identical -CompareMixed
+    Test-RescueWrapper outside Guest
+    foreach ($fault in 'shortHold','longHold','shortHost','shortWait','longWait','oneSnapshot','holdTalk','holdFreed','lateHold',
+        'wrongCallback','wrongLocal','extraObservation','noObservation','peerCard','wrongFlag') {
+        Test-RescueWrapper $fault Mixed
+    }
+    foreach ($side in 'Host','Guest') {
+        foreach ($fault in 'missingDeparture','extraDeparture','earlyDeparture','lateDeparture','wrongRequest',
+            'unconfirmed','wrongSide','neverLeft','immediate') {
+            Test-RescueWrapper "$fault$side" Mixed
+        }
+    }
+    Write-Host 'PASS mixed confirmation hold, release proof, host checkpoint and confirmed host-requested departure.'
     Test-RescueWrapper misplaced Guest
     foreach ($fault in 'wrongFlag','stringFlag','otherFlag','noCheckpoint','sameDoor','doorRange','readerRange',
         'zeroCard','overflowCard','controlRange','earlyRelease','peerDoor','peerReader','peerControl','peerCard',

@@ -129,10 +129,11 @@ namespace RetubedCoop
         }
 
         // The receipt covers the fresh post-load nonce, anchor, through-sequence,
-        // drop mask and extractor sequence. Repeat the confirmation with health
-        // updates so a lost datagram cannot strand a restarted guest.
+        // drop mask and extractor sequence. Each confirmation also covers the
+        // most recent door sequence, including updates while a retry was pending.
         private byte[] restartReceipt;
-        private const int RestartTag = HealthSnapshot.Size + 4;
+        private const int RestartDoors = HealthSnapshot.Size + 4;
+        private const int RestartTag = RestartDoors + 4;
         private const int RestartSize = RestartTag + 32;
         private byte[] RestartProof(ulong id,byte[] receipt,byte[] packet)
         {
@@ -153,6 +154,7 @@ namespace RetubedCoop
             Buffer.BlockCopy(healthBuffer,0,reply,0,HealthSnapshot.Size);
             reply[3] = 56;
             PosePacket.Write(reply,HealthSnapshot.Size,track.AcceptedRestartPose);
+            PosePacket.Write(reply,RestartDoors,doorSequence);
             RestartProof(id,track.RestartReceipt,reply).CopyTo(reply,RestartTag);
             Send(reply,routes[id],reply.Length);
         }
@@ -178,6 +180,10 @@ namespace RetubedCoop
             ApplyLocalHealth(health);
             healthStates[subject] = health;
             timeOffset = unchecked(RejoinTime + 1 - (uint)now);
+            // A reused endpoint can still receive pre-restart door snapshots.
+            // Wait for the next full publication before exposing any door callbacks.
+            doorSequence = PosePacket.Read(incoming,RestartDoors);
+            receivedDoors = true;
             restoringAnchor = false;
             probe = null;
             Playing = true;
