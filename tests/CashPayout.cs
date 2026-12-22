@@ -130,6 +130,15 @@ static partial class Program
                 var payout = records.Deliveries.Single();
                 Check(payout.Shop == CampaignStock.OutletKey(machine,50) && payout.Id == receipt &&
                     payout.Product == product && Saved().Stash.Single() == "kept","cash identity survives process loss");
+                Check(payout.MatchesCash(machine,50,product,false) &&
+                    !payout.MatchesCash(machine+1,50,product,false) &&
+                    !payout.MatchesCash(machine+1,100,product,true) &&
+                    !payout.MatchesCash(machine+1,50,product+1,true) &&
+                    records.Reopen().Deliveries.Single().MatchesCash(machine+1,50,product,true) &&
+                    Saved().Balance == 50,"only a sole relocated ATM can restore identical outstanding cash");
+                foreach (string invalidKey in new[] { "shop", "atm/0000038f/50", "atm/0000038F/050", "atm/notanid!/50" })
+                    Check(!new CampaignStock.Delivery(receipt,invalidKey,product,payout.Pose).MatchesCash(machine+1,50,product,true),
+                        "shop and malformed receipts cannot become ATM cash");
                 wallets.Cancel(8);
                 Check(!records.PayCash(wallets,8,host,machine,50,product,receipt,() =>
                     { loose++; return () => loose--; }) && loose == 1 && Saved().Balance == 50,

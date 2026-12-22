@@ -46,6 +46,17 @@ namespace RetubedCoop
                 Product = product;
                 Pose = pose;
             }
+
+            internal bool MatchesCash(uint outlet,int amount,uint product,bool soleOutlet)
+            {
+                // A new Hub layout may move its only ATM. Preserve the original
+                // receipt and require its exact coin and canonical denomination.
+                if (amount <= 0 || Product != product || Shop == null || Shop.Length < 14 ||
+                    !Shop.StartsWith("atm/",StringComparison.Ordinal) || Shop[12] != '/' ||
+                    !uint.TryParse(Shop.Substring(4,8),System.Globalization.NumberStyles.HexNumber,
+                        System.Globalization.CultureInfo.InvariantCulture,out uint original)) return false;
+                return (original == outlet || soleOutlet) && Shop == OutletKey(original,amount);
+            }
         }
 
         private Dictionary<Guid,Delivery> deliveries = new Dictionary<Guid,Delivery>();

@@ -105,15 +105,16 @@ namespace RetubedCoop
 
         internal bool HasPending => records.Deliveries.Count > placed.Count;
 
-        internal void RestoreCash(uint machine,int amount,ItemDef coin,Transform outlet)
+        internal void RestoreCash(uint machine,int amount,ItemDef coin,Transform outlet,bool soleOutlet)
         {
             if (!shared.Catalog.TryGetId(coin,out var product)) return;
             string key = CampaignStock.OutletKey(machine,amount);
             foreach (var unit in records.Deliveries)
             {
-                if (unit.Shop != key || unit.Product != product || placed.Contains(unit.Id)) continue;
+                if (placed.Contains(unit.Id) || !unit.MatchesCash(machine,amount,product,soleOutlet)) continue;
                 if (shared.StageCash(coin,outlet,out var item) == null) return;
                 Track(item,unit.Id);
+                if (unit.Shop != key) Debug.Log($"[ATM] Recovered moved outlet amount={amount} product={product}");
                 Debug.Log($"[ATM] Restored uncollected cash amount={amount} product={product}");
             }
         }

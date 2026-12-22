@@ -146,11 +146,18 @@ namespace RetubedCoop
             var d = Array.Find(machine.Ui.denominations, option => option.amount == amount);
             if (d == null || !d.coin.TryGetAsset(out var coin) ||
                 !coin.TryGetProperty<ItemMoneyDef>(out var money) || money.Denomination != amount) return;
+            // Simulate a previous build's outlet position in the disposable
+            // receipt only. Keep real proximity and denomination checks intact.
+            uint receiptOutlet = id;
+            if (trial && hub != null && who != session.LocalId &&
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") == "write" &&
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_MOVED_ATM") == "1")
+                receiptOutlet ^= 1;
             try
             {
                 if (hub != null)
                 {
-                    if (!hub.PayCash(who,id,amount,coin,machine.Outlet)) return;
+                    if (!hub.PayCash(who,receiptOutlet,amount,coin,machine.Outlet)) return;
                 }
                 else if (!wallets.PayCash(who,amount,() => shared.StageCash(coin,machine.Outlet,out _))) return;
             }
@@ -171,7 +178,7 @@ namespace RetubedCoop
                         if (!wallets.Deposit(session.LocalId,2,50)) throw new InvalidOperationException("Trial funding failed.");
                         test.Ui.Withdraw(50);
                     }
-                    hub?.ConfirmCashTrial(id,amount,trialCoin);
+                    hub?.ConfirmCashTrial(receiptOutlet,amount,trialCoin);
                 }
             }
         }
@@ -362,14 +369,20 @@ namespace RetubedCoop
             {
                 nextRecovery = now + 1000;
                 if (hub.HasPending)
+                {
+                    // Never redirect a receipt when another outlet may own it,
+                    // even if that machine is temporarily inactive or broken.
+                    bool soleOutlet = ids.Count == 1 &&
+                        Object.FindObjectsByType<ATM>(FindObjectsInactive.Include,FindObjectsSortMode.None).Length == 1;
                     foreach (var machine in ids.Values)
                     {
                         if (!machine.Working) continue;
                         foreach (var d in machine.Ui.denominations)
                             if (d.amount > 0 && d.coin.TryGetAsset(out var coin) &&
                                 coin.TryGetProperty<ItemMoneyDef>(out var money) && money.Denomination == d.amount)
-                                hub.RestoreCash(machine.Id,d.amount,coin,machine.Outlet);
+                                hub.RestoreCash(machine.Id,d.amount,coin,machine.Outlet,soleOutlet);
                     }
+                }
             }
             if (!guest && now >= sendAt)
             {

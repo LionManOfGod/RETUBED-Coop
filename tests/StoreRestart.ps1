@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial,[switch]$Handoff,[switch]$SplitPurchase,[switch]$Scoop)
+param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial,[switch]$Handoff,[switch]$SplitPurchase,[switch]$Scoop,[switch]$MovedOutlet)
 if ($Scoop) {
     if ($Partial -or $Handoff) { throw 'Use -Scoop separately from deposit trials.' }
     $Cash = [switch]$true
@@ -8,6 +8,10 @@ if ($Scoop) {
 if ($Handoff) { $Cash = $true; $Bundle = $true; if ($Partial) { throw 'Run the two bundle tests separately.' } }
 if ($Partial) { $Cash = [switch]$true; $Bundle = [switch]$true }
 if ($BeforeCredit) { $Deposit = [switch]$true }
+if ($MovedOutlet) {
+    if ($Bundle -or $Deposit -or $Trade) { throw 'Use -MovedOutlet with a single withdrawal.' }
+    $Cash = [switch]$true
+}
 if ($Deposit -and ($Bundle -or $Trade)) { throw 'Use -Deposit separately.' }
 if ($Deposit) { $Cash = [switch]$true }
 if ($SplitPurchase -and ($Cash -or $Trade)) { throw 'Use -SplitPurchase for merchandise only.' }
@@ -21,6 +25,7 @@ $proof = "$lab/purchase-$fixture"
 $vars = @{
     RETUBED_COOP_TRIAL_PURCHASE = 'write'
     RETUBED_COOP_TRIAL_SPLIT_PURCHASE = [int]$SplitPurchase.IsPresent
+    RETUBED_COOP_TRIAL_MOVED_ATM = [int]$MovedOutlet.IsPresent
     RETUBED_COOP_TRIAL_SCOOP = [int]$Scoop.IsPresent
     RETUBED_COOP_PURCHASE_LAB = $proof
     RETUBED_COOP_TRIAL_CASH_HANDOFF = [int]$Handoff.IsPresent
@@ -149,6 +154,15 @@ try {
     & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh
     if ((Get-StoreHeader) -ne 'STK1' -or !(Test-Path -LiteralPath "$dir/collected")) {
         throw 'Unexpected receipt after pickup.'
+    }
+    if ($MovedOutlet) {
+        $log = Get-ChildItem "$lab/PairHost/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $marker = "[ATM] Recovered moved outlet amount=50 product=$($record[1])"
+        $proofs = @(Select-String -LiteralPath $log.FullName -Pattern '^\[ATM\] Recovered moved outlet ')
+        if ($proofs.Count -ne 1 -or $proofs[0].Line -cne $marker -or
+            !(Select-String -LiteralPath $log.FullName -SimpleMatch "$fresh" -Quiet)) {
+            throw 'Missing unique ATM recovery.'
+        }
     }
     foreach ($file in $hashes.Keys) {
         if ($Handoff) {
