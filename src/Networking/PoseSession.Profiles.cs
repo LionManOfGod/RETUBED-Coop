@@ -32,6 +32,9 @@ namespace RetubedCoop
             return joined;
         }
 
+        // Everyone who joined is present and known. True for a host on their own.
+        internal bool PartyReady => routes.Count == tracks.Count && ProfilesReady;
+
         public bool ProfilesReady
         {
             get

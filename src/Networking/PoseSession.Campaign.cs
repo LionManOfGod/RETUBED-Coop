@@ -8,7 +8,7 @@ namespace RetubedCoop
     {
         // Each transition uses the previous room for control and a fresh room for gameplay.
         private const int TravelSize = 48;
-        private enum Travel : uint { Load = 1, Ready, Play, Reject }
+        private enum Travel : uint { Load = 1, Ready, Play, Reject, Loading }
         // Only Load carries stage eligibility. Options describe the entire route.
         // Bits 0..4 are Canned, Starter, Pocket, Fashion and Hoarding Meat.
         public const uint RoomEligibilityMask = 0x1fu;
@@ -25,7 +25,9 @@ namespace RetubedCoop
         private readonly HashSet<ulong> entered = new HashSet<ulong>();
         private ulong leader;
         private uint hub, layout;
-        private long nextTravel, deadline, firstPoseDeadline;
+        private long nextTravel, deadline, firstPoseDeadline, layoutAt;
+        private const long LoadingSilenceMs = 30000;
+        private readonly Dictionary<ulong, long> loadingHeard = new Dictionary<ulong, long>();
         public bool WaitingForPartyPoses(long now) =>
             Playing && entered.Count < party.Count && now < firstPoseDeadline;
         public bool CampaignEnabled { get; set; }
@@ -39,8 +41,8 @@ namespace RetubedCoop
 
         public void StartCampaign(int seed, long now, uint options = 0, Guid recovery = default, int stage = 0)
         {
-            if (!CampaignEnabled || host != null || CampaignSeed.HasValue || routes.Count == 0 || !ProfilesReady)
-                throw new InvalidOperationException("Campaign departure requires a host and connected guests.");
+            if (!CampaignEnabled || host != null || CampaignSeed.HasValue || !ProfilesReady)
+                throw new InvalidOperationException("Campaign departure requires a host with every guest ready.");
             if ((options & SandboxOption) != 0 && options != SandboxOption)
                 throw new ArgumentException("Invalid sandbox route.", nameof(options));
             if (stage < 0 || stage > 65535 || (stage == 0) != (recovery == Guid.Empty) ||
@@ -157,6 +159,8 @@ namespace RetubedCoop
             CampaignSeed = seed;
             hub = room;
             deadline = now + 120000;
+            layoutAt = 0;
+            loadingHeard.Clear();
             room = StageNumber == 0 ? room ^ 0x43414D50 : unchecked(room + 0x9e3779b9u);
             tracks.Clear();
             looks.Clear();
@@ -207,7 +211,7 @@ namespace RetubedCoop
             uint eligibility = control >> EligibilityShift;
             var phase = (Travel)(control & 0xffu);
             if ((eligibility & ~RoomEligibilityMask) != 0 ||
-                (uint)phase < (uint)Travel.Load || (uint)phase > (uint)Travel.Reject ||
+                (uint)phase < (uint)Travel.Load || (uint)phase > (uint)Travel.Loading ||
                 (eligibility != 0 && phase != Travel.Load)) return false;
             bool loading = CampaignSeed.HasValue && !Playing;
             // A guest may have sent Ready and missed every Play before the host left.
@@ -260,8 +264,9 @@ namespace RetubedCoop
                 Playing = true;
                 return true;
             }
-            if (!party.TryGetValue(id, out var endpoint) || !endpoint.Equals(source) ||
-                phase != Travel.Ready || fingerprint == 0) return false;
+            if (!party.TryGetValue(id, out var endpoint) || !endpoint.Equals(source)) return false;
+            if (phase == Travel.Loading) { loadingHeard[id] = now; return true; }
+            if (phase != Travel.Ready || fingerprint == 0) return false;
             if (layouts.TryGetValue(id, out uint prior)) return prior == fingerprint;
             layouts.Add(id, fingerprint);
             nextTravel = 0;
@@ -284,6 +289,24 @@ namespace RetubedCoop
             else Send(travel, endpoint, TravelSize);
         }
 
+        // A guest who quits or crashes on the loading screen has no track to
+        // time out. Leave them behind instead of failing the run for everyone.
+        private void DropMissingLoaders(long now)
+        {
+            if (host != null || Playing || TravelFailed || layout == 0) return;
+            if (layoutAt == 0) layoutAt = now;
+            foreach (var member in new List<KeyValuePair<ulong, IPEndPoint>>(party))
+            {
+                if (layouts.ContainsKey(member.Key)) continue;
+                loadingHeard.TryGetValue(member.Key, out long heard);
+                if (now < deadline && now - Math.Max(heard, layoutAt) < LoadingSilenceMs) continue;
+                SendTravel(Travel.Reject, member.Value);
+                party.Remove(member.Key);
+                DroppedLoaders++;
+            }
+        }
+        internal int DroppedLoaders { get; private set; }
+
         private void TickTravel(long now)
         {
             if (host != null && exitUntil != 0 && !CanInteract(LocalId)) exitUntil = 0;
@@ -294,10 +317,12 @@ namespace RetubedCoop
             }
             if (!CampaignSeed.HasValue || now < nextTravel || TravelFailed) return;
             nextTravel = now + 200;
-            if (!Playing && now >= deadline) TravelFailed = true;
+            DropMissingLoaders(now);
+            // The host fails only when its own level never finished loading.
+            if (!Playing && now >= deadline && (host != null || layout == 0)) TravelFailed = true;
             if (host != null)
             {
-                if (!Playing && !TravelFailed && layout != 0) SendTravel(Travel.Ready, host);
+                if (!Playing && !TravelFailed) SendTravel(layout != 0 ? Travel.Ready : Travel.Loading, host);
                 return;
             }
             if (Playing && (entered.Count == party.Count || now >= deadline)) return;

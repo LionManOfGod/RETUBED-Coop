@@ -32,7 +32,9 @@ namespace RetubedCoop
             Extracted = extracted;
             ReturnSession = key;
             Playing = false;
-            returnDeadline = now + 120000;
+            // A guest who is still running answers from the scoreboard. Do not
+            // keep the room closed for one who has gone.
+            returnDeadline = now + 30000;
             nextReturn = 0;
             exitUntil = 0;
             pending.Clear();

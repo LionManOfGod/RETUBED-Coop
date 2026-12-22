@@ -17,7 +17,7 @@ namespace RetubedCoop
             internal static PanelParty Capture(PoseSession owner)
             {
                 if (!owner.CampaignEnabled || owner.host != null || owner.CampaignSeed.HasValue ||
-                    owner.routes.Count == 0 || !owner.profiles.ContainsKey(owner.LocalId)) return null;
+                    !owner.PartyReady || !owner.profiles.ContainsKey(owner.LocalId)) return null;
                 var result = new PanelParty(owner);
                 foreach (ulong id in owner.routes.Keys)
                 {

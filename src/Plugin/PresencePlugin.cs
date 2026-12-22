@@ -13,7 +13,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 namespace RetubedCoop
 {
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInPlugin("org.retubed.coop", "RETUBED Co-op", "0.3.0")]
+    [BepInPlugin("org.retubed.coop", "RETUBED Co-op", "0.3.1")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -520,6 +520,7 @@ namespace RetubedCoop
             {
                 SceneCleanup.Drain();
                 long now = clock.ElapsedMilliseconds;
+                CrashLeaver();
                 if (lostHubAt != 0) { VerifyLostHub(now); return; }
                 if (returningAfterFailure) return;
                 if (OwnSaves.Active && session != null && ownSlot != SaveManager.CurrentProfileIndex)

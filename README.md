@@ -27,6 +27,13 @@ mods load as usual.
 - **Tasks** — The host's tasks and shopkeepers drive the shared campaign.
   Progress on them is saved in the host's slot. Each guest's own tasks
   continue to pay that guest.
+- **Hosting alone** — You can start a level with your room open and nobody in it.
+  Friends can join when you are back in the Hub, not partway through a run.
+- **When someone leaves** — The host can carry on. If a guest's game closes on
+  a loading screen, the host waits up to 30 seconds after loading, then
+  continues without them. If a guest leaves while the start handle is pulling
+  you in, you return to the Hub station with your loadout money refunded and
+  can start again straight away.
 - **Solo** — Without a room open, the game plays solo as usual. Turn the
   mod off in the launcher's mod list to remove it completely.
 

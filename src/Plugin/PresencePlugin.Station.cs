@@ -72,8 +72,7 @@ namespace RetubedCoop
                 OwnTrialLeft(now);
                 simulate = OwnTrialPress(now);
             }
-            bool ranges = session != null && !guest && campaign != null && session.ProfilesReady &&
-                session.Tracks.Count > 0 && !session.CampaignSeed.HasValue;
+            bool ranges = session != null && !guest && campaign != null && session.PartyReady && !session.CampaignSeed.HasValue;
             string status = storage?.RewardsUnsaved == true ? "Save failed. Keep host open. Check disk." : message;
             if (menuShopWaitUntil != 0 && storage?.RewardsUnsaved != true)
                 status = "Release shop items and close shop dialogue.";

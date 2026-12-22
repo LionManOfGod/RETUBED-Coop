@@ -195,8 +195,35 @@ static partial class Program
         Thread.Sleep(20);
         host.Pump(230);
         Check(host.Rejected == 2 && !host.Playing, "wrong endpoint and stale seed");
-        host.Pump(120011);
-        Check(host.TravelFailed && !host.Playing, "load timeout");
+        host.Pump(30229);
+        Check(!host.Playing && !host.TravelFailed, "wait for a quiet loading guest");
+        host.Pump(30450);
+        Check(host.Playing && !host.TravelFailed && host.DroppedLoaders == 1, "host continues without a missing guest");
+        using (var slowHost = new PoseSession(id, 21, bind) { CampaignEnabled = true })
+        using (var slow = new PoseSession(id, 21, bind, slowHost.LocalEndpoint) { CampaignEnabled = true })
+        {
+            slow.Publish(Frame(0, 0));
+            Thread.Sleep(20); slowHost.Pump(1); slowHost.StartCampaign(25, 10);
+            Thread.Sleep(20); slow.Pump(20); slowHost.ConfirmLayout(97);
+            for (long t = 5000; t <= 110000; t += 5000) { slow.Pump(t); Thread.Sleep(5); slowHost.Pump(t + 10); }
+            Check(!slowHost.Playing && slowHost.DroppedLoaders == 0, "a slow guest who is still loading keeps their place");
+            slow.ConfirmLayout(97); slow.Pump(111000); Thread.Sleep(20); slowHost.Pump(111010); Thread.Sleep(20); slow.Pump(111020);
+            Check(slowHost.Playing && slow.Playing, "slow guest arrives");
+            Check(slowHost.EndWipedRun(111100) && !slowHost.CanReopenHub(111200) && slowHost.CanReopenHub(141100),
+                "a vanished guest cannot hold the Hub room closed");
+        }
+        using (var solo = new PoseSession(id, 22, bind) { CampaignEnabled = true })
+        {
+            solo.StartCampaign(25, 10); solo.ConfirmLayout(97); solo.Pump(300);
+            Check(solo.Playing, "host starts alone");
+            solo.PullExit(400, false, 1);
+            Check(!solo.Playing && solo.StageNumber == 1, "host leaves alone");
+            solo.ConfirmLayout(98); solo.Pump(700);
+            Check(solo.Playing && solo.EndWipedRun(800) && solo.CanReopenHub(800), "host next level and return alone");
+            using var stuck = new PoseSession(id, 23, bind) { CampaignEnabled = true };
+            stuck.StartCampaign(25, 10); stuck.Pump(120011);
+            Check(stuck.TravelFailed && !stuck.Playing, "load timeout");
+        }
         Console.WriteLine("PASS campaign retries, wrong endpoint, stale seed and timeout");
     }
 

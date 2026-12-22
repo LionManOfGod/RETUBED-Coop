@@ -3,6 +3,8 @@ param(
     [string]$Root = $env:RETUBED_ROOT,
     # A SaveData\ProfileN folder to copy. Omit it to start from an empty slot.
     [string]$SourceSlot,
+    # The guest needs its own player identity, so never the host's slot.
+    [string]$GuestSlot,
     # Start again with the saves left by the previous run.
     [switch]$Again,
     # Run beside a game someone is playing. Low priority, and only this
@@ -10,6 +12,10 @@ param(
     [switch]$Alongside,
     # Join from the open room list, over the Tailscale path on loopback.
     [switch]$Rooms,
+    # A host with no guest: start, next level, wipe and return.
+    [switch]$Solo,
+    # A guest whose game dies on the loading screen. The host carries on alone.
+    [switch]$GuestLeaves,
     [ValidateRange(60,300)][int]$Seconds = 170
 )
 # Starts two desktop games the way the launcher's Play button does, with every
@@ -38,13 +44,16 @@ function Test-Room([double]$Needed) {
     ($os.FreePhysicalMemory / 1MB) -ge $Needed -and ($os.FreeVirtualMemory / 1MB) -ge 1
 }
 $lowest = [double]::MaxValue
-$runs = foreach ($role in 'host','guest') {
+$alone = $Solo -or $GuestLeaves
+$roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } else { 'host','guest' }
+$runs = foreach ($role in $roles) {
     $data = Join-Path $lab "OwnSaves\$role"
     if (!$Again) {
         # Use a new folder each time instead of clearing an earlier result.
         if (Test-Path -LiteralPath $data) { Move-Item -LiteralPath $data "$data-$($started.ToString('yyyyMMdd-HHmmss'))" }
         New-Item -ItemType Directory -Force "$data\SaveData" | Out-Null
-        if ($SourceSlot) { Copy-Item -LiteralPath $SourceSlot -Destination "$data\SaveData\Profile1" -Recurse }
+        $slot = if ($role -like '*guest' -and $GuestSlot) { $GuestSlot } else { $SourceSlot }
+        if ($slot) { Copy-Item -LiteralPath $slot -Destination "$data\SaveData\Profile1" -Recurse }
         '{"ints": {"Footlong_SaveProfileIndex": 1}, "strings": {}}' | Set-Content "$data\recomp_prefs.json"
     }
     $logs = Join-Path $lab "OwnSaves\logs-$role"
@@ -60,7 +69,7 @@ $runs = foreach ($role in 'host','guest') {
     $info.Environment['RETUBED_COOP_VOICE'] = 'Off'
     $info.Environment['RETUBED_LOGS'] = $logs
     $info.Environment['RECOMPLAUNCHER_DATA'] = Join-Path $lab 'OwnSaves'
-    if ($role -eq 'guest') { Start-Sleep -Seconds 10 }
+    if ($role -like '*guest') { Start-Sleep -Seconds 10 }
     if ($Alongside -and !(Test-Room 6)) {
         if ($hostGame -and !$hostGame.HasExited) { $hostGame.Kill($true) }
         throw 'Not enough free memory to test beside the open game.'
@@ -73,7 +82,7 @@ $runs = foreach ($role in 'host','guest') {
         $process = [Diagnostics.Process]::Start($info)
         if ($Alongside) { $process.PriorityClass = 'BelowNormal' }
     } finally { $own.PriorityClass = $before }
-    if ($role -eq 'host') { $hostGame = $process }
+    if ($role -notlike '*guest') { $hostGame = $process }
     @{ Role = $role; Logs = $logs; Process = $process }
 }
 $deadline = $started.AddSeconds($Seconds)
@@ -99,10 +108,33 @@ foreach ($run in $runs) {
     $loaded = @($lines -match '^\[Info\s+:\s+BepInEx\] Loading \[').Count
     if ($loaded -lt $names.Count) { $failed += "$($run.Role): only $loaded of $($names.Count) mods loaded" }
     $wanted = @("PASS $($run.Role) save received every reward once","PASS $($run.Role) reconnect repeated nothing")
+    if ($alone) { $wanted = @("PASS $($run.Role) started a level alone","PASS $($run.Role) reached the next level alone","PASS $($run.Role) returned to an open room alone") }
+    if ($run.Role -eq 'leaver-host') { $wanted += 'PASS leaver-host started again alone','Continuing without a guest who stopped responding' }
+    if ($run.Role -eq 'leaver-guest') { $wanted = @('PASS leaver-guest quit while loading') }
     if ($run.Role -eq 'guest') { $wanted += 'PASS leaving co-op kept every reward' }
     if ($Rooms -and $run.Role -eq 'guest') { $wanted += 'PASS guest sees an open room' }
     foreach ($text in $wanted) { if (!($lines -match [regex]::Escape($text))) { $failed += "$($run.Role): missing '$text'" } }
-    $errors = @($lines -match '^\[(Error|Fatal)\s*:|^\w[\w.]*Exception:')
+    $native = 0
+    $errors = @(for ($n = 0; $n -lt $lines.Count; $n++) {
+        if ($lines[$n] -notmatch '^\[(Error|Fatal)\s*:|^\w[\w.]*Exception:') { continue }
+        # Two base-game errors on leaving a scene: the stash screen was still
+        # filling (it does not save a partial page), and a stack breaking up.
+        $stack = $lines[($n + 1)..[Math]::Min($n + 5,$lines.Count - 1)] -join "`n"
+        if ($alone -and ($stack -match 'Footlong\.GridStorage\.RestoreStateAsync' -or
+            $stack -match 'Footlong\.Throwable\.Throw .*\n.*MultiGrabInstance\.Dissolve')) { $native++; continue }
+        $lines[$n]
+    })
+    if ($native) { "$($run.Role): $native known base-game scene errors" }
+    if ($alone -and $run.Role -notlike '*guest' -and $SourceSlot) {
+        $count = foreach ($slot in $SourceSlot,(Join-Path $lab "OwnSaves\$($run.Role)\SaveData\Profile1")) {
+            $zip = [IO.Compression.GZipStream]::new([IO.File]::OpenRead("$slot\footlong.base\Inventory.json.gz"),[IO.Compression.CompressionMode]::Decompress)
+            $reader = [IO.StreamReader]::new($zip)
+            try { $data = ($reader.ReadToEnd() | ConvertFrom-Json -Depth 100).Data } finally { $reader.Dispose() }
+            ($data.InventoryPages | ForEach-Object { @($_.items).Count } | Measure-Object -Sum).Sum + @($data.DumpQueue).Count
+        }
+        "$($run.Role): stored items $($count[0]) before, $($count[1]) after"
+        if ($count[1] -lt $count[0]) { $failed += "$($run.Role): stored items were lost" }
+    }
     if ($errors) { $failed += "$($run.Role): $($errors.Count) errors, first: $($errors[0])" }
     "$($run.Role): $loaded mods, log $($log.FullName)"
 }

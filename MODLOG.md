@@ -499,3 +499,15 @@ build gets no selector. Picking a room uses the typed-code join path.
 Two desktop games joined, left and rejoined from the list on loopback with six
 mods and no errors. The six-digit LAN path ran again as well. Two real
 Tailscale PCs and a headset remain untested.
+
+## Hosting alone and missing guests (0.3.1)
+
+Start checks required a connected guest. They now require that everyone who
+joined is ready. Loading guests report every 200 ms. A host whose level is
+ready drops one after 30 seconds of silence, or at 120 seconds, instead of failing
+the run. The Hub room reopens after at most 30 seconds without a receipt.
+The offline suite passed. Native -Solo, -GuestLeaves and -Rooms runs of
+CheckOwnSaves.ps1 completed. The guest process was killed on the loading
+screen; the host continued, advanced, extracted, returned and started again.
+Base-game GridStorage errors appear when the stash screen is still filling
+at departure. It skips saving a partial page; stored item counts held.

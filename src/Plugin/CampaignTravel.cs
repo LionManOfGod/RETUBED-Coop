@@ -117,7 +117,7 @@ namespace RetubedCoop
             if (c == null) return true;
             if (c.network.CampaignSeed.HasValue || c.PanelGrinding || ___Grinding || !___Grinder ||
                 !___Grinder.isActiveAndEnabled || ___Grinder.Grinding) return false;
-            if (c.client || c.network.Tracks.Count == 0 || !c.network.ProfilesReady ||
+            if (c.client || !c.network.PartyReady ||
                 __0 == null || !__0.isMultiLevelRun ||
                 __0.mode.ToString() != "extref://footlong.base/FacilityGameMode/FGM_Campaign") return false;
             return c.BeginPull(__instance,___Grinder,__0,__1);
@@ -164,8 +164,7 @@ namespace RetubedCoop
             var c = active;
             if (c == null) return true;
             if (!c.network.CampaignSeed.HasValue)
-                return !c.client && !c.PanelGrinding && c.network.ProfilesReady &&
-                    c.network.Tracks.Count > 0 && c.StartDestination(__instance);
+                return !c.client && !c.PanelGrinding && c.network.PartyReady && c.StartDestination(__instance);
             if (c.network.Sandbox)
             {
                 if (c.network.Playing && !__instance.Locked && __instance.sceneToLoad.RefId == CommonSceneDefs.Hub.RefId.ToString())
@@ -618,6 +617,7 @@ namespace RetubedCoop
                 UnityEngine.Object.FindFirstObjectByType<HubManager>();
         }
 
+        private int droppedLoaders;
         private uint fingerprint = 2166136261;
 
         public bool Wait(PoseSession session, bool guest, long now, Action leave)
@@ -693,6 +693,11 @@ namespace RetubedCoop
                 }
                 score.ButtonContinue();
                 return true;
+            }
+            if (session.DroppedLoaders != droppedLoaders)
+            {
+                droppedLoaders = session.DroppedLoaders;
+                Debug.LogWarning("[Campaign] Continuing without a guest who stopped responding.");
             }
             if (guest && reported) RemoveGuestEnemies();
             if (session.Playing) return false;

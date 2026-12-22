@@ -36,9 +36,11 @@ static partial class Program
             peer.Pump(now);
             Until(() => host.ProfilesReady,"panel registered guest profile");
         }
-        Check(Party.Capture(host) == null,"empty host cannot arm a campaign pull");
+        var alone = Party.Capture(host);
+        Check(alone != null && alone.Current(),"a host on their own can start");
         using var first = new PoseSession(room,1,bind,host.LocalEndpoint);
         Join(first,buyer);
+        Check(!alone.Current(),"a guest arriving mid-pull joins first");
         Check(Party.Capture(first) == null,"guest cannot arm host grinder");
         var paid = Party.Capture(host);
         Check(paid != null && paid.Current(),"admitted panel party");

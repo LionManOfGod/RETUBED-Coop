@@ -49,7 +49,7 @@ namespace RetubedCoop
             }
             __result = false;
             if (!____inHistory && !c.client && !c.PanelGrinding && !c.reservedLoadout && !c.network.CampaignSeed.HasValue &&
-                c.network.ProfilesReady && c.network.Tracks.Count > 0 && ____loadout)
+                c.network.PartyReady && ____loadout)
             {
                 var mode = ___GameMode.GetAsset();
                 if (mode)

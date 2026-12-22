@@ -24,7 +24,7 @@ namespace RetubedCoop
             ownTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OWNSAVE");
             if (string.IsNullOrEmpty(ownTrial)) { ownTrial = null; return; }
             var folder = new DirectoryInfo(RecompPaths.PersistentDataPath);
-            if (!RecompPaths.Redirected || (ownTrial != "host" && ownTrial != "guest") ||
+            if (!RecompPaths.Redirected || !(ownTrial is "host" or "guest" or "solo" or "leaver-host" or "leaver-guest") ||
                 folder.Parent?.Name != "OwnSaves" || folder.Parent.Parent?.Name != "lab")
                 throw new InvalidOperationException("Own-save trial requires a disposable save copy.");
             if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PRIVATE") == "1") privateRoom = PrivateRoom.LoopbackTrial();
@@ -40,7 +40,7 @@ namespace RetubedCoop
         private int OwnTrialPress(long now)
         {
             if (session != null || discovery != null || now < 2000) return ownStep == 3 && session != null ? HubStation.Disconnect : -1;
-            if (ownTrial == "host") return ownStep == 0 ? HubStation.Host : -1;
+            if (ownTrial == "host" || AloneTrial) return ownStep == 0 ? HubStation.Host : -1;
             if (ownStep == 5) return -1;
             if (now < ownAt) return -1;
             ownAt = now + 150;
@@ -58,6 +58,8 @@ namespace RetubedCoop
 
         private void UpdateOwnTrial(long now)
         {
+            if (AloneTrial && session != null) { UpdateAloneTrial(now); return; }
+            if (ownTrial == "leaver-guest") return;
             if (ownTrial == null || session == null || !session.HasPage || !session.ProfilesReady || !session.CashTotal.HasValue) return;
             bool peer = session.Tracks.Count == 1;
             if (ownBefore == null)
