@@ -332,7 +332,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 66 |
+| 2 | Version 67 |
 | 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -850,7 +850,14 @@ outstanding reservation. Guest launch uses the free procedural selection.
 Type 9 normally uses a 48-byte packet with the previous scene header, phase at
 byte 32, signed seed at 36, layout fingerprint at 40 and route options at 44. Bit 0 selects random weather. Bit 31 is reserved for sandbox. Bit 30 marks Facility Shuffle. Bits 1–29 encode the sorted campaign index followed by one variant index per stage in biome order, least significant first. Each radix is its catalog size. The host reads the baked route after native launch. Guests use those choices during native run construction before weather generation, bypassing local play counts and unlock filters for this run. With Facility Shuffle, peers include the plugin module ID in their room fingerprint. Co-op inverts the installed plugin's seeded permutation before encoding the native choices. It lets the plugin apply its own permutation at launch and repeats the reference swap on the isolated checkpoint preview. Unknown variants and overflow fail closed. Load (1) carries
 the seed and uses byte 40 for the previous map's exit ID, zero on first
-launch. Ready (2) echoes it with the guest fingerprint. The host sends
+launch. In protocol 67 bit 8 of the phase word on Load carries the host's
+Canned Meat rescue-room eligibility for this stage. Other phases and
+sandbox reject the bit. The host samples eligibility before travel and
+keeps it through retries and mid-level restarts. The native campaign
+mode, seed, probability and placement rules still decide whether the
+room appears. A guest uses the supplied value for the layout modifier
+and suppresses the local rescue flag write. Ready (2) echoes the seed
+with the guest fingerprint. The host sends
 Play (3) only after every admitted endpoint agrees, or Reject (4) on
 mismatch. Load, Ready and Play retry every 200 ms while awaiting progress.
 A first valid facility pose confirms Play. The host keeps the entire
@@ -1126,7 +1133,7 @@ session and stage. The game reads the file back before making it active.
 The host records player profile IDs and health after handling revives.
 Each shared item references the owner's stash row and exact saved record.
 
-New version 2 snapshots include the host route options for replay when unlocks have changed. Older snapshots fall back to native host selection and destination checks. Version 2 also saves the completed levels, their exit destinations, native
+Version 2 and later snapshots include the host route options for replay when unlocks have changed. Older snapshots fall back to native host selection and destination checks. Version 2 also saves the completed levels, their exit destinations, native
 score fields and cumulative total. A restart validates the level references,
 seeds, weather, game mode and path to the destination against the regenerated
 map. It restores played flags and score results before loading. The extracted
@@ -1134,6 +1141,11 @@ loot lists stay empty to prevent a second deposit. After layout agreement
 each PC compares the restored scores and total before retiring its file.
 Version 1 checkpoints can resume without the missing scores. A guest that
 restarted mid-level may have only a partial score history.
+
+Version 3 stores the stage's rescue-room eligibility as a required boolean.
+The host uses the stored value even when its current flag has changed.
+The guest checks the decision against Load before promoting a staged
+copy. For older saves the host samples its local flag at resume.
 
 With `-ResumeCampaign`, the host requires one pending transition and the
 original party. Both sides regenerate the campaign and compare destination
@@ -1681,7 +1693,8 @@ request). The next 48 bytes contain the last shot, voice, ping, press,
 scan, withdrawal, resource and extraction counters, three appearance
 sequences and the highest transferred gear token. These are zero on
 request. At offset 104 the guest requests gear only after loading (1).
-The host returns a 32-bit mask of retained slots there. A 32-byte
+Before loading, the host returns the stage's rescue-room eligibility there
+as 0 or 1. After loading, the host returns the full 32-bit retained slot mask. A 32-byte
 HMAC-SHA256 covers those 108 bytes plus the registered
 profile GUID, host ID, layout, stage, seed and options in that order.
 The host replies only for parked campaign members. The guest retries

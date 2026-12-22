@@ -1,0 +1,154 @@
+# Run the real wrapper against disposable scripts and paired log files only.
+$ErrorActionPreference = 'Stop'
+$parent = [IO.Directory]::CreateDirectory((Join-Path (Split-Path -Parent $PSScriptRoot) 'build'))
+$name = 'rescue-evidence-' + [guid]::NewGuid().ToString('N')
+$fixtureRoot = (New-Item -ItemType Directory -Path (Join-Path $parent.FullName $name)).FullName
+$keep = @{}
+$settings = 'RETUBED_ROOT','RETUBED_COOP_TRADE_INTERRUPT','RETUBED_COOP_PURCHASE_LAB',
+    'RETUBED_COOP_TRIAL_RESCUE_ROOM','RETUBED_COOP_TRIAL_UNKNOWN_TEST','RETUBED_COOP_TRIAL_SEED'
+foreach ($key in $settings) { $keep[$key] = [Environment]::GetEnvironmentVariable($key) }
+$seen = [Collections.Generic.HashSet[guid]]::new()
+
+function Write-RescueFixture([guid]$Fresh,[string]$Direction) {
+    if (!$seen.Add($Fresh) -or $Fresh -eq [guid]::Empty) { throw 'Reused rescue profile.' }
+    if ($env:OS -eq 'Windows_NT') {
+        $locked = $false
+        try { [IO.File]::Open($dummy,'Open','Write','ReadWrite').Dispose() }
+        catch [IO.IOException] { $locked = $true }
+        if (!$locked) { throw 'Rescue launcher can overwrite pinned plugin.' }
+    }
+    $steps.Add($Direction)
+    $enabled = $Direction -ceq 'guest'
+    $route = if ($expectedSeed -eq 313005738) { '2,0,4,3,1,5' } else { '2,0,1,4,3,5' }
+    $levelSeed = if ($expectedSeed -eq 313005738) { 1630029881 } else { 165649523 }
+    $level = 'extref://footlong.base/FLevel_Bunker3_Warehouses'
+    $fingerprint = if ($enabled -or $problem -eq 'identical') { '8877ABCD' } else { 'A9F1DE63' }
+    $total = if ($enabled -or $problem -eq 'identical') { 37 } else { 36 }
+    $effective = if ($enabled) { 1 } else { 2 }
+    $placement = if ($enabled) { 'rooms=1 locks=2 position=-4,3,0,2' } else { 'rooms=0 locks=0 position=none' }
+    foreach ($side in 'Host','Guest') {
+        $folder = [IO.Directory]::CreateDirectory("$fakeProject/build/lab/Pair$side/profiles/$Fresh").FullName
+        $logs = [IO.Directory]::CreateDirectory("$fakeProject/build/lab/Pair$side/logs").FullName
+        $path = Join-Path $logs ('player_20261221_20{0:0000}.log' -f $seen.Count)
+        $flag = if ($side -eq $Direction) { 2 } else { 1 }
+        $lines = @(
+            "[Recomp] user data folder (-recomp-userdata): $folder"
+            "[Rescue] Hub role=$side local=$flag"
+            "[Campaign] Facility Shuffle order=$route"
+            "[Facility] Beginning level generation of $level and seed $levelSeed. Weather is extref://footlong.base/FacilityWeather/FW_Chill"
+            "[Rescue] Layout role=$side local=$flag eligible=$enabled effective=$effective"
+            "[Rescue] Generated role=$side local=$flag $placement"
+            "[Campaign] Generated seed=$expectedSeed level=$level rooms=$total layout=$fingerprint"
+        )
+        $exceptions = 0
+        if ($side -eq 'Guest') {
+            switch ($problem) {
+                'profile' { $lines[0] += '-stale' }
+                'role' { $lines = $lines -creplace 'role=Guest','role=Host' }
+                'local' { $lines[5] = $lines[5].Replace('local=2','local=1') }
+                'route' { $lines[2] = '[Campaign] Facility Shuffle order=2,0,1,4,3,5' }
+                'seed' { $lines[3] = $lines[3].Replace("$levelSeed",'9876') }
+                'eligibility' { $lines[4] = $lines[4].Replace('eligible=True','eligible=False') }
+                'lock' { $lines[5] = $lines[5].Replace('locks=2','locks=0') }
+                'position' { $lines[5] = $lines[5].Replace('-4,3','-4,4') }
+                'hidden' { $lines[5] = $lines[5].Replace($placement,'rooms=1 locks=1 position=-4,3,0,2') }
+                'layout' { $lines[6] = $lines[6].Replace($fingerprint,'FEEDBEEF') }
+                'count' { $lines[6] = $lines[6].Replace("rooms=$total",'rooms=49') }
+                'duplicate' { $lines += $lines[5] }
+                'order' { $lines = $lines[0,1,2,3,5,4,6] }
+                'exception' { $exceptions = 1 }
+            }
+        }
+        if ($side -eq 'Guest' -and $problem -eq 'missing') { continue }
+        [IO.File]::WriteAllLines($path,[string[]]$lines)
+        $report = @($path,"exceptions: $exceptions ($exceptions distinct)",'no crash')
+        if ($side -eq 'Guest' -and $problem -eq 'crash') { $report[2] = 'crash' }
+        if ($side -eq 'Guest' -and $problem -eq 'summary') { $report[0] += '-stale' }
+        [IO.File]::WriteAllLines("$path.summary.txt",[string[]]$report)
+    }
+}
+
+function Test-RescueWrapper([string]$problem,[string]$Only,[int]$expectedSeed=313005738) {
+    $steps = [Collections.Generic.List[string]]::new()
+    $options = @{}
+    if ($Only) { $options.RescuedRole = $Only }
+    if ($expectedSeed -ne 313005738) { $options.Seed = $expectedSeed }
+    $branches = if ($Only) { $Only.ToLowerInvariant() } else { 'guest host' }
+    $reason = $null
+    try { $output = [string[]]@(& "$fakeTests/CheckRescueRoom.ps1" @options 6>&1) }
+    catch {
+        $reason = $_.Exception.Message
+        if (!$problem -or $reason -cnotmatch '^Invalid rescue ') { throw }
+    }
+    if ($problem -and !$reason) { throw "Accepted invalid rescue $problem." }
+    $expectedSteps = if ($problem -eq 'guard') { 'roots guard finally' } else { "roots guard $branches finally" }
+    if (($steps -join ' ') -cne $expectedSteps) { throw "Wrong rescue guard sequence ($steps)." }
+    foreach ($key in $settings[1..5]) {
+        if ([Environment]::GetEnvironmentVariable($key) -cne 'inherited') { throw "Did not restore $key." }
+    }
+    [IO.File]::Open($dummy,'Open','ReadWrite','None').Dispose()
+    if (!$problem) {
+        $wanted = @()
+        if ($Only -ne 'Host') { $wanted += "PASS rescue Guest seed=$expectedSeed layout=8877ABCD" }
+        if ($Only -ne 'Guest') { $wanted += "PASS rescue Host seed=$expectedSeed layout=A9F1DE63" }
+        if (!$Only) { $wanted += 'PASS rescue eligibility changed the Warehouses layout.' }
+        if ((($output -cmatch '^PASS rescue ') -join '|') -cne ($wanted -join '|')) { throw "Wrong rescue proof ($output)." }
+    }
+}
+
+try {
+    [Environment]::SetEnvironmentVariable('RETUBED_ROOT',[NullString]::Value)
+    foreach ($key in $settings[1..5]) { [Environment]::SetEnvironmentVariable($key,'inherited') }
+    $fakeProject = "$fixtureRoot/ModDev/Coop"
+    $fakeTests = [IO.Directory]::CreateDirectory("$fakeProject/tests").FullName
+    $fakeScripts = [IO.Directory]::CreateDirectory("$fakeProject/scripts").FullName
+    $dummy = Join-Path ([IO.Directory]::CreateDirectory("$fakeProject/build").FullName) 'RetubedCoop.dll'
+    [IO.File]::WriteAllBytes($dummy,[byte[]](1,2,3))
+    Copy-Item -LiteralPath "$PSScriptRoot/CheckRescueRoom.ps1" -Destination $fakeTests
+    Set-Content -LiteralPath "$fakeTests/SoloGuard.ps1" -Value @'
+function Get-SoloRoots([string]$InstallRoot) {
+    if ($InstallRoot -ne $fixtureRoot) { throw 'Wrong isolated install.' }
+    $steps.Add('roots')
+    'save'
+    'vault'
+}
+function Invoke-SoloGuard([string[]]$Roots,[scriptblock]$Action) {
+    if (($Roots -join ',') -cne 'save,vault') { throw 'Wrong rescue guard paths.' }
+    $steps.Add('guard')
+    try {
+        if ($problem -eq 'guard') { throw 'Invalid rescue synthetic guard failure.' }
+        & $Action
+    } finally { $steps.Add('finally') }
+}
+'@
+    Set-Content -LiteralPath "$fakeScripts/Start-Hub.ps1" -Value @'
+[CmdletBinding()]
+param([switch]$Pair,[switch]$Campaign,[switch]$FacilityShuffle,[guid]$Session)
+if (!$Pair -or !$Campaign -or !$FacilityShuffle -or $env:RETUBED_COOP_TRIAL_SEED -cne "$expectedSeed" -or
+    $env:RETUBED_COOP_TRIAL_RESCUE_ROOM -cnotin 'guest','host' -or
+    @(Get-ChildItem Env:RETUBED_COOP_TRIAL_*).Count -ne 2 -or
+    (Test-Path Env:RETUBED_COOP_TRADE_INTERRUPT) -or (Test-Path Env:RETUBED_COOP_PURCHASE_LAB)) {
+    throw 'Wrong rescue launcher settings.'
+}
+Write-RescueFixture $Session $env:RETUBED_COOP_TRIAL_RESCUE_ROOM
+'@
+    Test-RescueWrapper
+    Test-RescueWrapper -Only Guest -expectedSeed 313005872
+    Test-RescueWrapper -Only Host
+    Test-RescueWrapper guard
+    Test-RescueWrapper identical
+    Test-RescueWrapper hidden Host
+    foreach ($fault in 'profile','role','local','route','seed','eligibility','lock','position','layout','count','duplicate','order','exception','crash','summary','missing') {
+        Test-RescueWrapper $fault Guest
+    }
+    Write-Host 'PASS isolated rescue pair roles, generation, placement, layouts and guard cleanup.'
+} finally {
+    foreach ($key in $keep.Keys) {
+        if ($null -eq $keep[$key]) { [Environment]::SetEnvironmentVariable($key,[NullString]::Value) }
+        else { [Environment]::SetEnvironmentVariable($key,$keep[$key]) }
+    }
+    $target = Get-Item -LiteralPath $fixtureRoot
+    if ($target.Parent.FullName -ne $parent.FullName -or $target.Name -ne $name -or
+        ($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid synthetic rescue path.' }
+    Remove-Item -LiteralPath $target.FullName -Recurse -Force
+}

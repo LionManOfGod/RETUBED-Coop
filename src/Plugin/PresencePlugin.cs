@@ -400,6 +400,7 @@ namespace RetubedCoop
                             if (ParkedRewardTrial) storage.StartParkedAssignment();
                             beforeGuest = null;
                         }
+                        if (smoke && pair && !returned) campaign.PrepareRescueTrial();
                     }
                     if (combat)
                     {

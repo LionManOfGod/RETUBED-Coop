@@ -22,6 +22,40 @@ foreach ($consumer in 'Repeat rewards','LAN headsets') {
         $combined.IndexOf('Clean installation') -gt $combined.IndexOf($consumer)) { throw "Missing installation baseline before $consumer" }
 }
 if ($combined.IndexOf('Campaign continuity') -gt $combined.IndexOf('Repeat rewards')) { throw 'Campaign fixture selected too late' }
+$full = Get-SelectedPlanNames
+$source = 'Campaign continuity'
+$shuffle = 'Shuffled campaign'
+foreach ($consumer in 'Repeated hand recovery','Keycard shortcut','Repeat rewards','Shuffled recovery') {
+    if ($source -notin $full -or $consumer -notin $full -or $full.IndexOf($source) -gt $full.IndexOf($consumer)) {
+        throw "Missing shared victory before $consumer"
+    }
+}
+if ($shuffle -notin $campaign -or $source -in $gate -or $shuffle -in $gate -or
+    $source -in (Get-SelectedPlanNames -Group Recovery)) { throw 'Wrong full campaign scope' }
+$profile = [guid]::NewGuid()
+foreach ($selection in @(@{Work='C5'},@{Work='N1';Related=$true})) {
+    $needed = @(& "$PSScriptRoot/PlanChecks.ps1" @selection 6>$null)
+    $reuse = @(& "$PSScriptRoot/PlanChecks.ps1" @selection -CompletedProfile $profile 6>$null)
+    if (@($needed.Session -eq $source).Count -ne 1 -or $shuffle -in $needed.Session -or
+        @($needed.Action -match 'FullCampaign\.ps1').Count -ne 1 -or
+        $source -in $reuse.Session -or (Compare-Object @($needed.Session -ne $source) $reuse.Session -SyncWindow 0)) {
+        throw "Unexpected victory setup for $($selection.Work)"
+    }
+    $consumers = if ($selection.Work -eq 'C5') { 'Repeat rewards' } else { 'Repeated hand recovery','Shuffled recovery' }
+    foreach ($consumer in $consumers) {
+        $row = @($reuse | Where-Object Session -eq $consumer)
+        if ($row.Count -ne 1 -or !$row[0].Action.Contains("-CompletedProfile $profile") -or
+            $needed.Session.IndexOf($source) -gt $needed.Session.IndexOf($consumer)) {
+            throw "Incorrect shared victory handling for $consumer"
+        }
+    }
+}
+$explicit = @(& "$PSScriptRoot/PlanChecks.ps1" -Work C3,C5 -Related -CompletedProfile $profile 6>$null)
+if (@($explicit.Session -eq $source).Count -ne 1 -or @($explicit.Session -eq $shuffle).Count -ne 1 -or
+    ($explicit.Action -match "$profile") -or
+    @($explicit.Action -match 'RepeatCampaign\.ps1 -CompletedProfile <guid> -Shortcut').Count -ne 1) {
+    throw 'Expected a fresh default victory for explicit campaign and shortcut coverage.'
+}
 $rescue = Get-SelectedPlanNames -Work G4
 $weapons = Get-SelectedPlanNames -Work G2
 if ('Rescue' -notin $rescue -or 'Weapons' -in $rescue -or 'Weapons' -notin $weapons -or 'Rescue' -in $weapons -or
@@ -63,6 +97,8 @@ foreach ($case in './scripts/Start-Hub.ps1 -Pair -Campaign','GREETING=1 ASSIGNME
                   'GREETING=1 ASSIGNMENT=story','GIVE=1','GIVE=reward','./tests/CheckThreat.ps1','./tests/CheckThreat.ps1 -Second','./tests/CheckHiddenNpc.ps1') {
     if (!$hubAction.Contains($case)) { throw "Missing Hub case $case" }
 }
+$room = @($doors | Where-Object Session -eq 'Warehouses rescue room')
+if ($room.Count -ne 1 -or !$room[0].Action.Contains('./tests/CheckRescueRoom.ps1')) { throw 'Missing rescue room pair.' }
 $travel = ($doors | Where-Object Session -eq 'Shuffled recovery').Action
 foreach ($case in '-FacilityShuffle -Uploads -InterruptedPeer Guest','-DelayedArrival -InterruptedPeer Host') {
     if (!$travel -or !$travel.Contains("./tests/TravelRestart.ps1 $case")) { throw "Missing travel case $case" }

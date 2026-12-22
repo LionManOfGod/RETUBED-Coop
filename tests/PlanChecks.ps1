@@ -1,7 +1,10 @@
 # Validate the plan against the live checklist. This script never starts a game.
 [CmdletBinding()]
-param([string[]]$Work,[switch]$Related,[string[]]$Group)
+param([string[]]$Work,[switch]$Related,[string[]]$Group,[guid]$CompletedProfile)
 $ErrorActionPreference = 'Stop'
+if ($PSBoundParameters.ContainsKey('CompletedProfile') -and $CompletedProfile -eq [guid]::Empty) {
+    throw 'Supply a nonempty completed profile GUID.'
+}
 $docs = Join-Path (Split-Path -Parent $PSScriptRoot) 'docs'
 $checklist = Get-Content -LiteralPath "$docs/Remaining-work.md"
 $expected = @{
@@ -97,8 +100,24 @@ $parkedTrade = ('G1' -in $selected -or 'N1' -in $selected) -and ('C4' -in $selec
 $core = @($priorities.Values -eq 'P0').Count
 $multiplayer = @($priorities.Values -eq 'P1').Count
 Write-Host "Checklist totals  P0 core $core  |  P1 multiplayer $multiplayer  |  P2 release checks $($release.Count)"
+$chosen = @{}
 foreach ($session in $sessions.Values) {
     $ids = if ($Related) { $session.Covers.Split(' ') } else { $session.First.Split(' ') }
     if (!$selected -or 'All' -in $ids -or (!$Related -and $parkedTrade -and $session.Session -eq 'Parked trade') -or
-        @($ids | Where-Object { $_ -in $selected }).Count) { $session }
+        @($ids | Where-Object { $_ -in $selected }).Count) { $chosen[$session.Session] = $true }
+}
+# Only the default victory produces the common fixture. Keep an explicit
+# continuity check even if the caller has a prior profile available.
+$source = 'Campaign continuity'
+$parameter = '-CompletedProfile <guid>'
+foreach ($session in $sessions.Values) {
+    if (!$chosen[$session.Session] -or !$session.Action.Contains($parameter) -or $chosen[$source]) { continue }
+    if ($CompletedProfile) {
+        $session.Action = $session.Action.Replace($parameter,"-CompletedProfile $CompletedProfile")
+    } else {
+        $chosen[$source] = $true
+    }
+}
+foreach ($session in $sessions.Values) {
+    if ($chosen[$session.Session]) { $session }
 }

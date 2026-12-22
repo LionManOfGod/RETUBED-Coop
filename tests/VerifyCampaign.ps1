@@ -63,6 +63,32 @@ function Get-AutoGridProof([string]$Role,[string[]]$Lines) {
     return $left[0]
 }
 
+function Get-ShortcutProof([string]$Role,[string[]]$Lines,[string[]]$Route,[bool]$Legacy) {
+    if ($First -ne 0 -or $Route.Count -ne 5 -or $Route[1] -cnotmatch 'biome=0 floor=2 .*level=(\S+)$' -or
+        (!$FacilityShuffle -and $Matches[1] -cnotlike '*Warehouses')) {
+        throw "Missing guest shortcut to floor 2 in $Role."
+    }
+    $arrival = "[Campaign] PASS alternate route 0/2 $($Matches[1])"
+    $cards = @($Lines -cmatch '^\[CardTrial\] Trying ')
+    if ($cards.Count -ne 1 -or $cards[0] -cnotmatch '^\[CardTrial\] Trying SecCard_L0 then SecCard_\S+ on \S+' -or
+        $cards[0] -cmatch ' then SecCard_L0 ') { throw "Invalid $Role shortcut cards." }
+    $expected = @($cards[0],'[CardTrial] Rejected L0 and retained grip')
+    if ($Role -eq 'Host' -and !$Legacy) { $expected += '[CardTrial] PASS downed guest blocked with valid held card' }
+    $expected += '[CardTrial] PASS guest keycard rejected then accepted once'
+    if ($Role -eq 'Host') {
+        $expected += '[Campaign] PASS locked exit rejected for host and guest.'
+        if (!$Legacy) { $expected += '[Campaign] PASS downed host cannot use unlocked exit.' }
+    }
+    $expected += $arrival
+    $events = @($Lines -cmatch '^\[CardTrial\] (Trying |Rejected |PASS )|^\[Campaign\] PASS (locked exit |downed host |alternate route )')
+    if ((Compare-Object $expected $events -CaseSensitive -SyncWindow 0) -or
+        [array]::IndexOf($Lines,$events[0]) -le [array]::IndexOf($Lines,$Route[0]) -or
+        [array]::IndexOf($Lines,$arrival) -ge [array]::IndexOf($Lines,$Route[1])) {
+        throw "Missing or out-of-order $Role keycard or exit evidence."
+    }
+    return $cards[0]
+}
+
 foreach ($role in @('Host','Guest')) {
     $folder = "$lab/Pair$role/logs"
     if ($ReplayLogs) {
@@ -139,12 +165,9 @@ foreach ($role in @('Host','Guest')) {
         } elseif ($resumes.Count -or $scores.Count) { throw "Unexpected $role shuffle resume." }
     }
     if ($Shortcut) {
-        if ($First -ne 0 -or $route.Count -ne 5 -or $route[1] -notmatch 'biome=0 floor=2 .*level=(\S+)$' -or
-            (!$FacilityShuffle -and $Matches[1] -notlike '*Warehouses') -or
-            @($lines -ceq "[Campaign] PASS alternate route 0/2 $($Matches[1])").Count -ne 1 -or
-            ($role -eq 'Host' -and @($lines -match '^\[CardTrial\] PASS guest keycard rejected then accepted once').Count -ne 1)) {
-            throw "Missing guest shortcut to floor 2 in $role."
-        }
+        # The original shortcut recording predates both downed checks and multi-button counts.
+        $legacy = $ReplayLogs -and $records[1] -cnotmatch ' multi='
+        $proof += Get-ShortcutProof $role $lines $route $legacy
     }
     $locations = @{}
     for ($i=0; $i -lt $route.Count; $i++) {

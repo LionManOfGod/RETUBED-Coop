@@ -57,7 +57,7 @@ function Read-Orders {
     $reader = [IO.StreamReader]::new($stream)
     try { ($reader.ReadToEnd() | ConvertFrom-Json).Data } finally { $reader.Dispose() }
 }
-function Read-Accounts([hashtable]$seeds,[int]$count=1) {
+function Read-Accounts([hashtable]$seeds,[int]$count=1,[switch]$Initial) {
     foreach ($role in @('host','guests')) {
         $files = @(Get-ChildItem "$slot/$role/*.account")
         if ($files.Count -ne 1) { throw "Expected one $role account." }
@@ -65,6 +65,11 @@ function Read-Accounts([hashtable]$seeds,[int]$count=1) {
         try {
             $reader.BaseStream.Position = 20
             $balance = $reader.ReadInt32()
+            if ($Initial) {
+                # Match CampaignStorage's repeat trial before starting either game.
+                $expectedCash = if ($role -eq 'host') { 40 } else { 0 }
+                if ($balance -ne $expectedCash) { throw "Expected $expectedCash cash in the completed $role account." }
+            }
             if ($reader.ReadInt32() -ne $count) { throw "Expected $count $role extractions." }
             $seeds[$role] = @()
             $priorItem = ''
@@ -75,7 +80,7 @@ function Read-Accounts([hashtable]$seeds,[int]$count=1) {
                 if ($item.Objects.Count -ne 1 -or $item.Objects[0].ItemDef -ne 'extref://footlong.base/MetalContainer_Small') {
                     throw "Unexpected $role item at $i."
                 }
-                if (!$item.Objects[0].InstanceSeed) { throw "Missing $role instance seed at $i." }
+                if (![int]$item.Objects[0].InstanceSeed) { throw "Missing $role instance seed at $i." }
                 $seeds[$role] += [int]$item.Objects[0].InstanceSeed
             }
             $ledger = $reader.ReadBytes([int]($reader.BaseStream.Length-$reader.BaseStream.Position))
@@ -101,7 +106,7 @@ function Read-Accounts([hashtable]$seeds,[int]$count=1) {
     }
 }
 $priorSeeds = @{}
-$accounts = @(Read-Accounts $priorSeeds)
+$accounts = @(Read-Accounts $priorSeeds -Initial)
 $orders = Read-Orders
 $vars = @{
     RETUBED_COOP_TRIAL_REWARD = [int]$Reward.IsPresent

@@ -147,9 +147,12 @@ namespace RetubedCoop
             if (guest && id == 0)
             {
                 if (now - started < 500) return;
-                foreach (var state in shared.States())
+                // Views arrive out of order. Prefer the earliest registered drops.
+                // Local generation is only an upper bound for trial selection.
+                foreach (var state in shared.States().OrderBy(s => s.Id))
                 {
-                    if (state.Owner != 0 || attempted.Contains(state.Id)) continue;
+                    if (!FacilityLootCandidate.Eligible(state.Id,drops.Count,state.Owner) ||
+                        attempted.Contains(state.Id)) continue;
                     var p = state.Pose;
                     var origin = new Vector3(p.X, p.Y, p.Z);
                     if (Physics.Raycast(origin, Vector3.up, .7f, Singleton<AIManager>.I.environmentLayerMask &

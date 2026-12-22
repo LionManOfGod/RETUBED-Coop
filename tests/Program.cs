@@ -1290,6 +1290,8 @@ static partial class Program
         OutletMigration();
         OrderTests();
         HubOrderVisibility();
+        RescueRoom();
+        LootSelection();
         DatagramRecovery();
         HazardTests();
         CampaignRetries();

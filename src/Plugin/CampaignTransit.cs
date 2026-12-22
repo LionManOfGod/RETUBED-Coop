@@ -26,6 +26,23 @@ namespace RetubedCoop
             public Quaternion Rotation, GripRotation;
         }
 
+        // Json.NET otherwise accepts numbers and quoted strings as booleans.
+        private sealed class RescueDecisionConverter : JsonConverter
+        {
+            public override bool CanConvert(Type type) => type == typeof(bool?);
+            public override object ReadJson(JsonReader reader,Type type,object existing,JsonSerializer serializer)
+            {
+                if (reader.TokenType == JsonToken.Boolean) return (bool)reader.Value;
+                if (reader.TokenType == JsonToken.Null) return null;
+                throw new InvalidDataException("Invalid rescue room decision.");
+            }
+            public override void WriteJson(JsonWriter writer,object value,JsonSerializer serializer)
+            {
+                if (value == null) writer.WriteNull();
+                else writer.WriteValue((bool)value);
+            }
+        }
+
         private sealed class Snapshot
         {
             public int Version, Stage, Seed, Biome, Floor, LevelSeed;
@@ -34,6 +51,8 @@ namespace RetubedCoop
             public bool Host;
             public string Level;
             public uint? Route;
+            [JsonConverterAttribute(typeof(RescueDecisionConverter))]
+            public bool? RescueRoomEligible;
             public FacilityRun.Config Config;
             public CompletedLevel[] Completed;
             public int TotalScore;
@@ -53,6 +72,7 @@ namespace RetubedCoop
         internal Guid Recovery { get; private set; }
         internal int ResumeStage => resume?.Stage ?? 0;
         internal uint? SavedRoute => resume?.Route;
+        internal bool? SavedRescueRoomEligible => resume?.RescueRoomEligible;
         internal bool Requested { get; }
         internal FacilityRun.Config Config => resume.Config;
 
@@ -77,7 +97,7 @@ namespace RetubedCoop
             return BitConverter.ToString(bytes,0,16).Replace("-","");
         }
 
-        internal void Stage(FacilityRun.Level next,int stage)
+        internal void Stage(FacilityRun.Level next,int stage,bool rescueRoomEligible)
         {
             var run = Facility.Run;
             var player = FLSceneManager.PlayerStateBetweenScenes;
@@ -85,7 +105,8 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Missing or overlapping campaign transition.");
             string key = Key(stage);
             var save = new Snapshot {
-                Transition=Guid.ParseExact(key,"N"), Version=2, Route=CampaignTravel.RouteOptions(run), Completed=Scores(run), TotalScore=run.GetTotalScore(),
+                Transition=Guid.ParseExact(key,"N"), Version=3, Route=CampaignTravel.RouteOptions(run), Completed=Scores(run), TotalScore=run.GetTotalScore(),
+                RescueRoomEligible=rescueRoomEligible,
                 Stage=stage, Seed=run.seed, Biome=next.pointer.biome, Floor=next.pointer.stage,
                 LevelSeed=next.seed, Level=next.level.RefId, Config=run.config, Owner=profile,
                 Host=storage != null, Player=player,
@@ -97,7 +118,8 @@ namespace RetubedCoop
             // Only bytes that passed the complete native round trip can be staged.
             string json = JsonConvert.SerializeObject(save,settings);
             var restored = JsonConvert.DeserializeObject<Snapshot>(json,settings);
-            if (restored == null || restored.Transition != save.Transition || restored.Version != 2 || restored.Stage != stage || restored.Seed != run.seed ||
+            if (restored == null || restored.Transition != save.Transition || restored.Version != save.Version || restored.Stage != stage || restored.Seed != run.seed ||
+                restored.RescueRoomEligible != save.RescueRoomEligible ||
                 restored.Biome != next.pointer.biome || restored.Floor != next.pointer.stage || restored.LevelSeed != next.seed ||
                 restored.Route != save.Route || restored.Level != next.level.RefId || restored.Owner != profile || restored.Host != save.Host ||
                 restored.Config?.campaign.RefId != run.config.campaign.RefId ||
@@ -119,16 +141,18 @@ namespace RetubedCoop
             Debug.Log($"[Transit] Saved {key} step={stage} seed={run.seed} destination={save.Level} levelSeed={next.seed} native={player!=null} leases={carried.Count}");
         }
 
-        internal void Prepare(Guid key,int stage,int seed)
+        internal void Prepare(Guid key,int stage,int seed,bool? hostRescueRoom = null)
         {
             var file = TransitCheckpoint.Find(directory,storage == null ? key : (Guid?)null);
             if (file.Key != key) throw new InvalidDataException("Campaign transition changed.");
             var json = new UTF8Encoding(false,true).GetString(file.Read()).TrimStart('\uFEFF');
             var saved = JsonConvert.DeserializeObject<Snapshot>(json,SaveManager.GetJsonSettings());
-            if (saved == null || (saved.Version != 1 && saved.Version != 2) || saved.Owner != profile || saved.Host != (storage != null) ||
+            if (saved == null || saved.Version < 1 || saved.Version > 3 || saved.Owner != profile || saved.Host != (storage != null) ||
+                (saved.Version == 3) != saved.RescueRoomEligible.HasValue ||
+                (storage == null && saved.Version == 3 && saved.RescueRoomEligible != hostRescueRoom) ||
                 (saved.Transition.HasValue && saved.Transition != key) ||
-                (file.Staged && (saved.Version != 2 || saved.Transition != key || !saved.Route.HasValue ||
-                    saved.Player == null || saved.Guests == null || saved.Leases == null ||
+                ((file.Staged || saved.Version == 3) && (saved.Version < 2 || saved.Transition != key || !saved.Route.HasValue ||
+                    (file.Staged && saved.Player == null) || saved.Guests == null || saved.Leases == null ||
                     (storage == null && (saved.Guests.Length != 0 || saved.Health != null)))) ||
                 saved.Config == null || !saved.Config.isMultiLevelRun || saved.Stage < 1 || saved.Stage > 65535 ||
                 (storage == null && (saved.Stage != stage || saved.Seed != seed || saved.Leases.Length != 0)) ||
@@ -211,7 +235,7 @@ namespace RetubedCoop
                 Debug.Log("[Transit] Deferring guest checkpoint retirement until next Load.");
                 return;
             }
-            if (resume?.Version == 2)
+            if (resume?.Version >= 2)
             {
                 VerifyScores(Facility.Run,resume);
                 Debug.Log($"[Transit] Restored scores levels={resume.Completed.Length} total={resume.TotalScore}");

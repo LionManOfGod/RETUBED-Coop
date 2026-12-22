@@ -38,6 +38,7 @@ namespace RetubedCoop
             stock = storage?.Stock;
             FacilityDrones.Install(patch,session,guest);
             PatchHistory(storage?.HistoryPath);
+            PatchRescueRoom();
             patch.Patch(AccessTools.Method(typeof(StoreManager),"CompletedFacilityLevel"),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(RestockAfterLevel)));
             PatchLoadout();
@@ -480,6 +481,7 @@ namespace RetubedCoop
         {
             Transit?.Detach();
             if (reservedLoadout) wallets.Cancel(network.LocalId);
+            if (!client) network.CaptureRescueRoom = null;
             if (active == this) active = null;
             FacilityDrones.Uninstall(network);
             patch.UnpatchSelf();
@@ -619,7 +621,7 @@ namespace RetubedCoop
             if (!loading && session.RecoveryStage > 0)
             {
                 currentStage = session.RecoveryStage;
-                if (guest) Transit.Prepare(session.RecoveryKey,currentStage,session.CampaignSeed.Value);
+                if (guest) Transit.Prepare(session.RecoveryKey,currentStage,session.CampaignSeed.Value,session.RescueRoomEligible);
             }
             if (session.StageNumber != currentStage)
             {
@@ -657,7 +659,7 @@ namespace RetubedCoop
                 if (!score) return true;
                 if (scoreboardAt == 0) scoreboardAt = now + 1000;
                 if (now < scoreboardAt) return true;
-                Transit.Stage(expectedLevel,currentStage);
+                Transit.Stage(expectedLevel,currentStage,session.RescueRoomEligible);
                 Transit.DeferArrivalTrial = smoke && guest && ChainTrial && currentStage == 1 &&
                     Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == "write" &&
                     Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DELAY_ARRIVAL") == "1";
@@ -722,6 +724,7 @@ namespace RetubedCoop
             }
             var map = facility.levelGen.level.layout;
             if (map.rooms.Count == 0) throw new InvalidOperationException("Empty generated facility.");
+            if (rescuedRole != null) CheckRescueLayout();
             if (smoke && FullTrial)
             {
                 var point = run.currentStage;

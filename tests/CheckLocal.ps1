@@ -8,6 +8,7 @@ try {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     & ./tests/LauncherSyntax.ps1
     & ./tests/PlanSelection.ps1
+    & ./tests/ShortcutEvidence.ps1
     & ./tests/ColdReturnEvidence.ps1
     & ./tests/RepeatHandsEvidence.ps1
     & ./tests/TradeParkEvidence.ps1
@@ -19,6 +20,8 @@ try {
     & ./tests/ThreatTwoEvidence.ps1
     & ./tests/ThreatTwoAccountEvidence.ps1
     & ./tests/HiddenNpcEvidence.ps1
+    & ./tests/RescueRoomEvidence.ps1
+    & ./tests/TransitDecisionEvidence.ps1
     & ./tests/SoloGuardEvidence.ps1
     git diff --check
     if ($LASTEXITCODE) { throw 'Working tree whitespace check failed.' }

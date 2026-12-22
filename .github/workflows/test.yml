@@ -28,6 +28,9 @@ jobs:
           ./tests/ThreatTwoEvidence.ps1
           ./tests/ThreatTwoAccountEvidence.ps1
           ./tests/HiddenNpcEvidence.ps1
+          ./tests/RescueRoomEvidence.ps1
+          ./tests/TransitDecisionEvidence.ps1
+          ./tests/ShortcutEvidence.ps1
           ./tests/SoloGuardEvidence.ps1
       - name: Check synthetic Tailscale status
         run: ./tests/Tailnet.ps1

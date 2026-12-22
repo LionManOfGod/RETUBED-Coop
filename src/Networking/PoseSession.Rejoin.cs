@@ -252,6 +252,11 @@ namespace RetubedCoop
                     }
                     return true;
                 }
+                // First reply precedes native generation. The second still uses
+                // this word for the complete retained gear mask.
+                uint rescueRoom = PosePacket.Read(incoming,104);
+                if (rescueRoom > 1) return false;
+                RescueRoomEligible = rescueRoom == 1;
                 AnchorSequence = PosePacket.Read(incoming, 48);
                 AnchorTime = PosePacket.Read(incoming, 52);
                 RejoinConfirmed = true;
@@ -261,12 +266,14 @@ namespace RetubedCoop
             if (!Playing || !inactive.TryGetValue(id, out var track) || !party.TryGetValue(id, out var prior) ||
                 (!prior.Equals(source) && !AvailableRoute(source)) || !profiles.ContainsKey(id) ||
                 !routeKeys.ContainsKey(id) || !ProbeMatches(id, LocalId)) return false;
-            RetainedGear[] gear = PosePacket.Read(incoming,104) == 1 ? CaptureRetained(id,track) : null;
+            uint loaded = PosePacket.Read(incoming,104);
+            if (loaded > 1) return false;
+            RetainedGear[] gear = loaded == 1 ? CaptureRetained(id,track) : null;
             uint mask = 0;
             if (gear != null)
                 for (int i=0;i<gear.Length;i++) if (gear[i] != null) mask |= 1u << i;
             incoming[3] = 53;
-            PosePacket.Write(incoming,104,mask);
+            PosePacket.Write(incoming,104,loaded == 0 ? (RescueRoomEligible ? 1u : 0u) : mask);
             PosePacket.Write(incoming, 48, track.Latest.Sequence);
             PosePacket.Write(incoming, 52, track.Latest.TimeMilliseconds);
             WriteCounters(id,track);

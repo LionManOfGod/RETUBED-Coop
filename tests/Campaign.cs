@@ -384,6 +384,7 @@ static partial class Program
         using var host = new UdpClient(bind);
         using var guest = new PoseSession(id, 20, bind, (IPEndPoint)host.Client.LocalEndPoint) { CampaignEnabled = true };
         const uint facility = 20 ^ 0x43414D50;
+        const uint rescueLoad = 0x101; // Load with rescue eligibility enabled for stage one.
         void Send(uint room, uint phase, uint value, ulong sender = 100)
         {
             var bytes = new byte[48];
@@ -394,30 +395,32 @@ static partial class Program
             host.Send(bytes, bytes.Length, guest.LocalEndpoint);
         }
         Send(20, 1, 0);
-        Send(facility, 1, 3);
+        Send(facility, rescueLoad, 3);
         Thread.Sleep(20);
         guest.Pump(10);
-        Check(guest.CampaignSeed == 123 && guest.StageNumber == 0, "no advance before layout confirmation");
+        Check(guest.CampaignSeed == 123 && guest.StageNumber == 0 && !guest.RescueRoomEligible, "no advance before layout confirmation");
         guest.ConfirmLayout(77);
         guest.Pump(20);
-        Send(facility, 1, 3, 101);
-        Send(facility, 1, 0);
+        Send(facility, rescueLoad, 3, 101);
+        Send(facility, rescueLoad, 0);
         Send(facility, 3, 77);
         Thread.Sleep(20);
         guest.Pump(30);
-        Check(!guest.Playing && guest.StageNumber == 0, "reject wrong leader, empty exit and wrong-room Play");
+        Check(!guest.Playing && guest.StageNumber == 0 && !guest.RescueRoomEligible, "reject wrong leader, empty exit and wrong-room Play");
         // The host got Ready but its final Play never arrived. Only the next Load reaches us.
-        Send(facility, 1, 3);
-        Send(facility, 1, 3);
+        Send(facility, rescueLoad, 3);
+        Send(facility, rescueLoad, 3);
+        Send(facility, 1, 3); // A conflicting retry cannot revert the new decision.
         Send(20, 3, 77);
         Thread.Sleep(20);
         guest.Pump(40);
-        Check(!guest.Playing && guest.StageNumber == 1 && guest.TravelExit == 3, "missed Play advances exactly once");
+        Check(!guest.Playing && guest.StageNumber == 1 && guest.TravelExit == 3 && guest.RescueRoomEligible,
+            "missed Play advances exactly once with the next rescue decision");
         guest.ConfirmLayout(78);
         Send(facility, 3, 78);
         Thread.Sleep(20);
         guest.Pump(50);
-        Check(guest.Playing, "resumed next facility after lost Play");
+        Check(guest.Playing && guest.RescueRoomEligible, "resumed next facility after lost Play");
         Console.WriteLine("PASS campaign advance after lost Play and late control packets");
     }
 

@@ -2,6 +2,55 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 67 Warehouses rescue room
+
+On 2026-12-22 build `8405B50B56EA4D8E0DB78DF56B29EE7DA7F691A60827E82F1640B19447EFB306`
+ran two isolated desktop pairs with Facility Shuffle 1.12.0. Campaign
+313005738 put Warehouses first (order 2,0,4,3,1,5 and level seed
+1630029881). Each pair matched all 30 rooms by layout hash.
+
+| Host and guest logs | Local flags | Layout | Canned Meat room | Facility actors |
+| --- | --- | --- | --- | --- |
+| 001305 and 001318 | 1 and 2 | `4B9F09C3` | One at `9,-4,-2,0` with an L1 lock | 37 |
+| 001556 and 001609 | 2 and 1 | `CA4819B4` | Absent on both peers | 42 |
+
+Both pairs passed Hub smoke and preserved 18 solo entries across two
+roots. The first ran through Start-Hub and its logs also passed the
+CheckRescueRoom reader offline. The second used the Host case directly.
+This checks generation on a seed that passes the native placement roll.
+It leaves the captive's release and a subsequent cold return unverified.
+
+After rejecting mixed sandbox and campaign route bits, build
+`7412EEE6AC86EBDB90B2B7195BF0EDB051C6A5239C36CD3311586BF400826428`
+passed CheckLocal with compatibility checks in 102 seconds. Loopback
+covered retries, a missed Play, stage advance and a fresh guest. Separate
+synthetic checkpoint tests exercised both boolean values and rejected
+missing, mistyped and contradictory decisions before staging.
+
+Two attempts to stage a guest interruption (001935/001947 and
+002121/002133) stopped before travel. The guest trial picked the restored
+pistol, ID 31, ahead of the 30 generated items. The host correctly
+refused that evidence. The guest trial now considers only unowned,
+nonzero IDs up to its local generated count, in ascending order. The host
+still checks its own generated range and the pair must agree on the receipt.
+
+Build `89021CAC406E6BE8C66A29171AD84E2FAA2A9E43167BE59903633C2EAC3E0E64`
+passed CheckLocal with compatibility in 102 seconds and the shuffled
+TravelRestart guest interruption with uploads. The new shortcut evidence
+fixture also passed separately.
+Both peers picked ID 1, content 1068002454, epoch 4 (002304/002316).
+The v3 checkpoints agreed on eligibility true. The staged guest file
+survived backup and restore. The fresh pair (002422/002434) resumed
+Habs at seed 386793928 with 32 rooms and layout `7618A7FB`. Host and
+guest kept scores 1705 and 1550, their gear and their respective M1911A1
+and M4A1 uploads. Both solo roots retained all 18 entries.
+
+The planner now schedules the default victory before four consumers.
+The repeat script rejected a previously paid fixture before launch.
+Replaying the old 140534/140546 shortcut verified floors 0/2/3/4/5 and
+both keycard sequences. The recording predates downed checks. A fresh
+shortcut must prove both refusals on the host.
+
 ## Protocol 66 Hub visibility regression
 
 On 2026-12-22 build `DF7B926190B4AB25DE7352807E49791054955B04CF235D9780BC960198237A5D`

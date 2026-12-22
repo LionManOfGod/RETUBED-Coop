@@ -81,11 +81,6 @@ try {
             $events[1].Line -notmatch 'PASS next Load' -or $events[2].Line -notmatch 'Saved scores') {
             throw 'Expected delayed guest arrival, retirement and a new checkpoint in order.'
         }
-        $savedTransit = @(Get-ChildItem "$project/build/lab/PairGuest/profiles/$write/coop/transit/*.json")
-        if ($savedTransit.Count -ne 1 -or (Get-Content -LiteralPath $savedTransit[0].FullName -Raw | ConvertFrom-Json).Stage -ne 2) {
-            throw 'Expected only the third facility guest checkpoint.'
-        }
-        Write-Host 'PASS next Load retired the delayed guest checkpoint before staging the third facility.'
     }
     function Get-TravelGear([string]$action) {
         $log = Get-ChildItem "$project/build/lab/PairHost/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -100,27 +95,43 @@ try {
         return $scores[0].Matches[0].Groups[1].Value
     }
     $scoresBefore = @{}
+    $checkpoints = @{}
     $saved = @(Get-TravelGear 'Saved')
     foreach ($role in @('Host','Guest')) {
         $scoresBefore[$role] = Get-TravelScore $role 'Saved'
+        $profile = "$project/build/lab/Pair$role/profiles/$write/coop"
+        $folder = if ($role -eq 'Host') { "$profile/slot-1/transit" } else { "$profile/transit" }
+        $files = @(Get-ChildItem -LiteralPath $folder -File -Filter '*.json')
+        if ($files.Count -ne 1 -or $files[0].BaseName -notmatch '^[a-fA-F0-9]{32}$') {
+            throw "Expected one completed $role checkpoint."
+        }
+        $data = Get-Content -LiteralPath $files[0].FullName -Raw | ConvertFrom-Json
+        if (($data.Version -isnot [int] -and $data.Version -isnot [long]) -or $data.Version -ne 3 -or
+            $data.RescueRoomEligible -isnot [bool]) {
+            throw "Expected a v3 $role checkpoint with a boolean rescue room decision."
+        }
+        if ($data.Stage -ne $steps -or $data.Host -isnot [bool] -or $data.Host -ne ($role -eq 'Host') -or
+            [guid]$data.Transition -ne [guid]::ParseExact($files[0].BaseName,'N')) {
+            throw "Unexpected $role checkpoint stage, role or transition key."
+        }
+        $checkpoints[$role] = $files[0]
+        if ($role -eq 'Host') { $eligible = $data.RescueRoomEligible }
+        elseif ($data.RescueRoomEligible -ne $eligible -or $files[0].BaseName -ne $checkpoints.Host.BaseName) {
+            throw 'Host and guest disagree on the transition or rescue room decision.'
+        }
+    }
+    Write-Host "PASS both v3 checkpoints agree on rescue room eligibility=$eligible."
+    if ($DelayedArrival) {
+        Write-Host 'PASS next Load retired the delayed guest checkpoint before staging the third facility.'
     }
     if ($InterruptedPeer) {
         # Only the write fixture created above is changed. Back up the
         # staged state so the restore must preserve its exact name and bytes.
-        $profile = "$project/build/lab/Pair$InterruptedPeer/profiles/$write/coop"
-        $folder = if ($InterruptedPeer -eq 'Host') { "$profile/slot-1/transit" } else { "$profile/transit" }
-        $files = @(Get-ChildItem -LiteralPath $folder -File -Filter '*.json')
-        if ($files.Count -ne 1 -or $files[0].BaseName -notmatch '^[a-fA-F0-9]{32}$') {
-            throw 'Expected one completed checkpoint for interruption.'
-        }
-        $data = Get-Content -LiteralPath $files[0].FullName -Raw | ConvertFrom-Json
-        if ($data.Stage -ne $steps -or $data.Host -ne ($InterruptedPeer -eq 'Host') -or
-            [guid]$data.Transition -ne [guid]::ParseExact($files[0].BaseName,'N')) {
-            throw 'Unexpected checkpoint stage, role or transition key.'
-        }
-        $hash = (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash
-        $stagedName = "$($files[0].BaseName).$hash.json.new"
-        Rename-Item -LiteralPath $files[0].FullName -NewName $stagedName
+        $file = $checkpoints[$InterruptedPeer]
+        $folder = $file.DirectoryName
+        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        $stagedName = "$($file.BaseName).$hash.json.new"
+        Rename-Item -LiteralPath $file.FullName -NewName $stagedName
     }
     & "$PSScriptRoot/RestorePair.ps1" -SourceProfile $write -NewProfile $read
     if ($InterruptedPeer) {
