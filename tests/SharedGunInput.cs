@@ -18,6 +18,7 @@ static partial class Program
         uint time = 100;
         gun.Resume(2,Side.Right,time);
         spare.Resume(2,Side.Left,time);
+        long previous = time;
         float Input(Grip main,HeldGun right=default,bool distant=false,Grip other=default,
             HeldGun left=default,bool primary=true,bool sliding=false)
         {
@@ -26,6 +27,8 @@ static partial class Program
             Check(track.Accept(pose,time),"shared control pose accepted");
             gun.Resolve(tracks,time,hand,_=>true,(_,_)=>true);
             Check(gun.Owner == 2 && gun.Hand == Side.Right,"resumed gun remains reserved");
+            SharedGunInput.ResetAfterGap(latch,previous,track.ReceivedAt);
+            previous = track.ReceivedAt;
             return SharedGunInput.Pressure(latch,main,0,SharedGunInput.Confirmed(gun,tracks,time),primary,sliding);
         }
 
@@ -51,6 +54,24 @@ static partial class Program
         Check(SharedGunInput.Confirmed(spare,tracks,time+150) && SharedGunInput.Confirmed(gun,tracks,time+150) &&
             !SharedGunInput.Confirmed(spare,tracks,time+151) && !SharedGunInput.Confirmed(gun,tracks,time+151),
             "matching main and spare controls require fresh hands");
+        // Input advances another 20 ms. Skip the stale Drive entirely, as
+        // happens when the host resumes after a pause with fresh poses queued.
+        time += 130;
+        Check(Input(press)==1,"an uninterrupted 150 ms sample interval preserves the release");
+        time += 131;
+        Check(Input(press)==0 && Input(press)==0 && Input(release)==0 && Input(press)==1,
+            "a fresh packet after a 151 ms gap needs a new release before firing");
+        Check(Input(release)==0,"prime the original hand before an interrupted restart");
+        time += 4000;
+        track.RestartReceipt = new byte[32];
+        track.RestartingGuest = true;
+        Check(track.Accept(new PoseFrame(time,time,head,hand,hand),time),"bare restart anchor");
+        track.RestartingGuest = false;
+        track.RestartUntil = time+15000;
+        Check(track.HoldRestartHand(Side.Right,gun.Id,gun.Epoch,time),"original grip reserved");
+        Check(Input(press)==0 && SharedGunInput.Confirmed(gun,tracks,time) && Input(press)==0 &&
+            Input(release)==0 && Input(press)==1,
+            "same-side matching restart cannot inherit pre-loss trigger release even without a parked Drive");
         Console.WriteLine("PASS resumed gun grip, trigger reset, reach and conflicting offhand controls");
     }
 }

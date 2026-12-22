@@ -2,6 +2,23 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 71 same-count magazine swap
+
+On 2026-12-22 `CheckPrimerSwap.ps1` passed on
+`B6C23AE7347A72ECEE7266D742583B84C7789230224E6618651B0A276C6A463B`
+(022904/022916). After an offline same-model, same-seed magazine swap the
+host dropped the original with live/live/spent rounds and a live chamber
+at 30 seconds. The guest lost the original assembly and kept all three
+replacement cartridge objects in spent/live/live order. Offline loot
+survived. Both summaries passed and the solo guard matched 18 entries.
+The verifier rejected 65 malformed cases. Transfers of individual rounds
+remain untested.
+
+Loopback covered a missed host update. A fresh shared gun sample after
+151 ms required a trigger release before firing. At 150 ms the prior
+release still counted. A held trigger after a matching restart could
+not fire. Verify with controllers.
+
 ## Protocol 71 range reset and handback
 
 On 2026-12-22 `SmallRange.ps1 -Moving -ResetScore -Handback` passed on
@@ -13,7 +30,7 @@ and 11 new points across revisions 4/5/6. Pistol 1 advanced from guest
 epoch 1 to loose then native host right hand at epoch 2, then loose at
 epoch 3 with three rounds and no shots. Both returned to the Hub with
 unchanged accounts and the guard matched 18 solo entries. The host grab
-was scripted. Physical grips, independent player scores and WAN remain open.
+was scripted. Physical grips, interleaved host and guest shots and WAN remain open.
 
 ## Protocol 71 shared hand return
 

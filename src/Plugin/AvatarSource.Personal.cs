@@ -305,6 +305,7 @@ namespace RetubedCoop
             if (!well.HasLockedMagazine &&
                 !(bool)HarmonyLib.AccessTools.Method(typeof(MagazineWell),"LockMagazine").Invoke(well,new object[] { true }))
                 throw new InvalidOperationException("Test pistol magazine failed to lock.");
+            PrepareTrialPrimers(well.CurrentMagazine);
             var stored = trialWeapon.Root.GetComponent<Storable>();
             if (!rightHolster || !rightHolster.CanStore(stored)) throw new InvalidOperationException("Missing test holster.");
             rightHolster.Store(stored,false);

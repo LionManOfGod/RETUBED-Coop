@@ -563,13 +563,6 @@ namespace RetubedCoop
                 Debug.Log($"[Carry] Released {lease.Id} side={previousHand} age={now-priorGrip.ReceivedAt} allowed={Allowed(old)} right={priorGrip.Latest.RightGrip.Id}/{priorGrip.Latest.RightGrip.Epoch}");
             bool switched = old != 0 && old == lease.Owner && previousHand != lease.Hand &&
                 previousHand <= Side.Right && !lease.Stored;
-            if (switched)
-            {
-                body.Control.Latch.Reset();
-                body.Control.Slide.Release();
-                body.Control.Pressure = 0;
-                body.Reload = default;
-            }
             if (lease.Owner == 0)
             {
                 if (body.Driven)
@@ -585,6 +578,13 @@ namespace RetubedCoop
             }
             body.Thrower = null;
             var remote = session.Tracks[lease.Owner];
+            if (body.Control != null &&
+                SharedGunInput.ResetAfterGap(body.Control.Latch,body.LastMove,remote.ReceivedAt,switched))
+            {
+                body.Control.Slide.Release();
+                body.Control.Pressure = 0;
+                body.Reload = default;
+            }
             var frame = remote.Latest;
             // A magazine or muzzle part can rebuild the native compound during a lease.
             // Keep both the physical item and its current grab root reserved for the guest.

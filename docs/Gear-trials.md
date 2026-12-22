@@ -37,6 +37,8 @@ $env:RETUBED_COOP_TRIAL_STACK_REMAINDER = '1'
 
 The guest should log `PASS removed original suppressor and kept same-seed offline replacement.` Match all four coin seeds across the logs. Each original should appear in exactly one host drop. Both additions should remain in one guest stack and neither should appear in a host drop.
 
+Use `./tests/CheckPrimerSwap.ps1` for a separate same-count swap. Both magazines carry three rounds and share a seed. Check that the host receives live/live/spent and the guest keeps spent/live/live after losing the original assembly.
+
 For both runs check the host's 30-second release for one M1911A1 with a loaded chamber, three magazine rounds and one mount. Require both Hub smoke checks to pass and both game summaries under `build/lab` to show zero exceptions.
 
 ## What identifies the weapon

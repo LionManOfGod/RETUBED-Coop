@@ -14,17 +14,18 @@ namespace RetubedCoop
 
         private void MagazineSwapTrial(bool reconnected)
         {
-            if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_MAG_SWAP") != "1") return;
+            if (!primerTrial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_MAG_SWAP") != "1") return;
             var left = player.LeftInteractionHand;
             var right = player.RightInteractionHand;
             if (reconnected)
             {
                 if (!swappedTrialMagazine || trialWeapon || originalTrialMagazine || left.IsHoldingSomething ||
                     !replacementTrialMagazine || !replacementTrialMagazine.gameObject.activeInHierarchy ||
-                    replacementTrialMagazine.currentMagazineWell || replacementTrialMagazine.RoundCount() != 1 ||
+                    replacementTrialMagazine.currentMagazineWell || replacementTrialMagazine.RoundCount() != (primerTrial ? 3 : 1) ||
                     replacementTrialMagazine.GetComponent<SerializableObjectRoot>().InstanceSeed != swapSeed)
                     throw new InvalidOperationException("Reconciliation left the wrong magazine after the offline swap.");
-                Debug.Log("[Disconnect] PASS removed original three-round magazine and kept same-seed one-round replacement.");
+                if (primerTrial) VerifyTrialPrimers(true);
+                else Debug.Log("[Disconnect] PASS removed original three-round magazine and kept same-seed one-round replacement.");
                 return;
             }
 
@@ -49,13 +50,16 @@ namespace RetubedCoop
                     player.Head.position+Vector3.up,Quaternion.identity).GetComponent<Magazine>();
                 replacementTrialMagazine.GetComponent<SerializableObjectRoot>().InstanceSeed = swapSeed;
                 var ammo = catalog.TrialItem("extref://footlong.base/Round_45ACP_FMJ_M1911");
-                if (!replacementTrialMagazine.LoadWithRound(ammo,1) ||
-                    !well.TryInsertMagazine(replacementTrialMagazine,1f,true) ||
+                if (primerTrial) SetPrimerOrder(replacementTrialMagazine,ammo,true);
+                else if (!replacementTrialMagazine.LoadWithRound(ammo,1))
+                    throw new InvalidOperationException("Failed to load the offline replacement magazine.");
+                if (!well.TryInsertMagazine(replacementTrialMagazine,1f,true) ||
                     (!well.HasLockedMagazine &&
                      !(bool)HarmonyLib.AccessTools.Method(typeof(MagazineWell),"LockMagazine").Invoke(well,new object[] { true })))
                     throw new InvalidOperationException("Failed to lock the offline replacement magazine.");
                 swappedTrialMagazine = true;
-                Debug.Log($"[Disconnect] Offline magazine swap seed={swapSeed} original=3 replacement=1");
+                if (primerTrial) VerifyTrialPrimers(false);
+                else Debug.Log($"[Disconnect] Offline magazine swap seed={swapSeed} original=3 replacement=1");
             }
             if (!originalTrialMagazine || PersonalHand(left) != originalTrialMagazine.GetComponent<Interactable>() ||
                 !well.HasLockedMagazine || well.CurrentMagazine != replacementTrialMagazine)

@@ -43,6 +43,7 @@ namespace RetubedCoop
                 if (now-lastSeen < PoseSession.EquipmentGraceMs+1000) return;
                 throw new InvalidOperationException("No shared loaded pistol after disconnect.");
             }
+            AvatarSource.VerifyPrimerDrop(this,items);
             dropped = true;
             Debug.Log("[Disconnect] PASS retained avatar and released physical belt item at 30 seconds.");
         }
