@@ -227,7 +227,11 @@ namespace RetubedCoop
             if (active == this) active = null;
             session.Scanned -= RemoteScan;
             shared.AcceptPickup = null;
-            try { ClearParcels(); RestoreSolo(); }
+            try
+            {
+                try { ReleaseColdGrip(); }
+                finally { ClearParcels(); RestoreSolo(); }
+            }
             finally { patch.UnpatchSelf(); }
         }
     }

@@ -170,10 +170,30 @@ function New-ColdReplay([guid]$Source,[guid]$Id,[string[]]$Original) {
     [pscustomobject]@{ Folder=$proof; Id=$Id; Source=$Source; Commit=$commit; Stock=$clean; Paid=$target }
 }
 
+function Read-ColdGrip($Replay) {
+    $file = "$($Replay.Folder)/gripped"
+    Assert-ShopPath $Replay.Folder
+    Assert-ShopPath $file
+    $held = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file))
+    if ($held -cnotmatch '^id=([1-9][0-9]{0,9}) epoch=([1-9][0-9]{0,9}) host=([1-9][0-9]{0,19}) receipt=([a-f0-9]{32})\z') {
+        throw 'Invalid Starter grip marker.'
+    }
+    [uint32]$item = 0
+    [uint32]$epoch = 0
+    [uint64]$holder = 0
+    $receipt = $Replay.Commit.Split(' ')[0]
+    if (![uint32]::TryParse($Matches[1],[ref]$item) -or ![uint32]::TryParse($Matches[2],[ref]$epoch) -or
+        $epoch -eq [uint32]::MaxValue -or ![uint64]::TryParse($Matches[3],[ref]$holder) -or $Matches[4] -cne $receipt) {
+        throw 'Invalid Starter grip identity.'
+    }
+    @{ Held=$held; Loose="id=$item epoch=$($epoch+1) host=$holder receipt=$receipt" }
+}
+
 function Assert-ColdMarkers($Replay,[datetime]$Started) {
+    $grip = Read-ColdGrip $Replay
     $proof = $Replay.Folder
     Assert-ShopPath $proof
-    $expected = [ordered]@{committed=$Replay.Commit; observed='2439917064'; collected='2439917064'; finished='seen'}
+    $expected = [ordered]@{committed=$Replay.Commit; observed='2439917064'; gripped=$grip.Held; collected='2439917064'; finished='seen'}
     $until = [datetime]::UtcNow
     if (@(Get-ChildItem -LiteralPath $proof -Force).Count -ne $expected.Count) { throw 'Unexpected shop replay evidence.' }
     foreach ($name in $expected.Keys) {
@@ -201,21 +221,29 @@ function Assert-ColdResult($Replay,[datetime]$Started) {
     & "$PSScriptRoot/VerifyRestartAccounts.ps1" -Profile $Replay.Id -BeforeProfile $Replay.Source
 }
 
-function Assert-ColdLog([string]$Role,[string[]]$Lines,[string]$Profile) {
-    $events = @($Lines -cmatch '^\[(ShopCold|ShopSale|Store)\]|^\[ShopRestore\] PASS connected |^STORE: .*Coop stock template|\[Store\] PASS purchase restart ')
+function Assert-ColdLog([string]$Role,[string[]]$Lines,[string]$Profile,$Replay) {
+    $grip = Read-ColdGrip $Replay
+    $events = @($Lines -cmatch '^\[(ShopGrip|ShopCold|ShopSale|Store)\]|^\[ShopRestore\] PASS connected |^STORE: .*Coop stock template|\[Store\] PASS purchase restart ')
     $expected = @(
         if ($Role -eq 'Host') {
             '[Store] Restored uncollected product=2439917064'
+            "[ShopGrip] ready $($grip.Held)"
             $stage = [IO.Path]::GetFullPath("$Profile/coop/slot-1/stores.bin.new")
-            if ($events.Count -lt 2 -or !$events[1].StartsWith('[Store] Pickup delayed until the slot is writable. ') -or
-                $events[1].IndexOf($stage,[StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            if ($events.Count -lt 3 -or !$events[2].StartsWith('[Store] Pickup delayed until the slot is writable. ') -or
+                $events[2].IndexOf($stage,[StringComparison]::OrdinalIgnoreCase) -lt 0) {
                 throw 'Missing locked pickup evidence on the restored host.'
             }
-            $events[1]
+            $events[2]
             '[Store] PASS host pickup blocked while save locked.'
+            "[ShopGrip] retry $($grip.Held)"
+            "[ShopGrip] right $($grip.Held)"
+            "[ShopGrip] loose $($grip.Loose)"
             '[Store] PASS restored public product=2439917064 collected once.'
             '[ShopCold] PASS host product=2439917064 count=1 remaining=16 reopens=2 receipts=0'
         } else {
+            "[ShopGrip] ready $($grip.Held)"
+            "[ShopGrip] right $($grip.Held)"
+            "[ShopGrip] loose $($grip.Loose)"
             '[ShopCold] PASS guest product=2439917064 count=1 balance=0'
         }
         '[Info   :RETUBED Co-op] [Store] PASS purchase restart read'

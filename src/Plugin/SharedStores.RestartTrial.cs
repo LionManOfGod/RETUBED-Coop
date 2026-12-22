@@ -127,13 +127,12 @@ namespace RetubedCoop
                 !shared.Catalog.TryGetValue(ColdKnife,out var def) || def.RefId.ToString() != StarterProduct ||
                 (retryFrame != 0 && (knife.Id != coldParcelId || receipt != coldReceipt)))
                 throw new InvalidOperationException("Unverified restored Starter delivery.");
-            coldParcelId = knife.Id;
-            coldReceipt = receipt;
+            ObserveColdKnife(knife,receipt,parcel);
         }
 
         internal void CheckColdStarter()
         {
-            if (trial || session.LocalBalance != 0 || !session.HasPage || !session.ProfilesReady ||
+            if (coldStep != ColdStep.Released || trial || session.LocalBalance != 0 || !session.HasPage || !session.ProfilesReady ||
                 session.Tracks.Count != 1 || shared.States().Count(x => x.Content == ColdKnife) != 1)
                 throw new InvalidOperationException("Unexpected restored Starter product or balance.");
             if (guest)
@@ -160,7 +159,9 @@ namespace RetubedCoop
         internal bool CheckRestart(Player player,string phase,bool coldStarter = false)
         {
             if (phase == "write") return guest && File.Exists(Proof("committed"));
-            if (File.Exists(Proof("collected")))
+            if (coldStarter && coldStep != ColdStep.Waiting && (guest || coldStep != ColdStep.Ready))
+                return AdvanceColdGrip(player);
+            if (!coldStarter && File.Exists(Proof("collected")))
             {
                 if (guest && SharedAtms.HandoffTrial && (session.LocalBalance != 50 ||
                     shared.States().Any(x => x.Content == uint.Parse(File.ReadAllText(Proof("collected")))))) return false;
@@ -201,7 +202,10 @@ namespace RetubedCoop
             {
                 if (!File.Exists(Proof("observed")) && session.LocalBalance == 0 &&
                     shared.States().Count(x => x.Content == content && x.Owner == 0) == ids.Length)
+                {
+                    if (coldStarter) ObserveColdKnife(shared.States().Single(x => x.Content == ColdKnife),ids.Single(),null);
                     Signal("observed",content.ToString());
+                }
                 return false;
             }
             if (SharedAtms.HandoffTrial && SharedAtms.CheckHandoff(content))
@@ -255,6 +259,11 @@ namespace RetubedCoop
                 Grab();
                 if (hand.HoldingInteractable != parcel || parcels.Count != 0 || records.Reopen().Deliveries.Count != 0)
                     throw new InvalidOperationException("Host pickup retry did not commit.");
+                if (coldStarter)
+                {
+                    BeginColdGrip(hand);
+                    return false;
+                }
                 if (SharedAtms.HandoffTrial)
                 {
                     AvatarSource.PrepareDesktopHands(player);

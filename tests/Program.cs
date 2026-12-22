@@ -1262,8 +1262,11 @@ static partial class Program
         Console.WriteLine("PASS checkout scanner hand, price, freshness, downed retry and Hub retirement");
     }
 
-    static void Main()
+    static void Main(string[] args)
     {
+        if (args.Length != 0) { CheckoutChild(args); return; }
+        CheckoutProcessLoss();
+        PaymentOverlap();
         HostLoss();
         RestartHand();
         TradeRecovery();

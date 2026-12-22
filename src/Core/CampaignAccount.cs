@@ -199,8 +199,19 @@ namespace RetubedCoop
         internal FileStream LockDepositTrial() =>
             new FileStream(path+".new",FileMode.OpenOrCreate,FileAccess.Write,FileShare.None);
 
+        // A failed checkout can leave a debit that only a fresh slot open
+        // can reconcile. Keep this binding read-only even after another
+        // instance recovers the files: its cached balance is no longer current.
+        internal bool CheckoutBlocked { get; private set; }
+        internal void BlockCheckout() => CheckoutBlocked = true;
+        private void RequireSettledCheckout()
+        {
+            if (CheckoutBlocked) throw new IOException("Reopen the co-op slot to settle a purchase.");
+        }
+
         public void Save(int balance, params string[] additions)
         {
+            RequireSettledCheckout();
             if (TradePending(path)) throw new IOException("Reopen the campaign slot to settle a trade.");
             RecoverDeposit();
             string pending = path + ".new";

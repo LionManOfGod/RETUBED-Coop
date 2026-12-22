@@ -2,6 +2,33 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 interrupted debit and public pickup
+
+On 2026-12-22 four disposable test processes exited inside the paid
+checkout callback. The parent inspected files before opening each slot.
+Exit after debit but before shelf replacement left the original shelves
+and a payment intent. Two opens refunded the buyer once. Exit just after
+replacement kept the debit and allowed one pickup. Both outcomes also
+passed with a previous uncollected receipt. The game build omits these
+callbacks. Power failure during a write remains untested.
+
+A separate regression reproduced an equal-value deposit masking a
+missing refund. For host and guest buyers the test locked the next
+stock and wallet writes, preventing both the sale and refund. After
+the fix, deposit, withdrawal, reservation, trade, extraction, reward
+and direct save could not alter the affected account. A locked buyer
+prevented recovery without clearing the payment. Two opens after
+unlocking restored one refund. The fresh wallet took the coin once.
+
+Build `1F2AA7779EB59F3C0154DB8B3605348304672A7788A4BB5A97D0FCB5E8AAD33A`
+extended the paid Starter replay (031432/031445) on one desktop. Both
+processes saw knife 17 in the host's right hand at epoch 1 and loose at
+epoch 2 after a locked attempt and retry. One receipt cleared, both
+accounts matched the writer, the source profiles stayed unchanged and
+18 solo entries matched across four roots. Physical pickup and a real
+host shutdown during checkout remain open. The compatibility suite
+passed in 140 seconds. The game DLL had no test process exit callbacks.
+
 ## Protocol 72 cold checkout recovery
 
 On 2026-12-22, build

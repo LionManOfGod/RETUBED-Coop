@@ -7,7 +7,7 @@ namespace RetubedCoop
 {
     // One file per co-op campaign slot. An empty list means a sold-out
     // shop, whereas a missing shop takes the game's next stock selection.
-    internal sealed class CampaignStock
+    internal sealed partial class CampaignStock
     {
         internal enum Restock : byte { Always, AfterLevel, SoldOut, Never }
 
@@ -208,7 +208,7 @@ namespace RetubedCoop
         internal void Prepare(CampaignAccount account,bool host,int price)
         {
             RequireClean();
-            if (account == null || !account.Exists || !account.InFolder(Folder(host)) || price <= 0 || price > account.Balance)
+            if (account == null || account.CheckoutBlocked || !account.Exists || !account.InFolder(Folder(host)) || price <= 0 || price > account.Balance)
                 throw new InvalidOperationException("Invalid campaign checkout account.");
             account.VerifyCheckout(account.Balance,debited:false);
             Commit(stores,new Payment(account.Owner,(byte)(host ? 1 : 0),account.Balance,account.Balance-price));
@@ -241,6 +241,9 @@ namespace RetubedCoop
                 Purchase(wallets,player,host,amount,key,Restock.Always,Array.Empty<Box>(),new[] { coin }));
         }
 
+        // Implemented only by the test assembly. The game build omits both calls.
+        partial void ObserveDebit(bool committed);
+
         internal bool Purchase(Wallets wallets,ulong buyer,bool host,int price,string key,Restock rule,Box[] remaining, Delivery[] batch = null)
         {
             RequireClean();
@@ -269,7 +272,9 @@ namespace RetubedCoop
             {
                 return wallets.Withdraw(buyer,price,() =>
                 {
+                    ObserveDebit(false);
                     Commit(next,goods:goods);
+                    ObserveDebit(true);
                     return true;
                 });
             }
@@ -277,7 +282,19 @@ namespace RetubedCoop
             {
                 // Withdraw refunds on failure. Keep the marker if the refund
                 // itself failed, so the next open can finish it safely.
-                if (NeedsRecovery && account.Balance == before) Commit(stores);
+                if (NeedsRecovery)
+                {
+                    try
+                    {
+                        if (account.Balance == before) Commit(stores);
+                    }
+                    finally
+                    {
+                        // A CoinSlot can report contact before the next Update.
+                        // Never allow a deposit to masquerade as our refund.
+                        if (NeedsRecovery) account.BlockCheckout();
+                    }
+                }
             }
         }
 

@@ -96,24 +96,48 @@ try {
     $stock="$profile/coop/slot-1/stores.bin"
     [IO.File]::Copy("$slot/stores.bin","$stock.new")
     [IO.File]::Replace("$stock.new",$stock,"$stock.bak")
-    foreach ($n in 'observed','collected','finished') {
-        [IO.File]::WriteAllText("$($replay.Folder)/$n",$(if($n -eq 'finished'){'seen'}else{'2439917064'}))
+    $held="id=25 epoch=7 host=112233 receipt=$($replay.Commit.Split(' ')[0])"
+    $loose=$held.Replace('epoch=7','epoch=8')
+    foreach ($n in 'observed','gripped','collected','finished') {
+        [IO.File]::WriteAllText("$($replay.Folder)/$n",$(if($n -eq 'finished'){'seen'}elseif($n -eq 'gripped'){$held}else{'2439917064'}))
     }
     Assert-ColdResult $replay $start
     $common='[Info   :RETUBED Co-op] [Store] PASS purchase restart read'
     $hostLog=@('[Store] Restored uncollected product=2439917064',
+        "[ShopGrip] ready $held",
         "[Store] Pickup delayed until the slot is writable. Sharing violation on path $([IO.Path]::GetFullPath("$stock.new"))",
         '[Store] PASS host pickup blocked while save locked.',
+        "[ShopGrip] retry $held","[ShopGrip] right $held","[ShopGrip] loose $loose",
         '[Store] PASS restored public product=2439917064 collected once.',
         '[ShopCold] PASS host product=2439917064 count=1 remaining=16 reopens=2 receipts=0',
         $common,'[ShopRestore] PASS connected role=Host local=absent visible=True')
-    $guestLog=@('[ShopCold] PASS guest product=2439917064 count=1 balance=0',$common,'[ShopRestore] PASS connected role=Guest local=absent visible=True')
-    Assert-ColdLog Host $hostLog $profile
-    Assert-ColdLog Guest $guestLog $profile
-    Refuse { Assert-ColdLog Host $hostLog "$profile-other" } 'locked'
-    Refuse { Assert-ColdLog Host ($hostLog + '[Store] PASS checkout') $profile } 'Invalid'
-    Refuse { Assert-ColdLog Guest $hostLog $profile } 'Invalid'
-    Refuse { Assert-ColdLog Host ($hostLog + 'STORE: placed item M1911A1 on shelf Coop stock template') $profile } 'Invalid'
+    $guestLog=@("[ShopGrip] ready $held","[ShopGrip] right $held","[ShopGrip] loose $loose",
+        '[ShopCold] PASS guest product=2439917064 count=1 balance=0',$common,'[ShopRestore] PASS connected role=Guest local=absent visible=True')
+    Assert-ColdLog Host $hostLog $profile $replay
+    Assert-ColdLog Guest $guestLog $profile $replay
+    Refuse { Assert-ColdLog Host $hostLog "$profile-other" $replay } 'locked'
+    Refuse { Assert-ColdLog Host ($hostLog + '[Store] PASS checkout') $profile $replay } 'Invalid'
+    Refuse { Assert-ColdLog Guest $hostLog $profile $replay } 'Invalid'
+    Refuse { Assert-ColdLog Host ($hostLog + 'STORE: placed item M1911A1 on shelf Coop stock template') $profile $replay } 'Invalid'
+    Refuse { Assert-ColdLog Guest ($guestLog -cne "[ShopGrip] right $held") $profile $replay } 'Invalid'
+    Refuse { Assert-ColdLog Guest ($guestLog + "[ShopGrip] right $held") $profile $replay } 'Invalid'
+    Refuse { Assert-ColdLog Guest ($guestLog -replace 'id=25','id=26') $profile $replay } 'Invalid'
+    Refuse { Assert-ColdLog Guest ($guestLog -replace 'host=112233','host=9988') $profile $replay } 'Invalid'
+    Refuse { Assert-ColdLog Host ($hostLog -replace 'retry id=25 epoch=7','retry id=25 epoch=8') $profile $replay } 'Invalid'
+    Refuse { Assert-ColdLog Host ($hostLog -replace 'epoch=8','epoch=7') $profile $replay } 'Invalid'
+    Refuse { Assert-ColdLog Guest ($guestLog -replace 'epoch=8','epoch=9') $profile $replay } 'Invalid'
+    $file="$($replay.Folder)/gripped"
+    $time=[IO.File]::GetLastWriteTimeUtc($file)
+    foreach ($bad in ($held -replace 'receipt=.*',('receipt='+[guid]::Empty.ToString('N'))),
+        $held.Replace('epoch=7','epoch=4294967295'),$held.Replace('id=25','id=0'),$held.Replace('host=112233','host=18446744073709551616')) {
+        [IO.File]::WriteAllText($file,$bad)
+        Refuse { Assert-ColdMarkers $replay $start } 'Invalid Starter grip'
+    }
+    [IO.File]::WriteAllText($file,$held)
+    [IO.File]::SetLastWriteTimeUtc($file,$start.AddSeconds(-1))
+    Refuse { Assert-ColdMarkers $replay $start } 'marker'
+    [IO.File]::SetLastWriteTimeUtc($file,$time)
+    Assert-ColdMarkers $replay $start
     [IO.File]::WriteAllText("$($replay.Folder)/observed",'wrong')
     Refuse { Assert-ColdMarkers $replay $start } 'marker'
     # A failed launch must preserve the error unless it also damaged the source.

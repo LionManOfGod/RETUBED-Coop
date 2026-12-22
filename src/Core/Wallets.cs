@@ -11,6 +11,8 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, CampaignAccount> accounts = new Dictionary<ulong, CampaignAccount>();
         internal CampaignAccount Account(ulong player) => accounts.TryGetValue(player,out var account) ? account : null;
 
+        private bool Blocked(ulong player) => Account(player)?.CheckoutBlocked == true;
+
         public void Bind(ulong player, CampaignAccount account)
         {
             if (player == 0 || account == null || balances.ContainsKey(player))
@@ -39,7 +41,7 @@ namespace RetubedCoop
         // expose the staged coin before the durable balance change succeeds.
         internal bool PayCash(ulong player,int amount,System.Func<System.Action> stage,System.Func<bool> settle = null)
         {
-            if (player == 0 || amount <= 0 || stage == null || payouts.ContainsKey(player) ||
+            if (player == 0 || Blocked(player) || amount <= 0 || stage == null || payouts.ContainsKey(player) ||
                 amount > Balance(player)) return false;
             payouts.Add(player,amount);
             try
@@ -66,14 +68,14 @@ namespace RetubedCoop
 
         public bool Reserve(ulong player, int price)
         {
-            if (player == 0 || price <= 0 || reservations.ContainsKey(player) || price > Balance(player)) return false;
+            if (player == 0 || Blocked(player) || price <= 0 || reservations.ContainsKey(player) || price > Balance(player)) return false;
             reservations.Add(player, price);
             return true;
         }
 
         public bool Commit(ulong player)
         {
-            if (!reservations.TryGetValue(player, out int price)) return false;
+            if (Blocked(player) || !reservations.TryGetValue(player, out int price)) return false;
             Set(player, Total(player) - price);
             reservations.Remove(player);
             return true;
@@ -85,7 +87,7 @@ namespace RetubedCoop
 
         internal bool Deposit(ulong player, uint item, int denomination, System.Action staged)
         {
-            if (player == 0 || item == 0 || denomination <= 0 ||
+            if (player == 0 || Blocked(player) || item == 0 || denomination <= 0 ||
                 Total(player) > int.MaxValue - denomination || !deposits.Add(item)) return false;
             int next = Total(player) + denomination;
             bool committed = false;
@@ -105,7 +107,7 @@ namespace RetubedCoop
 
         public bool Withdraw(ulong player, int amount, System.Func<bool> spawn)
         {
-            if (player == 0 || amount <= 0 || amount > Balance(player)) return false;
+            if (player == 0 || Blocked(player) || amount <= 0 || amount > Balance(player)) return false;
             Set(player, balances[player] - amount);
             bool paid = false;
             try { return paid = spawn(); }

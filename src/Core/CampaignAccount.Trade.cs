@@ -105,7 +105,7 @@ namespace RetubedCoop
         {
             var from = wallets.Account(seller);
             var to = wallets.Account(buyer);
-            if (from == null || to == null || from.Owner == to.Owner || index < 0 ||
+            if (from == null || to == null || from.CheckoutBlocked || to.CheckoutBlocked || from.Owner == to.Owner || index < 0 ||
                 index >= from.stash.Count || !ReferenceEquals(listed,from.stash[index]) ||
                 price < 0 || price > wallets.Balance(buyer) || from.Balance > int.MaxValue-price ||
                 !from.Exists || !to.FitsTrade(listed)) return false;

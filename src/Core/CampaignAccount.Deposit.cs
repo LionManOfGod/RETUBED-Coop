@@ -45,6 +45,7 @@ namespace RetubedCoop
 
         private void CheckDepositBase()
         {
+            RequireSettledCheckout();
             if (TradePending(path)) throw new IOException("Unfinished trade in this slot.");
             RecoverDeposit();
             if (Exists) VerifyCheckout(Balance,false);

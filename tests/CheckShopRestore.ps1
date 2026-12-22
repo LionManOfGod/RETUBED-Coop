@@ -254,7 +254,7 @@ function Assert-ShopLog([string]$Role,[string]$Profile,[string]$Owner,[hashtable
     } elseif ($guards.Count) { throw "Unexpected $Role merchant guard replay." }
     Assert-ShopBaseline $Role $visible $events[2] $lines
     if ($Checkout) { Assert-ShopSale $Role $lines }
-    if ($cold) { Assert-ColdLog $Role $lines $Profile }
+    if ($cold) { Assert-ColdLog $Role $lines $Profile $replay }
 }
 
 # The guard invokes the action in a child scope. Keep the manifest on failure too.

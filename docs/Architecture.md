@@ -1436,6 +1436,12 @@ the original balance and only clears the marker. A missing account,
 unexpected balance or malformed record stops loading. The store backup
 keeps the last clean inventory.
 
+If a checkout exits with a pending payment, the bound account becomes
+read-only before another coin contact can change its balance. A deposit
+for the price of a missing refund would otherwise look like a completed
+refund. Reopen the slot to recover and bind a fresh wallet. The stale
+account stays read-only even after the files have been repaired.
+
 STK3 and STK4 add a count and one record per uncollected Hub item after
 the shelves and before any payment suffix. Each record contains a unique
 GUID, shop key, catalog ID and shop-relative pose. A committed batch and
