@@ -200,6 +200,7 @@ try {
         if (@(Get-ChildItem -LiteralPath $dir.FullName -Force).Count -ne 1) { throw 'Stale ATM pickup evidence.' }
         $pickupStart = [datetime]::UtcNow
     }
+    if ($MovedOutlet) { $pickupStart = [datetime]::UtcNow }
     Write-Host "Recovering in $fresh"
     $env:RETUBED_COOP_PURCHASE_LAB = $dir.FullName
     $env:RETUBED_COOP_TRIAL_PURCHASE = 'read'
@@ -219,12 +220,27 @@ try {
         throw 'Unexpected receipt after pickup.'
     }
     if ($MovedOutlet) {
-        $log = Get-ChildItem "$lab/PairHost/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        $marker = "[ATM] Recovered moved outlet amount=50 product=$($record[1])"
-        $proofs = @(Select-String -LiteralPath $log.FullName -Pattern '^\[ATM\] Recovered moved outlet ')
-        if ($proofs.Count -ne 1 -or $proofs[0].Line -cne $marker -or
-            !(Select-String -LiteralPath $log.FullName -SimpleMatch "$fresh" -Quiet)) {
-            throw 'Missing unique ATM recovery.'
+        $profile = [IO.Path]::GetFullPath("$lab/PairHost/profiles/$fresh")
+        $logs = @(Get-ChildItem "$lab/PairHost/logs/player_*.log" -File | Where-Object {
+            $_.LastWriteTimeUtc -ge $pickupStart -and
+                (Get-Content -LiteralPath $_.FullName) -ccontains "[Recomp] user data folder (-recomp-userdata): $profile"
+        })
+        if ($logs.Count -ne 1) { throw 'Expected one fresh moved-outlet host.' }
+        $product = [uint32]$record[1]
+        $actual = @(Get-Content -LiteralPath $logs[0].FullName | Where-Object {
+            $_ -match '^\[ATM\] (Moved scan=|Recovered moved outlet |Restored uncollected cash )|^\[Store\] PASS (host pickup blocked|restored public product=)'
+        })
+        $expected = @(
+            "[ATM] Moved scan=neighbor receipts=1 placed=0 product=$product"
+            "[ATM] Moved scan=missing receipts=1 placed=0 product=$product"
+            "[ATM] Recovered moved outlet amount=50 product=$product"
+            "[ATM] Restored uncollected cash amount=50 product=$product"
+            "[ATM] Moved scan=available receipts=1 placed=1 product=$product"
+            '[Store] PASS host pickup blocked while save locked.'
+            "[Store] PASS restored public product=$product collected once."
+        )
+        if (($actual -join "`n") -cne ($expected -join "`n")) {
+            throw 'Missing, repeated or out-of-order ATM recovery.'
         }
     }
     if ($BlockedHandoff) {

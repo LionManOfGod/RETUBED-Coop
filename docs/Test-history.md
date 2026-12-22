@@ -2,6 +2,19 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 delayed ATM recovery
+
+Host 052900 and guest 052912 on build
+`6B0E77291AE5B6EE82D5C54C23BD1A8062D39CAE605D9CC0733D04C23EED584D`
+restored a disposable copy of the earlier moved-outlet withdrawal
+`6eb63f62-8f45-44f1-ad89-5aa842377c47`. The original 50-unit receipt
+for product 2947660260 survived an inactive second ATM, then a missing
+50-unit option. The third scan placed one coin at the only eligible ATM.
+The save lock blocked pickup until writable. Two reopens found no remaining
+receipt after pickup, both account files stayed identical and all 18 solo
+entries matched. The reader changed the scene and options temporarily.
+A migration between game content releases remains unverified.
+
 ## Protocol 72 station network setup
 
 December 22, 2026. ActiveQuit host 051605 and guest 051618 on

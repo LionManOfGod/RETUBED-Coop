@@ -71,6 +71,10 @@ namespace RetubedCoop
             this.session = session;
             this.wallets = wallets;
             this.hub = guest || session.Playing ? null : hub;
+            movedReader = this.hub != null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_MOVED_ATM") == "1" &&
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") == "read" &&
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CASH") == "1" &&
+                FieldVendos.TrialProfile("Host");
             this.shared = shared;
             this.standing = standing;
             this.player = player;
@@ -371,6 +375,72 @@ namespace RetubedCoop
             finally { bank.now = start; }
         }
 
+        // Only the moved-outlet reader runs this in the isolated purchase Hub.
+        // Exercise the real census and normal retry clock without enabling a
+        // second machine, changing catalog assets or synthesizing receipts.
+        private readonly bool movedReader;
+        private int movedScans;
+        private long lastScan;
+        private void CheckMovedOutlet()
+        {
+            var machine = ids.Values.Single();
+            if (!machine.Working) return;
+            if (Object.FindObjectsByType<ATM>(FindObjectsInactive.Include,FindObjectsSortMode.None).Length != 1)
+                throw new InvalidOperationException("Expected one original Hub ATM.");
+            if (movedScans >= 3 || (movedScans != 0 && now - lastScan < 1000))
+                throw new InvalidOperationException("Unexpected moved ATM recovery cadence.");
+            lastScan = now;
+            var options = machine.Ui.denominations;
+            var fifty = options.Single(d => d.amount == 50);
+            if (!fifty.coin.TryGetAsset(out var coin) || !coin.TryGetProperty<ItemMoneyDef>(out var money) ||
+                money.Denomination != 50 || !shared.Catalog.TryGetId(coin,out var product))
+                throw new InvalidOperationException("Missing original 50-unit coin.");
+            hub.CheckMovedReceipt(machine.Id,product,false);
+            GameObject dormant = null;
+            try
+            {
+                if (movedScans == 0)
+                {
+                    // A disabled neighbor must prevent redirection even if it
+                    // is absent from the active-machine registration table.
+                    dormant = new GameObject("Inactive ATM trial");
+                    dormant.SetActive(false);
+                    dormant.AddComponent<ATM>();
+                }
+                else if (movedScans == 1)
+                {
+                    // Restore the original array before yielding to Unity.
+                    machine.Ui.denominations = options.Where(d => d.amount != 50).ToArray();
+                }
+                RecoverCash();
+            }
+            finally
+            {
+                if (dormant) Object.Destroy(dormant);
+                if (movedScans == 1) machine.Ui.denominations = options;
+            }
+            hub.CheckMovedReceipt(machine.Id,product,movedScans == 2);
+            string step = movedScans == 0 ? "neighbor" : movedScans == 1 ? "missing" : "available";
+            Debug.Log($"[ATM] Moved scan={step} receipts=1 placed={(movedScans == 2 ? 1 : 0)} product={product}");
+            movedScans++;
+        }
+
+        private void RecoverCash()
+        {
+            // Never redirect a receipt when another outlet may own it,
+            // even if that machine is temporarily inactive or broken.
+            bool soleOutlet = ids.Count == 1 &&
+                Object.FindObjectsByType<ATM>(FindObjectsInactive.Include,FindObjectsSortMode.None).Length == 1;
+            foreach (var machine in ids.Values)
+            {
+                if (!machine.Working) continue;
+                foreach (var d in machine.Ui.denominations)
+                    if (d.amount > 0 && d.coin.TryGetAsset(out var coin) &&
+                        coin.TryGetProperty<ItemMoneyDef>(out var money) && money.Denomination == d.amount)
+                        hub.RestoreCash(machine.Id,d.amount,coin,machine.Outlet,soleOutlet);
+            }
+        }
+
         public void Update(long time)
         {
             now = time;
@@ -379,18 +449,8 @@ namespace RetubedCoop
                 nextRecovery = now + 1000;
                 if (hub.HasPending)
                 {
-                    // Never redirect a receipt when another outlet may own it,
-                    // even if that machine is temporarily inactive or broken.
-                    bool soleOutlet = ids.Count == 1 &&
-                        Object.FindObjectsByType<ATM>(FindObjectsInactive.Include,FindObjectsSortMode.None).Length == 1;
-                    foreach (var machine in ids.Values)
-                    {
-                        if (!machine.Working) continue;
-                        foreach (var d in machine.Ui.denominations)
-                            if (d.amount > 0 && d.coin.TryGetAsset(out var coin) &&
-                                coin.TryGetProperty<ItemMoneyDef>(out var money) && money.Denomination == d.amount)
-                                hub.RestoreCash(machine.Id,d.amount,coin,machine.Outlet,soleOutlet);
-                    }
+                    if (movedReader) CheckMovedOutlet();
+                    else RecoverCash();
                 }
             }
             if (!guest && now >= sendAt)

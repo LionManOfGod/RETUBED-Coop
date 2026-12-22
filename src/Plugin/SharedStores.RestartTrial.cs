@@ -46,6 +46,22 @@ namespace RetubedCoop
             return bundle.GetComponent<Interactable>();
         }
 
+        private string movedKey;
+
+        internal void CheckMovedReceipt(uint machine,uint product,bool spawned)
+        {
+            var unit = records.Deliveries.Single();
+            movedKey ??= unit.Shop;
+            if (unit.Shop != movedKey || records.NeedsRecovery || !records.Reopen().Deliveries.Single().Equals(unit) ||
+                !unit.MatchesCash(machine,50,product,true) || unit.MatchesCash(machine,50,product,false) ||
+                File.ReadAllText(Proof("committed")) != unit.Id.ToString("N")+" "+product ||
+                parcels.Count != (spawned ? 1 : 0) || placed.Count != parcels.Count ||
+                (spawned && (!placed.Contains(unit.Id) || !parcels.ContainsValue(unit.Id) ||
+                    !parcels.Keys.Single().isActiveAndEnabled)) ||
+                (!spawned && shared.States().Any(s => s.Content == product)))
+                throw new InvalidOperationException("Moved ATM receipt or pickup state changed.");
+        }
+
         internal void ConfirmCashTrial(uint machine,int amount,uint product)
         {
             var saved = records.Reopen().Deliveries;
@@ -284,6 +300,8 @@ namespace RetubedCoop
                 desktopGrab = false;
                 hand.collider = collider;
             }
+            if (movedKey != null && (records.Reopen().Deliveries.Count != 0 || placed.Count != 0))
+                throw new InvalidOperationException("Moved ATM receipt returned on second reopen.");
             Debug.Log($"[Store] PASS restored public product={content} collected once.");
             if (scoop)
             {
