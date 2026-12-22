@@ -1033,6 +1033,15 @@ startup can miss the deadline and trigger ordinary world drops.
 Use `-EarlyReturn` with the standard late restart to test a brief tracking
 outage in the original process before it quits.
 
+For the complete desktop recovery check, close the solo game and run
+`./tests/CheckTradeRecovery.ps1`. Repeat with `-InterruptExtract` for
+the host interruption case. Each run includes two successive restored
+pairs. It compares names, timestamps, lengths and file hashes under solo
+`SaveData` and `Vault` directories before and after the run. It reports
+aggregate counts only. It leaves settings and Unity logs out of the
+comparison. If a save tree is unavailable because of a permissions error,
+the check fails. Manual play and upgrade checks are still required.
+
 Use `./tests/GuestRestart.ps1 -TradePark -ColdReturn -ShortSlides` to
 buy a loaded pistol, retry a blocked withdrawal, travel with it and
 recover the shared belt pocket before expiry. Add `-DelayConfirmation`
@@ -1043,7 +1052,17 @@ the private grid. The script moves the released gun within reach,
 locks the first save and checks the retry against both accounts. Use
 the printed `./tests/ReopenTrade.ps1 -Profile <guid> -TradeSeed <seed>`
 command with the original profile and signed pistol seed to launch two
-consecutive restored pairs and compare both ledgers and stash records. Run
+consecutive restored pairs and compare both ledgers and stash records.
+
+For a separate interruption test, add `-InterruptExtract` to the
+`-TradePark -ColdReturn -ShortSlides -TradeExtract` run. A watcher stops
+only the newly created lab host after the purchase is saved and before
+the buyer gets confirmation. Expect that host to exit with a nonzero
+code. Both guest processes must exit cleanly. Keep the two marker files
+under `build/lab/interrupt-<guid>` with the logs for offline verification.
+Run the printed reopen command on the original pair after this test too.
+
+Run
 `./tests/GuestRestart.ps1 -TradePark -VerifyDrops` separately for a
 late return. Add `-HostPickup` to the late case to have the host take
 the released pistol while the guest is absent. The host uses a scripted

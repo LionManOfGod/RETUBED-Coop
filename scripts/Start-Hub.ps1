@@ -227,6 +227,51 @@ try {
             Get-Job -InstanceId $guest.InstanceId -ErrorAction SilentlyContinue | Remove-Job
         }
     }
+    if ($Smoke -and $Pair -and $Campaign -and $env:RETUBED_COOP_TRIAL_TRADE_EXTRACT -eq '1' -and
+        $env:RETUBED_COOP_TRADE_INTERRUPT) {
+        # Only the original disposable host may fail. Both guest launches must shut down cleanly.
+        $original = [guid]::ParseExact($env:RETUBED_COOP_TRADE_INTERRUPT,'D')
+        $reader = $env:RETUBED_COOP_TRIAL_REJOIN -ceq 'read'
+        if ($original -eq [guid]::Empty -or $original.ToString('D') -cne $env:RETUBED_COOP_TRADE_INTERRUPT -or
+            $reader -ne ($Session -ne $original) -or ($reader -and !$HostAddress) -or
+            (!$reader -and $env:RETUBED_COOP_TRIAL_REJOIN -cne 'write')) {
+            throw 'Wrong interrupted purchase process or profile.'
+        }
+        $runs = @(Get-ChildItem -LiteralPath $logs -File -Filter 'player_*.log' |
+            Where-Object { $_.CreationTime -ge $started })
+        if ($runs.Count -ne 1) { throw 'Expected one fresh interrupted purchase log per launch.' }
+        $log = $runs[0]
+        $lines = @(Get-Content -LiteralPath $log.FullName)
+        $paths = @($lines -cmatch '^\[Recomp\] user data folder ')
+        $report = @(Get-Content -LiteralPath "$($log.FullName).summary.txt" -TotalCount 3)
+        if ($paths.Count -ne 1 -or $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $profile" -or
+            $report.Count -ne 3 -or (Split-Path -Leaf $report[0]) -cne $log.Name -or
+            $report[1] -cne 'exceptions: 0 (0 distinct)' -or
+            $lines -match '^\[(?:Error|Fatal)\s*:RETUBED Co-op\]|^\w[\w.]*Exception:') {
+            throw 'Wrong profile or exceptions during interrupted purchase.'
+        }
+        if ($HostAddress -and ($gameExitCode -ne 0 -or $report[2] -cne 'no crash' -or
+            @($lines -cmatch '^\[PortTest\] gap coverage final: ').Count -ne 1)) {
+            throw 'Expected a clean guest exit during interrupted purchase.'
+        }
+        if (!$HostAddress -or $reader) {
+            $proof = Join-Path $project "build\lab\interrupt-$original"
+            foreach ($signal in 'committed','stopped') {
+                if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$proof/$signal")) -cne "$original") {
+                    throw 'Invalid interrupted purchase signal.'
+                }
+            }
+            $events = @($lines -cmatch '^\[Tube\] PASS (?:committed|interrupted) before acknowledgement ')
+            $pattern = if ($reader) { '^\[Tube\] PASS interrupted before acknowledgement id=[1-9]\d*$' }
+                else { '^\[Tube\] PASS committed before acknowledgement id=[1-9]\d* seed=-?[1-9]\d*$' }
+            if ((!$reader -and !$gameExitCode) -or $events.Count -ne 1 -or $events[0] -cnotmatch $pattern) {
+                throw 'Missing expected host interruption or reader evidence.'
+            }
+            Write-Host "PASS interrupted purchase $($log.Name)"
+            return
+        }
+        # The writer follows the normal ticket and quit checks below.
+    }
     if ($Smoke -and $Pair -and $Campaign -and $env:RETUBED_COOP_TRIAL_PURCHASE -in 'write','read') {
         $phase = $env:RETUBED_COOP_TRIAL_PURCHASE
         $expected = if ($env:RETUBED_COOP_TRIAL_TRADE -eq '1') { "[Trade] PASS trade restart $phase" } else { "[Store] PASS purchase restart $phase" }

@@ -885,6 +885,7 @@ namespace RetubedCoop
                         storage.PayParkedAssignment(items);
                         parkedRewardPaid = true;
                     }
+                    if (guest && TradeExtract && ReleasedPurchase != 0 && InterruptedPurchase()) return;
                     if (RejoinTrial == "read" || (!guest && sawDisconnect))
                     {
                         if (session.Tracks.Count == 0 || (guest ? !session.LocalHealth.HasValue :

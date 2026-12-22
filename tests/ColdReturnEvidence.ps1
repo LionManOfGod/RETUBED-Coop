@@ -9,6 +9,7 @@ $info = '[Info   :RETUBED Co-op] [Rejoin]'
 $profileLine = '[Recomp] user data folder (-recomp-userdata): C:\Synthetic'
 $pistol = 'token=1 content=11 seed=-12 chamber=13 fired=False magazine=14 magSeed=-15 rounds=3 live=3 mount=16 mountSeed=17'
 $resume = "$info PASS live facility tracking resumed."
+$coverage = '[PortTest] gap coverage final: 0 sites, 0 hits'
 $short = "$info Shortened four startup waits for the replacement guest."
 $server = @("$profileLine\PairHost\profiles\$original", "$info fresh process gapMs=29999 routes=1", $resume)
 $writer = @(
@@ -32,11 +33,14 @@ $reader = @(
 
 function Assert-ColdEvidence {
     param([string]$Reject, [string[]]$HostLog=$server, [string[]]$WriterLog=$writer,
-        [string[]]$ReaderLog=$reader, [switch]$ShortSlides, [switch]$Overlap, [switch]$Crash, [switch]$ExpiredHost)
+        [string[]]$ReaderLog=$reader, [switch]$ShortSlides, [switch]$Overlap, [switch]$Crash, [switch]$ExpiredHost,
+        [switch]$Interrupted, [int]$SkipCoverage=-1)
     $samples = $HostLog,$WriterLog,$ReaderLog
     for ($i=0; $i -lt 3; $i++) {
         $path = $paths[$i]
-        Set-Content -LiteralPath $path -Value ($samples[$i] + '[PortTest] gap coverage final: 0 sites, 0 hits')
+        $lines = $samples[$i]
+        if ($i -ne $SkipCoverage) { $lines += $coverage }
+        Set-Content -LiteralPath $path -Value $lines
         $result = if ($Crash -and $i -eq 2) { 'crash' } else { 'no crash' }
         Set-Content -LiteralPath "$path.summary.txt" -Value @($path,'exceptions: 0 (0 distinct)',$result)
     }
@@ -48,7 +52,7 @@ function Assert-ColdEvidence {
     $end = if ($Overlap) { $start.AddSeconds(2) } else { $start.AddSeconds(-2) }
     [IO.File]::SetLastWriteTimeUtc("$($paths[1]).summary.txt",$end)
     $logs = foreach ($path in $paths) { Get-Item -LiteralPath $path }
-    try { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides:$ShortSlides 6>$null }
+    try { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides:$ShortSlides -Interrupted:$Interrupted 6>$null }
     catch {
         if (!$Reject -or !$_.Exception.Message.StartsWith($Reject)) { throw }
         return
@@ -84,6 +88,37 @@ try {
     Assert-ColdEvidence 'Unexpected spare' -ReaderLog ($reader -replace 'token=3','token=1')
     Assert-ColdEvidence 'Unexpected spare' -ReaderLog ($reader -replace 'rounds=5 live=5','rounds=4 live=4')
     Assert-ColdEvidence 'Unexpected spare' -ReaderLog ($reader -replace 'live=2','live=1')
+
+    # Only the interrupted host loses the native shutdown footer. The reader
+    # still proves its private loadout, but neither peer completes the transfer.
+    $commit = '[Tube] PASS committed before acknowledgement id=37 seed=123'
+    $pending = '[Tube] PASS interrupted before acknowledgement id=37'
+    $hostBase = @($server -cne $resume)
+    $readerBase = @($short) + @($reader -cne $resume)
+    $cutHost = $hostBase + $commit
+    $cutReader = $readerBase + $pending
+    $cut = @{ Interrupted=$true; ShortSlides=$true; SkipCoverage=0 }
+    $bad = 'Missing or mismatched interruption evidence'
+    Assert-ColdEvidence @cut -HostLog $cutHost -ReaderLog $cutReader
+    Assert-ColdEvidence 'Out-of-order interruption evidence' @cut -HostLog @($hostBase[0],$commit,$hostBase[1]) -ReaderLog $cutReader
+    $premature = @($readerBase -notmatch 'PASS preserved guest damage') + $pending + $readerBase[-1]
+    Assert-ColdEvidence 'Out-of-order interruption evidence' @cut -HostLog $cutHost -ReaderLog $premature
+    Assert-ColdEvidence $bad @cut -HostLog $hostBase -ReaderLog $cutReader
+    Assert-ColdEvidence $bad @cut -HostLog $cutHost -ReaderLog $readerBase
+    Assert-ColdEvidence $bad @cut -HostLog ($cutHost + $commit) -ReaderLog $cutReader
+    Assert-ColdEvidence $bad @cut -HostLog $cutHost -ReaderLog ($cutReader + $pending)
+    Assert-ColdEvidence $bad @cut -HostLog ($hostBase + $pending) -ReaderLog ($readerBase + $commit)
+    Assert-ColdEvidence $bad @cut -HostLog $cutHost -ReaderLog $cutReader -WriterLog ($writer + $pending)
+    Assert-ColdEvidence $bad @cut -HostLog $cutHost -ReaderLog ($cutReader -replace 'id=37','id=38')
+    Assert-ColdEvidence $bad @cut -HostLog ($cutHost -replace 'seed=123','seed=0') -ReaderLog $cutReader
+    Assert-ColdEvidence $bad -Interrupted -SkipCoverage 0 -HostLog $cutHost -ReaderLog ($cutReader -cne $short)
+    Assert-ColdEvidence 'Unclean cold return' -Interrupted -ShortSlides -HostLog $cutHost -ReaderLog $cutReader
+    Assert-ColdEvidence 'Unclean cold return' @cut -HostLog $cutHost -ReaderLog $cutReader -Crash
+    Assert-ColdEvidence 'Incomplete ticket' @cut -HostLog ($cutHost + $resume) -ReaderLog $cutReader
+    Assert-ColdEvidence 'Incomplete ticket' @cut -HostLog $cutHost -ReaderLog ($cutReader + $resume)
+    Assert-ColdEvidence 'Cold restart changed' @cut -HostLog $cutHost -ReaderLog ($cutReader -replace 'mountSeed=17','mountSeed=18')
+    Assert-ColdEvidence 'Unexpected interruption evidence' -HostLog ($server + $commit)
+    Assert-ColdEvidence 'Unexpected interruption evidence' -ReaderLog ($reader + $pending)
     Write-Host 'PASS synthetic cold return evidence and grace boundaries'
 } finally {
     foreach ($path in $paths) {

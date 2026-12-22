@@ -167,6 +167,7 @@ namespace RetubedCoop
                     !SameWeapon(original,storage.TradeParkSnapshot)))
                     throw new InvalidOperationException("Extraction no longer matches the purchased weapon.");
                 if (!storage.TryExtractGuest(player,item,tradedTrial)) return false;
+                if (tradedTrial) InterruptPurchase(id);
                 shared.ConsumeAssembly(item);
                 if (automaticTrial) Debug.Log($"[Tube] PASS exit committed stored guest item={id}.");
                 if (trialGun == id)
@@ -500,6 +501,10 @@ namespace RetubedCoop
         private PneumaticStation trialStation;
         private long stationDeadline;
         private bool tradedTrial;
+        internal bool AwaitingPurchase(uint id) =>
+            guest && tradedTrial && sent && id != 0 && id == trialGun && id == completed &&
+            local.Count == 0 && leaving.Count == 0 && Extracted == baseline + 1 &&
+            session.AwaitingExtraction(id);
         private long tradeDoneAt, tradeSample;
         private Vector3 tradeGripCorrection;
 

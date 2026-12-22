@@ -6,7 +6,7 @@ namespace RetubedCoop
 {
     internal sealed partial class StashPanel
     {
-        private int tradeStep;
+        private int tradeStep, priceRestarts;
         private void TrialTrade(Player player,long now)
         {
             if (Verified || session.Choosing || now < trialAt) return;
@@ -32,6 +32,19 @@ namespace RetubedCoop
             }
             if (!guest)
             {
+                // A tutorial payout refreshes the stash while the price is being typed.
+                // Let Render close the stale selection, then reselect via the board.
+                if (tradeStep >= 3 && tradeStep <= 5 && revision != session.StashRevision)
+                {
+                    Render();
+                    if (view != View.Board || session.StashCount != 1 || session.Visible[0] != selected ||
+                        selected == 0 || session.Offers[0].Token != 0 || ++priceRestarts > 2)
+                        throw new InvalidOperationException("Sale row changed during price entry.");
+                    Debug.Log("[Trade] Reselecting unchanged sale row after stash refresh.");
+                    tradeStep = 1;
+                    trialAt = now + 350;
+                    return;
+                }
                 switch (tradeStep)
                 {
                     case 1: Tap(8); return;

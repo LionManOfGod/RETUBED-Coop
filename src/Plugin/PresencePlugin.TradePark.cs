@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.IO;
 
 namespace RetubedCoop
 {
@@ -19,6 +20,30 @@ namespace RetubedCoop
             return !guest || (session.Visible[0] != 0 && session.Visible[1] != 0 &&
                 items[session.Visible[0]] == items.TrialItem("extref://footlong.base/MetalContainer_Small") &&
                 items[session.Visible[1]] == items.TrialItem("extref://footlong.base/M1911A1"));
+        }
+
+        // The lab watcher publishes stopped only after the original host has exited.
+        private bool InterruptedPurchase()
+        {
+            string key = Environment.GetEnvironmentVariable("RETUBED_COOP_TRADE_INTERRUPT");
+            if (string.IsNullOrEmpty(key)) return false;
+            if (!FieldVendos.TrialProfile("Guest") || !Guid.TryParseExact(key,"D",out var original) ||
+                original == Guid.Empty || original == launchId)
+                throw new InvalidOperationException("Expected a fresh guest and an isolated original host.");
+            var lab = new DirectoryInfo(profileFolder).Parent.Parent.Parent.FullName;
+            var marker = Path.Combine(lab,"interrupt-" + key,"stopped");
+            if (!File.Exists(marker)) return false;
+            if (File.ReadAllText(marker) != key || !recycler.ExtractorTrial.AwaitingPurchase(ReleasedPurchase))
+                throw new InvalidOperationException("No matching extraction pending at host exit.");
+            if (!player || player.CurrentHealth != player.MaxHealth - 27 ||
+                session.LocalHealth?.Health != player.CurrentHealth || trialDrops.Count != 0)
+                throw new InvalidOperationException("Guest state changed before host exit.");
+            appearance.CheckRetainedTrial();
+            Logger.LogInfo("[Rejoin] PASS preserved guest damage and retained equipment.");
+            UnityEngine.Debug.Log($"[Tube] PASS interrupted before acknowledgement id={ReleasedPurchase}");
+            StopSession();
+            StartCoroutine(QuitAfterCleanup());
+            return true;
         }
 
         private bool ExtractPurchase(long now)

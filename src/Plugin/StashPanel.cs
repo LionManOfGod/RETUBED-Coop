@@ -46,6 +46,7 @@ namespace RetubedCoop
         private readonly CampaignStorage storage;
         private bool tradeSettled;
         private int tradeDraws;
+        private uint purchasedRevision, originalContainer;
         private bool pressed, trialDrawn, trialLogged;
         private long depositSince;
         private Grip depositing;
@@ -72,23 +73,31 @@ namespace RetubedCoop
                 if (!Verified) return;
                 // A withdrawal clears Bought, even when the host rolls it back.
                 tradeSettled = true;
+                purchasedRevision = session.StashRevision;
+                originalContainer = session.Visible[0];
                 Verified = false;
             }
             if (session.Choosing || now < trialAt) return;
-            if (guest && tradeDraws < 2)
+            // An acknowledged page can also mean that the pose or revision was stale.
+            // Retry only the unchanged purchased row. The host checks rollback and debit.
+            if (guest && session.StashCount == 2)
             {
-                if (session.StashCount != 2 || session.Visible[1] != review.Product || session.LocalBalance != 20)
+                if (tradeDraws >= 5 || session.StashRevision != purchasedRevision ||
+                    originalContainer == 0 || session.Visible[0] != originalContainer ||
+                    session.Visible[1] != review.Product || session.LocalBalance != 20)
                     throw new InvalidOperationException("Missing purchased pistol before retry.");
                 if (session.Choose(1,now))
                 {
                     tradeDraws++;
+                    if (tradeDraws > 2) Debug.Log($"[TradePark] Retrying unchanged withdrawal choice {tradeDraws}");
                     trialAt = now + 200;
                 }
                 return;
             }
             if (guest)
             {
-                if (session.StashCount != 1 || session.LocalBalance != 20)
+                if (tradeDraws < 2 || session.StashCount != 1 || session.Visible[0] != originalContainer ||
+                    session.LocalBalance != 20)
                     throw new InvalidOperationException("Buyer withdrawal did not debit exactly one record.");
                 if (trialItem == 0)
                     trialItem = shared.States().SingleOrDefault(s => s.Id != 0 && s.Content == review.Product &&

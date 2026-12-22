@@ -35,6 +35,8 @@ namespace RetubedCoop
         public Func<ulong, uint, Side, bool, long, bool> ReleaseItem;
         internal Action<uint> ExtractionRejected;
         public bool Transferring => outgoingTransfer.State != Step.Idle;
+        internal bool AwaitingExtraction(uint id) =>
+            outgoingTransfer.State == Step.Extract && outgoingTransfer.Item == id;
 
         public bool RequestPack(uint item, uint epoch, uint content, long now) =>
             CanInteract(LocalId) && StartTransfer(item, epoch, content, now, Step.Request);

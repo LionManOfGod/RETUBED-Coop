@@ -2,6 +2,16 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 65 host loss after extraction save
+
+On 2026-12-21 `./tests/GuestRestart.ps1 -TradePark -ColdReturn -ShortSlides -TradeExtract -InterruptExtract` ran with DLL SHA256 `45DF5F2F021793480BBBE2DDF90BBCD85463AD81719139BF2A508C97D6A77342`. Original guest 225243 shut down and replacement 225330 returned in 26,740 ms. Host 225231 reopened the committed deposit for pistol 36, seed 898513341, after the first save was blocked. The host stopped inside the release callback, before consumption or a success reply. The watcher checked the newly launched host executable, creation time and original profile before stopping it. The buyer still had that exact extraction request pending after host exit. Both guest processes closed cleanly. The first script caller also inherited the expected negative process exit code despite the verifier passing. The wrapper now returns success only after confirming the watcher and expected shutdown.
+
+`./tests/ReopenTrade.ps1 -Profile 554f8f0b-5674-426c-87e0-4cdf0a2ee1f8 -TradeSeed 898513341` passed on two successive restored pairs, 225420/225432 and 225500/225512. The seller held 10 and no stash items. The buyer held 20, the original container and one loaded purchase. Both primary accounts remained byte-identical to the committed originals. These were fresh Hub sessions. Rejoining the terminated room, a cut before commit and power failure remain distinct cases.
+
+The combined `./tests/CheckTradeRecovery.ps1 -InterruptExtract` passed on SHA256 `51565B63A088A812457F7A506A885C72C18DA270D6D5A9694F01D91FCA3CB0A0`. Logs 225600, 225612 and 225656 recorded a 25,489 ms return and pistol seed -1164880365. Pairs 225728/225740 and 225807/225819 verified the committed account across two restored launches. The command returned zero after checking the host interruption. The initial and final manifests matched across two documented solo locations and 18 entries under SaveData and Vault. This checks the desktop lab on one PC, excluding settings and logs. A real solo launch after disabling or rolling back the mod remains open.
+
+Earlier attempts 224822 and 225059 stopped in the Hub. The first buyer saw two withdrawal acknowledgments while the pistol was still listed. The second seller received a tutorial payout during price entry. The scripted controls now retry an unchanged withdrawal page a bounded number of times and reselect an unchanged listing after the price view expires. The host must prove one blocked withdrawal and one debit.
+
 ## Protocol 65 buyer extraction
 
 On 2026-12-21 `./tests/GuestRestart.ps1 -TradePark -ColdReturn -ShortSlides -TradeExtract` ran on a disposable desktop pair. The test uses a scripted right grip, shortened replacement presentation waits and a scripted move of the loose gun to the extraction station. A real share lock blocks the first withdrawal and a second lock blocks the first extraction save. Neither operation terminates the host. The account check removes the single purchase record in memory and requires the remaining buyer file to match the pre-save backup byte for byte.

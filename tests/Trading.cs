@@ -187,6 +187,24 @@ static partial class Program
                 wallets.Balance(host.LocalId)==101 && wallets.Balance(seller.LocalId)==59 &&
                 inventory.Stash.Single()=="secret+optic","changed assembly invalidates the reviewed offer");
             Pump();
+            // The withdrawal is already queued when a different assembly takes
+            // the same row. Neither the first datagram nor its retry may draw it.
+            uint revision = seller.StashRevision;
+            Check(seller.Visible[0]==11 && seller.Choose(0,tick),"queue withdrawal on prior stash page");
+            inventory.Remove(0);
+            inventory.Save(inventory.Balance,"secret+light");
+            host.RefreshStash(seller.LocalId);
+            seller.Pump(tick+30); // Allow the normal 150 ms retry before the host pumps.
+            for (int pass=0;pass<2;pass++)
+            {
+                Pump();
+                Check(draws==0 && !seller.Choosing && seller.TradeStatus==PoseSession.TradeResult.Changed &&
+                    seller.StashRevision==unchecked(revision+1) && seller.Visible[0]==11 &&
+                    seller.StashCount==1 && inventory.Stash.Single()=="secret+light" && host.StashCount==0 &&
+                    b.StashCount+c.StashCount==1 && sales==3 && wallets.Balance(seller.LocalId)==59 &&
+                    wallets.Balance(host.LocalId)==101 && wallets.Balance(b.LocalId)+wallets.Balance(c.LocalId)==140,
+                    "stale withdrawal and replay leave the same-model replacement untouched");
+            }
             Check(seller.Choose(PoseSession.ListItem,tick,0,1),"list replacement assembly");
             Pump();
             Check(host.Offers[0].Token!=0 && host.Offers[0].Token!=stale.Token,"replacement requires fresh review");

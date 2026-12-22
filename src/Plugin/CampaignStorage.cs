@@ -129,7 +129,11 @@ namespace RetubedCoop
                     point = player.RightInteractionHand.ControllerRefTransform().position;
                 else
                 {
-                    if (!session.Tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 400) return false;
+                    if (!session.Tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 400)
+                    {
+                        if (trial && id == TradeParkOwner) Debug.Log("[TradePark] Refused withdrawal without fresh tracking.");
+                        return false;
+                    }
                     var pose = track.Latest.RightHand;
                     if (ItemLease.DistanceSquared(pose, track.Latest.Head) > 2.25f) return false;
                     point = new Vector3(pose.X, pose.Y, pose.Z);

@@ -1,5 +1,5 @@
 # Offline evidence only. Supply the host, original guest and restarted guest in order.
-param([Parameter(Mandatory)][ValidateCount(3,3)][System.IO.FileInfo[]]$Logs, [switch]$ShortSlides)
+param([Parameter(Mandatory)][ValidateCount(3,3)][System.IO.FileInfo[]]$Logs, [switch]$ShortSlides, [switch]$Interrupted)
 $ErrorActionPreference = 'Stop'
 $profiles = @()
 $lines = @()
@@ -17,7 +17,7 @@ for ($i = 0; $i -lt 3; $i++) {
     $report = @(Get-Content -LiteralPath $summary.FullName -TotalCount 3)
     if ($report.Count -ne 3 -or (Split-Path -Leaf $report[0]) -cne $log.Name -or
         $report[1] -cne 'exceptions: 0 (0 distinct)' -or $report[2] -cne 'no crash' -or
-        @($text -cmatch '^\[PortTest\] gap coverage final: ').Count -ne 1 -or
+        @($text -cmatch '^\[PortTest\] gap coverage final: ').Count -ne [int](!($Interrupted -and $i -eq 0)) -or
         $text -match '^\[(?:Error|Fatal)\s*:RETUBED Co-op\]|^\[Rejoin\] (?:FAIL|ERROR)|^\w[\w.]*Exception:') {
         throw "Unclean cold return log $($log.Name)."
     }
@@ -34,6 +34,18 @@ if ($Logs[0].CreationTimeUtc -gt $Logs[1].CreationTimeUtc -or $Logs[0].LastWrite
     throw 'Guest processes must belong to the same live host run.'
 }
 $server,$writer,$reader = $lines
+$cut = '^\[Tube\] PASS (?:committed|interrupted) before acknowledgement'
+if ($Interrupted) {
+    $commit = @($server -cmatch $cut)
+    $pending = @($reader -cmatch $cut)
+    if (!$ShortSlides -or $writer -cmatch $cut -or $commit.Count -ne 1 -or $pending.Count -ne 1 -or
+        $commit[0] -cnotmatch '^\[Tube\] PASS committed before acknowledgement id=([1-9]\d*) seed=-?[1-9]\d*$' -or
+        $pending[0] -cne "[Tube] PASS interrupted before acknowledgement id=$($Matches[1])") {
+        throw 'Missing or mismatched interruption evidence.'
+    }
+} elseif ($server -cmatch $cut -or $writer -cmatch $cut -or $reader -cmatch $cut) {
+    throw 'Unexpected interruption evidence.'
+}
 $prefix = '^\[Info\s+:RETUBED Co-op\] '
 $gap = @($server -cmatch '\[Rejoin\] fresh process ')
 if ($gap.Count -ne 1 -or $gap[0] -cnotmatch ($prefix + '\[Rejoin\] fresh process gapMs=(\d+) routes=1$')) {
@@ -61,9 +73,16 @@ if (@($writer -cmatch ($prefix + '\[Rejoin\] Saved guest return ticket\.$')).Cou
     @($writer -cmatch ($prefix + '\[Rejoin\] PASS quitting original guest\.$')).Count -ne 1 -or
     @($reader -cmatch ($prefix + '\[Rejoin\] Restored guest position and health\.$')).Count -ne 1 -or
     @($reader -cmatch ($prefix + '\[Rejoin\] PASS preserved guest damage and retained equipment\.$')).Count -ne 1 -or
-    @($reader -cmatch ($prefix + '\[Rejoin\] PASS live facility tracking resumed\.$')).Count -ne 1 -or
-    @($server -cmatch ($prefix + '\[Rejoin\] PASS live facility tracking resumed\.$')).Count -ne 1) {
+    @($reader -cmatch ($prefix + '\[Rejoin\] PASS live facility tracking resumed\.$')).Count -ne [int](!$Interrupted) -or
+    @($server -cmatch ($prefix + '\[Rejoin\] PASS live facility tracking resumed\.$')).Count -ne [int](!$Interrupted)) {
     throw 'Incomplete ticket, shutdown or native guest recovery.'
+}
+if ($Interrupted) {
+    $retained = @($reader -cmatch ($prefix + '\[Rejoin\] PASS preserved guest damage and retained equipment\.$'))
+    if ([array]::IndexOf($server,$commit[0]) -le [array]::IndexOf($server,$gap[0]) -or
+        [array]::IndexOf($reader,$pending[0]) -le [array]::IndexOf($reader,$retained[0])) {
+        throw 'Out-of-order interruption evidence.'
+    }
 }
 if ($server -cmatch '^\[Disconnect\] (Restored personal|Dropped wearable)') { throw 'Host transferred retained gear.' }
 
