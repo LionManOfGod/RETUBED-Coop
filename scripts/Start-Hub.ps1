@@ -154,13 +154,21 @@ $variables = @{
 }
 $guest = $null
 $failureMarker = $null
-if ($Smoke -and $Pair -and $Campaign -and !$HostAddress -and
+$shopHostMarker = $null
+$shopTrial = $Smoke -and $Pair -and $Campaign -and !$menu -and !$ResumeCampaign -and $CampaignSlot -eq 1 -and
+    $env:RETUBED_COOP_TRIAL_HUB_SHOPS -ceq "$Session" -and $env:RETUBED_COOP_TRIAL_GIVE -ceq 'hidden' -and
+    $env:RETUBED_COOP_TRIAL_SHOP_RESCUED -cin 'host','guest','slot','empty' -and !$env:RETUBED_COOP_TRIAL_REJOIN
+if ($Smoke -and $Pair -and $Campaign -and !$HostAddress -and ($shopTrial -or (
     $env:RETUBED_COOP_TRIAL_TRADE_PARK -eq '1' -and $env:RETUBED_COOP_TRIAL_TRADE -eq '1' -and
-    $env:RETUBED_COOP_TRIAL_REJOIN -eq 'write') {
+    $env:RETUBED_COOP_TRIAL_REJOIN -eq 'write'))) {
     # Bind the failure signal to this launch even when reusing a disposable profile.
     $nonce = [guid]::NewGuid().ToString('N')
     $variables.RETUBED_COOP_TRIAL_GUEST_NONCE = $nonce
     $failureMarker = Join-Path $profile "guest-failed.$nonce"
+    if ($shopTrial) {
+        # CheckShopRestore prepares and checks both fresh profile directories before launch.
+        $shopHostMarker = Join-Path $project "build/lab/PairGuest/profiles/$Session/host-failed.$nonce"
+    }
 }
 $previous = @{}
 $flags = @('--hub')
@@ -182,11 +190,12 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign, $withBank, $withRifle, $withShuffle, $failureMarker)
+            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign, $withBank, $withRifle, $withShuffle, $failureMarker, $shopTrial, $shopHostMarker)
             if ($failureMarker) { $ErrorActionPreference = 'Stop' }
             try {
                 # Stagger both Unity asset loads to limit peak disk and memory pressure.
                 Start-Sleep -Seconds 12
+                if ($shopHostMarker -and (Test-Path -LiteralPath $shopHostMarker -PathType Leaf)) { return }
                 & $script -Pair -FacilityShuffle:$withShuffle -Rifle:$withRifle -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Bank:$withBank -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
                 if ($withCampaign -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'write') {
                     $profiles = Join-Path (Split-Path -Parent (Split-Path -Parent $script)) 'build/lab/PairGuest/profiles'
@@ -211,18 +220,44 @@ try {
                 }
             } catch {
                 # Signal only a failed guest job, never a planned shutdown between processes.
-                if ($failureMarker) { Set-Content -LiteralPath $failureMarker -Value 'failed' -ErrorAction SilentlyContinue }
+                if ($failureMarker -and (!$shopTrial -or $_.Exception.Data['ShopGuestExit'] -ceq "$id")) {
+                    Set-Content -LiteralPath $failureMarker -Value 'failed' -ErrorAction SilentlyContinue
+                }
                 throw
             }
-        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent, $Rifle.IsPresent, $FacilityShuffle.IsPresent, $failureMarker
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent, $Rifle.IsPresent, $FacilityShuffle.IsPresent, $failureMarker, $shopTrial, $shopHostMarker
     }
-    & $python "$game\launch.py" @flags
-    $gameExitCode = $LASTEXITCODE
+    if ($shopTrial) {
+        $PSNativeCommandUseErrorActionPreference = $false
+        # launch.py can also fail before starting Unity. Require its native exit report.
+        $reportedExit = $null
+        & $python "$game\launch.py" @flags | ForEach-Object {
+            if ($_ -cmatch '^game exited, code (-?[0-9]+)$') { $reportedExit = [long]$Matches[1] }
+            $_
+        }
+        $gameExitCode = $LASTEXITCODE
+        if ($gameExitCode -and $null -ne $reportedExit -and
+            ($reportedExit -band 4294967295L) -eq ($gameExitCode -band 4294967295L)) {
+            if ($HostAddress) {
+                $failure = [InvalidOperationException]::new("Hub exited with code $gameExitCode")
+                $failure.Data['ShopGuestExit'] = "$Session"
+                throw $failure
+            }
+            # Signal before waiting for the guest, then drain the job normally.
+            Set-Content -LiteralPath $shopHostMarker -Value 'failed' -ErrorAction SilentlyContinue
+        }
+    } else {
+        & $python "$game\launch.py" @flags
+        $gameExitCode = $LASTEXITCODE
+    }
     if ($guest) {
         Wait-Job -Job $guest | Out-Null
         try {
             Receive-Job -Job $guest -ErrorAction Stop
             if ($guest.State -ne 'Completed') { throw "Guest job ended in state $($guest.State)" }
+        } catch {
+            if ($shopHostMarker -and $gameExitCode) { throw "Shop host exited with code $gameExitCode. Guest job reported $_" }
+            throw
         } finally {
             Get-Job -InstanceId $guest.InstanceId -ErrorAction SilentlyContinue | Remove-Job
         }

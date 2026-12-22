@@ -24,17 +24,18 @@ namespace RetubedCoop
         }
 
         private static Dictionary<ExternalReference,int> CaptureFlags() =>
-            LiveFlags().Flags.Where(p => p.Key.RefId != Cosmetics).ToDictionary(p => p.Key,p => p.Value);
+            HostMerchantFlags.Capture(LiveFlags().Flags.Where(p => p.Key.RefId != Cosmetics)
+                .ToDictionary(p => p.Key,p => p.Value));
 
         private static void RestoreFlags(Dictionary<ExternalReference,int> saved)
         {
             if (saved == null) return; // Pre-flag checkpoint.
             var data = LiveFlags();
             // Applying a snapshot must not fire quest rewards or flag change events.
-            foreach (var key in data.Flags.Keys.Where(k => k.RefId != Cosmetics).ToArray())
+            foreach (var key in data.Flags.Keys.Where(k => k.RefId != Cosmetics && !HostMerchantFlags.Preserve(k)).ToArray())
                 data.Flags.Remove(key);
             foreach (var pair in saved)
-                if (pair.Key.RefId != Cosmetics) data.Flags[pair.Key] = pair.Value;
+                if (pair.Key.RefId != Cosmetics && !HostMerchantFlags.Preserve(pair.Key)) data.Flags[pair.Key] = pair.Value;
             data.SetDirty();
         }
 

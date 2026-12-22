@@ -33,11 +33,25 @@ static partial class Program
         }
         void Reject(byte[] board)
         {
-            Check(OrderCard.Unpack(board,out var offers,out var tasks,out var visible)==null &&
+            Check(OrderCard.Unpack(board,out var offers,out var tasks,out var visible,out var shops)==null && shops == null &&
                 visible == null && offers == null && tasks == null,"invalid board cannot leak NPC visibility");
         }
         Reject(new byte[] {0,0,0,192,0,0}); // both visibility bits
-        for (int bit=7;bit<14;bit++)
+        for (uint mask=0; mask<=30; mask+=2)
+        {
+            foreach (bool? visible in new bool?[] { null,false,true })
+            {
+                var packed = OrderCard.Pack(none,stories,generated,visible,mask);
+                Check(OrderCard.Unpack(packed,out var list,out var jobs,out var npc,out var active)?.Length == 0 &&
+                    list.Count == 64 && jobs.Count == 1 && npc == visible && active == mask,
+                    "independent Hub shops preserve offers and Canned visibility");
+                Reject(packed[..^1]);
+            }
+            if (mask != 0) Reject(new byte[] {0,0,0,(byte)mask,0,0});
+        }
+        foreach (uint invalidMask in new uint[] {1,31,32,uint.MaxValue})
+            Check(OrderCard.Pack(none,shopMask:invalidMask) == null,"invalid shop bits");
+        foreach (int bit in new[] {7,13})
         {
             int invalid = 0x8000 | (1 << bit);
             Reject(new byte[] {0,0,(byte)invalid,(byte)(invalid >> 8),0,0});

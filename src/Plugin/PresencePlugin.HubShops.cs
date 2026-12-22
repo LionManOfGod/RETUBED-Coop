@@ -14,7 +14,7 @@ namespace RetubedCoop
     {
         // One observation after host order restoration / guest local capture,
         // before trial flags, shared stock, tills or co-op actor projections.
-        private void InspectHubShops()
+        private void InspectHubShops(int? nativeScene = null)
         {
             string token = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_SHOPS");
             string role = guest ? "Guest" : "Host";
@@ -22,6 +22,7 @@ namespace RetubedCoop
                 !FieldVendos.TrialProfile(role) || campaign.Transit.Requested || campaign.Rejoining != null ||
                 session.CampaignSeed.HasValue || session.Sandbox) return;
 
+            int sceneHandle = nativeScene ?? this.sceneHandle;
             void Log(string text) => Debug.Log($"[HubShops] role={role} {text}");
             string Id(Component component) => component ? component.GetInstanceID().ToString() : "none";
             string State(Behaviour item) => item

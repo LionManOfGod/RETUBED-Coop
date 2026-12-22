@@ -2,6 +2,35 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 host shop progress
+
+These 2026-12-22 tests used disposable profiles. Normal Lobby shop
+projection remains disabled. All successful pairs also exercised hidden
+Canned Meat and checked 18 solo entries across four roots.
+
+- Guest ahead (023319/023331) hid and restored an unlocked Starter shop.
+  The reverse direction failed during cleanup (023411/023423). Diagnostic
+  runs found a late native particle effect and a clothing joint on a
+  compound body. The first compound check rejected ordinary child transforms
+  at spawn (024204). The correction verifies the effect, original clothing,
+  children and joint endpoints. The host-ahead repeat (024514/024526)
+  passed and refused simulated unrelated and held parts.
+- Native flag redirection initially failed to install (024617). Matching
+  the actual base-class save call preserved both native dictionary reads.
+  Build `2846E37BC7CC086F8BC8D767A6491066EBF0966A6979088419753C83831AA1EB`
+  used a copy of the earlier Starter rescue. Two locked profiles saw the
+  shop while connected (024947/024959). Two unlocked profiles saw it
+  hidden with an empty host slot (025040/025052). All four returned to
+  local visibility without changing the original merchant flag.
+- Build `67BEECA07167DE81C10BB83275E3B47DB1540D271557C404F71CF5F93A433644`
+  repeated the saved slot with a guest purchase (025151/025203). The till
+  refused insufficient funds and a duplicate pending scan. A fresh scan
+  after interruption sold one M3 knife for 420. The uncollected item was
+  restored once, both peers matched item 25, and two ledger reopens after
+  pickup showed 16 of 17 boxes and no pending receipt. These were ledger
+  reopens within one pair. Test a fresh process and physical checkout.
+  `CheckLocal.ps1 -Compatibility` passed in 138 seconds on the checkout build.
+
 ## Protocol 71 same-count magazine swap
 
 On 2026-12-22 `CheckPrimerSwap.ps1` passed on

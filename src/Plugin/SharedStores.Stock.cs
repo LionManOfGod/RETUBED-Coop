@@ -37,6 +37,7 @@ namespace RetubedCoop
             {
                 if (!shop.isActiveAndEnabled || !shop.storeDef.TryGetAsset(out _)) continue;
                 RestoreParcels(shop);
+                if (guestShops?.Owns(shop) == true || HostManaged(shop)) continue;
                 var native = (List<StoreBox>)inventory.GetValue(shop);
                 if (!guest && !session.Playing && opened.Add(shop) && Rule(shop) != CampaignStock.Restock.Always &&
                     records.Read(Key(shop)) is IReadOnlyList<CampaignStock.Box> saved)
@@ -116,6 +117,8 @@ namespace RetubedCoop
 
         private void RestoreSolo(bool reload = false)
         {
+            IncludeGuestShopTills();
+            IncludeHostShopTills();
             // Unity does not send OnTriggerExit for destroyed colliders.
             // Drop outstanding overlaps before giving control back to solo.
             foreach (var till in tills)
@@ -134,7 +137,16 @@ namespace RetubedCoop
                     Object.Destroy(box.gameObject);
                 }
             foreach (var box in hidden)
-                if (box && box.store) box.gameObject.SetActive(true);
+            {
+                if (guest ? RestoreGuestBox(box) : RestoreHostBox(box)) box.gameObject.SetActive(true);
+                else if (guestOwners.ContainsKey(box) || hostOriginals.ContainsKey(box))
+                    HubShopRuntime.MerchantLost();
+            }
+            guestOwners.Clear();
+            GuestShopsReady = false;
+            hostOriginals.Clear();
+            hostRolls.Clear();
+            hostPublished.Clear();
             hidden.Clear();
             restored.Clear();
             opened.Clear();

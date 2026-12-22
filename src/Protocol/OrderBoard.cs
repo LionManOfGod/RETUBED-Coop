@@ -134,7 +134,7 @@ namespace RetubedCoop
         }
 
         internal static byte[] Pack(OrderCard[] cards, Dictionary<string,string> offers = null,
-            Dictionary<string,ProceduralOffer> procedural = null, bool? cannedMeatVisible = null)
+            Dictionary<string,ProceduralOffer> procedural = null, bool? cannedMeatVisible = null, uint? shopMask = null)
         {
             if (offers != null && offers.Count > MaxOffers) return null;
             using (var stream = new MemoryStream())
@@ -164,6 +164,11 @@ namespace RetubedCoop
                     }
                 }
                 int visibility = !cannedMeatVisible.HasValue ? 0 : cannedMeatVisible.Value ? CannedVisible : CannedHidden;
+                if (shopMask.HasValue)
+                {
+                    if ((shopMask.Value & ~30u) != 0) return null;
+                    visibility |= (int)((shopMask.Value | 1u) << 8);
+                }
                 writer.Write((ushort)((offers?.Count ?? 0) | visibility));
                 if (offers != null)
                 {
@@ -186,8 +191,13 @@ namespace RetubedCoop
             out Dictionary<string,ProceduralOffer> procedural) => Unpack(bytes,out offers,out procedural,out _);
 
         internal static OrderCard[] Unpack(byte[] bytes,out Dictionary<string,string> offers,
-            out Dictionary<string,ProceduralOffer> procedural,out bool? cannedMeatVisible)
+            out Dictionary<string,ProceduralOffer> procedural,out bool? cannedMeatVisible) =>
+            Unpack(bytes,out offers,out procedural,out cannedMeatVisible,out _);
+
+        internal static OrderCard[] Unpack(byte[] bytes,out Dictionary<string,string> offers,
+            out Dictionary<string,ProceduralOffer> procedural,out bool? cannedMeatVisible,out uint? shopMask)
         {
+            shopMask = null;
             offers = null;
             procedural = null;
             cannedMeatVisible = null;
@@ -217,7 +227,9 @@ namespace RetubedCoop
                     }
                     int header = reader.ReadUInt16();
                     int visibility = header & VisibilityMask;
-                    int offerCount = header & ~VisibilityMask;
+                    int shops = (header >> 8) & 31;
+                    if (shops != 0 && (shops & 1) == 0) return null;
+                    int offerCount = header & ~(VisibilityMask | 0x1f00);
                     if (visibility == VisibilityMask || offerCount > MaxOffers) return null;
                     var decoded = new Dictionary<string,string>(offerCount,StringComparer.Ordinal);
                     for (int i=0;i<offerCount;i++)
@@ -231,6 +243,7 @@ namespace RetubedCoop
                     if (generated == null || stream.Position != stream.Length) return null;
                     offers = decoded;
                     procedural = generated;
+                    if (shops != 0) shopMask = (uint)(shops & 30);
                     if (visibility != 0) cannedMeatVisible = visibility == CannedVisible;
                     return cards;
                 }

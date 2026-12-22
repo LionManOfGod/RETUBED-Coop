@@ -190,8 +190,31 @@ if ($hub -notin $objectives -or $hub -in (Get-SelectedPlanNames -Work C3) -or $h
 }
 $hubAction = ($doors | Where-Object Session -eq $hub).Action
 foreach ($case in './scripts/Start-Hub.ps1 -Pair -Campaign','GREETING=1 ASSIGNMENT=1 TWO_BUTTONS=1',
-                  'GREETING=1 ASSIGNMENT=story','GIVE=1','GIVE=reward','./tests/CheckThreat.ps1','./tests/CheckThreat.ps1 -Second','./tests/CheckHiddenNpc.ps1') {
+                  'GREETING=1 ASSIGNMENT=story','GIVE=1','GIVE=reward','./tests/CheckThreat.ps1','./tests/CheckThreat.ps1 -Second') {
     if (!$hubAction.Contains($case)) { throw "Missing Hub case $case" }
+}
+# Focused assignments keep the short hidden pair. The related shop matrix
+# covers that same check and consumes one Starter release, even across groups.
+$focusedHub = @(& "$PSScriptRoot/PlanChecks.ps1" -Work C2 6>$null)
+if ('Hub shop restoration' -in $focusedHub.Session -or
+    @($focusedHub | Where-Object { $_.Action.Contains('./tests/CheckHiddenNpc.ps1') }).Count -ne 1) {
+    throw 'Expected focused hidden NPC coverage.'
+}
+foreach ($plan in @(@{},@{Work='C2';Related=$true},@{Work='C3';Related=$true},
+                    @{Work='C4';Related=$true},@{Work='E1';Related=$true},@{Group='Transactions','Campaign';Related=$true})) {
+    $rows = @(& "$PSScriptRoot/PlanChecks.ps1" @plan 6>$null)
+    $shop = @($rows | Where-Object Session -eq 'Hub shop restoration')
+    $commands = $rows.Action -join ' '
+    $writer = './tests/CheckStarterMeat.ps1 -RescuedRole Release -InspectHubShops'
+    if ($shop.Count -ne 1 -or $commands.Contains('CheckHiddenNpc.ps1') -or
+        [regex]::Matches($commands,'CheckStarterMeat\.ps1 -RescuedRole Release').Count -ne 1 -or
+        !$commands.Contains($writer) -or $commands.IndexOf($writer) -gt $commands.IndexOf('-HostCheckpoint <starter>') -or
+        [regex]::Matches($commands,'CheckShopRestore\.ps1').Count -ne 3 -or
+        !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 for both local directions') -or
+        !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 -HostCheckpoint <starter> -Checkout') -or
+        !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 -EmptyHostSlot')) {
+        throw 'Expected one Starter release and all four Hub shop pairs, without a second hidden pair.'
+    }
 }
 $merchants = @($doors | Where-Object Session -eq 'Merchant rooms')
 if ($merchants.Count -ne 1 -or !$merchants[0].Action.Contains('./tests/CheckStarterMeat.ps1')) {

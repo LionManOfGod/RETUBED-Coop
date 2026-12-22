@@ -106,6 +106,85 @@ namespace RetubedCoop
 
         private SceneCleanup cleanup;
 
+        private bool shopTrial, shopReader;
+        private HubManager shopHub;
+        private uint? nativeShopMask;
+        private HubNpc.GuestShops guestProjection;
+        private bool overlayTrial;
+        private HostMerchantFlags hostFlags;
+
+        private void InstallShopTrial()
+        {
+            if (!pair || !smoke || menu || launchId == Guid.Empty ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_SHOPS") != launchId.ToString("D")) return;
+            string selected = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SHOP_RESCUED");
+            if (string.IsNullOrEmpty(selected)) return; // Census-only run.
+            string target = Environment.GetEnvironmentVariable("RETUBED_COOP_HOST");
+            shopReader = !string.IsNullOrEmpty(target);
+            bool independent = selected is "slot" or "empty";
+            if (lostHostTrial || !string.IsNullOrEmpty(RejoinTrial) ||
+                !FieldVendos.TrialProfile(shopReader ? "Guest" : "Host") ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_BIND") != "127.0.0.1" ||
+                shopReader && target != "127.0.0.1" ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT") != "1" ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_RESUME") == "1" ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") != "hidden" ||
+                independent != (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOST_STOCK") == "1") ||
+                !independent && selected is not ("guest" or "host"))
+                throw new InvalidOperationException("Invalid disposable shop trial.");
+            for (var dir = new DirectoryInfo(profileFolder); dir != null; dir = dir.Parent)
+                if (!dir.Exists || (dir.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("Unexpected shop trial profile directory.");
+            shopTrial = true;
+            overlayTrial = independent && !shopReader;
+            if (overlayTrial) HostShopLifetime.Install();
+            if (shopReader) GuestShopLifetime.Install();
+        }
+
+        private bool PrepareShopTrial()
+        {
+            if (returned || session.Playing || session.Sandbox || campaign.Transit.Requested ||
+                campaign.Rejoining != null || hubNpc?.HiddenTest != true || guest != shopReader)
+                throw new InvalidOperationException("Unexpected station in shop trial.");
+            shopHub = UnityEngine.Object.FindFirstObjectByType<HubManager>();
+            if (!shopHub || shopHub.gameObject.scene != SceneManager.GetActiveScene()) return false;
+            if (!guest) return overlayTrial || (nativeShopMask ??= HubShopRuntime.NativeVisibility(shopHub)).HasValue;
+            if (GuestShopLifetime.Faulted || GuestShopLifetime.Pending)
+                throw new InvalidOperationException("Unclean guest shop startup.");
+            var shops = UnityEngine.Object.FindObjectsByType<Store>(FindObjectsInactive.Include,FindObjectsSortMode.None)
+                .Where(s => s && s.gameObject.scene == shopHub.gameObject.scene).ToArray();
+            return shops.Length == 5 && shops.All(GuestShopLifetime.Ready) &&
+                UnityEngine.Object.FindObjectsByType<StoreCheckOut>(FindObjectsInactive.Include,FindObjectsSortMode.None)
+                    .Where(t => t && t.gameObject.scene == shopHub.gameObject.scene).All(GuestShopLifetime.Idle);
+        }
+
+        private void ObserveOriginalHostShop(HubManager hub)
+        {
+            if (!overlayTrial || !shopHub || shopHub != hub || shopRestore != null)
+                throw new InvalidOperationException("Invalid native host shop observation.");
+            int nativeScene = hub.gameObject.scene.handle;
+            InspectHubShops(nativeScene);
+            BeginShopRestoreTrial(nativeScene,() => HostShopLifetime.ReadyForSales,RetireHostShopTrial);
+        }
+
+        private static bool RetireHostShopTrial()
+        {
+            if (HostShopLifetime.Faulted) throw new InvalidOperationException("Host shop lifetime fault.");
+            bool retired = HostShopLifetime.Retire();
+            bool drained = HostShopRoll.Drain();
+            return retired && drained && !HostShopLifetime.Pending;
+        }
+
+        private bool CheckShopView()
+        {
+            if (shopRestore == null || !shopHub || shopHub.gameObject.scene.handle != sceneHandle)
+                throw new InvalidOperationException("Missing native shop observation.");
+            if (!guest) return wrist.ShopMask.HasValue;
+            if (GuestShopLifetime.Faulted || guestProjection == null)
+                throw new InvalidOperationException("Guest shop projection unavailable.");
+            return stores.GuestShopsReady && guestProjection.Apply(wrist.ShopMask);
+        }
+
         private void Awake()
         {
             string key = Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION");
@@ -131,6 +210,7 @@ namespace RetubedCoop
                 profileFolder = expected;
                 clock.Start();
                 menu = Environment.GetEnvironmentVariable("RETUBED_COOP_MENU") == "1";
+                InstallShopTrial();
                 if (menu)
                 {
                     if (smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PRIVATE") == "1")
@@ -153,6 +233,8 @@ namespace RetubedCoop
         private void Connect(IPAddress local, IPEndPoint host, Guid id, bool depart)
         {
             guest = host != null;
+            if (shopTrial && (!depart || guest != shopReader || launchId != id || session != null || shopRestore != null))
+                throw new InvalidOperationException("Shop trial needs one fresh pair.");
             uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
             session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom);
             difficulty = new RoomDifficulty(session, pair && depart &&
@@ -173,6 +255,12 @@ namespace RetubedCoop
                     string slotFolder = Path.Combine(data, "slot-" + slot);
                     storage = new CampaignStorage(session, wallets, slotFolder, smoke, rewardBuffer);
                     orders = new CampaignOrders(slotFolder, smoke, storage);
+                    if (overlayTrial)
+                    {
+                        hostFlags = new HostMerchantFlags();
+                        hostFlags.BeforeProjection = ObserveOriginalHostShop;
+                        orders.MerchantFlags = hostFlags;
+                    }
                 }
                 if (guest) session.RestorePosition = (head,height) =>
                 {
@@ -382,6 +470,7 @@ namespace RetubedCoop
                         hubNpc ??= new HubNpc(guest,smoke && pair && !returned ?
                             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") : null);
                         if (!hubNpc.Prepared) return;
+                        if (shopTrial && !PrepareShopTrial()) return;
                         if (!guest && !orders.TryPrepareHub(beforeGuest,now)) return;
                     }
                     player = candidate;
@@ -404,7 +493,11 @@ namespace RetubedCoop
                         }
                         if (smoke && pair && !returned)
                         {
-                            InspectHubShops();
+                            if (!overlayTrial)
+                            {
+                                InspectHubShops();
+                                if (shopTrial) BeginShopRestoreTrial();
+                            }
                             campaign.PrepareRescueTrial();
                             campaign.PrepareStarterTrial();
                             campaign.PrepareOfficeTrial();
@@ -495,6 +588,13 @@ namespace RetubedCoop
                             stashPanel = new StashPanel(session, items, shared, smoke && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
                         }
                         if (campaign != null && !session.Sandbox) stores = new SharedStores(session,squad,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
+                        if (shopTrial)
+                        {
+                            if (shopRestore == null || stores == null || !shopHub || session.Playing)
+                                throw new InvalidOperationException("Missing shop trial baseline.");
+                            if (guest) guestProjection = stores.BindGuestShops(shopHub);
+                            else if (overlayTrial) stores.BindHostShops(shopHub,hostFlags.Visibility());
+                        }
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
                             id => (id == session.LocalId || session.ProfilesReady) && session.CanInteract(id),
                             guest, bankingTrial || CashRestart, stores);
@@ -570,6 +670,14 @@ namespace RetubedCoop
                 if (hubNpc != null && !guest)
                 {
                     wrist.CannedMeatVisible = hubNpc.HostVisible;
+                    if (shopTrial)
+                    {
+                        if (overlayTrial && HostShopLifetime.Faulted)
+                            throw new InvalidOperationException("Host merchant failed before publication.");
+                        if (!overlayTrial) wrist.ShopMask = nativeShopMask;
+                        else if (!HostShopLifetime.ReadyForSales) wrist.ShopMask = null;
+                        else wrist.ShopMask ??= hostFlags.Visibility();
+                    }
                     npcReady = hubNpc.Apply(wrist.CannedMeatVisible);
                 }
                 wrist?.Tick(session, now, greetings);
@@ -636,7 +744,8 @@ namespace RetubedCoop
                         {
                             if (smoke && sandboxItems != null) frame = sandboxItems.Reach(frame, now);
                             else if (smoke && stashPanel != null && !(stashPanel.Verified && deliveries?.ThreatTwo == true))
-                                frame = stores?.Testing == true && stashPanel.Verified ? stores.Reach(frame) : stashPanel.Reach(frame);
+                                frame = stores?.Testing == true && stashPanel.Verified && (!shopTrial || CheckShopView())
+                                    ? stores.Reach(frame) : stashPanel.Reach(frame);
                             else if (handoff != null) frame = handoff.Reach(shared, appearance.Mounts(frame), now);
                             else if (!smoke)
                             {
@@ -768,11 +877,13 @@ namespace RetubedCoop
                 }
                 if (hubNpc?.HiddenTest == true)
                 {
+                    if (shopTrial && (!CheckShopView() || stores.Testing)) return;
                     if (!npcReady || stashPanel?.Verified != true) return;
                     if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 7000 : 9500);
                     if (now < hubVerifiedAt) return;
+                    if (shopTrial && !CheckShopRestoreTrial(wrist.ShopMask)) return;
                     StopSession();
-                    StartCoroutine(QuitAfterCleanup());
+                    StartCoroutine(shopTrial ? FinishShopRestoreTrial() : QuitAfterCleanup());
                     return;
                 }
                 if (deliveries != null && (deliveries.ThreatTrial || ReadSecondDelivery))
@@ -1564,7 +1675,15 @@ namespace RetubedCoop
             // Travel calls LeaveScene before native hand serialization.
             // Only release the desktop grips early at session shutdown.
             appearance?.ReleaseTravelHands();
-            LeaveScene();
+            try { LeaveScene(); }
+            finally
+            {
+                if (overlayTrial)
+                {
+                    hostFlags?.Dispose();
+                    hostFlags = null;
+                }
+            }
             campaign?.Dispose();
             campaign = null;
             storage?.Dispose();
@@ -1634,6 +1753,14 @@ namespace RetubedCoop
             stashPanel = null;
             recycler?.Dispose();
             recycler = null;
+            if (shopTrial)
+            {
+                if (shopReader) GuestShopLifetime.Retire();
+                else if (overlayTrial) hostFlags?.LeaveHub();
+                guestProjection = null;
+                shopHub = null;
+                nativeShopMask = null;
+            }
             stores?.Dispose();
             stores = null;
             bank?.Dispose();
@@ -1679,7 +1806,19 @@ namespace RetubedCoop
         private void OnDestroy()
         {
             try { startupTrial?.UnpatchSelf(); CloseStation(); StopSession(); cleanup?.Dispose(); }
-            finally { LostHostGuard.End(); }
+            finally
+            {
+                try
+                {
+                    if (shopTrial && shopReader) GuestShopLifetime.Dispose();
+                    if (overlayTrial)
+                    {
+                        HostShopRoll.Drain();
+                        HostShopLifetime.Dispose();
+                    }
+                }
+                finally { LostHostGuard.End(); }
+            }
         }
     }
 }

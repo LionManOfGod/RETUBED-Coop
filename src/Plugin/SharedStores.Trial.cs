@@ -19,6 +19,10 @@ namespace RetubedCoop
         private int originalCount;
         private int price, solo;
         private bool funded;
+        private readonly bool starterCheckout;
+        private const string StarterProduct = "extref://footlong.base/M3TrenchKnife";
+        private Dictionary<uint,CampaignStock.Box> unsold;
+        private ulong projectedBuyer;
         private readonly bool handheld;
         private long scanAt;
         private TrackedPose initial;
@@ -41,7 +45,10 @@ namespace RetubedCoop
             }
             if (target == 0)
             {
-                var offer = shared.States().FirstOrDefault(x => x.Stock.Price > 0);
+                var offer = starterCheckout
+                    ? shared.States().SingleOrDefault(x => x.Stock.Price > 0 && x.Stock.Quantity == 1 &&
+                        shared.Catalog.TryGetValue(x.Stock.Product,out var item) && item.RefId.ToString() == StarterProduct)
+                    : shared.States().FirstOrDefault(x => x.Stock.Price > 0);
                 if (offer.Id == 0) return shared.Request(frame,false,false);
                 initial = offer.Pose;
                 target = offer.Id;
@@ -101,6 +108,20 @@ namespace RetubedCoop
                     originalCount = stock.Count(x => x && x.store == trialShop);
                     if (!shared.Catalog.TryGetId(box.Contents,out product)) throw new InvalidOperationException("Missing product.");
                     price = box.PriceWithDiscount;
+                    if (starterCheckout)
+                    {
+                        if (target == 0 || !HostManaged(trialShop) || MerchantBit(trialShop) != 2 ||
+                            !HostShopLifetime.ReadyForSales || !HostShopLifetime.AllowsCheckout(trialShop) ||
+                            box.Contents.RefId.ToString() != StarterProduct || price <= 0 || box.ContentsQuantity != 1 ||
+                            hidden.Any(x => x && x.store == trialShop) || records.Reopen().Deliveries.Count != 0 ||
+                            originalCount < 2 || Rule(trialShop) == CampaignStock.Restock.Always)
+                            throw new InvalidOperationException("Expected a projected Starter knife on persistent shelves.");
+                        projectedBuyer = buyer;
+                        unsold = shelves.Where(p => p.Key && p.Key.store == trialShop && p.Key != box)
+                            .ToDictionary(p => shared.LooseId(p.Key.GetComponent<Interactable>()),p => p.Value);
+                        if (unsold.Count != originalCount - 1 || unsold.ContainsKey(0))
+                            throw new InvalidOperationException("Missing Starter shelf identity.");
+                    }
                     if (handheld) break;
                     var till = tills.First(x => x.store == box.store && x.type == StoreCheckOut.Type.Static);
                     movedTill = till;
@@ -169,6 +190,31 @@ namespace RetubedCoop
         private void VerifyReload()
         {
             if (movedTill) movedTill.transform.SetPositionAndRotation(originalPoint,originalTurn);
+            if (starterCheckout)
+            {
+                // Keep native stock hidden until the regular disconnect observer runs.
+                for (int i=0;i<2;i++)
+                {
+                    if (!RefreshHostShops()) throw new InvalidOperationException("Lost host shop readiness.");
+                    var disk = records.Reopen();
+                    disk.RequireClean();
+                    var saved = disk.Read(Key(trialShop))?.ToList();
+                    if (saved == null || saved.Count != unsold.Count || disk.Deliveries.Count != 0 || parcels.Count != 0 ||
+                        wallets.Account(projectedBuyer).Balance != 0 || wallets.Balance(session.LocalId) != 0 ||
+                        stock.Count(x => x && x.store == trialShop) != unsold.Count)
+                        throw new InvalidOperationException("Projected sale did not persist.");
+                    foreach (var pair in unsold)
+                    {
+                        var body = shared.FindBody(pair.Key);
+                        if (!body || !body.TryGetComponent<StoreBox>(out var box) || box.store != trialShop ||
+                            !stock.Contains(box) || !shelves.TryGetValue(box,out var current) ||
+                            !current.Equals(pair.Value) || !saved.Remove(pair.Value))
+                            throw new InvalidOperationException("Starter shelf changed on repeat refresh.");
+                    }
+                }
+                Debug.Log($"[ShopSale] PASS Starter before={originalCount} after={unsold.Count} reopens=2 receipts=0");
+                return;
+            }
             var originals = hidden.Where(x => x && x.store == trialShop).ToArray();
             var expected = shelves.Where(pair => pair.Key && pair.Key.store == trialShop)
                 .Select(pair => pair.Value).ToList();
@@ -217,6 +263,12 @@ namespace RetubedCoop
                 if (box.Purchased || parcels.Count != 0 || records.Reopen().Deliveries.Count != 0 ||
                     wallets.Account(buyer).Balance != amount || shared.LooseId(box.GetComponent<Interactable>()) != target)
                     throw new InvalidOperationException("Interrupted scan changed stock or charged the buyer.");
+                if (starterCheckout)
+                {
+                    if (buyer != projectedBuyer || Checkout(movedTill,box,buyer).MoveNext())
+                        throw new InvalidOperationException("Repeated scan accepted during checkout.");
+                    Debug.Log("[ShopSale] PASS repeated pending scan refused");
+                }
                 retried = true;
                 Debug.Log("[Store] PASS fresh scan after interrupted checkout with wallet and stock intact");
                 return;
@@ -257,6 +309,9 @@ namespace RetubedCoop
             // Forget every spawned product before the first item broadcast, then
             // rebuild the public pickup entirely from the committed slot.
             var expected = records.Deliveries.Single();
+            if (starterCheckout && (expected.Shop != Key(trialShop) || expected.Product != product ||
+                records.Reopen().Deliveries.Single().Id != expected.Id || buyer != projectedBuyer))
+                throw new InvalidOperationException("Wrong Starter sale receipt.");
             ClearParcels();
             records.ReloadTrial();
             RestoreParcels(trialShop);

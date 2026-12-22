@@ -50,7 +50,12 @@ cannot fit, the host sends the cards with zero offers.
 
 Protocol 66 uses the top two bits of the story offer count for Canned Meat
 visibility. Values 00, 01 and 10 mean unspecified, hidden and visible.
-Reject 11 or a count above 64 in the remaining 14 bits. This adds no bytes.
+Reject 11. Protocol 72 uses bit 8 for a known merchant list and bits
+9–12 for Starter, Pocket, Fashion and Hoarding Meat respectively.
+A known empty list hides all four shops. No list leaves local state
+unspecified. Reject shop bits without bit 8, reserved bits 7 and 13
+and counts above 64. This adds no bytes. The shop projection currently
+runs only in disposable Hub tests.
 The visibility bits survive both fallback encodings even when no offers fit.
 Guests use only a complete board for this Hub. They keep their own rescue
 flag. Facilities leave the field unspecified.
@@ -332,7 +337,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 71 |
+| 2 | Version 72 |
 | 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -1260,7 +1265,7 @@ Both clients enumerate up to 200 active doors in world position and yaw
 order. The map check includes door transforms and each control's action. For multiple controls it also includes position rounded to centimetres and forward vector. Only otherwise indistinguishable controls use the hierarchy path and component ordinal. The host
 sends type 10 every 100 ms. Each snapshot carries a 240-byte base.
 Byte 32 starts the sequence word. The next word contains the door count
-in its low byte and the coin lock count in bits 16–23. Protocol 71
+in its low byte and the coin lock count in bits 16–23. Protocol 72
 uses bit 8 for a known Canned Meat encounter and bit 9 for release.
 Bits 24–27 indicate known merchant encounters and bits 28–31 their
 respective releases, in the same merchant order as Load. Bits 10–14

@@ -57,7 +57,7 @@ namespace RetubedCoop
         {
             var item = shared.FindBody(id);
             if (!item || !shared.Matches(item,epoch) || !item.TryGetComponent<StoreBox>(out var box) ||
-                !stock.Contains(box) || amount != box.PriceWithDiscount) return;
+                !stock.Contains(box) || (hostMerchants != null && !HostShopLifetime.AllowsCheckout(box.store)) || amount != box.PriceWithDiscount) return;
             var scanner = tills.FirstOrDefault(t => t && t.isActiveAndEnabled && t.store == box.store &&
                 t.type == StoreCheckOut.Type.Handheld);
             if (scanner) scanner.StartCoroutine(Checkout(scanner,box,buyer,pose));

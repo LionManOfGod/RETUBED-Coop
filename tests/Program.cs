@@ -1292,6 +1292,7 @@ static partial class Program
         OutletMigration();
         OrderTests();
         HubOrderVisibility();
+        ShopBoardTransport();
         RescueRoom();
         LootSelection();
         DatagramRecovery();

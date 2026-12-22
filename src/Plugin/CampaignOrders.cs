@@ -160,6 +160,7 @@ namespace RetubedCoop
         }
 
         private HubRestore prepared;
+        internal HostMerchantFlags MerchantFlags;
 
         private HubRestore PrepareRestore(Data beforeGuest, long now)
         {
@@ -201,6 +202,17 @@ namespace RetubedCoop
             var hub = UnityEngine.Object.FindFirstObjectByType<HubManager>();
             if (hub)
             {
+                if (MerchantFlags != null)
+                {
+                    MerchantFlags.Prepare(pending,ReferenceEquals(pending.Restore,pending.BeforeGuest)
+                        ? null : (pending.Restore as Checkpoint)?.CoopFlags);
+                    if (!MerchantFlags.PrepareMerchants(hub))
+                    {
+                        if (now - pending.Started >= 10000)
+                            throw new TimeoutException("Host shop baseline was not ready.");
+                        return false;
+                    }
+                }
                 // Only enable here. Projection after Open owns hiding local-only NPCs.
                 if (!CannedMeatVisible(hub,pending.Flags)) return true;
                 if (hub.cannedMeat)

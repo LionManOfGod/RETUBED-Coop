@@ -37,6 +37,13 @@ namespace RetubedCoop
             string test = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STORE");
             trial = smoke && !session.Playing && test is "1" or "handheld";
             handheld = trial && test == "handheld";
+            starterCheckout = trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SHOP_RESCUED") == "slot";
+            if (starterCheckout && (handheld || !FieldVendos.TrialProfile(guest ? "Guest" : "Host") ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_SHOPS") != Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION") ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") != "hidden" ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOST_STOCK") != "1" ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE"))))
+                throw new InvalidOperationException("Invalid projected checkout fixture.");
             active = this;
             try
             {
@@ -97,6 +104,16 @@ namespace RetubedCoop
         public void Update(long time,bool ready)
         {
             now = time;
+            if (guestShops != null)
+            {
+                GuestShopsReady = HideGuestShopStock();
+                if (!GuestShopsReady) return;
+            }
+            if (hostMerchants != null)
+            {
+                if (!RefreshHostShops()) return;
+                HostShopLifetime.AdmitSales();
+            }
             if (now >= nextSearch)
             {
                 nextSearch = now + 1000;
@@ -126,6 +143,7 @@ namespace RetubedCoop
         private IEnumerator Checkout(StoreCheckOut till,StoreBox box,ulong buyer,TrackedPose? scanner = null)
         {
             if (guest || !session.CanInteract(buyer) || !stock.Contains(box) || !Matches(till,box,scanner) || !session.ProfilesReady) yield break;
+            if ((hostMerchants != null && !HostShopLifetime.AllowsCheckout(box.store))) yield break;
             var item = box.GetComponent<Interactable>();
             var member = squad.StandingMember(buyer);
             if (member == null) yield break;
@@ -142,7 +160,7 @@ namespace RetubedCoop
                     box.Contents != product || box.ContentsQuantity != quantity || !shared.Matches(item,epoch) ||
                     shared.CurrentHolder(item,now) != buyer || !session.ProfilesReady) yield break;
                 if (trial && funded) CheckDelayedScan(member,buyer,price,box);
-                if (member.InteractionRevision != revision) yield break;
+                if (member.InteractionRevision != revision || (hostMerchants != null && !HostShopLifetime.AllowsCheckout(box.store))) yield break;
                 bool paid = price <= wallets.Balance(buyer) && !box.store.DisallowCheckout() && Deliver(box,buyer,price);
                 if (!paid)
                 {
