@@ -481,7 +481,7 @@ namespace RetubedCoop
         {
             Transit?.Detach();
             if (reservedLoadout) wallets.Cancel(network.LocalId);
-            if (!client) network.CaptureRescueRoom = null;
+            if (!client) network.CaptureRoomEligibility = null;
             if (active == this) active = null;
             FacilityDrones.Uninstall(network);
             patch.UnpatchSelf();
@@ -621,7 +621,12 @@ namespace RetubedCoop
             if (!loading && session.RecoveryStage > 0)
             {
                 currentStage = session.RecoveryStage;
-                if (guest) Transit.Prepare(session.RecoveryKey,currentStage,session.CampaignSeed.Value,session.RescueRoomEligible);
+                if (guest)
+                {
+                    if (smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == "read")
+                        Transit.ProbeStagedGuest(session.RecoveryKey,currentStage,session.CampaignSeed.Value,session.RoomEligibility);
+                    Transit.Prepare(session.RecoveryKey,currentStage,session.CampaignSeed.Value,session.RoomEligibility);
+                }
             }
             if (session.StageNumber != currentStage)
             {
@@ -659,7 +664,7 @@ namespace RetubedCoop
                 if (!score) return true;
                 if (scoreboardAt == 0) scoreboardAt = now + 1000;
                 if (now < scoreboardAt) return true;
-                Transit.Stage(expectedLevel,currentStage,session.RescueRoomEligible);
+                Transit.Stage(expectedLevel,currentStage,session.RoomEligibility);
                 Transit.DeferArrivalTrial = smoke && guest && ChainTrial && currentStage == 1 &&
                     Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == "write" &&
                     Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DELAY_ARRIVAL") == "1";
@@ -725,6 +730,9 @@ namespace RetubedCoop
             var map = facility.levelGen.level.layout;
             if (map.rooms.Count == 0) throw new InvalidOperationException("Empty generated facility.");
             if (rescuedRole != null) CheckRescueLayout();
+            CheckStarterLayout();
+            CheckOfficeLayout();
+            CheckHoardingLayout();
             if (smoke && FullTrial)
             {
                 var point = run.currentStage;

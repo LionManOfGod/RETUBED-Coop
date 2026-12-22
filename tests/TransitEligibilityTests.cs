@@ -1,0 +1,84 @@
+using System;
+using System.Net;
+using System.Threading;
+using RetubedCoop;
+
+static partial class Program
+{
+    static void TransitEligibilityTests()
+    {
+        bool Valid(int version,bool? rescue,uint? rooms) =>
+            TransitEligibility.Valid(version,rescue,rooms,false,null);
+        bool Guest(int version,bool? rescue,uint? rooms,uint? host) =>
+            TransitEligibility.Valid(version,rescue,rooms,true,host);
+
+        foreach (int version in new[]{1,2})
+        {
+            Check(Valid(version,null,null) && Guest(version,null,null,0x1f),"legacy checkpoint without decisions");
+            Check(!Valid(version,false,null) && !Valid(version,null,0) && !Valid(version,true,1),
+                "legacy checkpoint cannot claim newer decisions");
+        }
+        Check(!Valid(0,null,null) && !Valid(5,true,31),"invalid checkpoint version");
+        Check(!Valid(3,null,null) && !Valid(3,true,1) && !Valid(3,null,0),"v3 requires only the rescue flag");
+        Check(!Valid(4,null,null) && !Valid(4,false,null) && !Valid(4,null,0),"v4 requires both fields");
+        Check(!Guest(3,true,null,null) && !Guest(4,false,0,null),"missing host decision");
+        foreach (uint invalid in new[]{32u,0x80000001u,uint.MaxValue})
+        {
+            bool bit = (invalid & 1u) != 0;
+            Check(!Valid(4,bit,invalid) && !Guest(3,bit,null,invalid) &&
+                !Guest(4,bit,invalid,invalid),"unknown eligibility bit");
+        }
+
+        for (uint mask=0;mask<=31;mask++)
+        {
+            bool bit = (mask & 1u) != 0;
+            Check(Valid(3,bit,null) && Guest(3,bit,null,mask) && !Guest(3,!bit,null,mask),
+                "v3 checks only bit zero");
+            Check(Valid(4,bit,mask) && !Valid(4,!bit,mask) && !Guest(4,!bit,mask,mask),
+                "v4 must retain the matching v3 decision");
+            for (uint host=0;host<=31;host++)
+                Check(Guest(4,bit,mask,host)==(mask==host),"exact v4 guest and host agreement");
+        }
+
+        void Recover(int version,bool? rescue,uint? rooms,uint live,uint expected)
+        {
+            Check(Valid(version,rescue,rooms),"valid host recovery");
+            int reads = 0;
+            uint ReadFlags() { reads++; return live; }
+            var session = Guid.NewGuid();
+            var transition = Guid.NewGuid();
+            var local = new IPEndPoint(IPAddress.Loopback,0);
+            const uint hub = 1234u ^ 0x434F4F50u;
+            using var host = new PoseSession(session,hub,local) {
+                CampaignEnabled=true,
+                CaptureRoomEligibility=()=>TransitEligibility.Restore(rescue,rooms,ReadFlags)
+            };
+            using var guest = new PoseSession(session,hub,local,host.LocalEndpoint) {
+                CampaignEnabled=true,
+                CaptureRoomEligibility=()=>throw new Exception("guest sampled flags during recovery")
+            };
+            host.SetProfile(Guid.NewGuid());
+            guest.SetProfile(Guid.NewGuid());
+            guest.Publish(Frame(1,10));
+            guest.Pump(10);
+            Check(SpinWait.SpinUntil(() => {
+                host.Pump(20);
+                return host.Tracks.ContainsKey(guest.LocalId) && host.ProfilesReady;
+            },1000),"checkpoint peers registered");
+
+            host.StartCampaign(777,30,CampaignRoute.Shuffled | 1u,transition,2);
+            Check(SpinWait.SpinUntil(() => { guest.Pump(40); return guest.CampaignSeed.HasValue; },1000),
+                "checkpoint Load received");
+            Check(reads==(version==4 ? 0 : 1) && host.RoomEligibility==expected &&
+                guest.RecoveryKey==transition && guest.StageNumber==2 && guest.RoomEligibility==expected &&
+                Guest(version,rescue,rooms,guest.RoomEligibility),"recovered decision before generation");
+        }
+        Recover(1,null,null,0x12,0x12);
+        Recover(2,null,null,0x0d,0x0d);
+        Recover(3,false,null,0x1f,0x1e);
+        Recover(3,true,null,0x14,0x15);
+        Recover(4,false,0,0x1f,0);
+        Recover(4,true,0x19,0x06,0x19);
+        Console.WriteLine("PASS v1-v4 transit eligibility, legacy capture and exact guest Load agreement");
+    }
+}

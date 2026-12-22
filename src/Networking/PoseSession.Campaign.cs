@@ -9,10 +9,14 @@ namespace RetubedCoop
         // Each transition uses the previous room for control and a fresh room for gameplay.
         private const int TravelSize = 48;
         private enum Travel : uint { Load = 1, Ready, Play, Reject }
-        // Only Load carries this decision. Options describe the entire route.
-        private const uint RescueRoomFlag = 1u << 8;
-        public Func<bool> CaptureRescueRoom { get; set; }
-        public bool RescueRoomEligible { get; private set; }
+        // Only Load carries stage eligibility. Options describe the entire route.
+        // Bits 0..4 are Canned, Starter, Pocket, Fashion and Hoarding Meat.
+        public const uint RoomEligibilityMask = 0x1fu;
+        private const int EligibilityShift = 8;
+        public Func<uint> CaptureRoomEligibility { get; set; }
+        public uint RoomEligibility { get; private set; }
+        public bool RescueRoomEligible => (RoomEligibility & 1u) != 0;
+        public bool StarterRoomEligible => (RoomEligibility & 2u) != 0;
         private readonly byte[] travel = new byte[TravelSize+20];
         internal Guid RecoveryKey { get; private set; }
         internal int RecoveryStage { get; private set; }
@@ -113,7 +117,7 @@ namespace RetubedCoop
                     party.Remove(id);
         }
 
-        private void Advance(long now, uint handle, bool rescueRoom = false)
+        private void Advance(long now, uint handle, uint eligibility = 0)
         {
             RemoveAbsentAtExit(now);
             TravelExit = handle;
@@ -134,16 +138,19 @@ namespace RetubedCoop
             recalls.Clear();
             lostItems.Clear();
             nextRecall = 0;
-            BeginTravel(leader, CampaignSeed.Value, now, rescueRoom);
+            BeginTravel(leader, CampaignSeed.Value, now, eligibility);
         }
 
         public event Action<long> Departing;
 
-        private void BeginTravel(ulong owner, int seed, long now, bool rescueRoom = false)
+        private void BeginTravel(ulong owner, int seed, long now, uint eligibility = 0)
         {
             // Freeze before the first transmission. A rescue during play affects
             // subsequent stages, never retransmissions or a current-stage rejoin.
-            RescueRoomEligible = host == null ? !Sandbox && CaptureRescueRoom?.Invoke() == true : rescueRoom;
+            if (host == null) eligibility = Sandbox ? 0u : (CaptureRoomEligibility?.Invoke() ?? 0u);
+            if ((eligibility & ~RoomEligibilityMask) != 0)
+                throw new InvalidOperationException("Unknown campaign room eligibility.");
+            RoomEligibility = eligibility;
             ClearConversation();
             if (host == null) Departing?.Invoke(now);
             leader = owner;
@@ -196,10 +203,11 @@ namespace RetubedCoop
         {
             if (!CampaignEnabled || (length != TravelSize && length != TravelSize+20)) return false;
             uint control = PosePacket.Read(incoming, 32);
-            bool rescueRoom = (control & RescueRoomFlag) != 0;
-            var phase = (Travel)(control & ~RescueRoomFlag);
-            if ((uint)phase < (uint)Travel.Load || (uint)phase > (uint)Travel.Reject ||
-                (rescueRoom && phase != Travel.Load)) return false;
+            uint eligibility = control >> EligibilityShift;
+            var phase = (Travel)(control & 0xffu);
+            if ((eligibility & ~RoomEligibilityMask) != 0 ||
+                (uint)phase < (uint)Travel.Load || (uint)phase > (uint)Travel.Reject ||
+                (eligibility != 0 && phase != Travel.Load)) return false;
             bool loading = CampaignSeed.HasValue && !Playing;
             // A guest may have sent Ready and missed every Play before the host left.
             // Only the next Load uses the confirmed gameplay room while still loading.
@@ -210,7 +218,7 @@ namespace RetubedCoop
             int seed = unchecked((int)PosePacket.Read(incoming, 36));
             uint fingerprint = PosePacket.Read(incoming, 40);
             uint options = PosePacket.Read(incoming, 44);
-            if ((options & SandboxOption) != 0 && (options != SandboxOption || rescueRoom)) return false;
+            if ((options & SandboxOption) != 0 && (options != SandboxOption || eligibility != 0)) return false;
             if (length == TravelSize+20)
             {
                 if (host == null || phase != Travel.Load || Playing || missedPlay || fingerprint != 0 ||
@@ -238,11 +246,11 @@ namespace RetubedCoop
                     if (Playing || missedPlay)
                     {
                         if (Sandbox || fingerprint == 0) return false;
-                        Advance(now, fingerprint, rescueRoom);
+                        Advance(now, fingerprint, eligibility);
                     }
                     else if (fingerprint != TravelExit) return false;
-                    else if (!CampaignSeed.HasValue) { CampaignOptions = options; BeginTravel(id, seed, now, rescueRoom); }
-                    else if (rescueRoom != RescueRoomEligible) return false;
+                    else if (!CampaignSeed.HasValue) { CampaignOptions = options; BeginTravel(id, seed, now, eligibility); }
+                    else if (eligibility != RoomEligibility) return false;
                     return true;
                 }
                 if (!CampaignSeed.HasValue || TravelFailed) return false;
@@ -262,7 +270,7 @@ namespace RetubedCoop
         private void SendTravel(Travel phase, IPEndPoint endpoint)
         {
             PosePacket.WriteHeader(travel, session, hub, 9, LocalId);
-            PosePacket.Write(travel, 32, (uint)phase | (phase == Travel.Load && RescueRoomEligible ? RescueRoomFlag : 0u));
+            PosePacket.Write(travel, 32, (uint)phase | (phase == Travel.Load ? RoomEligibility << EligibilityShift : 0u));
             PosePacket.Write(travel, 36, unchecked((uint)CampaignSeed.Value));
             PosePacket.Write(travel, 40, phase == Travel.Load ? TravelExit : layout);
             PosePacket.Write(travel, 44, CampaignOptions);

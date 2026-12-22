@@ -2,6 +2,67 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 69 merchant rooms
+
+On 2026-12-22, build
+`46D2ACC6893D21F869A5883893553A1D240E965EE25A2F8F30FE77077E00BAF4`
+passed both Upper Reach cases with Facility Shuffle 1.12.0. Seed
+-2000510018 generated 14 rooms on each side. With the guest ahead
+(004642/004654) both saw Starter Meat at `-2,5,0,0` with an L0 lock,
+layout `A494C8EC` and 18 actors. With the host ahead (004758/004811)
+both omitted the room and lock, layout `044D4C5D` and 12 actors.
+The two solo roots retained all 18 entries.
+
+Build `8465654AAFBD124B8C6A2B06E46E5263A21BC0E66BFF4ABC0115393D433DAF4E`
+generated both Offices merchants on seed 313006320 (004954/005006).
+Both peers agreed on all 22 rooms, layout `1691E433`, Fashion at
+`-11,3,0,2` and Pocket at `-7,-2,0,0`. The run failed. Both logs
+recorded three native SosigSpawner exceptions for the missing
+`extref://footlong.base/SosigProfile/Infected_Zombie` profile. The installed Room_Office_212_F requests that profile from
+three spawners on startup. It is absent from the shipped profile list
+and remap table. The exception checks remain enabled.
+
+The same build passed both Stilts cases on seed 313011249. When the
+guest was ahead (005134/005146), both processes found one L3 entrance
+at `48,33,-10,0`, 31 rooms, 26 actors and layout `F3684208`. With the
+host ahead (005301/005314), both omitted the entrance and merchant
+room and saw 28 rooms, 23 actors and layout `1CEE9542`. All 18 solo
+entries remained unchanged.
+
+With the alternate Offices seed 313008731, all four cases use the
+same level seed 2063655034. Each guest starts with both flags opposite
+the host. Coordinates include the room orientation.
+
+| Eligible on host | Host and guest logs | Layout | Fashion | Pocket | Actors |
+| --- | --- | --- | --- | --- | --- |
+| Both | 005430 and 005442 | `1E36539E` | `3,10,0,1` | `3,7,0,1` | 48 |
+| Fashion only | 005552 and 005604 | `EB80A0E0` | `3,10,0,1` | Absent | 48 |
+| Pocket only | 005714 and 005726 | `4C1955BB` | Absent | `3,7,0,1` | 48 |
+| Neither | 005835 and 005848 | `EDBFEBAE` | Absent | Absent | 38 |
+
+Both peers matched on every layout. The first three generated 24 rooms
+and the last generated 23. Each merchant had one L0 entrance when present.
+All four cases passed with the original 18 solo entries intact. These
+tests prove placement. They do not prove store access, merchant departure
+or live release after a cold return.
+
+## Protocol 69 interrupted travel
+
+On 2026-12-22 build
+`BC775A72173FAA13FF4281F6DE2033765500F7B54D72E4D2BE9C9D1D23FC500F`
+passed TravelRestart with Facility Shuffle, uploads and an interrupted
+guest. Both writers (010013/010025) recorded mask 31 in version 4.
+The replacement guest (010144) rejected mask 15 before promoting
+anything. Its original staged filename and bytes were unchanged.
+With mask 31 the same reader promoted the file and retired the checkpoint
+after layout agreement. Both readers (010132/010144) resumed shuffled
+Habs at 32 rooms, layout `7618A7FB`, keeping scores 1705/1550 and
+their respective M1911A1/M4A1 uploads. Both solo roots retained all
+18 entries. This tests a mismatch in the Hoarding Meat bit while
+the Canned Meat boolean stays valid. CheckLocal with compatibility passed
+in 123 seconds, including legacy v1–v3 recovery, all v4 mask comparisons,
+retransmission and initial rejoin decisions.
+
 ## Protocol 68 closed rescue room
 
 The first restart with shortened startup waits (003218/003230/003336,

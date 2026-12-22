@@ -23,6 +23,9 @@ try {
     & ./tests/HiddenNpcEvidence.ps1
     & ./tests/RescueRoomEvidence.ps1
     & ./tests/TransitDecisionEvidence.ps1
+    & ./tests/StarterMeatEvidence.ps1
+    & ./tests/OfficeRoomsEvidence.ps1
+    & ./tests/HoardingMeatEvidence.ps1
     & ./tests/SoloGuardEvidence.ps1
     git diff --check
     if ($LASTEXITCODE) { throw 'Working tree whitespace check failed.' }

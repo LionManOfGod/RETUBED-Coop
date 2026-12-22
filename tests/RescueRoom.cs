@@ -1,6 +1,7 @@
 using System;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Threading;
 using RetubedCoop;
 
@@ -18,15 +19,15 @@ static partial class Program
         }
 
         int calls = 0;
-        bool next = true;
+        uint next = 0x15; // Canned, Pocket and Hoarding
         using var host = new PoseSession(session,hub,local) {
-            CampaignEnabled=true, CaptureRescueRoom=()=> { calls++; return next; }
+            CampaignEnabled=true, CaptureRoomEligibility=()=> { calls++; return next; }
         };
         host.SetProfile(Guid.NewGuid());
         PoseSession Client()
         {
             var peer = new PoseSession(session,hub,local,host.LocalEndpoint) {
-                CampaignEnabled=true, CaptureRescueRoom=()=>throw new Exception("guest sampled local rescue flag")
+                CampaignEnabled=true, CaptureRoomEligibility=()=>throw new Exception("guest sampled local rescue flag")
             };
             peer.SetProfile(profile);
             return peer;
@@ -37,14 +38,15 @@ static partial class Program
         WaitFor(host,20,()=>host.Tracks.ContainsKey(guest.LocalId) && host.ProfilesReady,"registered rescue guest");
         var recovery = Guid.NewGuid();
         host.StartCampaign(777,30,options,recovery,2);
-        next = false;
+        next = 0x0a; // Starter and Fashion
         WaitFor(guest,40,()=>guest.CampaignSeed.HasValue,"restored stage load");
         Check(calls==1 && host.RescueRoomEligible && guest.RescueRoomEligible && guest.RecoveryKey==recovery &&
+            host.RoomEligibility==0x15 && guest.RoomEligibility==0x15 && !guest.StarterRoomEligible &&
             guest.StageNumber==2 && guest.CampaignOptions==options,"restored eligibility before generation");
         long accepted = guest.Accepted;
         host.Pump(240);
         WaitFor(guest,250,()=>guest.Accepted>accepted,"retransmitted load received");
-        Check(calls==1 && guest.RescueRoomEligible,"retry retains original stage decision");
+        Check(calls==1 && guest.RoomEligibility==0x15 && guest.RescueRoomEligible,"retry retains original stage decision");
 
         void Enter(long now,uint layout)
         {
@@ -81,21 +83,23 @@ static partial class Program
         host.Pump(400);
         WaitFor(guest,410,()=>guest.StageNumber==3,"next stage loaded");
         Check(calls==2 && !host.RescueRoomEligible && !guest.RescueRoomEligible && guest.TravelExit==7 &&
+            guest.StarterRoomEligible && guest.RoomEligibility==0x0a && host.RoomEligibility==0x0a &&
             guest.CampaignOptions==options,"next stage can disable rescue without a route change");
         Enter(450,98);
         Snapshot(guest,500,null);
-        next = true;
+        next = 0x1f;
         host.PullExit(550,handle:8);
         host.Pump(550);
         WaitFor(guest,560,()=>guest.StageNumber==4,"later stage loaded");
-        Check(calls==3 && host.RescueRoomEligible && guest.RescueRoomEligible && guest.TravelExit==8,
+        Check(calls==3 && host.RescueRoomEligible && guest.RescueRoomEligible && guest.TravelExit==8 &&
+            host.RoomEligibility==0x1f && guest.RoomEligibility==0x1f && guest.StarterRoomEligible,
             "later stage can enable rescue");
         Enter(600,99);
         Snapshot(guest,650,false);
         Snapshot(guest,660,true);
         var anchor = host.Tracks[guest.LocalId];
         var pose = anchor.Latest;
-        next = false; // NPC freed after generation. A fresh process must still rebuild the same room.
+        next = 0; // NPC freed after generation. A fresh process must still rebuild the same room.
         var ticket = guest.CaptureGuestTicket(build,0,4,"facility",123);
         Check(ticket != null && ticket.Stage==4 && ticket.Options==options,"ticket retains stage and route");
         host.Pump(4000);
@@ -105,14 +109,14 @@ static partial class Program
         returning.DoorsReceived += Observe;
         returning.RestorePosition = (_,_)=>restores++;
         returning.BeginRejoin(ticket,4010);
-        Check(!returning.RejoinConfirmed && !returning.RescueRoomEligible,"ticket alone does not grant rescue");
+        Check(!returning.RejoinConfirmed && returning.RoomEligibility==0,"ticket alone does not grant rescue");
         returning.Pump(4010);
         WaitFor(host,4020,()=> { returning.Pump(4030); return returning.RejoinConfirmed; },"initial return proof");
-        Check(returning.RescueRoomEligible && !returning.Playing && calls==3,"same room before rejoin generation");
+        Check(returning.RoomEligibility==0x1f && returning.RescueRoomEligible && returning.StarterRoomEligible && !returning.Playing && calls==3,"same room before rejoin generation");
         returning.CheckLoadedFacility(99,4040);
         returning.Pump(4040);
         WaitFor(host,4050,()=> { returning.Pump(4060); return returning.RejoinLayoutVerified; },"post-load return proof");
-        Check(returning.RescueRoomEligible && calls==3,"gear mask does not replace stage eligibility");
+        Check(returning.RoomEligibility==0x1f && returning.RescueRoomEligible && returning.StarterRoomEligible && calls==3,"gear mask does not replace stage eligibility");
 
         void Track(long now) => returning.TrackRejoin(now,pose.Head,pose.LeftHand,pose.RightHand);
         Track(4100);
@@ -150,12 +154,21 @@ static partial class Program
         Control(0x101,0x80000000u,false); // no rescue in sandbox
         Control(0x101,0xc0000000u,false); // mixed shuffle and sandbox
         Control(1,0x80000001u,false); // sandbox with route data
-        Control(0x201,options,false); // reserved phase bit
-        Control(0x101,options,true);
+        Control(0x1001,0x80000000u,false); // merchant-only sandbox
+        Control(0x81,options,false); // invalid low phase bit
+        Control(0x2001,options,false); // first unknown eligibility bit
+        Control(0x80001f01,options,false); // highest unknown plus all valid bits
+        Check(!client.CampaignSeed.HasValue && client.RoomEligibility==0,"invalid load leaves room unset");
+        Control(0x1f01,options,true);
         Control(1,options,false); // changed decision on the same Load
+        for (int bit=0;bit<5;bit++)
+            Control(0x1f01u ^ (1u << (8+bit)),options,false); // each frozen flag is independent
+        Control(0x1002,options,false);
+        Control(0x203,options,false);
         Control(0x104,options,false); // flagged Reject must not poison this stage
-        Control(0x101,options,true);
-        Check(client.RescueRoomEligible && !client.TravelFailed,"invalid controls preserve the frozen decision");
+        Control(0x1f01,options,true);
+        Check(client.RoomEligibility==0x1f && client.RescueRoomEligible && client.StarterRoomEligible &&
+            !client.TravelFailed,"invalid controls preserve the frozen decision");
         // Raw frames exercise replay and validation independently of the producer.
         void VerifyDoorWire(PoseSession receiver,bool eligible)
         {
@@ -233,6 +246,55 @@ static partial class Program
             WaitFor(other,10,()=>other.CampaignSeed.HasValue,"ineligible load");
             VerifyDoorWire(other,false);
         }
+        // A synthetic host answers the real guest nonce with its own registered test key.
+        // A valid proof must not allow a reserved room bit to reach generation.
+        using var responder = new UdpClient(local);
+        var endpoint = (IPEndPoint)responder.Client.LocalEndPoint;
+        using var reader = new PoseSession(session,hub,local,endpoint) { CampaignEnabled=true };
+        reader.SetProfile(profile);
+        var sample = new GuestTicket {
+            Session=session, Profile=profile, Player=11, Leader=10, Build=build, Seed=777, Stage=2,
+            Room=456, Layout=321, Options=options, Host=endpoint.Address.ToString(), Port=endpoint.Port,
+            RouteKey=new byte[32]
+        };
+        RandomNumberGenerator.Fill(sample.RouteKey);
+        reader.BeginRejoin(sample,10);
+        reader.Pump(10);
+        responder.Client.ReceiveTimeout = 1000;
+        IPEndPoint senderAddress = null;
+        var response = responder.Receive(ref senderAddress);
+        Check(response.Length==140 && response[3]==52 && PosePacket.Read(response,104)==0 &&
+            senderAddress.Equals(reader.LocalEndpoint),"initial room eligibility probe");
+        response[3] = 53;
+        PosePacket.Write(response,48,25);
+        PosePacket.Write(response,52,260);
+        void Reply(uint value,bool accept)
+        {
+            PosePacket.Write(response,104,value);
+            var payload = new byte[148];
+            Buffer.BlockCopy(response,0,payload,0,108);
+            profile.ToByteArray().CopyTo(payload,108);
+            PosePacket.Write(payload,124,(uint)sample.Leader);
+            PosePacket.Write(payload,128,(uint)(sample.Leader>>32));
+            PosePacket.Write(payload,132,sample.Layout);
+            PosePacket.Write(payload,136,(uint)sample.Stage);
+            PosePacket.Write(payload,140,(uint)sample.Seed);
+            PosePacket.Write(payload,144,sample.Options);
+            using var mac = new HMACSHA256(sample.RouteKey);
+            mac.ComputeHash(payload).CopyTo(response,108);
+            long good = reader.Accepted, bad = reader.Rejected;
+            responder.Send(response,response.Length,reader.LocalEndpoint);
+            WaitFor(reader,20,()=>reader.Accepted+reader.Rejected>good+bad,"received room reply");
+            Check(reader.Accepted-good==(accept ? 1 : 0) && reader.Rejected-bad==(accept ? 0 : 1) &&
+                reader.RejoinConfirmed==accept && reader.RoomEligibility==(accept ? value : 0u) &&
+                reader.AnchorSequence==(accept ? 25u : 0u) && !reader.TravelFailed,
+                "strict room eligibility on initial cold reply");
+        }
+        Reply(0x20,false);
+        Reply(0x8000001f,false);
+        Reply(0x12,true);
+        Check(reader.StarterRoomEligible && !reader.RescueRoomEligible,"merchant-only cold reply");
+        Console.WriteLine("PASS stage eligibility across five trapped NPCs, retries and signed cold replies");
         Console.WriteLine("PASS rescue door state, malformed frames, locked-room capacity and cold return");
         Console.WriteLine("PASS rescue room stage capture, travel retries, advance, recovery and fresh guest generation");
     }

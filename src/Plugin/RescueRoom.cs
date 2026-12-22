@@ -51,10 +51,42 @@ namespace RetubedCoop
                     transpiler:new HarmonyMethod(typeof(CampaignTravel),nameof(RescueGuestWrite)));
                 patch.Patch(AccessTools.Method(typeof(TrappedNPC),"ConversationEnded"),prefix:permit);
             }
-            else network.CaptureRescueRoom = () =>
-                network.RecoveryStage > 0 && network.StageNumber == network.RecoveryStage &&
-                Transit?.ResumeStage == network.StageNumber && Transit.SavedRescueRoomEligible is bool saved
-                    ? saved : CaptureRescueEligibility();
+            else network.CaptureRoomEligibility = CaptureStageEligibility;
+        }
+
+        private static uint RoomBit(string id) => id switch
+        {
+            RescueFlagId => 1u,
+            "extref://footlong.base/FacilityFlag/FoundMerchant_0_StarterMeat" => 2u,
+            "extref://footlong.base/FacilityFlag/FoundMerchant_1_PocketMeat" => 4u,
+            "extref://footlong.base/FacilityFlag/FoundMerchant_2_FashionMeat" => 8u,
+            "extref://footlong.base/FacilityFlag/FoundMerchant_3_HoardingMeat" => 16u,
+            _ => 0u
+        };
+
+        private uint CaptureStageEligibility()
+        {
+            bool resume = network.RecoveryStage > 0 && network.StageNumber == network.RecoveryStage &&
+                Transit?.ResumeStage == network.StageNumber;
+            return resume
+                ? TransitEligibility.Restore(Transit.SavedRescueRoomEligible,Transit.SavedRoomEligibility,CaptureLiveEligibility)
+                : CaptureLiveEligibility();
+        }
+
+        private static uint CaptureLiveEligibility()
+        {
+            uint mask = 0, seen = 0;
+            foreach (var flag in ContentLoadManager.GetAssetsOfType<FacilityFlagDef>())
+            {
+                if (!flag) continue;
+                uint bit = RoomBit(flag.RefId.RefId);
+                if (bit == 0) continue;
+                if ((seen & bit) != 0) throw new InvalidOperationException("Duplicate trapped NPC flag.");
+                seen |= bit;
+                if (FlagManager.GetFlagValue(flag) == 1) mask |= bit;
+            }
+            if (seen != PoseSession.RoomEligibilityMask) throw new InvalidOperationException("Missing trapped NPC flags.");
+            return mask;
         }
 
         private static FacilityFlagDef RescueFlag() => ContentLoadManager.GetAssetsOfType<FacilityFlagDef>()
@@ -75,7 +107,18 @@ namespace RetubedCoop
             // An already-opened room must still regenerate for cold rejoin.
             // Only eligibility is frozen. Campaign progress, placement, late
             // locks and cleanup continue to use the game's normal branches.
-            if (!InRescueStage(flag)) return FlagManager.GetFlagValue(flag);
+            if (!InRescueStage(flag))
+            {
+                if (!flag || active == null || active.network.Sandbox || !active.network.CampaignSeed.HasValue)
+                    return FlagManager.GetFlagValue(flag);
+                uint bit = RoomBit(flag.RefId.RefId);
+                if (bit == 0) return FlagManager.GetFlagValue(flag);
+                int value = (active.network.RoomEligibility & bit) != 0 ? 1 : 2;
+                if (bit == 2u) active.ObserveStarterRead(flag,value);
+                else if (bit == 16u) active.ObserveHoardingRead(flag,value);
+                else active.ObserveOfficeRead(flag,value);
+                return value;
+            }
             bool eligible = active.network.RescueRoomEligible;
             int effective = eligible ? 1 : 2;
             if (active.rescuedRole != null)
@@ -92,7 +135,8 @@ namespace RetubedCoop
         private static void WriteRescueFlag(FacilityFlagDef flag,int value,bool option)
         {
             // Keep hasSetFree and the native departure coroutine on the guest.
-            if (InRescueStage(flag) && active.client) return;
+            if (active != null && active.client && !active.network.Sandbox &&
+                active.network.CampaignSeed.HasValue && flag && RoomBit(flag.RefId.RefId) != 0) return;
             FlagManager.SetFlagValue(flag,value,option);
         }
 

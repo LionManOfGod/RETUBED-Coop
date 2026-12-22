@@ -383,7 +383,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 68. Magazines preserve up to
+seconds. All players need protocol version 69. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -1059,6 +1059,15 @@ pistol cell alone, reject a second pistol cell, then take the shotgun cell.
 Each account must receive 100 XP once for the assignment. The test allows
 25 XP separately for the tutorial and checks both saved accounts after
 reopening the slot in new processes. This trial also skips story prerequisites.
+
+Run `./tests/CheckStarterMeat.ps1` to compare two shuffled Upper Reach
+pairs with opposite merchant progress. The host decides which trapped
+NPCs can appear before each stage. Native placement still uses the
+level seed and available space. Guests keep their own local flags.
+Use `./tests/CheckHoardingMeat.ps1` for Stilts and
+`./tests/CheckOfficeRooms.ps1 -Seed 313008731` for the two independent
+Offices merchants. Seed 313006320 also loads a base-game room that
+references a missing Infected_Zombie profile on the tested install.
 
 Run `./tests/CheckRescueRoom.ps1` with Facility Shuffle installed to compare
 two pairs on the same Warehouses seed. Each pair starts with conflicting

@@ -18,6 +18,9 @@ $level = 'extref://footlong.base/FLevel_Bunker3_Warehouses'
 $route = if ($Seed -eq 313005738) { '2,0,4,3,1,5' } else { '2,0,1,4,3,5' }
 $levelSeed = if ($Seed -eq 313005738) { 1630029881 } else { 165649523 }
 
+$names = if ($Seed -eq 313005738) { 'Warehouses -> Upper Reach -> Stilts -> Habs -> Offices -> Bridge' }
+         else { 'Warehouses -> Upper Reach -> Offices -> Stilts -> Habs -> Bridge' }
+
 function Get-RescueLogs([string]$Role) {
     $dir = "$project/build/lab/Pair$Role/logs"
     if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -Filter 'player_*.log' -File }
@@ -80,21 +83,41 @@ function Read-RescueProof([string]$Role,[string]$Rescued,[string]$Profile,[hasht
     $lines = @(Get-Content -LiteralPath $path)
     $paths = @($lines -cmatch '^\[Recomp\] user data folder ')
     if ($paths.Count -ne 1 -or $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $Profile" -or
-        ($lines -match '^\[(Error|Fatal)\s*:(RETUBED Co-op|Facility Shuffle)\]|^\w[\w.]*Exception:')) {
+        ($lines -match '^\[(Error|Fatal)\s*:\s*(RETUBED Co-op|Facility Shuffle)\]|^\w[\w.]*Exception:')) {
         throw "Invalid rescue profile or plugin failure for $Role."
     }
     $flag = if ($Rescued -eq $Role) { 2 } else { 1 }
     $eligible = $Rescued -in 'Guest','Release'
     $effective = if ($eligible) { 1 } else { 2 }
-    $proof = @($lines -cmatch '^\[Rescue\]|^\[Campaign\] (Generated |Facility Shuffle order=)|^\[Facility\] Beginning level generation ')
+    $shuffle = @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle |^\[Info\s*:\s*Facility Shuffle\] (Facility Shuffle ready|Seed )|^\[Campaign\] Applying host route ')
+    if ($shuffle.Count -ne (3 + [int]($Role -eq 'Guest')) -or
+        $shuffle[0] -cnotmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$' -or
+        $shuffle[1] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Facility Shuffle ready\.$' -or
+        ($Role -eq 'Guest' -and $shuffle[2] -cne '[Campaign] Applying host route 1073741825') -or
+        $shuffle[-1] -cnotmatch ('^\[Info\s*:\s*Facility Shuffle\] Seed ' + $Seed + ': ' + $names + '$')) {
+        throw "Invalid rescue shuffle selection for $Role."
+    }
+    $weather = if ($Seed -eq 313005738) { 'extref://footlong\.base/FacilityWeather/FW_Confetti' }
+               else { 'extref://(?:/|footlong\.base/FacilityWeather/FW_\w+)' }
+    $proof = @($lines -cmatch '^\[(Rescue|Office|Starter)\]|^\[Campaign\] (Generated |Facility Shuffle order=)|^\[Facility\] Beginning level generation ')
     $prefix = "[Rescue] Generated role=$Role local=$flag "
     if ($proof.Count -ne 6 -or
         $proof[0] -cne "[Rescue] Hub role=$Role local=$flag" -or
         $proof[1] -cne "[Campaign] Facility Shuffle order=$route" -or
-        !$proof[2].StartsWith("[Facility] Beginning level generation of $level and seed $levelSeed. Weather is ") -or
+        [array]::IndexOf($lines,$paths[0]) -ge [array]::IndexOf($lines,$proof[0]) -or
+        [array]::IndexOf($lines,$shuffle[1]) -ge [array]::IndexOf($lines,$proof[0]) -or
+        [array]::IndexOf($lines,$proof[0]) -ge [array]::IndexOf($lines,$shuffle[2]) -or
+        [array]::IndexOf($lines,$shuffle[-1]) -ge [array]::IndexOf($lines,$proof[1]) -or
+        $proof[2] -cnotmatch ('^' + [regex]::Escape("[Facility] Beginning level generation of $level and seed $levelSeed. Weather is ") + $weather + '$') -or
         $proof[3] -cne "[Rescue] Layout role=$Role local=$flag eligible=$eligible effective=$effective" -or
         !$proof[4].StartsWith($prefix)) {
         throw "Invalid rescue markers or order for $Role."
+    }
+    $native = 'Room profile: extref://footlong.base/Room_Bunker_CannedMeat'
+    if (@($lines -ceq $native).Count -ne [int]$eligible -or ($eligible -and (
+        [array]::IndexOf($lines,$native) -le [array]::IndexOf($lines,$proof[3]) -or
+        [array]::IndexOf($lines,$native) -ge [array]::IndexOf($lines,$proof[4])))) {
+        throw "Invalid rescue native room for $Role."
     }
     $placement = $proof[4].Substring($prefix.Length)
     if (($eligible -and $placement -cnotmatch '^rooms=1 locks=[1-9][0-9]* position=(-?[0-9]+,){3}-?[0-9]+$') -or
@@ -104,7 +127,7 @@ function Read-RescueProof([string]$Role,[string]$Rescued,[string]$Profile,[hasht
     $generated = [regex]::Escape("[Campaign] Generated seed=$Seed level=$level ")
     if ($proof[5] -cnotmatch ('^' + $generated + 'rooms=([1-9][0-9]*) layout=([0-9A-F]{8})$') -or
         $Matches[2] -eq '00000000') { throw "Invalid rescue generation for $Role." }
-    $result = [pscustomobject]@{ Placement=$placement; Rooms=$Matches[1]; Layout=$Matches[2]; Release=$null }
+    $result = [pscustomobject]@{ Placement=$placement; Rooms=$Matches[1]; Layout=$Matches[2]; Generation=$proof[2]; Release=$null }
     if ($Rescued -eq 'Release') { $result.Release = Read-ReleaseProof $Role $lines }
     elseif ($lines -match '^\[Release\]') { throw "Invalid rescue release outside trial for $Role." }
     $result
@@ -137,7 +160,7 @@ try {
             $leader = Read-RescueProof Host $rescued $profiles.Host $previous
             $peer = Read-RescueProof Guest $rescued $profiles.Guest $previous
             if ($leader.Placement -cne $peer.Placement -or $leader.Rooms -cne $peer.Rooms -or
-                $leader.Layout -cne $peer.Layout) { throw 'Invalid rescue layout agreement.' }
+                $leader.Layout -cne $peer.Layout -or $leader.Generation -cne $peer.Generation) { throw 'Invalid rescue layout agreement.' }
             if ($rescued -eq 'Release') {
                 if (!$leader.Release -or $leader.Release -cne $peer.Release) { throw 'Invalid rescue paired door evidence.' }
                 Confirm-ReleaseCheckpoint $profiles.Host
@@ -146,8 +169,9 @@ try {
             $results[$rescued] = $leader
         }
     }
-    if ($cases.Count -eq 2 -and $results.Guest.Layout -ceq $results.Host.Layout) {
-        throw 'Invalid rescue comparison. Both layouts were identical.'
+    if ($cases.Count -eq 2 -and ($results.Guest.Layout -ceq $results.Host.Layout -or
+        $results.Guest.Generation -cne $results.Host.Generation)) {
+        throw 'Invalid rescue comparison. Expected identical level settings and different layouts.'
     }
     foreach ($rescued in $cases) {
         Write-Host "Warehouses total=$($results[$rescued].Rooms) rescue $($results[$rescued].Placement)"

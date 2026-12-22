@@ -254,9 +254,9 @@ namespace RetubedCoop
                 }
                 // First reply precedes native generation. The second still uses
                 // this word for the complete retained gear mask.
-                uint rescueRoom = PosePacket.Read(incoming,104);
-                if (rescueRoom > 1) return false;
-                RescueRoomEligible = rescueRoom == 1;
+                uint eligibility = PosePacket.Read(incoming,104);
+                if ((eligibility & ~RoomEligibilityMask) != 0) return false;
+                RoomEligibility = eligibility;
                 AnchorSequence = PosePacket.Read(incoming, 48);
                 AnchorTime = PosePacket.Read(incoming, 52);
                 RejoinConfirmed = true;
@@ -273,7 +273,7 @@ namespace RetubedCoop
             if (gear != null)
                 for (int i=0;i<gear.Length;i++) if (gear[i] != null) mask |= 1u << i;
             incoming[3] = 53;
-            PosePacket.Write(incoming,104,loaded == 0 ? (RescueRoomEligible ? 1u : 0u) : mask);
+            PosePacket.Write(incoming,104,loaded == 0 ? RoomEligibility : mask);
             PosePacket.Write(incoming, 48, track.Latest.Sequence);
             PosePacket.Write(incoming, 52, track.Latest.TimeMilliseconds);
             WriteCounters(id,track);

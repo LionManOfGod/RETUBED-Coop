@@ -1305,6 +1305,7 @@ static partial class Program
         VoiceReconnect();
         TradeCapacity();
         TransitCheckpoints();
+        TransitEligibilityTests();
         OrderCheckpointTests();
         RangeKitPackets();
         RangeKitRestart();

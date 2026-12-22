@@ -106,21 +106,23 @@ try {
             throw "Expected one completed $role checkpoint."
         }
         $data = Get-Content -LiteralPath $files[0].FullName -Raw | ConvertFrom-Json
-        if (($data.Version -isnot [int] -and $data.Version -isnot [long]) -or $data.Version -ne 3 -or
-            $data.RescueRoomEligible -isnot [bool]) {
-            throw "Expected a v3 $role checkpoint with a boolean rescue room decision."
+        $mask = $data.RoomEligibility
+        if (($data.Version -isnot [int] -and $data.Version -isnot [long]) -or $data.Version -ne 4 -or
+            ($mask -isnot [int] -and $mask -isnot [long]) -or $mask -lt 0 -or $mask -gt 31 -or
+            $data.RescueRoomEligible -isnot [bool] -or $data.RescueRoomEligible -ne (($mask -band 1) -ne 0)) {
+            throw "Expected a v4 $role checkpoint with a five-bit room mask and matching rescue boolean."
         }
         if ($data.Stage -ne $steps -or $data.Host -isnot [bool] -or $data.Host -ne ($role -eq 'Host') -or
             [guid]$data.Transition -ne [guid]::ParseExact($files[0].BaseName,'N')) {
             throw "Unexpected $role checkpoint stage, role or transition key."
         }
         $checkpoints[$role] = $files[0]
-        if ($role -eq 'Host') { $eligible = $data.RescueRoomEligible }
-        elseif ($data.RescueRoomEligible -ne $eligible -or $files[0].BaseName -ne $checkpoints.Host.BaseName) {
-            throw 'Host and guest disagree on the transition or rescue room decision.'
+        if ($role -eq 'Host') { $hostMask = $mask }
+        elseif ($mask -ne $hostMask -or $files[0].BaseName -ne $checkpoints.Host.BaseName) {
+            throw 'Host and guest disagree on the transition or room eligibility mask.'
         }
     }
-    Write-Host "PASS both v3 checkpoints agree on rescue room eligibility=$eligible."
+    Write-Host "PASS both v4 checkpoints agree on room eligibility mask=$hostMask."
     if ($DelayedArrival) {
         Write-Host 'PASS next Load retired the delayed guest checkpoint before staging the third facility.'
     }
@@ -157,6 +159,10 @@ try {
             $log = Get-ChildItem "$project/build/lab/Pair$role/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
             $proof = @(Select-String -LiteralPath $log.FullName -SimpleMatch "[Transit] Recovered verified staged checkpoint step=$steps host=$($role -eq 'Host')")
             if ($proof.Count -ne [int]($InterruptedPeer -eq $role)) { throw "Unexpected $role staged recovery count." }
+            if ($InterruptedPeer -eq 'Guest' -and $role -eq 'Guest') {
+                & "$PSScriptRoot/VerifyTransitReplay.ps1" -Lines (Get-Content -LiteralPath $log.FullName) `
+                    -Key ([guid]$checkpoints.Guest.BaseName) -Hash $hash -Mask $hostMask -Stage $steps -Profile $read
+            }
         }
         if ((Get-TravelScore $role 'Restored') -ne $scoresBefore[$role]) {
             throw "Changed $role campaign score after restart."

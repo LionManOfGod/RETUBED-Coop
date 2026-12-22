@@ -97,6 +97,13 @@ foreach ($case in './scripts/Start-Hub.ps1 -Pair -Campaign','GREETING=1 ASSIGNME
                   'GREETING=1 ASSIGNMENT=story','GIVE=1','GIVE=reward','./tests/CheckThreat.ps1','./tests/CheckThreat.ps1 -Second','./tests/CheckHiddenNpc.ps1') {
     if (!$hubAction.Contains($case)) { throw "Missing Hub case $case" }
 }
+$merchants = @($doors | Where-Object Session -eq 'Merchant rooms')
+if ($merchants.Count -ne 1 -or !$merchants[0].Action.Contains('./tests/CheckStarterMeat.ps1')) {
+    throw 'Expected the shuffled merchant room matrix.'
+}
+foreach ($case in './tests/CheckOfficeRooms.ps1','./tests/CheckHoardingMeat.ps1') {
+    if (!$merchants[0].Action.Contains($case)) { throw "Missing merchant check $case" }
+}
 $room = @($doors | Where-Object Session -eq 'Warehouses rescue room')
 if ($room.Count -ne 1 -or !$room[0].Action.Contains('./tests/CheckRescueRoom.ps1')) { throw 'Missing rescue room pair.' }
 $release = './tests/GuestRestart.ps1 -RescueRelease -VerifyDrops'

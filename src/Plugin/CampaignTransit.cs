@@ -26,6 +26,21 @@ namespace RetubedCoop
             public Quaternion Rotation, GripRotation;
         }
 
+        // Read the original token before Json.NET can coerce a quoted version.
+        private sealed class VersionConverter : JsonConverter
+        {
+            public override bool CanConvert(Type type) => type == typeof(int);
+            public override object ReadJson(JsonReader reader,Type type,object existing,JsonSerializer serializer)
+            {
+                if (reader.TokenType != JsonToken.Integer || reader.Value is not long value ||
+                    value < 1 || value > 4)
+                    throw new InvalidDataException("Invalid campaign checkpoint version.");
+                return (int)value;
+            }
+            public override void WriteJson(JsonWriter writer,object value,JsonSerializer serializer) =>
+                writer.WriteValue((int)value);
+        }
+
         // Json.NET otherwise accepts numbers and quoted strings as booleans.
         private sealed class RescueDecisionConverter : JsonConverter
         {
@@ -43,9 +58,29 @@ namespace RetubedCoop
             }
         }
 
+        private sealed class EligibilityConverter : JsonConverter
+        {
+            public override bool CanConvert(Type type) => type == typeof(uint?);
+            public override object ReadJson(JsonReader reader,Type type,object existing,JsonSerializer serializer)
+            {
+                if (reader.TokenType == JsonToken.Null) return null;
+                if (reader.TokenType != JsonToken.Integer || reader.Value is not long value ||
+                    value < 0 || value > PoseSession.RoomEligibilityMask)
+                    throw new InvalidDataException("Invalid campaign room eligibility.");
+                return (uint)value;
+            }
+            public override void WriteJson(JsonWriter writer,object value,JsonSerializer serializer)
+            {
+                if (value == null) writer.WriteNull();
+                else writer.WriteValue((uint)value);
+            }
+        }
+
         private sealed class Snapshot
         {
-            public int Version, Stage, Seed, Biome, Floor, LevelSeed;
+            [JsonConverterAttribute(typeof(VersionConverter))]
+            public int Version;
+            public int Stage, Seed, Biome, Floor, LevelSeed;
             public Guid? Transition;
             public Guid Owner;
             public bool Host;
@@ -53,6 +88,8 @@ namespace RetubedCoop
             public uint? Route;
             [JsonConverterAttribute(typeof(RescueDecisionConverter))]
             public bool? RescueRoomEligible;
+            [JsonConverterAttribute(typeof(EligibilityConverter))]
+            public uint? RoomEligibility;
             public FacilityRun.Config Config;
             public CompletedLevel[] Completed;
             public int TotalScore;
@@ -60,6 +97,16 @@ namespace RetubedCoop
             public Guid[] Guests;
             public float[] Health;
             public Lease[] Leases;
+        }
+
+        // Even v1 writers emitted both arrays. Guest files contain no party state.
+        private static bool ValidParty(Snapshot saved)
+        {
+            if (saved.Guests == null || saved.Leases == null) return false;
+            if (!saved.Host) return saved.Guests.Length == 0 && saved.Leases.Length == 0 && saved.Health == null;
+            return saved.Health != null && saved.Health.Length == saved.Guests.Length + 1 &&
+                saved.Health.All(value => value > 0 && !float.IsInfinity(value)) &&
+                saved.Leases.All(entry => entry != null);
         }
 
         private readonly string directory;
@@ -72,6 +119,7 @@ namespace RetubedCoop
         internal Guid Recovery { get; private set; }
         internal int ResumeStage => resume?.Stage ?? 0;
         internal uint? SavedRoute => resume?.Route;
+        internal uint? SavedRoomEligibility => resume?.RoomEligibility;
         internal bool? SavedRescueRoomEligible => resume?.RescueRoomEligible;
         internal bool Requested { get; }
         internal FacilityRun.Config Config => resume.Config;
@@ -97,7 +145,7 @@ namespace RetubedCoop
             return BitConverter.ToString(bytes,0,16).Replace("-","");
         }
 
-        internal void Stage(FacilityRun.Level next,int stage,bool rescueRoomEligible)
+        internal void Stage(FacilityRun.Level next,int stage,uint roomEligibility)
         {
             var run = Facility.Run;
             var player = FLSceneManager.PlayerStateBetweenScenes;
@@ -105,8 +153,8 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Missing or overlapping campaign transition.");
             string key = Key(stage);
             var save = new Snapshot {
-                Transition=Guid.ParseExact(key,"N"), Version=3, Route=CampaignTravel.RouteOptions(run), Completed=Scores(run), TotalScore=run.GetTotalScore(),
-                RescueRoomEligible=rescueRoomEligible,
+                Transition=Guid.ParseExact(key,"N"), Version=4, Route=CampaignTravel.RouteOptions(run), Completed=Scores(run), TotalScore=run.GetTotalScore(),
+                RescueRoomEligible=(roomEligibility & 1u) != 0, RoomEligibility=roomEligibility,
                 Stage=stage, Seed=run.seed, Biome=next.pointer.biome, Floor=next.pointer.stage,
                 LevelSeed=next.seed, Level=next.level.RefId, Config=run.config, Owner=profile,
                 Host=storage != null, Player=player,
@@ -119,11 +167,11 @@ namespace RetubedCoop
             string json = JsonConvert.SerializeObject(save,settings);
             var restored = JsonConvert.DeserializeObject<Snapshot>(json,settings);
             if (restored == null || restored.Transition != save.Transition || restored.Version != save.Version || restored.Stage != stage || restored.Seed != run.seed ||
-                restored.RescueRoomEligible != save.RescueRoomEligible ||
+                restored.RescueRoomEligible != save.RescueRoomEligible || restored.RoomEligibility != save.RoomEligibility ||
                 restored.Biome != next.pointer.biome || restored.Floor != next.pointer.stage || restored.LevelSeed != next.seed ||
                 restored.Route != save.Route || restored.Level != next.level.RefId || restored.Owner != profile || restored.Host != save.Host ||
                 restored.Config?.campaign.RefId != run.config.campaign.RefId ||
-                !restored.Guests.SequenceEqual(save.Guests) || restored.Leases.Length != carried.Count ||
+                !ValidParty(restored) || !restored.Guests.SequenceEqual(save.Guests) || restored.Leases.Length != carried.Count ||
                 JsonConvert.SerializeObject(restored.Player,settings) != JsonConvert.SerializeObject(player,settings))
                 throw new InvalidDataException("Lost campaign state while saving travel.");
             VerifyScores(run,restored);
@@ -141,21 +189,20 @@ namespace RetubedCoop
             Debug.Log($"[Transit] Saved {key} step={stage} seed={run.seed} destination={save.Level} levelSeed={next.seed} native={player!=null} leases={carried.Count}");
         }
 
-        internal void Prepare(Guid key,int stage,int seed,bool? hostRescueRoom = null)
+        internal void Prepare(Guid key,int stage,int seed,uint? hostEligibility = null)
         {
             var file = TransitCheckpoint.Find(directory,storage == null ? key : (Guid?)null);
             if (file.Key != key) throw new InvalidDataException("Campaign transition changed.");
             var json = new UTF8Encoding(false,true).GetString(file.Read()).TrimStart('\uFEFF');
             var saved = JsonConvert.DeserializeObject<Snapshot>(json,SaveManager.GetJsonSettings());
-            if (saved == null || saved.Version < 1 || saved.Version > 3 || saved.Owner != profile || saved.Host != (storage != null) ||
-                (saved.Version == 3) != saved.RescueRoomEligible.HasValue ||
-                (storage == null && saved.Version == 3 && saved.RescueRoomEligible != hostRescueRoom) ||
+            if (saved == null || saved.Owner != profile || saved.Host != (storage != null) || !ValidParty(saved) ||
+                !TransitEligibility.Valid(saved.Version,saved.RescueRoomEligible,saved.RoomEligibility,
+                    storage == null,hostEligibility) ||
                 (saved.Transition.HasValue && saved.Transition != key) ||
-                ((file.Staged || saved.Version == 3) && (saved.Version < 2 || saved.Transition != key || !saved.Route.HasValue ||
-                    (file.Staged && saved.Player == null) || saved.Guests == null || saved.Leases == null ||
-                    (storage == null && (saved.Guests.Length != 0 || saved.Health != null)))) ||
+                ((file.Staged || saved.Version >= 3) && (saved.Version < 2 || saved.Transition != key || !saved.Route.HasValue ||
+                    (file.Staged && saved.Player == null))) ||
                 saved.Config == null || !saved.Config.isMultiLevelRun || saved.Stage < 1 || saved.Stage > 65535 ||
-                (storage == null && (saved.Stage != stage || saved.Seed != seed || saved.Leases.Length != 0)) ||
+                (storage == null && (saved.Stage != stage || saved.Seed != seed)) ||
                 (storage != null && !saved.Guests.SequenceEqual(storage.TravelParty())))
                 throw new InvalidDataException("Recovery requires the original campaign, host and party.");
             saved.Config.randomizeSeed = false;
