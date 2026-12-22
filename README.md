@@ -316,9 +316,24 @@ these ports on your router.
    installation and sign in outside the game.
 3. Once both PCs can see each other in Tailscale, each player selects
    **Use Tailscale**. Check that both stations show **TAILSCALE**.
-4. The host selects **Host** and shares the 12-digit code privately.
-   Guests select **Join**, enter all 12 digits including leading zeros,
-   then select **Join** again.
+4. The host selects **Host**. Guests select **Join** and choose the host's
+   PC from the list of open rooms.
+
+### Open rooms
+
+With Tailscale installed, **Join** lists rooms open on PCs already in your
+Tailscale network or shared with you, even if your own station is in LAN mode.
+Each row shows the host's Tailscale PC name and player count. A room
+appears while its host is in the Hub with **Use Tailscale** selected and
+a free place. **Other version** means the host has a different game or mod build.
+
+The list shows three rooms. For any other, choose **Enter code** and type
+the host's 12 digits, including leading zeros. Use a six-digit code in LAN
+mode. LAN rooms and hosts older than 0.3.0 are not listed.
+
+Anyone Tailscale lets reach your PC on these ports can see and join your
+room without the code. While the list is open, the mod sends a small
+request to each PC in your Tailscale list.
 
 To refresh the device list after a friend connects, choose **Network**
 then **Use Tailscale** again while offline. Choose **Back** to leave

@@ -490,3 +490,12 @@ The launcher now rejects throwing, virtual joint and effect release
 exception frames and attempts to add components to a dying object.
 All 30 standalone test groups passed. Asset handle warnings remain in
 the game logs. Headset and multi-PC runs are still outstanding.
+
+## Open room list (0.3.0)
+
+Join lists rooms on known Tailscale peers. RoomBrowser asks each peer on UDP
+28762 and a private host answers with its selector and player count. Another
+build gets no selector. Picking a room uses the typed-code join path.
+Two desktop games joined, left and rejoined from the list on loopback with six
+mods and no errors. The six-digit LAN path ran again as well. Two real
+Tailscale PCs and a headset remain untested.

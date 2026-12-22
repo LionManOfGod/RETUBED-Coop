@@ -23,6 +23,7 @@ namespace RetubedCoop
         private void CloseStation()
         {
             checkingStation = null;
+            CloseRooms();
             station?.Dispose();
             station = null;
             discovery?.Dispose();
@@ -53,6 +54,7 @@ namespace RetubedCoop
             if (CheckNetworkResult()) return;
             station.NetworkBusy = networkCheck != null;
             station.NeedsRefresh = needsRefresh;
+            UpdateRooms(now);
             bool canRejoin = !needsRefresh && CanReturn(now);
             if ((RejoinTrial == "read" || RejoinTrial == "offline") && !canRejoin && session == null && discovery == null)
                 throw new InvalidOperationException("Missing or incompatible guest return ticket.");
@@ -96,6 +98,13 @@ namespace RetubedCoop
                 message = closed ? "Host disconnected" : "Disconnected";
                 return;
             }
+            RoomBrowser.Room picked = null;
+            if (station.RoomAt(action) != null)
+            {
+                picked = PickRoom(action);
+                if (picked == null) return;
+                action = HubStation.Join;
+            }
             var bind = privateRoom?.Bind ?? (smoke || ownTrial != null ? IPAddress.Loopback : IPAddress.Any);
             if (OwnSaves.Active && session == null && discovery == null &&
                 (action == HubStation.Host || action == HubStation.Join || action == HubStation.Rejoin))
@@ -129,19 +138,22 @@ namespace RetubedCoop
                 {
                     IPAddress target = null;
                     uint selector;
-                    if (privateRoom == null) selector = uint.Parse(station.Code);
+                    if (picked != null) { target = picked.Address; selector = picked.Selector; }
+                    else if (privateRoom == null) selector = uint.Parse(station.Code);
                     else if (!privateRoom.Resolve(station.Code, out target, out selector))
                     {
                         message = "Unknown Tailscale peer";
                         return;
                     }
                     discovery = new HubDiscovery(bind, RoomFingerprint(), selector, Guid.Empty, privateRoom, target);
-                    message = privateRoom == null ? "Looking for room " + station.Code : "Looking for private room...";
+                    message = picked != null ? "Joining " + picked.Name + "..." :
+                        privateRoom == null ? "Looking for room " + station.Code : "Looking for private room...";
                     // In desktop pairs the guest can load first under asset contention.
                     deadline = now + (smoke ? 90000 : 12000);
                 }
                 if (discovery != null && (session == null || session.Tracks.Count < PoseSession.MaxPeers))
                 {
+                    if (session != null) discovery.Players = 1 + session.Tracks.Count;
                     var endpoint = discovery.Poll(now, out var key);
                     if (endpoint != null)
                     {

@@ -13,7 +13,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 namespace RetubedCoop
 {
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInPlugin("org.retubed.coop", "RETUBED Co-op", "0.2.0")]
+    [BepInPlugin("org.retubed.coop", "RETUBED Co-op", "0.3.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -1011,6 +1011,7 @@ namespace RetubedCoop
                     ownRewards?.Update(session);
                     storage?.DeliverLocal(now);
                     UpdateOwnTrial(now);
+                    if (session == null) return; // The trial closed its room.
                     stores?.Update(now,stashPanel?.Verified == true);
                     if (MenuShopHub && guest)
                     {

@@ -29,6 +29,7 @@ namespace RetubedCoop
                 if (!Start(reader,"object")) return false;
                 var local = new List<string>();
                 var peers = new List<string>();
+                var names = new Dictionary<string,string>(StringComparer.Ordinal);
                 string state = null;
                 bool addresses = false, roster = false;
                 while (reader.MoveToContent() == XmlNodeType.Element)
@@ -48,7 +49,7 @@ namespace RetubedCoop
                         case "Peer":
                             if (roster) return false;
                             if (reader.GetAttribute("type") == "null") reader.Skip();
-                            else if (!Roster(reader,peers)) return false;
+                            else if (!Roster(reader,peers,names)) return false;
                             roster = true;
                             break;
                         default:
@@ -76,7 +77,7 @@ namespace RetubedCoop
                     message = "No visible Tailscale peers.";
                     return false;
                 }
-                room = new PrivateRoom(IPAddress.Parse(local[0]),string.Join(",",allowed));
+                room = new PrivateRoom(IPAddress.Parse(local[0]),string.Join(",",allowed),names);
                 message = null;
                 return true;
             }
@@ -100,7 +101,7 @@ namespace RetubedCoop
         // JSON keys such as nodekey:... are escaped into the item attribute.
         private static string Name(XmlDictionaryReader reader) => reader.GetAttribute("item") ?? reader.LocalName;
 
-        private static bool Roster(XmlDictionaryReader reader, List<string> peers)
+        private static bool Roster(XmlDictionaryReader reader, List<string> peers, Dictionary<string,string> labels)
         {
             if (!Start(reader,"object")) return false;
             var names = new HashSet<string>(StringComparer.Ordinal);
@@ -109,17 +110,42 @@ namespace RetubedCoop
                 var key = Name(reader);
                 if (string.IsNullOrWhiteSpace(key) || !names.Add(key) || !Start(reader,"object")) return false;
                 bool found = false;
+                int first = peers.Count;
+                string dns = null, host = null;
                 while (reader.MoveToContent() == XmlNodeType.Element)
                 {
-                    if (Name(reader) != "TailscaleIPs") { reader.Skip(); continue; }
+                    string field = Name(reader);
+                    if ((field == "DNSName" || field == "HostName") && reader.GetAttribute("type") == "string")
+                    {
+                        string label = Label(reader.ReadElementContentAsString());
+                        if (field == "DNSName") dns = label; else host = label;
+                        continue;
+                    }
+                    if (field != "TailscaleIPs") { reader.Skip(); continue; }
                     if (found || !Addresses(reader,peers)) return false;
                     found = true;
                 }
                 if (!found) return false;
+                for (int i=first; i<peers.Count; i++)
+                    if ((dns ?? host) != null) labels[peers[i]] = dns ?? host;
                 reader.ReadEndElement();
             }
             reader.ReadEndElement();
             return true;
+        }
+
+        // Shown on the join screen. The first DNS label is the name in the
+        // Tailscale app. Drop anything the text renderer could read as markup.
+        private static string Label(string value)
+        {
+            var text = new StringBuilder();
+            foreach (char ch in value)
+            {
+                if (ch == '.' || text.Length == 20) break;
+                if (char.IsLetterOrDigit(ch) || ch == '-' || ch == '_' || ch == ' ') text.Append(ch);
+            }
+            string label = text.ToString().Trim();
+            return label.Length == 0 ? null : label;
         }
 
         private static bool Addresses(XmlDictionaryReader reader, List<string> values)

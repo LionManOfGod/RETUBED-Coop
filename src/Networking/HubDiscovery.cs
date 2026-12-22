@@ -11,6 +11,7 @@ namespace RetubedCoop
         private readonly byte[] request = new byte[16], reply = new byte[32], buffer = new byte[64];
         private readonly byte[] incompatible = new byte[32];
         public bool BuildMismatch { get; private set; }
+        internal int Players { get; set; } = 1;
         private readonly bool hosting;
         private readonly IPEndPoint destination;
         private long next;
@@ -63,6 +64,12 @@ namespace RetubedCoop
                 var peer = (IPEndPoint)sender;
                 if (network != null && (!network.Allows(peer.Address) ||
                     (!hosting && !peer.Address.Equals(destination.Address)))) continue;
+                // Only a Tailscale host lists its room, and only for its known peers.
+                if (hosting && network != null && n == RoomBrowser.RequestSize && PosePacket.Read(buffer, 0) == RoomBrowser.Magic)
+                {
+                    Send(RoomBrowser.Answer(buffer, PosePacket.Read(request, 4), PosePacket.Read(request, 8), Players), peer);
+                    continue;
+                }
                 if (n != (hosting ? request.Length : reply.Length) ||
                     PosePacket.Read(buffer, 0) != PosePacket.Read(request, 0) ||
                     PosePacket.Read(buffer, 8) != PosePacket.Read(request, 8)) continue;

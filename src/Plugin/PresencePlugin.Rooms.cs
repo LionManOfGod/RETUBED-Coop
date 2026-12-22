@@ -1,0 +1,84 @@
+using System.Net.Sockets;
+using System.Threading.Tasks;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    public sealed partial class PresencePlugin
+    {
+        private RoomBrowser browser;
+        private Task<TailnetClient.Result> roomCheck;
+        private bool roomsChecked;
+
+        // Runs only while the Join page is open. Reading the Tailscale list
+        // again each time also picks up newly shared PCs.
+        private void UpdateRooms(long now)
+        {
+            station.Browse = !smoke && (ownTrial != null ? privateRoom != null : TailnetClient.Installed);
+            if (!station.RoomPage || !NetworkIdle)
+            {
+                CloseRooms();
+                return;
+            }
+            if (!roomsChecked)
+            {
+                roomsChecked = true;
+                station.RoomMessage = "Checking Tailscale...";
+                var trial = ownTrial != null ? privateRoom : null;
+                roomCheck = trial != null ? Task.FromResult(new TailnetClient.Result(null,trial)) :
+                    Task.Run(() => TailnetClient.Run(false,true));
+            }
+            if (roomCheck?.IsCompleted == true)
+            {
+                var result = roomCheck.Status == TaskStatus.RanToCompletion ? roomCheck.Result : null;
+                roomCheck = null;
+                station.RoomMessage = result?.Message ?? "Could not check Tailscale.";
+                if (result?.Room != null)
+                {
+                    try { browser = new RoomBrowser(result.Room,RoomFingerprint()); }
+                    catch (SocketException error)
+                    {
+                        Logger.LogWarning(error);
+                        station.RoomMessage = "Check Tailscale and ports";
+                    }
+                }
+            }
+            if (browser == null) return;
+            try { browser.Poll(now); }
+            catch (SocketException error)
+            {
+                Logger.LogWarning(error);
+                browser.Dispose();
+                browser = null;
+                station.ShowRooms(null);
+                station.RoomMessage = "Check Tailscale and ports";
+                return;
+            }
+            int count = browser.Rooms.Count;
+            station.RoomMessage = count == 0 ? "Looking for open rooms..." : count <= HubStation.RoomRows ? "Choose a room" :
+                $"Showing {HubStation.RoomRows} of {count}. Use a code for others.";
+            station.ShowRooms(browser.Rooms);
+        }
+
+        // Join through the same checked path as a typed code.
+        private RoomBrowser.Room PickRoom(int action)
+        {
+            var room = station.RoomAt(action);
+            var network = browser?.Network;
+            if (room == null || network == null || !room.Compatible || !NetworkIdle) return null;
+            CloseRooms();
+            SelectNetwork(network);
+            Debug.Log("[Hub] Joining a listed Tailscale room.");
+            return room;
+        }
+
+        private void CloseRooms()
+        {
+            browser?.Dispose();
+            browser = null;
+            roomCheck = null;
+            roomsChecked = false;
+            station?.ShowRooms(null);
+        }
+    }
+}

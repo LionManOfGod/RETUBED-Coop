@@ -337,7 +337,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         if (!guest) return 12;
         code ??= Receive("Host","code");
         if (code==null) return -1;
-        if (!(bool)Get(station,"keypad")) return 13;
+        if (!(bool)Get(station,"keypad")) return (bool)Get(station,"roomPage") ? 26 : 13;
         string digits=(string)Get(station,"digits");
         Require(code.StartsWith(digits,StringComparison.Ordinal),"Wrong keypad digit");
         if (digits.Length==code.Length) return 11;

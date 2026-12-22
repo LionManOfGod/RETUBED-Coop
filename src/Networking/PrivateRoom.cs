@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net;
 
 namespace RetubedCoop
@@ -13,6 +14,11 @@ namespace RetubedCoop
         private readonly Dictionary<uint, IPAddress> peers = new Dictionary<uint, IPAddress>();
         private readonly HashSet<IPAddress> allowed = new HashSet<IPAddress>();
 
+        private readonly Dictionary<string, string> names;
+        internal IPAddress[] Peers => allowed.ToArray();
+        internal string Name(IPAddress ip) =>
+            names != null && names.TryGetValue(ip.ToString(), out var name) ? name : "Tailscale PC";
+
         private static uint Node(IPAddress ip)
         {
             var b = ip.GetAddressBytes();
@@ -21,8 +27,9 @@ namespace RetubedCoop
             return (uint)(((b[1] - 64) << 16) | (b[2] << 8) | b[3]);
         }
 
-        internal PrivateRoom(IPAddress bind, string addresses)
+        internal PrivateRoom(IPAddress bind, string addresses, Dictionary<string, string> names = null)
         {
+            this.names = names;
             Node(bind);
             Bind = bind;
             foreach (var value in addresses.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))

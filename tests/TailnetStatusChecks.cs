@@ -16,6 +16,11 @@ static partial class Program
             room.Allows(IPAddress.Parse("100.127.255.255")) && !room.Allows(room.Bind) &&
             !room.Allows(IPAddress.Parse("192.168.0.3")) && !room.Allows(IPAddress.Parse("100.64.0.9")),
             "only unique private Peer addresses, excluding self, LAN and metadata");
+        Check(room.Name(IPAddress.Parse("100.66.3.4")) == "Tailscale PC" && room.Peers.Length == 2,"unnamed peer");
+        string named = valid.Replace("\"Online\":false","\"HostName\":\"Old PC\",\"DNSName\":\"den-<b>pc.tail1.ts.net.\"");
+        Check(TailnetStatus.TryParse(named,out var labels,out _) && labels.Name(IPAddress.Parse("100.66.3.4")) == "den-bpc" &&
+            TailnetStatus.TryParse(named.Replace("den-<b>pc",""),out labels,out _) &&
+            labels.Name(IPAddress.Parse("100.66.3.4")) == "Old PC","peer names without markup");
         var last = new PrivateRoom(IPAddress.Parse("100.127.255.255"),"100.64.0.1");
         Check(room.Resolve(last.Code(12345),out var ip,out var selector) && selector == 12345 &&
             ip.Equals(last.Bind) && !room.Resolve(room.Code(12345),out _,out _),"tailnet keypad uses visible peers");

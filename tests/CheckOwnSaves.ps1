@@ -8,6 +8,8 @@ param(
     # Run beside a game someone is playing. Low priority, and only this
     # script's own games are closed if memory runs short.
     [switch]$Alongside,
+    # Join from the open room list, over the Tailscale path on loopback.
+    [switch]$Rooms,
     [ValidateRange(60,300)][int]$Seconds = 170
 )
 # Starts two desktop games the way the launcher's Play button does, with every
@@ -54,6 +56,7 @@ $runs = foreach ($role in 'host','guest') {
         '-screen-fullscreen','0','-screen-width','960','-screen-height','540') { $info.ArgumentList.Add($value) }
     foreach ($key in @($info.Environment.Keys)) { if ($key -like 'RETUBED_COOP_*') { [void]$info.Environment.Remove($key) } }
     $info.Environment['RETUBED_COOP_TRIAL_OWNSAVE'] = $role
+    if ($Rooms) { $info.Environment['RETUBED_COOP_TRIAL_PRIVATE'] = '1' }
     $info.Environment['RETUBED_COOP_VOICE'] = 'Off'
     $info.Environment['RETUBED_LOGS'] = $logs
     $info.Environment['RECOMPLAUNCHER_DATA'] = Join-Path $lab 'OwnSaves'
@@ -97,6 +100,7 @@ foreach ($run in $runs) {
     if ($loaded -lt $names.Count) { $failed += "$($run.Role): only $loaded of $($names.Count) mods loaded" }
     $wanted = @("PASS $($run.Role) save received every reward once","PASS $($run.Role) reconnect repeated nothing")
     if ($run.Role -eq 'guest') { $wanted += 'PASS leaving co-op kept every reward' }
+    if ($Rooms -and $run.Role -eq 'guest') { $wanted += 'PASS guest sees an open room' }
     foreach ($text in $wanted) { if (!($lines -match [regex]::Escape($text))) { $failed += "$($run.Role): missing '$text'" } }
     $errors = @($lines -match '^\[(Error|Fatal)\s*:|^\w[\w.]*Exception:')
     if ($errors) { $failed += "$($run.Role): $($errors.Count) errors, first: $($errors[0])" }

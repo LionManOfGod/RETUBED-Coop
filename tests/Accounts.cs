@@ -84,6 +84,30 @@ static partial class Program
             found == key && wrong.Poll(40, out _) == null, "private unicast discovery");
         Check(mismatch.Poll(40, out var rejected) == null && rejected == Guid.Empty &&
             mismatch.BuildMismatch && !wrong.BuildMismatch && !probe.BuildMismatch, "private build mismatch");
+        // The open room list, on the same host socket.
+        using (var list = new RoomBrowser(loop, 2))
+        using (var other = new RoomBrowser(loop, 3))
+        {
+            room.Players = 2;
+            list.Poll(0); other.Poll(0);
+            Thread.Sleep(20); room.Poll(60, out _); Thread.Sleep(20);
+            list.Poll(80); other.Poll(80);
+            Check(list.Rooms.Count == 1 && list.Rooms[0].Compatible && list.Rooms[0].Selector == 12345 &&
+                list.Rooms[0].Players == 2 && list.Rooms[0].Address.Equals(loop.Bind), "listed room");
+            Check(other.Rooms.Count == 1 && !other.Rooms[0].Compatible && other.Rooms[0].Selector == 0,
+                "another build sees no room selector");
+            list.Poll(3000);
+            Check(list.Rooms.Count == 1, "room stays through a lost reply");
+            list.Poll(3700);
+            Check(list.Rooms.Count == 0, "closed room leaves the list");
+        }
+        room.Dispose();
+        using (var lan = new HubDiscovery(loop.Bind, 2, 123456, key))
+        using (var list = new RoomBrowser(loop, 2))
+        {
+            list.Poll(0); Thread.Sleep(20); lan.Poll(20, out _); Thread.Sleep(20); list.Poll(40);
+            Check(list.Rooms.Count == 0, "LAN rooms are not listed");
+        }
         var local = new IPEndPoint(loop.Bind, 0);
         using var host = new PoseSession(key, 2, local, null, loop);
         using var guest = new PoseSession(key, 2, local, host.LocalEndpoint, loop);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Footlong;
 using HarmonyLib;
 using TMPro;
@@ -11,12 +12,18 @@ namespace RetubedCoop
     {
         public readonly SosigExtruder Machine;
         private readonly RectTransform root;
-        private readonly Image[] buttons = new Image[Lan + 1];
+        private readonly Image[] buttons = new Image[EnterCode + 1];
         private readonly TextMeshProUGUI status, header, networkLabel, openLabel;
         private bool pressed, keypad;
         private string digits = "";
         public const int Host = 12, Join = 13, Disconnect = 14, Range = 15, LargeRange = 16, Rejoin = 17;
         public const int Network = 18, OpenTail = 19, RefreshTail = 20, Lan = 21;
+        public const int FirstRoom = 22, RoomRows = 3, RoomBack = 25, EnterCode = 26;
+        private readonly RoomBrowser.Room[] rows = new RoomBrowser.Room[RoomRows];
+        private bool roomPage;
+        internal bool RoomPage => roomPage;
+        internal bool Browse { get; set; }
+        internal string RoomMessage { get; set; }
         private int codeLength;
         private bool networkPage;
         internal bool NetworkPage => networkPage;
@@ -58,6 +65,9 @@ namespace RetubedCoop
             openLabel = Text(OpenTail, 0, 50, 434, 84, "Open Tailscale", 28);
             Text(RefreshTail, 0, -53, 434, 84, "Use Tailscale", 28);
             Text(Lan, -111, -156, 212, 84, "Use LAN", 26);
+            for (int i = 0; i < RoomRows; i++) Text(FirstRoom + i, 0, 65 - i * 80, 434, 68, "", 25);
+            Text(RoomBack, -111, -175, 212, 68, "Back", 26);
+            Text(EnterCode, 111, -175, 212, 68, "Enter code", 26);
             Draw(false, "Touch a button and pull the trigger");
             if (trial)
             {
@@ -87,13 +97,26 @@ namespace RetubedCoop
         {
             NeedsRefresh = false;
             codeLength = internet ? 12 : 6;
-            networkPage = keypad = false;
+            networkPage = keypad = roomPage = false;
             NetworkMessage = null;
             digits = "";
             Code = null;
             pressed = true;
             Draw(false, internet ? "Tailscale selected" : "LAN selected");
         }
+
+        internal void ShowRooms(List<RoomBrowser.Room> rooms)
+        {
+            for (int i = 0; i < RoomRows; i++)
+            {
+                var room = rows[i] = rooms != null && i < rooms.Count ? rooms[i] : null;
+                if (room != null) buttons[FirstRoom + i].transform.GetChild(0).GetComponent<TextMeshProUGUI>().text =
+                    room.Compatible ? $"{room.Name}   /   {room.Players} of 4" : $"{room.Name}   /   Other version";
+            }
+        }
+
+        internal RoomBrowser.Room RoomAt(int action) =>
+            action >= FirstRoom && action < FirstRoom + RoomRows ? rows[action - FirstRoom] : null;
 
         internal bool AppInstalled { get; private set; }
         internal bool NetworkBusy { get; set; }
@@ -107,6 +130,7 @@ namespace RetubedCoop
         private bool Enabled(int index, bool online)
         {
             if (index == Disconnect || index == Range || index == LargeRange) return online;
+            if (index >= FirstRoom && index < RoomBack) return !online && RoomAt(index)?.Compatible == true;
             if (NetworkBusy && (index == OpenTail || index == RefreshTail)) return false;
             if (NeedsRefresh && (index == Host || index == Join || index == Rejoin)) return false;
             return !online && (index != 11 || digits.Length == codeLength);
@@ -114,20 +138,21 @@ namespace RetubedCoop
 
         private void Draw(bool online, string message, bool ranges = false, bool canRejoin = false)
         {
-            if (online || ranges || keypad) networkPage = false;
-            bool showRejoin = canRejoin && !online && !keypad && !ranges && !networkPage;
-            header.text = networkPage ? "NETWORK" : codeLength == 12 ? "CO-OP   /   TAILSCALE" : "MULTIPLAYER   /   LAN";
+            if (online || ranges || keypad) networkPage = roomPage = false;
+            bool showRejoin = canRejoin && !online && !keypad && !ranges && !networkPage && !roomPage;
+            header.text = networkPage ? "NETWORK" : roomPage ? "OPEN ROOMS   /   TAILSCALE" : codeLength == 12 ? "CO-OP   /   TAILSCALE" : "MULTIPLAYER   /   LAN";
             networkLabel.text = networkPage ? "Back" : "Network";
             var networkRect = buttons[Network].rectTransform;
             bool split = networkPage || showRejoin;
             networkRect.sizeDelta = networkLabel.rectTransform.sizeDelta = new Vector2(split ? 212 : 434,84);
             networkRect.anchoredPosition = new Vector2(split ? 111 : 0,-156);
             var code = digits.PadRight(codeLength, '_');
-            status.text = networkPage ? NetworkMessage ?? "Open the app, sign in, then select Use Tailscale." : keypad ? (codeLength == 12 ? "Code   " + PrivateRoom.Group(code) : "Room code    " + code) : message;
+            status.text = networkPage ? NetworkMessage ?? "Open the app, sign in, then select Use Tailscale." : roomPage ? RoomMessage ?? "" : keypad ? (codeLength == 12 ? "Code   " + PrivateRoom.Group(code) : "Room code    " + code) : message;
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
-                b.gameObject.SetActive(i == Network ? !online && !keypad && !ranges :
+                b.gameObject.SetActive(i >= FirstRoom ? roomPage && (i >= RoomBack || RoomAt(i) != null) :
+                    roomPage ? false : i == Network ? !online && !keypad && !ranges :
                     i > Network ? networkPage : networkPage ? false :
                     i == Rejoin ? showRejoin : i == Disconnect ? online && !keypad :
                     i >= Range ? ranges : i >= Host ? !keypad && !ranges : keypad);
@@ -174,8 +199,10 @@ namespace RetubedCoop
                     Draw(false,message,false,canRejoin);
                     return -1;
                 }
-                if (i == Host || i >= Disconnect) return i;
-                if (i == Join) { keypad = true; digits = ""; }
+                if (i == RoomBack) { roomPage = false; break; }
+                if (i == Host || (i >= Disconnect && i != EnterCode)) return i;
+                if (i == Join && Browse) { roomPage = true; RoomMessage = null; break; }
+                if (i == Join || i == EnterCode) { roomPage = false; keypad = true; digits = ""; }
                 else if (i == 9)
                 {
                     if (digits.Length == 0) keypad = false;

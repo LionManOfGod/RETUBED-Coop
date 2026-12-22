@@ -16,7 +16,7 @@ namespace RetubedCoop
         private string ownTrial;
         private int ownStep, ownKey;
         private long ownAt;
-        private bool ownPaid;
+        private bool ownPaid, ownSeen;
         private int[] ownBefore;
 
         private void PrepareOwnTrial()
@@ -27,6 +27,7 @@ namespace RetubedCoop
             if (!RecompPaths.Redirected || (ownTrial != "host" && ownTrial != "guest") ||
                 folder.Parent?.Name != "OwnSaves" || folder.Parent.Parent?.Name != "lab")
                 throw new InvalidOperationException("Own-save trial requires a disposable save copy.");
+            if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PRIVATE") == "1") privateRoom = PrivateRoom.LoopbackTrial();
             Application.runInBackground = true;
             Application.targetFrameRate = 45;
         }
@@ -43,6 +44,15 @@ namespace RetubedCoop
             if (ownStep == 5) return -1;
             if (now < ownAt) return -1;
             ownAt = now + 150;
+            if (privateRoom != null)
+            {
+                if (!station.RoomPage) return HubStation.Join;
+                if (station.RoomAt(HubStation.FirstRoom)?.Compatible != true) return -1;
+                if (!ownSeen) { ownSeen = true; return -1; } // Let the row draw first.
+                StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.15f, station.Panel, "rooms.png");
+                Debug.Log($"[OwnTrial] PASS {ownTrial} sees an open room: {station.RoomAt(HubStation.FirstRoom).Players} of 4");
+                return HubStation.FirstRoom;
+            }
             return TrialJoin[ownKey++ % TrialJoin.Length];
         }
 
