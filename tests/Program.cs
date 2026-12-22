@@ -1283,6 +1283,7 @@ static partial class Program
         SharedGunControls();
         ExtractorRestart();
         EarlyGridReturn();
+        SharedGrace();
         CashPayout();
         OutletMigration();
         OrderTests();

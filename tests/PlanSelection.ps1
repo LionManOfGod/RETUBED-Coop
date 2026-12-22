@@ -16,6 +16,17 @@ foreach ($route in 'Direct internet','Relayed internet') {
     if ($route -notin $gate -or $route -in $campaign) { throw "Wrong release selection for $route" }
 }
 
+$combined = Get-SelectedPlanNames -Group Campaign -Work Distribution,VR
+foreach ($consumer in 'Repeat rewards','LAN headsets') {
+    if ($consumer -notin $combined -or 'Clean installation' -notin $combined -or
+        $combined.IndexOf('Clean installation') -gt $combined.IndexOf($consumer)) { throw "Missing installation baseline before $consumer" }
+}
+if ($combined.IndexOf('Campaign continuity') -gt $combined.IndexOf('Repeat rewards')) { throw 'Campaign fixture selected too late' }
+$rescue = Get-SelectedPlanNames -Work G4
+$weapons = Get-SelectedPlanNames -Work G2
+if ('Rescue' -notin $rescue -or 'Weapons' -in $rescue -or 'Weapons' -notin $weapons -or 'Rescue' -in $weapons -or
+    'Weapons' -notin (Get-SelectedPlanNames -Work G4 -Related)) { throw 'Incorrect rescue or weapon scope' }
+
 $repeat = Get-SelectedPlanNames -Work C5
 if ('Repeat rewards' -notin $repeat -or 'Store recovery' -in $repeat -or
     'Store recovery' -in (Get-SelectedPlanNames -Work C5 -Related)) { throw 'Unexpected C5 recovery selection' }

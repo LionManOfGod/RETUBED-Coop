@@ -17,6 +17,7 @@ namespace RetubedCoop
         private readonly byte[] incoming = new byte[Math.Max(ExtractedItem.Maximum + RetainedTag, Appearance.MaxSize) + 1];
         private readonly byte[] itemBuffer = new byte[ItemState.MaxSize];
         public event Action<ItemState, long> ItemReceived;
+        internal event Action<ulong> SharedGraceExpired;
         private readonly byte[] enemyBuffer = new byte[EnemySnapshot.Size];
         private readonly Dictionary<ulong, EnemyTrack> enemies = new Dictionary<ulong, EnemyTrack>();
         private EnemySnapshot scratch = new EnemySnapshot();
@@ -433,7 +434,13 @@ namespace RetubedCoop
                     track = new RemoteTrack();
                 }
                 else if (host == null && Playing && !ResumeReady(source,id,track,packet.Frame.Sequence,now)) return false;
+                // Shared items normally expire in the scene update after Pump.
+                // An accepted return pose would otherwise replace the old timestamp
+                // before that update sees the deadline. Revoke only on acceptance.
+                bool expireShared = host == null && Playing && track.Initialized &&
+                    now - track.ReceivedAt >= EquipmentGraceMs;
                 if (!track.Accept(packet.Frame, now)) return false;
+                if (expireShared) SharedGraceExpired?.Invoke(id);
                 if (host == null && track.RestartingGuest)
                 {
                     // The old guest's local extractor and previews are gone.

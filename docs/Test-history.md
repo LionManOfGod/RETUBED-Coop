@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 65 shared hip deadline
+
+The controlled loopback test in `tests/SharedGrace.cs` used an empty private inventory and a teleport acknowledgment before expiry. The returning guest drew the original hip item at 29,999 ms. At 30,000 and 30,001 ms the old grip failed and a fresh pickup succeeded. An earlier release by the scene did not advance the epoch twice.
+
+On 2026-12-21, `./tests/OutfitLoss.ps1` passed on desktop loopback with host 214946 and guest 214958. The host missed outfits 142 and 143, received the hand pair at 149, released the physical belt item at 30 seconds and restored the standing avatar on a new endpoint. Eight successive outfit publications covered the missing records and recovery. This trial used a shared container and a tracking interruption in the same guest process. The exact boundary and the traded pistol restart require separate evidence.
+
+Plugin SHA256 `9F75FD927CFE9D0B2D8AD565DB995873366E981A7D17864AB4A5BD18AABF97EC`.
+
 ## Protocol 65 repeated guest recovery
 
 A desktop host and three successive guest processes used loopback on Upper Reach, seed -2000510018, on 2026-12-21. Each replacement started after the preceding process had exited. Only replacement startup presentation waits were shortened. World drops and the host's equipment deadline stayed enabled.

@@ -1404,6 +1404,11 @@ native physics and increments the epoch. In the Hub a tracking gap over
 guest's shared hand and pocket items after 350 ms of silence, cancels
 trigger pressure and releases them without throwing at 30 seconds from
 the last pose. The deadline matches private extractor recovery.
+If a valid return pose arrives at or beyond that deadline before the next
+scene update, the host compares against the previous pose time and revokes
+that guest's leases on acceptance. The scene restores physics and publishes
+the new epoch even for sleeping objects. An early teleport acknowledgment
+alone cannot extend the lease.
 
 After three seconds the route expires. Each peer retains the last avatar
 in the level. The host disables its hitboxes, AI targeting and participation

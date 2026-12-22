@@ -193,7 +193,16 @@ namespace RetubedCoop
             {
                 BindStrength();
                 PortGameEvents.Shot += OnShot;
+                session.SharedGraceExpired += ReleaseExpired;
             }
+        }
+
+        private void ReleaseExpired(ulong owner)
+        {
+            // Only change ownership here. Drive restores physics on the same
+            // update, without running native callbacks during packet handling.
+            foreach (var body in bodies.Values)
+                if (body.Lease.Owner == owner) body.Lease.Release();
         }
 
         private void OnShot(Vector3 position, Object source)
@@ -512,6 +521,13 @@ namespace RetubedCoop
                 lease.HostGrab(session.LocalId, interaction.MainHoldingHand == player.LeftInteractionHand ? Side.Left : Side.Right);
                 return;
             }
+            if (body.Driven && lease.Owner == 0)
+            {
+                // A deadline crossed inside Pump. Finish releasing the previous
+                // grip and controls before considering another player's request.
+                Restore(item,body,false);
+                return;
+            }
             if (lease.Owner == session.LocalId) lease.Release();
             if (!body.Driven && (!interaction.grabAllowed || !item.grabAllowed || item.Rigidbody.isKinematic)) return;
             if (body.Driven && lease.Owner != 0 && session.HoldEquipment(lease.Owner,now))
@@ -781,7 +797,7 @@ namespace RetubedCoop
                     OrderCredit.TrackGuest(lease.Owner,EventTracker.EventType.UsePowerup, body.Capsule, items[body.Content]);
                     continue;
                 }
-                bool changed = resumed || oldOwner != lease.Owner || oldHand != lease.Hand;
+                bool changed = resumed || oldOwner != lease.Owner || oldHand != lease.Hand || body.Snapshot.Epoch != lease.Epoch;
                 if (!changed && now < nextSend) continue;
                 if (session.Playing && !changed && lease.Owner == 0 && item.Rigidbody.IsSleeping())
                 {
@@ -1187,6 +1203,7 @@ namespace RetubedCoop
             if (muscleHost == this) muscleHost = null;
             muscleHooks?.UnpatchSelf();
             PortGameEvents.Shot -= OnShot;
+            session.SharedGraceExpired -= ReleaseExpired;
             session.ItemReceived -= Receive;
             session.ItemConsumed -= RetireLoose;
             session.EffectsChanged -= ApplyEffects;

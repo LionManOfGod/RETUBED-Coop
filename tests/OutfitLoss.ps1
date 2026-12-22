@@ -131,7 +131,7 @@ foreach ($name in 'pistol','mag','first','second','offline') {
 $received = @($authority -cmatch '^\[OutfitLoss\] received')
 if (@($peer -cmatch '^\[OutfitLoss\] received').Count) { throw 'Unexpected guest outfit observer.' }
 if (!$received.Count -and $AllowLegacyReplay) {
-    Write-Warning 'Legacy replay lacks independent host outfit reception evidence.'
+    Write-Warning 'Legacy replay lacks independent host outfit reception evidence. Belt release and reconnection are not verified.'
 } else {
     $player = $null
     $confirmed = 0
@@ -150,5 +150,24 @@ if (!$received.Count -and $AllowLegacyReplay) {
     }
     if ($confirmed -ne 1) { throw "Expected exactly one host outfit at recovery sequence $receipt." }
     Write-Host "PASS host missed $($lost -join ', ') and accepted the hand pair at $receipt"
+
+    # The physical belt lease is independent of personal item drop receipts.
+    $info = '^\[Info\s+:RETUBED Co-op\] '
+    $steps = @(
+        ($info + 'Keeping disconnected avatar in level\.$')
+        '^\[Disconnect\] PASS retained avatar and released physical belt item at 30 seconds\.$'
+        ($info + 'Reconnected to standing avatar\.$')
+        ($info + 'PASS verified new guest endpoint on reconnect\.$')
+        ($info + 'PASS avatar expiry and recovery after interrupted tracking$')
+    )
+    $last = -1
+    foreach ($step in $steps) {
+        $hits = @($authority -cmatch $step)
+        if ($hits.Count -ne 1 -or [array]::IndexOf($authority,$hits[0]) -le $last) {
+            throw "Missing, repeated or out-of-order host recovery marker $step"
+        }
+        $last = [array]::IndexOf($authority,$hits[0])
+    }
+    Write-Host 'PASS physical belt release at 30 seconds and standing avatar recovery on a new endpoint'
 }
 Write-Host "PASS $($batches.Count) consecutive native outfits, three missing records, recovered pistol, magazine and hand pair at $receipt"
