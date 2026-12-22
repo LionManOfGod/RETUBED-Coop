@@ -2,6 +2,26 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 70 shuffled victory and vending stock
+
+On 2026-12-22 build
+`825244ECE57625EECA450508EB4AAD2AAFB7123062FEB80359D4677407E86294`
+passed one full desktop pair (011907/011919). Facility Shuffle 1.12.0
+seed 313005737 led both players through Warehouses, Upper Reach, Offices,
+Stilts, Habs and Bridge. The guest suppressed repair on station
+`67202207` after simulated insertion and restored the cleared item on
+`10D64F85`. Both checks occurred before Upper Reach. The pair passed
+drone retirement and reactivation, late preview draw and cleanup,
+six layout and actor comparisons, gear continuity, one exit credit and
+joint extraction. Reopening showed one victory at depth 5, score 4555.
+All 18 solo entries were unchanged. Physical chip handling remains open.
+
+The same two filenames passed the strict fresh-log verifier. Separate
+copies lacking draw, cleanup or both failed. With the new combined
+selection the 12 core, 9 multiplayer and 6 release first checks become
+19 sessions together, or 27 including follow-up coverage. Focused E1
+keeps the short standalone stock trial.
+
 ## Protocol 70 merchant releases
 
 On 2026-12-22, build

@@ -56,6 +56,16 @@ catch {
     $invalidTierRejected = $true
 }
 if (!$invalidTierRejected) { throw 'Accepted an unknown tier.' }
+$stock = Get-SelectedPlanNames -Work E1
+if ('Vending stock' -notin $stock -or 'Shuffled campaign' -in $stock) { throw 'Keep focused stock trial short.' }
+foreach ($plan in @(@{Work='C1','E1'},@{Tier='P0','P1'},@{})) {
+    $batch = @(& "$PSScriptRoot/PlanChecks.ps1" @plan 6>$null)
+    $combinedRun = @($batch | Where-Object Session -eq 'Shuffled campaign')
+    if ('Vending stock' -in $batch.Session -or $combinedRun.Count -ne 1 -or
+        $combinedRun[0].Action -notlike './tests/FullCampaign.ps1 -FacilityShuffle -VendoReplacement -AutoGrid *GRID_LATE_DRAW=1*TRIAL_DRONE=1*' -or
+        !$combinedRun[0].Evidence.Contains('physical removal') -or
+        'E1' -notin $combinedRun[0].First.Split(' ')) { throw 'Missing shared vending proof.' }
+}
 $source = 'Campaign continuity'
 $shuffle = 'Shuffled campaign'
 foreach ($consumer in 'Repeated hand recovery','Keycard shortcut','Repeat rewards','Shuffled recovery') {
@@ -172,7 +182,9 @@ $first = Get-SelectedPlanNames -Group Recovery,Transactions -Work C4,G1,C2
 if (Compare-Object $first (Get-SelectedPlanNames -Work G1,N1,C4,E1,C2)) { throw 'Wrong union of overlapping selections' }
 $related = Get-SelectedPlanNames -Group Recovery,Transactions -Work C4,G1,C2 -Related
 if ('Store recovery' -in $first -or 'Store recovery' -notin $related -or
-    @($first | Where-Object { $_ -notin $related }).Count) { throw 'Related must extend first checks' }
+    @($first | Where-Object {
+        $_ -notin $related -and !($_ -eq 'Vending stock' -and 'Shuffled campaign' -in $related)
+    }).Count) { throw 'Related must extend first checks' }
 
 foreach ($option in 'Work','Group') {
     $selection = @{ $option = 'MissingSelection' }

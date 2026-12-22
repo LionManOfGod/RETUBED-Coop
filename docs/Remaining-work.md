@@ -15,7 +15,8 @@ For a focused repeat run, supply a matching victory with
 `./tests/PlanChecks.ps1 -Work C5 -CompletedProfile <guid>`. Otherwise the
 planner schedules the default victory once before the dependent tests.
 Use `./tests/PlanChecks.ps1 -Tier P0,P1,P2` for a combined first pass
-or add `-Related` for all sessions. The four P2 checks are named VR, Campaign,
+or add `-Related` for all sessions. The combined plan currently has 19
+first-pass sessions and 27 overall. [Shuffled victory and vending stock](Test-history.md#protocol-70-shuffled-victory-and-vending-stock) share a single pair. These are session counts. Some sessions require multiple launches. The four P2 checks are named VR, Campaign,
 Load and Distribution in the plan.
 
 The first usable milestone is a two-PC trial on disposable profiles. Budget

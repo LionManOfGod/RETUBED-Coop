@@ -1,6 +1,14 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture, [int]$Seed = -2000510018, [switch]$FacilityShuffle, [switch]$AutoGrid)
+param([guid]$ResumeFixture, [int]$Seed = -2000510018, [switch]$FacilityShuffle, [switch]$AutoGrid,
+      [switch]$VendoReplacement)
 $ErrorActionPreference = 'Stop'
+if ($VendoReplacement) {
+    if (!$FacilityShuffle -or $ResumeFixture -or ($PSBoundParameters.ContainsKey('Seed') -and $Seed -ne 313005737)) {
+        throw 'Use -VendoReplacement with -FacilityShuffle, a fresh start and seed 313005737.'
+    }
+    $Seed = 313005737
+    . "$PSScriptRoot/VendoEvidence.ps1"
+}
 if ($AutoGrid -and $ResumeFixture) { throw '-AutoGrid requires a fresh run starting at stage 0.' }
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
@@ -13,11 +21,24 @@ $variables = @{
     RETUBED_COOP_TRIAL_SEED = "$Seed"
     RETUBED_COOP_TRIAL_TRANSIT = $(if ($ResumeFixture) { 'read' } else { $null })
 }
+if ($VendoReplacement) {
+    $variables.RETUBED_COOP_TRIAL_VENDO_STOCK = '1'
+    $variables.RETUBED_COOP_TRIAL_VENDO_REPLACEMENT = '1'
+    foreach ($entry in Get-ChildItem Env:RETUBED_COOP_TRIAL_*) {
+        if (!$variables.ContainsKey($entry.Name) -and
+            $entry.Name -notin 'RETUBED_COOP_TRIAL_DRONE','RETUBED_COOP_TRIAL_GRID_LATE_DRAW') {
+            $variables[$entry.Name] = $null
+        }
+    }
+    $variables.RETUBED_COOP_TRADE_INTERRUPT = $null
+    $variables.RETUBED_COOP_PURCHASE_LAB = $null
+}
 $prior = @{}
 try {
     foreach ($name in $variables.Keys) {
         $prior[$name] = [Environment]::GetEnvironmentVariable($name)
-        [Environment]::SetEnvironmentVariable($name,$variables[$name])
+        if ($VendoReplacement -and $null -eq $variables[$name]) { [Environment]::SetEnvironmentVariable($name,[NullString]::Value) }
+        else { [Environment]::SetEnvironmentVariable($name,$variables[$name]) }
     }
     $first = 0
     if ($ResumeFixture) {
@@ -41,10 +62,22 @@ try {
         if ($first -lt 1) { throw 'Missing travel checkpoint.' }
     }
     Write-Host "Campaign profile $session first=$first"
-    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -FacilityShuffle:$FacilityShuffle -Session $session -ResumeCampaign:([bool]$ResumeFixture)
-    & "$PSScriptRoot/VerifyCampaign.ps1" -Session $session -First $first -FacilityShuffle:$FacilityShuffle -AutoGrid:$AutoGrid
+    $proof = @{}
+    if ($VendoReplacement) {
+        $result = @{}
+        Invoke-VendoPair -Session $session -FacilityShuffle -Result $result
+        $proof.FreshLogs = $result.Logs.Name
+    } else {
+        & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -FacilityShuffle:$FacilityShuffle -Session $session -ResumeCampaign:([bool]$ResumeFixture)
+    }
+    & "$PSScriptRoot/VerifyCampaign.ps1" -Session $session -First $first -FacilityShuffle:$FacilityShuffle -AutoGrid:$AutoGrid @proof
+    if ($VendoReplacement) {
+        Confirm-VendoStock -Session $session -Pair $result.Logs -Seed $Seed -FacilityShuffle -Replacement -FullCampaign
+        Write-Host 'PASS shuffled victory and VendO replacement in the same pair.'
+    }
 } finally {
     foreach ($name in $prior.Keys) {
-        [Environment]::SetEnvironmentVariable($name,$prior[$name])
+        if ($null -eq $prior[$name]) { [Environment]::SetEnvironmentVariable($name,[NullString]::Value) }
+        else { [Environment]::SetEnvironmentVariable($name,$prior[$name]) }
     }
 }

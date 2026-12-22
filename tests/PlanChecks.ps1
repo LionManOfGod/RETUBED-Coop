@@ -111,6 +111,17 @@ foreach ($session in $sessions.Values) {
     if (!$selected -or 'All' -in $ids -or (!$Related -and $parkedTrade -and $session.Session -eq 'Parked trade') -or
         @($ids | Where-Object { $_ -in $selected }).Count) { $chosen[$session.Session] = $true }
 }
+# The shuffled victory can validate the same first-stage VendO on the
+# same pair. Keep the short standalone check for focused stock work.
+if ($chosen['Shuffled campaign'] -and $chosen['Vending stock']) {
+    $run = $sessions['Shuffled campaign']
+    $stock = $sessions['Vending stock']
+    $run.Action = './tests/FullCampaign.ps1 -FacilityShuffle -VendoReplacement -AutoGrid with RETUBED_COOP_TRIAL_GRID_LATE_DRAW=1 and RETUBED_COOP_TRIAL_DRONE=1 in that shell.'
+    $run.Evidence += ' ' + $stock.Evidence
+    $run.First += ' ' + $stock.First
+    $run.Covers = (($run.Covers + ' ' + $stock.Covers).Split(' ') | Select-Object -Unique) -join ' '
+    [void]$chosen.Remove('Vending stock')
+}
 # Only the default victory produces the common fixture. Keep an explicit
 # continuity check even if the caller has a prior profile available.
 $source = 'Campaign continuity'

@@ -7,11 +7,15 @@ param(
     [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs,
     [switch]$FacilityShuffle,
     [switch]$AllowLoggedExceptions,
-    [switch]$AutoGrid
+    [switch]$AutoGrid,
+    # Pin fresh logs without opting into legacy archive allowances.
+    [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$FreshLogs
 )
 $ErrorActionPreference = 'Stop'
 if ($AutoGrid -and $First -ne 0) { throw '-AutoGrid requires stage 0 in both logs.' }
 if ($AllowLoggedExceptions -and !$ReplayLogs) { throw 'Use -AllowLoggedExceptions only with explicit archival -ReplayLogs.' }
+if ($FreshLogs -and $ReplayLogs) { throw 'Choose fresh or historical logs.' }
+$selectedLogs = if ($FreshLogs) { $FreshLogs } else { $ReplayLogs }
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
 $baseline = $null
 
@@ -91,8 +95,8 @@ function Get-ShortcutProof([string]$Role,[string[]]$Lines,[string[]]$Route,[bool
 
 foreach ($role in @('Host','Guest')) {
     $folder = "$lab/Pair$role/logs"
-    if ($ReplayLogs) {
-        $log = Get-Item -LiteralPath (Join-Path $folder $ReplayLogs[[int]($role -eq 'Guest')])
+    if ($selectedLogs) {
+        $log = Get-Item -LiteralPath (Join-Path $folder $selectedLogs[[int]($role -eq 'Guest')])
     } else {
         $log = Get-ChildItem "$folder/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     }
@@ -186,6 +190,7 @@ foreach ($role in @('Host','Guest')) {
         # peer missing that field or reporting another count cannot pass.
         if ($records[3*$i] -cne $route[$i] -or
             $door -cnotmatch '^\[Campaign\] Doors=(\d+) controls=(\d+)(?: multi=(\d+))?$' -or
+            (!$ReplayLogs -and !$Matches.ContainsKey(3)) -or
             [int]$Matches[3] -gt [int]$Matches[1] -or 2 * [int]$Matches[3] -gt [int]$Matches[2]) {
             throw "Invalid $role door table at step $step."
         }

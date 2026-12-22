@@ -482,6 +482,9 @@ the [optional local installation](#facility-shuffle). The unattended full campai
 
 To test automatic extraction without pulling the tube lever, run
 `./tests/FullCampaign.ps1 -FacilityShuffle -Seed 313005737 -AutoGrid`.
+Add `-VendoReplacement` to that command to check stock repair and simulated
+chip replacement during the same shuffled campaign. The verifier checks
+the first facility on both peers and uses the same logs for the full route.
 To check private VendOS unlocks across a staged guest checkpoint, run
 `./tests/TravelRestart.ps1 -FacilityShuffle -Uploads -InterruptedPeer Guest`.
 Run each trial separately.
