@@ -144,6 +144,7 @@ namespace RetubedCoop
             if (!Ready(stock.Station))
             {
                 if (!retired.Contains(stock.Station)) pending[stock.Station] = stock;
+                else VendoStockTrial.VerifyRetired(stock,sockets,items);
                 return;
             }
             // Validate the whole station before changing any list. Never replace

@@ -1,12 +1,21 @@
 [CmdletBinding()]
-param([switch]$FacilityShuffle, [int]$Seed = -2000510018)
+param([switch]$FacilityShuffle, [int]$Seed = -2000510018, [switch]$Replacement)
 $ErrorActionPreference = 'Stop'
+if ($Replacement) {
+    if ($PSBoundParameters.ContainsKey('Seed') -and $Seed -ne 313005737) {
+        throw 'Use the Warehouses seed 313005737 for -Replacement.'
+    }
+    $Seed = 313005737
+    $FacilityShuffle = [switch]$true
+}
 $project = Split-Path -Parent $PSScriptRoot
 $session = [guid]::NewGuid()
 $oldTrial = $env:RETUBED_COOP_TRIAL_VENDO_STOCK
+$oldReplacement = $env:RETUBED_COOP_TRIAL_VENDO_REPLACEMENT
 $oldSeed = $env:RETUBED_COOP_TRIAL_SEED
 try {
     $env:RETUBED_COOP_TRIAL_VENDO_STOCK = '1'
+    $env:RETUBED_COOP_TRIAL_VENDO_REPLACEMENT = [int]$Replacement.IsPresent
     $env:RETUBED_COOP_TRIAL_SEED = "$Seed"
     & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session -FacilityShuffle:$FacilityShuffle
     $logs = @{}
@@ -40,7 +49,32 @@ try {
         throw 'Missing matching stocked host socket.'
     }
     Write-Host $proof[1]
+    if ($Replacement) {
+        $signal = '^\[FieldVendos\] (?:Signaled guest insertion|PASS suppressed guest repair) '
+        $retired = @($logs.Guest -cmatch $signal)
+        if (($logs.Host -cmatch $signal) -or $retired.Count -ne 2 -or
+            $retired[0] -cnotmatch '^\[FieldVendos\] Signaled guest insertion station=([A-F0-9]{8}) port=(\d+) protected=(\d+) items=([1-9]\d*)$') {
+            throw 'Expected one guest insertion signal and one suppressed stock update.'
+        }
+        $id = $Matches[1]
+        $empty = $Matches[2]
+        $occupied = $Matches[3]
+        $units = [int]$Matches[4]
+        if ($id -eq $station -or $empty -eq $occupied -or
+            $retired[1] -cne "[FieldVendos] PASS suppressed guest repair station=$id port=$occupied items=$units") {
+            throw 'The retired station must differ from the repaired station.'
+        }
+        $prefix = "^\[FieldVendos\] role=Host stage=0 station=\d+ id=$id port="
+        $stocked = @($logs.Host -cmatch "$prefix$occupied .* seated=True ")
+        if (@($logs.Host -cmatch "$prefix$empty .* seated=False chip=empty$").Count -ne 1 -or
+            $stocked.Count -ne 1 -or $stocked[0] -cnotmatch ' stock=\[([^\]]+)\]' -or
+            ($Matches[1] -split ',').Count -ne $units) {
+            throw 'The host did not have the expected empty and stocked sockets.'
+        }
+        Write-Host $retired[1]
+    }
 } finally {
     $env:RETUBED_COOP_TRIAL_VENDO_STOCK = $oldTrial
+    $env:RETUBED_COOP_TRIAL_VENDO_REPLACEMENT = $oldReplacement
     $env:RETUBED_COOP_TRIAL_SEED = $oldSeed
 }

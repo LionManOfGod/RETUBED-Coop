@@ -295,7 +295,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 63 |
+| 2 | Version 64 |
 | 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -920,6 +920,8 @@ body with its invalidated grip epoch and removes the private receipt,
 without granting extraction credit. A completed extraction no longer
 has a private receipt and is unaffected.
 
+On a successful handle pull, the host saves confirmed private grid items for active guests before changing stages or returning to the Hub. Each successful save retires its receipt. If a later write fails, the group stays in the level, paid previews are cleared, and another pull can retry the remaining items. A manual send already retrying must finish before a fresh pull. A wipe, an unconfirmed reservation or an inactive owner earns no automatic credit. If a live guest has a reservation awaiting its Stored or Return message, the host holds that one exit attempt for at most 500 ms. This lets normal packet retries finish. A second pull cannot change the destination or extend the wait. The host rechecks the original player and handle before departure and refuses new reservations during that interval. Items still unconfirmed at the deadline receive no credit.
+
 Host-native pneumatic extraction uses a different recovery path. If the
 host stash write fails before commit, the host saves the entire batch in
 a separate file scoped to the slot and host profile. Recovery runs on the
@@ -939,6 +941,8 @@ recalls can be acknowledged after removal. The host checks the returning
 endpoint and the exact receipt and retries every 150 ms until acknowledged.
 The queue expires on scene change. Recovery covers interrupted tracking
 in the same campaign session, not a restart or a new player ID.
+
+In protocol 64 the host sends type 64 field stock snapshots once per second while the original chips remain seated. Each datagram contains one station ID, revision and up to eight ordered sockets, capped at 1200 bytes. Only the leader in the current facility can publish. The guest validates the entire station before applying the host's item list and refreshing the UI without a removal event. Reconciliation runs once per matching station. Insertion and removal retire the station. Personal XP, uploads, nonzero seeds, different socket arrangements and app changes stay outside this repair.
 
 In campaign facilities, native VendOS owns one host pool of meat, metal
 and mustard capped at 5,000 each. The pool resets with the level. Menu

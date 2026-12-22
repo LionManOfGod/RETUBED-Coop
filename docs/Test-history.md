@@ -2,9 +2,55 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 64 reconnect and shared controls
+
+136 automated checks passed. Two same-model guns with different tokens left the same hand across two restarts. Neither transferred token could fire or register again. The host and an observer rejected old outfit pages, hid the transferred pistol and displayed the fresh replacement with movement and sparse pocket poses intact. Shared trigger, slide, attachment and reload inputs now require a confirmed grip within 150 ms, even while a lease remains reserved during reconnect. Appearance records without individual tokens still cannot prove ownership.
+
+Host 203228 and guest 203240 passed `-Pair -Magazine` with three credited shots, manual slide operation, a replacement magazine and Magma45 removal and reinstallation. Host 203321 and guest 203334 passed `-Pair -Pistol` with one credited shot, support from either hand and native belt and chest rig draws.
+
+## Protocol 64 interrupted purchases
+
+On 2026-12-21, `StoreRestart.ps1 -MovedOutlet` wrote on 202933 and 202945 and recovered on 203010 and 203023. A sole relocated ATM matched the outstanding 50-unit receipt. Pickup under a save lock failed and retry collected it once. A separate `-SplitPurchase` wrote on 203046 and 203059 and recovered on 203125 and 203137. The guest collected one product before interruption. The host recovered only the other one. Both trials preserved account hashes across pickup and all eight processes reported zero exceptions.
+
+## Protocol 64 moving range
+
+Host 202706 and guest 202718 passed `SmallRange.ps1 -Moving`. The guest fired on a 6 mm movement sample over 46 ms. The host measured 10 mm over 56 ms at completion. Both recorded 100 points, restarted bay 1, shared pistol 1 and returned to the Hub with unchanged accounts. The test used local desktop processes, with no simulated WAN delay.
+
+## Protocol 64 repeat campaign with Shuffle
+
+Host 202204 and guest 202216 reused a copy of the completed shuffled slot with `RepeatCampaign.ps1 -FacilityShuffle -Extract`. The guest applied route 1073741827 before generation and both loaded Infected Reach with seed -2000510018, 18 rooms and layout 1C39998C. Each account received only its own new extraction, the earlier history stayed intact and previous native objective progress survived. The earlier check on 201656 and 201708 also matched maps, but compared two synthetic guest counters against a legacy fixture that counted both extractors. The verifier now allows only that specific 2-to-1 migration.
+
+## Protocol 64 field stock
+
+On 2026-12-21, Warehouses host 201957 and guest 202009 ran `VendoStock.ps1 -FacilityShuffle -Seed 313005737`. The guest deliberately cleared the first chip at 10D64F85 before subscription. The host restored its original blueprint and the pair extracted. Host 202334 and guest 202346 repeated the repair with checks for the original chip, grip and ownership. Guest 203425 then ran `-Replacement`, receiving valid host stock for both machines. 10D64F85 recovered its missing entry. The simulated insertion event on a neighboring socket of 67202207 prevented the original chip from being overwritten. This tests matching occupied ports. Picking up chips, changing socket occupancy and security effects need separate coverage.
+
+## Protocol 64 Model 37
+
+Host 201852 and guest 201904 passed `InternalMagazine.ps1` on 2026-12-21. The host restored a native JSON copy with a spent chamber, live buckshot and spent slug, then handed a separate loaded fixture to the guest and recovered the original weapon at epoch 3. The guest saw the spent chamber through pickup and release. The ordered tube was checked on the host only. The action remained closed. The host logged two muzzle asset warnings. After the cleanup change, host 202814 and guest 202826 passed the same trial again without those host warnings.
+
+Host 202534 and guest 202546 ran `InternalMagazine.ps1 -Stash`. The host extracted seed 192474404, reopened one saved record, withdrew it once with shell order and primer states intact, rejected a duplicate draw and reopened the empty stash. The verifier originally counted a separate Hub withdrawal. Scoping to the generated facility passed replay. This does not exercise guest shotgun extraction.
+
 ## Protocol 63 round boundaries and personal state
 
-126 automated groups passed, including same-course shot retries, partial target snapshots, muzzle device chains, private VendOS upload records, profile and campaign separation, and drone movement, retirement and stage changes. The host acknowledges requests sent before a sandbox reset without firing them in the new round. Device checks use timely personal equipment snapshots. A rapid attachment and removal between snapshots can still lose a valid shot. Synthetic exports and restores preserved campaign scope and personal uploads in private backups only.
+130 automated groups passed, including same-course shot retries, partial target snapshots, muzzle device chains, private VendOS upload records, profile and campaign separation, and drone movement, retirement and stage changes. The host acknowledges requests sent before a sandbox reset without firing them in the new round. Device checks use timely personal equipment snapshots. A rapid attachment and removal between snapshots can still lose a valid shot. Synthetic exports and restores preserved campaign scope and personal uploads in private backups only.
+
+On 2026-12-21, host 200910 and guest 200924 passed `-Pair -ReturnFire`. The host rejected mismatched ammunition and an unmounted suppressor without spawning a projectile or granting credit. The next valid shot spawned one host projectile, damaged the guard and earned one Shoot credit. Both clients exited cleanly with native asset handle warnings.
+
+## Protocol 63 hostile drones and weather
+
+Host 200649 and guest 200704 passed a [controlled drone hit](Drone-trials.md) in a desktop campaign pair. The guest removed the native AI and displayed a mesh-only copy, expired and restored the same actor ID across temporary disablement, then hit the host drone with a native pistol. The host attributed the damage to the guest and retired the drone. Host 195017 also exercised the weather cleanup fallback when the AI manager disappeared before the Grill weather object. The stationary route driver was subsequently downed in Habs on that run. Full-route smoke tests now preserve its scripted health between stages. Combat and ordinary play retain native damage.
+
+## Protocol 63 personal VendOS uploads
+
+`TravelRestart.ps1 -FacilityShuffle -Uploads -InterruptedPeer Guest` passed with two isolated desktop clients on 2026-12-21. Host 195814 recorded an M1911A1 and guest 195826 recorded an M4A1. The test inserted the references in the native upload set and forced a save. A separate component loaded the actual native file with its original Hammer entry intact and without either co-op addition. The guest checkpoint was staged before rename. Both private backups were restored to fresh profiles. Host 195936 and guest 195948 recovered only their own upload before Habs, and retained their scores of 1705 and 1550. The test did not operate a physical chip reader or verify a shared security alert.
+
+## Protocol 63 automatic grid extraction
+
+Loopback tests cover both handles and both destinations. A failed second write leaves the party in place and removes only the first paid preview. An old pull and an extra send for the first item do not repeat that payment. A fresh pull saves the remaining item. A wipe, offline owner and unconfirmed grip reservation receive no automatic credit. An early desktop attempt counted the host's earlier extraction against the guest's test objective. Each account actually held one distinct item. The revised trial measures guest events separately. A pending manual send blocks settlement until the existing retry process commits or returns the original. Fresh exit attempts cannot shorten the retry interval.
+
+## Protocol 63 shuffled exit and crowd replication
+
+On 2026-12-21, host 201230 and guest 201243 passed `FullCampaign.ps1 -FacilityShuffle -Seed 313005737 -AutoGrid` with the drone fixture. Both generated Warehouses, Upper Reach, Offices, Stilts, Habs and Bridge with 51, 22, 46, 28, 46 and 6 actors respectively. Host and guest left item 86 in the guest grid and the host credited it once at travel. The party extracted and reopened a completed run at 4505. A previous check sampled 35 of 46 Offices actors before the remaining 11 arrived. The full campaign trial now waits for a stable count on later floors. The loopback fixture checks 32 actors after one publication and all 46 after two.
 
 ## Protocol 63 Facility Shuffle
 

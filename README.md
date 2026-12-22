@@ -111,6 +111,10 @@ choices to generate the same shuffled route. Keep the switch on when
 rejoining or resuming. The launcher uses a separate plugin folder so a
 normal launch leaves Shuffle off. The co-op download excludes Shuffle.
 
+The host also supplies the starting blueprints on matching field vending
+chips. A station with different occupied sockets, apps or player-installed
+chips is outside this repair. XP and personal uploads stay separate.
+
 ### Rejoin a running campaign
 
 If a guest's game closes, relaunch with the same build, profile and network
@@ -366,7 +370,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 63. Magazines preserve up to
+seconds. All players need protocol version 64. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -445,7 +449,13 @@ one PC finished writing the checkpoint but did not finish renaming it.
 For a shuffled desktop pair, run `./tests/FullCampaign.ps1 -FacilityShuffle`.
 Use `./tests/TravelRestart.ps1 -FacilityShuffle -InterruptedPeer Host` to
 check the first shuffled transition after a staged host save. Both require
-the [optional local installation](#facility-shuffle).
+the [optional local installation](#facility-shuffle). The unattended full campaign protects the stationary host from incoming damage after the first stage so it can reach each exit. Use combat trials to test damage.
+
+To test automatic extraction without pulling the tube lever, run
+`./tests/FullCampaign.ps1 -FacilityShuffle -Seed 313005737 -AutoGrid`.
+To check private VendOS unlocks across a staged guest checkpoint, run
+`./tests/TravelRestart.ps1 -FacilityShuffle -Uploads -InterruptedPeer Guest`.
+Run each trial separately.
 
 Run `./tests/FullCampaign.ps1` to follow the default exits from a fresh
 Hub to the last facility. Add `-ResumeFixture <profile-guid>` to copy a
