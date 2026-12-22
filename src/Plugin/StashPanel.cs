@@ -14,6 +14,7 @@ namespace RetubedCoop
         private readonly CombatItems catalog;
         private readonly bool trial, guest;
         private uint trialItem;
+        internal uint Redrawn { get; private set; }
         private bool hidden, releaseTrialGrip;
         public bool Verified { get; private set; }
 
@@ -239,6 +240,7 @@ namespace RetubedCoop
                             if (!guest && items[1].Owner == 0) return;
                             trialItem = items[1].Id;
                         }
+                        Redrawn = items[1].Id;
                         Verified = true;
                         Debug.Log("[Stash] PASS shared redraw=" + items[1].Id);
                     }

@@ -6,6 +6,12 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 60 guest item handoff
+
+- **Desktop pair.** Run `./scripts/Start-Hub.ps1 -Pair -Campaign` with `RETUBED_COOP_TRIAL_GIVE=1` and `RETUBED_COOP_TRIAL_SEED=-2000510018`. Clear both afterward. The host stages the loose redrawn container beside Foremeat. The guest grips it, keeps it close, then extends it. A disposable generic Give objective uses the native item chooser, priority probe and take tick on Foremeat's brain.
+- **Evidence.** Host `player_20261221_175729.log` rejected a tucked hand, locked objective and wrong item. A priority probe preserved the item. The actual take passed guest health and held-item checks, incremented the objective once and destroyed item 7. Guest `player_20261221_175743.log` retired item 7. An earlier fixture moved the hand directly from the stash to Foremeat before the item could follow. The added hand-to-item limit rejected that jump.
+- **Limits.** The trial calls AI ticks directly. It stops at one of two required deliveries to avoid paying a test reward. Natural AI selection, reward completion, simultaneous donors, compound items and physical headset input still need testing.
+
 ## Protocol 60 host difficulty
 
 - **Desktop pair.** Run `./scripts/Start-Hub.ps1 -Pair -Campaign` with `RETUBED_COOP_TRIAL_DIFFICULTY=1` and `RETUBED_COOP_TRIAL_SEED=-2000510018`. Clear both variables afterward. The trial writes only disposable host settings in memory. It switches from Full/Reduced/Longer to Reduced/Full/Shorter after a peer connects. The guest checks native player damage scaling from 1.0 to 0.1, all three effective values, disabled ConfiguR sliders and rejected changes through the native slider handler. It checks the values after travel and verifies solo difficulty after the hooks are removed.

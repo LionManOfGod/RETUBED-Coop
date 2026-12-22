@@ -466,7 +466,10 @@ NPC conversation. An empty host list hides local story offers. The host
 rechecks story progression at acceptance and generates procedural
 objectives and rewards. These can differ from the guest's preview. Check
 the shared wrist list for the final task, especially after a timeout.
-Other dialogue choices and guest turn-in remain local.
+For item delivery tasks, face the NPC and extend a hand holding the
+requested shared item. The host runs the NPC pickup and credits the
+contributing guest. Full bags and personal-only gear are excluded.
+Other dialogue choices remain local.
 
 To test NPC discovery in the Hub, set `RETUBED_COOP_TRIAL_GREETING=1`
 and `RETUBED_COOP_TRIAL_SEED=-2000510018` before running

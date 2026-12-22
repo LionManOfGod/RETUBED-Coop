@@ -378,6 +378,16 @@ try {
         if ($facilityTrial -and !$HostAddress) {
             $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($env:RETUBED_COOP_TRIAL_GIVE -eq '1') {
+                $given = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Delivery\] PASS host credited guest and NPC consumed shared offer (\d+)$')
+                $retired = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[Delivery\] PASS guest retired shared offer (\d+)$')
+                if ($given.Count -ne 1 -or $retired.Count -ne 1 -or
+                    $given[0].Matches[0].Groups[1].Value -ne $retired[0].Matches[0].Groups[1].Value -or
+                    !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Delivery] PASS rejected tucked hand, locked objective and wrong item.' -Quiet) -or
+                    !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS isolated guest contributor Give' -Quiet)) {
+                    throw 'Expected one matching guest handoff, NPC consumption and guest task credit.'
+                }
+            }
             if ($env:RETUBED_COOP_TRIAL_DIFFICULTY -eq '1') {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Difficulty] PASS host changed all three settings.' -Quiet)) {
                     throw 'Missing host difficulty change.'

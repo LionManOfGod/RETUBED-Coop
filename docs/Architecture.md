@@ -130,6 +130,23 @@ The host rolls objectives and rewards. Approval resumes the next dialogue
 node. Denial or timeout ends that branch. A lost approval can leave an
 accepted task on the shared board even after a timeout.
 
+For Give objectives, the host extends the native item search in the
+NPC's priority probe and take tick. Local offers have priority. Guest
+offers require an active actor and a confirmed shared hand grip no older
+than 200 ms. The host checks the NPC's range, facing, sight, 33 cm of
+horizontal hand extension and at most 75 cm between hand and item. It
+excludes full bags, unpaid stock and assemblies with other claimed parts.
+The native item chooser and an unlocked, unfinished Give objective must
+match the offered definition and NPC.
+
+A probe never transfers ownership. During the actual take, the host runs
+the native Give event with the guest as contributor while the grip is
+still valid for hand filters. Then it retires shared copies and restores
+physics. The NPC grabs the original and handles its destruction. Guest
+work-order AI cannot take an independent item. Personal gear outside
+the shared item registry and non-destructive NPC exchanges are outside
+this path. No additional network message is needed.
+
 The host intercepts the native completion payout after the loot roll.
 It serializes each reward once and writes a pending payout in the slot
 before paying anyone. Each account update includes the full payout and

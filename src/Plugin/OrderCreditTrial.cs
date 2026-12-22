@@ -17,6 +17,7 @@ namespace RetubedCoop
     {
         private readonly GameObject root = new GameObject("Co-op work order test");
         private readonly UnityAction<Event, object, object[]> handle;
+        private Objective delivery;
         private readonly Objective tube, extracted, kills, grabs, capsules, shots, greeting;
         private readonly List<ItemDef> items = new List<ItemDef>();
         private readonly List<ItemDef> sent = new List<ItemDef>();
@@ -72,6 +73,13 @@ namespace RetubedCoop
                 if (!tracker.IsEventValid(kind,filters,source,false,data) ||
                     tracker.IsEventValid(kind,filters,source,false,(object[])data.Clone()))
                     throw new InvalidOperationException("Guest filter leaked or ignored actor for " + kind);
+                if (kind == Event.Give && data[1] is ItemDef gift)
+                {
+                    filters.Add(new EventFilter {objectType=EventFilter.ObjectType.Object,
+                        itemDef=gift,preposition=EventFilter.Preposition.With});
+                    if (!tracker.IsEventValid(kind,filters,source,false,data))
+                        throw new InvalidOperationException("Shared gift grip lost before task credit.");
+                }
                 if (kind == Event.Grab && source is Interactable held)
                 {
                     var item = held.GetComponent<SerializableObjectRoot>().ItemDef.GetAsset();
@@ -96,6 +104,12 @@ namespace RetubedCoop
 
         private void Observe(Event kind, object source, object[] data)
         {
+            if (kind == Event.Give && delivery != null)
+            {
+                CheckContributor(kind,source,data);
+                handle(kind,source,data);
+                return;
+            }
             if (kind == Event.Shoot && source is FirearmBase gun) shotSource = gun;
             if (kind == Event.Shoot || (actorTrial && kind != Event.Kill)) CheckContributor(kind,source,data);
             if (kind == Event.Grab || kind == Event.UsePowerup || (kind == Event.Shoot && source is FirearmBase))
@@ -156,6 +170,38 @@ namespace RetubedCoop
             }
             Debug.Log("[Orders] PASS one guest shooting objective increment per volley.");
         }
+
+        internal SosigBehaviorTakeItemFromPlayer.ItemChooser Delivery(NPCIdentity npc, ItemDef item)
+        {
+            var script = root.GetComponent<GenericWorkOrderScript>();
+            script.isRunning = true;
+            var order = script.workOrderData;
+            delivery = new Objective {
+                id = order.objectives.Count, objectiveAction = Event.Give, objectiveName = "Give",
+                assosciatedWorkOrderData = order, useProgress = true, completeProgress = 2,
+                isUnlocked = true, assignedNPC = npc, constraints = new List<EventFilter> {
+                    new EventFilter {objectType=EventFilter.ObjectType.SosigIdentity,preposition=EventFilter.Preposition.Is,sosigIdentity=npc},
+                    new EventFilter {objectType=EventFilter.ObjectType.Object,preposition=EventFilter.Preposition.Is,itemDef=item}
+                }
+            };
+            order.objectives.Add(delivery);
+            return (SosigBehaviorTakeItemFromPlayer.ItemChooser)Delegate.CreateDelegate(
+                typeof(SosigBehaviorTakeItemFromPlayer.ItemChooser),script,AccessTools.Method(typeof(WorkOrderScript),"ShouldTakeItem"));
+        }
+
+        internal void RejectDelivery(SosigBehaviorTakeItemFromPlayer npc)
+        {
+            delivery.isUnlocked = false;
+            if (npc.PriorityTick(0) >= 0) throw new InvalidOperationException("Locked delivery accepted.");
+            delivery.isUnlocked = true;
+            var filter = delivery.constraints[1];
+            var expected = filter.itemDef;
+            filter.itemDef = System.Linq.Enumerable.First(ContentLoadManager.GetAssetsOfType<ItemDef>(),d => d && d != expected);
+            if (npc.PriorityTick(0) >= 0) throw new InvalidOperationException("Wrong delivery item accepted.");
+            filter.itemDef = expected;
+        }
+
+        internal bool Delivered => delivery.progress == 1 && contributors.ContainsKey(Event.Give);
 
         internal void VerifyGreeting(SosigNPCConversationRuntime source,ExternalReference<NPCIdentity> identity,object[] data)
         {
