@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($PSBoundParameters.ContainsKey('VerifyUntil') -and
@@ -12,7 +12,13 @@ if ($HandStacks) {
 }
 if ($VerifyDrops -and $KeepEquipment) { throw 'Drop verification requires a transfer.' }
 if ($EarlyReturn -and $KeepEquipment) { throw 'Early return requires normal equipment drops.' }
+if ($ShortSlides -and !$ColdReturn) { throw 'Use -ShortSlides only with -ColdReturn.' }
+if ($ColdReturn -and ($KeepEquipment -or $VerifyDrops -or $EarlyReturn -or $SecondFacility)) {
+    throw 'Cold return requires first-facility normal drops and a single interruption.'
+}
 $variables = @{
+    RETUBED_COOP_TRIAL_SHORT_SLIDES = [int]$ShortSlides.IsPresent
+    RETUBED_COOP_TRIAL_COLD_RETURN = [int]$ColdReturn.IsPresent
     RETUBED_COOP_TRIAL_EARLY_RETURN = [int]$EarlyReturn.IsPresent
     RETUBED_COOP_TRIAL_VERIFY_DROPS = [int]$VerifyDrops.IsPresent
     RETUBED_COOP_TRIAL_TRAVEL_HANDS = [int]$HandStacks.IsPresent
@@ -49,13 +55,14 @@ try {
         }
         $logs += $sessions
     }
+    if ($ColdReturn) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides:$ShortSlides }
     $required = @(
         'Reconnected to standing avatar.',
         '[Rejoin] PASS quitting original guest.',
         '[Rejoin] PASS preserved guest damage and eight drop receipts.'
     )
     if ($Stacks -or $HandStacks) { $required[2] = '[Rejoin] PASS preserved guest damage and twelve drop receipts.' }
-    if ($KeepEquipment) { $required[2] = '[Rejoin] PASS preserved guest damage and retained equipment.' }
+    if ($KeepEquipment -or $ColdReturn) { $required[2] = '[Rejoin] PASS preserved guest damage and retained equipment.' }
     for ($i=0; $i -lt $logs.Count; $i++) {
         if (!(Select-String -LiteralPath $logs[$i].FullName -SimpleMatch $required[$i] -Quiet)) {
             throw "Missing $($required[$i]) in $($logs[$i].Name)"
@@ -187,7 +194,7 @@ try {
         $env:RETUBED_COOP_TRIAL_MENU = '1'
         & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -HostAddress '127.0.0.1' -Session $fresh
     }
-    if ($KeepEquipment) {
+    if ($KeepEquipment -or $ColdReturn) {
         if ($drops.Count) { throw 'Retained equipment also dropped in the world.' }
         if ($HandStacks) {
             $before = @(Select-String -LiteralPath $logs[1].FullName -Pattern '^\[Stack\] \S+ seed=(-?\d+) offline=False simple=True')

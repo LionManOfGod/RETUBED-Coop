@@ -184,7 +184,7 @@ try {
                 Copy-Item -LiteralPath "$profiles/$id/coop" -Destination $dest.FullName -Recurse -ErrorAction Stop
                 $env:RETUBED_COOP_TRIAL_REJOIN = 'read'
                 $env:RETUBED_COOP_TRIAL_MENU = '1'
-                Start-Sleep -Seconds 30
+                if ($env:RETUBED_COOP_TRIAL_COLD_RETURN -ne '1') { Start-Sleep -Seconds 30 }
                 & $script -Pair -FacilityShuffle:$withShuffle -Campaign -HostAddress '127.0.0.1' -Session $fresh -Root $install
             }
         } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent, $Rifle.IsPresent, $FacilityShuffle.IsPresent
@@ -304,7 +304,10 @@ try {
             } else {
                 @('Returned to last tracked position.', '[Rejoin] Restored guest position and health.', '[Rejoin] PASS preserved guest damage and eight drop receipts.', '[Rejoin] PASS live facility tracking resumed.')
             }
-            if ($HostAddress -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'read' -and $env:RETUBED_COOP_TRIAL_KEEP -eq '1') {
+            if ($HostAddress -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'read' -and $env:RETUBED_COOP_TRIAL_COLD_RETURN -eq '1') {
+                # GuestRestart compares the outcome to the measured host gap after both processes exit.
+                $required[2] = '[Rejoin] PASS preserved guest damage and '
+            } elseif ($HostAddress -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'read' -and $env:RETUBED_COOP_TRIAL_KEEP -eq '1') {
                 $required[2] = '[Rejoin] PASS preserved guest damage and retained equipment.'
             } elseif ($HostAddress -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'read' -and ($env:RETUBED_COOP_TRIAL_REJOIN_STACKS -eq '1' -or $env:RETUBED_COOP_TRIAL_TRAVEL_HANDS -eq '1')) {
                 $required[2] = '[Rejoin] PASS preserved guest damage and twelve drop receipts.'

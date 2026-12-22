@@ -164,6 +164,20 @@ namespace RetubedCoop
             Debug.Log("[TravelStack] PASS single receipt preserved the other backpack coin.");
         }
 
+        // The host can format the signed loadout with this same proof. On the
+        // guest, only emit it after comparing every native byte with that page.
+        internal static string RetainedPistolProof(uint token,uint content,ExtractedItem item)
+        {
+            var gun = item?.Gun;
+            if (token == 0 || content == 0 || gun == null || gun.Chamber == 0 || gun.Fired ||
+                gun.Magazine == 0 || gun.Mounts.Length != 1 || item.Rounds?.Length != 3 ||
+                item.Rounds.Any(r => r.Content != gun.Chamber || r.Fired))
+                throw new InvalidOperationException("Expected a chambered pistol, three matching live rounds and one mount.");
+            return $"token={token} content={content} seed={item.Seed} chamber={gun.Chamber} fired={gun.Fired} " +
+                $"magazine={gun.Magazine} magSeed={gun.MagazineSeed} rounds={item.Rounds.Length} live=3 " +
+                $"mount={gun.Mounts[0].Item} mountSeed={gun.Mounts[0].Seed}";
+        }
+
         internal void CheckRetainedTrial()
         {
             int expected = RestartStacks || TravelHands ? 12 : 8;
@@ -177,6 +191,14 @@ namespace RetubedCoop
                     look.Worn[i] != entry.Content || slots[i].GetMainStored() != originals[entry.Token])
                     throw new InvalidOperationException("Missing retained wearable at slot " + i);
             }
+            uint TrialId(string name)
+            {
+                if (!catalog.TryGetId(catalog.TrialItem("extref://footlong.base/"+name),out var id))
+                    throw new InvalidOperationException("Unknown retained trial item " + name);
+                return id;
+            }
+            uint magazine = TrialId("M1911A1_7rd_Magazine"), ammo = TrialId("Round_45ACP_FMJ_M1911");
+            string pistolProof = null;
             int pistol = 0, chest = 0, pack = 0, loot = 0, loose = 0;
             var stacks = new Dictionary<int,MultiGrabInstance>();
             foreach (var entry in retainedEntries.Skip(Appearance.PhysicalSlots))
@@ -217,10 +239,23 @@ namespace RetubedCoop
                     Debug.Log($"[Rejoin] Stack seed={actual.Seed} carrier={entry.Carrier} grid={entry.Grid}");
                     continue;
                 }
-                if (entry.Carrier == 3 && actual.Gun != null && actual.Gun.Chamber != 0 && !actual.Gun.Fired &&
-                    actual.Gun.Mounts.Length == 1 && actual.Rounds?.Length == 3) pistol++;
-                if (entry.Carrier == 2 && actual.Gun == null && actual.Rounds?.Length == 5) chest++;
-                if (entry.Grid && actual.Gun == null && actual.Rounds?.Length == 2) pack++;
+                if (entry.Carrier == 3 && actual.Gun != null)
+                {
+                    pistolProof = RetainedPistolProof(entry.Token,entry.Content,actual);
+                    if (entry.Content != TrialId("M1911A1") || actual.Gun.Magazine != magazine ||
+                        actual.Gun.Chamber != ammo || actual.Gun.Mounts[0].Item != TrialId("Suppressor_Magma45"))
+                        throw new InvalidOperationException("Restored the wrong trial pistol, magazine, ammunition or suppressor.");
+                    pistol++;
+                }
+                if (actual.Gun == null && actual.Rounds != null)
+                {
+                    if (entry.Content != magazine || actual.Rounds.Any(r => r.Fired || r.Content != ammo))
+                        throw new InvalidOperationException("Wrong retained magazine or primer state.");
+                    if (entry.Carrier == 2 && actual.Rounds.Length == 5) chest++;
+                    if (entry.Grid && actual.Rounds.Length == 2) pack++;
+                    Debug.Log($"[Rejoin] Retained magazine token={entry.Token} content={entry.Content} seed={actual.Seed} " +
+                        $"carrier={entry.Carrier} ammo={ammo} rounds={actual.Rounds.Length} live={actual.Rounds.Length}");
+                }
                 if (entry.Grid && actual.Gun == null && actual.Rounds == null) loot++;
             }
             if (pistol != 1 || chest != 1 || pack != 1 || loot != 1 || (TravelHands && loose != 4))
@@ -228,6 +263,7 @@ namespace RetubedCoop
             if (RestartStacks && (stacks.Count != 2 || !stacks.ContainsKey(4) ||
                 !(stacks.ContainsKey(3) || stacks.ContainsKey(2))))
                 throw new InvalidOperationException("Expected pocket and backpack stacks.");
+            Debug.Log("[Rejoin] PASS retained pistol " + pistolProof);
             Debug.Log($"[Rejoin] PASS restored {expected} private items with populated belt, rig, pack and headwear.");
         }
     }

@@ -9,6 +9,15 @@ namespace RetubedCoop
 
     public sealed partial class PresencePlugin
     {
+        private bool ColdReturnTrial => RejoinTrial != null &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_COLD_RETURN") == "1";
+
+        private void MeasureColdReturn(ulong id)
+        {
+            long gap = session.Tracks[id].ReceivedAt - earlyLastPose;
+            Logger.LogInfo($"[Rejoin] fresh process gapMs={gap} routes={session.RouteChanges}");
+        }
+
         private bool EarlyReturnTrial => RejoinTrial == "write" &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EARLY_RETURN") == "1";
         private bool earlyCaptured, earlyResumed;

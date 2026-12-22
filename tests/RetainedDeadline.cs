@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -7,6 +8,12 @@ using RetubedCoop;
 static partial class Program
 {
     static void RetainedDeadline()
+    {
+        RetainedDeadlineCase(false);
+        RetainedDeadlineCase(true);
+    }
+
+    static void RetainedDeadlineCase(bool shrink)
     {
         var key = Guid.NewGuid();
         var profile = Guid.NewGuid();
@@ -44,6 +51,79 @@ static partial class Program
         host.DropWearable = (_,slot,_,_,_) => { if (slot == 0) return false; drops++; return true; };
         fresh.RemoveWearable = (token,sequence) => { Check(token == 6,"only confirmed belt removed"); cleared++; };
         fresh.RestorePosition = (_,_) => teleports++;
+        if (shrink)
+        {
+            // Intercept signed replies at the receiving socket before Pump.
+            // Re-deliver them unchanged from the actual host, one at a time.
+            var field = typeof(PoseSession).GetField("socket",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var sender = (Socket)field.GetValue(host);
+            var receiver = (Socket)field.GetValue(fresh);
+            var anchor = host.Tracks[ticket.Player];
+            fresh.BeginRejoin(ticket,29000);
+            fresh.Pump(29000);
+            PumpUntil(host,29010,()=>{ fresh.Pump(29020); return fresh.RejoinConfirmed; },"pre-expiry load probe");
+            fresh.CheckLoadedFacility(90,29600);
+            byte[][] Batch(long now,int count)
+            {
+                fresh.Pump(now);
+                PumpUntil(host,now,()=>receiver.Available>0,"retained probe reply");
+                var packets = new byte[count][];
+                for (int i=0;i<count;i++)
+                {
+                    Check(receiver.Poll(1000000,SelectMode.SelectRead),"complete signed retry batch");
+                    byte[] data = new byte[2048];
+                    int size = receiver.Receive(data);
+                    Array.Resize(ref data,size);
+                    packets[i] = data;
+                }
+                return packets;
+            }
+            void Deliver(byte[] packet,long now,bool accepted)
+            {
+                long before = fresh.Accepted + fresh.Rejected, good = fresh.Accepted;
+                sender.SendTo(packet,fresh.LocalEndpoint);
+                PumpUntil(fresh,now,()=>fresh.Accepted+fresh.Rejected>before,"controlled page delivery");
+                Check(fresh.Accepted-good==(accepted ? 1 : 0),"only the active mask admits a retained page");
+            }
+            var beforeDrop = Batch(29600,3);
+            var full = beforeDrop.Single(p=>p[3]==53);
+            var hat = beforeDrop.Single(p=>p[3]==54 && PosePacket.Read(p,40)==5);
+            var belt = beforeDrop.Single(p=>p[3]==54 && PosePacket.Read(p,40)==6);
+            Check(PosePacket.Read(full,104)==9 && drops==0,"two slots before expiry");
+            Deliver(full,29610,true);
+            Deliver(belt,29620,true); // Lose the only page that will still be private.
+            Check(!fresh.RejoinLayoutVerified,"partial loadout cannot authorize tracking");
+
+            var atDrop = Batch(30100,2);
+            var reduced = atDrop.Single(p=>p[3]==53);
+            Check(drops==1 && PosePacket.Read(reduced,104)==1,"first retry crosses deadline and loses belt slot");
+            Deliver(atDrop.Single(p=>p[3]==54),30110,false);
+            Deliver(reduced,30120,true);
+            Deliver(hat,30130,false);
+            Check(!fresh.RejoinLayoutVerified && !fresh.TravelFailed && host.Parked(ticket.Player) &&
+                host.RouteChanges==0,"neither out-of-order page can complete the reduced loadout");
+            var retryBatch = Batch(30600,2);
+            Deliver(retryBatch.Single(p=>p[3]==54),30610,true); // Lose the repeated header.
+            Check(fresh.RejoinLayoutVerified && !fresh.Playing && fresh.TakeRetained()==null,
+                "retry completes the private hat without activating the route");
+            fresh.TrackRejoin(30700,pose.Head,pose.LeftHand,pose.RightHand);
+            PumpUntil(host,30710,()=>{ fresh.Pump(30720); return host.RouteChanges==1; },"recovered route");
+            fresh.TrackRejoin(30800,pose.Head,pose.LeftHand,pose.RightHand);
+            PumpUntil(host,30810,()=>anchor.NextResume!=0,"offer post-expiry anchor");
+            PumpUntil(fresh,30820,()=>cleared==1,"acknowledge only the belt");
+            PumpUntil(host,30830,()=>anchor.ResumedThrough==fresh.RejoinSequence,"post-expiry receipt");
+            fresh.TrackRejoin(30900,pose.Head,pose.LeftHand,pose.RightHand);
+            PumpUntil(host,30910,()=>host.Tracks.ContainsKey(ticket.Player),"accept recovered owner");
+            Check(host.PublishHealth(ticket.Player,new HealthSnapshot(3,73)),"confirm reduced gear restart");
+            PumpUntil(fresh,30920,()=>fresh.Playing,"release recovered pages");
+            var kept = fresh.TakeRetained();
+            Check(kept.Count(x=>x!=null)==1 && kept[0]?.Token==5 && kept[0].Content==42 &&
+                fresh.TakeRetained()==null && drops==1 && cleared==1 && teleports==1,
+                "the expired belt never returns with the retained hat");
+            Console.WriteLine("PASS retained page retry across equipment deadline and reduced mask");
+            return;
+        }
         // Route a spare, authenticated guest through a lossy loopback relay.
         // Its probe must never move the host endpoint or start gameplay.
         using (var relay = new UdpClient(bind))

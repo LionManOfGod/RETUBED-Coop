@@ -12,6 +12,7 @@ try {
         if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
     }
     & ./tests/PlanSelection.ps1
+    & ./tests/ColdReturnEvidence.ps1
     git diff --check
     if ($LASTEXITCODE) { throw 'Working tree whitespace check failed.' }
     git diff --cached --check

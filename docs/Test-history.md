@@ -2,6 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 64 immediate guest restart
+
+Two desktop peers used Upper Reach seed -2000510018 on loopback on 2026-12-21. Both trials closed the original guest before launching a fresh guest on a new endpoint. Both left normal world drops enabled. The host measured elapsed time from the last tracked pose to resumed tracking.
+
+- `./tests/GuestRestart.ps1 -ColdReturn -Stacks -PrivateGrid -ParkedReward` missed the early deadline on build `F7769F2128349783D5B887FF5D60D5D119C81C9C71DA0D5B926A2C9E77E3A643`. Host 212245 measured 32,299 ms. Guest 212258's pistol seed 1915358182 dropped once. Replacement 212340 acknowledged twelve drops and restored no duplicate gear.
+- Adding `-ShortSlides` shortened four presentation timers only on replacement guest 212548. The platform, content and Hub checks ran in order. Host 212453 measured 25,992 ms. Original guest 212505 and replacement 212548 matched pistol token 8, seed -1173703585, magazine seed -1052176698, three live rounds, live chamber and suppressor seed -919198743. The two spare magazines held five and two live rounds. All twelve private items returned with no host drops. Grid pistol 36 returned separately. Reward totals matched at five cash, 27 XP, three meat, four metal and one mustard. Build `2B96936856CA1A7B4D4D33304CCFC9621EEDD175F5CA326D0BA84ACADDBDA410`.
+
+A separate loopback test withheld the private hat record during recovery. At expiry the belt transferred while the hat stayed private. The guest rejected a stale page, recovered the hat on retry despite the missing repeat header, and resumed with one teleport and one belt transfer. The cold restart verifier also checks synthetic logs for mismatched identities, overlapping processes, startup order, ammunition changes and both sides of the deadline.
+
+The early result proves fresh-process ownership recovery with shortened startup waits. Normal headset loading time, WAN loss, an additional live player and changes of stage require separate evidence.
+
 ## Protocol 64 locked withdrawal
 
 On 2026-12-21 `./tests/InternalMagazine.ps1 -Stash` passed on desktop build `4DF387AC72DF0C64052AFF82B326E0B07379F0AC74A7767F3EC33FA507AA166C`. Host 211808 and guest 211821 agreed on 14 actors and private grid item 37. An exclusive lock on the host account staging file forced the Model37 debit to fail. The original stash, balance and set of shared roots survived. The retry produced one new root with seed 150735874, a spent chamber, live buckshot and spent slug in order. A duplicate draw failed. Two separate account reads confirmed the debit. This exercise used the host's extracted shotgun and two in-process reads. The combined guest trade and two full process restarts remain open.

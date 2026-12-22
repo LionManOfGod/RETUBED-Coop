@@ -140,6 +140,8 @@ namespace RetubedCoop
                 loggedWeapon = true;
                 if (trial == "3") Debug.Log("[Disconnect] Suppressing direct outfit for repair trial.");
                 if (omit) Debug.Log("[Disconnect] Suppressing direct pistol records for repair trial.");
+                if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_COLD_RETURN") == "1")
+                    Debug.Log("[Rejoin] original pistol " + RetainedPistolProof(token,content,snapshot));
                 Debug.Log($"[Disconnect] Sent personal pistol index={index} seed={snapshot.Seed}");
             }
         }

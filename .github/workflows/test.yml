@@ -20,6 +20,8 @@ jobs:
           }
       - name: Validate workstream and test coverage
         run: ./tests/PlanSelection.ps1
+      - name: Check restart evidence and cutoff timing
+        run: ./tests/ColdReturnEvidence.ps1
       - name: Check synthetic Tailscale status
         run: ./tests/Tailnet.ps1
       - run: ./tests/ExportCoop.ps1

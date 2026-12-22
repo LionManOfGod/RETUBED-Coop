@@ -134,6 +134,7 @@ namespace RetubedCoop
                     else if (!smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TAILSCALE") == "1")
                         privateRoom = new PrivateRoom(IPAddress.Parse(Environment.GetEnvironmentVariable("RETUBED_COOP_BIND")),
                             Environment.GetEnvironmentVariable("RETUBED_COOP_PEERS"));
+                    PrepareColdReturn();
                     trialGuest = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_HOST"));
                     return;
                 }
@@ -878,7 +879,7 @@ namespace RetubedCoop
                         {
                             if (player.CurrentHealth != player.MaxHealth - 27 || session.LocalHealth.Value.Health != player.CurrentHealth)
                                 throw new InvalidOperationException("Guest damage was lost across restart.");
-                            if (KeepTrial)
+                            if (KeepTrial || ColdReturnTrial && trialDrops.Count == 0)
                             {
                                 if (trialDrops.Count != 0) throw new InvalidOperationException("Unexpected guest drops.");
                                 appearance.CheckRetainedTrial();
@@ -1277,6 +1278,7 @@ namespace RetubedCoop
                             targets[id].CheckParking(false);
                         }
                         if (EarlyReturnTrial && !earlyResumed) CheckEarlyHost(id);
+                        else if (ColdReturnTrial) MeasureColdReturn(id);
                         Logger.LogInfo("Reconnected to standing avatar.");
                         if (DisconnectTrial && session.RouteChanges > 0)
                             Logger.LogInfo("PASS verified new guest endpoint on reconnect.");
@@ -1287,7 +1289,7 @@ namespace RetubedCoop
                     view.SyncParkedWear(frozen,combat ? guns[id] : null);
                 if (!guest && targets[id].Member.Connected)
                 {
-                    if (EarlyReturnTrial && !earlyResumed) earlyLastPose = session.ParkedTrialTime(id);
+                    if (ColdReturnTrial || EarlyReturnTrial && !earlyResumed) earlyLastPose = session.ParkedTrialTime(id);
                     if (DisconnectTrial && RejoinTrial != null) targets[id].CheckParking(true);
                     squad.Leave(id);
                     targets[id].SetConnected(false);
@@ -1551,6 +1553,6 @@ namespace RetubedCoop
             voice?.SetPaused(paused);
         }
 
-        private void OnDestroy() { CloseStation(); StopSession(); cleanup?.Dispose(); }
+        private void OnDestroy() { startupTrial?.UnpatchSelf(); CloseStation(); StopSession(); cleanup?.Dispose(); }
     }
 }

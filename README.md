@@ -1021,6 +1021,16 @@ Add `-SecondFacility` to either stack trial to compare both players' belt,
 backpack and coin identities across the first level change before restarting
 the guest.
 
+Use `./tests/GuestRestart.ps1 -ColdReturn -Stacks -PrivateGrid -ParkedReward`
+to relaunch immediately after guest shutdown. The host must accept a fresh
+pose before 30 seconds with normal equipment drops enabled. Add
+`-ShortSlides` to shorten four presentation waits on the replacement
+desktop guest only. Record that timing separately. Both modes wait for
+platform initialization, game content and the correct facility. A slow
+startup can miss the deadline and trigger ordinary world drops.
+Use `-EarlyReturn` with the standard late restart to test a brief tracking
+outage in the original process before it quits.
+
 Run `./tests/GuestRestart.ps1 -HandStacks` to carry two coins in each hand
 on both players through the first level change. This trial checks the
 remote models and each hand's coin identities before the guest restarts.
