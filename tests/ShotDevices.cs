@@ -39,16 +39,20 @@ static partial class Program
         var right = new HeldGun(77,p.Head,p.Head,2);
         ShotRequest Fire(uint time,uint token,ShotModifiers mods) =>
             new(guest.LocalId,1,time,77,25,p.Head,mods,token:token);
+        void Hands(uint seq,uint stamp,bool swap)
+        {
+            guest.Publish(new PoseFrame(seq,stamp,p.Head,p.LeftHand,p.RightHand,swap ? right : left,swap ? left : right));
+            PumpUntil(host,stamp+5,() => host.Tracks[guest.LocalId].Latest.Sequence==seq,"held pair arrived");
+        }
         void Outfit(uint seq,uint stamp)
         {
-            guest.Publish(new PoseFrame(seq,stamp,p.Head,p.LeftHand,p.RightHand,left,right));
-            PumpUntil(host,stamp+5,() => host.Tracks[guest.LocalId].Latest.Sequence==seq,"held pair arrived");
+            Hands(seq,stamp,false);
             guest.PublishLook(look,0);
             PumpUntil(host,stamp+10,() => host.Looks.TryGetValue(guest.LocalId,out var received) &&
                 received.Sequence[0]==look.Sequence[0],"updated device outfit arrived");
         }
-        void Send(int side,ExtractedItem.Mount[] parts) =>
-            guest.PublishPersonal(look,Appearance.Capacity+side,(uint)(side+1),77,
+        void Send(int side,ExtractedItem.Mount[] parts,uint? token=null) =>
+            guest.PublishPersonal(look,Appearance.Capacity+side,token ?? (uint)(side+1),77,
                 new ExtractedItem(444,null,new ExtractedItem.Weapon { Mounts=parts }));
 
         Outfit(2,80);
@@ -63,16 +67,38 @@ static partial class Program
             host.AwaitingShotDevices(Fire(230,1,direct),false) &&
             !host.AwaitingShotDevices(Fire(231,1,direct),false),"unmodified shot and 150 ms evidence limit");
 
-        Outfit(3,180);
+        for (uint seq=3; seq<=5; ++seq)
+        {
+            uint stamp = 110+(seq-3)*30;
+            Hands(seq,stamp,seq%2 == 1);
+            var bare = Fire(stamp+5,1,chain);
+            var fitted = Fire(stamp+5,2,chain);
+            Check(host.OwnsShot(bare) && host.OwnsShot(fitted) &&
+                host.AwaitingShotDevices(bare,false) && !host.AwaitingShotDevices(fitted,true),
+                "fresh device evidence follows each token through repeated hand swaps");
+        }
+        Check(host.AwaitingShotDevices(Fire(230,1,chain),false) &&
+            !host.AwaitingShotDevices(Fire(231,1,chain),false) &&
+            host.AwaitingShotDevices(Fire(231,2,chain),true),
+            "swapping hands cannot refresh stale bare or fitted evidence");
+
+        Outfit(6,180);
         Check(host.AwaitingShotDevices(shot,true),"new outfit alone cannot clear a pending contradiction");
         Send(0,new[] { Part(90) });
         PumpUntil(host,195,() => !host.AwaitingShotDevices(Fire(120,1,direct),true),"first device confirmed");
         Check(host.AwaitingShotDevices(shot,true) && !host.AwaitingShotDevices(shot,false),
             "a pending chain still needs both devices, a later detach cannot disprove an earlier shot");
-        Outfit(4,280);
+        Outfit(7,280);
         Send(0,mounted);
         PumpUntil(host,295,() => !host.AwaitingShotDevices(shot,true),"rapid attachment confirmed within shot window");
         Check(host.OwnsShot(shot),"updated device evidence preserves the held weapon");
-        Console.WriteLine("PASS personal muzzle device branches, same-model isolation and rapid attachment timing");
+        Outfit(8,380);
+        Send(0,mounted);
+        Send(1,mounted,1);
+        var duplicate = Fire(400,1,chain);
+        PumpUntil(host,395,() => host.AwaitingShotDevices(duplicate,false),
+            "duplicate current hand tokens require unambiguous evidence");
+        Check(host.AwaitingShotDevices(duplicate,true),"duplicate token cannot release a pending claim");
+        Console.WriteLine("PASS personal muzzle device branches, same-model isolation, hand swaps and rapid attachment timing");
     }
 }

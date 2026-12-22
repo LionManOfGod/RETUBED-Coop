@@ -27,14 +27,22 @@ namespace RetubedCoop
             if (!tracks.TryGetValue(shot.Player,out var track) ||
                 !looks.TryGetValue(shot.Player,out var look) || !track.HasCurrentOutfit(look) ||
                 !personalGear.TryGetValue(shot.Player,out var slots)) return waiting;
-            var frame = track.Latest;
-            int side = frame.LeftGun.Token == shot.Token ? 0 : 1;
-            var item = slots[Appearance.Capacity + side];
-            if (item.Token != shot.Token || item.Content != shot.Weapon || item.Snapshot?.Gun == null ||
-                item.Sequence != look.Sequence[0] || item.Stamp != look.EquipmentStamp ||
-                track.PredatesResume(item.Stamp)) return waiting;
-            int age = unchecked((int)(shot.TimeMilliseconds - item.Stamp));
+            if (track.PredatesResume(look.EquipmentStamp)) return waiting;
+            int age = unchecked((int)(shot.TimeMilliseconds - look.EquipmentStamp));
             if (age > 150 || age < (waiting ? -250 : 0)) return waiting;
+            // A weapon can cross hands between equipment samples. Follow the
+            // token across both slots, never a second gun of the same model.
+            PersonalItem item = default;
+            for (int i = Appearance.Capacity; i < Appearance.Capacity + 2; ++i)
+            {
+                var candidate = slots[i];
+                if (candidate.Token != shot.Token || candidate.Sequence != look.Sequence[0] ||
+                    candidate.Stamp != look.EquipmentStamp || candidate.Snapshot == null) continue;
+                // Two current hands claiming one token need a clean sample.
+                if (item.Snapshot != null) return true;
+                item = candidate;
+            }
+            if (item.Content != shot.Weapon || item.Snapshot?.Gun == null) return waiting;
             return !ContainsDeviceChain(item.Snapshot.Gun.Mounts,shot.Modifiers);
         }
     }

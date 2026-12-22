@@ -102,6 +102,13 @@ namespace RetubedCoop
             queue.Enqueue(new Transfer { Item=item, Epoch=epoch, Content=content, State=Step.Recall });
         }
 
+        private bool ActiveTransfer(Step step)
+        {
+            foreach (var pair in transfers)
+                if (pair.Value.State == step && !inactive.ContainsKey(pair.Key)) return true;
+            return false;
+        }
+
         // Native pneumatic stations send their contents on either successful
         // exit. Only a confirmed Stored receipt owns a host-side original.
         // Settle before clearing the scene. A save failure leaves the remaining
@@ -110,23 +117,16 @@ namespace RetubedCoop
         {
             if (host != null || Sandbox || privateItems.Count == 0) return true;
             ExpirePacks(now);
+            // Manual sends already have bounded receipt retries. Never let a
+            // handle pull bypass that delay or the three-attempt cutoff.
+            if (ActiveTransfer(Step.Extract)) return false;
             foreach (uint id in new List<uint>(privateItems.Keys))
             {
                 if (!privateItems.TryGetValue(id,out var receipt)) continue;
                 ulong player = receipt.Player;
                 if (inactive.ContainsKey(player)) continue;
-                transfers.TryGetValue(player,out var transfer);
-                bool sending = transfer != null && transfer.Item == id && transfer.State == Step.Extract;
-                if (sending && transfer.SaveFailures != 0 && !CanInteract(player))
-                {
-                    Recall(player,id,receipt.Epoch,receipt.Content);
-                    privateItems.Remove(id);
-                    transfer.State = Step.Rejected;
-                    continue;
-                }
                 if (ReleaseItem == null || !ReleaseItem(player,id,Side.None,true,now)) return false;
                 privateItems.Remove(id);
-                if (sending) transfer.State = Step.Done;
                 ClearPreview(player,id,receipt.Epoch,receipt.Content);
             }
             return true;
@@ -236,7 +236,7 @@ namespace RetubedCoop
                             }
                         }
                     }
-                    else if (CanInteract(player) && !privateItems.ContainsKey(item) && FinishPack != null &&
+                    else if (pendingGridExit == null && CanInteract(player) && !privateItems.ContainsKey(item) && FinishPack != null &&
                         ReservePack?.Invoke(player, item, epoch, content, now) is ExtractedItem snapshot)
                     {
                         t.Snapshot = snapshot;
@@ -258,6 +258,7 @@ namespace RetubedCoop
                     else if (ReleaseItem(player,item,Side.None,true,now)) t.State = Step.Done;
                     else if (++t.SaveFailures < 3)
                     {
+                        pendingGridExit = null;
                         t.RetrySaveAt = now+500;
                         return true;
                     }

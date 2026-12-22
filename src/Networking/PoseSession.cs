@@ -280,6 +280,7 @@ namespace RetubedCoop
                 if (now - enemy.Value.ReceivedAt >= RemoteTrack.TimeoutMs) expired.Add(enemy.Key);
             foreach (ulong id in expired) enemies.Remove(id);
 
+            TickGridExit(now,true);
             for (int i = 0; i < 64 && socket.Poll(0, SelectMode.SelectRead); i++)
             {
                 int length;
@@ -295,6 +296,7 @@ namespace RetubedCoop
                 if (Process((IPEndPoint)sender, length, now)) Accepted++;
                 else Rejected++;
             }
+            TickGridExit(now,false);
             if (probe != null) { TickProbe(now); return; }
             if (Returning) { TickReturn(now); return; }
             if (host != null) { RenewRoute(now); RetryShots(now); }

@@ -61,9 +61,7 @@ namespace RetubedCoop
             if (!Playing || !CanInteract(LocalId) || (Sandbox ? !toHub || handle != 0 : handle == 0)) return;
             if (host == null)
             {
-                if (!SettleExitGrids(now)) return;
-                if (toHub) EndRun(now, true);
-                else Advance(now, handle);
+                TryGridExit(LocalId,toHub,handle,now);
             }
             else
             {
@@ -93,9 +91,7 @@ namespace RetubedCoop
             if (now - track.ReceivedAt > 400 || track.PredatesResume(stamp)) return false;
             if (!track.AllowsInput(stamp, PosePacket.Read(incoming, 40)) || !CanInteract(id) || (toHub ? CanExtract : CanAdvance)?.Invoke(id, track.Latest, handle) != true) return false;
             // A standing guest can carry a downed host through the exit.
-            if (!SettleExitGrids(now)) return false;
-            if (toHub) EndRun(now,true);
-            else Advance(now,handle);
+            TryGridExit(id,toHub,handle,now);
             return true;
         }
 

@@ -313,7 +313,45 @@ static partial class Program
             Check(guest.Enemies.Count == 0, "enemy expiry");
         }
         Console.WriteLine("PASS enemy broadcast, motion, shot ordering, spoof rejection and expiry");
+        OfficesCrowdPackets();
         CrowdPackets();
+    }
+
+    static void OfficesCrowdPackets()
+    {
+        var id = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(id, 1, bind);
+        using var guest = new PoseSession(id, 1, bind, host.LocalEndpoint);
+        guest.Publish(Frame(1, 1));
+        Check(SpinWait.SpinUntil(() =>
+        {
+            host.Pump(1);
+            return host.Tracks.Count == 1;
+        }, 1000), "Offices crowd setup");
+
+        // The shuffled Offices roster spans two publications even without loss.
+        var actors = Enumerable.Range(1, 46).Select(i =>
+        {
+            var actor = new EnemySnapshot { Id = (ulong)i, Body = 101 };
+            Array.Fill(actor.Links, new TrackedPose(i, 1.6f, 0, 0, 0, 0, 1));
+            return actor;
+        }).ToList();
+        for (uint tick = 1; tick <= 2; tick++)
+        {
+            foreach (var actor in actors) actor.Sequence = tick;
+            host.PublishEnemies(actors);
+            Check(SpinWait.SpinUntil(() =>
+            {
+                guest.Pump(50 * tick);
+                return guest.Enemies.Values.Count(e => e.Latest.Sequence == tick) == 32;
+            }, 1000), "Offices crowd publication " + tick);
+            if (tick == 1) Check(guest.Enemies.Count == 32, "partial first Offices roster");
+            actors.Reverse();
+        }
+        Check(guest.Enemies.Count == actors.Count && actors.All(a => guest.Enemies.ContainsKey(a.Id)),
+            "Offices rotation must retain earlier actors and fill every missing ID");
+        Console.WriteLine("PASS Offices guest roster grows from 32 to 46 in two publications");
     }
 
     static void CrowdPackets()
