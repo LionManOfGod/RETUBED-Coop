@@ -1,0 +1,202 @@
+# Offline only. Reads existing paired lab profiles, never invokes native recovery.
+# -BeforeProfile requires identical primary accounts and identities across a restart.
+# -GuardPistol checks the disposable gun-grid fixture. -SplitPurchase checks StoreRestart evidence.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][Alias('AfterProfile')][guid]$Profile,
+    [guid]$BeforeProfile,
+    [ValidateRange(1,99)][int]$Slot=1,
+    [switch]$GuardPistol,
+    [switch]$SplitPurchase
+)
+$ErrorActionPreference = 'Stop'
+$lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
+$compare = $PSBoundParameters.ContainsKey('BeforeProfile')
+if ($Profile -eq [guid]::Empty -or ($compare -and ($BeforeProfile -eq [guid]::Empty -or $BeforeProfile -eq $Profile))) {
+    throw 'Supply distinct nonempty lab profile IDs.'
+}
+if ($SplitPurchase -and (!$compare -or $GuardPistol)) { throw 'Use -SplitPurchase with -BeforeProfile and without -GuardPistol.' }
+$utf8 = [Text.UTF8Encoding]::new($false,$true)
+
+function Read-Identity([string]$Path) {
+    if ((Get-Item -LiteralPath $Path).Length -ne 16) { throw 'Invalid identity length.' }
+    $id = [guid]::new([IO.File]::ReadAllBytes($Path))
+    if ($id -eq [guid]::Empty) { throw 'Empty identity.' }
+    $id
+}
+
+function Read-Record([IO.BinaryReader]$Reader,[int]$Limit) {
+    $n = $Reader.ReadInt32()
+    if ($n -lt 1 -or $n -gt $Limit -or $n -gt ($Reader.BaseStream.Length-$Reader.BaseStream.Position)) {
+        throw 'Invalid record length.'
+    }
+    $utf8.GetString($Reader.ReadBytes($n))
+}
+
+# CampaignAccount RCC1/RCC2. Opening the real account class could commit a
+# staged deposit. Decode the original snapshot directly, including the OWR1 tail.
+function Read-Account([IO.FileInfo]$File,[guid]$Owner) {
+    if ($File.Length -lt 28 -or $File.Length -gt 32MB -or $File.BaseName -cne $Owner.ToString('N')) {
+        throw 'Invalid account filename or length.'
+    }
+    $r = [IO.BinaryReader]::new($File.OpenRead(),$utf8)
+    try {
+        $magic = $r.ReadInt32()
+        if ($magic -notin 0x31434352,0x32434352 -or [guid]::new($r.ReadBytes(16)) -ne $Owner) { throw 'Wrong account header.' }
+        $balance = $r.ReadInt32()
+        $count = $r.ReadInt32()
+        if ($balance -lt 0 -or $count -lt 0 -or $count -gt 10000) { throw 'Invalid account totals.' }
+        $records = @(for ($i=0; $i -lt $count; $i++) {
+            $item = Read-Record $r 32MB | ConvertFrom-Json
+            if ($item.Objects -isnot [array] -or !$item.Objects.Count -or
+                @($item.Objects | Where-Object { !$_.ItemDef }).Count) { throw 'Invalid stash entry.' }
+            $item
+        })
+        $paid = 0
+        if ($magic -eq 0x32434352) {
+            if ($r.ReadInt32() -ne 0x3152574F -or [guid]::new($r.ReadBytes(16)) -eq [guid]::Empty) { throw 'Invalid ledger.' }
+            foreach ($n in 1..4) { if ($r.ReadInt32() -lt 0) { throw 'Invalid reward total.' } }
+            $paid = $r.ReadInt32()
+            if ($paid -lt 0 -or $paid -gt 100000) { throw 'Invalid receipt count.' }
+            $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            for ($i=0; $i -lt $paid; $i++) {
+                if (!$seen.Add((Read-Record $r 4096))) { throw 'Repeated reward receipt.' }
+            }
+        }
+        if ($r.BaseStream.Position -ne $r.BaseStream.Length) { throw 'Trailing account data.' }
+        $r.BaseStream.Position = 0
+        [pscustomobject]@{ Items=$records; Paid=$paid; Balance=$balance; Hash=(Get-FileHash -InputStream $r.BaseStream -Algorithm SHA256).Hash }
+    } finally { $r.Dispose() }
+}
+
+function Read-Pair([guid]$Id) {
+    $authority = "$lab/PairHost/profiles/$Id/coop"
+    $guest = "$lab/PairGuest/profiles/$Id/coop"
+    $folder = "$authority/slot-$Slot"
+    $pair = @{ Folder=$folder; Scope=(Read-Identity "$folder/campaign.id") }
+    if (Get-ChildItem -LiteralPath $guest -File -Recurse -Force -Filter '*.account*') { throw 'Guest wrote an account replica.' }
+    if (Get-ChildItem -LiteralPath $folder -File -Recurse -Force | Where-Object {
+        $_.Name -match '\.account\.(?!bak$)|^trade\.pending|^stores\.bin\.new$'
+    }) { throw 'Unsettled account operation.' }
+    $owners = @{host=(Read-Identity "$authority/player.id"); guests=(Read-Identity "$guest/player.id")}
+    if ($owners.host -eq $owners.guests) { throw 'Shared player identity.' }
+    foreach ($role in 'host','guests') {
+        $files = @(Get-ChildItem -LiteralPath "$folder/$role" -File -Force -Filter '*.account')
+        if ($files.Count -ne 1) { throw 'Expected one account for each player.' }
+        $pair[$role] = Read-Account $files[0] $owners[$role]
+    }
+    $pair
+}
+
+function Assert-GuardPistol($Pair) {
+    $base = 'extref://footlong.base/'
+    $parts = $Pair.guests.Items[0].Objects
+    if ($Pair.host.Items.Count -ne 1 -or $Pair.host.Items[0].Objects.Count -ne 1 -or
+        $Pair.host.Items[0].Objects[0].ItemDef -cne "${base}MetalContainer_Small" -or
+        $Pair.guests.Items.Count -ne 1 -or $parts.Count -ne 3 -or $parts[0].ItemDef -cne "${base}M1911A1" -or
+        $parts[1].ItemDef -cne "${base}M1911A1_7rd_Magazine" -or $parts[2].ItemDef -cne "${base}Suppressor_Magma45") {
+        throw 'Incorrect stash partition or weapon parts.'
+    }
+    $states = $parts[0].Components.State
+    $rounds = @($parts[1].Components.State.LoadedRounds)
+    $chamber = $states.Barrels.Chamber
+    if (@($states | Where-Object { $_.MagazineObjectIndex -eq 1 }).Count -ne 1 -or
+        @($states.AttachedObjects | Where-Object { $_.ObjectIndex -eq 2 }).Count -ne 1 -or
+        $chamber.LoadedRound -cne "${base}Round_45ACP_FMJ_M1911" -or $chamber.Fired -ne $false -or
+        $rounds.Count -ne 3 -or @($rounds | Where-Object { $_.Fired -ne $false -or $_.ItemDef -cne $chamber.LoadedRound }).Count) {
+        throw 'Pistol connections or ammunition changed.'
+    }
+}
+
+# CampaignStock writes the boxes first, then an STK3 delivery list. Compare
+# the exact two units against the original proof and the surviving receipt.
+function Read-Deliveries([string]$Path,[int]$Expected,[uint32]$Product) {
+    $file = Get-Item -LiteralPath $Path
+    if ($file.Length -gt 4MB) { throw 'Oversized stock file.' }
+    $r = [IO.BinaryReader]::new($file.OpenRead(),$utf8)
+    try {
+        $header = if ($Expected) { 0x334B5453 } else { 0x314B5453 }
+        if ($r.ReadInt32() -ne $header) { throw 'Incorrect delivery state.' }
+        $shops = $r.ReadInt32()
+        if ($shops -lt 0 -or $shops -gt 128) { throw 'Invalid shop count.' }
+        for ($i=0; $i -lt $shops; $i++) {
+            $key = $r.ReadString()
+            $rule = $r.ReadByte()
+            $boxes = $r.ReadInt32()
+            if (!$key -or $key.Length -gt 512 -or $rule -notin 1,2,3 -or $boxes -lt 0 -or $boxes -gt 512) { throw 'Invalid shop.' }
+            for ($j=0; $j -lt $boxes; $j++) {
+                # Offer (12 bytes), pose (28 bytes), section name.
+                if ($r.ReadBytes(40).Length -ne 40 -or $r.ReadString().Length -gt 256) { throw 'Invalid stock box.' }
+            }
+        }
+        if ($Expected -and $r.ReadInt32() -ne $Expected) { throw 'Wrong number of outstanding receipts.' }
+        for ($i=0; $i -lt $Expected; $i++) {
+            $id = [guid]::new($r.ReadBytes(16))
+            $shop = $r.ReadString()
+            if (!$shop -or $shop.StartsWith('atm/') -or $r.ReadUInt32() -ne $Product -or $r.ReadBytes(28).Length -ne 28) {
+                throw 'Incorrect product or receipt.'
+            }
+            $id
+        }
+        if ($r.BaseStream.Position -ne $r.BaseStream.Length) { throw 'Trailing stock data.' }
+    } finally { $r.Dispose() }
+}
+
+function Assert-SplitPurchase($Before,$After) {
+    # The fixture funds exactly one purchase. Restoring the four balance
+    # bytes to zero in memory must reproduce the full debited account.
+    $buyer = Get-ChildItem -LiteralPath "$($Before.Folder)/guests" -File -Filter '*.account'
+    $backup = Get-Item -LiteralPath "$($buyer.FullName).bak"
+    if ($Before.guests.Balance -ne 0 -or $backup.Length -ne $buyer.Length) { throw 'Missing split purchase debit.' }
+    $funded = [IO.File]::ReadAllBytes($backup.FullName)
+    if ([BitConverter]::ToInt32($funded,20) -le 0) { throw 'Missing funded balance.' }
+    [Array]::Clear($funded,20,4)
+    $stream = [IO.MemoryStream]::new($funded,$false)
+    try {
+        if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $Before.guests.Hash) {
+            throw 'Checkout changed other account data.'
+        }
+    } finally { $stream.Dispose() }
+    $proof = "$lab/purchase-$BeforeProfile"
+    $replay = "$lab/purchase-$Profile"
+    $commit = (Get-Content -LiteralPath "$proof/committed" -Raw).Trim()
+    if ($commit -cnotmatch '^([a-f0-9]{32}) ([1-9]\d*)$') { throw 'Invalid split evidence.' }
+    $remaining = [guid]::ParseExact($Matches[1],'N')
+    $product = [uint32]$Matches[2]
+    $taken = [guid]::ParseExact((Get-Content -LiteralPath "$proof/taken" -Raw).Trim(),'N')
+    if ($taken -eq $remaining -or [guid]::Empty -in $taken,$remaining -or
+        (Get-Content -LiteralPath "$replay/committed" -Raw).Trim() -cne $commit -or
+        (Get-Content -LiteralPath "$replay/finished" -Raw).Trim() -cne 'seen') { throw 'Incorrect recovery proof.' }
+    foreach ($name in 'observed','collected') {
+        if ((Get-Content -LiteralPath "$replay/$name" -Raw).Trim() -cne "$product") { throw 'Mismatched recovered product.' }
+    }
+    $start = "$($Before.Folder)/stores.bin"
+    $end = "$($After.Folder)/stores.bin"
+    $both = @(Read-Deliveries "$start.bak" 2 $product)
+    if ($taken -notin $both -or $remaining -notin $both -or (Read-Deliveries $start 1 $product) -ne $remaining -or
+        (Get-FileHash -LiteralPath $start).Hash -ne (Get-FileHash -LiteralPath "$end.bak").Hash) {
+        throw 'Delivery identity changed during recovery.'
+    }
+    Read-Deliveries $end 0 $product
+}
+
+$phase = 'current account validation'
+try {
+    $after = Read-Pair $Profile
+    if ($compare) {
+        $phase = 'prior account validation'
+        $before = Read-Pair $BeforeProfile
+        $phase = 'unchanged accounts and campaign scope'
+        if ($before.Scope -ne $after.Scope -or $before.host.Hash -ne $after.host.Hash -or
+            $before.guests.Hash -ne $after.guests.Hash) { throw 'Account or scope changed.' }
+    }
+    if ($GuardPistol) { $phase = 'guarded pistol and host stash'; Assert-GuardPistol $after }
+    if ($SplitPurchase) { $phase = 'split purchase evidence'; Assert-SplitPurchase $before $after }
+} catch {
+    # Do not print account contents, receipt keys, identity filenames or parser errors.
+    throw "Offline check failed during $phase."
+}
+Write-Host "PASS isolated owners, host stash=$($after.host.Items.Count) guest stash=$($after.guests.Items.Count) reward receipts=$($after.host.Paid+$after.guests.Paid)"
+if ($compare) { Write-Host 'PASS same campaign and byte-identical host and guest accounts after restart.' }
+if ($GuardPistol) { Write-Host 'PASS only the guest has the three-part pistol with a live chamber and three magazine rounds.' }
+if ($SplitPurchase) { Write-Host 'PASS two paid units, one surviving receipt and no outstanding delivery after pickup.' }

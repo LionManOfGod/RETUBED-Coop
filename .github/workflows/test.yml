@@ -18,6 +18,8 @@ jobs:
             $null = [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$null, [ref]$errors)
             if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
           }
+      - name: Validate workstream and test coverage
+        run: ./tests/PlanChecks.ps1 | Select-Object Session
       - name: Check synthetic Tailscale status
         run: ./tests/Tailnet.ps1
       - run: ./tests/ExportCoop.ps1

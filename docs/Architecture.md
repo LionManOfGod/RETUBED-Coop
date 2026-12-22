@@ -737,8 +737,8 @@ in flight at revival. Ordinary health changes leave the lower bound intact.
 The guest drops queued retries as soon as a non-standing health update
 arrives, including when revival arrives in the same network pump.
 A denied grid draw or send after
-the preview disappears returns the original to the world. An accepted
-save can finish retrying. Spectator controls, scripted interactions
+the preview disappears returns the original to the world. A committed save remains final.
+Pending retries require the player to retain interaction rights. Spectator controls, scripted interactions
 and native machine paths still need in-game coverage.
 
 The local Player.Died prefix intercepts Kill and SetHealth(0) during
@@ -908,7 +908,8 @@ the host saves the guest account before discarding the dormant body and
 acknowledging success. A failed guest account write keeps the private receipt
 and the same transfer sequence. Retries arrive on the ordinary 150 ms
 schedule but disk writes are spaced at least 500 ms apart. While a save
-is pending, a different request cannot supersede it. After the third
+is pending, a different request cannot supersede it. Loss of interaction
+rights cancels a pending save and returns the original. After the third
 write failure the host restores the original to the level and returns
 Rejected. Duplicate packets receive the settled result without another
 save or release. A tracking timeout also cancels any outstanding write
@@ -1414,6 +1415,13 @@ wearables, 6 through 29 are pockets and grid contents and the last two bits are
 the left and right hands. If an observer misses the final outfit, a newer
 drop receipt can still clear fixed hand and worn slots. Pocket and stack
 indexes require a matching outfit sequence because their contents can move.
+Before caching an accepted outfit or relaying it, the host hides physical
+wearables already transferred from that player. For occupied carriers it
+keeps the validated pocket mask and token so independent records keep
+their indices. Only host relays can hide a carrier with a nonempty mask.
+Clients must run the same build. A different token for the same model
+remains visible.
+
 The host caches each guest's most recent complete, validated outfit before
 any drop changes it. Starting 500 ms after the drop receipt, the host
 relays that original snapshot every five seconds while the guest stays
@@ -1791,7 +1799,7 @@ A type 5 receipt echoes the stream
 ID and sequence. It confirms delivery only. Clients retry every 75 ms for
 up to 750 ms and keep at most 32 outstanding requests.
 
-A fresh pre-shot personal snapshot for the same token, hand and model can contradict a requested muzzle device. In that case the host waits up to 250 ms for a matching chain of mounted devices. This check does not establish authoritative ammunition or detect omitted devices.
+A pre-shot personal snapshot at most 150 ms old follows the weapon token across both hands. If the snapshot contradicts the requested muzzle chain, the host waits up to 250 ms for matching equipment evidence. On supported single-barrel guns the host also checks a bare claim against a known direct muzzle device on the barrel socket. A confirmed detach can release the queued shot. Truncated nested chains, unsupported models and authoritative ammunition remain open.
 
 The host requires an active endpoint and a recent tracked pose. A 64-entry
 sequence window permits reordering and prevents duplicate shots. The host

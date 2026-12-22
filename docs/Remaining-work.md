@@ -4,6 +4,35 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 **How to read this list** — Open means a feature or failure case still needs implementation. Verify means the code exists but the specified evidence is missing. A desktop trial proves only its scripted path. Check off an item when its acceptance test passes and record the build and evidence. The numbers indicate order within each workstream.
 
+## Delivery and test plan
+
+Use the [six implementation groups and shared test sessions](Test-plan.md)
+to select work. Run `./tests/PlanChecks.ps1 -Work G1,N1,C4` to see the
+overlapping sessions once. The four P2 checks are named VR, Campaign,
+Load and Distribution in the plan.
+
+The first usable milestone is a two-PC trial on disposable profiles. Budget
+**2–4 focused working days** to prepare that build and **several weeks** for
+full qualification, assuming compatible headsets, test partners and both
+network routes are available. These are planning estimates. Re-estimate
+after the combined restart and the first two-PC session. A duplicated item,
+lost payment or solo-save change blocks wider testing.
+
+| Order | Work and tests | Evidence required to move on |
+| --- | --- | --- |
+| 1. Local checks | Run `./tests/CheckLocal.ps1 -Compatibility` from an idle lab after restoring dependencies. Run `../Test-CoopReleaseFiles.ps1` after committing on the development PC. | Matching builds across paths, all automated groups passing, private exports and restores intact, clean source inventory |
+| 2. Save safety | Use the combined restart scenario below. Add a save lock and repeat a real withdrawal. Compare snapshots before pickup and on two reopens. Verify isolated install, backup, rollback and solo launch. | No duplicate gun, lost extraction, extra debit, replayed payment or change to solo progress |
+| 3. Two-PC playtest | On LAN, combine hand tracking, gun handoff, voice, revival and a disconnect in one play session. Keep natural quest progression, alternate exits, vending and unsupported equipment fixes running in parallel. | Paired logs, retained position and health, audible mute checks, correct ownership and objective credit |
+| 4. Network and campaign | Repeat the critical interactions over direct and relayed Tailscale. Finish a campaign, wipe and repeat with the same accounts. Complete both ranges under latency. | Route measurements, matching rewards and inventories, successful rejoin and unchanged solo progress |
+| 5. Four-player and distribution | Exercise simultaneous pickup, trade, payout and mid-fight disconnect. Measure performance. Repeat clean install, upgrade and rollback on the exact candidate. | All four P2 checks below have recorded evidence |
+
+**Run policy** — Build once per code revision. Assign independent work to
+helpers while a single native pair uses the shared ports. Start with the
+smallest affected trial, then combine compatible checks on a fresh profile.
+Replay archived logs for verifier-only edits. Never count replay as a new
+game run. Repeat the end-to-end checks on the release candidate. Keep
+headset and network measurements separate from desktop evidence.
+
 ## Next milestone • Keep every item and payment through a restart
 
 [Two shuffled six-floor routes](Test-history.md#protocol-63-shuffled-exit-and-crowd-replication) passed on desktop. Test the same Shuffle build on two PCs with different unlock histories and physical controls.
@@ -18,7 +47,7 @@ Protocol 64 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release chec
 
 ### Current assignments
 
-Protocol 63 • [Current test evidence](Test-history.md). Keep each workstream open until its in-game checks pass.
+Protocol 64 • [Current test evidence](Test-history.md). Keep each workstream open until its in-game checks pass.
 
 | Owner | Immediate work | Next in-game check |
 | --- | --- | --- |
@@ -38,6 +67,8 @@ One integration owner handles packet numbers, startup, scene teardown and test r
 - **Four live players** are needed for payout, simultaneous trade and performance sign-off. Local sockets cover protocol behavior only.
 
 ### Combined restart scenario
+
+[The combined desktop trial](Test-history.md#protocol-64-combined-restart) passed late guest return, stack transfers, a pending extraction, reward recovery and an offline host. The checks below require the same tracked items across the whole scenario, including the earlier return, third observer and interrupted save.
 
 - [ ] Use a fresh co-op slot and record solo save state. Agree on a unique ID for each test item and log every change of owner. Keep a copy of the starting slot.
 - [ ] Record the host and guest balances, stash entries, gear IDs, stage, position and health. Trade a loaded weapon, withdraw it and place it on the guest.
@@ -59,7 +90,7 @@ The host stays online. A lost connection with the guest process still running al
 
 - [ ] **N1a • Verify ticket lifecycle.** The station checks profile, build, expiry, network mode and private peer membership. Confirm removal during travel and on return to the Hub in a headset session. The project exports exclude the unencrypted ticket. Check third-party backups separately.
 - [ ] **N1b • Prove identity and reject old traffic.** The host verifies a parked player and matching room, stage and layout before and after loading. The guest answers the route challenge, resumes host counters and waits for signed confirmation of the post-teleport pose and drop receipts. Reject replay, wrong profile, changed host, occupied seat and previous stage without moving the original player. Separate old and new pose, shot, appearance, voice and transaction sequences on every peer.
-- [ ] **N1c • Reconcile possessions before accepting actions.** The host returns supported items by token, filters confirmed world transfers and supersedes earlier snapshots with newer drop receipts. A restarted guest now relinquishes unfinished grid operations once its new pose is accepted. [Delayed hand updates](Test-history.md#protocol-54-delayed-hand-updates) now confirm held items within 500 ms in loopback. [Equipment repair](Test-history.md#protocol-56-equipment-repair) covers up to two missing personal records per outfit. [Outfit backup](Test-history.md#protocol-56-outfit-backup) covers a missing primary outfit. Reconcile loss of both copies, larger packet losses and interrupted payment records. Before 30 seconds restore retained gear. From 30 seconds onward leave confirmed drops in the world or with whoever picked them up. Preserve unconfirmed contents and prevent a second starter kit.
+- [ ] **N1c • Reconcile possessions before accepting actions.** The host returns supported items by token, filters confirmed world transfers and supersedes earlier snapshots with newer drop receipts. A restarted guest now relinquishes unfinished grid operations once its new pose is accepted. [Delayed hand updates](Test-history.md#protocol-54-delayed-hand-updates) now confirm held items within 500 ms in loopback. [Equipment repair](Test-history.md#protocol-56-equipment-repair) covers up to two missing personal records per outfit. [Outfit backup](Test-history.md#protocol-56-outfit-backup) covers a missing primary outfit. [Native loss and recovery](Test-history.md#protocol-64-native-outfit-loss) passed after two missed copies and a three-record burst followed by a recoverable outfit. Reconcile loss of both copies, larger packet losses and interrupted payment records. Before 30 seconds restore retained gear. From 30 seconds onward leave confirmed drops in the world or with whoever picked them up. Preserve unconfirmed contents and prevent a second starter kit.
 - [ ] **N1d • Restore the exact facility.** Rebuild the saved campaign stage, level and seed, including later stages. Check layout before enabling input. Restore position, health and downed state, then apply host enemies, items and objectives. Return safely to the Hub on timeout, level change or host shutdown.
 - [ ] **N1e • Prove it with a fresh guest process.** Leave the host running. Quit and relaunch the guest on both sides of the 30-second cutoff. Repeat with a third observer, a picked-up weapon, an outstanding extraction, a repeated disconnect and a level change. Compare gear IDs and balances, check the standing avatar disappears at travel and retain both logs.
 
@@ -78,8 +109,8 @@ The host stays online. A lost connection with the guest process still running al
 | ID | State | Work and acceptance test |
 | --- | --- | --- |
 | G1 | Open | [Occupied tethered slots](Test-history.md#protocol-52-tethered-equipment) passed a desktop disconnect trial. Desktop draws passed with either hand and both together, including moving a pistol to the other hand offline and replacing it with another pickup. [Repeated drop receipts](Test-history.md#protocol-54-equipment-drops) cleared a dropped hand weapon despite a lost outfit packet in loopback. [Outfit replay](Test-history.md#protocol-54-parked-outfit-recovery) recovered the correct pocket layout in loopback. Verify the rendered pockets and attachments with three players under packet loss. Backpack and [belt pocket stacks](Test-history.md#protocol-52-stacked-pocket-loot) passed desktop trials with an offline addition. A [right-hand coin stack](Test-history.md#protocol-53-handheld-stacks) passed on desktop and both hands passed in loopback. [Guest restart](Test-history.md#protocol-53-guest-restart-with-stacks) passed with belt and backpack stacks, both retained and dropped. Cover physical grips, stack placement in VR, larger stacks and unsupported pocket contents. [Both hands](Test-history.md#protocol-53-handheld-travel) kept their original coin stacks through the first level change on desktop. [Stored stacks](Test-history.md#protocol-53-cross-level-stacks) survived the first level change on both peers. A tethered pack with supported guns, magazines and simple loot can drop within the 24-slot limit. Loaded belts and chest rigs drop separately from their confirmed contents. Verify an exact-once transfer under packet loss. Keep unconfirmed contents safe, including changes made while disconnected. |
-| G2 | Open | [Muzzle chain validation](Test-history.md#protocol-63-round-boundaries-and-personal-state) covers contradictions with fresh equipment samples. [Magazine](Test-history.md#protocol-62-offline-magazine-swap) and [single accessory](Test-history.md#protocol-62-accessory-and-stack-swaps) swaps passed on desktop with same-seed replacements. Changed nested accessories and individual rounds remain open. Follow the [gear trial checklist](Gear-trials.md) to verify instance checks through swaps and reconnect in VR. Reconcile personal ammunition, magazines, attachments and loadout ownership with the host. Test both directions of handoff, trade, theft prevention, holster, draw, reload, removal, death and reconnect. Ensure a guest cannot spend or fire another player's inventory. |
-| G3 | Open | [Model 37](Test-history.md#protocol-64-model-37) passed a closed-action desktop handoff, native JSON round trip and host stash withdrawal. Verify pump cycling and guest tube contents. Cover internal magazines, multi-barrel actions, charging handles, accessory modifiers, compound objects, native pockets and bag grids. Round-trip rounds and attachments through travel, extraction and withdrawal. |
+| G2 | Open | [Omitted suppressor](Test-history.md#protocol-64-omitted-suppressor) rejection passed with a synthetic Hub token and a native device snapshot. [Muzzle chain validation](Test-history.md#protocol-63-round-boundaries-and-personal-state) covers contradictions with fresh equipment samples. [Magazine](Test-history.md#protocol-62-offline-magazine-swap) and [single accessory](Test-history.md#protocol-62-accessory-and-stack-swaps) swaps passed on desktop with same-seed replacements. Changed nested accessories and individual rounds remain open. Follow the [gear trial checklist](Gear-trials.md) to verify instance checks through swaps and reconnect in VR. Reconcile personal ammunition, magazines, attachments and loadout ownership with the host. Test both directions of handoff, trade, theft prevention, holster, draw, reload, removal, death and reconnect. Ensure a guest cannot spend or fire another player's inventory. |
+| G3 | Open | [Private preview guards](Test-history.md#protocol-64-private-preview-isolation) passed pistol fire and attachment isolation. [Model 37](Test-history.md#protocol-64-model-37) passed a closed-action desktop handoff, native JSON round trip and host stash withdrawal. Verify pump cycling and guest tube contents. Cover internal magazines, multi-barrel actions, charging handles, accessory modifiers, compound objects, native pockets and bag grids. Round-trip rounds and attachments through travel, extraction and withdrawal. |
 | G4 | Open | Finish teammate contact and carrying, downed input restrictions and spectator controls. [Standing-player checks](Test-history.md#protocol-52-downed-controls) cover a downed host at an unlocked exit and delayed guest requests in loopback. [Loopback](Test-history.md#protocol-54-delayed-controls) covers delayed poses and first copies of exit, door, ATM withdrawal, handheld scan and recycler requests across revival. [Keycard and coin contacts](Test-history.md#protocol-53-downed-slot-contacts) rejected a simulated downed phase with a live grip. [Both scanners](Test-history.md#protocol-53-interrupted-checkout) canceled a funded scan across scripted damage and revival. Test physical falls during slot contact and checkout delay, other vending panels, scripted actions, downed guest lever use and physical controls on headsets. Check that a downed body ragdolls and a teammate must maintain a continuous grab. Validate friendly fire, interruption of a three-second revive, one-health return, bleed-out and squad wipe. |
 | N1 | Open | [Two successive transfers](Test-history.md#protocol-64-reconnect-and-shared-controls) passed with a loopback observer. [Blocked gear cleanup](Gear-trials.md#if-automatic-recovery-stalls) now waits for the full transfer before acknowledging. Verify the wrist message and retry on headsets. [Pre-return shots](Test-history.md#protocol-61-sequential-steps-and-recovery) were rejected on loopback. Finish the guest restart cases in N1a–e above. Restore the same player, position and health without duplicating dropped gear or accepting another player's identity. Reject a previous level's rejoin and handle host shutdown cleanly. |
 

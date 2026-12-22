@@ -101,6 +101,8 @@ Room codes are plaintext and provide no authentication. Keep these
 ports off the public internet. Explicit bind and host launch options
 below still allow direct connections without discovery.
 
+See the [work and test plan](docs/Test-plan.md) for grouped checks and the [remaining work](docs/Remaining-work.md) for release requirements.
+
 ### Facility Shuffle
 
 For a shuffled campaign, install the same Facility Shuffle 1.12.0 build at
@@ -119,6 +121,7 @@ To test a guest restart against an unlocked host variant, use
 `./tests/ShuffledGuestRestart.ps1 -CompletedProfile <guid>` with the
 profile ID from a successful six-stage desktop run. The test copies only
 the host history and tasks into an isolated slot and starts a fresh guest.
+Add `-SecondFacility` to test a fresh guest process in shuffled Habs.
 
 ### Rejoin a running campaign
 
@@ -388,12 +391,24 @@ magazine. The host keeps the original while the grid displays a local
 copy. Unsupported assemblies return to the level. The desktop weapon
 trial uses RETUBED_COOP_TRIAL_GUN_GRID=1 and RETUBED_COOP_TRIAL_SEED=-2000510018
 with the paired campaign test.
+Set `RETUBED_COOP_TRIAL_GRID_GUARD=1` with the weapon trial to check
+that local grid copies cannot fire or exchange magazines or attachments.
+Use `./tests/OutfitLoss.ps1` separately to exercise lost equipment updates
+during a guest disconnect.
+
 Add `RETUBED_COOP_TRIAL_RECALL=1` to test recovery before the final draw.
 Use `RETUBED_COOP_TRIAL_SAVE_RETRY=1` with the weapon test to lock the
 guest's temporary account file for the first save attempt.
 
+To test an exit during withdrawal, set
+`RETUBED_COOP_TRIAL_GRID_LATE_DRAW=1` for a disposable
+`./tests/FullCampaign.ps1 -AutoGrid` run. The guest draws its local preview
+as the party leaves. The test checks that the preview is gone before
+native travel and that the host credits the original only once.
+
 The host confirms a guest extraction after saving it. A failed write
-gets up to two retries. If all three writes fail, the original returns
+gets up to two retries while the player can still interact. If the player
+loses that right or all three writes fail, the original returns
 to the shared level near the extractor. The guest log records the rejection.
 
 The host keeps unextracted gear private for 30 seconds after the last
@@ -771,8 +786,9 @@ the audio playback request. Headset sound and appearance need playtesting.
 ReturnFire launches two isolated desktop clients. After the guard lands two
 hits, the test stops its attack. The guest sends a shot request with a gun
 ID in the ammunition field. The host must acknowledge receipt without
-creating a projectile or awarding credit. The guest then fires a native
-pistol at the guard.
+creating a projectile or awarding credit. The pistol trial also sends an
+incorrect suppressor claim before firing the genuine shot. It checks three
+receipts for the pistol and two for buckshot.
 The test compares the native and host projectile directions to within 0.00001
 per axis and speeds to within 0.001 m/s. Set `$env:RETUBED_COOP_SUPPRESSED = '1'`
 to attach the Magma45 suppressor for this test. Set `$env:RETUBED_COOP_BUCKSHOT = '1'`
@@ -965,7 +981,9 @@ Guest-local fire sends one request per discharge, including the barrel index
 and up to 92 projectiles from a single round. Host
 ballistics follow the guest's actual projectile direction, including spread.
 The host computes speed using the round's native velocity variation, barrel
-length and up to four compatible muzzle devices in sequence. Guest-local
+length and up to four compatible muzzle devices in sequence. The host
+checks fresh snapshots for contradictory device claims and omitted direct
+muzzle devices on supported guns. Guest-local
 ammo and attachment ownership reconciliation remain pending. The headset path
 does not spawn a guard.
 

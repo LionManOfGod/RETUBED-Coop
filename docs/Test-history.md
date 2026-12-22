@@ -2,11 +2,35 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 64 combined restart
+
+The combined command in [the session plan](Test-plan.md) passed on 2026-12-21. Host 210451 and guest 210504 parked a loaded private grid pistol. Fresh guest 210617 recovered the same Upper Reach layout, health and twelve unique drop receipts including four coins. The grid pistol returned without extraction. The host and guest both reported five cash, 27 XP, three meat, four metal and one mustard. With the host closed, guest 210650 stayed in the Hub with retry available. All four processes exited cleanly. This run did not cover early return, a second concurrent guest, payment interruption or travel while parked.
+
+## Protocol 64 shuffled trade
+
+The startup guard checks that the requested Shuffle version loaded and registered its campaign hook. `Trade.ps1 -FacilityShuffle` passed on host 210400 and guest 210412. Both loaded Shuffle 1.12.0. The guest previewed a chambered pistol with a three-round magazine and suppressor. The host reopened both accounts with the complete purchased assembly and no pending trade. This was a Hub transaction. Host 210004 and guest 210016 separately passed the guarded extraction trial in shuffled Upper Reach with pistol 33.
+
+## Protocol 64 private preview isolation
+
+Host 205325 and guest 205337 passed the gun grid guard fixture. Guest preview 38 could neither fire nor exchange a magazine or attachment with a separate working pistol. Its chamber stayed live and no Shoot event fired. The guest withdrew the pistol, stored it again unchanged and extracted it. The host reopened all three parts under the guest account. The controls used disposable native objects and scripted calls.
+
+## Protocol 64 omitted suppressor
+
+Host 205155 and guest 205207 ran `-Pair -ReturnFire` with `RETUBED_COOP_SUPPRESSED=1`. A synthetic Hub token paired with a native Magma45 snapshot established the contradiction. The omitted device claim expired without a projectile or Shoot credit. The genuine shot earned one credit, hit the host guard and matched velocity and final health. The test used a controlled fixture for equipment evidence. Real rapid mounting and removal over WAN remain unverified.
+
+## Protocol 64 native outfit loss
+
+The first run stopped when the guest tried removing a local preview from an already destroyed pneumatic grid. The cleanup now leaves completed sends to native destruction and checks for destroyed storage before removing a live preview. In the repeat run host 204939 and guest 204951 passed eight consecutive outfit updates with both copies omitted twice, followed by three missing personal records and recovery at sequence 148. The host restored a loaded pistol with three rounds and a suppressor, a two-round magazine and two distinct held coins. The guest removed the four transferred items and retained only the separate offline coin in that hand. In a second run, host 205502 directly recorded the received outfits from guest 205514. The host missed sequences 142 and 143, then confirmed the hand pair at 148. The guest cleared the four matching tokens at that sequence.
+
+## Protocol 64 late grid withdrawal
+
+Host 204319 and guest 204332 passed the default six-floor route using `FullCampaign.ps1 -AutoGrid` with `RETUBED_COOP_TRIAL_GRID_LATE_DRAW=1`. The host credited guest item 38 once. The guest removed the local preview from its grid during departure and purged it before native travel. This simulates the last frame of a withdrawal without a physical grip. The same three shared item seeds crossed five transitions. The actor counts were 14, 30, 32, 39, 22 and 5. The party extracted from Bridge and reopened a completed run with score 4505.
+
 ## Protocol 64 reconnect and shared controls
 
-137 automated groups passed. A burst-loss test withheld both outfit copies, then three personal records, then two. Only confirmed items dropped at the deadline and the repaired weapon could no longer fire under its prior token. Two same-model guns with different tokens left the same hand across two restarts. Neither transferred token could fire or register again. The host and an observer rejected old outfit pages, hid the transferred pistol and displayed the fresh replacement with movement and sparse pocket poses intact. Shared trigger, slide, attachment and reload inputs now require a confirmed grip within 150 ms, even while a lease remains reserved during reconnect. Appearance records without individual tokens still cannot prove ownership.
+139 automated groups passed. A host and observer suppressed a previously transferred belt and pack while accepting new instances of the same models. Single-packet and paged recovery passed. A burst-loss test withheld both outfit copies, then three personal records, then two. Only confirmed items dropped at the deadline and the repaired weapon could no longer fire under its prior token. Two same-model guns with different tokens left the same hand across two restarts. Neither transferred token could fire or register again. The host and an observer rejected old outfit pages, hid the transferred pistol and displayed the fresh replacement with movement and sparse pocket poses intact. Shared trigger, slide, attachment and reload inputs now require a confirmed grip within 150 ms, even while a lease remains reserved during reconnect. Appearance records without individual tokens still cannot prove ownership.
 
-Host 203228 and guest 203240 passed `-Pair -Magazine` with three credited shots, manual slide operation, a replacement magazine and Magma45 removal and reinstallation. Host 203321 and guest 203334 passed `-Pair -Pistol` with one credited shot, support from either hand and native belt and chest rig draws.
+After a failed floor ray on host 203834, the desktop driver now retries for up to three seconds. Rifle host 204218 and guest 204231 passed foregrip removal, reinstallation, aim and release. Host 203228 and guest 203240 passed `-Pair -Magazine` with three credited shots, manual slide operation, a replacement magazine and Magma45 removal and reinstallation. Host 203321 and guest 203334 passed `-Pair -Pistol` with one credited shot, support from either hand and native belt and chest rig draws.
 
 ## Protocol 64 interrupted purchases
 
@@ -19,6 +43,8 @@ Host 202706 and guest 202718 passed `SmallRange.ps1 -Moving`. The guest fired on
 ## Protocol 64 shuffled guest restart
 
 On 2026-12-21, `ShuffledGuestRestart.ps1` copied only a successful host run history and work orders into a disposable slot with empty accounts. The guest had no completed campaign. Host 203600, first guest 203612 and replacement guest 203734 all generated Infected Reach with native seed 1662047190, 19 doors, 17 controls, 18 rooms and layout 1C39998C. Both guests applied route 1073741827. Host targeting resumed, damage persisted and eight distinct transfers were acknowledged with no duplicated gear.
+
+With `-SecondFacility`, host 205647 and guest 205700 advanced from Infected Reach to Habs. Guest 205852 restarted with no local history, used the updated ticket and matched Habs seed 386793928, weather, doors, 32 rooms and layout 6AFF596A. Position, damage and eight drop receipts were recovered with no duplicate gear. All three processes exited cleanly. Native asset handle warnings appeared during shutdown.
 
 ## Protocol 64 repeat campaign with Shuffle
 
