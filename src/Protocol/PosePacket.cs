@@ -8,7 +8,7 @@ namespace RetubedCoop
     {
         public const int Size = 331;
         public const int Maximum = Size + Holster.Count * 29 + 56;
-        public const byte Version = 63;
+        public const byte Version = 64;
         public int Length
         {
             get

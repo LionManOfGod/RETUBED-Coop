@@ -27,6 +27,7 @@ namespace RetubedCoop
         }
 
         private readonly PrivateExtraction extraction;
+        private readonly FieldStock fieldStock;
         internal PrivateExtraction ExtractorTrial => extraction;
         internal bool IsPreview(Interactable item) => extraction.IsPreview(item);
         private bool lifted;
@@ -84,6 +85,7 @@ namespace RetubedCoop
             }
             Debug.Log($"[Recycler] Terminals={stations.Count} pack types={modules.Count}");
             extraction = new PrivateExtraction(session, shared, items, modules, guest, storage);
+            fieldStock = new FieldStock(session,items,shared,guest,stations.ToDictionary(p => p.Key,p => p.Value.Machine));
             if (stations.Count == 0) return;
             fixture = stations.OrderBy(pair => pair.Key).First().Value;
             try
@@ -228,6 +230,7 @@ namespace RetubedCoop
         {
             now = time;
             extraction.Update(now);
+            fieldStock.Update(now);
             if (!guest && time >= nextSend)
             {
                 nextSend = time + 150;
@@ -367,6 +370,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            fieldStock.Dispose();
             extraction.Dispose();
             session.MachineStatus -= Apply;
             session.ResourceHandler = null;

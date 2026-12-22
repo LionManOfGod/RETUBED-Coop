@@ -1275,8 +1275,10 @@ static partial class Program
         DownedInteractions();
         DelayedControls();
         RetainedDeadline();
+        RestartTransfer();
         ExtractorRestart();
         CashPayout();
+        OutletMigration();
         OrderTests();
         DatagramRecovery();
         HazardTests();
@@ -1296,6 +1298,7 @@ static partial class Program
         RangeKitRestart();
         GridExit();
         DroneSync();
+        VendoStockRoundTrip();
         PersonalUploads();
         RangeShotRestart();
         ShotDevices();

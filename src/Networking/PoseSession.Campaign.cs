@@ -161,6 +161,7 @@ namespace RetubedCoop
             pending.Clear();
             enemies.Clear();
             droneStates.Clear();
+            ClearVendoStock();
             healthStates.Clear();
             seenBlasts = 0;
             Bodies.Clear();

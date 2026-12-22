@@ -328,6 +328,7 @@ namespace RetubedCoop
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
             if ((length == TravelSize || length == TravelSize+20) && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (length >= 4 && incoming[3] == 64) return ReceiveVendoStock(length);
             if (length >= 4 && incoming[3] == 63) return ReceiveDrone(length);
             if (length >= 4 && incoming[3] == 59) return ReceiveGreeting(source,length,now);
             if (length >= 4 && (incoming[3] == 60 || incoming[3] == 61))
