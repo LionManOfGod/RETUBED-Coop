@@ -968,9 +968,29 @@ Actual microphone capture, audible output and button conflicts need live tests.
 
 ## Two-PC headset check
 
-Use the same game build and copy the same built `build/RetubedCoop.dll` into
-both checkouts. Run Get-Codec on both PCs. Try the multiplayer station
-first. For a direct connection, choose each PC's own LAN address for BindAddress. Start the host
+### Campaign and rejoin on a trusted LAN
+
+1. Close both games. Keep separate co-op profiles and back up existing
+   progress on each PC. Record solo progress for comparison afterward.
+   Use disposable co-op profiles for the first test.
+2. Run Get-Codec on each PC. Compare SHA-256 hashes for
+   `build/RetubedCoop.dll`, `build/Concentus.dll` and the game's
+   `RETUBED_Data/Managed/Footlong.dll`. Record the revision and host slot.
+3. In fresh shells both players run `./scripts/Start-Hub.ps1 -Voice PushToTalk`.
+   For Facility Shuffle, both add `-FacilityShuffle` and use the same
+   1.12.0 DLL. Use the respawner station and six-digit code. Once the
+   guest emerges, start a free campaign and check voice in both directions.
+4. Keep the host in the same level. Relaunch the guest with the same
+   options and select **Rejoin level**. Record the gap since last tracking,
+   position, health, one item's identity and its final owner. Test once
+   before and once after 30 seconds. The avatar stays in place while
+   supported gear drops at the deadline. Compare both wallets and
+   inventories after returning, then recheck solo progress.
+
+### Separate direct-IP Hub check
+
+Explicit bind or session arguments bypass the station and its rejoin
+tickets. Choose each PC's own LAN address for BindAddress. Start the host
 first and share its printed session GUID privately with the guest.
 
 ```powershell
