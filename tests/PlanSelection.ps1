@@ -27,9 +27,25 @@ $weapons = Get-SelectedPlanNames -Work G2
 if ('Rescue' -notin $rescue -or 'Weapons' -in $rescue -or 'Weapons' -notin $weapons -or 'Rescue' -in $weapons -or
     'Weapons' -notin (Get-SelectedPlanNames -Work G4 -Related)) { throw 'Incorrect rescue or weapon scope' }
 
-if ('Parked trade' -in (Get-SelectedPlanNames -Work C4) -or
-    'Parked trade' -notin (Get-SelectedPlanNames -Group Recovery,Transactions -Related)) {
-    throw 'Incorrect parked trade coverage'
+foreach ($group in 'Recovery','Transactions') {
+    if ('Parked trade' -in (Get-SelectedPlanNames -Group $group) -or
+        'Parked trade' -notin (Get-SelectedPlanNames -Group $group -Related)) {
+        throw "Wrong parked trade scope for $group"
+    }
+}
+foreach ($recovery in 'G1','N1') {
+    foreach ($transaction in 'C4','E1') {
+        if ('Parked trade' -notin (Get-SelectedPlanNames -Work $recovery,$transaction)) {
+            throw "Missing parked trade for $recovery and $transaction"
+        }
+    }
+}
+if ('Parked trade' -notin (Get-SelectedPlanNames -Group Recovery,Transactions) -or
+    'Parked trade' -notin (Get-SelectedPlanNames -Group Transactions -Work N1) -or
+    'Parked trade' -notin (Get-SelectedPlanNames -Group Recovery -Work E1) -or
+    'Parked trade' -in (Get-SelectedPlanNames -Work G2,C4) -or
+    'Parked trade' -in (Get-SelectedPlanNames -Work G1,A1)) {
+    throw 'Incorrect combined parked trade coverage'
 }
 
 $repeat = Get-SelectedPlanNames -Work C5

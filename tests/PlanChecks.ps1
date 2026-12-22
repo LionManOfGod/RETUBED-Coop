@@ -92,10 +92,13 @@ foreach ($name in $Group) {
     if (!$groupIds.ContainsKey($name)) { throw "Unknown implementation group $name. Select from $($groupIds.Keys | Sort-Object)" }
     $selected += $groupIds[$name]
 }
+# The trade across a restart is a first check only for changes spanning both areas.
+$parkedTrade = ('G1' -in $selected -or 'N1' -in $selected) -and ('C4' -in $selected -or 'E1' -in $selected)
 $core = @($priorities.Values -eq 'P0').Count
 $multiplayer = @($priorities.Values -eq 'P1').Count
 Write-Host "Checklist totals  P0 core $core  |  P1 multiplayer $multiplayer  |  P2 release checks $($release.Count)"
 foreach ($session in $sessions.Values) {
     $ids = if ($Related) { $session.Covers.Split(' ') } else { $session.First.Split(' ') }
-    if (!$selected -or 'All' -in $ids -or @($ids | Where-Object { $_ -in $selected }).Count) { $session }
+    if (!$selected -or 'All' -in $ids -or (!$Related -and $parkedTrade -and $session.Session -eq 'Parked trade') -or
+        @($ids | Where-Object { $_ -in $selected }).Count) { $session }
 }
