@@ -25,7 +25,8 @@ namespace RetubedCoop
         private readonly Part[] parts = new Part[FirstHeld + 2];
         private readonly Transform[][] fingers = new Transform[2][];
         private uint last;
-        private uint? parkedOutfit;
+        private uint lastRemoved;
+        private readonly uint?[] droppedHand = new uint?[2];
         public bool HasBody { get; }
         public bool Dressed => HasBody && skins.Count > 1 && fingers.All(f => f != null);
         private bool built;
@@ -133,33 +134,68 @@ namespace RetubedCoop
             parts[i] = null;
         }
 
+        private bool Changed(Appearance state) =>
+            !built || last != state.Sequence[0] || lastRemoved != state.RemovedGear;
+
+        private List<GameObject> retiredVisuals;
+        private int retiredFrame;
+
         internal void SyncParkedWear(Appearance look,HeldGunView[] hands)
         {
-            if (!built) return;
-            for (int i=0; i<Appearance.PhysicalSlots; i++)
-                if (look.Worn[i] == 0 && parts[i]?.Id != 0) Dress(i,0);
+            if (retiredVisuals != null && retiredFrame != Time.frameCount)
+            {
+                if (retiredVisuals.Any(obj => obj)) throw new InvalidOperationException("Dropped avatar objects survived destruction.");
+                Debug.Log($"[Look] PASS destroyed {retiredVisuals.Count} dropped avatar objects.");
+                retiredVisuals = null;
+            }
+            if (!built || !Changed(look)) return;
+            bool verify = look.RemovedGear != 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN") == "write" &&
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_VERIFY_DROPS") == "1";
+            if (verify)
+            {
+                retiredFrame = Time.frameCount;
+                retiredVisuals = new List<GameObject>();
+                CheckDropParts(look,true);
+                if (retiredVisuals.Count == 0) throw new InvalidOperationException("Expected visible gear before transfer.");
+            }
             uint removed = look.RemovedGear >> Appearance.PhysicalSlots;
-            bool recovered = (parkedOutfit ?? last) != look.Sequence[0];
-            if (!recovered && removed == 0) return;
-            for (int i=0; i<Appearance.Capacity; i++)
+            for (int side=0; side<2; side++)
+                if ((removed & (1u << (Appearance.Capacity+side))) != 0) hands?[side].Dispose();
+            // The final outfit can arrive after the avatar stops moving.
+            // Rebuild its clothing and mounts against the frozen skeleton.
+            SyncAppearance(look,1f,hands);
+            if (verify)
             {
-                if ((removed & (1u << i)) != 0) Remove(Appearance.Slots+i);
-                else if (recovered) Pocket(i,look,1f);
+                CheckDropParts(look,false);
+                // Same data the live pass can see before the next outfit arrives.
+                SyncAppearance(look,1f,hands);
+                CheckDropParts(look,false);
+                Debug.Log($"[Look] PASS no dropped gear after two appearance passes mask={look.RemovedGear:X8}.");
             }
-            for (int i=0; i<2; i++)
-                if ((removed & (1u << (Appearance.Capacity+i))) != 0)
+        }
+
+        private void CheckDropParts(Appearance state,bool before)
+        {
+            void Check(int index,bool wearable = false)
+            {
+                var part = parts[index];
+                if (before)
                 {
-                    hands?[i].Dispose();
-                    Remove(FirstHeld+i);
+                    if (part != null) retiredVisuals.AddRange(part.Visuals.Where(obj => obj));
+                    return;
                 }
-            if (recovered)
-            {
-                Fit(look,hands,removed);
-                parkedOutfit = look.Sequence[0];
-                return;
+                if (part != null && (!wearable || part.Id != 0 || part.Visuals.Count != 0 || part.Mount))
+                    throw new InvalidOperationException($"Transferred gear reappeared at visual slot {index}.");
             }
-            for (int i=0; i<look.FittingCount; i++)
-                if ((removed & (1u << (int)look.Fittings[i].Parent)) != 0) Remove(FirstFitting+i);
+            for (int i=0; i<Appearance.PhysicalSlots; i++)
+                if ((state.RemovedGear & (1u << i)) != 0) Check(i,true);
+            uint removed = state.RemovedGear >> Appearance.PhysicalSlots;
+            for (int i=0; i<Appearance.Capacity; i++)
+                if ((removed & (1u << i)) != 0) Check(Appearance.Slots+i);
+            for (int side=0; side<2; side++)
+                if ((removed & (1u << (Appearance.Capacity+side))) != 0) Check(FirstHeld+side);
+            for (int i=0; i<state.FittingCount; i++)
+                if ((removed & (1u << (int)state.Fittings[i].Parent)) != 0) Check(FirstFitting+i);
         }
 
         private void Dress(int i, uint id)
@@ -487,14 +523,19 @@ namespace RetubedCoop
                         at.rotation * Quaternion.Euler(90,0,0));
                 }
             }
-            parkedOutfit = null;
-            if (!built || last != state.Sequence[0])
+            SyncAppearance(state,blend,hands);
+        }
+
+        private void SyncAppearance(Appearance state, float blend, HeldGunView[] hands)
+        {
+            if (Changed(state))
             {
                 for (int i=0; i<Appearance.Slots; i++) Dress(i, state.Worn[i]);
                 for (int i=0; i<7; i++)
                     foreach (var rule in parts[i].Occlusion)
                         rule.Copy.enabled = !Occupied(state, rule.Slot);
                 last = state.Sequence[0];
+                lastRemoved = state.RemovedGear;
                 built = true;
             }
             for (int i=0; i<3; i++)
@@ -504,11 +545,27 @@ namespace RetubedCoop
                 mount.gameObject.SetActive(!state.Gear[i].Empty);
                 if (mount.gameObject.activeSelf) Local(mount, state.Gear[i], blend);
             }
-            for (int i=0; i<Appearance.Capacity; i++) Pocket(i, state, blend);
-            Fit(state, hands);
+            // The first live pose can precede the replacement outfit. Keep
+            // transferred pockets and their fittings hidden across that gap.
+            uint removed = state.RemovedGear >> Appearance.PhysicalSlots;
+            for (int i=0; i<Appearance.Capacity; i++)
+            {
+                if ((removed & (1u << i)) != 0) Remove(Appearance.Slots+i);
+                else Pocket(i,state,blend);
+            }
+            Fit(state,hands,removed);
             for (int side=0; side<2; side++)
             {
-                PersonalItem(side, state, blend);
+                // Hand snapshots advance independently of the outfit. A new
+                // outfit alone cannot restore an old dropped hand item.
+                bool dropped = (removed & (1u << (Appearance.Capacity+side))) != 0;
+                if (dropped) droppedHand[side] ??= state.Sequence[side+1];
+                if (dropped || droppedHand[side] == state.Sequence[side+1]) Remove(FirstHeld+side);
+                else
+                {
+                    droppedHand[side] = null;
+                    PersonalItem(side,state,blend);
+                }
                 var joints = fingers[side];
                 if (joints == null || !state.Seen[side+1]) continue;
                 var poses = state.Hands[side];

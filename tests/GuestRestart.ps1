@@ -1,12 +1,14 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($HandStacks) {
     if ($Stacks) { throw 'Use either -Stacks or -HandStacks per trial.' }
     $SecondFacility = $true
 }
+if ($VerifyDrops -and $KeepEquipment) { throw 'Drop verification requires a transfer.' }
 $variables = @{
+    RETUBED_COOP_TRIAL_VERIFY_DROPS = [int]$VerifyDrops.IsPresent
     RETUBED_COOP_TRIAL_TRAVEL_HANDS = [int]$HandStacks.IsPresent
     RETUBED_COOP_TRIAL_REJOIN_STACKS = [int]$Stacks.IsPresent
     RETUBED_COOP_TRIAL_REJOIN = 'write'
@@ -55,6 +57,14 @@ try {
     }
     foreach ($proof in 'PASS parked guest excluded from threat memory.', 'PASS only a fresh sighting targets the reconnected guest.') {
         if (!(Select-String -LiteralPath $logs[0].FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
+    }
+    if ($VerifyDrops) {
+        $visuals = @(Select-String -LiteralPath $logs[0].FullName -Pattern '^\[Look\] PASS destroyed ([1-9]\d*) dropped avatar objects\.$')
+        if ($visuals.Count -ne 1 -or
+            !(Select-String -LiteralPath $logs[0].FullName -SimpleMatch '[Look] PASS no dropped gear after two appearance passes' -Quiet)) {
+            throw 'Missing visual cleanup proof for transferred gear.'
+        }
+        Write-Host "PASS destroyed $($visuals[0].Matches[0].Groups[1].Value) dropped avatar objects and kept their slots clear."
     }
     if ($ParkedReward) {
         $totals = ' (cash=\d+ xp=\d+ meat=\d+ metal=\d+ mustard=\d+)'

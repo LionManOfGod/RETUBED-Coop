@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 62 avatar cleanup
+
+`./tests/GuestRestart.ps1 -Stacks -VerifyDrops` passed on desktop loopback with seed `-2000510018`. Host `player_20261221_191134.log` saw ten avatar objects destroyed and verified that a second appearance update left transferred slots and fittings empty. Guest `player_20261221_191146.log` quit and `player_20261221_191257.log` returned to Upper Reach with position, health and twelve drop receipts. All four stack members transferred. No private copies were restored. The host excluded the parked player from enemy memory until a fresh sighting.
+
 ## Protocol 62 shared pistol and range penalties
 
 The [combined range run](Sandbox-trials.md) on loopback passed with `player_20261221_190911.log` and `player_20261221_190923.log`. Both clients counted one no-shoot penalty and one boundary violation. The host then fired the shared pistol under guest ownership, with the host and guest on opposite sides of the boundary. Two live shots counted and the spent chamber added nothing. Both accounts stayed unchanged after return. Manual trigger input remains open.
