@@ -15,7 +15,7 @@ namespace RetubedCoop
         // the same frame can supersede the one displayed by the avatar.
         partial void TrialOutfitReceived(ulong id, Appearance look)
         {
-            if (outfitLossTrial && Playing)
+            if (outfitLossTrial && Playing && (ThirdActor == 0 || ThirdActor == id))
                 Debug.Log($"[OutfitLoss] received seq={look.Sequence[0]} stamp={look.EquipmentStamp} rightStack={look.RightStack} player={id}");
         }
     }

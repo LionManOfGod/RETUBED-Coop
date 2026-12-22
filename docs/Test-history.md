@@ -2,6 +2,20 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 third client equipment removal
+
+G1.01 passed on December 22, 2026 with three native desktop clients
+on build `24F94ACA08F8ABD5AFB5E4F35A2308E8E84815B0F0A6A0BDB53F32B5828DCC86`.
+Host 050527, guest 050539 and observer 050551 loaded Upper Reach layout
+6B28D79E. The observer rendered the guest's two-item hand stack at
+outfit 151. After expiry, the host's six personal transfers matched the
+guest's six cleared tokens and the observer's four worn-slot removals.
+Headwear, rig, pack and the holstered pistol were visible. The Rookie belt
+itself has a meshless mount. Its identity and attached pistol were checked
+separately. The observer verified destruction and fresh outfit 156 after
+reconnect. All 18 solo entries were unchanged. This establishes the
+desktop case only. Physical pickup under contention still needs F2.
+
 ## Protocol 72 repeated disconnection and observer repair
 
 Loopback tests first reproduced stale equipment returning after a second

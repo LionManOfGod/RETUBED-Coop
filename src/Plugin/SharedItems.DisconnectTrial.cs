@@ -12,12 +12,12 @@ namespace RetubedCoop
         private bool retained, dropped;
         private long lastSeen;
 
-        internal void CheckDisconnect(long now)
+        internal void CheckDisconnect(long now, ulong actor = 0)
         {
             if (dropped) return;
             if (trialOwner == 0)
             {
-                var peer = session.Tracks.Single();
+                var peer = session.Tracks.Single(p => actor == 0 || p.Key == actor);
                 trialOwner = peer.Key;
                 var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),
                     Position(peer.Value.Latest.Head),Quaternion.identity);

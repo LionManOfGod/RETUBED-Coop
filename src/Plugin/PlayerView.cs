@@ -11,7 +11,7 @@ using Hand = Footlong.Input.XRHand;
 namespace RetubedCoop
 {
     // Reuse the mirror's render assets, never its local-player scripts or physical joints.
-    internal sealed class PlayerView : IDisposable
+    internal sealed partial class PlayerView : IDisposable
     {
         private static Mesh bodyMesh;
         private static Material[] bodyMaterials;

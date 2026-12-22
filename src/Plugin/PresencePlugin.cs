@@ -52,6 +52,8 @@ namespace RetubedCoop
         private int sceneHandle;
         private bool smoke;
         private bool pair;
+        private ThirdTrial third;
+        private bool PassiveObserver => third?.Passive == true;
         private long pauseAt;
         private long resumeAt;
         private long resumedPackets;
@@ -266,6 +268,7 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Shop trial needs one fresh pair.");
             uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
             session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom);
+            third = ThirdTrial.Prepare(session,id,depart,pair,menu);
             difficulty = new RoomDifficulty(session, pair && depart &&
                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DIFFICULTY") == "1");
             if (depart)
@@ -306,7 +309,7 @@ namespace RetubedCoop
                     if (EarlyReturnTrial && resumeAt != 0) earlyAnchorAt = clock.ElapsedMilliseconds;
                     Logger.LogInfo("Returned to last tracked position.");
                 };
-                campaign = new CampaignTravel(session, guest, smoke, wallets,storage);
+                campaign = new CampaignTravel(session, guest, smoke, wallets,storage) { Third = third };
                 var profile = CampaignAccount.Profile(data);
                 session.SetProfile(profile,data);
                 var transit = new CampaignTransit(guest ? data : Path.Combine(data,"slot-" + slot),
@@ -522,7 +525,7 @@ namespace RetubedCoop
                 else CloseStation();
                 if (session == null && (!smoke || !menu)) return;
                 CheckTrialGuestFailure(now);
-                if (smoke && now > (CampaignTravel.FullTrial ? 1200000 : RejoinTrial != null || CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && (session.StageNumber > 0 || sandboxReturn || session.Sandbox) ? 300000 : pair ? 180000 : 90000))
+                if (smoke && now > (third != null ? 360000 : CampaignTravel.FullTrial ? 1200000 : RejoinTrial != null || CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && (session.StageNumber > 0 || sandboxReturn || session.Sandbox) ? 300000 : pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (session == null) return;
                 difficulty?.Tick(now);
@@ -680,7 +683,7 @@ namespace RetubedCoop
                             drones = new FacilityDrones(session,guest,items,null,smoke);
                             ammo = new InfiniteAmmo(player);
                             if (!guest) quadDamage = new GuestQuadDamage(targets);
-                            campaign.Doors.Start(session, guest, smoke && !lostHostTrial && session.StageNumber == 0 &&
+                            campaign.Doors.Start(session, guest, smoke && !PassiveObserver && !lostHostTrial && session.StageNumber == 0 &&
                                 (RejoinTrial == null || ColdRescueTrial && RejoinTrial == "write"), targets, shared);
                             if (guest && ColdRescueTrial && RejoinTrial == "read") campaign.Doors.StartColdReplay(now);
                             campaign.Loot.Bind(shared, guest);
@@ -692,14 +695,14 @@ namespace RetubedCoop
                                 effectTrial = new EffectTrial(session,shared,guest,player);
                             storage?.BeginFacility();
                             if (smoke) FieldVendos.Census(session,items,guest);
-                            recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && !lostHostTrial && session.StageNumber == 0, storage);
+                            recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && !PassiveObserver && !lostHostTrial && session.StageNumber == 0, storage);
                         }
                         else if (campaign != null && !session.Playing)
                         {
                             storage?.OpenHub(items, player, shared, campaign.Transit, returned || RepeatShopRejoining || ReadSecondDelivery || campaign.Transit.Requested || (RejoinTrial != null && !TradePark) || PayoutRestart != null || StoreRestart == "read" || CashRestart);
-                            stashPanel = new StashPanel(session, items, shared, smoke && !RepeatShopRejoining && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
+                            stashPanel = new StashPanel(session, items, shared, smoke && !PassiveObserver && !RepeatShopRejoining && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
                         }
-                        if (campaign != null && !session.Sandbox) stores = new SharedStores(session,squad,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
+                        if (campaign != null && !session.Sandbox) stores = new SharedStores(session,squad,wallets,shared,guest,smoke && !PassiveObserver && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (shopTrial || MenuShopHub)
                         {
                             if ((shopTrial && shopRestore == null) || stores == null || !shopHub || session.Playing)
@@ -855,7 +858,7 @@ namespace RetubedCoop
                         if (shared != null && guest)
                         {
                             if (smoke && sandboxItems != null) frame = sandboxItems.Reach(frame, now);
-                            else if (smoke && stashPanel != null && !(stashPanel.Verified && deliveries?.ThreatTwo == true))
+                            else if (smoke && !PassiveObserver && stashPanel != null && !(stashPanel.Verified && deliveries?.ThreatTwo == true))
                                 frame = stores?.Testing == true && stashPanel.Verified && (!shopTrial || CheckShopView())
                                     ? stores.Reach(frame) : stashPanel.Reach(frame);
                             else if (handoff != null) frame = handoff.Reach(shared, appearance.Mounts(frame), now);
@@ -877,7 +880,7 @@ namespace RetubedCoop
                             frame = campaign.Doors.Reach(frame);
                         if (guest && GridRestartTrial && session.Playing && !gridStored)
                             frame = recycler.ExtractorTrial.Reach(frame);
-                        if (session.Playing && !session.Sandbox && smoke && guest && !lostHostTrial && session.StageNumber == 0 && RejoinTrial == null)
+                        if (session.Playing && !session.Sandbox && smoke && guest && !PassiveObserver && !lostHostTrial && session.StageNumber == 0 && RejoinTrial == null)
                         {
                             if (campaign.TrialHub) frame = campaign.ExitPose(frame);
                             else if (campaign.TrialExit) frame = campaign.CarryPose(shared, appearance.Mounts(frame));
@@ -969,6 +972,7 @@ namespace RetubedCoop
                     if (!guest && session.Playing && carried.Count > 0) shared.Unpack(carried, now, storage);
                     sandboxItems?.Update(now);
                     shared.Update(now, smoke);
+                    if (third?.BeltArmed == true) shared.CheckDisconnect(now,third.Actor);
                     if (guest && !TradePeerReady) ObserveTradePeer(now);
                     if (!guest && TradePark) tradePark.Update(session,storage,shared,now);
                     bank?.Update(now);
@@ -995,6 +999,20 @@ namespace RetubedCoop
                         Logger.LogWarning("Voice unavailable. " + error.Message);
                         voice.Dispose();
                         voice = null;
+                    }
+                }
+                if (third != null && session.Playing)
+                {
+                    third.Observe(now,viewsByPlayer);
+                    if (PassiveObserver)
+                    {
+                        if (!third.Finished() || !campaign.VerifyActors(true,enemies)) return;
+                        Debug.Log("[Third] PASS observer tracking");
+                        Logger.LogInfo("PASS campaign layout agreement and facility tracking");
+                        Logger.LogInfo("PASS Hub capture with independent desktop peer");
+                        StopSession();
+                        StartCoroutine(QuitAfterCleanup());
+                        return;
                     }
                 }
                 if (hubNpc?.HiddenTest == true)
@@ -1259,12 +1277,13 @@ namespace RetubedCoop
                     }
                     return;
                 }
-                if (smoke && (campaign == null || session.Playing) && avatars.Count == 1 && session.Accepted >= 20 &&
+                if (smoke && (campaign == null || session.Playing) && avatars.Count == (third == null ? 1 : 2) && session.Accepted >= 20 &&
                     (pair || (simulated != null && simulated.Accepted >= 20)))
                 {
                     if (drones != null && !drones.Verified) return;
                     RemoteTarget probe = null;
-                    foreach (var target in targets.Values) probe = target;
+                    if (third != null && !guest) targets.TryGetValue(third.Actor,out probe);
+                    else foreach (var target in targets.Values) probe = target;
                     if (!guest && (probe == null || probe.Writes < 3)) return;
                     if (campaign != null && session.StageNumber > 0)
                     {
@@ -1307,11 +1326,15 @@ namespace RetubedCoop
                     if (bankingTrial && !bank.Verified) return;
                     if (pauseAt == 0)
                     {
-                        if (guest && DisconnectTrial) appearance.DrawTetherTrial();
+                        if (third != null)
+                        {
+                            if (!third.StartPause(appearance,shared,now)) return;
+                        }
+                        else if (guest && DisconnectTrial) appearance.DrawTetherTrial();
                         pauseAt = now + 1000;
                         resumeAt = pauseAt + (DisconnectTrial ? 32500 : RemoteTrack.TimeoutMs + 900);
                     }
-                    if (!guest && DisconnectTrial) shared.CheckDisconnect(now);
+                    if (!guest && DisconnectTrial && third == null) shared.CheckDisconnect(now);
                     if (guest && DisconnectTrial && now >= pauseAt+5000 && (Paused(now) || now >= resumeAt+2000))
                     {
                         appearance.ChangeTrialPack(!Paused(now));
@@ -1366,6 +1389,7 @@ namespace RetubedCoop
                         Logger.LogInfo($"Final guest target health={player.CurrentHealth:R}");
                         Logger.LogInfo($"PASS native guest health updated to {player.CurrentHealth}");
                     }
+                    if (third != null && !third.Finished()) return;
                     if (campaign != null && !campaign.VerifyActors(guest, enemies)) return;
                     if (campaign != null)
                     {
@@ -1662,13 +1686,15 @@ namespace RetubedCoop
                         targets[id].VerifyFilter(player.AIEntity, local.Phase == Life.Standing);
                         targets[id].CheckParking(false);
                     }
+                    if (third != null && id != third.Actor)
+                        throw new InvalidOperationException("Passive observer parked during trial.");
                     sawDisconnect = true;
                     resumedPackets = session.Accepted;
                     Logger.LogInfo("Keeping disconnected avatar in level.");
                 }
             }
             foreach (var id in removed) RemoveAvatar(id);
-            if (smoke && removed.Count != 0)
+            if (smoke && third == null && removed.Count != 0)
             {
                 sawDisconnect = true;
                 resumedPackets = session.Accepted;

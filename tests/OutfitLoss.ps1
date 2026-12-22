@@ -1,11 +1,14 @@
 [CmdletBinding()]
 param(
-    # Optional archived host and guest player logs, in that order.
-    [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs,
+    # Archived logs in host, guest and optional third observer order.
+    [switch]$ThirdObserver,
+    [ValidateCount(2,3)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs,
     # Only for archived pairs recorded before the host observer existed.
     [switch]$AllowLegacyReplay
 )
 $ErrorActionPreference = 'Stop'
+if ($ReplayLogs -and $ReplayLogs.Count -ne (2+[int]$ThirdObserver.IsPresent)) { throw 'Wrong number of replay logs.' }
+if ($ThirdObserver -and $AllowLegacyReplay) { throw 'Observer proof requires current logs.' }
 if ($AllowLegacyReplay -and !$ReplayLogs) { throw 'Legacy evidence requires -ReplayLogs.' }
 $project = Split-Path -Parent $PSScriptRoot
 if (!$PSBoundParameters.ContainsKey('ReplayLogs')) {
@@ -30,7 +33,9 @@ if (!$PSBoundParameters.ContainsKey('ReplayLogs')) {
         }
         $started = Get-Date
         Invoke-SoloGuard -Roots $roots -Action {
-            & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session
+            $extra=@{}
+            if ($ThirdObserver) { $extra.ThirdObserver=$true }
+            & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session @extra
         }
     } finally {
         foreach ($key in $prior.Keys) {
@@ -40,11 +45,13 @@ if (!$PSBoundParameters.ContainsKey('ReplayLogs')) {
     }
 } elseif (!$ReplayLogs) { throw 'Supply host and guest filenames.' }
 
-foreach ($role in 'Host','Guest') {
+$roles=@('Host','Guest')
+if ($ThirdObserver) { $roles+='Observer' }
+$logs=@{}
+foreach ($role in $roles) {
     $folder = "$project/build/lab/Pair$role/logs"
-    $guest = $role -eq 'Guest'
     if ($ReplayLogs) {
-        $log = Get-Item -LiteralPath (Join-Path $folder $ReplayLogs[[int]$guest])
+        $log = Get-Item -LiteralPath (Join-Path $folder $ReplayLogs[[array]::IndexOf($roles,$role)])
     } else {
         $log = Get-ChildItem -LiteralPath $folder -File -Filter 'player_*.log' |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -56,7 +63,7 @@ foreach ($role in 'Host','Guest') {
         throw "Missing isolated $role profile."
     }
     $id = [guid]::ParseExact($Matches[1],'D')
-    if ($ReplayLogs -and !$guest) { $session = $id }
+    if ($ReplayLogs -and $role -eq 'Host') { $session = $id }
     if ($id -eq [guid]::Empty -or $session -ne $id) { throw "Wrong $role trial session $id." }
     $summary = @(Get-Content -LiteralPath "$($log.FullName).summary.txt")
     if ($summary.Count -lt 3 -or (Split-Path -Leaf $summary[0]) -ne $log.Name -or
@@ -67,9 +74,12 @@ foreach ($role in 'Host','Guest') {
         throw "Incomplete or failed $role trial in $($log.Name)."
     }
     Write-Host "$role $($log.Name) session $session"
-    if ($guest) { $peer = $lines } else { $authority = $lines }
+    if (!$ThirdObserver -and ($lines -match '^\[Third\]')) { throw 'Unexpected observer markers in pair mode.' }
+    $logs[$role]=$lines
 }
 
+$peer=$logs.Guest
+$authority=$logs.Host
 foreach ($marker in 'PASS held two coins in right hand.', 'Suppressing direct outfit for repair trial.',
     'PASS retained only the offline coin.', 'PASS removed guest pistol assembly.', 'PASS removed guest backpack magazine.') {
     if (@($peer -cmatch ([regex]::Escape($marker)+'$')).Count -ne 1) { throw "Missing or repeated $marker" }
@@ -155,6 +165,7 @@ if (!$received.Count -and $AllowLegacyReplay) {
         if ($lost -contains $seq) { throw "Host accepted suppressed outfit $seq." }
         if ($seq -eq [long]$receipt) {
             if ($Matches[3] -ne '2') { throw "Host received the wrong hand stack at $receipt." }
+            $receiptStamp=$Matches[2]
             $confirmed++
         }
     }
@@ -179,5 +190,8 @@ if (!$received.Count -and $AllowLegacyReplay) {
         $last = [array]::IndexOf($authority,$hits[0])
     }
     Write-Host 'PASS physical belt release at 30 seconds and standing avatar recovery on a new endpoint'
+}
+if ($ThirdObserver) {
+    & "$PSScriptRoot/VerifyThirdOutfit.ps1" -Logs $logs -Session $session -Sequence $receipt -Stamp $receiptStamp -Owner $player -Tokens $tokens
 }
 Write-Host "PASS $($batches.Count) consecutive native outfits, three missing records, recovered pistol, magazine and hand pair at $receipt"

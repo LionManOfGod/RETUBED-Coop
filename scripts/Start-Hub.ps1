@@ -23,7 +23,8 @@ param(
     [ipaddress]$BindAddress = '127.0.0.1',
     [ipaddress]$HostAddress,
     [guid]$Session = [guid]::Empty,
-    [string]$Root = $env:RETUBED_ROOT
+    [string]$Root = $env:RETUBED_ROOT,
+    [switch]$ThirdObserver
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -85,6 +86,10 @@ if ($Pair) {
 if ($Smoke -and (($HostAddress -and !$Pair) -or !$BindAddress.Equals([ipaddress]::Loopback))) {
     throw 'Smoke mode is loopback only.'
 }
+if ($ThirdObserver -and (!$Pair -or !$Smoke -or !$Campaign -or $Session -eq [guid]::Empty -or
+    $CampaignSlot -ne 1 -or $ResumeCampaign -or $FacilityShuffle -or $Tailscale -or $Voice -ne 'Listen')) {
+    throw 'Run -ThirdObserver only with a fresh OutfitLoss pair and explicit session.'
+}
 if ($HostAddress -and $Session -eq [guid]::Empty) { throw 'Join with the session ID from the host.' }
 if ($Session -eq [guid]::Empty) { $Session = [guid]::NewGuid() }
 $privatePeers = ''
@@ -102,6 +107,14 @@ $python = Join-Path $Root 'app\python\python.exe'
 $lab = Join-Path $project 'build\lab'
 if ($Pair) {
     $role = if ($HostAddress) { 'Guest' } else { 'Host' }
+    if ($ThirdObserver) {
+        if ($HostAddress) {
+            $role = $env:RETUBED_COOP_TRIAL_ROLE
+            if ($role -cnotin 'Guest','Observer') { throw 'Only the observer launcher may attach its clients.' }
+        }
+        . "$project/tests/ThirdLauncher.ps1"
+        Assert-ThirdLaunch -LabRoot $lab -Id $Session -Role $role
+    }
     $lab = Join-Path $lab "Pair$role"
 }
 $loader = Join-Path $lab 'BepInEx'
@@ -152,6 +165,19 @@ $variables = @{
     RETUBED_LOGS = $logs
     RECOMPLAUNCHER_DATA = $lab
 }
+if ($ThirdObserver) {
+    $variables.RETUBED_COOP_TRIAL_THIRD = "$Session"
+    $variables.RETUBED_COOP_TRIAL_ROLE = $role
+    if ($role -ceq 'Observer') {
+        foreach ($suffix in 'DISCONNECT','REPAIR','HAND_STACK','OUTFIT_LOSS') {
+            $variables["RETUBED_COOP_TRIAL_$suffix"] = ''
+        }
+    }
+} elseif ($env:RETUBED_COOP_TRIAL_THIRD -or $env:RETUBED_COOP_TRIAL_ROLE) {
+    # Stale child environment must never opt a different run into the observer fixture.
+    $variables.RETUBED_COOP_TRIAL_THIRD = ''
+    $variables.RETUBED_COOP_TRIAL_ROLE = ''
+}
 $guest = $null
 $failureMarker = $null
 $shopHostMarker = $null
@@ -188,7 +214,7 @@ try {
         [Environment]::SetEnvironmentVariable($name, [string]$variables[$name])
     }
     $started = Get-Date
-    if ($Pair -and !$HostAddress) {
+    if ($Pair -and !$HostAddress -and !$ThirdObserver) {
         $guest = Start-Job -ScriptBlock {
             param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign, $withBank, $withRifle, $withShuffle, $failureMarker, $shopTrial, $shopHostMarker)
             if ($failureMarker) { $ErrorActionPreference = 'Stop' }
@@ -227,7 +253,11 @@ try {
             }
         } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent, $Rifle.IsPresent, $FacilityShuffle.IsPresent, $failureMarker, $shopTrial, $shopHostMarker
     }
-    if ($shopTrial) {
+    if ($ThirdObserver -and !$HostAddress) {
+        Invoke-ThirdLaunch -Launcher $PSCommandPath -Id $Session -Install $Root -Interpreter $python -GameLaunch "$game\launch.py" -GameArgs $flags
+        Assert-ThirdLogs -LabRoot "$project\build\lab" -Id $Session -Since $started
+        $gameExitCode = 0
+    } elseif ($shopTrial) {
         $PSNativeCommandUseErrorActionPreference = $false
         # launch.py can also fail before starting Unity. Require its native exit report.
         $reportedExit = $null
@@ -658,7 +688,8 @@ try {
         if ($facilityTrial -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS campaign layout agreement and facility tracking' -Quiet)) {
             throw 'Missing facility tracking evidence.'
         }
-        if ($facilityTrial -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS locked press rejected and unlocked door=' -Quiet)) {
+        if ($facilityTrial -and !($ThirdObserver -and $role -ceq 'Observer') -and
+            !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS locked press rejected and unlocked door=' -Quiet)) {
             throw 'Missing campaign door interaction confirmation.'
         }
         if ($facilityTrial -and $env:RETUBED_COOP_TRIAL_DRONE -eq '1') {

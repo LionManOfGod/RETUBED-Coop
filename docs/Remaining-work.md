@@ -4,6 +4,8 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 **How to read this list** — Open means a feature or failure case still needs implementation. Verify means the code exists but the specified evidence is missing. A desktop trial proves only its scripted path. Check off an item when its acceptance test passes and record the build and evidence. The numbers indicate order within each workstream.
 
+Start with the [actionable work checklist](Work-checklist.md). Each row has one primary session and a pass condition. These headings retain the full workstream criteria and prior evidence.
+
 ## Current scope
 
 Sandbox (S1) and both ranges are on hold at the user's request. Continue
@@ -58,10 +60,10 @@ local checks, diagnostics, retries, manual play and installation.
 | --- | ---: | ---: | ---: | ---: |
 | Recovery and Transactions first pass | 6 | 8 | 14 | 6 |
 | All tiers first pass | 19 | 35 | 43 | 7 |
-| All tiers with related checks | 30 | 73 | 98 | 14 |
+| All tiers with related checks | 30 | 73 | 98 | 15 |
 
-The full estimate includes twelve replacement guests, an offline guest and
-a single guard run. One shop pair reconnects without restarting either game.
+The full estimate includes twelve replacement guests, one offline guest,
+one observer and a single guard run. One shop pair reconnects without restarting either game.
 The full selection includes the first pass. When expanding coverage on an
 unchanged build, retain eligible evidence and run the missing cases only.
 Recheck all required paths on the release candidate.
@@ -105,7 +107,7 @@ One integration owner handles packet numbers, startup, scene teardown and test r
 
 - [ ] Use a fresh co-op slot and record solo save state. Agree on a unique ID for each test item and log every change of owner. Keep a copy of the starting slot.
 - [ ] Record the host and guest balances, stash entries, gear IDs, stage, position and health. Trade a loaded weapon, withdraw it and place it on the guest.
-- [ ] Disconnect once through the menu and once by cutting the connection. Confirm the avatar stays put. Rejoin before 30 seconds and check the same retained weapon, health and position.
+- [ ] Use station Disconnect in the Hub. In the level interrupt the connection, then repeat with a full guest restart. An in-level menu disconnect remains open. Confirm the avatar stays put. Rejoin before 30 seconds and check the same retained weapon, health and position.
 - [ ] Confirm the disconnected avatar stays at the last position through the drop. At 30 seconds verify each supported item drops once and the avatar remains until rejoin or travel.
 - [ ] Repeat with a fresh guest process after 30 seconds. Let another player take the dropped weapon. Check that the returning player gets no duplicate. Repeat with a pending private extraction.
 - [ ] Travel while the guest is absent. Verify the old avatar clears, the old ticket fails and the next stage loads for the party. Reopen the slot and compare every transfer, payment and extraction against the starting records.
@@ -145,7 +147,7 @@ The host stays online. A lost connection with the guest process still running al
 | G2 | Open | [Spent chamber restoration](Test-history.md#protocol-72-spent-chamber) passed on a private M1911A1 replica. Check ejection, trigger behavior and other models. [Omitted suppressor](Test-history.md#protocol-64-omitted-suppressor) rejection passed with a synthetic Hub token and a native device snapshot. [Muzzle chain validation](Test-history.md#protocol-63-round-boundaries-and-personal-state) covers contradictions with fresh equipment samples. [Magazine](Test-history.md#protocol-62-offline-magazine-swap) and [single accessory](Test-history.md#protocol-62-accessory-and-stack-swaps) swaps passed on desktop with same-seed replacements. [Same-count swap](Test-history.md#protocol-71-same-count-magazine-swap) preserved different primer orders in two otherwise matching magazines. Changed nested accessories and transfers of individual rounds remain open. Follow the [gear trial checklist](Gear-trials.md) to verify instance checks through swaps and reconnect in VR. Reconcile personal ammunition, magazines, attachments and loadout ownership with the host. Test both directions of handoff, trade, theft prevention, holster, draw, reload, removal, death and reconnect. Ensure a guest cannot spend or fire another player's inventory. |
 | G3 | Open | [Private preview guards](Test-history.md#protocol-64-private-preview-isolation) passed pistol fire and attachment isolation. [Model 37](Test-history.md#protocol-64-model-37) passed a closed-action desktop handoff, native JSON round trip and host stash withdrawal. Verify pump cycling and guest tube contents. Cover internal magazines, multi-barrel actions, charging handles, accessory modifiers, compound objects, native pockets and bag grids. Round-trip rounds and attachments through travel, extraction and withdrawal. |
 | G4 | Open | Finish teammate contact and carrying, downed input restrictions and spectator controls. [Standing-player checks](Test-history.md#protocol-52-downed-controls) cover a downed host at an unlocked exit and delayed guest requests in loopback. [Loopback](Test-history.md#protocol-54-delayed-controls) covers delayed poses and first copies of exit, door, ATM withdrawal, handheld scan and recycler requests across revival. [Keycard and coin contacts](Test-history.md#protocol-53-downed-slot-contacts) rejected a simulated downed phase with a live grip. [Both scanners](Test-history.md#protocol-53-interrupted-checkout) canceled a funded scan across scripted damage and revival. Test physical falls during slot contact and checkout delay, other vending panels, scripted actions, downed guest lever use and physical controls on headsets. Check that a downed body ragdolls and a teammate must maintain a continuous grab. Validate friendly fire, interruption of a three-second revive, one-health return, bleed-out and squad wipe. |
-| N1 | Open | [Repeated disconnection](Test-history.md#protocol-72-repeated-disconnection-and-observer-repair) passed three-peer loopback with reordered equipment drops and two-player desktop loss. Verify the observer on a third live client. [Two successive transfers](Test-history.md#protocol-64-reconnect-and-shared-controls) passed with a loopback observer. [Blocked gear cleanup](Gear-trials.md#if-automatic-recovery-stalls) now waits for the full transfer before acknowledging. Verify the wrist message and retry on headsets. [Pre-return shots](Test-history.md#protocol-61-sequential-steps-and-recovery) were rejected on loopback. Finish the guest restart cases in N1a–e above. Restore the same player, position and health without duplicating dropped gear or accepting another player's identity. Reject a previous level's rejoin and handle host shutdown cleanly. |
+| N1 | Open | [Repeated disconnection](Test-history.md#protocol-72-repeated-disconnection-and-observer-repair) passed three-peer loopback with reordered equipment drops and two-player desktop loss. [Third desktop client](Test-history.md#protocol-72-third-client-equipment-removal) verified removal and redraw. Verify physical pickup on headsets. [Two successive transfers](Test-history.md#protocol-64-reconnect-and-shared-controls) passed with a loopback observer. [Blocked gear cleanup](Gear-trials.md#if-automatic-recovery-stalls) now waits for the full transfer before acknowledging. Verify the wrist message and retry on headsets. [Pre-return shots](Test-history.md#protocol-61-sequential-steps-and-recovery) were rejected on loopback. Finish the guest restart cases in N1a–e above. Restore the same player, position and health without duplicating dropped gear or accepting another player's identity. Reject a previous level's rejoin and handle host shutdown cleanly. |
 
 ## P1 • Complete multiplayer systems
 
@@ -160,6 +162,8 @@ The host stays online. A lost connection with the guest process still running al
 | A1 | Verify | [One native guard switched both ways](Test-history.md#protocol-52-enemy-target-switching) in a scripted Hub trial. A campaign guest restart also passed scripted threat memory checks before, during and after parking. Verify switching and losing targets in live levels, including parked guests, no remaining visible targets, pursuit, alarm propagation, line of sight, armor and melee. Profile busy stock levels before considering an enemy limit. |
 
 ## P2 • Release evidence
+
+Use the [live case list and evidence template](Live-checks.md) for L1–L8, W1–W3, F1–F3 and D1–D3.
 
 - [ ] **Two-PC VR.** Check Hub station placement and spawn, disconnect and rejoin, shared origin, mirror body, clothing, gloves, holsters, hand alignment, two-handed weapons, pings, voice and revival. Save logs from both sides.
 - [ ] **Full campaign and sandbox.** Run a complete campaign, a wipe and another run with the same accounts. Complete both ranges on moving targets under realistic latency. Record completion, inventories, rewards and solo save comparisons.

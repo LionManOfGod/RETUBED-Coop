@@ -9,6 +9,7 @@ try {
     # Finish recursive script discovery before fixtures create temporary subtrees.
     & ./tests/LauncherSyntax.ps1
     & ./tests/PlanSelection.ps1
+    & ./tests/TaskSelectionEvidence.ps1
     & ./tests/PlanCommands.ps1
 
     # One ordered registry for both modes. The default runs in declaration order.
@@ -38,6 +39,8 @@ try {
         ShopRestore = 2
         PrimerSwap = 1
         HandReturn = 2
+        ThirdOutfit = 2
+        ThirdLauncher = 1
         LostHost = 1
         SmallRange = 2
         InfectedStarter = 2

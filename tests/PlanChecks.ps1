@@ -1,7 +1,7 @@
 # Validate the plan against the live checklist. This script never starts a game.
 [CmdletBinding()]
 param([string[]]$Work,[switch]$Related,[string[]]$Group,[guid]$CompletedProfile,
-      [ValidateSet('P0','P1','P2')][string[]]$Tier)
+      [ValidateSet('P0','P1','P2')][string[]]$Tier,[string[]]$Task,[switch]$OpenTasks)
 $ErrorActionPreference = 'Stop'
 if ($PSBoundParameters.ContainsKey('CompletedProfile') -and $CompletedProfile -eq [guid]::Empty) {
     throw 'Supply a nonempty completed profile GUID.'
@@ -111,6 +111,79 @@ foreach ($session in $sessions.Values) {
     if (!$selected -or 'All' -in $ids -or (!$Related -and $parkedTrade -and $session.Session -eq 'Parked trade') -or
         @($ids | Where-Object { $_ -in $selected }).Count) { $chosen[$session.Session] = $true }
 }
+# History uses a plain ## heading per result. Index only for checked-off tasks.
+function Read-TaskHistory([string]$Path) {
+    $sections = [Collections.Generic.Dictionary[string,Text.StringBuilder]]::new([StringComparer]::Ordinal)
+    $section = $null
+    foreach ($line in Get-Content -LiteralPath $Path) {
+        if ($line -cmatch '^## (.+)$') {
+            $anchor = ($Matches[1].Trim().ToLowerInvariant() -creplace '[^a-z0-9 _-]','').Replace(' ','-')
+            if (!$anchor -or $sections.ContainsKey($anchor)) { throw "Ambiguous test history heading $line" }
+            $section = [Text.StringBuilder]::new()
+            $sections.Add($anchor,$section)
+        } elseif ($null -ne $section) {
+            [void]$section.AppendLine($line)
+        }
+    }
+    return ,$sections
+}
+
+# Exact tasks select their assigned session, not every related branch of the workstream.
+$taskMode = $OpenTasks -or $PSBoundParameters.ContainsKey('Task')
+$tasksBySession = @{}
+if ($taskMode) {
+    if ($Related -or ($PSBoundParameters.ContainsKey('Task') -and ($OpenTasks -or $selected.Count -or !$Task))) {
+        throw 'Use -Task alone or filter -OpenTasks by group, work or tier. Omit -Related.'
+    }
+    $index = @{}
+    $history = $null
+    $assigned = @{}
+    foreach ($line in Get-Content -LiteralPath "$docs/Work-checklist.md") {
+        if (!$line.StartsWith('| ') -or $line -match '^\| (Done |---)') { continue }
+        $cols = @($line.Trim('|').Split('|') | ForEach-Object { $_.Trim() })
+        if ($cols.Count -ne 5 -or $cols[0] -notmatch '^\[[ xX]\]$' -or
+            $cols[1] -cnotmatch '^([A-Z][0-9]|VR|Campaign|Load|Distribution)\.[0-9]{2}$' -or
+            !$cols[2] -or !$cols[4] -or !$sessions.Contains($cols[3])) { throw "Invalid task row $line" }
+        $id = $cols[1]
+        $workId = $id.Split('.')[0]
+        $name = $cols[3]
+        if ($workId -notin $all -or $workId -eq 'S1' -or $name -eq 'Range checks' -or $index.ContainsKey($id)) {
+            throw "Repeated, deferred or unknown task $id"
+        }
+        $closed = $cols[0] -ne '[ ]'
+        if ($closed) {
+            if ($null -eq $history) { $history = Read-TaskHistory "$docs/Test-history.md" }
+            $links = [regex]::Matches($cols[4],'\[[^\[\]]+\]\(Test-history\.md#([^)]+)\)')
+            if (!$links.Count) { throw "Missing test evidence for $id" }
+            $named = $false
+            foreach ($link in $links) {
+                $anchor = $link.Groups[1].Value
+                if (!$history.ContainsKey($anchor)) { throw "Unknown history section for $id at $anchor" }
+                if ($history[$anchor].ToString() -cmatch ('(?<![\w.])' + [regex]::Escape($id) + '(?!\w|\.\w)')) {
+                    $named = $true
+                }
+            }
+            if (!$named) { throw "Linked history does not name $id" }
+        }
+        if ($workId -notin $sessions[$name].Covers.Split(' ')) { throw "Session $name does not cover $id" }
+        $index[$id] = [pscustomobject]@{ Id=$id; Work=$workId; Session=$name; Closed=$closed; Action=$cols[2]; Evidence=$cols[4] }
+        $assigned[$workId] = $true
+    }
+    foreach ($code in $all) {
+        if ($code -ne 'S1' -and !$assigned[$code]) { throw "No task assigned for $code" }
+    }
+    foreach ($id in $Task) { if (!$index.ContainsKey($id)) { throw "Unknown task $id" } }
+    $chosen.Clear()
+    foreach ($item in $index.Values) {
+        if ($OpenTasks) {
+            if ($item.Closed -or ($selected.Count -and $item.Work -notin $selected)) { continue }
+        } elseif ($item.Id -notin $Task) { continue }
+        $chosen[$item.Session] = $true
+        $tasksBySession[$item.Session] = @($tasksBySession[$item.Session]) + $item.Id
+    }
+    if (!$chosen.Count) { return }
+    $chosen['Local checks'] = $true
+}
 # The shuffled victory can validate the same first-stage VendO on the
 # same pair. Keep the short standalone check for focused stock work.
 if ($chosen['Shuffled campaign'] -and $chosen['Vending stock']) {
@@ -120,6 +193,9 @@ if ($chosen['Shuffled campaign'] -and $chosen['Vending stock']) {
     $run.Evidence += ' ' + $stock.Evidence
     $run.First += ' ' + $stock.First
     $run.Covers = (($run.Covers + ' ' + $stock.Covers).Split(' ') | Select-Object -Unique) -join ' '
+    if ($taskMode) {
+        $tasksBySession[$run.Session] = @($tasksBySession[$run.Session]) + @($tasksBySession[$stock.Session])
+    }
     [void]$chosen.Remove('Vending stock')
 }
 # The smoke shop trials repeat hidden NPC and original-actor checks.
@@ -145,5 +221,15 @@ foreach ($session in $sessions.Values) {
     }
 }
 foreach ($session in $sessions.Values) {
-    if ($chosen[$session.Session]) { $session }
+    if (!$chosen[$session.Session]) { continue }
+    if ($taskMode) {
+        $ids = [string[]]@($tasksBySession[$session.Session] | Where-Object { $_ } | Sort-Object -Unique)
+        $session | Add-Member -NotePropertyName TaskIds -NotePropertyValue $ids
+        $tasks = @($ids | ForEach-Object { $index[$_] })
+        $session | Add-Member -NotePropertyName Tasks -NotePropertyValue $tasks
+        # Keep full release requirements in the source matrix while range work is deferred.
+        $session.Covers = ($session.Covers.Split(' ') | Where-Object { $_ -ne 'S1' }) -join ' '
+        $session.Action = $session.Action.Replace(', guest exit and both ranges', ' and guest exit').Replace('campaign and range cases','campaign cases').Replace('interaction and moving-target segment','campaign interaction segment')
+    }
+    $session
 }

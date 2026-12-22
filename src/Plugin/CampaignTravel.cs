@@ -238,6 +238,7 @@ namespace RetubedCoop
             Debug.Log($"[Campaign] Facility exits={exits.Count} available={exits.Count(e => e.Available)}");
         }
 
+        internal ThirdTrial Third;
         public bool TrialStashDone, TrialExit, TrialHub;
 
         private float restartTravelAt;
@@ -700,12 +701,14 @@ namespace RetubedCoop
                 // Only the desktop fixture acts on the host's behalf.
                 if (!smoke || guest || (!RestartTrial && !TrialStashDone) || launched || session.Tracks.Count == 0 || !session.ProfilesReady ||
                     (!RestartTrial && session.StashCount != CampaignStorage.PriorTrialItems) || !session.HasPage) return false;
+                if (Third != null && !Third.ReadyToTravel(now)) { joined = 0; return false; }
                 if (joined == 0)
                 {
                     joined = now;
                     Debug.Log("[Campaign] Hub trial prerequisites met.");
                 }
                 if (now - joined < 3000 || !Transit.PreparedPartyMatches()) return false;
+                Third?.Depart();
                 launched = true;
                 if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SANDBOX") == "1")
                 {
