@@ -87,14 +87,20 @@ namespace RetubedCoop
         {
             if (player == 0 || item == 0 || denomination <= 0 ||
                 Total(player) > int.MaxValue - denomination || !deposits.Add(item)) return false;
+            int next = Total(player) + denomination;
+            bool committed = false;
             try
             {
-                int next = Total(player) + denomination;
-                if (accounts.TryGetValue(player,out var account)) account.CreditDeposit(next,staged);
-                balances[player] = next;
+                if (accounts.TryGetValue(player,out var account)) account.CreditDeposit(next,staged,out committed);
+                else committed = true;
+                return true;
             }
-            catch { deposits.Remove(item); throw; }
-            return true;
+            finally
+            {
+                // Only an unpublished decision leaves this coin transferable.
+                if (committed) balances[player] = next;
+                else deposits.Remove(item);
+            }
         }
 
         public bool Withdraw(ulong player, int amount, System.Func<bool> spawn)

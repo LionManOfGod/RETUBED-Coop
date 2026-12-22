@@ -10,8 +10,9 @@ namespace RetubedCoop
 
         // A failed stage leaves the physical coin available. Publishing the
         // decision commits it to this holder even if replacement must wait.
-        internal void CreditDeposit(int balance, Action staged)
+        internal void CreditDeposit(int balance, Action staged, out bool committed)
         {
+            committed = false;
             if (balance <= Balance) throw new InvalidDataException("Invalid deposit amount.");
             if (TradePending(path)) throw new IOException("Unfinished trade in this slot.");
             RecoverDeposit();
@@ -31,8 +32,11 @@ namespace RetubedCoop
                 output.Flush(true);
             }
             File.Move(marker+".new",marker);
-            staged?.Invoke();
+            // Recovery will pay this holder even if the interruption hook throws
+            // before replacement. Keep the live account in agreement with it.
+            committed = true;
             Balance = balance;
+            staged?.Invoke();
             try { PromoteDeposit(); }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {

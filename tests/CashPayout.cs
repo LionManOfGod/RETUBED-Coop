@@ -179,6 +179,9 @@ static partial class Program
                 holder.Reward("completed",5,1,2,3,4,Array.Empty<string>());
                 var payouts = new Wallets();
                 payouts.Bind(3,holder);
+                var contenderId = Guid.NewGuid();
+                CampaignAccount ReadContender() => new CampaignAccount(bank,contenderId);
+                payouts.Bind(4,ReadContender());
                 string target = Path.Combine(bank,id.ToString("N")+".account");
                 string marker = target+".deposit";
                 var before = File.ReadAllBytes(target);
@@ -187,6 +190,10 @@ static partial class Program
                 catch (OperationCanceledException) { stopped = true; }
                 Check(stopped && File.Exists(marker) && before.SequenceEqual(File.ReadAllBytes(target)),
                     "deposit decision precedes replacement");
+                Check(payouts.Balance(3) == 80 && holder.Balance == 80 &&
+                    !payouts.Deposit(4,91,50) && !payouts.Deposit(3,91,50) &&
+                    payouts.Balance(4) == 0 && !ReadContender().Exists && File.Exists(marker),
+                    "interruption after commit cannot release the coin to a new holder or retry");
                 var decision = File.ReadAllBytes(marker);
                 var staged = File.ReadAllBytes(target+".new");
                 File.WriteAllBytes(target+".new",before);
@@ -197,7 +204,8 @@ static partial class Program
                 File.WriteAllBytes(target+".new",staged);
                 var restored = ReadHolder();
                 Check(restored.Balance == 80 && restored.Paid("completed") && restored.Meat == 1 &&
-                    restored.Stash.Single() == "kept" && !File.Exists(marker) && !File.Exists(target+".new"),
+                    restored.Stash.Single() == "kept" && !ReadContender().Exists &&
+                    !File.Exists(marker) && !File.Exists(target+".new"),
                     "pre-credit crash restores the holder and preserves reward and stash");
                 File.WriteAllBytes(marker,decision);
                 Check(ReadHolder().Balance == 80 && !File.Exists(marker) && ReadHolder().Balance == 80,
