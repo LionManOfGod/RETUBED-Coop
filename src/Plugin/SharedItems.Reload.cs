@@ -17,12 +17,19 @@ namespace RetubedCoop
                 var frame = track.Latest;
                 var main = lease.Hand == Side.Left ? frame.LeftGrip : frame.RightGrip;
                 var other = lease.Hand == Side.Left ? frame.RightGrip : frame.LeftGrip;
-                long age = now - track.ReceivedAt;
-                if (!gun.Reload.Pressed(main,other,lease.Id,lease.Epoch,age)) continue;
-                var item = FindBody(other.Id);
+                // Validate both hands before arming the latch. A release on an
+                // unrelated or unconfirmed grip must not prime a later press.
+                var item = other.Id == 0 || other.Id == lease.Id ? null : FindBody(other.Id);
                 if (!item || !bodies.TryGetValue(item,out var spare) || spare.Suspended || !spare.Driven ||
-                    spare.Lease.Owner != lease.Owner || spare.Lease.Epoch != other.Epoch ||
+                    spare.Lease.Owner != lease.Owner ||
                     spare.Lease.Hand != (lease.Hand == Side.Left ? Side.Right : Side.Left) ||
+                    !SharedGunInput.Confirmed(lease,session.Tracks,now) ||
+                    !SharedGunInput.Confirmed(spare.Lease,session.Tracks,now))
+                {
+                    gun.Reload = default;
+                    continue;
+                }
+                if (!gun.Reload.Pressed(main,other,lease.Id,lease.Epoch,now-track.ReceivedAt) ||
                     !Clear(frame.Head,PresencePlugin.Capture(item.transform))) continue;
                 if (item.TryGetComponent<Attachment>(out var part))
                 {

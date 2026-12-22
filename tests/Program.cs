@@ -1276,6 +1276,8 @@ static partial class Program
         DelayedControls();
         RetainedDeadline();
         RestartTransfer();
+        RestartAppearance();
+        SharedGunControls();
         ExtractorRestart();
         CashPayout();
         OutletMigration();

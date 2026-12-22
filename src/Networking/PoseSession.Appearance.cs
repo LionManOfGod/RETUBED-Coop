@@ -13,6 +13,27 @@ namespace RetubedCoop
         private int backupLength;
         private readonly byte[] backupOutfit = new byte[Appearance.MaxSnapshot];
 
+        // Keep the actual tracked hands for ownership checks. Only the host
+        // knows the full history of transfers for a player in this level.
+        internal HeldGun VisibleGun(ulong id,HeldGun gun) =>
+            gun.Token != 0 && transferredWear.Contains((id,gun.Token)) ? default : gun;
+
+        private void RelayVisiblePose(PosePacket packet,int length)
+        {
+            var f = packet.Frame;
+            var left = VisibleGun(packet.Player,f.LeftGun);
+            var right = VisibleGun(packet.Player,f.RightGun);
+            if (left.Token != f.LeftGun.Token || right.Token != f.RightGun.Token)
+            {
+                var visible = new PoseFrame(f.Sequence,f.TimeMilliseconds,f.Head,f.LeftHand,f.RightHand,
+                    left,right,f.LeftGrip,f.RightGrip,f.LeftSlot,f.RightSlot,f.Pockets,
+                    f.LeftSqueeze,f.RightSqueeze,f.LeftReference,f.RightReference,
+                    f.Foregrip,f.Patient,f.RescueHand,f.CapButton,f.Movement);
+                if (!new PosePacket(packet.Player,visible).Encode(incoming,session,room)) return;
+            }
+            Broadcast(incoming,packet.Player,length);
+        }
+
         public void PublishLook(Appearance look, int part, bool omitDirect = false)
         {
             if (Returning || (CampaignSeed.HasValue && !Playing) || !localFrame.Head.IsValid) return;
@@ -66,8 +87,11 @@ namespace RetubedCoop
                 return RecoverOutfit(id,parked,length,now);
             if (!tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 500 ||
                 (host == null && !routes[id].Equals(source))) return false;
-            int age = unchecked((int)(track.Latest.TimeMilliseconds - PosePacket.Read(incoming, 36)));
-            if (age < -200 || age > 750) return false;
+            uint stamp = PosePacket.Read(incoming,36);
+            int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
+            // An unseen pre-return page or hand update can carry a newer
+            // sequence than the last complete outfit and clear its drop mask.
+            if (age < -200 || age > 750 || track.PredatesResume(stamp)) return false;
             if (!looks.TryGetValue(id, out var look)) looks.Add(id, look = new Appearance());
             // The host has already rate-limited this guest. If forwarded
             // snapshots arrive together, retain the newest valid sequence

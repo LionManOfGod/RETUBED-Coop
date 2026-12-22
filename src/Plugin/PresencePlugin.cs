@@ -1318,8 +1318,8 @@ namespace RetubedCoop
                 if (combat)
                 {
                     var pairViews = guns[entry.Key];
-                    var left = pairViews[0].Render(items, frame.LeftGun, blend);
-                    var right = pairViews[1].Render(items, frame.RightGun, blend);
+                    var left = pairViews[0].Render(items, session.VisibleGun(entry.Key,frame.LeftGun), blend);
+                    var right = pairViews[1].Render(items, session.VisibleGun(entry.Key,frame.RightGun), blend);
                     if (!guest)
                     {
                         var actor = targets[entry.Key];

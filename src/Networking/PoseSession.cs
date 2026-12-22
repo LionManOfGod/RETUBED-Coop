@@ -463,7 +463,7 @@ namespace RetubedCoop
             if (host == null)
             {
                 if (Playing) entered.Add(id);
-                Broadcast(incoming, id, length);
+                RelayVisiblePose(packet,length);
             }
             return true;
         }

@@ -96,8 +96,8 @@ namespace RetubedCoop
                     return 0;
                 return body.Content;
             }
-            uint gun = (left ? pose.LeftGun : pose.RightGun).Item;
-            if (gun != 0) return gun;
+            var gun = left ? pose.LeftGun : pose.RightGun;
+            if (gun.Item != 0) return session.VisibleGun(actor.OrderOwner,gun).Item;
             int part = left ? 1 : 2;
             var look = actor.OrderLook;
             return look != null && look.Seen[part] && actor.OrderTime-look.Received[part]<=250

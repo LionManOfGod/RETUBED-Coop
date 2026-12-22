@@ -13,7 +13,8 @@ namespace RetubedCoop
             {
                 var lease = body.Lease;
                 if (!body.Gun || !body.Driven || body.Suspended || lease.Stored || body.Control == null ||
-                    !Allowed(lease.Owner) || !session.Tracks.TryGetValue(lease.Owner,out var track))
+                    !Allowed(lease.Owner) || !session.Tracks.TryGetValue(lease.Owner,out var track) ||
+                    !SharedGunInput.Confirmed(lease,session.Tracks,now))
                 {
                     body.Detach = default;
                     continue;

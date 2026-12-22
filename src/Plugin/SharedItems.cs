@@ -690,7 +690,8 @@ namespace RetubedCoop
                 var off = lease.Hand == Side.Left ? frame.RightHand : frame.LeftHand;
                 bool squeeze = lease.Hand == Side.Left ? frame.RightSqueeze : frame.LeftSqueeze;
                 var localHand = Quaternion.Inverse(rotation * body.Rotation) * (Position(off) - point);
-                bool valid = age >= 0 && age <= 150 && grip.Id == lease.Id && grip.Epoch == lease.Epoch &&
+                bool confirmed = SharedGunInput.Confirmed(lease,session.Tracks,now);
+                bool valid = confirmed &&
                     grip.Trigger <= 10 && ItemLease.DistanceSquared(frame.Head,off) <= 2.25f &&
                     (!squeeze || Clear(frame.Head,off));
                 bool sliding = c.Slide.Pull(body.Gun, squeeze, valid, localHand);
@@ -698,7 +699,7 @@ namespace RetubedCoop
                 // calibrated primary hand can drive the firearm.
                 bool primary = frame.Foregrip == 0 ||
                     (lease.Hand == Side.Left ? frame.LeftReference : frame.RightReference).IsValid;
-                c.Pressure = c.Latch.Read(grip.Trigger, sliding || !primary ? 151 : age);
+                c.Pressure = SharedGunInput.Pressure(c.Latch,grip,age,confirmed,primary,sliding);
                 if (!Clear(frame.Head, PresencePlugin.Capture(muzzle))) c.Pressure = 0;
                 PeakPressure = Mathf.Max(PeakPressure, c.Peak);
                 CreditedShots += c.Credited;
