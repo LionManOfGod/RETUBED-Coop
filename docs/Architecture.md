@@ -48,6 +48,27 @@ of strict UTF-8 with no control characters. Duplicate NPCs, malformed
 references or trailing bytes invalidate the entire revision. If offers
 cannot fit, the host sends the cards with zero offers.
 
+Protocol 66 uses the top two bits of the story offer count for Canned Meat
+visibility. Values 00, 01 and 10 mean unspecified, hidden and visible.
+Reject 11 or a count above 64 in the remaining 14 bits. This adds no bytes.
+The visibility bits survive both fallback encodings even when no offers fit.
+Guests use only a complete board for this Hub. They keep their own rescue
+flag. Facilities leave the field unspecified.
+
+The host reads the slot checkpoint before restoring orders. A rescued
+Canned Meat must register its spawner before the native order attaches
+a delivery behavior. The host reuses the selected snapshot after the wait.
+A missing flag in a saved dictionary uses the native default. Legacy slots
+without saved flags use the pre-guest snapshot when available, or the
+local native value.
+
+A hidden controller closes its conversation and stops taking guest or host
+items. The native spawner detaches its actor. For an idle actor the mod
+records rendering, collision and body state before suspending it. If a
+player holds a link or the mod cannot establish ownership of a compound,
+it leaves that body untouched and retries after the grip clears. A guest
+leaving the same Hub gets the original controller and actor state back.
+
 Protocol 61 appends a second unsigned 16-bit count and up to 64 procedural
 offers in ordinal NPC order. Each record carries the NPC, template and
 a unique 32-character lowercase GUID token using the same reference
@@ -311,7 +332,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 65 |
+| 2 | Version 66 |
 | 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |

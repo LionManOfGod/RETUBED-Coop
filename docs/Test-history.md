@@ -2,6 +2,44 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 66 Hub visibility regression
+
+On 2026-12-22 build `DF7B926190B4AB25DE7352807E49791054955B04CF235D9780BC960198237A5D`
+passed `CheckLocal.ps1 -Compatibility` in 101 seconds, including partial
+and stale board updates, both visibility changes, version 65 rejection and
+travel reset. `CheckHiddenNpc.ps1` (000834/000846) passed with the guest
+ahead. `CheckThreat.ps1` (000920/000932 then 001007/001019) passed with
+the host ahead, including the saved integer rescue flag and original
+one-of-three delivery on restore. Both commands preserved all 18 solo
+entries. No conversation was in progress at disconnect.
+
+## Protocol 66 hidden Hub NPC
+
+On 2026-12-22 DLL SHA256 `70F56334AEB6FE0BEFF409E979A3D20D2289134F12D960ECBD62CD7E8C685999`
+passed `./tests/CheckHiddenNpc.ps1` with locked host 000343 and rescued
+guest 000355. The guest kept the local flag, hid the actor for the session
+and recovered the same actor with the original renderer, collision and
+rigidbody settings on exit. This used an idle NPC without a player grip.
+
+The same build passed `./tests/CheckThreat.ps1 -Second` with rescued host
+000429 and locked guest 000441. The host counted pistol cell 8 and shotgun
+cell 9 separately, leaving spare 10 intact. The primary checkpoint kept
+rescue value 2. Restored peers 000532 and 000544 saw the NPC even with
+both objectives completed. Both accounts matched their pre-restart files.
+Each command checked 18 unchanged solo entries.
+
+## Protocol 66 rescued host
+
+On 2026-12-21 and 2026-12-22, `./tests/CheckThreat.ps1` passed on DLL
+SHA256 `ABF4602C6BB25EBF567BC02BDAFF774374A3307B1B6C2E90D30B8AA17EF9A2D4`.
+Host 235931 set the disposable rescue flag to 2 before starting Threat
+Assessment 1. Guest 235943 saw the live NPC with its own rescue locked.
+Host 000018 restored the saved flag and spawner before attaching the
+running order. Guest 000030 again saw the NPC without local rescue.
+Both checkpoints and the active order showed one delivery and no kills.
+All 18 solo entries matched. The host flag was set by script on the first
+run. This does not verify the rescue encounter during facility generation.
+
 ## Protocol 65 Threat Assessment 2
 
 On 2026-12-21 the initial two-hand trial (235140/235152) passed with

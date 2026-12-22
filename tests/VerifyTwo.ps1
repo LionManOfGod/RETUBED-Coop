@@ -54,6 +54,8 @@ try {
     throw "Invalid TA2 primary checkpoint. $($_.Exception.Message)"
 }
 
+& "$PSScriptRoot/VerifyHubNpc.ps1" -Trial TA2 -HostLog $HostLog -GuestLog $GuestLog -Data $data
+
 function Assert-TwoCompletion([string]$Field,[string]$Key) {
     $refs = $data.$Field
     if ($refs -isnot [array] -or @($refs | Where-Object { $_ -isnot [string] }).Count -or

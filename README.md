@@ -383,7 +383,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 65. Magazines preserve up to
+seconds. All players need protocol version 66. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -1046,8 +1046,9 @@ Use `-EarlyReturn` with the standard late restart to test a brief tracking
 outage in the original process before it quits.
 
 Run `./tests/CheckThreat.ps1` in an idle desktop lab to check a guest handoff
-to Canned Meat and a fresh restart. It activates the NPC in the disposable
-Hub and starts Threat Assessment 1 without the usual rescue and certification.
+to Canned Meat and a fresh restart. It sets the disposable host's rescue flag and starts Threat Assessment 1
+without the usual rescue and certification. The guest's local flag stays
+locked. Both peers must see the NPC again on a fresh restore.
 The NPC must take one pistol ammo cell from the guest. The host must retain
 one delivery, zero kills and no assignment payout. The metal container is
 checked for eligibility only. The guest uses a scripted grip.
@@ -1058,6 +1059,10 @@ pistol cell alone, reject a second pistol cell, then take the shotgun cell.
 Each account must receive 100 XP once for the assignment. The test allows
 25 XP separately for the tutorial and checks both saved accounts after
 reopening the slot in new processes. This trial also skips story prerequisites.
+
+Use `./tests/CheckHiddenNpc.ps1` for the opposite rescue state. Only the
+isolated guest starts with Canned Meat available. Joining the locked host
+should hide that NPC until disconnect.
 
 For the complete desktop recovery check, close the solo game and run
 `./tests/CheckTradeRecovery.ps1 -CheckObjectives`, then

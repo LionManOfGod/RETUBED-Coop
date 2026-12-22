@@ -29,6 +29,8 @@ namespace RetubedCoop
         private readonly Harmony hooks;
         private long next;
         private byte[] shown;
+        // Host sets this before Tick. Guests consume it only after a complete board.
+        internal bool? CannedMeatVisible { get; set; }
         private bool verified;
         private readonly bool trial;
         private static readonly System.Reflection.FieldInfo ModalData = AccessTools.Field(typeof(WorkOrderModal), "_data");
@@ -163,11 +165,12 @@ namespace RetubedCoop
                 {
                     cards = manager.runningWorkOrders.Distinct().Select(Capture).ToArray();
                     var stories = greetings?.CaptureStories(manager);
-                    var encoded = OrderCard.Pack(cards,stories,greetings?.CaptureGenerated());
+                    bool? visible = session.Playing ? null : CannedMeatVisible;
+                    var encoded = OrderCard.Pack(cards,stories,greetings?.CaptureGenerated(),visible);
                     if (encoded == null || encoded.Length > PoseSession.MaxOrderBytes)
-                        encoded = OrderCard.Pack(cards,stories);
+                        encoded = OrderCard.Pack(cards,stories,null,visible);
                     if (encoded == null || encoded.Length > PoseSession.MaxOrderBytes)
-                        encoded = OrderCard.Pack(cards);
+                        encoded = OrderCard.Pack(cards,cannedMeatVisible:visible);
                     if (encoded.Length > PoseSession.MaxOrderBytes)
                         throw new InvalidOperationException("Work order display exceeds packet budget.");
                     session.PublishOrders(encoded);
@@ -187,8 +190,9 @@ namespace RetubedCoop
             }
             if (session.OrderBoard == null || session.OrderBoard == shown) return;
             shown = session.OrderBoard;
-            var incoming = OrderCard.Unpack(shown,out var offers,out var procedural);
+            var incoming = OrderCard.Unpack(shown,out var offers,out var procedural,out var visibleOnHost);
             if (incoming == null) return;
+            CannedMeatVisible = session.Playing ? null : visibleOnHost;
             greetings?.ShowStories(offers);
             greetings?.ShowGenerated(procedural);
             rows.Clear();
@@ -217,6 +221,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            CannedMeatVisible = null;
             if (hooks == null) return;
             current = null;
             hooks.UnpatchSelf();

@@ -12,9 +12,10 @@ function Write-TwoCheckpoint {
 }
 
 function Test-TwoArchive {
-    param([string[]]$Server=$hostLines,[string[]]$Client=$guestLines,[guid]$Profile=$session,[string]$Reject,[switch]$Reopen)
-    [IO.File]::WriteAllLines($hostLog,$Server)
-    [IO.File]::WriteAllLines($guestLog,$Client)
+    param([string[]]$Server=$hostLines,[string[]]$Client=$guestLines,[guid]$Profile=$session,[string]$Reject,[switch]$Reopen,
+        [string[]]$HostNpc=@($hostVisible),[string[]]$GuestNpc=@($guestVisible))
+    [IO.File]::WriteAllLines($hostLog,($HostNpc + $Server))
+    [IO.File]::WriteAllLines($guestLog,($GuestNpc + $Client))
     try { $output = @(& "$tests/VerifyTwo.ps1" -Profile $Profile -HostLog $hostLog -GuestLog $guestLog -Reopen:$Reopen 6>&1) }
     catch {
         if (!$Reject -or !$_.Exception.Message.StartsWith("Invalid TA2 $Reject",[StringComparison]::Ordinal)) { throw }
@@ -36,6 +37,7 @@ function Test-TwoCheckpoint([string]$Reject) {
 try {
     $tests = [IO.Directory]::CreateDirectory("$root/tests").FullName
     Copy-Item -LiteralPath "$PSScriptRoot/VerifyTwo.ps1" -Destination $tests
+    Copy-Item -LiteralPath "$PSScriptRoot/VerifyHubNpc.ps1" -Destination $tests
     $session = [guid]::NewGuid()
     $lab = "$root/build/lab"
     $slot = [IO.Directory]::CreateDirectory("$lab/PairHost/profiles/$session/coop/slot-1").FullName
@@ -59,7 +61,11 @@ try {
     $order = 'extref://footlong.base/wo_threatassessment2'
     $first = $order + '_0'
     $second = $order + '_1'
+    $hostVisible = '[HubNPC] PASS host visible with rescue flag 2'
+    $guestVisible = '[HubNPC] PASS guest visible with local rescue locked'
+    $flag = 'extref://footlong.base/FacilityFlag/CannedMeat'
     $data = @{
+        CoopFlags = @{$flag=2}
         CompletedWorkOrdersRefs = @($order)
         CompletedObjectives = @($first,$second)
         ObjectiveProgress = @{$first=1; $second=1}
@@ -67,6 +73,22 @@ try {
     }
     Write-TwoCheckpoint
     Test-TwoCheckpoint
+    Test-TwoArchive -GuestNpc @() -Reject 'visibility'
+    Test-TwoArchive @reopenCase -HostNpc @() -Reject 'visibility'
+    Test-TwoArchive -HostNpc @($guestVisible) -Reject 'visibility'
+    Test-TwoArchive @reopenCase -GuestNpc @($guestVisible,$guestVisible) -Reject 'visibility'
+    Test-TwoArchive -GuestNpc @() -Client ($guestLines + $guestVisible) -Reject 'visibility'
+    $data.CoopFlags = @{$flag.ToLowerInvariant()=2}
+    Write-TwoCheckpoint
+    Test-TwoCheckpoint 'rescue'
+    $data.CoopFlags = @{}
+    foreach ($wrong in 1,'2',3) {
+        $data.CoopFlags[$flag] = $wrong
+        Write-TwoCheckpoint
+        Test-TwoCheckpoint 'rescue'
+    }
+    $data.CoopFlags[$flag] = 2
+    Write-TwoCheckpoint
     Test-TwoArchive -Server $reopenCase.Server -Client $reopenCase.Client -Reject 'marker count'
     Test-TwoArchive -Reopen -Reject 'restored delivery evidence'
     Test-TwoArchive -Reopen -Server @($end) -Client @($end) -Reject 'restored delivery evidence'

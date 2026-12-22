@@ -23,23 +23,6 @@ namespace RetubedCoop
         private bool threatInvalid;
         private readonly bool threatRead;
 
-        // Fresh disposable profiles have not unlocked this NPC. Activate only the
-        // scene object, before native order restoration tries to attach a behavior.
-        internal static bool PrepareThreatHub(bool guest)
-        {
-            if (!FieldVendos.TrialProfile(guest ? "Guest" : "Host"))
-                throw new InvalidOperationException("Expected a disposable threat profile.");
-            var hub = Object.FindFirstObjectByType<HubManager>();
-            if (!hub || !hub.cannedMeat) return false;
-            if (!hub.cannedMeat.activeSelf)
-            {
-                hub.cannedMeat.SetActive(true);
-                return false;
-            }
-            var npc = hub.cannedMeat.GetComponentInChildren<SosigNPCSpawner>(true);
-            return npc && npc.Alive && SosigNPCSpawner.All.Contains(npc);
-        }
-
         private void StartThreat(CampaignStorage storage)
         {
             var manager = Singleton<WorkOrderManager>.I;

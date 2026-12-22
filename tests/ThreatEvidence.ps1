@@ -5,9 +5,10 @@ $name = 'threat-evidence-' + [guid]::NewGuid().ToString('N')
 $root = (New-Item -ItemType Directory -Path (Join-Path $parent.FullName $name)).FullName
 
 function Test-ThreatCase {
-    param([string[]]$Server=$writer,[string[]]$Client=$guest,[switch]$Reopen,[string]$Reject)
-    [IO.File]::WriteAllLines($hostLog,$Server)
-    [IO.File]::WriteAllLines($guestLog,$Client)
+    param([string[]]$Server=$writer,[string[]]$Client=$guest,[switch]$Reopen,[string]$Reject,
+        [string[]]$HostNpc=@($hostVisible),[string[]]$GuestNpc=@($guestVisible))
+    [IO.File]::WriteAllLines($hostLog,($HostNpc + $Server))
+    [IO.File]::WriteAllLines($guestLog,($GuestNpc + $Client))
     $stream = [IO.Compression.GZipStream]::new([IO.File]::Create("$slot/WorkOrders.json.gz"),[IO.Compression.CompressionMode]::Compress)
     $json = [IO.StreamWriter]::new($stream)
     try { $json.Write((@{Data=$data} | ConvertTo-Json -Depth 6 -Compress)) }
@@ -153,6 +154,7 @@ $fixturePair.Copy = $NewProfile
 try {
     $tests = [IO.Directory]::CreateDirectory("$root/tests").FullName
     Copy-Item -LiteralPath "$PSScriptRoot/VerifyThreat.ps1" -Destination $tests
+    Copy-Item -LiteralPath "$PSScriptRoot/VerifyHubNpc.ps1" -Destination $tests
     $session = [guid]::NewGuid()
     $lab = "$root/build/lab"
     $slot = [IO.Directory]::CreateDirectory("$lab/PairHost/profiles/$session/coop/slot-1").FullName
@@ -161,7 +163,11 @@ try {
     $order = 'extref://footlong.base/wo_threatassessment1'
     $kill = $order + '_0'
     $give = $order + '_1'
+    $hostVisible = '[HubNPC] PASS host visible with rescue flag 2'
+    $guestVisible = '[HubNPC] PASS guest visible with local rescue locked'
+    $flag = 'extref://footlong.base/FacilityFlag/CannedMeat'
     $data = @{
+        CoopFlags = @{$flag=2}
         UnlockedWorkOrdersRefs = @($order)
         RunningWorkOrdersRefs = @($order)
         CompletedWorkOrdersRefs = @()
@@ -181,6 +187,21 @@ try {
     $reopen = @{Server=$reader; Client=@($done); Reopen=$true}
     Test-ThreatCase
     Test-ThreatCase @reopen
+    Test-ThreatCase -HostNpc @() -Reject 'host visibility missing'
+    Test-ThreatCase @reopen -GuestNpc @() -Reject 'guest visibility missing'
+    Test-ThreatCase -GuestNpc @($hostVisible) -Reject 'guest rescue overwritten'
+    Test-ThreatCase @reopen -HostNpc @($hostVisible,$hostVisible) -Reject 'repeated visibility'
+    Test-ThreatCase -HostNpc @() -Server ($writer + $hostVisible) -Reject 'visibility after handoff'
+    $data.Remove('CoopFlags')
+    Test-ThreatCase -Reject 'missing flags'
+    $data.CoopFlags = @{}
+    Test-ThreatCase @reopen -Reject 'default rescue flag'
+    foreach ($wrong in 0,1,3,'2',2.5) {
+        $data.CoopFlags[$flag] = $wrong
+        Test-ThreatCase -Reject 'wrong rescue flag'
+        Test-ThreatCase @reopen -Reject 'wrong restored rescue flag'
+    }
+    $data.CoopFlags[$flag] = 2
     foreach ($mark in $writer) {
         Test-ThreatCase -Server ($writer -cne $mark) -Reject "missing $mark"
         Test-ThreatCase -Server ($writer + $mark) -Reject "duplicate $mark"

@@ -50,6 +50,7 @@ try {
 } catch {
     throw "Invalid threat primary checkpoint. $($_.Exception.Message)"
 }
+& "$PSScriptRoot/VerifyHubNpc.ps1" -Trial threat -HostLog $HostLog -GuestLog $GuestLog -Data $data
 $order = 'extref://footlong.base/wo_threatassessment1'
 foreach ($field in 'UnlockedWorkOrdersRefs','RunningWorkOrdersRefs','CompletedWorkOrdersRefs') {
     $refs = $data.$field

@@ -1289,6 +1289,7 @@ static partial class Program
         GuestDeposit();
         OutletMigration();
         OrderTests();
+        HubOrderVisibility();
         DatagramRecovery();
         HazardTests();
         CampaignRetries();

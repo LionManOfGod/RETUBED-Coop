@@ -31,6 +31,8 @@ namespace RetubedCoop
 
         private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
         private const int MaxOffers = 64, MaxReferenceBytes = 192;
+        // Top two bits of the story count. Zero leaves scene visibility unspecified.
+        private const int CannedHidden = 0x4000, CannedVisible = 0x8000, VisibilityMask = CannedHidden | CannedVisible;
 
         // References are identifiers, not rich text. Preserve their exact bytes.
         private static bool ValidReference(string value)
@@ -132,7 +134,7 @@ namespace RetubedCoop
         }
 
         internal static byte[] Pack(OrderCard[] cards, Dictionary<string,string> offers = null,
-            Dictionary<string,ProceduralOffer> procedural = null)
+            Dictionary<string,ProceduralOffer> procedural = null, bool? cannedMeatVisible = null)
         {
             if (offers != null && offers.Count > MaxOffers) return null;
             using (var stream = new MemoryStream())
@@ -161,7 +163,8 @@ namespace RetubedCoop
                         writer.Write(step.Target);
                     }
                 }
-                writer.Write((ushort)(offers?.Count ?? 0));
+                int visibility = !cannedMeatVisible.HasValue ? 0 : cannedMeatVisible.Value ? CannedVisible : CannedHidden;
+                writer.Write((ushort)((offers?.Count ?? 0) | visibility));
                 if (offers != null)
                 {
                     // Stable bytes keep identical boards on the same page revision.
@@ -180,10 +183,14 @@ namespace RetubedCoop
             Unpack(bytes,out offers,out _);
 
         internal static OrderCard[] Unpack(byte[] bytes,out Dictionary<string,string> offers,
-            out Dictionary<string,ProceduralOffer> procedural)
+            out Dictionary<string,ProceduralOffer> procedural) => Unpack(bytes,out offers,out procedural,out _);
+
+        internal static OrderCard[] Unpack(byte[] bytes,out Dictionary<string,string> offers,
+            out Dictionary<string,ProceduralOffer> procedural,out bool? cannedMeatVisible)
         {
             offers = null;
             procedural = null;
+            cannedMeatVisible = null;
             if (bytes == null || bytes.Length > PoseSession.MaxOrderBytes) return null;
             try
             {
@@ -208,8 +215,10 @@ namespace RetubedCoop
                                 Unlocked = reader.ReadBoolean(), Completed = reader.ReadBoolean(), Counter = reader.ReadBoolean(),
                                 Current = reader.ReadInt32(), Target = reader.ReadInt32() };
                     }
-                    int offerCount = reader.ReadUInt16();
-                    if (offerCount > MaxOffers) return null;
+                    int header = reader.ReadUInt16();
+                    int visibility = header & VisibilityMask;
+                    int offerCount = header & ~VisibilityMask;
+                    if (visibility == VisibilityMask || offerCount > MaxOffers) return null;
                     var decoded = new Dictionary<string,string>(offerCount,StringComparer.Ordinal);
                     for (int i=0;i<offerCount;i++)
                     {
@@ -222,6 +231,7 @@ namespace RetubedCoop
                     if (generated == null || stream.Position != stream.Length) return null;
                     offers = decoded;
                     procedural = generated;
+                    if (visibility != 0) cannedMeatVisible = visibility == CannedVisible;
                     return cards;
                 }
             }

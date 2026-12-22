@@ -43,6 +43,7 @@ namespace RetubedCoop
         private string PayoutRestart => smoke && pair && campaign != null ? Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PAYOUT") : null;
         private bool RewardTrial => smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REWARD") == "1";
         private CampaignWrist wrist;
+        private HubNpc hubNpc;
         private WorkOrderManager.WorkOrderSaveData beforeGuest;
         private readonly List<SharedItems.Carry> carried = new List<SharedItems.Carry>();
         private StashPanel stashPanel;
@@ -372,11 +373,16 @@ namespace RetubedCoop
                     if (sceneHandle != 0 && !session.Playing) { StopSession(); return; }
                     if (!session.Playing && !UnityEngine.Object.FindFirstObjectByType<HubManager>()) return;
                     if (session.Playing && !session.Sandbox && !UnityEngine.Object.FindFirstObjectByType<Facility>()) return;
-                    if (smoke && pair && campaign != null && !session.Playing && !returned &&
-                        Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") is "threat" or "threat-read" or "threat2" or "threat2-read" &&
-                        !OrderDeliveries.PrepareThreatHub(guest)) return;
-                    player = UnityEngine.Object.FindFirstObjectByType<Player>();
-                    if (!player) return;
+                    var candidate = UnityEngine.Object.FindFirstObjectByType<Player>();
+                    if (!candidate) return;
+                    if (campaign != null && !session.Playing)
+                    {
+                        hubNpc ??= new HubNpc(guest,smoke && pair && !returned ?
+                            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") : null);
+                        if (!hubNpc.Prepared) return;
+                        if (!guest && !orders.TryPrepareHub(beforeGuest,now)) return;
+                    }
+                    player = candidate;
                     sceneHandle = SceneManager.GetActiveScene().handle;
                     if (campaign != null && !session.Sandbox) wrist = new CampaignWrist(guest, smoke);
                     if (campaign != null && !session.Playing)
@@ -545,11 +551,18 @@ namespace RetubedCoop
                     return;
                 }
 
+                bool npcReady = true;
+                if (hubNpc != null && !guest)
+                {
+                    wrist.CannedMeatVisible = hubNpc.HostVisible;
+                    npcReady = hubNpc.Apply(wrist.CannedMeatVisible);
+                }
                 wrist?.Tick(session, now, greetings);
+                if (hubNpc != null && guest) npcReady = hubNpc.Apply(wrist.CannedMeatVisible);
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
-                if (smoke && stashPanel?.Verified == true) deliveries?.Test(now,stashPanel.Redrawn,storage,orders);
+                if (smoke && npcReady && stashPanel?.Verified == true) deliveries?.Test(now,stashPanel.Redrawn,storage,orders);
                 if (smoke && !returned && stashPanel != null)
-                    campaign.TrialStashDone = !ReadSecondDelivery && deliveries?.Ready != false && difficulty.Ready && (guest || greetings?.Ready != false) && StoreRestart == null && PayoutRestart == null &&
+                    campaign.TrialStashDone = hubNpc?.HiddenTest != true && !ReadSecondDelivery && deliveries?.Ready != false && difficulty.Ready && (guest || greetings?.Ready != false) && StoreRestart == null && PayoutRestart == null &&
                         (TradeTrial ? TradePark && stashPanel.Verified && tradePark.HubReady : RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
                         shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
                             s.Hand == Side.Right && HandoffTrial.Equipped(s) &&
@@ -735,8 +748,18 @@ namespace RetubedCoop
                         voice = null;
                     }
                 }
+                if (hubNpc?.HiddenTest == true)
+                {
+                    if (!npcReady || stashPanel?.Verified != true) return;
+                    if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 7000 : 9500);
+                    if (now < hubVerifiedAt) return;
+                    StopSession();
+                    StartCoroutine(QuitAfterCleanup());
+                    return;
+                }
                 if (deliveries != null && (deliveries.ThreatTrial || ReadSecondDelivery))
                 {
+                    if (!npcReady) return;
                     if (ReadSecondDelivery)
                     {
                         // A peer can close cleanly while this side is finishing its observation window.
@@ -1547,6 +1570,8 @@ namespace RetubedCoop
             greetings = null;
             orderCredit?.Dispose();
             orderCredit = null;
+            hubNpc?.Dispose();
+            hubNpc = null;
             wrist?.Dispose();
             wrist = null;
             campaign?.Doors?.Dispose();

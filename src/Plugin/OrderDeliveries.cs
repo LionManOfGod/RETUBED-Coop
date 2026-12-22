@@ -78,6 +78,12 @@ namespace RetubedCoop
             var room = current;
             if (room == null) return Local(npc,out obj,out item);
             room.offer = default;
+            if (npc.brain && npc.brain.Body && HubNpc.SuppressedActor(npc.brain.Body.sosig))
+            {
+                obj = null;
+                item = null;
+                return false;
+            }
             if (!(npc.shouldTakeItem?.Target is WorkOrderScript script) || npc.actionAfterTake != Take.ItemAction.Destroy)
                 return Local(npc,out obj,out item);
             obj = null;

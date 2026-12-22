@@ -295,6 +295,22 @@ try {
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_GIVE -eq 'hidden') {
+            if (!$log -or $log.LastWriteTime -lt $started -or
+                !(Select-String -LiteralPath $log.FullName -SimpleMatch "user data folder (-recomp-userdata): $profile" -Quiet) -or
+                !(Select-String -LiteralPath "$($log.FullName).summary.txt" -Pattern '^exceptions: 0 ' -Quiet) -or
+                (Select-String -LiteralPath $log.FullName -Pattern '^\[Error\s+:RETUBED Co-op\]' -Quiet)) {
+                throw 'Missing clean Hub visibility trial.'
+            }
+            $checks = @(Select-String -LiteralPath $log.FullName -Pattern '^\[HubNPC\] PASS')
+            $expected = if ($HostAddress) { 'guest' } else { 'host' }
+            if ($checks.Count -ne 2 -or $checks[0].Line -cne "[HubNPC] PASS $expected hidden" -or
+                $checks[1].Line -cne "[HubNPC] PASS $expected original visibility restored") {
+                throw 'Missing hidden or restored NPC evidence.'
+            }
+            Write-Host "PASS hidden and restored NPC $($log.Name)"
+            return
+        }
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_GIVE -in 'threat','threat-read','threat2','threat2-read') {
             if (!$log -or $log.LastWriteTime -lt $started -or
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch "user data folder (-recomp-userdata): $profile" -Quiet) -or

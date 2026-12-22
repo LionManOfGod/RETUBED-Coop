@@ -125,28 +125,106 @@ namespace RetubedCoop
             return snapshot;
         }
 
-        public void Open(Data beforeGuest, bool returning)
+        private static Data LoadCheckpoint(Data current, string stem)
+        {
+            ISaveComponent saved = new Checkpoint();
+            saved.Initialize(current.Scope, stem);
+            if (new FileInfo(saved.FilePath).Length < 18)
+                throw new InvalidDataException("Truncated work order gzip file.");
+            try { saved.LoadFromFile(); }
+            catch (Newtonsoft.Json.JsonReaderException ex)
+            {
+                throw new InvalidDataException("Malformed work order JSON.", ex);
+            }
+            ((Checkpoint)saved).Validate();
+            return (Data)saved;
+        }
+
+        // Keep the chosen snapshot (including a missing primary or legacy fallback)
+        // across frames. ReloadWorkorders must see the same flags that selected the NPC.
+        private sealed class HubRestore
+        {
+            internal readonly Data Current, BeforeGuest, Restore;
+            internal readonly Dictionary<ExternalReference,int> Flags;
+            internal readonly long Started;
+
+            internal HubRestore(string path, Data current, Data beforeGuest, long now)
+            {
+                Current = current;
+                BeforeGuest = beforeGuest;
+                Started = now;
+                Restore = OrderCheckpoint.Read(path, stem => LoadCheckpoint(current,stem), out bool recovered) ?? beforeGuest;
+                if (recovered) Debug.LogWarning("[Orders] Recovered host work orders from the previous checkpoint.");
+                Flags = (Restore as Checkpoint)?.CoopFlags ?? (beforeGuest as Checkpoint)?.CoopFlags;
+            }
+        }
+
+        private HubRestore prepared;
+
+        private HubRestore PrepareRestore(Data beforeGuest, long now)
         {
             var manager = Singleton<WorkOrderManager>.I;
             if (!manager || manager.SaveData == null) throw new InvalidOperationException("Missing host work orders.");
-            var current = manager.SaveData;
-            Data Load(string stem)
+            if (prepared == null) prepared = new HubRestore(path,manager.SaveData,beforeGuest,now);
+            else if (!ReferenceEquals(prepared.Current,manager.SaveData) || !ReferenceEquals(prepared.BeforeGuest,beforeGuest))
+                throw new InvalidOperationException("Host work order source changed during Hub preparation.");
+            return prepared;
+        }
+
+        private static readonly HarmonyLib.AccessTools.FieldRef<HubManager,ExternalReference<FacilityFlagDef>> CannedFlag =
+            HarmonyLib.AccessTools.FieldRefAccess<HubManager,ExternalReference<FacilityFlagDef>>("cannedMeatFlag");
+
+        internal static void SeedRescueTrial(HubManager hub,bool guest=false)
+        {
+            if (!FieldVendos.TrialProfile(guest ? "Guest" : "Host") || CannedMeatVisible(hub))
+                throw new InvalidOperationException("Expected a locked disposable host.");
+            FlagManager.SetFlagValue(CannedFlag(hub).GetAsset(),2);
+        }
+
+        internal static bool CannedMeatVisible(HubManager hub) => CannedMeatVisible(hub,null);
+
+        private static bool CannedMeatVisible(HubManager hub, Dictionary<ExternalReference,int> flags)
+        {
+            var reference = CannedFlag(hub);
+            var flag = reference.GetAsset();
+            if (!flag) throw new InvalidOperationException("Missing Canned Meat campaign flag.");
+            if (flags == null) return FlagManager.GetFlagValue(flag) == 2;
+            // A missing entry in a saved dictionary means the native initial value,
+            // never the local avatar's value from a previous slot.
+            int value = flags.TryGetValue(flag.RefId,out int saved) ? saved : flag.InitialValue;
+            return Mathf.Clamp(value,flag.MinValue,flag.MaxValue) == 2;
+        }
+
+        internal bool TryPrepareHub(Data beforeGuest, long now)
+        {
+            var pending = PrepareRestore(beforeGuest,now);
+            var hub = UnityEngine.Object.FindFirstObjectByType<HubManager>();
+            if (hub)
             {
-                ISaveComponent saved = new Checkpoint();
-                saved.Initialize(current.Scope, stem);
-                if (new FileInfo(saved.FilePath).Length < 18)
-                    throw new InvalidDataException("Truncated work order gzip file.");
-                try { saved.LoadFromFile(); }
-                catch (Newtonsoft.Json.JsonReaderException ex)
+                // Only enable here. Projection after Open owns hiding local-only NPCs.
+                if (!CannedMeatVisible(hub,pending.Flags)) return true;
+                if (hub.cannedMeat)
                 {
-                    throw new InvalidDataException("Malformed work order JSON.", ex);
+                    if (!hub.cannedMeat.activeSelf) hub.cannedMeat.SetActive(true);
+                    var npc = hub.cannedMeat.GetComponentInChildren<SosigNPCSpawner>(true);
+                    // GenericWorkOrderScript can bind directly or subscribe to onSpawn
+                    // once the native Start callback has registered this exact spawner.
+                    if (npc && npc.isActiveAndEnabled && SosigNPCSpawner.All.Contains(npc)) return true;
                 }
-                ((Checkpoint)saved).Validate();
-                return (Data)saved;
             }
+            if (now - pending.Started >= 10000)
+                throw new TimeoutException("Canned Meat spawner did not register before Hub restoration.");
+            return false;
+        }
+
+        public void Open(Data beforeGuest, bool returning)
+        {
+            var pending = PrepareRestore(beforeGuest,0);
+            prepared = null;
+            var manager = Singleton<WorkOrderManager>.I;
+            var current = pending.Current;
+            var restore = pending.Restore;
             var checkFlag = trial && !returning ? FlagTrial(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_FLAGS")) : null;
-            Data restore = OrderCheckpoint.Read(path, Load, out bool recovered) ?? beforeGuest;
-            if (recovered) Debug.LogWarning("[Orders] Recovered host work orders from the previous checkpoint.");
             // Make the in-memory value different so a no-op restore cannot pass.
             if (trial && returning) current.ObjectiveProgress[Probe] = -1;
             if (trial && returning && (restore == null || !restore.ObjectiveProgress.TryGetValue(Probe, out int value) || value != 17))
@@ -162,7 +240,7 @@ namespace RetubedCoop
                         if (checkpoint.CoopRolls?[i] is SavedRoll roll) rolls.Add(assignment,roll);
                     }
                 // A legacy slot opened after guest play must not inherit guest unlocks.
-                RestoreFlags((restore as Checkpoint)?.CoopFlags ?? (beforeGuest as Checkpoint)?.CoopFlags);
+                RestoreFlags(pending.Flags);
                 Copy(restore, current);
                 manager.runningWorkOrders.Clear();
                 manager.ReloadWorkorders();
@@ -175,7 +253,7 @@ namespace RetubedCoop
             if (trial && returning)
             {
                 if (current.ObjectiveProgress[Probe] != 17) throw new InvalidOperationException("Host objective restore failed.");
-                TestRecovery(Load, current);
+                TestRecovery(stem => LoadCheckpoint(current,stem), current);
                 Debug.Log("[Orders] PASS native host work order checkpoint restored.");
             }
             active = true;
@@ -217,7 +295,7 @@ namespace RetubedCoop
 
         public bool Save(long now, bool force = false)
         {
-            if (!active || (!force && now < next)) return false;
+            if (!active || prepared != null || (!force && now < next)) return false;
             // Never persist task removal ahead of its reward. Regular retries
             // run on the host tick. Travel, disconnect and shutdown try once more.
             if (storage.RewardsUnsaved && (!force || !storage.FlushRewards())) return false;
