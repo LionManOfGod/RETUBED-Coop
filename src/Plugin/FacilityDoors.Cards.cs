@@ -82,6 +82,7 @@ namespace RetubedCoop
                     __instance.StartCoroutine((IEnumerator)reject.Invoke(__instance,null));
                 return false;
             }
+            if (owner.releasePending) owner.ObserveReleaseCard(i,item,holder);
             owner.cardIds[i] = owner.shared.LooseId(item);
             owner.contents[i] = 0;
             if (item.TryGetComponent<SerializableObjectRoot>(out var root))

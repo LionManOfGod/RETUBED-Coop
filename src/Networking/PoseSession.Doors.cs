@@ -15,18 +15,22 @@ namespace RetubedCoop
         private long pressedAt, repeatAt;
         public event Action<ulong, int, PoseFrame> DoorPressed;
         // The buffer is borrowed and only valid during the callback.
-        public event Action<byte[], int, int> DoorsReceived;
+        public event Action<byte[], int, int, bool?> DoorsReceived;
+        // Unknown when the room roll missed or the host has not bound its NPC.
+        private const uint RescueKnown = 1u << 8, RescueFreed = 1u << 9;
 
         public event Action<byte[], int, int> CoinLocksReceived;
 
         // Each extra word contains a non-negative balance and the unlocked bit.
-        public void PublishDoors(byte[] flags, uint[] locks = null)
+        public void PublishDoors(byte[] flags, uint[] locks = null, bool? rescueFreed = null)
         {
             int extra = locks?.Length ?? 0;
             if (host != null || !Playing || flags.Length > MaxDoors || extra > MaxCoinLocks) return;
+            if (rescueFreed.HasValue && (Sandbox || !RescueRoomEligible)) return;
+            uint state = rescueFreed.HasValue ? RescueKnown | (rescueFreed.Value ? RescueFreed : 0u) : 0u;
             PosePacket.WriteHeader(doorBuffer, session, room, 10, LocalId);
             PosePacket.Write(doorBuffer, 32, ++doorSequence);
-            PosePacket.Write(doorBuffer, 36, (uint)(flags.Length | (extra << 16)));
+            PosePacket.Write(doorBuffer, 36, (uint)(flags.Length | (extra << 16)) | state);
             Buffer.BlockCopy(flags, 0, doorBuffer, 40, flags.Length);
             for (int i = 0; i < extra; i++) PosePacket.Write(doorBuffer, DoorSize + 4*i, locks[i]);
             Broadcast(doorBuffer, 0, DoorSize + 4*extra);
@@ -70,13 +74,17 @@ namespace RetubedCoop
                 uint counts = PosePacket.Read(incoming, 36);
                 int extra = (int)(counts >> 16);
                 if (length != DoorSize + 4*extra) return false;
-                uint count = counts & 65535;
+                uint state = counts & 0xff00u;
+                if ((state & ~(RescueKnown | RescueFreed)) != 0 || state == RescueFreed ||
+                    (state != 0 && (Sandbox || !RescueRoomEligible))) return false;
+                uint count = counts & 255u;
                 if (count > MaxDoors || (receivedDoors && unchecked((int)(sequence - doorSequence)) <= 0))
                     return false;
                 for (int i = 0; i < count; i++) if (incoming[40 + i] > 3) return false;
                 receivedDoors = true;
                 doorSequence = sequence;
-                DoorsReceived?.Invoke(incoming, 40, (int)count);
+                bool? freed = state == 0 ? (bool?)null : (state & RescueFreed) != 0;
+                DoorsReceived?.Invoke(incoming, 40, (int)count, freed);
                 CoinLocksReceived?.Invoke(incoming, DoorSize, extra);
                 return true;
             }

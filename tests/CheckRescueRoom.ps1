@@ -1,7 +1,7 @@
 # The rescued role starts at 2. Only the host's flag controls room placement.
 [CmdletBinding()]
 param(
-    [ValidateSet('Guest','Host')][string]$RescuedRole,
+    [ValidateSet('Guest','Host','Release')][string]$RescuedRole,
     [ValidateSet(313005738,313005872)][int]$Seed = 313005738
 )
 $ErrorActionPreference = 'Stop'
@@ -13,7 +13,7 @@ if ($env:RETUBED_ROOT -and (Resolve-Path -LiteralPath $env:RETUBED_ROOT).Path -n
 }
 $roots = @(Get-SoloRoots -InstallRoot $install)
 $cases = @('Guest','Host')
-if ($RescuedRole) { $cases = @($cases -eq $RescuedRole) }
+if ($RescuedRole) { $cases = @(@('Guest','Host','Release') -eq $RescuedRole) }
 $level = 'extref://footlong.base/FLevel_Bunker3_Warehouses'
 $route = if ($Seed -eq 313005738) { '2,0,4,3,1,5' } else { '2,0,1,4,3,5' }
 $levelSeed = if ($Seed -eq 313005738) { 1630029881 } else { 165649523 }
@@ -21,6 +21,49 @@ $levelSeed = if ($Seed -eq 313005738) { 1630029881 } else { 165649523 }
 function Get-RescueLogs([string]$Role) {
     $dir = "$project/build/lab/Pair$Role/logs"
     if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -Filter 'player_*.log' -File }
+}
+
+function Read-ReleaseProof([string]$Role,[string[]]$Lines) {
+    $events = @($Lines -match '^\[(Release|Campaign\] (Generated |PASS locked press)|CardTrial\] (Rejected|PASS))')
+    $server = $Role -ceq 'Host'
+    $expected = if ($server) { 8 } else { 7 }
+    if ($events.Count -ne $expected -or $events[0] -cnotmatch '^\[Campaign\] Generated ' -or
+        $events[1] -cnotmatch '^\[Campaign\] PASS locked press rejected and unlocked door=(0|[1-9][0-9]{0,2})$') {
+        throw "Invalid rescue door trial for $Role."
+    }
+    $ordinary = [int]$Matches[1]
+    if ($events[2] -cnotmatch '^\[Release\] Ready door=(0|[1-9][0-9]{0,2}) reader=(0|[1-9][0-9]{0,2}) local=1$') {
+        throw "Invalid rescue reader for $Role."
+    }
+    $door = [int]$Matches[1]
+    $reader = [int]$Matches[2]
+    if ($ordinary -ge 200 -or $door -eq $ordinary -or $door -ge 200 -or $reader -ge 128 -or
+        $events[3] -cne '[CardTrial] Rejected L0 and retained grip' -or
+        ($server -and $events[4] -cne '[CardTrial] PASS downed guest blocked with valid held card') -or
+        $events[-3] -cne '[CardTrial] PASS guest keycard rejected then accepted once') {
+        throw "Invalid rescue card controls for $Role."
+    }
+    if ($events[-2] -cnotmatch "^\[Release\] Accepted door=$door reader=$reader card=([1-9][0-9]{0,9})$" -or
+        [long]$Matches[1] -gt [uint32]::MaxValue) { throw "Invalid rescue card identity for $Role." }
+    $card = $Matches[1]
+    $local = if ($server) { 2 } else { 1 }
+    if ($events[-1] -cnotmatch "^\[Release\] PASS door=$door reader=$reader card=$card control=(-1|0|[1-9][0-9]{0,2}) opens=1 local=$local$" -or
+        [int]$Matches[1] -gt 255) { throw "Invalid rescue release proof for $Role." }
+    "ordinary=$ordinary door=$door reader=$reader card=$card control=$($Matches[1])"
+}
+
+function Confirm-ReleaseCheckpoint([string]$Profile) {
+    $file = "$Profile/coop/slot-1/WorkOrders.json.gz"
+    try {
+        $gzip = [IO.Compression.GZipStream]::new([IO.File]::OpenRead($file),[IO.Compression.CompressionMode]::Decompress)
+        $inputJson = [IO.StreamReader]::new($gzip)
+        try { $data = ($inputJson.ReadToEnd() | ConvertFrom-Json).Data } finally { $inputJson.Dispose() }
+    } catch { throw "Invalid rescue checkpoint. $($_.Exception.Message)" }
+    $key = 'extref://footlong.base/FacilityFlag/CannedMeat'
+    if ($null -eq $data.CoopFlags) { throw 'Invalid rescue flag dictionary.' }
+    $entry = $data.CoopFlags.PSObject.Properties[$key]
+    if (!$entry -or $entry.Name -cne $key -or ($entry.Value -isnot [int] -and $entry.Value -isnot [long]) -or
+        $entry.Value -ne 2) { throw 'Invalid rescue saved release flag.' }
 }
 
 function Read-RescueProof([string]$Role,[string]$Rescued,[string]$Profile,[hashtable]$Previous) {
@@ -41,7 +84,7 @@ function Read-RescueProof([string]$Role,[string]$Rescued,[string]$Profile,[hasht
         throw "Invalid rescue profile or plugin failure for $Role."
     }
     $flag = if ($Rescued -eq $Role) { 2 } else { 1 }
-    $eligible = $Rescued -eq 'Guest'
+    $eligible = $Rescued -in 'Guest','Release'
     $effective = if ($eligible) { 1 } else { 2 }
     $proof = @($lines -cmatch '^\[Rescue\]|^\[Campaign\] (Generated |Facility Shuffle order=)|^\[Facility\] Beginning level generation ')
     $prefix = "[Rescue] Generated role=$Role local=$flag "
@@ -61,7 +104,10 @@ function Read-RescueProof([string]$Role,[string]$Rescued,[string]$Profile,[hasht
     $generated = [regex]::Escape("[Campaign] Generated seed=$Seed level=$level ")
     if ($proof[5] -cnotmatch ('^' + $generated + 'rooms=([1-9][0-9]*) layout=([0-9A-F]{8})$') -or
         $Matches[2] -eq '00000000') { throw "Invalid rescue generation for $Role." }
-    [pscustomobject]@{ Placement=$placement; Rooms=$Matches[1]; Layout=$Matches[2] }
+    $result = [pscustomobject]@{ Placement=$placement; Rooms=$Matches[1]; Layout=$Matches[2]; Release=$null }
+    if ($Rescued -eq 'Release') { $result.Release = Read-ReleaseProof $Role $lines }
+    elseif ($lines -match '^\[Release\]') { throw "Invalid rescue release outside trial for $Role." }
+    $result
 }
 
 $prior = @{}
@@ -92,6 +138,11 @@ try {
             $peer = Read-RescueProof Guest $rescued $profiles.Guest $previous
             if ($leader.Placement -cne $peer.Placement -or $leader.Rooms -cne $peer.Rooms -or
                 $leader.Layout -cne $peer.Layout) { throw 'Invalid rescue layout agreement.' }
+            if ($rescued -eq 'Release') {
+                if (!$leader.Release -or $leader.Release -cne $peer.Release) { throw 'Invalid rescue paired door evidence.' }
+                Confirm-ReleaseCheckpoint $profiles.Host
+                Write-Host "Verified rescue release $($leader.Release)"
+            }
             $results[$rescued] = $leader
         }
     }

@@ -2,6 +2,24 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 68 guest rescue
+
+On 2026-12-22 build `3CC1E16C911691CDBA58C0C0DA6FBDB8F932137AC577362BE252D465BD545243`
+passed `./tests/CheckRescueRoom.ps1 -RescuedRole Release` with Shuffle
+1.12.0 (002800/002812). Both fresh players entered Warehouses with the
+rescue flag at 1. Seed 313005738 produced 30 rooms, layout `4B9F09C3`,
+and the same rescue entrance at `9,-4,-2,0` on both peers.
+
+After testing ordinary door 0, the guest kept the rejected L0 card.
+Reader 4 refused a downed guest with the valid L1 card and accepted
+card 69 once when standing. Control 0 opened door 34 once. Both peers
+confirmed native release. The host's saved work orders recorded 2 while
+the guest's live flag stayed at 1. Both logs matched 37 actors, loot 1
+and recycler 70. All 18 solo entries were unchanged. A guest returning
+after the door closes still needs a live trial. CheckLocal with compatibility
+passed in 104 seconds, including malformed snapshots, maximum capacity
+and a loopback cold return.
+
 ## Protocol 67 Warehouses rescue room
 
 On 2026-12-22 build `8405B50B56EA4D8E0DB78DF56B29EE7DA7F691A60827E82F1640B19447EFB306`

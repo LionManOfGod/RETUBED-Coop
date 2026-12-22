@@ -765,6 +765,7 @@ namespace RetubedCoop
                 }
             }
             Doors = new FacilityDoors(Add);
+            if (rescuedRole == "release") Doors.ArmRelease(trappedForRelease,releaseEntrances,RescueFlag());
             Loot = new FacilityLoot(Add);
             BindExit();
             Debug.Log($"[Campaign] Generated seed={run.seed} level={run.GetCurrentLevel().level.RefId} rooms={map.rooms.Count} layout={fingerprint:X8}");

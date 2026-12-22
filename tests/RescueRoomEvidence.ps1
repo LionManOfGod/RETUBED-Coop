@@ -18,7 +18,7 @@ function Write-RescueFixture([guid]$Fresh,[string]$Direction) {
         if (!$locked) { throw 'Rescue launcher can overwrite pinned plugin.' }
     }
     $steps.Add($Direction)
-    $enabled = $Direction -ceq 'guest'
+    $enabled = $Direction -cin 'guest','release'
     $route = if ($expectedSeed -eq 313005738) { '2,0,4,3,1,5' } else { '2,0,1,4,3,5' }
     $levelSeed = if ($expectedSeed -eq 313005738) { 1630029881 } else { 165649523 }
     $level = 'extref://footlong.base/FLevel_Bunker3_Warehouses'
@@ -40,6 +40,62 @@ function Write-RescueFixture([guid]$Fresh,[string]$Direction) {
             "[Rescue] Generated role=$side local=$flag $placement"
             "[Campaign] Generated seed=$expectedSeed level=$level rooms=$total layout=$fingerprint"
         )
+        if ($Direction -ceq 'release') {
+            $release = @(
+                '[Campaign] PASS locked press rejected and unlocked door=7'
+                '[Release] Ready door=12 reader=2 local=1'
+                '[CardTrial] Rejected L0 and retained grip'
+            )
+            if ($side -ceq 'Host') {
+                $release += '[CardTrial] PASS downed guest blocked with valid held card'
+                $final = 2
+                $key = 'extref://footlong.base/FacilityFlag/CannedMeat'
+                $progress = 2
+                if ($problem -eq 'wrongFlag') { $progress = 1 }
+                if ($problem -eq 'stringFlag') { $progress = '2' }
+                if ($problem -eq 'otherFlag') { $key += '-other' }
+                if ($problem -ne 'noCheckpoint') {
+                    $slot = [IO.Directory]::CreateDirectory("$folder/coop/slot-1").FullName
+                    $gzip = [IO.Compression.GZipStream]::new([IO.File]::Create("$slot/WorkOrders.json.gz"),[IO.Compression.CompressionMode]::Compress)
+                    $writer = [IO.StreamWriter]::new($gzip)
+                    try { $writer.Write((@{Data=@{CoopFlags=@{$key=$progress}}} | ConvertTo-Json -Depth 5 -Compress)) }
+                    finally { $writer.Dispose() }
+                }
+            } else { $final = 1 }
+            $control = if ($expectedSeed -eq 313005872) { -1 } else { 0 }
+            $release += @(
+                '[CardTrial] PASS guest keycard rejected then accepted once'
+                '[Release] Accepted door=12 reader=2 card=39'
+                "[Release] PASS door=12 reader=2 card=39 control=$control opens=1 local=$final"
+            )
+            switch ($problem) {
+                'sameDoor' { $release = $release -creplace 'door=12','door=7' }
+                'doorRange' { $release = $release -creplace 'door=12','door=200' }
+                'readerRange' { $release = $release -creplace 'reader=2','reader=128' }
+                'zeroCard' { $release = $release -creplace 'card=39','card=0' }
+                'overflowCard' { $release = $release -creplace 'card=39','card=4294967296' }
+                'controlRange' { $release = $release -creplace 'control=0','control=256' }
+                'earlyRelease' { $release += $lines[-1]; $lines = $lines[0..5] }
+            }
+            if ($side -ceq 'Guest') {
+                switch ($problem) {
+                    'peerDoor' { $release = $release -creplace 'door=12','door=13' }
+                    'peerReader' { $release = $release -creplace 'reader=2','reader=3' }
+                    'peerControl' { $release = $release -creplace 'control=0','control=-1' }
+                    'peerCard' { $release = $release -creplace 'card=39','card=40' }
+                    'writeGuest' { $release[-1] = $release[-1].Replace('local=1','local=2') }
+                    'twoOpens' { $release[-1] = $release[-1].Replace('opens=1','opens=2') }
+                    'changedCard' { $release[-1] = $release[-1].Replace('card=39','card=40') }
+                    'wrongOrder' { $release = $release[0,1,2,4,3,5] }
+                    'extra' { $release += '[Release] unexpected' }
+                }
+            } elseif ($problem -eq 'unchangedHost') { $release[-1] = $release[-1].Replace('local=2','local=1') }
+            if ($problem -cmatch "^(omit|repeat)$side([0-6])$") {
+                $mark = $release[[int]$Matches[2]]
+                if ($Matches[1] -ceq 'omit') { $release = $release -cne $mark } else { $release += $mark }
+            }
+            $lines += $release
+        } elseif ($problem -eq 'misplaced') { $lines += '[Release] Ready door=12 reader=2 local=1' }
         $exceptions = 0
         if ($side -eq 'Guest') {
             switch ($problem) {
@@ -89,8 +145,9 @@ function Test-RescueWrapper([string]$problem,[string]$Only,[int]$expectedSeed=31
     [IO.File]::Open($dummy,'Open','ReadWrite','None').Dispose()
     if (!$problem) {
         $wanted = @()
-        if ($Only -ne 'Host') { $wanted += "PASS rescue Guest seed=$expectedSeed layout=8877ABCD" }
-        if ($Only -ne 'Guest') { $wanted += "PASS rescue Host seed=$expectedSeed layout=A9F1DE63" }
+        if ($Only -eq 'Release') { $wanted += "PASS rescue Release seed=$expectedSeed layout=8877ABCD" }
+        if (!$Only -or $Only -eq 'Guest') { $wanted += "PASS rescue Guest seed=$expectedSeed layout=8877ABCD" }
+        if (!$Only -or $Only -eq 'Host') { $wanted += "PASS rescue Host seed=$expectedSeed layout=A9F1DE63" }
         if (!$Only) { $wanted += 'PASS rescue eligibility changed the Warehouses layout.' }
         if ((($output -cmatch '^PASS rescue ') -join '|') -cne ($wanted -join '|')) { throw "Wrong rescue proof ($output)." }
     }
@@ -125,7 +182,7 @@ function Invoke-SoloGuard([string[]]$Roots,[scriptblock]$Action) {
 [CmdletBinding()]
 param([switch]$Pair,[switch]$Campaign,[switch]$FacilityShuffle,[guid]$Session)
 if (!$Pair -or !$Campaign -or !$FacilityShuffle -or $env:RETUBED_COOP_TRIAL_SEED -cne "$expectedSeed" -or
-    $env:RETUBED_COOP_TRIAL_RESCUE_ROOM -cnotin 'guest','host' -or
+    $env:RETUBED_COOP_TRIAL_RESCUE_ROOM -cnotin 'guest','host','release' -or
     @(Get-ChildItem Env:RETUBED_COOP_TRIAL_*).Count -ne 2 -or
     (Test-Path Env:RETUBED_COOP_TRADE_INTERRUPT) -or (Test-Path Env:RETUBED_COOP_PURCHASE_LAB)) {
     throw 'Wrong rescue launcher settings.'
@@ -135,12 +192,28 @@ Write-RescueFixture $Session $env:RETUBED_COOP_TRIAL_RESCUE_ROOM
     Test-RescueWrapper
     Test-RescueWrapper -Only Guest -expectedSeed 313005872
     Test-RescueWrapper -Only Host
+    Test-RescueWrapper -Only Release
+    Test-RescueWrapper -Only Release -expectedSeed 313005872
+    Test-RescueWrapper misplaced Guest
+    foreach ($fault in 'wrongFlag','stringFlag','otherFlag','noCheckpoint','sameDoor','doorRange','readerRange',
+        'zeroCard','overflowCard','controlRange','earlyRelease','peerDoor','peerReader','peerControl','peerCard',
+        'writeGuest','twoOpens','changedCard','wrongOrder','extra','unchangedHost') {
+        Test-RescueWrapper $fault Release
+    }
+    foreach ($peerName in 'Host','Guest') {
+        $last = if ($peerName -eq 'Host') { 6 } else { 5 }
+        foreach ($index in 0..$last) {
+            Test-RescueWrapper "omit$peerName$index" Release
+            Test-RescueWrapper "repeat$peerName$index" Release
+        }
+    }
     Test-RescueWrapper guard
     Test-RescueWrapper identical
     Test-RescueWrapper hidden Host
     foreach ($fault in 'profile','role','local','route','seed','eligibility','lock','position','layout','count','duplicate','order','exception','crash','summary','missing') {
         Test-RescueWrapper $fault Guest
     }
+    Write-Host 'PASS rescue release marker order, exact pair, card, control and saved host flag.'
     Write-Host 'PASS isolated rescue pair roles, generation, placement, layouts and guard cleanup.'
 } finally {
     foreach ($key in $keep.Keys) {

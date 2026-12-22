@@ -9,6 +9,9 @@ namespace RetubedCoop
 {
     internal sealed partial class CampaignTravel
     {
+        private TrappedNPC trappedForRelease;
+        private Door[] releaseEntrances;
+
         // Inspect the generated plan before any door trial or guest cleanup.
         // The native layout modifier has already discarded its injectedRoom.
         private void CheckRescueLayout()
@@ -21,7 +24,7 @@ namespace RetubedCoop
             var run = Facility.Run;
             var level = run.GetCurrentLevel();
             var facility = Singleton<Facility>.I;
-            bool eligible = rescuedRole == "guest";
+            bool eligible = rescuedRole is "guest" or "release";
             int expectedSeed = run.seed switch
             {
                 313005738 => 1630029881,
@@ -33,7 +36,7 @@ namespace RetubedCoop
                 network.Sandbox || network.StageNumber != 0 || currentStage != 0 || !facility ||
                 network.CampaignSeed != run.seed || level == null || level.seed != expectedSeed ||
                 level.level.RefId != warehouse || network.RescueRoomEligible != eligible ||
-                trialRescueFlag != (client == eligible ? 2 : 1))
+                trialRescueFlag != (rescuedRole != "release" && client == eligible ? 2 : 1))
                 throw new InvalidOperationException($"Unexpected rescue trial context role={role} seed={run.seed} level={level?.seed}.");
 
             var rooms = facility.levelGen.level.layout.rooms
@@ -63,6 +66,11 @@ namespace RetubedCoop
                     locks++;
                 }
                 if (locks == 0) throw new InvalidOperationException("Canned Meat room has no entrance door.");
+                if (rescuedRole == "release")
+                {
+                    trappedForRelease = trapped[0];
+                    releaseEntrances = room.entranceDoors;
+                }
                 position = FormattableString.Invariant($"{room.position.x},{room.position.y},{room.verticalPosition},{room.rotation}");
             }
             Debug.Log($"[Rescue] Generated role={role} local={trialRescueFlag} rooms={rooms.Length} locks={locks} position={position}");

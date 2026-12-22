@@ -11,7 +11,7 @@ namespace RetubedCoop
 {
     internal sealed partial class CampaignTravel
     {
-        private const string RescueFlagId = "extref://footlong.base/FacilityFlag/CannedMeat";
+        internal const string RescueFlagId = "extref://footlong.base/FacilityFlag/CannedMeat";
 
         private string rescuedRole;
         private int trialRescueFlag;
@@ -23,13 +23,13 @@ namespace RetubedCoop
             if (string.IsNullOrEmpty(role)) return;
             string local = client ? "Guest" : "Host";
             var hub = UnityEngine.Object.FindFirstObjectByType<HubManager>();
-            if (!smoke || !FieldVendos.TrialProfile(local) || role is not ("guest" or "host") ||
+            if (!smoke || !FieldVendos.TrialProfile(local) || role is not ("guest" or "host" or "release") ||
                 Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT") != "1" ||
                 network.Sandbox || ShuffleAssembly == null || Transit.Requested || !hub ||
                 CampaignOrders.CannedMeatVisible(hub) || !CaptureRescueEligibility())
                 throw new InvalidOperationException("Expected a fresh disposable shuffled Hub for the rescue trial.");
             rescuedRole = role;
-            bool rescued = client == (role == "guest");
+            bool rescued = role != "release" && client == (role == "guest");
             if (rescued) CampaignOrders.SeedRescueTrial(hub,client);
             trialRescueFlag = FlagManager.GetFlagValue(RescueFlag());
             if (trialRescueFlag != (rescued ? 2 : 1)) throw new InvalidOperationException("Wrong local rescue state.");
@@ -45,8 +45,12 @@ namespace RetubedCoop
             patch.Patch(AccessTools.Method(state,"MoveNext"),
                 transpiler:new HarmonyMethod(typeof(CampaignTravel),nameof(RescueLayoutRead)));
             if (client)
-                patch.Patch(AccessTools.Method(typeof(TrappedNPC),"SetFree"),
+            {
+                var permit = new HarmonyMethod(typeof(FacilityDoors),nameof(FacilityDoors.PermitRelease));
+                patch.Patch(AccessTools.Method(typeof(TrappedNPC),"SetFree"),prefix:permit,
                     transpiler:new HarmonyMethod(typeof(CampaignTravel),nameof(RescueGuestWrite)));
+                patch.Patch(AccessTools.Method(typeof(TrappedNPC),"ConversationEnded"),prefix:permit);
+            }
             else network.CaptureRescueRoom = () =>
                 network.RecoveryStage > 0 && network.StageNumber == network.RecoveryStage &&
                 Transit?.ResumeStage == network.StageNumber && Transit.SavedRescueRoomEligible is bool saved
@@ -62,6 +66,10 @@ namespace RetubedCoop
             active != null && active.network.CampaignSeed.HasValue && !active.network.Sandbox &&
             flag && flag.RefId.RefId == RescueFlagId;
 
+        internal static bool GuestRescueStage(FacilityFlagDef flag) =>
+            InRescueStage(flag) && active.client && active.network.RescueRoomEligible &&
+            Facility.Run?.GetCurrentLevel()?.level.RefId == "extref://footlong.base/FLevel_Bunker3_Warehouses";
+
         private static int ReadRescueFlag(FacilityFlagDef flag)
         {
             // An already-opened room must still regenerate for cold rejoin.
@@ -74,7 +82,7 @@ namespace RetubedCoop
             {
                 int local = FlagManager.GetFlagValue(flag);
                 if (++active.rescueReads != 1 || active.currentStage != 0 || local != active.trialRescueFlag ||
-                    eligible != (active.rescuedRole == "guest"))
+                    eligible != (active.rescuedRole is "guest" or "release"))
                     throw new InvalidOperationException("Incorrect host decision during rescue room generation.");
                 Debug.Log($"[Rescue] Layout role={(active.client ? "Guest" : "Host")} local={local} eligible={eligible} effective={effective}");
             }

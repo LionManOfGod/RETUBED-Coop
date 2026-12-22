@@ -114,6 +114,7 @@ namespace RetubedCoop
             if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TWO_BUTTONS") == "1")
                 AddTrialControl();
             active = this;
+            FindCaptive();
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
             if (guest) session.DoorsReceived += Apply;
@@ -202,7 +203,9 @@ namespace RetubedCoop
             if (Vector3.Distance(point, Point(pose.Head)) > 1.8f ||
                 Mathf.Min(Vector3.Distance(point, Point(pose.LeftHand)),
                     Vector3.Distance(point, Point(pose.RightHand))) > .45f) return;
-            if (trial)
+            if (trial && releasePending && done)
+                ObserveReleasePress(player,index,ordinal);
+            else if (trial)
             {
                 selected = index;
                 selectedControl = ordinal;
@@ -213,9 +216,10 @@ namespace RetubedCoop
             finally { remoteButton = null; }
         }
 
-        private void Apply(byte[] packet, int offset, int count)
+        private void Apply(byte[] packet, int offset, int count, bool? released)
         {
             if (count != entries.Length) return;
+            if (released == true) releaseConfirmed = true;
             received = true;
             for (int i = 0; i < entries.Length; i++)
             {
@@ -232,6 +236,7 @@ namespace RetubedCoop
         {
             now = time;
             if (session == null) return;
+            if (guest && releaseConfirmed) CaptiveState();
             if (!guest && now >= nextSend)
             {
                 nextSend = now + 100;
@@ -240,10 +245,11 @@ namespace RetubedCoop
                     var door = entries[i].Door;
                     if (door) flags[i] = (byte)((door.IsNotOpen ? 0 : 1) | (door.IsLocked ? 2 : 0));
                 }
-                session.PublishDoors(flags, CaptureLocks());
+                session.PublishDoors(flags, CaptureLocks(), CaptiveState());
                 PublishReaders();
             }
             if (!trial || session.Tracks.Count == 0) return;
+            if (done && releasePending) { CheckRelease(); return; }
             if (done) { if (testPayment) CheckPayment(); else CheckCards(); return; }
             if (started == 0) started = now;
             if (now - started > 20000) throw new TimeoutException("Facility door trial stalled at " + selected);
@@ -324,10 +330,11 @@ namespace RetubedCoop
             }
         }
 
-        public bool Verified => done && !testPayment && !testCards;
+        public bool Verified => done && !testPayment && !testCards && !releasePending;
 
         public PoseFrame Reach(PoseFrame frame)
         {
+            if (done && guest && releasePending) return ReleasePose(frame);
             if (done && guest && testPayment) return PayPose(frame);
             if (done && guest && testCards) return CardPose(frame);
             if (!trial || !guest || selected < 0 || done) return frame;
@@ -356,6 +363,8 @@ namespace RetubedCoop
             session.DoorPressed -= Handle;
             session.DoorsReceived -= Apply;
             if (active == this) active = null;
+            RestoreCaptiveTalk();
+            StopRelease();
             StopReaders();
             StopLocks();
             patch.UnpatchSelf();

@@ -332,7 +332,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 67 |
+| 2 | Version 68 |
 | 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -1257,7 +1257,14 @@ Both clients enumerate up to 200 active doors in world position and yaw
 order. The map check includes door transforms and each control's action. For multiple controls it also includes position rounded to centimetres and forward vector. Only otherwise indistinguishable controls use the hierarchy path and component ordinal. The host
 sends type 10 every 100 ms. Each snapshot carries a 240-byte base.
 Byte 32 starts the sequence word. The next word contains the door count
-in its low 16 bits and the coin lock count in its high 16 bits.
+in its low byte and the coin lock count in its high 16 bits. Protocol 68
+uses bit 8 for a known Canned Meat encounter and bit 9 for release.
+Reject release without a known encounter, reserved bits 10–15 and any
+encounter bits during sandbox or an ineligible stage. The host repeats
+the release even after the door closes. The guest latches release for
+this facility only and invokes native departure without writing the
+host's progress to the guest profile. A closed door can therefore report
+a freed NPC. A missed room roll sends neither bit.
 One byte per door starts at offset 40. Bit 0 is desired
 open and bit 1 is locked. Guests discard stale snapshots and apply native
 lock and animation targets. The host owns automatic closing.

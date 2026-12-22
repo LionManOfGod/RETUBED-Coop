@@ -41,7 +41,7 @@ namespace RetubedCoop
         private void PrepareCards()
         {
             readerIndex = Array.FindIndex(readers, r => TrialExitReaders
-                ? TrialExitReaders.locks.Contains(r)
+                ? TrialExitReaders.locks.Contains(r) && (!releasePending || r.isActiveAndEnabled)
                 : (lockAsset.GetValue(r) as SecLockDef)?.name == "SecLock_L2");
             if (readerIndex < 0) throw new InvalidOperationException("Missing trial keycard reader.");
             var reader = readers[readerIndex];
@@ -54,7 +54,7 @@ namespace RetubedCoop
             discard = pickup + Vector3.up * .35f;
             var defs = ContentLoadManager.GetAssetsOfType<ItemDef>();
             low = defs.First(d => d.name == "SecCard_L0");
-            high = TrialExitReaders ? defs.First(d =>
+            high = releasePending ? defs.First(d => d.name == "SecCard_L1") : TrialExitReaders ? defs.First(d =>
             {
                 if (!d.name.StartsWith("SecCard_", StringComparison.Ordinal)) return false;
                 var handle = d.Prefab.GetHandle();
