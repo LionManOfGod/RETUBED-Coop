@@ -1,6 +1,6 @@
-# Deliver a single cell, then verify the active order in a fresh restored pair.
+# Verify partial or completed guest deliveries, then reopen the exact slot on a fresh pair.
 [CmdletBinding()]
-param()
+param([switch]$Second)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/SoloGuard.ps1"
 $project = Split-Path -Parent $PSScriptRoot
@@ -23,12 +23,15 @@ try {
         $original = [guid]::NewGuid()
         $restored = [guid]::NewGuid()
         $env:RETUBED_COOP_TRIAL_SEED = '-2000510018'
-        $env:RETUBED_COOP_TRIAL_GIVE = 'threat'
+        $env:RETUBED_COOP_TRIAL_GIVE = if ($Second) { 'threat2' } else { 'threat' }
         & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $original
+        if ($Second) { & "$PSScriptRoot/VerifyTwoAccounts.ps1" -Profile $original }
         & "$PSScriptRoot/RestorePair.ps1" -SourceProfile $original -NewProfile $restored
-        $env:RETUBED_COOP_TRIAL_GIVE = 'threat-read'
+        $env:RETUBED_COOP_TRIAL_GIVE = if ($Second) { 'threat2-read' } else { 'threat-read' }
         & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $restored
+        if ($Second) { & "$PSScriptRoot/VerifyTwoAccounts.ps1" -Profile $restored -BeforeProfile $original }
     }
+    if ($Second) { Write-Host 'PASS Threat Assessment 2 retained both payments after restart.'; return }
     Write-Host 'PASS Threat Assessment 1 retained the guest delivery across backup and restart.'
 } finally {
     $plugin.Dispose()

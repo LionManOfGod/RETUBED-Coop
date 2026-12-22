@@ -27,6 +27,7 @@ namespace RetubedCoop
 
         internal PoseFrame Reach(PoseFrame frame)
         {
+            if (ThreatTwo) return ReachTwo(frame);
             if (releaseGrip)
             {
                 releaseGrip = false;
@@ -50,6 +51,7 @@ namespace RetubedCoop
         internal void Test(long now,uint itemId,CampaignStorage storage,CampaignOrders orders)
         {
             if (!testing || done) return;
+            if (ThreatTwo) { TestTwo(now,storage,orders); return; }
             if (ThreatTrial) { TestThreat(now,storage,orders); return; }
             if (RewardTrial)
             {
@@ -150,6 +152,7 @@ namespace RetubedCoop
         private void EndTrial()
         {
             if (RewardTrial && Singleton<EventTracker>.I) Singleton<EventTracker>.I.OnEventTracked.RemoveListener(ObserveGive);
+            if (ThreatTwo && Singleton<EventTracker>.I) Singleton<EventTracker>.I.OnEventTracked.RemoveListener(ObserveTwo);
             if (ThreatTrial && Singleton<EventTracker>.I) Singleton<EventTracker>.I.OnEventTracked.RemoveListener(ObserveThreat);
             objective?.Dispose();
             if (behavior) Object.Destroy(behavior);

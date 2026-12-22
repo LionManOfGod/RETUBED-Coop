@@ -60,7 +60,7 @@ if ($hub -notin $objectives -or $hub -in (Get-SelectedPlanNames -Work C3) -or $h
 }
 $hubAction = ($doors | Where-Object Session -eq $hub).Action
 foreach ($case in './scripts/Start-Hub.ps1 -Pair -Campaign','GREETING=1 ASSIGNMENT=1 TWO_BUTTONS=1',
-                  'GREETING=1 ASSIGNMENT=story','GIVE=1','GIVE=reward','./tests/CheckThreat.ps1') {
+                  'GREETING=1 ASSIGNMENT=story','GIVE=1','GIVE=reward','./tests/CheckThreat.ps1','./tests/CheckThreat.ps1 -Second') {
     if (!$hubAction.Contains($case)) { throw "Missing Hub case $case" }
 }
 $travel = ($doors | Where-Object Session -eq 'Shuffled recovery').Action

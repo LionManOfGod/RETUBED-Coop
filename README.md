@@ -1052,6 +1052,13 @@ The NPC must take one pistol ammo cell from the guest. The host must retain
 one delivery, zero kills and no assignment payout. The metal container is
 checked for eligibility only. The guest uses a scripted grip.
 
+Run `./tests/CheckThreat.ps1 -Second` on a fresh pair for Threat Assessment 2.
+The guest holds a pistol cell and a shotgun cell. The NPC must take the
+pistol cell alone, reject a second pistol cell, then take the shotgun cell.
+Each account must receive 100 XP once for the assignment. The test allows
+25 XP separately for the tutorial and checks both saved accounts after
+reopening the slot in new processes. This trial also skips story prerequisites.
+
 For the complete desktop recovery check, close the solo game and run
 `./tests/CheckTradeRecovery.ps1 -CheckObjectives`, then
 `./tests/CheckTradeRecovery.ps1 -InterruptExtract -ArmsOrder` for

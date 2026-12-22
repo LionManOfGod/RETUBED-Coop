@@ -22,6 +22,7 @@ function Test-ThreatCase {
 }
 
 function Test-ThreatWrapper {
+    param([switch]$TestSecond)
     $fakeProject = "$root/ModDev/Coop"
     $fakeTests = [IO.Directory]::CreateDirectory("$fakeProject/tests").FullName
     $fakeScripts = [IO.Directory]::CreateDirectory("$fakeProject/scripts").FullName
@@ -46,15 +47,31 @@ if (!$Pair -or !$Campaign -or !$Session -or $Session -eq [guid]::Empty -or
     $env:RETUBED_COOP_TRIAL_SEED -cne '-2000510018' -or
     $env:RETUBED_COOP_TRADE_INTERRUPT -or $env:RETUBED_COOP_PURCHASE_LAB -or
     @(Get-ChildItem Env:RETUBED_COOP_TRIAL_*).Count -ne 2) { throw 'Invalid synthetic trial settings.' }
-if ($env:RETUBED_COOP_TRIAL_GIVE -ceq 'threat') {
+if ($env:RETUBED_COOP_TRIAL_GIVE -ceq $fixturePair.Mode) {
     $steps.Add('write')
     if (!$seen.Add($Session)) { throw 'Reused writer profile.' }
     $fixturePair.Writer = $Session
-} elseif ($env:RETUBED_COOP_TRIAL_GIVE -ceq 'threat-read') {
+} elseif ($env:RETUBED_COOP_TRIAL_GIVE -ceq ($fixturePair.Mode + '-read')) {
     $steps.Add('read')
     if ($Session -ne $fixturePair.Copy -or $Session -eq $fixturePair.Writer) { throw 'Wrong restored profile.' }
     if ($fault -eq 'reader') { throw 'Synthetic reader failed.' }
 } else { throw 'Wrong synthetic trial mode.' }
+'@
+    Set-Content -LiteralPath "$fakeTests/VerifyTwoAccounts.ps1" -Value @'
+[CmdletBinding()]
+param([guid]$Profile,[guid]$BeforeProfile)
+if ($fixturePair.Mode -cne 'threat2') { throw 'Unexpected TA2 account verification.' }
+if ($PSBoundParameters.ContainsKey('BeforeProfile')) {
+    if (!$fixturePair.Copy -or $Profile -ne $fixturePair.Copy -or $BeforeProfile -ne $fixturePair.Writer) {
+        throw 'Wrong restored account comparison.'
+    }
+    $steps.Add('compare')
+    if ($fault -eq 'comparison') { throw 'Synthetic account comparison failed.' }
+} else {
+    if (!$fixturePair.Writer -or $Profile -ne $fixturePair.Writer) { throw 'Wrong original account profile.' }
+    $steps.Add('verify')
+    if ($fault -eq 'accounts') { throw 'Synthetic writer account check failed.' }
+}
 '@
     Set-Content -LiteralPath "$fakeTests/RestorePair.ps1" -Value @'
 [CmdletBinding()]
@@ -84,27 +101,40 @@ $fixturePair.Copy = $NewProfile
             $saved[$key] = [Environment]::GetEnvironmentVariable($key)
             [Environment]::SetEnvironmentVariable($key,$inherited[$key])
         }
-        foreach ($fault in 'none','source','reuse','reader') {
+        $faults = @('none','source','reuse','reader')
+        $options = @{}
+        $trialMode = 'threat'
+        if ($TestSecond) {
+            $faults += 'accounts','comparison'
+            $options.Second = $true
+            $trialMode = 'threat2'
+        }
+        foreach ($fault in $faults) {
             if ($fault -eq 'reuse') {
                 foreach ($key in 'RETUBED_COOP_TRIAL_GIVE','RETUBED_COOP_TRIAL_SEED') {
                     $inherited[$key] = $null
                     [Environment]::SetEnvironmentVariable($key,[NullString]::Value)
                 }
             }
-            $fixturePair = @{}
+            $fixturePair = @{Mode=$trialMode}
             $steps = [Collections.Generic.List[string]]::new()
             $expected = switch ($fault) {
                 'source' { 'Wrong restore source.' }
                 'reuse' { 'Reused restore destination.' }
                 'reader' { 'Synthetic reader failed.' }
+                'accounts' { 'Synthetic writer account check failed.' }
+                'comparison' { 'Synthetic account comparison failed.' }
             }
             $errorText = $null
-            try { & "$fakeTests/CheckThreat.ps1" 6>$null }
+            try { & "$fakeTests/CheckThreat.ps1" @options 6>$null }
             catch { $errorText = $_.Exception.Message }
             if ($errorText -cne $expected) { throw "Unexpected wrapper result for $fault ($errorText)." }
-            $order = if ($fault -in 'source','reuse') { 'guard write restore finally' }
-                     else { 'guard write restore read finally' }
-            if (($steps -join ' ') -cne $order) { throw "Wrong wrapper order for $fault." }
+            $order = 'guard write'
+            if ($TestSecond) { $order += ' verify' }
+            if ($fault -ne 'accounts') { $order += ' restore' }
+            if ($fault -in 'none','reader','comparison') { $order += ' read' }
+            if ($TestSecond -and $fault -in 'none','comparison') { $order += ' compare' }
+            if (($steps -join ' ') -cne "$order finally") { throw "Wrong wrapper order for $trialMode $fault ($steps)." }
             foreach ($key in $inherited.Keys) {
                 if ([Environment]::GetEnvironmentVariable($key) -cne $inherited[$key]) {
                     throw "Wrapper leaked $key after $fault."
@@ -209,6 +239,7 @@ try {
     $data.ObjectiveProgress[$give] = 1
     Test-ThreatCase @reopen
     Test-ThreatWrapper
+    Test-ThreatWrapper -TestSecond
     Write-Host 'PASS synthetic threat wrapper isolation, profile handoff and failure handling.'
     Write-Host 'PASS synthetic Threat Assessment delivery, paired cell identity, checkpoint and reopen evidence.'
 } finally {

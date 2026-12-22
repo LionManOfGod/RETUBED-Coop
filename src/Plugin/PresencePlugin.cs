@@ -38,6 +38,8 @@ namespace RetubedCoop
         private PersonalRewards personal;
         private bool rewardTriggered;
         private string StoreRestart => smoke && pair && campaign != null ? Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") : null;
+        private bool ReadSecondDelivery => smoke && pair && campaign != null &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") == "threat2-read";
         private string PayoutRestart => smoke && pair && campaign != null ? Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PAYOUT") : null;
         private bool RewardTrial => smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REWARD") == "1";
         private CampaignWrist wrist;
@@ -371,7 +373,7 @@ namespace RetubedCoop
                     if (!session.Playing && !UnityEngine.Object.FindFirstObjectByType<HubManager>()) return;
                     if (session.Playing && !session.Sandbox && !UnityEngine.Object.FindFirstObjectByType<Facility>()) return;
                     if (smoke && pair && campaign != null && !session.Playing && !returned &&
-                        Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") is "threat" or "threat-read" &&
+                        Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") is "threat" or "threat-read" or "threat2" or "threat2-read" &&
                         !OrderDeliveries.PrepareThreatHub(guest)) return;
                     player = UnityEngine.Object.FindFirstObjectByType<Player>();
                     if (!player) return;
@@ -468,8 +470,8 @@ namespace RetubedCoop
                         }
                         else if (campaign != null && !session.Playing)
                         {
-                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested || (RejoinTrial != null && !TradePark) || PayoutRestart != null || StoreRestart == "read" || CashRestart);
-                            stashPanel = new StashPanel(session, items, shared, smoke && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
+                            storage?.OpenHub(items, player, shared, returned || ReadSecondDelivery || campaign.Transit.Requested || (RejoinTrial != null && !TradePark) || PayoutRestart != null || StoreRestart == "read" || CashRestart);
+                            stashPanel = new StashPanel(session, items, shared, smoke && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
                         }
                         if (campaign != null && !session.Sandbox) stores = new SharedStores(session,squad,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
@@ -547,7 +549,7 @@ namespace RetubedCoop
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && stashPanel?.Verified == true) deliveries?.Test(now,stashPanel.Redrawn,storage,orders);
                 if (smoke && !returned && stashPanel != null)
-                    campaign.TrialStashDone = deliveries?.Ready != false && difficulty.Ready && (guest || greetings?.Ready != false) && StoreRestart == null && PayoutRestart == null &&
+                    campaign.TrialStashDone = !ReadSecondDelivery && deliveries?.Ready != false && difficulty.Ready && (guest || greetings?.Ready != false) && StoreRestart == null && PayoutRestart == null &&
                         (TradeTrial ? TradePark && stashPanel.Verified && tradePark.HubReady : RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
                         shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
                             s.Hand == Side.Right && HandoffTrial.Equipped(s) &&
@@ -605,7 +607,7 @@ namespace RetubedCoop
                         if (shared != null && guest)
                         {
                             if (smoke && sandboxItems != null) frame = sandboxItems.Reach(frame, now);
-                            else if (smoke && stashPanel != null)
+                            else if (smoke && stashPanel != null && !(stashPanel.Verified && deliveries?.ThreatTwo == true))
                                 frame = stores?.Testing == true && stashPanel.Verified ? stores.Reach(frame) : stashPanel.Reach(frame);
                             else if (handoff != null) frame = handoff.Reach(shared, appearance.Mounts(frame), now);
                             else if (!smoke)
@@ -733,10 +735,18 @@ namespace RetubedCoop
                         voice = null;
                     }
                 }
-                if (deliveries?.ThreatTrial == true)
+                if (deliveries != null && (deliveries.ThreatTrial || ReadSecondDelivery))
                 {
-                    if (!deliveries.ThreatDone) return;
-                    if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 5500 : 6500);
+                    if (ReadSecondDelivery)
+                    {
+                        // A peer can close cleanly while this side is finishing its observation window.
+                        if (hubVerifiedAt == 0 && (!session.ProfilesReady || session.Tracks.Count != 1)) return;
+                        if (!session.HasPage || session.StashCount != 0 || session.LocalBalance != 0 ||
+                            (session.EarnedXP != 100 && session.EarnedXP != 125)) return;
+                        if (!guest && hubVerifiedAt == 0) deliveries.VerifyRestoredTwo();
+                    }
+                    else if (!deliveries.ThreatDone) return;
+                    if (hubVerifiedAt == 0) hubVerifiedAt = now + (deliveries.ThreatTwo ? (guest ? 15000 : 16200) : (guest ? 5500 : 6500));
                     if (now < hubVerifiedAt) return;
                     Logger.LogInfo("[Delivery] PASS threat Hub complete");
                     StopSession();

@@ -30,7 +30,8 @@ namespace RetubedCoop
             this.session = session;
             this.clock = clock;
             RewardTrial = trial == "reward";
-            ThreatTrial = trial is "threat" or "threat-read";
+            ThreatTwo = trial == "threat2";
+            ThreatTrial = ThreatTwo || trial is "threat" or "threat-read";
             threatRead = trial == "threat-read";
             testing = RewardTrial || ThreatTrial || trial == "1";
             try

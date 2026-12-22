@@ -2,6 +2,32 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 65 Threat Assessment 2
+
+On 2026-12-21 the initial two-hand trial (235140/235152) passed with
+pistol cell 7, shotgun cell 8 and spare pistol cell 9. The saved host
+had 125 XP including the tutorial, and the guest had 100. The trial now
+sends a right-hand release before selecting the spare even when the first
+retirement and replacement arrive in the same network update.
+
+`./tests/CheckThreat.ps1 -Second` passed on DLL SHA256
+`674A5A122CAB115F0ACD69F02E8C1318DEA235B00BDEA46142E340A1453E4597`.
+Host 235348 and guest 235401 recorded the same three cell IDs. The first
+handoff advanced only the pistol goal and left the shotgun cell in the
+guest's other hand. The repeated pistol offer produced negative priority.
+The next handoff retired the shotgun cell while the guest retained the
+spare. Both players earned 100 XP for this order. The account reader
+allowed the separate tutorial receipt and found no pending payout.
+
+Fresh processes 235450/235502 restored the completed objectives without
+another handoff. Both account files matched byte for byte. All 18 solo
+entries matched across both locations. After this run the reader's
+shutdown timer stopped requiring peer presence once both profiles were
+ready. The XP and inventory checks still run during shutdown.
+
+This uses scripted grips, Hub activation and order start. It does not
+exercise natural acceptance, two competing players or physical controllers.
+
 ## Protocol 65 Threat Assessment 1
 
 On 2026-12-21 fresh Hub trials 233806 and 233950 exposed the inactive

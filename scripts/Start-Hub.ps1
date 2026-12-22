@@ -295,9 +295,9 @@ try {
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_GIVE -in 'threat','threat-read') {
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_GIVE -in 'threat','threat-read','threat2','threat2-read') {
             if (!$log -or $log.LastWriteTime -lt $started -or
-                !(Select-String -LiteralPath $log.FullName -SimpleMatch "$Session" -Quiet) -or
+                !(Select-String -LiteralPath $log.FullName -SimpleMatch "user data folder (-recomp-userdata): $profile" -Quiet) -or
                 !(Select-String -LiteralPath "$($log.FullName).summary.txt" -Pattern '^exceptions: 0 ' -Quiet) -or
                 (Select-String -LiteralPath $log.FullName -Pattern '^\[Error\s+:RETUBED Co-op\]' -Quiet) -or
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Delivery] PASS threat Hub complete' -Quiet)) {
@@ -307,8 +307,13 @@ try {
                 $peer = Get-ChildItem "$project/build/lab/PairGuest/logs" -Filter 'player_*.log' |
                     Sort-Object LastWriteTime -Descending | Select-Object -First 1
                 if (!$peer -or $peer.LastWriteTime -lt $started -or
-                    !(Select-String -LiteralPath $peer.FullName -SimpleMatch "$Session" -Quiet)) { throw 'Wrong guest log.' }
-                & "$project/tests/VerifyThreat.ps1" -Profile $Session -HostLog $log.FullName -GuestLog $peer.FullName -Reopen:($env:RETUBED_COOP_TRIAL_GIVE -eq 'threat-read')
+                    !(Select-String -LiteralPath $peer.FullName -SimpleMatch "user data folder (-recomp-userdata): $project\build\lab\PairGuest\profiles\$Session" -Quiet)) { throw 'Wrong guest log.' }
+                $proof = @{ Profile=$Session; HostLog=$log.FullName; GuestLog=$peer.FullName }
+                if ($env:RETUBED_COOP_TRIAL_GIVE -in 'threat2','threat2-read') {
+                    & "$project/tests/VerifyTwo.ps1" @proof -Reopen:($env:RETUBED_COOP_TRIAL_GIVE -eq 'threat2-read')
+                } else {
+                    & "$project/tests/VerifyThreat.ps1" @proof -Reopen:($env:RETUBED_COOP_TRIAL_GIVE -eq 'threat-read')
+                }
             }
             Write-Host "PASS threat delivery $($log.Name)"
             return
