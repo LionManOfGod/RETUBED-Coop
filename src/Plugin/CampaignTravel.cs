@@ -609,6 +609,11 @@ namespace RetubedCoop
                 cardExitId = 0;
                 if (AlternateTrial && currentStage == 1 && next == Facility.Run.GetNextLevel())
                     throw new InvalidOperationException("Alternate handle selected the default route.");
+                // A guest can receive the next Load before it ever ticks Play
+                // (lost Play, or both packets in one pump). The host already
+                // accepted this layout. Retire its checkpoint before the next
+                // scoreboard writes another, while the current scores still match.
+                if (guest) Transit.Arrived(nextLoad:true);
                 expectedLevel = next;
                 TrialExit = checkedStage = respawnChecked = false;
                 standingHead = default;
@@ -630,6 +635,9 @@ namespace RetubedCoop
                 if (scoreboardAt == 0) scoreboardAt = now + 1000;
                 if (now < scoreboardAt) return true;
                 Transit.Stage(expectedLevel,currentStage);
+                Transit.DeferArrivalTrial = smoke && guest && ChainTrial && currentStage == 1 &&
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == "write" &&
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DELAY_ARRIVAL") == "1";
                 continuing = false;
                 if (smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == "write" &&
                     (!ChainTrial || currentStage == 2))

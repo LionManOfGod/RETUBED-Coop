@@ -1,8 +1,10 @@
 [CmdletBinding()]
-param([switch]$ThirdFacility)
+param([switch]$ThirdFacility,[switch]$DelayedArrival)
+if ($DelayedArrival) { $ThirdFacility = [switch]$true }
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $chain = $env:RETUBED_COOP_TRIAL_CHAIN
+$delay = $env:RETUBED_COOP_TRIAL_DELAY_ARRIVAL
 $steps = if ($ThirdFacility) { 2 } else { 1 }
 $old = $env:RETUBED_COOP_TRIAL_TRANSIT
 $seed = $env:RETUBED_COOP_TRIAL_SEED
@@ -13,9 +15,27 @@ try {
     $env:RETUBED_COOP_TRIAL_SEED = '-2000510018'
     $env:RETUBED_COOP_TRIAL_NEXT = '1'
     $env:RETUBED_COOP_TRIAL_CHAIN = [int]$ThirdFacility.IsPresent
+    $env:RETUBED_COOP_TRIAL_DELAY_ARRIVAL = [int]$DelayedArrival.IsPresent
     $env:RETUBED_COOP_TRIAL_TRANSIT = 'write'
     Write-Host "Capture profile $write"
     & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $write
+    if ($DelayedArrival) {
+        $guestLog = Get-ChildItem "$project/build/lab/PairGuest/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $events = @(Select-String -LiteralPath $guestLog.FullName -SimpleMatch -Pattern @(
+            '[Transit] Deferring guest checkpoint retirement until next Load.',
+            '[Transit] PASS next Load retired prior guest checkpoint.',
+            '[Transit] Saved scores levels=2 '
+        ))
+        if ($events.Count -ne 3 -or $events[0].Line -notmatch 'Deferring' -or
+            $events[1].Line -notmatch 'PASS next Load' -or $events[2].Line -notmatch 'Saved scores') {
+            throw 'Expected delayed guest arrival, retirement and a new checkpoint in order.'
+        }
+        $savedTransit = @(Get-ChildItem "$project/build/lab/PairGuest/profiles/$write/coop/transit/*.json")
+        if ($savedTransit.Count -ne 1 -or (Get-Content -LiteralPath $savedTransit[0].FullName -Raw | ConvertFrom-Json).Stage -ne 2) {
+            throw 'Expected only the third facility guest checkpoint.'
+        }
+        Write-Host 'PASS next Load retired the delayed guest checkpoint before staging the third facility.'
+    }
     function Get-TravelGear([string]$action) {
         $log = Get-ChildItem "$project/build/lab/PairHost/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         $moves = @(Select-String -LiteralPath $log.FullName -Pattern "^\[Carry\] $action (.+ instance=-?\d+)$")
@@ -63,4 +83,5 @@ try {
     $env:RETUBED_COOP_TRIAL_SEED = $seed
     $env:RETUBED_COOP_TRIAL_NEXT = $next
     $env:RETUBED_COOP_TRIAL_CHAIN = $chain
+    $env:RETUBED_COOP_TRIAL_DELAY_ARRIVAL = $delay
 }

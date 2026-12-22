@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 62 delayed facility arrival
+
+`./tests/TravelRestart.ps1 -DelayedArrival` passed in the two-process desktop lab with seed `-2000510018`. Guest `player_20261221_185645.log` deferred checkpoint retirement. The next validated load cleared the prior checkpoint before the stage 2 save. Host `player_20261221_185633.log` and the guest both stopped at the scoreboard. Fresh host `player_20261221_185818.log` restored 2255 points and guest `player_20261221_185831.log` restored 2050. Warehouses matched, including 32 actors and three carried items. The host reopened one run with score 2805. The test delays a callback and does not simulate WAN packet loss.
+
 ## Protocol 62 interrupted pickups and voice
 
 Two desktop clients used disposable profiles on loopback. Both restart tests interrupted the host process after the guest had joined and verified the recovered slot in fresh profiles.

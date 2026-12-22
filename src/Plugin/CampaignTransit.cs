@@ -202,15 +202,28 @@ namespace RetubedCoop
             Debug.Log("[Transit] PASS original guest rig and belt identities.");
         }
 
-        internal void Arrived()
+        internal bool DeferArrivalTrial;
+
+        internal void Arrived(bool nextLoad = false)
         {
             if (pending == null) return;
+            if (DeferArrivalTrial && !nextLoad)
+            {
+                Debug.Log("[Transit] Deferring guest checkpoint retirement until next Load.");
+                return;
+            }
             if (resume?.Version == 2)
             {
                 VerifyScores(Facility.Run,resume);
                 Debug.Log($"[Transit] Restored scores levels={resume.Completed.Length} total={resume.TotalScore}");
             }
             File.Delete(pending);
+            if (DeferArrivalTrial)
+            {
+                if (File.Exists(pending)) throw new IOException("Prior guest checkpoint still present.");
+                Debug.Log("[Transit] PASS next Load retired prior guest checkpoint.");
+                DeferArrivalTrial = false;
+            }
             pending = null;
             resume = null;
             Recovery = Guid.Empty;
