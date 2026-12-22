@@ -269,8 +269,7 @@ network restriction. There is no automatic fallback to LAN.
 After receiving a private stash page and a live pose, the guest calls
 the native extruder once. An explicit Hub disconnect sends type 22
 with just the session header three times. The host retires the stream
-ID and releases its profile for rejoin. The host can also reclaim a
-profile after its previous route expires. A host disconnect closes
+ID and releases its profile for rejoin. After a timeout, a new stream ID must present the same room key to reclaim the profile. A host disconnect closes
 the room. Discovery stops when the campaign begins.
 
 ## Wire format
@@ -1015,8 +1014,10 @@ Balances are sent to individual clients over the trusted lab transport.
 ## Host campaign accounts
 
 Type 18 is an 80-byte private profile announcement with the 16-byte GUID
-at offset 32 and a random 32-byte session key at 48. The key stays in
-memory and is sent only to the host. Guests send this every 350 ms
+at offset 32 and a 32-byte room key at 48. A guest derives it from a local
+secret in `guest.ticket.hub` using HMAC-SHA256 over the session, room,
+profile and host endpoint. Campaign exports exclude the secret. Only
+the room key goes to the host. Guests send this every 350 ms
 in the Hub until departure. The host requires a matching tracked endpoint,
 binds a profile once per session and waits for all active bindings before
 departure. The host keeps its own account in a separate namespace.
@@ -1076,6 +1077,11 @@ reference and seed. The game receives the saved player state immediately
 before scene exit. Gear is rebound using current peer IDs and checked
 against the original account and stash contents. Layout agreement retires
 the file before shared gear is debited. This covers the scoreboard window.
+Each peer stages validated JSON under a name containing its transition
+key and SHA-256 checksum. Recovery accepts a complete staged file only if
+the key, role, party, route and saved state validate. Promotion repeats
+the checksum and collision checks. An incomplete write or two candidates
+for the same key prevent resumption. Older final checkpoints remain readable.
 There is no cross-PC atomic commit when one PC exits earlier than another.
 
 ## Completed campaign runs
@@ -1172,7 +1178,7 @@ host writer and trusted co-op peers.
 ## Facility doors
 
 Both clients enumerate up to 200 active doors in world position and yaw
-order. The map check includes door transforms and control counts. The host
+order. The map check includes door transforms and each control's action. For multiple controls it also includes position rounded to centimetres and forward vector. Only otherwise indistinguishable controls use the hierarchy path and component ordinal. The host
 sends type 10 every 100 ms. Each snapshot carries a 240-byte base.
 Byte 32 starts the sequence word. The next word contains the door count
 in its low 16 bits and the coin lock count in its high 16 bits.
@@ -1191,11 +1197,11 @@ Only registered facility coin locks use this path. ATMs keep their separate
 account rules.
 
 Guest presses use type 11, a 48-byte request with sequence, tracked frame
-time, door index and the guest's health revision at offset 44. A press repeats for up to 350 ms. The host checks
+time, door index at byte 40, control ordinal at byte 41 and the guest's health revision at offset 44. Bytes 42 and 43 must be zero. A press repeats for up to 350 ms. The host checks
 the endpoint, sequence, rate, tracking age and player state. It requires
 an active unlocked control within 45 cm of either hand and 1.8 m of the
-head. The closest eligible open, close or toggle control runs its native
-press behavior. Guest ranged activation and arbitrary scripted button
+head. The host runs the specified open, close or toggle control's native
+press behavior. A closer button cannot replace an ineligible one. Guest ranged activation and arbitrary scripted button
 side effects remain open.
 
 ### Security cards
@@ -1514,7 +1520,8 @@ three-round magazine and a suppressor.
 A fresh pose from the original guest ID and party endpoint requests a
 return. The host sends type 46 (200 bytes) with the last accepted sequence,
 head pose, height, 32 dropped item tokens and the outfit sequence at byte 196.
-The sequence identifies the magazine that belonged to a transferred gun. The guest teleports once,
+The sequence identifies the magazine and accessories that belonged to a transferred gun.
+The guest checks all affected items before teleporting. If a changed assembly cannot be separated safely, a wrist message requests a correction. The host holds the avatar until a complete receipt arrives. Older anchors and smaller transfer masks on the same anchor cannot release that hold. The guest teleports once,
 removes only the original objects identified by those tokens and
 acknowledges with type 47 (44 bytes), including the anchor sequence,
 last pre-teleport sequence and cleared-slot mask. Retries repeat the acknowledgment. The guest records each cleared token for the level so duplicate receipts cannot repeat native removal. Additional transfers on the same anchor still clear when the 30-second deadline passes. The host accepts movement

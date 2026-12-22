@@ -11,7 +11,7 @@ namespace RetubedCoop
     {
         private RectTransform panel;
 
-        internal void Update(Player player, bool blocked)
+        internal void Update(Player player, bool blocked, bool desktopTrial)
         {
             if (!blocked || !player || !player.Head || !player.LeftHand)
             {
@@ -20,7 +20,8 @@ namespace RetubedCoop
             }
 
             var head = player.Head;
-            var position = player.LeftHand.position + head.up * .12f;
+            var position = desktopTrial ? head.TransformPoint(new Vector3(-.20f,-.18f,.45f)) :
+                player.LeftHand.position + head.up * .12f;
             var direction = position - head.position;
             float distance = direction.magnitude;
             if (distance < .15f || Vector3.Dot(direction, head.forward) <= 0)

@@ -206,18 +206,46 @@ static partial class Program
         Pose(original, 42, 3);
         Pump(RemoteTrack.TimeoutMs + 60);
         Check(host.Tracks[42].Latest.Sequence == 2, "old endpoint cannot displace an active guest");
-        // A restarted guest has a new session ID, key and socket, and may have
-        // lost the disconnect notice. Preserve the existing trusted Hub flow.
+        // A fresh stream ID with only the public profile cannot take over.
         Pump(2 * RemoteTrack.TimeoutMs + 60);
         using var restarted = new PoseSession(room, 1, bind, host.LocalEndpoint);
         restarted.SetProfile(profile);
         restarted.Publish(Frame(1, 10));
         restarted.Pump(2 * RemoteTrack.TimeoutMs + 70);
         Pump(2 * RemoteTrack.TimeoutMs + 80);
+        Check(!host.ProfilesReady && joins==1 && !host.RewardGuests().Any(),
+            "new stream with another key cannot claim the parked account");
         Pose(replacement, 42, 3);
         Pump(2 * RemoteTrack.TimeoutMs + 90);
-        Check(host.Tracks.Count == 1 && host.ProfilesReady && joins == 2 &&
-            host.RewardGuests().Single() == restarted.LocalId, "fresh guest ID supersedes the expired binding");
+        Check(host.Tracks.ContainsKey(42) && host.RewardGuests().Single()==42 && joins==1,
+            "unrelated stream cannot retire the original account");
+
+        var data = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var owner = new PoseSession(room,1,bind);
+            owner.SetProfile(Guid.NewGuid());
+            int joined = 0;
+            owner.ProfileJoined += (_,_) => joined++;
+            using var first = new PoseSession(room,1,bind,owner.LocalEndpoint);
+            first.SetProfile(profile,data.FullName);
+            first.Publish(Frame(1,10));
+            first.Pump(20);
+            PumpUntil(owner,30,() => joined==1,"first persistent profile registered");
+            owner.Pump(3100);
+            using var fresh = new PoseSession(room,1,bind,owner.LocalEndpoint);
+            fresh.SetProfile(profile,data.FullName);
+            fresh.Publish(Frame(1,10));
+            fresh.Pump(3200);
+            PumpUntil(owner,3210,() => joined==2,"same local guest returns after lost disconnect");
+            Check(owner.ProfilesReady && owner.RewardGuests().Single()==fresh.LocalId,
+                "fresh process recovers only its own timed-out account");
+            first.Publish(Frame(2,3220));
+            Thread.Sleep(15);
+            owner.Pump(3230);
+            Check(!owner.Tracks.ContainsKey(first.LocalId),"retired stream stays retired");
+        }
+        finally { data.Delete(true); }
         Console.WriteLine("PASS full Hub, timed-out profile ownership and valid route recovery");
     }
 

@@ -13,12 +13,12 @@ namespace RetubedCoop
 {
     // Disposable profiles only. Use the actual game handler without spawning
     // a quest giver, granting rewards or publishing artificial kills.
-    internal sealed class OrderCreditTrial : IDisposable
+    internal sealed partial class OrderCreditTrial : IDisposable
     {
         private readonly GameObject root = new GameObject("Co-op work order test");
         private readonly UnityAction<Event, object, object[]> handle;
         private Objective delivery;
-        private readonly Objective tube, extracted, kills, grabs, capsules, shots, greeting;
+        private readonly Objective tube, extracted, kills, grabs, capsules, shots, greeting, visits;
         private readonly List<ItemDef> items = new List<ItemDef>();
         private readonly List<ItemDef> sent = new List<ItemDef>();
 
@@ -47,6 +47,7 @@ namespace RetubedCoop
             shots = Add(Event.Shoot);
             tube = Add(Event.FacilityItemExtractedViaTube);
             extracted = Add(Event.FacilityItemExtracted);
+            visits = Add(Event.Visit);
             handle = (UnityAction<Event, object, object[]>)Delegate.CreateDelegate(typeof(UnityAction<Event, object, object[]>),
                 script, AccessTools.Method(typeof(GenericWorkOrderScript), "OnEventTracked"));
             Singleton<EventTracker>.I.OnEventTracked.AddListener(Observe);
@@ -237,7 +238,7 @@ namespace RetubedCoop
             try
             {
                 targets.Remove(guest.OrderOwner);
-                foreach (var kind in new[] { Event.Grab, Event.UsePowerup, Event.Shoot,
+                foreach (var kind in new[] { Event.Grab, Event.UsePowerup, Event.Shoot, Event.Visit,
                     Event.FacilityItemExtractedViaTube, Event.FacilityItemExtracted })
                 {
                     OrderCredit.TrackGuest(guest.OrderOwner,kind,root);
@@ -460,6 +461,7 @@ namespace RetubedCoop
                     kills.progress = 2;
                 }
                 Debug.Log($"[Orders] PASS kill area constraints host={hostArea.name} guest={area.name}");
+                VerifyVisits(player,guest,point,area);
                 return;
             }
             throw new InvalidOperationException("No contrasting facility area for shooter test.");

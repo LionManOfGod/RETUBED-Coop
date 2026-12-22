@@ -1,19 +1,30 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][guid]$Session,[int]$First = 0,[switch]$Shortcut)
+param(
+    [Parameter(Mandatory)][guid]$Session,
+    [int]$First = 0,
+    [switch]$Shortcut,
+    # Optional historical host and guest log names, in that order.
+    [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs
+)
 $ErrorActionPreference = 'Stop'
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
 $baseline = $null
 foreach ($role in @('Host','Guest')) {
-    $log = Get-ChildItem "$lab/Pair$role/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $folder = "$lab/Pair$role/logs"
+    if ($ReplayLogs) {
+        $log = Get-Item -LiteralPath (Join-Path $folder $ReplayLogs[[int]($role -eq 'Guest')])
+    } else {
+        $log = Get-ChildItem "$folder/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    }
     if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "$Session" -Quiet)) {
-        throw "Latest $role log does not match the trial profile."
+        throw "$role log does not match the trial profile."
     }
     $lines = Get-Content -LiteralPath $log.FullName
     $errorsInGame = @($lines -match '^[\w.]+Exception:').Count
     if ($errorsInGame) { Write-Warning "$role logged $errorsInGame exceptions. Review $($log.FullName) before sign-off." }
     $route = @($lines -match '^\[Route\] step=')
-    $layouts = @($lines -match '^\[Campaign\] Generated seed=')
-    if (!$route.Count -or $route.Count -ne $layouts.Count) { throw "Unverified $role facility layout." }
+    $records = @($lines -match '^(\[Route\] step=|\[Campaign\] (Doors=|Generated seed=))')
+    if (!$route.Count -or $records.Count -ne 3 * $route.Count) { throw "Unverified $role facility layout." }
     if ($Shortcut) {
         if ($First -ne 0 -or $route.Count -ne 5 -or $route[1] -notmatch 'biome=0 floor=2 .*Warehouses$' -or
             @($lines -match '^\[Campaign\] PASS alternate route 0/2 .*Warehouses$').Count -ne 1 -or
@@ -32,6 +43,20 @@ foreach ($role in @('Host','Guest')) {
         $biome = [int]$Matches[3]
         $floor = [int]$Matches[4]
         $last = $Matches[5] -eq 'True'
+        $level = $Matches[6]
+        $door = $records[3*$i+1]
+        $layout = $records[3*$i+2]
+        # Older logs omit multi. Keep the whole line in the proof so a
+        # peer missing that field or reporting another count cannot pass.
+        if ($records[3*$i] -cne $route[$i] -or
+            $door -cnotmatch '^\[Campaign\] Doors=(\d+) controls=(\d+)(?: multi=(\d+))?$' -or
+            [int]$Matches[3] -gt [int]$Matches[1] -or 2 * [int]$Matches[3] -gt [int]$Matches[2]) {
+            throw "Invalid $role door table at step $step."
+        }
+        if ($layout -cnotmatch '^\[Campaign\] Generated seed=-?\d+ level=(.+) rooms=[1-9]\d* layout=([0-9A-F]{8})$' -or
+            $Matches[1] -cne $level -or $Matches[2] -eq '00000000') {
+            throw "Invalid $role facility fingerprint at step $step."
+        }
         $location = "$biome/$floor"
         if ($Shortcut -and ($biome -ne 0 -or $floor -ne ($i+[int]($i -gt 0)))) { throw "Wrong shortcut stage at $step." }
         if ($step -ne $First+$i -or $count -ne $First+$route.Count+[int]$Shortcut.IsPresent -or $locations.ContainsKey($location) -or
@@ -43,7 +68,7 @@ foreach ($role in @('Host','Guest')) {
         if (!$last -and @($lines -match "^\[Transit\] Saved scores levels=$($step+1) ").Count -ne 1) {
             throw "Missing $role score checkpoint at step $step."
         }
-        $proof += "$($route[$i]) $($layouts[$i])"
+        $proof += "$($route[$i]) $door $layout"
     }
     $transitions = $route.Count-1
     if (@($lines -match '^\[Transit\] Saved scores').Count -ne $transitions -or
@@ -74,7 +99,7 @@ foreach ($role in @('Host','Guest')) {
             }
         }
         if (!$First -and !$starter) { throw 'Missing starter weapon.' }
-    } elseif (Compare-Object $baseline $proof -SyncWindow 0) { throw 'Party route or layouts diverged.' }
+    } elseif (Compare-Object $baseline $proof -SyncWindow 0 -CaseSensitive) { throw 'Party route or layouts diverged.' }
     Write-Host "PASS $role visited $($route.Count) facilities ending at $location in $($log.Name)"
 }
 & "$PSScriptRoot/VerifyRunHistory.ps1" -Session $Session -HostLog $hostLog -Stage $floor -Biome $biome

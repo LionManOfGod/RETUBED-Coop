@@ -402,7 +402,19 @@ try {
                 }
                 if ($env:RETUBED_COOP_TRIAL_KIT -eq '1') {
                     $kitPatterns = @('^\[Sandbox\] Fixed kit layouts=\d+ empty=True$', '^\[Sandbox\] PASS fixed kits=\d+ preserved=[1-9]\d*$')
-                    if ($env:RETUBED_COOP_TRIAL_KIT_RESTART -eq '1' -and $HostAddress) {
+                    if ($env:RETUBED_COOP_TRIAL_KIT_RESTART -eq '1' -and $env:RETUBED_COOP_TRIAL_KIT_REVERSE -eq '1') {
+                        if ($HostAddress) {
+                            $kitPatterns += '^\[Sandbox\] Applied fixed kit 1 ', '^\[Sandbox\] Skipped fixed kit 2:',
+                                '^\[Sandbox\] PASS same-course restart guest retained kit 1$'
+                        } else {
+                            $kitPatterns += '^\[Sandbox\] Skipped fixed kit 1:', '^\[Sandbox\] Applied fixed kit 2 ',
+                                '^\[Sandbox\] Skipped fixed kit 3:',
+                                '^\[Sandbox\] PASS same-course restart empty host received kit 2 dropped=2\+2$'
+                            if (!(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Sandbox] PASS same-course restart guest retained kit 1' -Quiet)) {
+                                throw 'Guest did not retain the first kit during the reverse restart.'
+                            }
+                        }
+                    } elseif ($env:RETUBED_COOP_TRIAL_KIT_RESTART -eq '1' -and $HostAddress) {
                         $kitPatterns += '^\[Sandbox\] Applied fixed kit 2 ', '^\[Sandbox\] Skipped fixed kit 3:',
                             '^\[Sandbox\] PASS same-course restart empty guest received kit 2$'
                     } else {
@@ -450,6 +462,22 @@ try {
         }
         if ($facilityTrial -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS locked press rejected and unlocked door=' -Quiet)) {
             throw 'Missing campaign door interaction confirmation.'
+        }
+        if ($facilityTrial -and $env:RETUBED_COOP_TRIAL_TWO_BUTTONS -eq '1') {
+            $fixture = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Campaign\] Two-button fixture door=(\d+) neighbor=0 control=1$')
+            if ($fixture.Count -ne 1) { throw 'Missing two-button fixture.' }
+            $door = $fixture[0].Matches[0].Groups[1].Value
+            $proofs = if ($HostAddress) {
+                "[Campaign] Guest selected door $door control=1 action=Toggle controls=2"
+            } else {
+                "[Campaign] Host accepted guest door press $door control=1 action=Toggle"
+                "[Campaign] PASS exact control door=$door control=1 calls=1 neighbor=0 rejected=1"
+            }
+            foreach ($proof in $proofs) {
+                if (@(Select-String -LiteralPath $log.FullName -SimpleMatch $proof).Count -ne 1) {
+                    throw "Missing or repeated door evidence $proof"
+                }
+            }
         }
         if ($facilityTrial -and !$HostAddress) {
             $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
@@ -519,7 +547,7 @@ try {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS shared grip, movement and native health constraints together.' -Quiet)) {
                     throw 'Missing combined guest grip and movement check.'
                 }
-                foreach ($proof in 'missing and retired guests cannot relay task events.', 'incomplete newer outfit blocks both equipment conditions.') {
+                foreach ($proof in 'guest Visit area transitions, stale tracking and reconnect.', 'missing and retired guests cannot relay task events.', 'incomplete newer outfit blocks both equipment conditions.') {
                     if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "[Orders] PASS $proof" -Quiet)) {
                         throw "Missing contributor check for $proof"
                     }
@@ -868,6 +896,10 @@ try {
                 if ($env:RETUBED_COOP_TRIAL_REPAIR -in '1','2','3' -and
                     !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] Suppressing direct pistol records for repair trial.' -Quiet)) {
                     throw 'Repair trial did not suppress the direct pistol record.'
+                }
+                if ($env:RETUBED_COOP_TRIAL_BLOCK_GEAR -eq '1' -and
+                    @(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Disconnect] PASS blocked gear twice, cleared each original once and hid wrist prompt.').Count -ne 1) {
+                    throw 'Missing blocked gear recovery proof.'
                 }
                 $sentPistol = @(Select-String -LiteralPath $peer.FullName -Pattern '\[Disconnect\] Sent personal pistol index=\d+ seed=(-?\d+)')
                 if ($sentPistol.Count -ne 1) { throw 'Missing personal pistol snapshot.' }

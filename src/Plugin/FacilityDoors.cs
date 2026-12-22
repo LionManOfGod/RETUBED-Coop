@@ -26,8 +26,11 @@ namespace RetubedCoop
         private Dictionary<ulong, RemoteTarget> targets;
         private bool guest, trial, received, opened, done, closed, lockSeen, denied;
         private long now, nextSend, started, openedAt, lockedAt;
-        private int selected = -1;
+        private int selected = -1, selectedControl;
         private DoorControlButton trialButton;
+        private DoorControlButton secondButton;
+        private int secondCalls, neighborCalls, rejectedControl;
+        private long controlRejectedAt;
         private static readonly System.Reflection.FieldInfo collider =
             AccessTools.Field(typeof(DoorControlButton), "buttonCol");
 
@@ -35,6 +38,25 @@ namespace RetubedCoop
         {
             var col = collider.GetValue(button) as Collider;
             return col ? col.bounds.center : button.transform.position;
+        }
+
+        private static string ControlKey(DoorControlButton button, bool tieBreak = false)
+        {
+            // Index the static transform once, independently of physics and collider state.
+            // Keep sibling indices local to the door's branch, excluding scene root order.
+            var t = button.transform;
+            var p = Vector3Int.RoundToInt(t.position * 100);
+            var f = Vector3Int.RoundToInt(t.forward * 100);
+            string key = FormattableString.Invariant($"{(int)button.action}:{p.x},{p.y},{p.z}:{f.x},{f.y},{f.z}");
+            if (!tieBreak) return key;
+            string path = "";
+            for (var node = t; node && !button.door.transform.IsChildOf(node); node = node.parent)
+            {
+                int sibling = node.parent ? node.GetSiblingIndex() : 0;
+                path = FormattableString.Invariant($"/{node.name}[{sibling}]") + path;
+            }
+            int component = Array.IndexOf(t.GetComponents<DoorControlButton>(), button);
+            return FormattableString.Invariant($"{key}:{path}#{component}");
         }
 
         public FacilityDoors(Action<int> add)
@@ -45,22 +67,37 @@ namespace RetubedCoop
             entries = Object.FindObjectsByType<Door>(FindObjectsSortMode.None)
                 .OrderBy(d => d.transform.position.x).ThenBy(d => d.transform.position.y)
                 .ThenBy(d => d.transform.position.z).ThenBy(d => d.transform.eulerAngles.y)
-                .Select(d => new Entry { Door = d, Buttons = controls.Where(b => b.door == d &&
-                    b.action <= ActionType.Toggle).ToArray() }).ToArray();
+                .Select(d => new Entry { Door = d }).ToArray();
             if (entries.Length > PoseSession.MaxDoors)
                 throw new InvalidOperationException("Too many facility doors.");
             flags = new byte[entries.Length];
             add(entries.Length);
             foreach (var entry in entries)
             {
+                // Only ambiguous controls need a hierarchy tie-break. Scene
+                // decorations can otherwise change unrelated sibling indices.
+                var candidates = controls.Where(b => b.door == entry.Door && b.action <= ActionType.Toggle).ToArray();
+                var buttons = candidates.GroupBy(b => ControlKey(b),StringComparer.Ordinal)
+                    .SelectMany(group => group.Select(b => new { Button = b, Key = candidates.Length == 1 ?
+                        ((int)b.action).ToString(System.Globalization.CultureInfo.InvariantCulture) :
+                        group.Count() == 1 ? group.Key : ControlKey(b,true) }))
+                    .OrderBy(b => b.Key, StringComparer.Ordinal).ToArray();
+                if (buttons.Length > 256 || buttons.Select(b => b.Key).Distinct().Count() != buttons.Length)
+                    throw new InvalidOperationException("Cannot uniquely address facility door controls.");
+                entry.Buttons = buttons.Select(b => b.Button).ToArray();
                 var t = entry.Door.transform;
                 add(Mathf.RoundToInt(t.position.x * 100));
                 add(Mathf.RoundToInt(t.position.y * 100));
                 add(Mathf.RoundToInt(t.position.z * 100));
                 add(Mathf.RoundToInt(t.eulerAngles.y));
                 add(entry.Buttons.Length);
+                foreach (var button in buttons)
+                {
+                    add(button.Key.Length);
+                    foreach (char c in button.Key) add(c);
+                }
             }
-            Debug.Log($"[Campaign] Doors={entries.Length} controls={entries.Sum(e => e.Buttons.Length)}");
+            Debug.Log($"[Campaign] Doors={entries.Length} controls={entries.Sum(e => e.Buttons.Length)} multi={entries.Count(e => e.Buttons.Length > 1)}");
         }
 
         public void Start(PoseSession network, bool isGuest, bool smoke, Dictionary<ulong, RemoteTarget> peers, SharedItems items)
@@ -74,6 +111,8 @@ namespace RetubedCoop
             testCards = trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CARD") == "1";
             if (testCards) PrepareCards();
             StartLocks(items);
+            if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TWO_BUTTONS") == "1")
+                AddTrialControl();
             active = this;
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
@@ -81,17 +120,46 @@ namespace RetubedCoop
             else session.DoorPressed += Handle;
         }
 
+        private void AddTrialControl()
+        {
+            // Install only after the real layout has been agreed. Never clone the
+            // original object's colliders, renderers, events or scene scripts.
+            int index = Array.FindIndex(entries, e => e.Door && e.Door.CanLock && !e.Door.IsLocked &&
+                e.Door.IsFullyClosed && e.Buttons.Length == 1 && e.Buttons[0].action == ActionType.Open &&
+                e.Buttons[0].isActiveAndEnabled && !e.Buttons[0].Locked);
+            if (index < 0) throw new InvalidOperationException("Two-button trial requires an unlocked Open button.");
+            var entry = entries[index];
+            var original = entry.Buttons[0];
+            var obj = new GameObject("Coop trial toggle");
+            obj.transform.position = Position(original) + Vector3.right * .3f;
+            secondButton = obj.AddComponent<DoorControlButton>();
+            secondButton.door = entry.Door;
+            secondButton.action = ActionType.Toggle;
+            secondButton.onPress = new UnityEngine.Events.UnityEvent();
+            secondButton.onPress.AddListener(() => secondCalls++);
+            var type = typeof(DoorControlButton);
+            var renderers = AccessTools.Field(type, "renderers");
+            renderers.SetValue(secondButton, Array.CreateInstance(renderers.FieldType.GetElementType(), 0));
+            var sound = AccessTools.Field(type, "pressSound");
+            sound.SetValue(secondButton, sound.GetValue(original));
+            AccessTools.Field(type, "soundTransform").SetValue(secondButton, obj.transform);
+            entry.Buttons = new[] { original, secondButton }.OrderBy(b => ControlKey(b), StringComparer.Ordinal).ToArray();
+            Debug.Log($"[Campaign] Two-button fixture door={index} neighbor=0 control=1");
+        }
+
         private static bool Press(DoorControlButton __instance)
         {
             var doors = active;
+            if (doors != null && doors.secondButton && __instance != doors.secondButton &&
+                __instance.door == doors.secondButton.door) doors.neighborCalls++;
             if (doors == null || doors.remoteButton == __instance || __instance.Locked || !__instance.door) return true;
             for (int i = 0; i < doors.entries.Length; i++)
             {
                 var entry = doors.entries[i];
                 if (entry.Door != __instance.door) continue;
                 if (!doors.guest) return doors.session.CanInteract(doors.session.LocalId);
-                if (Array.IndexOf(entry.Buttons, __instance) >= 0)
-                    doors.session.PressDoor(i, doors.now);
+                int ordinal = Array.IndexOf(entry.Buttons, __instance);
+                if (ordinal >= 0) doors.session.PressDoor(i, doors.now, ordinal);
                 return false;
             }
             return true;
@@ -99,37 +167,49 @@ namespace RetubedCoop
 
         private static Vector3 Point(TrackedPose p) => new Vector3(p.X, p.Y, p.Z);
 
-        private void Handle(ulong player, int index, PoseFrame pose)
+        private void Handle(ulong player, int address, PoseFrame pose)
         {
+            int index = address & 255, ordinal = address >> 8;
             if (index >= entries.Length || !targets.TryGetValue(player, out var target) || !target.Active) return;
             var entry = entries[index];
-            if (!entry.Door || !entry.Door.isActiveAndEnabled) return;
+            if (!entry.Door || !entry.Door.isActiveAndEnabled || (uint)ordinal >= entry.Buttons.Length) return;
             if (entry.Door.IsLocked)
             {
-                if (trial && selected == index && closed && lockSeen) denied = true;
+                if (trial && selected == index && selectedControl == ordinal && closed && lockSeen) denied = true;
                 return;
             }
-            DoorControlButton nearest = null;
-            float best = .45f;
-            foreach (var button in entry.Buttons)
+            var button = entry.Buttons[ordinal];
+            if (secondButton)
             {
-                if (!button || button.Locked || !button.isActiveAndEnabled) continue;
-                var point = Position(button);
-                if (Vector3.Distance(point, Point(pose.Head)) > 1.8f) continue;
-                float distance = Mathf.Min(Vector3.Distance(point, Point(pose.LeftHand)),
-                    Vector3.Distance(point, Point(pose.RightHand)));
-                if (distance > best) continue;
-                best = distance;
-                nearest = button;
+                var neighbor = entry.Buttons[0];
+                if (button != secondButton || neighbor.Locked || !neighbor.isActiveAndEnabled ||
+                    Vector3.Distance(Position(neighbor), Point(pose.LeftHand)) >=
+                    Vector3.Distance(Position(button), Point(pose.RightHand)))
+                    throw new InvalidOperationException("Expected the other hand closer to an eligible neighbor.");
             }
-            if (!nearest) return;
+            if (!button || button.door != entry.Door || button.action > ActionType.Toggle ||
+                !button.isActiveAndEnabled) return;
+            if (button.Locked)
+            {
+                if (secondButton && opened)
+                {
+                    rejectedControl++;
+                    controlRejectedAt = now;
+                }
+                return;
+            }
+            var point = Position(button);
+            if (Vector3.Distance(point, Point(pose.Head)) > 1.8f ||
+                Mathf.Min(Vector3.Distance(point, Point(pose.LeftHand)),
+                    Vector3.Distance(point, Point(pose.RightHand))) > .45f) return;
             if (trial)
             {
                 selected = index;
-                Debug.Log("[Campaign] Host accepted guest door press " + selected);
+                selectedControl = ordinal;
+                Debug.Log($"[Campaign] Host accepted guest door press {selected} control={ordinal} action={button.action}");
             }
-            remoteButton = nearest;
-            try { nearest.Press(); }
+            remoteButton = button;
+            try { button.Press(); }
             finally { remoteButton = null; }
         }
 
@@ -169,17 +249,23 @@ namespace RetubedCoop
             if (now - started > 20000) throw new TimeoutException("Facility door trial stalled at " + selected);
             if (guest && selected < 0 && received)
             {
+                // Exercise the upper address byte when the map has a suitable control.
                 for (int i = 0; i < entries.Length; i++)
                 {
                     var entry = entries[i];
-                    if (!entry.Door || !entry.Door.CanLock || !entry.Door.IsFullyClosed || flags[i] != 0 || entry.Buttons.Length != 1) continue;
-                    var b = entry.Buttons[0];
-                    if (b.Locked || !b.isActiveAndEnabled || b.action == ActionType.Close) continue;
+                    if (secondButton && entry.Door != secondButton.door) continue;
+                    if (!entry.Door || !entry.Door.CanLock || !entry.Door.IsFullyClosed || flags[i] != 0) continue;
+                    int ordinal = Array.FindLastIndex(entry.Buttons, b => b && !b.Locked &&
+                        b.isActiveAndEnabled && b.action != ActionType.Close);
+                    if (ordinal < 0 || (selected >= 0 && ordinal == 0 &&
+                        entries[selected].Buttons.Length >= entry.Buttons.Length)) continue;
                     selected = i;
-                    trialButton = b;
-                    Debug.Log("[Campaign] Guest selected door " + selected);
-                    break;
+                    selectedControl = ordinal;
+                    trialButton = entry.Buttons[ordinal];
+                    if (ordinal > 0) break;
                 }
+                if (trialButton)
+                    Debug.Log($"[Campaign] Guest selected door {selected} control={selectedControl} action={trialButton.action} controls={entries[selected].Buttons.Length}");
             }
             if (selected < 0) return;
             var test = entries[selected].Door;
@@ -197,24 +283,42 @@ namespace RetubedCoop
             if (!opened) return;
             if (!closed)
             {
-                if (!guest && now - openedAt > 900) test.Close();
+                if (!guest && now - openedAt > 900)
+                {
+                    if (secondButton && !secondButton.Locked) secondButton.Locked = true;
+                    test.Close();
+                }
                 if (!test.IsFullyClosed || (flags[selected] & 1) != 0) return;
                 Debug.Log("[Campaign] PASS guest open and host close door=" + selected);
                 closed = true;
-                if (!guest) test.Lock();
+                if (secondButton && guest) secondButton.Press();
+                if (!secondButton && !guest) test.Lock();
             }
             if (!test.IsFullyClosed || (flags[selected] & 1) != 0)
                 throw new InvalidOperationException("Door reopened during lock check.");
+            if (secondButton && !guest && !lockSeen && !test.IsLocked &&
+                rejectedControl != 0 && now - controlRejectedAt > 650)
+            {
+                secondButton.Locked = false;
+                test.Lock();
+            }
             if (test.IsLocked && (flags[selected] & 2) != 0)
             {
                 if (!lockSeen) { lockSeen = true; lockedAt = now; }
                 // Send a direct request to exercise the host's check even though
                 // the native guest button itself refuses input while locked.
-                if (guest && !denied && now - lockedAt > 250) denied = session.PressDoor(selected, now);
+                if (guest && !denied && now - lockedAt > 250) denied = session.PressDoor(selected, now, selectedControl);
                 if (!guest && denied && now - lockedAt > 700) test.Unlock();
             }
             if (lockSeen && denied && !test.IsLocked && (flags[selected] & 2) == 0)
             {
+                if (secondButton)
+                {
+                    if (neighborCalls != 0 || secondCalls != (guest ? 0 : 1) || rejectedControl != (guest ? 0 : 1))
+                        throw new InvalidOperationException("Unexpected two-button invocation counts.");
+                    if (!guest)
+                        Debug.Log($"[Campaign] PASS exact control door={selected} control={selectedControl} calls={secondCalls} neighbor={neighborCalls} rejected={rejectedControl}");
+                }
                 Debug.Log("[Campaign] PASS locked press rejected and unlocked door=" + selected);
                 done = true;
             }
@@ -227,14 +331,27 @@ namespace RetubedCoop
             if (done && guest && testPayment) return PayPose(frame);
             if (done && guest && testCards) return CardPose(frame);
             if (!trial || !guest || selected < 0 || done) return frame;
-            var p = Position(entries[selected].Buttons[0]);
+            var buttons = entries[selected].Buttons;
+            var p = Position(buttons[selectedControl]);
             var hand = new TrackedPose(p.x, p.y, p.z, 0, 0, 0, 1);
             var head = new TrackedPose(p.x, p.y + .45f, p.z + .4f, 0, 0, 0, 1);
+            // If both buttons are within reach, put the other hand closer to the
+            // unrequested one. Routing by nearest hand would pick the wrong control.
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (i == selectedControl || !buttons[i] || buttons[i].Locked || !buttons[i].isActiveAndEnabled) continue;
+                var other = Position(buttons[i]);
+                if (Vector3.Distance(other, p) > 1f) continue;
+                var left = new TrackedPose(other.x, other.y, other.z, 0, 0, 0, 1);
+                var right = new TrackedPose(p.x, p.y + .05f, p.z, 0, 0, 0, 1);
+                return new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, left, right);
+            }
             return new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, hand, hand);
         }
 
         public void Dispose()
         {
+            if (secondButton) Object.Destroy(secondButton.gameObject);
             if (session == null) return;
             session.DoorPressed -= Handle;
             session.DoorsReceived -= Apply;

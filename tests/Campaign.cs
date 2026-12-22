@@ -607,7 +607,7 @@ static partial class Program
         int presses = 0, states = 0;
         host.DoorPressed += (id, index, pose) =>
         {
-            Check(id == guest.LocalId && index == 7 && pose.Sequence == 2, "wrong door caller");
+            Check(id == guest.LocalId && index == (7 | 1 << 8) && pose.Sequence == 2, "wrong door caller");
             presses++;
         };
         guest.DoorsReceived += (buffer, offset, count) =>
@@ -616,7 +616,8 @@ static partial class Program
             states++;
         };
         Check(!host.PressDoor(7, 5900) && !guest.PressDoor(200, 5900) &&
-            guest.PressDoor(7, 5900) && !guest.PressDoor(7, 5901), "door role, bounds and cooldown");
+            !guest.PressDoor(7,5900,-1) && !guest.PressDoor(7,5900,256) &&
+            guest.PressDoor(7, 5900, 1) && !guest.PressDoor(7, 5901), "door role, bounds and cooldown");
         float guestScale = 1, otherScale = 1;
         guest.SlowdownChanged += scale => guestScale = scale;
         other.SlowdownChanged += scale => otherScale = scale;

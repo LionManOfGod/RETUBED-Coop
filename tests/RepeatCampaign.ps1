@@ -7,11 +7,7 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
 $session = [guid]::NewGuid()
-foreach ($role in @('Host','Guest')) {
-    $profiles = "$lab/Pair$role/profiles"
-    $dest = New-Item -ItemType Directory -Path "$profiles/$session"
-    Copy-Item -LiteralPath "$profiles/$CompletedProfile/coop" -Destination $dest.FullName -Recurse
-}
+& "$PSScriptRoot/RestorePair.ps1" -SourceProfile $CompletedProfile -NewProfile $session
 $slot = "$lab/PairHost/profiles/$session/coop/slot-1"
 $history = "$slot/run-history.json"
 $first = @(Get-Content -LiteralPath $history -Raw | ConvertFrom-Json)

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
+using System.IO;
+using System.Security.Cryptography;
 
 namespace RetubedCoop
 {
@@ -36,11 +38,37 @@ namespace RetubedCoop
             }
         }
 
-        public void SetProfile(Guid profile)
+        // A restarted guest gets a new stream ID. Recover the same room key
+        // from a local secret kept outside co-op exports and rejoin tickets.
+        private byte[] HubKey(string folder, Guid profile)
+        {
+            string path = Path.Combine(folder,"guest.ticket.hub");
+            if (!File.Exists(path))
+            {
+                using var output = new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+                output.Write(RandomKey(32),0,32);
+                output.Flush(true);
+            }
+            var secret = File.ReadAllBytes(path);
+            if (secret.Length != 32 || Array.TrueForAll(secret,b => b == 0))
+                throw new InvalidDataException("Invalid local Hub credential.");
+            using var mac = new HMACSHA256(secret);
+            using var input = new MemoryStream();
+            using var writer = new BinaryWriter(input);
+            writer.Write("RETUBED-Coop Hub registration");
+            writer.Write(session);
+            writer.Write(room);
+            writer.Write(profile.ToByteArray());
+            writer.Write(host.Address.GetAddressBytes());
+            writer.Write(host.Port);
+            return mac.ComputeHash(input.ToArray());
+        }
+
+        public void SetProfile(Guid profile, string folder = null)
         {
             if (profile == Guid.Empty || profiles.Count != 0 || CampaignSeed.HasValue)
                 throw new InvalidOperationException("Invalid campaign profile.");
-            if (host != null) routeKeys.Add(LocalId, RandomKey(32));
+            if (host != null) routeKeys.Add(LocalId, folder == null ? RandomKey(32) : HubKey(folder,profile));
             profiles.Add(LocalId, profile);
             if (host == null) ProfileJoined?.Invoke(LocalId, profile);
         }
@@ -90,6 +118,14 @@ namespace RetubedCoop
             return true;
         }
 
+        private bool SameHubKey(ulong id)
+        {
+            if (!routeKeys.TryGetValue(id,out var expected)) return false;
+            int difference = 0;
+            for (int i=0; i<expected.Length; i++) difference |= expected[i] ^ incoming[48+i];
+            return difference == 0;
+        }
+
         private bool ReceiveProfile(IPEndPoint source, int length)
         {
             if (host != null || profiles.Count == 0 || CampaignSeed.HasValue ||
@@ -103,10 +139,7 @@ namespace RetubedCoop
             {
                 // The normal periodic registration can restore a timed-out Hub
                 // route. Do not replace its key or re-run the account callback.
-                if (profile != current || !routeKeys.TryGetValue(id, out var expected)) return false;
-                int difference = 0;
-                for (int i = 0; i < expected.Length; i++) difference |= expected[i] ^ incoming[48+i];
-                if (difference != 0) return false;
+                if (profile != current || !SameHubKey(id)) return false;
                 if (!active) profileRoutes[id] = source;
                 return true;
             }
@@ -120,7 +153,8 @@ namespace RetubedCoop
                 if (pair.Value == profile) previous = pair.Key;
             if (previous != 0)
             {
-                if (previous == LocalId || routes.ContainsKey(previous) || departed.Count >= 256) return false;
+                if (previous == LocalId || routes.ContainsKey(previous) || departed.Count >= 256 ||
+                    !SameHubKey(previous)) return false;
                 departed.Add(previous);
                 inactive.Remove(previous);
                 profiles.Remove(previous);

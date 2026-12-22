@@ -59,7 +59,8 @@ namespace RetubedCoop
         }
 
         internal static void TrackActor(EventTracker tracker,RemoteTarget actor,EventTracker.EventType kind,
-            object source,object[] data)
+            object source,object[] data,
+            UnityEngine.Events.UnityAction<EventTracker.EventType,object,object[]> isolatedTrial = null)
         {
             // Host actions use native tracking directly. A delayed relay must
             // never run native player filters with a missing or retired guest.
@@ -69,7 +70,8 @@ namespace RetubedCoop
             {
                 if (data.Length == 0) data = new object[0];
                 dispatch = (kind,data,actor);
-                tracker.Track(kind,source,data);
+                if (isolatedTrial == null) tracker.Track(kind,source,data);
+                else isolatedTrial(kind,source,data);
             }
             finally { dispatch = previous; }
         }
@@ -84,8 +86,13 @@ namespace RetubedCoop
         private static float ActorHealth(float original, EventTracker.EventType kind, object[] data) =>
             Actor(kind, data)?.Health ?? original;
 
-        private static Vector3 ActorPosition(Vector3 original, EventTracker.EventType kind, object[] data) =>
-            Actor(kind, data)?.HeadPosition ?? original;
+        private static Vector3 ActorPosition(Vector3 original, EventTracker.EventType kind, object[] data)
+        {
+            var actor = Actor(kind,data);
+            if (actor == null) return original;
+            // Area transitions use the accepted sample, not the interpolated avatar.
+            return kind == EventTracker.EventType.Visit ? VisitHead(actor.OrderFrame) : actor.HeadPosition;
+        }
 
         private static IStatusEffectCollection ActorEffects(IStatusEffectCollection original,
             EventTracker.EventType kind, object[] data)

@@ -171,7 +171,7 @@ namespace RetubedCoop
                 };
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage);
                 var profile = CampaignAccount.Profile(data);
-                session.SetProfile(profile);
+                session.SetProfile(profile,data);
                 var transit = new CampaignTransit(guest ? data : Path.Combine(data,"slot-" + slot),
                     id, profile, storage, carried, squad, !guest && !returned &&
                     Environment.GetEnvironmentVariable("RETUBED_COOP_RESUME") == "1");
@@ -321,7 +321,12 @@ namespace RetubedCoop
                         return;
                     }
                     session.Pump(now);
-                    if (guest) recoveryPrompt.Update(player,session.WaitingForGear);
+                    if (guest)
+                    {
+                        bool trial = DisconnectTrial && AvatarSource.BlockedGearTrial;
+                        recoveryPrompt.Update(player,session.WaitingForGear,trial);
+                        if (trial) appearance?.ObserveBlockedTrial(session.WaitingForGear);
+                    }
                     UpdateGuestReturn();
                     if (campaign.Rejoining != null && session.TravelFailed && (!smoke || RejoinTrial == "offline"))
                     {
@@ -477,9 +482,14 @@ namespace RetubedCoop
                         }
                         if (guest)
                         {
-                            session.CanRemoveWearable = (token,sequence) => appearance.CanClearOriginal(token,sequence,shared);
+                            session.CanRemoveWearable = (token,sequence) => appearance.CanClearOriginal(token,sequence,shared) &&
+                                (!DisconnectTrial || appearance.TrialPermitClear(token));
                             session.GearBlocked = reason => Logger.LogWarning("Waiting for transferred gear. " + reason);
-                            session.RemoveWearable = (token,sequence) => appearance.ClearOriginal(token,shared,sequence);
+                            session.RemoveWearable = (token,sequence) =>
+                            {
+                                if (DisconnectTrial) appearance.TrialCountClear(token);
+                                appearance.ClearOriginal(token,shared,sequence);
+                            };
                             var retained = session.TakeRetained();
                             if (retained != null)
                             {
@@ -641,6 +651,7 @@ namespace RetubedCoop
                     }
                 }
                 Render();
+                if (campaign != null && !session.Sandbox) orderCredit?.VisitAreas(player,session,clock.ElapsedMilliseconds);
                 if (markerMaterial && player.Head)
                 {
                     if (combat && guest && blasts == null) blasts = new BlastDisplay(session,player.Head,markerMaterial);
@@ -918,7 +929,10 @@ namespace RetubedCoop
                     }
                     if (!guest && DisconnectTrial) shared.CheckDisconnect(now);
                     if (guest && DisconnectTrial && now >= pauseAt+5000 && (Paused(now) || now >= resumeAt+2000))
+                    {
                         appearance.ChangeTrialPack(!Paused(now));
+                        if (!Paused(now)) appearance.VerifyBlockedTrial(session.WaitingForGear);
+                    }
                     if (trialLook && guest && capturedLook && now > resumeAt + 1500) appearance.DrawTrial();
                     if (trialLook && (!capturedLook || (guest ? appearance.DrawFrames < 10 : !sawDraw))) return;
                     if (now < resumeAt + (guest ? 2500 : 1000)) return;

@@ -32,14 +32,14 @@ namespace RetubedCoop
             Broadcast(doorBuffer, 0, DoorSize + 4*extra);
         }
 
-        public bool PressDoor(int index, long now)
+        public bool PressDoor(int index, long now, int buttonOrdinal = 0)
         {
-            if (host == null || !Playing || !CanInteract(LocalId) || index < 0 || index >= MaxDoors ||
+            if (host == null || !Playing || !CanInteract(LocalId) || index < 0 || index >= MaxDoors || (uint)buttonOrdinal > byte.MaxValue ||
                 !localFrame.Head.IsValid || (pressing && now - pressedAt < 350)) return false;
             PosePacket.WriteHeader(pressBuffer, session, room, 11, LocalId);
             PosePacket.Write(pressBuffer, 32, ++pressSequence);
             PosePacket.Write(pressBuffer, 36, localFrame.TimeMilliseconds);
-            PosePacket.Write(pressBuffer, 40, (uint)index);
+            PosePacket.Write(pressBuffer, 40, (uint)(index | buttonOrdinal << 8));
             PosePacket.Write(pressBuffer, 44, LocalHealth?.Revision ?? 0);
             pressing = true;
             pressedAt = repeatAt = now;
@@ -87,11 +87,12 @@ namespace RetubedCoop
             uint index = PosePacket.Read(incoming, 40);
             uint stamp = PosePacket.Read(incoming, 36);
             int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
-            if (index >= MaxDoors || age < -100 || age > 450 || now - track.ReceivedAt > 250 ||
+            if ((index & 255) >= MaxDoors || index > ushort.MaxValue || age < -100 || age > 450 ||
                 (track.LastPress.HasValue && (unchecked((int)(request - track.LastPress.Value)) <= 0 ||
                 now - track.PressedAt < 350))) return false;
             track.LastPress = request;
-            if (!track.AllowsInput(stamp, PosePacket.Read(incoming, 44)) || !CanInteract(player)) return false;
+            if (now - track.ReceivedAt > 250 || track.PredatesResume(stamp) ||
+                !track.AllowsInput(stamp, PosePacket.Read(incoming, 44)) || !CanInteract(player)) return false;
             track.PressedAt = now;
             DoorPressed?.Invoke(player, (int)index, track.Latest);
             return true;

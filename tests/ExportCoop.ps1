@@ -9,7 +9,7 @@ try {
     if ($LASTEXITCODE) { throw 'Cannot create disposable Git checkout.' }
     Copy-Item -LiteralPath "$PSScriptRoot/../.gitignore" -Destination $fixture
     foreach ($name in 'private-backup.zip','support.ZIP','backups/slot.zip.123.tmp',
-        'guest.ticket','coop/guest.ticket.new','coop/guest.ticket.bak','coop/GUEST.TICKET.bak','coop/player.id',
+        'guest.ticket','coop/guest.ticket.hub','coop/guest.ticket.new','coop/guest.ticket.bak','coop/GUEST.TICKET.bak','coop/player.id',
         'coop/slot-1/host/test.account','coop/slot-1/host/test.account.deposit') {
         $rule = git -C $fixture -c core.ignoreCase=false check-ignore -v --no-index -- $name
         if ($LASTEXITCODE -ne 0 -or $rule -notmatch '^\.gitignore:') {
@@ -22,7 +22,7 @@ try {
     [IO.File]::WriteAllText("$lab/coop/player.id",'private profile')
     [IO.File]::WriteAllText("$lab/coop/slot-1/host/save.account",'private save')
     $secret = 'fixture-secret'
-    foreach ($path in @('coop/guest.ticket','coop/guest.ticket.new','coop/slot-1/host/GUEST.TICKET.bak','logs/guest.ticket')) {
+    foreach ($path in @('coop/guest.ticket','coop/guest.ticket.hub','coop/guest.ticket.new','coop/slot-1/host/GUEST.TICKET.bak','logs/guest.ticket')) {
         [IO.File]::WriteAllText("$lab/$path",$secret)
     }
     [IO.File]::WriteAllText("$lab/logs/player_20261220_123456.log","[Rejoin] $secret InvalidOperationException")

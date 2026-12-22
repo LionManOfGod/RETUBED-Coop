@@ -76,11 +76,7 @@ try {
     $fresh = [guid]::NewGuid()
     $dir = New-Item -ItemType Directory -Path "$lab/purchase-$fresh"
     Copy-Item -LiteralPath "$proof/committed" -Destination $dir.FullName
-    foreach ($role in @('Host','Guest')) {
-        $profiles = "$lab/Pair$role/profiles"
-        $dest = New-Item -ItemType Directory -Path "$profiles/$fresh"
-        Copy-Item -LiteralPath "$profiles/$fixture/coop" -Destination $dest.FullName -Recurse
-    }
+    & "$PSScriptRoot/RestorePair.ps1" -SourceProfile $fixture -NewProfile $fresh
     $slot = "$lab/PairHost/profiles/$fresh/coop/slot-1"
     if ($Trade) {
         $decision = "$slot/trade.pending"
