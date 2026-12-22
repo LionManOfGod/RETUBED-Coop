@@ -27,6 +27,22 @@ namespace RetubedCoop
                 __instance.HoldingInteractable == __0 && !active.Collect(__0)) __0.ForceDrop();
         }
 
+        // A held bundle can scoop another coin without grabbing its root
+        // again. Keep the initial Create batch atomic across its AddChild calls.
+        [ThreadStatic] private static bool buildingBundle;
+        private static void BeginBundle(out bool __state)
+        {
+            __state = buildingBundle;
+            buildingBundle = true;
+        }
+
+        private static void EndBundle(bool __state) => buildingBundle = __state;
+
+        private static void AfterScoop(MultiGrabInstance __instance)
+        {
+            if (!buildingBundle) AfterBundle(__instance);
+        }
+
         // Create can grab an empty root and attach the coins afterwards.
         // Check the finished bundle before any physics or network update.
         private static void AfterBundle(MultiGrabInstance __result)

@@ -79,7 +79,7 @@ namespace RetubedCoop
                 copy.store = shop;
                 copy.storeSectionID = entry.Section;
                 copy.customPrice = entry.Offer.Price;
-                copy.SetContents(product,entry.Offer.Quantity);
+                copy.SetContents(product,SplitPurchase ? 2 : entry.Offer.Quantity);
                 if (!shared.StockBox(copy)) throw new InvalidOperationException("Unable to share co-op store box.");
                 stock.Add(copy);
                 shelves.Add(copy,entry);

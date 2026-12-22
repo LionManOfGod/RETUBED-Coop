@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Footlong;
@@ -10,6 +11,40 @@ namespace RetubedCoop
     {
         private bool desktopGrab;
         private int retryFrame;
+        private readonly List<Throwable> looseCoins = new List<Throwable>();
+
+        // Start with loose trial coins so Create succeeds even while the
+        // delivery file is locked. Only AddChild encounters a receipt.
+        private Interactable Scoop(InteractionHand hand,uint content)
+        {
+            var paid = parcels.Keys.ToArray();
+            if (paid.Length != 2 || !shared.Catalog.TryGetValue(content,out var def))
+                throw new InvalidOperationException("Expected two outstanding coins.");
+            var profile = paid[0].throwable.multiGrabProfile;
+            if (!profile || profile.maxItemCount < 3)
+                throw new InvalidOperationException("Coin bundle cannot accept a third coin.");
+            if (retryFrame == 0)
+            {
+                foreach (var item in paid)
+                {
+                    if (shared.StageCash(def,item.transform,out var loose) == null)
+                        throw new InvalidOperationException("Could not stage loose trial coin.");
+                    looseCoins.Add(loose.throwable);
+                }
+            }
+            // On retry, start with one paid coin and scoop the remaining
+            // one. Verify the exact receipt still outstanding between grabs.
+            var initial = new List<Throwable> { looseCoins[0],retryFrame == 0 ? looseCoins[1] : paid[0].throwable };
+            var bundle = MultiGrabInstance.Create(profile,initial,hand,false);
+            if (!bundle || bundle.children.Count != 2 || hand.HoldingInteractable != bundle.GetComponent<Interactable>())
+                throw new InvalidOperationException("Initial coin bundle was not held.");
+            if (retryFrame != 0 && (parcels.Count != 1 || records.Reopen().Deliveries.Single().Id != parcels[paid[1]]))
+                throw new InvalidOperationException("Initial grab retired the wrong receipt.");
+            bundle.AddChild(paid[1].throwable,false);
+            if (bundle.children.Count != 3 || !bundle.children.Contains(paid[1].throwable))
+                throw new InvalidOperationException("Scoop did not attach the outstanding coin.");
+            return bundle.GetComponent<Interactable>();
+        }
 
         internal void ConfirmCashTrial(uint machine,int amount,uint product)
         {
@@ -104,8 +139,10 @@ namespace RetubedCoop
             // Desktop hands lack the motion samples used by grip audio and
             // the VR collider that is normally repositioned on release.
             var collider = hand.collider;
+            bool scoop = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SCOOP") == "1";
             void Grab()
             {
+                if (scoop) { parcel = Scoop(hand,content); return; }
                 if (ids.Length == 1) { hand.ForceGrab(parcel); return; }
                 var coins = parcels.Keys.Select(item => item.throwable).ToList();
                 if (!coins[0].multiGrabProfile) throw new InvalidOperationException("Missing native coin multi-grab profile.");
@@ -154,7 +191,12 @@ namespace RetubedCoop
                 hand.collider = collider;
             }
             Debug.Log($"[Store] PASS restored public product={content} collected once.");
-            if (ids.Length > 1) Debug.Log($"[ATM] PASS native multi-grab collected {ids.Length} coins together.");
+            if (scoop)
+            {
+                Debug.Log("[ATM] PASS locked scoop dropped the bundle, retry collected only the remaining coin.");
+                Signal("scooped",content.ToString());
+            }
+            else if (ids.Length > 1) Debug.Log($"[ATM] PASS native multi-grab collected {ids.Length} coins together.");
             Signal("collected",content.ToString());
             return false;
         }

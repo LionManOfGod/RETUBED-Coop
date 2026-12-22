@@ -52,7 +52,11 @@ namespace RetubedCoop
                         patch.Patch(AccessTools.Method(typeof(MultiGrabInstance),nameof(MultiGrabInstance.Create),
                             new[] { typeof(MultiGrabProfile),typeof(MultiGrabProfile.MultiGrabPose),
                                 typeof(List<Throwable>),typeof(InteractionHand),typeof(bool) }),
-                            postfix:new HarmonyMethod(typeof(SharedStores),nameof(AfterBundle)));
+                            prefix:new HarmonyMethod(typeof(SharedStores),nameof(BeginBundle)),
+                            postfix:new HarmonyMethod(typeof(SharedStores),nameof(AfterBundle)),
+                            finalizer:new HarmonyMethod(typeof(SharedStores),nameof(EndBundle)));
+                        patch.Patch(AccessTools.Method(typeof(MultiGrabInstance),nameof(MultiGrabInstance.AddChild)),
+                            postfix:new HarmonyMethod(typeof(SharedStores),nameof(AfterScoop)));
                         patch.Patch(AccessTools.Method(typeof(InteractionHand),"Grab"),
                             prefix:new HarmonyMethod(typeof(SharedStores),nameof(BeforeGrab)),
                             postfix:new HarmonyMethod(typeof(SharedStores),nameof(AfterGrab)));

@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 62 interrupted pickups and voice
+
+Two desktop clients used disposable profiles on loopback. Both restart tests interrupted the host process after the guest had joined and verified the recovered slot in fresh profiles.
+
+- `./tests/StoreRestart.ps1 -SplitPurchase` passed. Write logs ended in `185321` and `185333`, recovery logs in `185359` and `185411` on 2026-12-21. The guest took one of two identical products. Only the other receipt recovered. A locked save blocked collection and the retry cleared the remaining receipt without changing the payment.
+- `./tests/StoreRestart.ps1 -Scoop` passed. Write logs ended in `185505` and `185518`, recovery logs in `185542` and `185554`. Adding a coin to an already held bundle during a save lock dropped the bundle. Retry cleared both 50-unit receipts exactly once and preserved both accounts.
+- The 119 automated groups through d3db9bf include trade capacity rejection before staging, a second buyer winning, recovery after the seller write, and repeated recovery. Voice tests exercise 499, 500 and 501 ms tracking ages, a held button across tracking loss, release and repress, and old audio after reconnect. Physical microphones remain untested.
+
 ## Protocol 62 held weapons and sandbox restart
 
 Two isolated desktop clients on loopback ran the personal weapon changes in 932f8a1. Host `player_20261221_184538.log` and guest `player_20261221_184550.log` passed ReturnFire. Invalid ammunition gave zero credit. The live volley advanced Shoot once, matched speed 252.3658 and damaged the guard. Both clients reported final guest health 38.23172. The later reconnect receipt extension requires both peers to rebuild.

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Footlong;
 using HarmonyLib;
@@ -23,6 +24,9 @@ namespace RetubedCoop
         private TrackedPose initial;
         public bool Verified { get; private set; }
         public bool Testing => trial && !Verified;
+        private bool SplitPurchase => trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SPLIT_PURCHASE") == "1" &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") == "write";
+        private Dictionary<uint,Guid> paidItems;
 
         public PoseFrame Reach(PoseFrame frame)
         {
@@ -116,6 +120,37 @@ namespace RetubedCoop
             if (!funded || session.LocalBalance != 0 || (guest ? !shared.Retired(target) : shared.FindBody(target) != null)) return;
             var products = shared.States().Where(x => x.Content == product).ToArray();
             if (products.Length == 0) return;
+            if (SplitPurchase)
+            {
+                if (products.Length < 2) return;
+                if (products.Length != 2 || EconomyManager.CurrentMoney != solo)
+                    throw new InvalidOperationException("Unexpected split purchase.");
+                if (guest)
+                {
+                    // Request just one product even if the snapshots arrive in reverse order.
+                    if (delivered == 0)
+                    {
+                        delivered = products[0].Id;
+                        // Retiring the purchased box gates reuse of its grip until release.
+                        releaseUntil = now + 300;
+                        Debug.Log($"[Store] Releasing box before reaching product={delivered}");
+                    }
+                    return;
+                }
+                if (parcels.Count == 2) return;
+                var taken = products.Single(x => x.Owner == session.Tracks.Keys.Single());
+                var left = products.Single(x => x.Owner == 0);
+                var receipt = records.Reopen().Deliveries.Single();
+                if (receipt.Product != product || receipt.Id != paidItems[left.Id] ||
+                    parcels.Single().Value != receipt.Id || shared.LooseId(parcels.Single().Key) != left.Id ||
+                    wallets.Balance(taken.Owner) != 0)
+                    throw new InvalidOperationException("Partial pickup retired the wrong receipt or changed payment.");
+                Verified = true;
+                Debug.Log($"[Store] PASS guest collected {paidItems[taken.Id]:N}, outstanding {receipt.Id:N}");
+                Signal("taken",paidItems[taken.Id].ToString("N"));
+                Signal("committed",receipt.Id.ToString("N")+" "+product);
+                return;
+            }
             if (products.Length != 1 || EconomyManager.CurrentMoney != solo)
                 throw new InvalidOperationException($"Incorrect delivery count={products.Length}");
             if (delivered == 0)
@@ -203,6 +238,15 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Incorrect buyer.");
             if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") == "write")
             {
+                if (SplitPurchase)
+                {
+                    paidItems = parcels.ToDictionary(pair => shared.LooseId(pair.Key),pair => pair.Value);
+                    var saved = records.Reopen().Deliveries;
+                    if (paidItems.Count != 2 || paidItems.ContainsKey(0) || saved.Count != 2 ||
+                        saved.Any(unit => unit.Product != product || !paidItems.ContainsValue(unit.Id)))
+                        throw new InvalidOperationException("Missing paid batch.");
+                    return;
+                }
                 Verified = true;
                 var sale = records.Deliveries.Single();
                 if (sale.Product != product || parcels.Count != 1) throw new InvalidOperationException("Missing paid product.");

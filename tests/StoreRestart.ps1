@@ -1,10 +1,16 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial,[switch]$Handoff)
+param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial,[switch]$Handoff,[switch]$SplitPurchase,[switch]$Scoop)
+if ($Scoop) {
+    if ($Partial -or $Handoff) { throw 'Use -Scoop separately from deposit trials.' }
+    $Cash = [switch]$true
+    $Bundle = [switch]$true
+}
 if ($Handoff) { $Cash = $true; $Bundle = $true; if ($Partial) { throw 'Run the two bundle tests separately.' } }
 if ($Partial) { $Cash = [switch]$true; $Bundle = [switch]$true }
 if ($BeforeCredit) { $Deposit = [switch]$true }
 if ($Deposit -and ($Bundle -or $Trade)) { throw 'Use -Deposit separately.' }
 if ($Deposit) { $Cash = [switch]$true }
+if ($SplitPurchase -and ($Cash -or $Trade)) { throw 'Use -SplitPurchase for merchandise only.' }
 if ($Trade -and $Cash) { throw 'Trade and cash use separate fixtures.' }
 if ($Bundle -and !$Cash) { throw 'Use -Bundle with -Cash.' }
 $ErrorActionPreference = 'Stop'
@@ -14,6 +20,8 @@ $fixture = if ($ResumeFixture) { $ResumeFixture } else { [guid]::NewGuid() }
 $proof = "$lab/purchase-$fixture"
 $vars = @{
     RETUBED_COOP_TRIAL_PURCHASE = 'write'
+    RETUBED_COOP_TRIAL_SPLIT_PURCHASE = [int]$SplitPurchase.IsPresent
+    RETUBED_COOP_TRIAL_SCOOP = [int]$Scoop.IsPresent
     RETUBED_COOP_PURCHASE_LAB = $proof
     RETUBED_COOP_TRIAL_CASH_HANDOFF = [int]$Handoff.IsPresent
     RETUBED_COOP_TRIAL_PARTIAL = [int]$Partial.IsPresent
@@ -129,6 +137,10 @@ try {
     $record = (Get-Content -LiteralPath "$dir/committed" -Raw).Trim().Split(' ')
     $units = if ($Bundle) { 2 } else { 1 }
     if ($record.Count -ne 2 -or $record[0].Split(',').Count -ne $units) { throw 'Wrong number of paid items.' }
+    if ($SplitPurchase) {
+        $taken = [guid]::ParseExact((Get-Content -LiteralPath "$proof/taken" -Raw).Trim(),'N')
+        if ($taken -eq [guid]::ParseExact($record[0],'N')) { throw 'Collected unit still marked outstanding.' }
+    } elseif (Test-Path -LiteralPath "$proof/taken") { throw 'Resume this fixture with -SplitPurchase.' }
     $accounts = @(Get-ChildItem "$slot/guests/*.account")
     if ($Cash) { $accounts += @(Get-ChildItem "$slot/host/*.account") }
     if ($accounts.Count -ne (1 + [int]$Cash.IsPresent)) { throw 'Missing campaign account.' }
@@ -159,6 +171,12 @@ try {
     }
     if ($Handoff) { Write-Host 'PASS two slot contacts, host and guest each received 50 once.'; return }
     if ($Partial) { Write-Host 'PASS bundle paid 50 then 100 to holder only through locked retry.'; return }
+    if ($SplitPurchase) { Write-Host "PASS guest collected $taken before interruption, host recovered only $($record[0]) with unchanged payment."; return }
+    if ($Scoop) {
+        if ((Get-Content -LiteralPath "$dir/scooped" -Raw).Trim() -ne $record[1]) { throw 'Missing scoop proof.' }
+        Write-Host 'PASS held bundle dropped after locked scoop, collected both receipts on retry with unchanged accounts.'
+        return
+    }
     Write-Host "PASS host pickup of $units item(s) after restart and save lock with unchanged account files."
 } finally {
     foreach ($name in $prior.Keys) { [Environment]::SetEnvironmentVariable($name,$prior[$name]) }
