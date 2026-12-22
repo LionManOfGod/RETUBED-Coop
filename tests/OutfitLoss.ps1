@@ -9,6 +9,10 @@ $ErrorActionPreference = 'Stop'
 if ($AllowLegacyReplay -and !$ReplayLogs) { throw 'Legacy evidence requires -ReplayLogs.' }
 $project = Split-Path -Parent $PSScriptRoot
 if (!$PSBoundParameters.ContainsKey('ReplayLogs')) {
+    . "$PSScriptRoot/SoloGuard.ps1"
+    $install = Split-Path -Parent (Split-Path -Parent $project)
+    if ($env:RETUBED_ROOT) { $install = (Resolve-Path -LiteralPath $env:RETUBED_ROOT).Path }
+    $roots = @(Get-SoloRoots -InstallRoot $install)
     $session = [guid]::NewGuid()
     $settings = @{}
     foreach ($entry in Get-ChildItem Env:RETUBED_COOP_TRIAL_*) { $settings[$entry.Name] = $null }
@@ -21,12 +25,18 @@ if (!$PSBoundParameters.ContainsKey('ReplayLogs')) {
     try {
         foreach ($key in $settings.Keys) {
             $prior[$key] = [Environment]::GetEnvironmentVariable($key)
-            [Environment]::SetEnvironmentVariable($key,$settings[$key])
+            if ($null -eq $settings[$key]) { [Environment]::SetEnvironmentVariable($key,[NullString]::Value) }
+            else { [Environment]::SetEnvironmentVariable($key,$settings[$key]) }
         }
         $started = Get-Date
-        & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session
+        Invoke-SoloGuard -Roots $roots -Action {
+            & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session
+        }
     } finally {
-        foreach ($key in $prior.Keys) { [Environment]::SetEnvironmentVariable($key,$prior[$key]) }
+        foreach ($key in $prior.Keys) {
+            if ($null -eq $prior[$key]) { [Environment]::SetEnvironmentVariable($key,[NullString]::Value) }
+            else { [Environment]::SetEnvironmentVariable($key,$prior[$key]) }
+        }
     }
 } elseif (!$ReplayLogs) { throw 'Supply host and guest filenames.' }
 

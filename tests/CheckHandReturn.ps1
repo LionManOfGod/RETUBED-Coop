@@ -12,16 +12,12 @@ if ($PSBoundParameters.ContainsKey('VerifySince')) {
     & "$PSScriptRoot/GuestRestart.ps1" -ColdReturn -ShortSlides -TradeHand @window
     return
 }
-. "$PSScriptRoot/SoloGuard.ps1"
 $project = Split-Path -Parent $PSScriptRoot
 $install = Split-Path -Parent (Split-Path -Parent $project)
 if ($env:RETUBED_ROOT -and (Resolve-Path -LiteralPath $env:RETUBED_ROOT).Path -ne $install) {
     throw 'Expected the installation beside ModDev.'
 }
-$roots = @(Get-SoloRoots -InstallRoot $install)
 $plugin = [IO.File]::Open("$project/build/RetubedCoop.dll",'Open','Read','Read')
 try {
-    Invoke-SoloGuard -Roots $roots -Action {
-        & "$PSScriptRoot/GuestRestart.ps1" -ColdReturn -ShortSlides -TradeHand
-    }
+    & "$PSScriptRoot/GuestRestart.ps1" -ColdReturn -ShortSlides -TradeHand
 } finally { $plugin.Dispose() }

@@ -361,6 +361,8 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
     Write-Host "PASS traded pistol seed=$originalSeed survived locked withdrawal, travel, parking and fresh return."
 }
 
+$verifyOnly = $PSBoundParameters.ContainsKey('VerifySince')
+$restart = {
 $previous = @{}
 try {
     foreach ($name in $variables.Keys) {
@@ -369,7 +371,7 @@ try {
             [Environment]::SetEnvironmentVariable($name,[NullString]::Value)
         } else { [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
     }
-    if ($PSBoundParameters.ContainsKey('VerifySince')) {
+    if ($verifyOnly) {
         $started = $VerifySince
     } else {
         $started = Get-Date
@@ -377,17 +379,9 @@ try {
         if ($InterruptExtract) {
             & "$PSScriptRoot/InterruptTrade.ps1" -Profile $original
         } elseif ($RescueRelease) {
-            . "$PSScriptRoot/SoloGuard.ps1"
-            $install = Split-Path -Parent (Split-Path -Parent $project)
-            if ($env:RETUBED_ROOT -and (Resolve-Path -LiteralPath $env:RETUBED_ROOT).Path -ne $install) {
-                throw 'Cold rescue requires the game beside ModDev.'
-            }
-            $roots = @(Get-SoloRoots -InstallRoot $install)
             $plugin = [IO.File]::Open("$project/build/RetubedCoop.dll",'Open','Read','Read')
             try {
-                Invoke-SoloGuard -Roots $roots -Action {
-                    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -FacilityShuffle -Session $original
-                }
+                & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -FacilityShuffle -Session $original
             } finally { $plugin.Dispose() }
         } else {
             & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $original
@@ -407,12 +401,12 @@ try {
     elseif ($RescueRelease -and $VerifyDrops) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -Late }
     if ($RescueRelease) {
         $argsProof = @{ Logs = $logs; Late = $VerifyDrops.IsPresent; Departure = $RescueDeparture.IsPresent }
-        if (!$PSBoundParameters.ContainsKey('VerifySince')) { $argsProof.Profile = $original }
+        if (!$verifyOnly) { $argsProof.Profile = $original }
         & "$PSScriptRoot/VerifyColdRescue.ps1" @argsProof
     }
     if ($TradeHand) {
         $proof = @{ Logs = $logs }
-        if (!$PSBoundParameters.ContainsKey('VerifySince')) { $proof.Profile = $original }
+        if (!$verifyOnly) { $proof.Profile = $original }
         [guid]$handProfile = & "$PSScriptRoot/VerifyHandReturn.ps1" @proof
         & "$PSScriptRoot/VerifyRestartAccounts.ps1" -Profile $handProfile -TradePark
     }
@@ -546,7 +540,7 @@ try {
         if ($ms -lt 7500 -or $ms -ge 30000) { throw "Unexpected host gap of $ms ms." }
         Write-Host "PASS early return after $ms ms before full restart and equipment drops."
     }
-    if ($OfflineHost -and !$PSBoundParameters.ContainsKey('VerifySince')) {
+    if ($OfflineHost -and !$verifyOnly) {
         $profiles = "$project/build/lab/PairGuest/profiles"
         $fresh = [guid]::NewGuid()
         $dest = New-Item -ItemType Directory -Path "$profiles/$fresh"
@@ -608,3 +602,16 @@ try {
         else { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
     }
 }
+}
+
+# Replays must work without an installation, game DLL or access to solo files.
+if ($verifyOnly) { & $restart; return }
+$install = Split-Path -Parent (Split-Path -Parent $project)
+if ($env:RETUBED_ROOT) {
+    $custom = (Resolve-Path -LiteralPath $env:RETUBED_ROOT).Path
+    if ($RescueRelease -and $custom -ne $install) { throw 'Cold rescue requires the game beside ModDev.' }
+    $install = $custom
+}
+. "$PSScriptRoot/SoloGuard.ps1"
+$roots = @(Get-SoloRoots -InstallRoot $install)
+Invoke-SoloGuard -Roots $roots -Action $restart
