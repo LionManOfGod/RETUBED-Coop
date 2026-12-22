@@ -26,7 +26,7 @@ Start with the [station setup](../README.md#campaign-and-rejoin-on-a-trusted-lan
 
 | Case | Actions | Required result and evidence |
 | --- | --- | --- |
-| L1 · N2, G3 | Try a deliberately mismatched guest build, then relaunch with matching builds. Join by station. Stand at the same landmark, turn, crouch, teleport and use each hand. Swap clothing and holster a pistol. | Mismatch cannot enter or alter the slot. The accepted guest spawns once. Use station Disconnect and Join in the Hub before launch. Compare both views against the landmark and mirrors. Left and right gloves, body, holster and item match the wearer after every move. |
+| L1 · N2, G3 | Check **Network → Back** keeps LAN selected and the Join keypad has six digits. Try a deliberately mismatched guest build, then relaunch with matching builds. Join by station. Stand at the same landmark, turn, crouch, teleport and use each hand. Swap clothing and holster a pistol. | Mismatch cannot enter or alter the slot. The accepted guest spawns once. Use station Disconnect and Join in the Hub before launch. Compare both views against the landmark and mirrors. Left and right gloves, body, holster and item match the wearer after every move. |
 | L2 · V1 | With empty hands, double tap right for location and left for danger within 350 ms. Replace one ping before six seconds. H and G each speak while pressing the left stick. Release, move beyond 20 m, return, mute and unmute with an empty right hand at the right ear, looking at the speaker and pressing right primary on the prompt. Lose focus and reconnect while holding push-to-talk. | Both views agree on location, type, replacement and six-second expiry. Check the transmit indicator as well as playback. Each listener hears the correct speaker only in range and when unmuted. Release stops transmission. Focus loss and reconnect require a fresh press. Record each direction separately, including any accidental controller action. |
 | L3 · C4, E1, G1, G2 | Record balances. H sells G one loaded, fitted gun for an agreed price. Withdraw, hand back, grip with two hands, fire once with a live round, then dry-fire empty. Return the gun to G. | Exactly one seller credit, one buyer debit, one physical gun. Both views agree on owner, attachments and spent/live order. One live shot changes ammo and produces at most one intended hit. Empty trigger causes no projectile, damage or credit. |
 | L4 · C2, G4, A1 | Give H and G opposite health or equipment conditions for a named task. Try the ineligible action, then the eligible one. Down G, attempt a shot and exit, interrupt revival, then finish revival. Break line of sight to the last visible player. | Record objective counters before and after each attempt. Zero credit for the rejected action and one increment for the accepted contributor. Downed actions fail, interrupted revival does not complete, completed revival restores control once. Record enemy targets and any pursuit of an unavailable player. |
@@ -39,7 +39,14 @@ Start with the [station setup](../README.md#campaign-and-rejoin-on-a-trusted-lan
 
 Use the [private room instructions](../README.md#private-internet-rooms-with-tailscale).
 Use separate networks and add `-Voice PushToTalk` on both PCs. Record route type before and after each segment.
-If the route changes, split the measurements and repeat the missing segment.
+Confirm the route at both ends for admission, play and reconnect. If the route changes, split the measurements and repeat the missing segment.
+
+Include the station checks in W1 with free accounts and no port forwarding.
+
+- Start the direct run without `-Tailscale`. On a signed-out test PC try **Network → Use Tailscale**. A failed check must leave LAN selected. Choose **Open Tailscale**, check the Windows tray and sign in there. Opening the app alone must leave the mode unchanged.
+- Before G joins an otherwise empty test network, H should see a no-peer error. Once both devices are visible, repeat **Use Tailscale** on both PCs without relaunching. Check **Back** preserves Tailscale. Switch to **Use LAN**, check the empty six-digit keypad and switch back. Holding the trigger must never activate the next button.
+- H hosts and G joins with all twelve digits. Check one admission and no network switching while connected. On G's fresh L6 launch in LAN mode, the private **Rejoin level** action must stay hidden until **Use Tailscale** restores the eligible ticket. Keep H on the same floor and record both L6 gaps.
+- For the relay run, relaunch both with `-Tailscale` and repeat admission and recovery. Mark unavailable sign-in or peer-change checks as blocked. Never record account details or raw status output.
 
 | Case | Actions | Required result and evidence |
 | --- | --- | --- |

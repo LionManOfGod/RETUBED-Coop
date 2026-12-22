@@ -40,7 +40,15 @@ $init = @($tree.EndBlock.Statements | Where-Object {
 if ($init.Count -ne 3) { throw 'Missing shop trial initialization.' }
 $selectMode = New-IsolatedBlock (($init.Extent.Text -join [Environment]::NewLine) + [Environment]::NewLine +
     (Get-BranchText '^\$Smoke .*?\$shopTrial -or'))
-$native = New-IsolatedBlock (Get-BranchText '^\$shopTrial$' -WithElse)
+# Extract only the shop and ordinary fallback arms. The observer arm starts real clients.
+$nativeIf = @($branches | Where-Object {
+    $_.ElseClause -and $_.Clauses.Count -eq 2 -and
+    $_.Clauses[0].Item1.Extent.Text -ceq '$ThirdObserver -and !$HostAddress' -and
+    $_.Clauses[1].Item1.Extent.Text -ceq '$shopTrial'
+})
+if ($nativeIf.Count -ne 1) { throw 'Expected one shop launch branch after the observer.' }
+$native = New-IsolatedBlock ('if ($shopTrial) ' + $nativeIf[0].Clauses[1].Item2.Extent.Text +
+    ' else ' + $nativeIf[0].ElseClause.Extent.Text)
 $onError = New-IsolatedBlock (Get-BranchText '^\$failureMarker -and')
 $beforeGuest = New-IsolatedBlock ((Get-BranchText '^\$shopHostMarker -and \(Test-Path') + [Environment]::NewLine + '$true')
 

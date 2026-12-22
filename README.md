@@ -83,10 +83,13 @@ magazine in the guest’s left hand.
 
 ## Multiplayer station
 
-On each PC, launch `./scripts/Start-Hub.ps1` with matching builds on a
-trusted LAN. This opens the isolated Hub offline. Find the multiplayer
-screen beside the central respawner. Touch buttons with the right
-controller tip and squeeze the trigger.
+On each PC, launch `./scripts/Start-Hub.ps1` with matching builds. The
+isolated Hub starts offline. Find the multiplayer screen beside the
+central respawner. Touch a button with the right controller tip and
+squeeze the trigger. For internet play, start with
+[Network setup](#private-internet-rooms-with-tailscale) on both PCs.
+
+For a trusted LAN, leave the station in **LAN** mode.
 
 1. Choose **Host** and share the six-digit code with friends.
 2. Friends choose **Join**, enter that code, then touch **Join** again.
@@ -206,13 +209,27 @@ before inviting anyone. New networks can allow access beyond the game.
 Limit access to the hosting PC on UDP 28761 and 28762. Do not forward
 these ports on your router.
 
-1. Connect Tailscale on each PC. Both PCs must appear in each other's
-   `tailscale status` when the game launches.
-2. Launch `./scripts/Start-Hub.ps1 -Tailscale` on each PC.
-3. At the respawner choose **Host**. Share the 12 digits privately.
-   Friends choose **Join** and enter all digits, including leading zeros.
+1. On **both PCs**, start `./scripts/Start-Hub.ps1` and choose **Network**
+   at the respawner before hosting or joining.
+2. Choose **Install Tailscale** to start the verified Windows installer
+   from Downloads (version 1.106.6). If that exact file is missing or its
+   checksum differs, the official Windows instructions open instead.
+   Choose **Open Tailscale** if installed. If the browser does not open, use
+   the [Windows download page](https://tailscale.com/download/windows)
+   directly. If the app does not start, open it from Windows. Finish
+   installation and sign in outside the game.
+3. Once both PCs can see each other in Tailscale, each player selects
+   **Use Tailscale**. Check that both stations show **TAILSCALE**.
+4. The host selects **Host** and shares the 12-digit code privately.
+   Guests select **Join**, enter all 12 digits including leading zeros,
+   then select **Join** again.
 
-The launcher reads the peer list once. Relaunch after adding a device.
+To refresh the device list after a friend connects, choose **Network**
+then **Use Tailscale** again while offline. Choose **Back** to leave
+setup without switching, or **Use LAN** for six-digit LAN rooms.
+If already in a room, disconnect first. Players already connected to
+Tailscale can still start with `./scripts/Start-Hub.ps1 -Tailscale`.
+
 The code includes the host's private address and a room selector.
 If the station shows "Game or mod versions differ", check that everyone
 uses the same game and co-op builds. This applies to LAN rooms too.

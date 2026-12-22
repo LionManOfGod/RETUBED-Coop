@@ -22,6 +22,7 @@ namespace RetubedCoop
 
         private void CloseStation()
         {
+            checkingStation = null;
             station?.Dispose();
             station = null;
             discovery?.Dispose();
@@ -49,7 +50,10 @@ namespace RetubedCoop
             }
             var actor = Singleton<Player>.I;
             if (!actor) return;
-            bool canRejoin = CanReturn(now);
+            if (CheckNetworkResult()) return;
+            station.NetworkBusy = networkCheck != null;
+            station.NeedsRefresh = needsRefresh;
+            bool canRejoin = !needsRefresh && CanReturn(now);
             if ((RejoinTrial == "read" || RejoinTrial == "offline") && !canRejoin && session == null && discovery == null)
                 throw new InvalidOperationException("Missing or incompatible guest return ticket.");
             int simulate = -1;
@@ -67,6 +71,7 @@ namespace RetubedCoop
             if (menuShopWaitUntil != 0 && storage?.RewardsUnsaved != true)
                 status = "Release shop items and close shop dialogue.";
             int action = station.Input(actor, session != null || discovery != null, status, simulate, ranges, canRejoin);
+            if (HandleNetwork(action)) return;
             if (ranges && (action == HubStation.Range || action == HubStation.LargeRange))
             {
                 if (!campaign.LaunchRange(action == HubStation.Range)) message = "Range unavailable";

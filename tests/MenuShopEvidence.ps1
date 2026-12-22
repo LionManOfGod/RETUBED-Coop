@@ -579,8 +579,10 @@ function Test-ActiveMenuQuit {
         Write-JsonGzip "$profile/$nativeFile" @{Flags=@{}}
         $path = [IO.Path]::GetFullPath("$root/logs/player_20261222_010102.log")
         [IO.File]::WriteAllLines("$path.summary.txt",[string[]]@($path,'exceptions: 0 (0 distinct)','no crash'))
+        $network = "[MenuNetwork] PASS role=$side setup=2 back=1 lan=1 privateLoopback=True external=0"
         $opening = @(
             "[Recomp] user data folder (-recomp-userdata): $profile"
+            $network
             if ($side -eq 'Host') { '[Hub] Hosting from respawner station.' }
             else { '[Hub] Private unicast room joined.'; '[Hub] PASS guest emerged from central respawner.' }
             "[MenuShop] active role=$side cycle=1 scene=-777 store=41 merchant=56 actor=-81 tills=2"
@@ -616,8 +618,23 @@ function Test-ActiveMenuQuit {
         }
         [IO.File]::WriteAllLines($path,[string[]]$proof)
         Assert-MenuLog $side $root $started
+        foreach ($bad in $null,$network.Replace("role=$side","role=Other"),$network.Replace('external=0','external=1'),
+            $network.Replace('setup=2','setup=1'),$network.Replace('back=1','back=0'),$network.Replace('lan=1','lan=0'),
+            $network.Replace('privateLoopback=True','privateLoopback=False')) {
+            $mutated = @($proof[0]) + @($bad | Where-Object { $_ }) + $proof[2..($proof.Count-1)]
+            [IO.File]::WriteAllLines($path,[string[]]$mutated)
+            Expect-MenuError { Assert-MenuLog $side $root $started } "Invalid $side network setup proof."
+        }
+        [IO.File]::WriteAllLines($path,[string[]]($proof + $network))
+        Expect-MenuError { Assert-MenuLog $side $root $started } "Invalid $side network setup proof."
+        $late = @($proof | Where-Object { $_ -cne $network }) + $network
+        [IO.File]::WriteAllLines($path,[string[]]$late)
+        Expect-MenuError { Assert-MenuLog $side $root $started } "Invalid $side network setup proof."
+        [IO.File]::WriteAllLines($path,[string[]]$proof)
         $activeQuit = $false
         Expect-MenuError { Assert-MenuLog $side $root $started } "Unexpected $side quit proof."
+        [IO.File]::WriteAllLines($path,[string[]]$opening)
+        Expect-MenuError { Assert-MenuLog $side $root $started } "Unexpected $side network setup proof."
         $activeQuit = $true
         foreach ($extra in $proof[-1],"[MenuShop] disconnect role=$side cycle=1") {
             [IO.File]::WriteAllLines($path,[string[]]($proof + $extra))

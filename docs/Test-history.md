@@ -2,6 +2,22 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 station network setup
+
+December 22, 2026. ActiveQuit host 051605 and guest 051618 on
+`EF1FB0D387B6DB969C29DF3F7D69EA6C9A0E5E0186067359289B97E2356D9127`
+read synthetic status in Unity, opened Network twice, used Back and Use LAN,
+then selected the private loopback fixture and joined via the station.
+One final checkpoint, clean guest exit and 18 unchanged solo entries.
+No app or installer was launched by the trial.
+
+The installed Windows client returned a null Peer field with no peers.
+After handling null address and peer lists, build
+`5B99189FBA1569F79303B556F836BBE7F3F77F7A1FB5C721CF753FE97AAB4BB5`
+returned the no-peers message via the compiled read-only check.
+CheckLocal -Compatibility -TwoWorkers passed in 148 seconds.
+W1 still needs Windows UI launch, two actual peers and direct and relay checks.
+
 ## Protocol 72 third client equipment removal
 
 G1.01 passed on December 22, 2026 with three native desktop clients

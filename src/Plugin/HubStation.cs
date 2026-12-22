@@ -11,12 +11,16 @@ namespace RetubedCoop
     {
         public readonly SosigExtruder Machine;
         private readonly RectTransform root;
-        private readonly Image[] buttons = new Image[Rejoin + 1];
-        private readonly TextMeshProUGUI status;
+        private readonly Image[] buttons = new Image[Lan + 1];
+        private readonly TextMeshProUGUI status, header, networkLabel, openLabel;
         private bool pressed, keypad;
         private string digits = "";
         public const int Host = 12, Join = 13, Disconnect = 14, Range = 15, LargeRange = 16, Rejoin = 17;
-        private readonly int codeLength;
+        public const int Network = 18, OpenTail = 19, RefreshTail = 20, Lan = 21;
+        private int codeLength;
+        private bool networkPage;
+        internal bool NetworkPage => networkPage;
+        internal string NetworkMessage { get; set; }
         public string Code { get; private set; }
         public bool Visible => root && Machine;
         public Transform Panel => root;
@@ -39,7 +43,7 @@ namespace RetubedCoop
             root.localScale = Vector3.one * .0012f;
             root.SetPositionAndRotation(floor + Vector3.up * 1.32f + Vector3.Cross(Vector3.up, forward) * 1.05f +
                 forward * .45f, Quaternion.LookRotation(-forward));
-            Text(-1, 0, 191, 440, 50, internet ? "CO-OP   /   TAILSCALE" : "MULTIPLAYER   /   LAN", 30);
+            header = Text(-1, 0, 191, 440, 50, internet ? "CO-OP   /   TAILSCALE" : "MULTIPLAYER   /   LAN", 30);
             status = Text(-1, 0, 137, 448, 50, "", 23);
             for (int i = 0; i < 12; i++)
                 Text(i, (i % 3 - 1) * 148, 65 - i / 3 * 80, 136, 68,
@@ -49,7 +53,11 @@ namespace RetubedCoop
             Text(Disconnect, 0, -156, 434, 84, "Disconnect", 30);
             Text(Range, 0, 50, 434, 84, "Sandbox   /   Range", 27);
             Text(LargeRange, 0, -53, 434, 84, "Sandbox   /   Large range", 27);
-            Text(Rejoin, 0, -156, 434, 84, "Rejoin level", 30);
+            Text(Rejoin, -111, -156, 212, 84, "Rejoin level", 26);
+            networkLabel = Text(Network, 111, -156, 212, 84, "Network", 26);
+            openLabel = Text(OpenTail, 0, 50, 434, 84, "Open Tailscale", 28);
+            Text(RefreshTail, 0, -53, 434, 84, "Use Tailscale", 28);
+            Text(Lan, -111, -156, 212, 84, "Use LAN", 26);
             Draw(false, "Touch a button and pull the trigger");
             if (trial)
             {
@@ -75,21 +83,53 @@ namespace RetubedCoop
             return label;
         }
 
+        public void SetNetwork(bool internet)
+        {
+            NeedsRefresh = false;
+            codeLength = internet ? 12 : 6;
+            networkPage = keypad = false;
+            NetworkMessage = null;
+            digits = "";
+            Code = null;
+            pressed = true;
+            Draw(false, internet ? "Tailscale selected" : "LAN selected");
+        }
+
+        internal bool AppInstalled { get; private set; }
+        internal bool NetworkBusy { get; set; }
+        internal bool NeedsRefresh { get; set; }
+        internal void RefreshAppLabel()
+        {
+            AppInstalled = TailnetClient.Installed;
+            openLabel.text = AppInstalled ? "Open Tailscale" : "Install Tailscale";
+        }
+
         private bool Enabled(int index, bool online)
         {
             if (index == Disconnect || index == Range || index == LargeRange) return online;
+            if (NetworkBusy && (index == OpenTail || index == RefreshTail)) return false;
+            if (NeedsRefresh && (index == Host || index == Join || index == Rejoin)) return false;
             return !online && (index != 11 || digits.Length == codeLength);
         }
 
         private void Draw(bool online, string message, bool ranges = false, bool canRejoin = false)
         {
-            bool showRejoin = canRejoin && !online && !keypad && !ranges;
+            if (online || ranges || keypad) networkPage = false;
+            bool showRejoin = canRejoin && !online && !keypad && !ranges && !networkPage;
+            header.text = networkPage ? "NETWORK" : codeLength == 12 ? "CO-OP   /   TAILSCALE" : "MULTIPLAYER   /   LAN";
+            networkLabel.text = networkPage ? "Back" : "Network";
+            var networkRect = buttons[Network].rectTransform;
+            bool split = networkPage || showRejoin;
+            networkRect.sizeDelta = networkLabel.rectTransform.sizeDelta = new Vector2(split ? 212 : 434,84);
+            networkRect.anchoredPosition = new Vector2(split ? 111 : 0,-156);
             var code = digits.PadRight(codeLength, '_');
-            status.text = keypad ? (codeLength == 12 ? "Code   " + PrivateRoom.Group(code) : "Room code    " + code) : message;
+            status.text = networkPage ? NetworkMessage ?? "Open the app, sign in, then select Use Tailscale." : keypad ? (codeLength == 12 ? "Code   " + PrivateRoom.Group(code) : "Room code    " + code) : message;
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
-                b.gameObject.SetActive(i == Rejoin ? showRejoin : i == Disconnect ? !keypad && !showRejoin :
+                b.gameObject.SetActive(i == Network ? !online && !keypad && !ranges :
+                    i > Network ? networkPage : networkPage ? false :
+                    i == Rejoin ? showRejoin : i == Disconnect ? online && !keypad :
                     i >= Range ? ranges : i >= Host ? !keypad && !ranges : keypad);
                 bool enabled = Enabled(i, online);
                 b.color = !enabled ? new Color(.065f,.09f,.12f) : i == Disconnect ?
@@ -126,6 +166,14 @@ namespace RetubedCoop
                 if (Mathf.Abs(p.z) > 48 || !b.rectTransform.rect.Contains(p)) continue;
                 b.color = new Color(.11f,.38f,.64f);
                 if (!click) break;
+                if (i == Network)
+                {
+                    networkPage = !networkPage;
+                    NetworkMessage = null;
+                    if (networkPage) RefreshAppLabel();
+                    Draw(false,message,false,canRejoin);
+                    return -1;
+                }
                 if (i == Host || i >= Disconnect) return i;
                 if (i == Join) { keypad = true; digits = ""; }
                 else if (i == 9)

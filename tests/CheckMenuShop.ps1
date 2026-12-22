@@ -572,6 +572,15 @@ function Assert-MenuLog([string]$Side,[string]$Root,[datetime]$Started,[hashtabl
         throw "Unexpected $Side interrupted grind."
     }
     if (!$ActiveQuit -and ($lines -cmatch '^\[MenuQuit\]')) { throw "Unexpected $Side quit proof." }
+    $network = @($lines -match '^\[MenuNetwork\]')
+    if ($ActiveQuit) {
+        $expected = "[MenuNetwork] PASS role=$Side setup=2 back=1 lan=1 privateLoopback=True external=0"
+        $first = @($lines -cmatch '^\[Hub\] (Hosting from respawner station|Private unicast room joined)')
+        if ($network.Count -ne 1 -or $network[0] -cne $expected -or $first.Count -ne 1 -or
+            [array]::IndexOf($lines,$network[0]) -ge [array]::IndexOf($lines,$first[0])) {
+            throw "Invalid $Side network setup proof."
+        }
+    } elseif ($network.Count) { throw "Unexpected $Side network setup proof." }
     if (!$NativeStarter -and ($lines -cmatch '^\[NativeStarter\]')) { throw "Unexpected $Side native proof." }
     if (!$Merchant -and ($lines -cmatch '^\[MenuMerchant\]')) { throw "Unexpected $Side merchant proof." }
     Assert-ShopDisk $profile ([bool]$NativeStarter)

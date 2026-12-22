@@ -147,7 +147,17 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             runtime=assembly.GetType("RetubedCoop.HubShopRuntime",true);
             var room=AccessTools.Method(assembly.GetType("RetubedCoop.PrivateRoom",true),"LoopbackTrial").Invoke(null,null);
             Require(IPAddress.Loopback.Equals(Get(room,"Bind")),"Expected loopback");
-            AccessTools.Field(main.GetType(),"privateRoom").SetValue(main,room);
+            if (activeQuit)
+            {
+                // Exercise the shipped Mono JSON reader without running an external client.
+                object[] status={"{\"BackendState\":\"Running\",\"TailscaleIPs\":[\"100.64.0.1\"],"+
+                    "\"Peer\":{\"nodekey:test\":{\"TailscaleIPs\":[\"100.64.0.2\"]}}}",null,null};
+                Require((bool)AccessTools.Method(assembly.GetType("RetubedCoop.TailnetStatus",true),"TryParse")
+                    .Invoke(null,status) && IPAddress.Parse("100.64.0.1").Equals(Get(status[1],"Bind")),
+                    "Invalid synthetic Tailscale status in Unity");
+                pendingLoopback=room;
+            }
+            else AccessTools.Field(main.GetType(),"privateRoom").SetValue(main,room);
             Application.runInBackground=true;
             Application.targetFrameRate=45;
             patch=new Harmony(Id);
@@ -205,17 +215,94 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         return value;
     }
 
-    static void Before(object __instance,bool online,ref int simulate)
+    object pendingLoopback;
+    int networkStep;
+    bool awaitingStation;
+
+    // One redraw between touches, so the actual Unity labels are checked
+    // independently from the state changed by the preceding trigger.
+    int NetworkButton(bool online)
     {
-        if (!owner || !owner.running) return;
+        Require(!online && !connected && !active && MainValue("session")==null &&
+            MainValue("discovery")==null && MainValue("privateRoom")==null,
+            "Expected offline LAN station before loopback");
+        switch (networkStep)
+        {
+            case 1: case 3: case 5: return 18;
+            case 7: return 21;
+            default: return -1;
+        }
+    }
+
+    void NetworkResult(object station, bool online, int action)
+    {
+        Require(!online && action==(networkStep==7?21:-1), "Unexpected network selection");
+        Require((int)Get(station,"codeLength")==6 && !(bool)Get(station,"keypad") &&
+            (string)Get(station,"digits")=="" && MainValue("privateRoom")==null,
+            "Changed LAN state before selection");
+        if ((networkStep & 1)==0)
+        {
+            bool setup=networkStep==2 || networkStep==6;
+            var title=(TMPro.TextMeshProUGUI)Get(station,"header");
+            Require(title && title.isActiveAndEnabled && title.text==(setup?"NETWORK":"MULTIPLAYER   /   LAN"),
+                "Unexpected station network header");
+            Require((bool)Get(station,"networkPage")==setup,"Wrong station network page");
+            var keys=(Component[])Get(station,"buttons");
+            bool Visible(int i) => keys[i] && keys[i].gameObject.activeInHierarchy;
+            string Label(int i)
+            {
+                var label=keys[i].GetComponentInChildren<TMPro.TextMeshProUGUI>();
+                Require(Visible(i) && label && label.isActiveAndEnabled,"Hidden network button");
+                return label.text;
+            }
+            Require(Visible(12)==!setup && Visible(13)==!setup && Label(18)==(setup?"Back":"Network"),
+                "Wrong offline network navigation");
+            if (setup)
+            {
+                string open=Label(19);
+                Require((open=="Install Tailscale" || open=="Open Tailscale") &&
+                    Label(20)=="Use Tailscale" && Label(21)=="Use LAN" &&
+                    !Enumerable.Range(0,18).Any(Visible),"Invalid network setup controls");
+            }
+            else Require(!Visible(19) && !Visible(20) && !Visible(21),
+                "Unexpected LAN setup controls");
+        }
+        if (++networkStep!=9) return;
+        // Only the test transport is injected. Do not select a real private
+        // adapter, request status, open a browser, or broadcast a LAN room.
+        AccessTools.Method(main.GetType(),"SelectNetwork").Invoke(main,new[]{pendingLoopback});
+        Require(ReferenceEquals(pendingLoopback,MainValue("privateRoom")) &&
+            IPAddress.Loopback.Equals(Get(pendingLoopback,"Bind")) &&
+            (int)Get(station,"codeLength")==12 && !(bool)Get(station,"networkPage") &&
+            ((TMPro.TextMeshProUGUI)Get(station,"header")).text=="CO-OP   /   TAILSCALE" &&
+            !(bool)Get(station,"keypad") && (string)Get(station,"digits")=="",
+            "Failed to select private loopback for station test");
+        pendingLoopback=null;
+        Debug.Log($"[MenuNetwork] PASS role={role} setup=2 back=1 lan=1 privateLoopback=True external=0");
+    }
+
+    static bool Before(object __instance,Player player,bool online,ref int simulate,ref int __result)
+    {
+        if (!owner) return true;
+        __result=-1;
+        if (!owner.running) return false;
         try
         {
             Require(simulate<0 && ReferenceEquals(__instance,owner.MainValue("station")),"Unexpected station");
             if (owner.interruptGrind && !owner.guest && owner.grind==GrindStage.Grinding)
                 Require(!(bool)Get(owner.MainValue("campaign"),"PanelGrinding"),"Station accepted input during launch recovery");
-            simulate=owner.Button(__instance,online);
+            if (owner.pendingLoopback!=null)
+            {
+                var hand=player.RightInteractionHand;
+                owner.awaitingStation=!owner.shop || ((SosigExtruder)Get(__instance,"Machine")).Extruding ||
+                    !hand || !hand.ControllerRefTransform(InteractionHand.ReferenceTransform.Tip);
+                if (owner.awaitingStation) return false;
+                simulate=owner.NetworkButton(online);
+            }
+            else simulate=owner.Button(__instance,online);
+            return true;
         }
-        catch(Exception e) { owner.Fail(e); }
+        catch(Exception e) { owner.Fail(e); return false; }
     }
 
     int Button(object station,bool online)
@@ -257,9 +344,24 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         return code[digits.Length]=='0'?10:code[digits.Length]-'1';
     }
 
-    static void After(int __result)
+    static void After(object __instance,bool online,ref int __result)
     {
         if (!owner || !owner.running) return;
+        // Suppress unexpected actions before UpdateStation can dispatch them.
+        if (owner.pendingLoopback!=null || (__result>=18 && __result<=21))
+        {
+            int action=__result;
+            __result=-1;
+            try
+            {
+                Require(owner.pendingLoopback!=null,"Unexpected network action while in test transport");
+                if (owner.awaitingStation) return;
+                owner.NetworkResult(__instance,online,action);
+                __result=action;
+            }
+            catch(Exception e) { owner.Fail(e); }
+            return;
+        }
         if (__result<0)
         {
             if (owner.grind==GrindStage.Grinding && owner.sawExtrusion &&

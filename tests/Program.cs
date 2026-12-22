@@ -1341,6 +1341,7 @@ static partial class Program
         PackRecovery();
         DropObserver();
         ReorderedGear();
+        TailnetStatusChecks();
         Codec();
         Replay();
         Loopback();
