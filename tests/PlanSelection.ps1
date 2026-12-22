@@ -56,6 +56,12 @@ catch {
     $invalidTierRejected = $true
 }
 if (!$invalidTierRejected) { throw 'Accepted an unknown tier.' }
+foreach ($selection in @(@{Work='S1'},@{Work='G2','N3','S1';Related=$true})) {
+    $range = @(& "$PSScriptRoot/PlanChecks.ps1" @selection 6>$null | Where-Object Session -eq 'Range checks')
+    if ($range.Count -ne 1 -or !$range[0].Action.Contains('./tests/SmallRange.ps1 -Moving -ResetScore -Handback')) {
+        throw 'Expected one combined small range pair.'
+    }
+}
 $stock = Get-SelectedPlanNames -Work E1
 if ('Vending stock' -notin $stock -or 'Shuffled campaign' -in $stock) { throw 'Keep focused stock trial short.' }
 foreach ($plan in @(@{Work='C1','E1'},@{Tier='P0','P1'},@{})) {

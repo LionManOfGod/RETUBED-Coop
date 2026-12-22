@@ -10,7 +10,12 @@ namespace RetubedCoop
     {
         private readonly SandboxSpawners devices;
         private readonly RangeScores scores;
-        public void Dispose() { scores.Dispose(); devices.Dispose(); }
+        private SandboxHandback handback;
+        public void Dispose()
+        {
+            try { handback?.Dispose(); }
+            finally { scores.Dispose(); devices.Dispose(); }
+        }
         private readonly SharedItems shared;
         private readonly bool guest;
         private readonly List<SpawnedItem> spawned;
@@ -63,7 +68,7 @@ namespace RetubedCoop
             float lift = granted == 0 ? 0 : .4f * Mathf.Clamp01((now - granted) / 600f);
             var head = new TrackedPose(start.X, start.Y + .65f, start.Z, 0, 0, 0, 1);
             var hand = new TrackedPose(start.X, start.Y + lift, start.Z, 0, 0, 0, 1);
-            return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, hand, hand), false, true);
+            return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, hand, hand), false, handback == null);
         }
 
         private bool passed, lifted;
@@ -74,6 +79,11 @@ namespace RetubedCoop
             if (checkStart == 0) checkStart = now;
             if (now - checkStart > 85000)
                 throw new System.TimeoutException($"Sandbox pickup failed items={shared.Count} pistol={pistol} granted={granted}");
+            if (handback != null)
+            {
+                if (handback.Check(session,shared,now)) FinishTrial(session,now);
+                return;
+            }
             if (lifted)
             {
                 if (scores.SharedShotTrial(shared, pistol, now)) FinishTrial(session, now);
@@ -97,6 +107,12 @@ namespace RetubedCoop
                 if (s.Owner == 0 || s.Pose.Y < start.Y + .22f || now - granted < (guest ? 1000 : 500)) return;
                 Debug.Log("[Sandbox] PASS guest lifted equipped pistol " + pistol);
                 lifted = true;
+                if (System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HANDBACK") == "1" &&
+                    System.Environment.GetEnvironmentVariable("RETUBED_COOP_RANGE") == "small")
+                {
+                    handback = new SandboxHandback(session,shared,s,guest);
+                    return;
+                }
                 if (scores.SharedShotTrial(shared, pistol, now)) FinishTrial(session, now);
                 return;
             }

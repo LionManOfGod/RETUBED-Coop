@@ -62,6 +62,45 @@ namespace RetubedCoop
         private int step = -1;
         private long changedAt;
 
+        // The regular trial resets and immediately fails the challenge. Let the
+        // normal publisher and guest UI observe the reset before the next start.
+        private uint previousScoreRevision;
+        private int resetStep;
+        private bool CheckScoreReset(long now)
+        {
+            var scene = manager.challengeSceneRunner;
+            bool idle = resetStep == 1;
+            int points = resetStep == 3 ? 11 : 0;
+            uint revision = previousScoreRevision + (idle ? 1u : 2u);
+            if (state.Revision != revision || state.Phase != (idle ? RangePhase.Idle : RangePhase.Running) ||
+                state.Points != points || (!idle && state.Time <= 0)) return false;
+            var expected = new RangeScore {
+                Revision = revision, Phase = state.Phase, Points = points, Time = idle ? 0 : state.Time
+            };
+            if (!state.Equals(expected) || manager.scoreCard.gameObject.activeSelf)
+                throw new System.Exception("Range reset retained prior score or result card.");
+            if (guest)
+            {
+                if ((manager.scoreText && manager.scoreText.text != points.ToString()) ||
+                    (idle && manager.timerText && manager.timerText.text != 0f.ToString("F2")))
+                    throw new System.Exception("Guest range display did not follow the reset.");
+            }
+            else
+            {
+                if (scene.IsRunning == idle || scene.score != points || (idle && scene.totalTime != 0))
+                    throw new System.Exception("Native challenge did not reset.");
+                if (now - changedAt < 1200) return false;
+                if (idle) scene.StartChallenge();
+                else if (resetStep == 2) scene.AddScore(11);
+                else scene.Reset();
+            }
+            changedAt = now;
+            if (++resetStep <= 3) return false;
+            resetStep = 0;
+            Debug.Log($"[Sandbox] PASS score reset 37 idle=0 running=0 next=11 revisions={previousScoreRevision}/{previousScoreRevision+1}/{revision}");
+            return true;
+        }
+
         // Exercise the native cards with known scores without invoking solo submission.
         public bool CheckTrial(long now)
         {
@@ -106,8 +145,16 @@ namespace RetubedCoop
                 if (!guest && now - changedAt < 1200) return false;
                 if (!guest) manager.challengeSceneRunner.Reset();
                 Debug.Log("[Sandbox] PASS running challenge clock and points");
+                if (System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SCORE_RESET") == "1" &&
+                    System.Environment.GetEnvironmentVariable("RETUBED_COOP_RANGE") == "small")
+                {
+                    previousScoreRevision = state.Revision;
+                    resetStep = 1;
+                    changedAt = now;
+                }
                 step = 0;
             }
+            if (resetStep > 0 && step == 0 && !CheckScoreReset(now)) return false;
             if (step == 0)
             {
                 if (!guest)

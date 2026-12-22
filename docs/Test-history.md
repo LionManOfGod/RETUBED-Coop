@@ -2,6 +2,19 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 71 range reset and handback
+
+On 2026-12-22 `SmallRange.ps1 -Moving -ResetScore -Handback` passed on
+`A191E7E4625B1941C63F2782EF99E445841EF65FD2E11EE31EC6646C8BB7CC12`
+(022532/022544). Both desktop clients restarted bay 1 and saw a 100-point
+moving hit. Guest motion was 10 mm in 44 ms at fire and host motion 9 mm
+in 50 ms at completion. Both logged 37 points, idle zero, running zero
+and 11 new points across revisions 4/5/6. Pistol 1 advanced from guest
+epoch 1 to loose then native host right hand at epoch 2, then loose at
+epoch 3 with three rounds and no shots. Both returned to the Hub with
+unchanged accounts and the guard matched 18 solo entries. The host grab
+was scripted. Physical grips, independent player scores and WAN remain open.
+
 ## Protocol 71 shared hand return
 
 On 2026-12-22 the initial desktop controller lost the pistol before disconnect

@@ -1,9 +1,21 @@
 # Sandbox desktop trials
 
-For the small range, run `./tests/SmallRange.ps1` or add `-Moving` to
-require measured movement when the guest fires and the host scores.
-Both trials check the first score, repeat visit, pistol transfer, return
-to the Hub and unchanged accounts.
+## Small range
+
+With a current build and the game closed, run the combined check once from the project root.
+
+```powershell
+./tests/SmallRange.ps1 -Moving -ResetScore -Handback
+```
+
+The pair uses disposable profiles. The script holds the built DLL open for reading and compares solo save state before and after the launch. Use the switches individually to isolate a failure. Omitting them runs the original bay restart and scoring checks.
+
+- **Moving target.** Check target displacement at guest fire and host completion. Both peers must record the 100-point hit.
+- **Score reset.** After 37 points, both peers must observe an idle score and clock of zero. The next round must start at zero before reaching 11 points. Compare the three consecutive score revisions.
+- **Handback.** The guest lifts a loaded pistol and releases it. The host takes it in the native right hand with firing blocked, then drops it. Require matching owners and pistol ID on both peers. Each release advances the epoch once. The magazine retains three rounds, the chamber stays live and the attachment stays fitted.
+- **Return.** The guest requests the Hub through the wrist menu. Check both unchanged account results.
+
+For a read-only replay, use the original switches and add `-ReplayLogs <host-log-name>,<guest-log-name>`. Replay checks logs only. It cannot repeat the solo save comparison. Use `./tests/SmallRangeEvidence.ps1` for synthetic verifier checks. Confirm physical controls, manual handback and lossy network behavior separately on headsets.
 
 ## Large range
 

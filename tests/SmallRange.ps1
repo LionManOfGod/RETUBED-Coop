@@ -1,27 +1,49 @@
 [CmdletBinding()]
 param(
     [switch]$Moving,
+    [switch]$ResetScore,
+    [switch]$Handback,
     # Supply host and guest log names in that order for a read-only replay.
     [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if (!$ReplayLogs) {
+    . "$PSScriptRoot/SoloGuard.ps1"
+    $install = if ($env:RETUBED_ROOT) { (Resolve-Path -LiteralPath $env:RETUBED_ROOT).Path }
+        else { Split-Path -Parent (Split-Path -Parent $project) }
+    $roots = @(Get-SoloRoots -InstallRoot $install)
     $session = [guid]::NewGuid()
     $settings = @{
         RETUBED_COOP_TRIAL_SANDBOX = '1'
         RETUBED_COOP_RANGE = 'small'
+        RETUBED_COOP_TRIAL_SCORE_RESET = [int]$ResetScore.IsPresent
+        RETUBED_COOP_TRIAL_HANDBACK = [int]$Handback.IsPresent
         RETUBED_COOP_TRIAL_MOVING_RANGE = [int]$Moving.IsPresent
     }
     $prior = @{}
+    $plugin = [IO.File]::Open("$project/build/RetubedCoop.dll",'Open','Read','Read')
     try {
+        foreach ($entry in Get-ChildItem Env:) {
+            if ($entry.Name -like 'RETUBED_COOP_TRIAL_*' -or
+                $entry.Name -in 'RETUBED_COOP_PURCHASE_LAB','RETUBED_COOP_TRADE_INTERRUPT') {
+                $prior[$entry.Name] = $entry.Value
+                [Environment]::SetEnvironmentVariable($entry.Name,[NullString]::Value)
+            }
+        }
         foreach ($key in $settings.Keys) {
-            $prior[$key] = [Environment]::GetEnvironmentVariable($key)
+            if (!$prior.ContainsKey($key)) { $prior[$key] = [Environment]::GetEnvironmentVariable($key) }
             [Environment]::SetEnvironmentVariable($key,$settings[$key])
         }
-        & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session
+        Invoke-SoloGuard -Roots $roots -Action {
+            & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session
+        }
     } finally {
-        foreach ($key in $prior.Keys) { [Environment]::SetEnvironmentVariable($key,$prior[$key]) }
+        $plugin.Dispose()
+        foreach ($key in $prior.Keys) {
+            if ($null -eq $prior[$key]) { [Environment]::SetEnvironmentVariable($key,[NullString]::Value) }
+            else { [Environment]::SetEnvironmentVariable($key,$prior[$key]) }
+        }
     }
 }
 
@@ -64,20 +86,28 @@ foreach ($role in 'Host','Guest') {
         $action = if ($guest) { 'guest fire' } else { 'host completion' }
         $expected += "PASS moving bullseye $action deltaMm=(?<mm>\d+) intervalMs=(?<ms>\d+) ageMs=(?<age>\d+)"
     }
-    $expected += 'PASS shared bullseye hit points=100','PASS running challenge clock and points',
-        'PASS failure, dismissal, standard and practical scores'
+    $expected += 'PASS shared bullseye hit points=100','PASS running challenge clock and points'
+    if ($ResetScore) {
+        $expected += 'PASS score reset 37 idle=0 running=0 next=11 revisions=(?<priorRev>[1-9]\d*)/(?<idleRev>[1-9]\d*)/(?<nextRev>[1-9]\d*)'
+    }
+    $expected += 'PASS failure, dismissal, standard and practical scores'
     if ($guest) { $expected += 'Followed host bay=0 slot=1 at=.+' }
     $expected += 'PASS lobby return bay=0 offset=\d+[.,]\d+','Guest owns pistol (?<owned>[1-9]\d*)',
         'PASS guest lifted equipped pistol (?<lifted>[1-9]\d*)'
+    if ($Handback) {
+        $expected += 'PASS handback release id=(?<owned>[1-9]\d*) guest=(?<buyer>[1-9]\d*) epoch=(?<held>[1-9]\d*)/(?<released>[1-9]\d*)',
+            'PASS handback right id=(?<owned>[1-9]\d*) host=(?<receiver>[1-9]\d*) epoch=(?<released>[1-9]\d*) shots=0',
+            'PASS handback loose id=(?<owned>[1-9]\d*) epoch=(?<loose>[1-9]\d*) rounds=3 shots=0'
+    }
     if ($guest) { $expected += 'Return requested via wrist menu' }
     $expected += '\[Info\s+:RETUBED Co-op\] PASS sandbox return with unchanged account'
     if ($events.Count -ne $expected.Count) { throw "Missing or repeated $role small range events in $($log.Name)." }
     $values = @{}
     for ($i = 0; $i -lt $expected.Count; $i++) {
         if ($events[$i] -cnotmatch "^$($expected[$i])$") { throw "Unexpected $role small range event $($events[$i])" }
-        foreach ($key in 'arrival','catalog','owned','lifted','origin','aim','mm','ms','age') {
+        foreach ($key in 'arrival','catalog','owned','lifted','origin','aim','mm','ms','age','priorRev','idleRev','nextRev','buyer','receiver','held','released','loose') {
             if (!$Matches.ContainsKey($key)) { continue }
-            if ($values.ContainsKey($key) -and $values[$key] -cne $Matches[$key]) { throw "$role switched bays during restart." }
+            if ($values.ContainsKey($key) -and $values[$key] -cne $Matches[$key]) { throw "$role changed small range $key." }
             $values[$key] = $Matches[$key]
         }
     }
@@ -86,6 +116,24 @@ foreach ($role in 'Host','Guest') {
             throw "Insufficient recent bullseye motion at $action."
         }
         Write-Host "$action motion $($values.mm) mm in $($values.ms) ms, sample age $($values.age) ms"
+    }
+    if ($ResetScore) {
+        if ([uint32]$values.idleRev -ne [uint32]$values.priorRev + 1 -or
+            [uint32]$values.nextRev -ne [uint32]$values.idleRev + 1 -or
+            ($guest -and $baseline.priorRev -cne $values.priorRev)) {
+            throw "Wrong $role score reset revisions."
+        }
+        Write-Host "$role score reset revisions $($values.priorRev)/$($values.idleRev)/$($values.nextRev)"
+    }
+    if ($Handback) {
+        if ([uint64]$values.buyer -eq [uint64]$values.receiver -or
+            [uint32]$values.released -ne [uint32]$values.held + 1 -or
+            [uint32]$values.loose -ne [uint32]$values.released + 1 -or
+            ($guest -and ($values.receiver -ne $baseline.receiver -or $values.buyer -ne $baseline.buyer -or
+                $values.held -ne $baseline.held))) {
+            throw "Invalid $role handback owners or epochs."
+        }
+        Write-Host "$role handback pistol=$($values.owned) epochs=$($values.held)/$($values.released)/$($values.loose)"
     }
     if ($values.owned -ne $values.lifted) { throw "$role lifted a different pistol." }
     if (!$guest) {
