@@ -180,12 +180,12 @@ namespace RetubedCoop
             if (Vector3.Distance(muzzle.position, destination) > .002f || Vector3.Angle(muzzle.forward, direction) > .1f)
                 throw new InvalidOperationException("Trial gun failed to align.");
             Physics.SyncTransforms();
-            TrialGun = HeldGunView.Capture(items, pistol, new TrackedPose(eye.x, eye.y, eye.z, 0, 0, 0, 1));
+            TrialGun = HeldGunView.Capture(items, pistol, new TrackedPose(eye.x, eye.y, eye.z, 0, 0, 0, 1), fire.GunToken(pistol));
             // Use the real held gun and muzzle with a non-ammunition catalog entry.
             // Wait for its transport receipt before firing the live volley.
             if (!invalidSent)
             {
-                if (!session.RequestShot(TrialGun.Item,TrialGun.Item,TrialGun.Muzzle,now))
+                if (!session.RequestShot(TrialGun.Item,TrialGun.Item,TrialGun.Muzzle,now,token:TrialGun.Token))
                     throw new InvalidOperationException("Invalid-ammunition fixture was not submitted.");
                 invalidSent = true;
                 return false;

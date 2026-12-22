@@ -40,7 +40,7 @@ namespace RetubedCoop
     // A guest submits a muzzle pose, never a victim, damage value or velocity.
     public readonly struct ShotRequest
     {
-        public const int Size = 98;
+        public const int Size = 106;
         public const int MaxProjectiles = 92;
         public const int Maximum = Size + 12 * (MaxProjectiles - 1);
         public readonly byte Barrel;
@@ -52,18 +52,20 @@ namespace RetubedCoop
         public readonly ulong Player;
         public readonly uint Sequence;
         public readonly uint TimeMilliseconds;
-        public readonly uint Weapon;
+        public readonly uint Weapon, Token, HealthRevision;
         public readonly uint Round;
         public readonly TrackedPose Muzzle;
         public readonly ShotModifiers Modifiers;
 
         public ShotRequest(ulong player, uint sequence, uint time, uint weapon, uint round, TrackedPose muzzle, ShotModifiers modifiers = default,
-            byte barrel = 0, PelletDirection[] additional = null)
+            byte barrel = 0, PelletDirection[] additional = null, uint token = 0, uint healthRevision = 0)
         {
             Player = player;
             Sequence = sequence;
             TimeMilliseconds = time;
             Weapon = weapon;
+            Token = token;
+            HealthRevision = healthRevision;
             Round = round;
             Muzzle = muzzle;
             Modifiers = modifiers;
@@ -75,7 +77,7 @@ namespace RetubedCoop
         {
             get
             {
-                if (Player == 0 || Weapon == 0 || Round == 0 || !Muzzle.IsValid || !Modifiers.Valid ||
+                if (Player == 0 || Token > 1024 || Weapon == 0 || Round == 0 || !Muzzle.IsValid || !Modifiers.Valid ||
                     Count > MaxProjectiles) return false;
                 for (int i = 0; i < Count - 1; i++) if (!extra[i].Valid) return false;
                 return true;
@@ -94,6 +96,8 @@ namespace RetubedCoop
             for (int i = 0; i < ShotModifiers.MaxDevices; i++) PosePacket.Write(buffer, 80 + 4*i, Modifiers[i]);
             buffer[96] = Barrel;
             buffer[97] = (byte)Count;
+            PosePacket.Write(buffer, 98, Token);
+            PosePacket.Write(buffer, 102, HealthRevision);
             for (int i = 0; i < Count - 1; i++)
             {
                 int at = Size + 12*i;
@@ -116,7 +120,8 @@ namespace RetubedCoop
             shot = new ShotRequest(id, PosePacket.Read(buffer, 32), PosePacket.Read(buffer, 36),
                 PosePacket.Read(buffer, 40), PosePacket.Read(buffer, 44), PosePacket.ReadPose(buffer, 48),
                 new ShotModifiers(PosePacket.ReadFloat(buffer, 76), PosePacket.Read(buffer, 80),
-                    PosePacket.Read(buffer, 84), PosePacket.Read(buffer, 88), PosePacket.Read(buffer, 92)), buffer[96], directions);
+                    PosePacket.Read(buffer, 84), PosePacket.Read(buffer, 88), PosePacket.Read(buffer, 92)), buffer[96], directions,
+                PosePacket.Read(buffer, 98), PosePacket.Read(buffer, 102));
             return shot.Valid;
         }
     }

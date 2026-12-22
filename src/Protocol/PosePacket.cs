@@ -6,9 +6,9 @@ namespace RetubedCoop
     // V13 pose with sparse equipment mounts. All integers and IEEE 754 values are little endian.
     public readonly struct PosePacket
     {
-        public const int Size = 327;
+        public const int Size = 331;
         public const int Maximum = Size + Holster.Count * 29 + 56;
-        public const byte Version = 61;
+        public const byte Version = 62;
         public int Length
         {
             get
@@ -85,8 +85,8 @@ namespace RetubedCoop
             WritePose(buffer, offset + 32, gun.Muzzle);
         }
 
-        private static HeldGun ReadGun(byte[] buffer, int offset) =>
-            new HeldGun(Read(buffer, offset), ReadPose(buffer, offset + 4), ReadPose(buffer, offset + 32));
+        private static HeldGun ReadGun(byte[] buffer, int offset, uint token) =>
+            new HeldGun(Read(buffer, offset), ReadPose(buffer, offset + 4), ReadPose(buffer, offset + 32), token);
 
         public bool Encode(byte[] buffer, byte[] session, uint room)
         {
@@ -113,6 +113,7 @@ namespace RetubedCoop
             WritePose(buffer, 292, Frame.RightSlot.Anchor);
             uint mask = 0;
             int cursor = Size;
+            Write(buffer, 327, Frame.LeftGun.Token | (Frame.RightGun.Token << 16));
             buffer[326] = Frame.Movement;
             buffer[325] = (byte)((byte)Frame.RescueHand | (Frame.CapButton << 2));
             if (Frame.Patient != 0)
@@ -203,9 +204,10 @@ namespace RetubedCoop
             var left = leftRef ? ReadPose(buffer,end) : default;
             var right = rightRef ? ReadPose(buffer,length-28) : default;
             if ((leftRef && left.Empty) || (rightRef && right.Empty)) return false;
+            uint tokens = Read(buffer, 327);
             var frame = new PoseFrame(Read(buffer, 32), Read(buffer, 36),
                 ReadPose(buffer, 40), ReadPose(buffer, 68), ReadPose(buffer, 96),
-                ReadGun(buffer, 124), ReadGun(buffer, 184),
+                ReadGun(buffer, 124, tokens & 65535), ReadGun(buffer, 184, tokens >> 16),
                 new Grip(Read(buffer, 244), Read(buffer, 248), buffer[260]), new Grip(Read(buffer, 252), Read(buffer, 256), buffer[261]),
                 new Holster(buffer[262], ReadPose(buffer, 264)), new Holster(buffer[263], ReadPose(buffer, 292)), pockets,
                 (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right, buffer[324], patient, side, capButton, buffer[326]);

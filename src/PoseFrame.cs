@@ -27,12 +27,13 @@ namespace RetubedCoop
 
     public readonly struct HeldGun
     {
-        public readonly uint Item;
+        public readonly uint Item, Token;
         public readonly TrackedPose Root, Muzzle;
 
-        public HeldGun(uint item, TrackedPose root, TrackedPose muzzle)
+        public HeldGun(uint item, TrackedPose root, TrackedPose muzzle, uint token = 0)
         {
             Item = item;
+            Token = token;
             Root = root;
             Muzzle = muzzle;
         }
@@ -44,8 +45,8 @@ namespace RetubedCoop
         }
 
         public bool ValidFor(TrackedPose head) => Item == 0
-            ? Root.Empty && Muzzle.Empty
-            : Root.IsValid && Muzzle.IsValid && Near(Root, head) && Near(Muzzle, head);
+            ? Token == 0 && Root.Empty && Muzzle.Empty
+            : Token <= 1024 && Root.IsValid && Muzzle.IsValid && Near(Root, head) && Near(Muzzle, head);
     }
 
     public readonly struct Holster

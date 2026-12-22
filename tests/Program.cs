@@ -1248,6 +1248,7 @@ static partial class Program
         VoiceMute();
         OrderCheckpointTests();
         RangeKitPackets();
+        RangeKitRestart();
         Pings();
         Healing();
         Revives();
@@ -1267,5 +1268,8 @@ static partial class Program
         Replay();
         Loopback();
         Shots();
+        ShotOwnership();
+        FrozenGunIdentity();
+        ExitRecovery();
     }
 }

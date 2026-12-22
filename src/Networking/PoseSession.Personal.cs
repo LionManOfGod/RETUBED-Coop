@@ -135,9 +135,52 @@ namespace RetubedCoop
                 !MatchesPersonal(look,frame,index,item.Content,out _)) return false;
             if (index < Appearance.Capacity) return true;
             int part = index == Appearance.Capacity ? 1 : 2;
-            bool gun = (part == 1 ? frame.LeftGun : frame.RightGun).Item != 0;
+            var held = part == 1 ? frame.LeftGun : frame.RightGun;
+            bool gun = held.Item != 0;
+            if (gun && held.Token != item.Token) return false;
             if (gun != (item.Snapshot.Gun != null)) return false;
             return gun || (look.Seen[part] && track.EquipmentTime-look.Received[part] <= 500);
+        }
+
+        internal bool AwaitingDraw(ShotRequest shot, RemoteTrack track)
+        {
+            var frame = track.Latest;
+            return !Returning && shot.Token != 0 && !transferredWear.Contains((shot.Player,shot.Token)) &&
+                !track.PredatesResume(shot.TimeMilliseconds) && track.AllowsInput(shot.TimeMilliseconds,shot.HealthRevision) &&
+                unchecked((int)(shot.TimeMilliseconds-frame.TimeMilliseconds)) >= 0 &&
+                frame.LeftGun.Token != shot.Token && frame.RightGun.Token != shot.Token;
+        }
+
+        internal bool OwnsShot(ShotRequest shot)
+        {
+            if (Returning || shot.Token == 0 || transferredWear.Contains((shot.Player,shot.Token)) ||
+                !tracks.TryGetValue(shot.Player,out var track) || track.PredatesResume(shot.TimeMilliseconds) ||
+                !track.AllowsInput(shot.TimeMilliseconds,shot.HealthRevision)) return false;
+            var frame = track.Latest;
+            bool Matches(HeldGun gun, Grip grip, Side side)
+            {
+                if (grip.Id != 0 || frame.RescueHand == side || gun.Token != shot.Token ||
+                    gun.Item != shot.Weapon || ItemLease.DistanceSquared(gun.Muzzle,shot.Muzzle) > .25f) return false;
+                // A current private record can contradict the hand. Older records
+                // may still describe a holster or the opposite hand before a draw.
+                if (personalGear.TryGetValue(shot.Player,out var slots) &&
+                    looks.TryGetValue(shot.Player,out var look))
+                {
+                    int hand = Appearance.Capacity + (side == Side.Left ? 0 : 1);
+                    for (int i=0; i<slots.Length; i++)
+                    {
+                        var item = slots[i];
+                        if (item.Snapshot == null || item.Sequence != look.Sequence[0] ||
+                            unchecked((int)(item.Stamp-frame.TimeMilliseconds)) < 0) continue;
+                        if (i == hand && (item.Token != shot.Token || item.Content != shot.Weapon ||
+                            item.Snapshot.Gun == null)) return false;
+                        if (i != hand && item.Token == shot.Token) return false;
+                    }
+                }
+                return true;
+            }
+            return Matches(frame.LeftGun,frame.LeftGrip,Side.Left) ||
+                Matches(frame.RightGun,frame.RightGrip,Side.Right);
         }
 
         private void DropPersonal(ulong id,RemoteTrack track,Appearance look,WearReceipt receipt)

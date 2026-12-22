@@ -17,13 +17,13 @@ namespace RetubedCoop
             hand.IsHoldingSomething && hand.HoldingInteractable
                 ? hand.HoldingInteractable.GetComponentInChildren<FirearmBase>() : null;
 
-        public static HeldGun Capture(CombatItems items, FirearmBase gun, TrackedPose head)
+        public static HeldGun Capture(CombatItems items, FirearmBase gun, TrackedPose head, uint token = 0)
         {
             if (!gun || !gun.itemDef || !items.TryGetId(gun.itemDef, out uint item)) return default;
             var barrels = gun.GetBarrels();
             if (barrels.Length == 0 || !barrels[0].MuzzleTransform) return default;
             var state = new HeldGun(item, PresencePlugin.Capture(gun.transform),
-                PresencePlugin.Capture(barrels[0].MuzzleTransform));
+                PresencePlugin.Capture(barrels[0].MuzzleTransform), token);
             return state.ValidFor(head) ? state : default;
         }
 

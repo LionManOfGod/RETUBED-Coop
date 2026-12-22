@@ -6,7 +6,7 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 ## Next milestone • Keep every item and payment through a restart
 
-Protocol 61 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release checks** below. N1a–e break down N1. These counts describe scope, not estimated effort. P0 protects progress and core play. P1 completes the other multiplayer systems. P2 requires release evidence.
+Protocol 62 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release checks** below. N1a–e break down N1. These counts describe scope, not estimated effort. P0 protects progress and core play. P1 completes the other multiplayer systems. P2 requires release evidence.
 
 ### First fixes
 
@@ -16,7 +16,7 @@ Protocol 61 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release chec
 
 ### Current assignments
 
-Protocol 61 • [Current test evidence](Test-history.md). Keep each workstream open until its in-game checks pass.
+Protocol 62 • [Current test evidence](Test-history.md). Keep each workstream open until its in-game checks pass.
 
 | Owner | Immediate work | Next in-game check |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ The host stays online. A lost connection with the guest process still running al
 | ID | State | Work and acceptance test |
 | --- | --- | --- |
 | G1 | Open | [Occupied tethered slots](Test-history.md#protocol-52-tethered-equipment) passed a desktop disconnect trial. Desktop draws passed with either hand and both together, including moving a pistol to the other hand offline and replacing it with another pickup. [Repeated drop receipts](Test-history.md#protocol-54-equipment-drops) cleared a dropped hand weapon despite a lost outfit packet in loopback. [Outfit replay](Test-history.md#protocol-54-parked-outfit-recovery) recovered the correct pocket layout in loopback. Verify the rendered pockets and attachments with three players under packet loss. Backpack and [belt pocket stacks](Test-history.md#protocol-52-stacked-pocket-loot) passed desktop trials with an offline addition. A [right-hand coin stack](Test-history.md#protocol-53-handheld-stacks) passed on desktop and both hands passed in loopback. [Guest restart](Test-history.md#protocol-53-guest-restart-with-stacks) passed with belt and backpack stacks, both retained and dropped. Cover physical grips, stack placement in VR, larger stacks and unsupported pocket contents. [Both hands](Test-history.md#protocol-53-handheld-travel) kept their original coin stacks through the first level change on desktop. [Stored stacks](Test-history.md#protocol-53-cross-level-stacks) survived the first level change on both peers. A tethered pack with supported guns, magazines and simple loot can drop within the 24-slot limit. Loaded belts and chest rigs drop separately from their confirmed contents. Verify an exact-once transfer under packet loss. Keep unconfirmed contents safe, including changes made while disconnected. |
-| G2 | Open | Reconcile personal ammunition, magazines, attachments and loadout ownership with the host. Test both directions of handoff, trade, theft prevention, holster, draw, reload, removal, death and reconnect. Ensure a guest cannot spend or fire another player's inventory. |
+| G2 | Open | Verify instance checks through swaps and reconnect in VR. Reconcile personal ammunition, magazines, attachments and loadout ownership with the host. Test both directions of handoff, trade, theft prevention, holster, draw, reload, removal, death and reconnect. Ensure a guest cannot spend or fire another player's inventory. |
 | G3 | Open | Extend shared weapon and stash support past the tested pistol and rifle. Cover internal magazines, multi-barrel actions, charging handles, accessory modifiers, compound objects, native pockets and bag grids. Round-trip rounds and attachments through travel, extraction and withdrawal. |
 | G4 | Open | Finish teammate contact and carrying, downed input restrictions and spectator controls. [Standing-player checks](Test-history.md#protocol-52-downed-controls) cover a downed host at an unlocked exit and delayed guest requests in loopback. [Loopback](Test-history.md#protocol-54-delayed-controls) covers delayed poses and first copies of exit, door, ATM withdrawal, handheld scan and recycler requests across revival. [Keycard and coin contacts](Test-history.md#protocol-53-downed-slot-contacts) rejected a simulated downed phase with a live grip. [Both scanners](Test-history.md#protocol-53-interrupted-checkout) canceled a funded scan across scripted damage and revival. Test physical falls during slot contact and checkout delay, other vending panels, scripted actions, downed guest lever use and physical controls on headsets. Check that a downed body ragdolls and a teammate must maintain a continuous grab. Validate friendly fire, interruption of a three-second revive, one-health return, bleed-out and squad wipe. |
 | N1 | Open | [Pre-return shots](Test-history.md#protocol-61-sequential-steps-and-recovery) were rejected on loopback. Finish the guest restart cases in N1a–e above. Restore the same player, position and health without duplicating dropped gear or accepting another player's identity. Reject a previous level's rejoin and handle host shutdown cleanly. |

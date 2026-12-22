@@ -74,6 +74,19 @@ namespace RetubedCoop
                 serial.Components.Length == 0 && obj.GetComponentsInChildren<SerializableObjectRoot>(true).Length == 1;
         }
 
+        internal uint GunToken(FirearmBase gun) =>
+            gun ? ItemToken(SharedItems.Primary(gun.GetComponent<Interactable>())) : 0;
+
+        private uint ItemToken(Interactable item)
+        {
+            if (!item) return 0;
+            if (weaponTokens.TryGetValue(item,out var token)) return token;
+            if (nextToken >= 1024) return 0;
+            weaponTokens.Add(item,token=++nextToken);
+            weaponOriginals.Add(token,item);
+            return token;
+        }
+
         private void SendItem(PoseSession session,LevelRecycler recycler,int index,Interactable item)
         {
             if (!item || recycler?.IsPreview(item) == true ||
@@ -82,12 +95,8 @@ namespace RetubedCoop
             if (index < Appearance.Capacity && look.Items[index] != content) return;
             if (!item.GetComponent<SelfLoadingFirearm>() && !item.GetComponent<Magazine>() &&
                 !SimpleLoot(item.gameObject,serial.ItemDef.GetAsset(),index < look.Count)) return;
-            if (!weaponTokens.TryGetValue(item,out var token))
-            {
-                if (nextToken >= 1024) return;
-                weaponTokens.Add(item,token=++nextToken);
-                weaponOriginals.Add(token,item);
-            }
+            uint token = ItemToken(item);
+            if (token == 0) return;
             var snapshot = PrivateExtraction.Capture(item.gameObject,catalog);
             if (snapshot == null) return;
             string trial = trialWeapon == item || trialPackMag == item ?

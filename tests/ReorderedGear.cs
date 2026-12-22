@@ -137,7 +137,7 @@ static partial class Program
         var oldGrip = new Grip(seen.Id,lease.Epoch,255);
         buyer.Publish(new PoseFrame(31120,31120,pose.Head,pose.LeftHand,pickup,rightGrip:oldGrip));
         fresh.Publish(new PoseFrame(fresh.RejoinSequence+1,fresh.PacketTime(31120),
-            pose.Head,pose.LeftHand,pickup,rightGrip:oldGrip));
+            pose.Head,pose.LeftHand,pickup,leftGun:new HeldGun(77,pose.Head,pose.Head,token:5),rightGrip:oldGrip));
         fresh.RestoreAppearanceCounters((parts,_) => Array.Copy(parts,look.Sequence,3));
         fresh.PublishLook(look,0);
         Pump(host,31130);
@@ -149,11 +149,15 @@ static partial class Program
         // Replay an unseen pre-transfer request on the now valid guest route.
         // Its timestamp is still inside the ordinary shot reordering window.
         var shooter = host.Tracks[ticket.Player];
+        Check(shooter.Latest.LeftGun.Token==5 && !host.OwnsShot(new ShotRequest(ticket.Player,1,
+            shooter.Latest.TimeMilliseconds,77,25,pose.Head,token:5)),
+            "a fresh pose and request cannot reclaim the dropped gun after restart");
         Check(shooter.Latest.TimeMilliseconds-pose.TimeMilliseconds<=750 && shooter.Shots.Newest==0,
             "old request is otherwise fresh and unseen");
         int shots=0;
         host.ShotReceived += shot => {
-            Check(shot.Player==ticket.Player && shot.Weapon==79,"only the new personal gun may fire");
+            Check(shot.Player==ticket.Player && shot.Weapon==79 && shot.Token==8 && host.OwnsShot(shot),
+                "only the new personal gun may fire");
             shots++;
         };
         var delayed = new byte[ShotRequest.Size];
@@ -184,13 +188,13 @@ static partial class Program
         // again. Lose the first confirmation after the host accepts the
         // restart, then hold the connection down until the new deadline.
         var other = new ExtractedItem(-20,null,new ExtractedItem.Weapon { Chamber=25 });
-        var handGun = new HeldGun(79,pose.Head,pose.Head);
+        var handGun = new HeldGun(79,pose.Head,pose.Head,token:8);
         fresh.Publish(new PoseFrame(fresh.RejoinSequence+2,fresh.PacketTime(31200),
             pose.Head,pose.LeftHand,pickup,leftGun:handGun));
         look.Count = 1;
         fresh.PublishLook(look,0);
         fresh.PublishPersonal(look,Appearance.Capacity,8,79,other);
-        Check(fresh.RequestShot(79,25,pose.Head,31200),"fresh shot after equipment transfer");
+        Check(fresh.RequestShot(79,25,pose.Head,31200,token:8),"fresh shot after equipment transfer");
         Pump(host,31210);
         Check(shots==1 && shooter.Shots.Newest==1,"first real post-return shot keeps its sequence");
         Pump(buyer,31220);

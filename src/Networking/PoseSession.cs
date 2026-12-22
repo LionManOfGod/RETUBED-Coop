@@ -111,10 +111,10 @@ namespace RetubedCoop
         }
 
         public bool RequestShot(uint weapon, uint round, TrackedPose muzzle, long now, ShotModifiers modifiers = default,
-            byte barrel = 0, PelletDirection[] additional = null)
+            byte barrel = 0, PelletDirection[] additional = null, uint token = 0)
         {
             if (host == null || pending.Count >= 32) return false;
-            var shot = new ShotRequest(LocalId, unchecked(++shotSequence), PacketTime(now), weapon, round, muzzle, modifiers, barrel, additional);
+            var shot = new ShotRequest(LocalId, unchecked(++shotSequence), PacketTime(now), weapon, round, muzzle, modifiers, barrel, additional, token, LocalHealth?.Revision ?? 0);
             if (!shot.Valid) return false;
             pending.Add(new PendingShot { Request = shot, Started = now, LastSent = now });
             SendShot(shot);

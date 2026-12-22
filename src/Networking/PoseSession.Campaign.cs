@@ -81,13 +81,15 @@ namespace RetubedCoop
             if (!Playing || host != null ||
                 !PosePacket.ReadHeader(incoming, length, session, room, toHub ? (byte)25 : (byte)21, exitRequest.Length, out var id) ||
                 !routes.TryGetValue(id, out var route) || !route.Equals(source) ||
-                !tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 400) return false;
+                !tracks.TryGetValue(id, out var track)) return false;
             uint stamp = PosePacket.Read(incoming, 32), handle = PosePacket.Read(incoming, 36);
             int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
             if (age < -150 || age > 1000 || (Sandbox ? !toHub || handle != 0 : handle == 0) ||
                 (triedExit.TryGetValue(id, out var last) && unchecked((int)(stamp - last)) <= 0)) return false;
-            // A rejected pull must not become valid when a door opens during UDP retries.
+            // A rejected pull must not become valid when a door opens or
+            // pose updates resume during UDP retries.
             triedExit[id] = stamp;
+            if (now - track.ReceivedAt > 400 || track.PredatesResume(stamp)) return false;
             if (!track.AllowsInput(stamp, PosePacket.Read(incoming, 40)) || !CanInteract(id) || (toHub ? CanExtract : CanAdvance)?.Invoke(id, track.Latest, handle) != true) return false;
             // A standing guest can carry a downed host through the exit.
             if (toHub) EndRun(now,true);

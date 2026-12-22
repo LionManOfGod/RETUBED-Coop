@@ -14,6 +14,7 @@ namespace RetubedCoop
         private long started, settled, finished;
         private bool fired, hitPassed;
         private FirearmBase pistol;
+        internal static FirearmBase TrialPistol => active?.pistol;
 
         private bool ShootTrial(Vector3 point)
         {
@@ -32,6 +33,9 @@ namespace RetubedCoop
             var dir = (point-eye).normalized;
             pistol.transform.rotation = Quaternion.LookRotation(dir)*Quaternion.Inverse(muzzle.rotation)*pistol.transform.rotation;
             pistol.transform.position += eye + dir*.55f - muzzle.position;
+            // Keep the scripted right-hand pose stable through the next network tick.
+            var body = pistol.GetComponent<Rigidbody>();
+            if (body) body.constraints = RigidbodyConstraints.FreezeAll;
             Physics.SyncTransforms();
             Debug.Log($"[Sandbox] Guest firing from {muzzle.position} at {point}");
             pistol.Fire(barrel.chamber,barrel);

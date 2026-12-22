@@ -290,13 +290,13 @@ The guest overrides the difficulty query and locks the three ConfiguR
 sliders without writing to Settings. On disconnect, the mod removes
 these hooks and restores the original control states and labels.
 
-Each pose datagram has a 327-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1195 bytes maximum before the optional host difficulty byte since the rescuing hand has no grip reference). All numbers are little endian.
+Each pose datagram has a 331-byte base, an optional 8-byte revive target, up to 28 additional 29-byte pocket entries and two optional 28-byte hand references (1199 bytes maximum before the optional host difficulty byte since the rescuing hand has no grip reference). All numbers are little endian.
 Header offsets are in bytes.
 
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 61 |
+| 2 | Version 62 |
 | 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -313,7 +313,8 @@ Header offsets are in bytes.
 | 324 | Foregrip selection. Zero is idle, 1–127 select built-in grips, 128–151 select mounted parts |
 | 325 | Bits 0–1 rescue hand (0 idle, 1 left, 2 right), bits 2–3 cap button (0 idle, 1 primary, 2 secondary). Upper bits must be zero. |
 | 326 | Guest campaign movement. Bits 0–5 indicate jumping, crouched, grounded, still, climbing and falling. Bit 6 marks a sample, bit 7 is reserved. Zero means unavailable. |
-| 327 | If rescuing, the other player's nonzero 64-bit ID |
+| 327, 329 | Left and right uint16 personal item tokens, zero when unidentified |
+| 331 | If rescuing, the other player's nonzero 64-bit ID |
 | After rescue field | In increasing set-bit order, one nonzero capacity byte and one world pose per pocket |
 | After pockets | Optional left then right controller-relative references. Each requires a grip request for that hand and a position within 25 cm of the controller |
 
@@ -702,8 +703,11 @@ For an accepted personal campaign volley the host raises one Shoot event
 when a hand with no shared lease reports the same weapon and its muzzle
 is within 50 cm of the shot. If the shot arrives before the draw pose,
 the host waits up to 250 ms for a matching pose on the same connection.
-Only objective credit waits. Damage is immediate, and retrying the match
-cannot spawn another projectile. The event uses the catalog firearm. Filters
+Damage and objective credit both wait. The hand and shot must agree on a
+nonzero item token that has not transferred. A conflicting private record
+at the pose timestamp blocks spawning. A shared grip cannot authorize a
+personal projectile. This checks consistency of reported gear and does
+not establish a host inventory for unsupported assemblies. The event uses the catalog firearm. Filters
 that inspect live gun position or instance state may miss this credit.
 Shared firearms already emit a native event when fired on the host.
 
@@ -1760,7 +1764,7 @@ all the projectiles specified by the cartridge. A retry repeats the entire
 shell with one sequence number, one rate-limit charge and one receipt. The guest observes the velocity passed
 to `IgnoreOwnColliders` inside `FirearmBase.Fire`, after native spread and
 muzzle processing. It also captures the native random sample immediately
-after the velocity variance lookup. The 98-byte base includes the shooter
+after the velocity variance lookup. The 106-byte base includes the shooter
 stream ID, sequence at 32, shooter clock at 36, weapon and ammunition content
 IDs at 40 and 44, and muzzle position and projectile rotation at 48.
 The float32 sample at 76 must lie in [0, 1]. Four uint32 muzzle device IDs
@@ -1768,7 +1772,8 @@ at 80 through 92 run from the barrel outwards with zero padding at the end.
 The zero-based barrel index and total projectile count occupy bytes 96 and 97.
 The rotation in the muzzle pose at 48 describes the first projectile.
 Each additional pellet contributes three float32 direction components in
-world space from byte 98. At most 92 projectiles fit in a 1190-byte packet.
+world space from byte 106. Bytes 98 and 102 start the uint32 item token
+and last observed health revision. At most 92 projectiles fit in 1198 bytes.
 A type 5 receipt echoes the stream
 ID and sequence. It confirms delivery only. Clients retry every 75 ms for
 up to 750 ms and keep at most 32 outstanding requests.

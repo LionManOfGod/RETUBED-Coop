@@ -194,7 +194,7 @@ namespace RetubedCoop
             var r = captured.Root;
             TrackedPose Move(TrackedPose p) => new TrackedPose(hand.X + (p.X-r.X), hand.Y + (p.Y-r.Y),
                 hand.Z + (p.Z-r.Z), p.Qx, p.Qy, p.Qz, p.Qw);
-            var trial = new HeldGun(captured.Item, Move(r), Move(captured.Muzzle));
+            var trial = new HeldGun(captured.Item, Move(r), Move(captured.Muzzle), GunToken(gun));
             return trial.ValidFor(head) ? trial : default;
         }
 
