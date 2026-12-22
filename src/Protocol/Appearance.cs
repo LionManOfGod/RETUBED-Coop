@@ -38,13 +38,14 @@ namespace RetubedCoop
         public readonly TrackedPose[] Mounts = new TrackedPose[Capacity];
         public readonly float[] Scale = new float[Capacity];
         public int Count;
-        internal int GridCount, LeftStack, RightStack;
+        internal int GridCount, LooseCount, LeftStack, RightStack;
         internal int StackSide(int index)
         {
             int fromEnd = VisibleCount-index;
             return fromEnd <= 0 || fromEnd > LeftStack+RightStack ? -1 : fromEnd <= RightStack ? 1 : 0;
         }
-        internal int VisibleCount => Count - GridCount;
+        internal int VisibleCount => Count - GridCount - LooseCount;
+        internal bool Loose(int index) => index >= Count-LooseCount && index < Count;
         public float Height;
         public readonly TrackedPose[][] Hands = { new TrackedPose[Fingers+1], new TrackedPose[Fingers+1] };
         public readonly uint[] Sequence = new uint[3];
@@ -67,7 +68,7 @@ namespace RetubedCoop
             PosePacket.WriteFloat(b, 40, Height);
             int end = Header + Count * 36;
             int fitted = FittingCount;
-            PosePacket.Write(b, 44, (uint)(Count | (fitted << 8) | (GridCount << 16) | (LeftStack << 21) | (RightStack << 26)));
+            PosePacket.Write(b, 44, (uint)(Count | ((LooseCount & 7) << 5) | (fitted << 8) | ((LooseCount >> 3) << 13) | (GridCount << 16) | (LeftStack << 21) | (RightStack << 26)));
             for (int i = 0; i < Slots; i++) PosePacket.Write(b, 48 + 4*i, Worn[i]);
             for (int i=0; i<3; i++) PosePacket.WritePose(b,84+i*28,Gear[i]);
             for (int i=0; i<PhysicalSlots; i++)
@@ -167,16 +168,18 @@ namespace RetubedCoop
             {
                 float height = PosePacket.ReadFloat(b, 40);
                 uint counts = PosePacket.Read(b, 44);
-                int n = (int)(counts & 255), fitted = (int)((counts >> 8) & 255);
+                if ((counts & 0x8000) != 0) return false;
+                int n = (int)(counts & 31), fitted = (int)((counts >> 8) & 31);
+                int loose = (int)(((counts >> 5) & 7) | ((counts >> 10) & 24));
                 int hidden = (int)((counts >> 16) & 31);
                 int left = (int)((counts >> 21) & 31), right = (int)(counts >> 26);
-                if (left == 1 || right == 1 || hidden+left+right > n) return false;
+                if (left == 1 || right == 1 || hidden+loose+left+right > n) return false;
                 int end = Header + n * 36;
                 if (!(height >= .2f && height <= 3f) || n > Capacity || fitted > MaxFittings ||
                     length != end + fitted * FittingSize) return false;
                 // Two fixed bits above the pocket range refer to a drawn tether
                 // in the left or right hand. Unused pocket indices remain invalid.
-                uint allowed = ((1u << n) - 1) | (3u << Capacity);
+                uint allowed = ((1u << (n-loose)) - 1) | (3u << Capacity);
                 uint assigned = 0;
                 for (int i=0; i<PhysicalSlots; i++)
                 {
@@ -192,10 +195,10 @@ namespace RetubedCoop
                         token == 0) return false;
                     assigned |= mask;
                 }
-                uint stacks = ((1u << (left+right))-1) << (n-hidden-left-right);
+                uint stacks = ((1u << (left+right))-1) << (n-hidden-loose-left-right);
                 if ((assigned & stacks) != 0 || (left > 0 && (assigned & (1u << Capacity)) != 0) ||
                     (right > 0 && (assigned & (2u << Capacity)) != 0)) return false;
-                uint grid = ((1u << hidden) - 1) << (n-hidden);
+                uint grid = ((1u << hidden) - 1) << (n-hidden-loose);
                 if ((PosePacket.Read(b,MaskOffset+4*4) & grid) != grid) return false;
                 for (int i=0; i<fitted; i++)
                 {
@@ -203,7 +206,7 @@ namespace RetubedCoop
                     uint parent = PosePacket.Read(b, at);
                     uint baseId = PosePacket.Read(b, at+4);
                     if (parent > Capacity+1 || baseId == 0 || PosePacket.Read(b, at+8) == 0 ||
-                        (parent < Capacity && (parent >= n-hidden-left-right || baseId != PosePacket.Read(b, Header+(int)parent*36))) ||
+                        (parent < Capacity && (parent >= n-hidden-loose-left-right || baseId != PosePacket.Read(b, Header+(int)parent*36))) ||
                         !Local(PosePacket.ReadPose(b, at+12), 2f)) return false;
                 }
                 for (int i = 0; i < n; i++)
@@ -230,6 +233,7 @@ namespace RetubedCoop
                 Height = height;
                 Count = (int)n;
                 GridCount = hidden;
+                LooseCount = loose;
                 LeftStack = left;
                 RightStack = right;
                 for (int i = 0; i < Slots; i++) Worn[i] = PosePacket.Read(b, 48 + 4*i);

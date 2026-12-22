@@ -64,7 +64,7 @@ namespace RetubedCoop
             look.Height = height < .3f ? 1.65f : Mathf.Min(height,3f);
             var inv = Quaternion.Inverse(Quaternion.Euler(0, player.Head.eulerAngles.y, 0));
             System.Array.Clear(look.Gear, 0, look.Gear.Length);
-            look.Count = look.GridCount = 0;
+            look.Count = look.GridCount = look.LooseCount = 0;
             look.FittingCount = 0;
             void Held(InteractionHand hand, uint side)
             {
@@ -377,10 +377,12 @@ namespace RetubedCoop
 
         public void Publish(PoseSession session, long now, SharedItems shared, LevelRecycler recycler)
         {
+            TrackLoose(shared,recycler,now >= gearAt);
             if (now >= gearAt)
             {
                 gearAt = now + 100;
                 Gear(shared);
+                AppendLoose();
                 session.PublishLook(look, 0, omitDirect: trialWeapon &&
                     System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPAIR") == "3");
                 if (session.Playing && session.HostEndpoint != null) PublishPersonal(session, recycler);

@@ -149,6 +149,7 @@ namespace RetubedCoop
             droppedWear.Clear();
             transferredWear.Clear();
             personalGear.Clear();
+            looseApprovals.Clear();
             pendingPersonal.Clear();
             repairs.Clear();
             outgoingRepair.Seen = 0;

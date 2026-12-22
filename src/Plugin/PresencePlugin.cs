@@ -479,10 +479,10 @@ namespace RetubedCoop
                     if (session.Playing)
                     {
                         bool travelStacks = RejoinTrial == "write" && (AvatarSource.RestartStacks || AvatarSource.TravelHands) &&
-                            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_SECOND") == "1";
+                            (RepeatHandsTrial || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_SECOND") == "1");
                         if (travelStacks)
                         {
-                            if (AdvanceBeforeRestart) appearance.EquipDisconnectTrial();
+                            if (AdvanceBeforeRestart || RepeatHandsTrial) appearance.EquipDisconnectTrial();
                             if (AvatarSource.TravelHands) appearance.CheckTravelHands(session.StageNumber,shared);
                             else
                             {
@@ -866,7 +866,7 @@ namespace RetubedCoop
                     if (RejoinTrial == "read" || (!guest && sawDisconnect))
                     {
                         if (session.Tracks.Count == 0 || (guest ? !session.LocalHealth.HasValue :
-                            session.RouteChanges == 0 || session.Accepted < resumedPackets + 20)) return;
+                            session.RouteChanges < (RepeatHandsTrial ? 2 : 1) || session.Accepted < resumedPackets + 20)) return;
                         if (guest && now < 1000 + rejoinedAt) return;
                         if (ParkedRewardTrial && guest)
                         {
@@ -883,6 +883,8 @@ namespace RetubedCoop
                             {
                                 if (trialDrops.Count != 0) throw new InvalidOperationException("Unexpected guest drops.");
                                 appearance.CheckRetainedTrial();
+                                if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPEAT_HANDS") == "2")
+                                    appearance.CheckLooseGrab(shared,recycler);
                                 Logger.LogInfo("[Rejoin] PASS preserved guest damage and retained equipment.");
                             }
                             else if (AvatarSource.RestartStacks || AvatarSource.TravelHands)
@@ -1289,6 +1291,11 @@ namespace RetubedCoop
                     view.SyncParkedWear(frozen,combat ? guns[id] : null);
                 if (!guest && targets[id].Member.Connected)
                 {
+                    if (RepeatHandsTrial && session.RouteChanges == 1)
+                    {
+                        session.VerifyLooseTrial(id);
+                        Logger.LogInfo("[Rejoin] PASS four loose pickups confirmed after restart.");
+                    }
                     if (ColdReturnTrial || EarlyReturnTrial && !earlyResumed) earlyLastPose = session.ParkedTrialTime(id);
                     if (DisconnectTrial && RejoinTrial != null) targets[id].CheckParking(true);
                     squad.Leave(id);
@@ -1529,6 +1536,7 @@ namespace RetubedCoop
             enemies = null;
             if (session != null) { session.DropWearable = null; session.RemoveWearable = null; session.CanRemoveWearable = null; session.GearBlocked = null; session.SpawnPersonal = null; }
             appearance?.CleanupTrial();
+            appearance?.ReleaseLoose();
             appearance = null;
             recoveryPrompt.Dispose();
             player = null;

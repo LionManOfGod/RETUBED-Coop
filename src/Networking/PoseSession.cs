@@ -440,6 +440,7 @@ namespace RetubedCoop
                     // Only uncommitted originals are still in the host ledger.
                     RecallPlayer(id);
                     recalls.Remove(id);
+                    ApproveLoose(id,track);
                     track.AcceptedRestartPose = packet.Frame.Sequence;
                     track.RestartUntil = now + 15000;
                     track.RestartingGuest = false;

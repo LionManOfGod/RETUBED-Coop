@@ -378,7 +378,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 64. Magazines preserve up to
+seconds. All players need protocol version 65. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -421,7 +421,9 @@ After 30 seconds, supported equipment drops beside it. The host drops
 backpack magazines, supported self-loading firearms and simple loot
 such as small metal containers separately from the empty pack.
 Each supported stack member drops separately. Pockets, backpack grids
-and handheld stacks share a limit of 24 items. Loose coins
+and handheld stacks share a limit of 24 items. Untouched restored pickups
+use any remaining slots. Only a current host-confirmed record can survive
+another disconnect while the same host keeps the level open. Loose coins
 stay physical until a player deposits them.
 If a grid contains unsupported items, exceeds capacity or lacks a confirmed
 snapshot, the pack stays private. The host can match early weapon data to
@@ -440,8 +442,8 @@ removed and any new contents of a dropped pack are released locally.
 The host can add `-CampaignSlot 2` to `-Campaign` to use a different set of
 wallets, stashes, host work orders and campaign unlocks. Slots range from 1 to 99 and default to 1. Keep the
 same host and slot to resume those accounts. Each PC keeps a local
-`build/lab/coop/player.id` file. Back up the entire `build/lab/coop` folder
-before clearing build output. Smoke tests use disposable profiles instead.
+`build/lab/coop/player.id` file. Use `./scripts/Export-Coop.ps1 -Mode Backup -Destination $backup`
+before clearing build output so the private return ticket stays out of the archive. Smoke tests use disposable profiles instead.
 
 Only use this prototype with trusted friends. Profile IDs travel directly
 to the host in plaintext and do not authenticate players. The host saves
@@ -1035,6 +1037,14 @@ Run `./tests/GuestRestart.ps1 -HandStacks` to carry two coins in each hand
 on both players through the first level change. This trial checks the
 remote models and each hand's coin identities before the guest restarts.
 With `-KeepEquipment`, held items return as nearby pickups on process restart.
+Run `./tests/RepeatHands.ps1` to leave four pickups untouched and relaunch
+the guest twice with shortened startup waits and normal drops. Add
+`-CompletedProfile <guid>` to copy a completed disposable host run's
+history and work orders into a new slot and check Facility Shuffle on
+both restarts. Each guest starts without campaign history. Stow
+restored gear promptly. Pickups share the 24 reported slots with worn
+inventory and stacks. Items beyond that limit can be lost on another
+disconnect.
 
 Test a guest restart during a live facility with the host still playing. The avatar stays in place until the level changes. Before 30 seconds the guest should recover retained gear. At or after 30 seconds confirmed drops must stay with the world or their new owner. Check the returning player's position, health, stash and wallet against the host's records.
 

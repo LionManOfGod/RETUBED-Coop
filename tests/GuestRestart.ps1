@@ -17,6 +17,7 @@ if ($ColdReturn -and ($KeepEquipment -or $VerifyDrops -or $EarlyReturn -or $Seco
     throw 'Cold return requires first-facility normal drops and a single interruption.'
 }
 $variables = @{
+    RETUBED_COOP_TRIAL_REPEAT_HANDS = 0
     RETUBED_COOP_TRIAL_SHORT_SLIDES = [int]$ShortSlides.IsPresent
     RETUBED_COOP_TRIAL_COLD_RETURN = [int]$ColdReturn.IsPresent
     RETUBED_COOP_TRIAL_EARLY_RETURN = [int]$EarlyReturn.IsPresent

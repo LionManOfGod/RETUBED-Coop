@@ -6,13 +6,10 @@ $project = Split-Path -Parent $PSScriptRoot
 Push-Location $project
 try {
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    foreach ($script in Get-ChildItem -Path scripts,tests -File -Recurse -Filter '*.ps1') {
-        $errors = $null
-        $null = [System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$null,[ref]$errors)
-        if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
-    }
+    & ./tests/LauncherSyntax.ps1
     & ./tests/PlanSelection.ps1
     & ./tests/ColdReturnEvidence.ps1
+    & ./tests/RepeatHandsEvidence.ps1
     git diff --check
     if ($LASTEXITCODE) { throw 'Working tree whitespace check failed.' }
     git diff --cached --check

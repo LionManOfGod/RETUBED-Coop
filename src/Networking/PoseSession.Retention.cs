@@ -35,7 +35,7 @@ namespace RetubedCoop
             {
                 var item = slots[i];
                 int slot = Appearance.PhysicalSlots + i;
-                if (!ConfirmedPersonal(look, track, i, item)) continue;
+                if (!ConfirmedPersonal(id, look, track, i, item)) continue;
 
                 int carrier = -1;
                 if (i < Appearance.Capacity)
@@ -49,7 +49,7 @@ namespace RetubedCoop
                 result[slot] = new RetainedGear
                 {
                     Token = item.Token, Content = item.Content, Seed = item.Snapshot.Seed,
-                    Carrier = carrier, Grid = i >= look.VisibleCount && i < look.Count,
+                    Carrier = carrier, Grid = i >= look.VisibleCount && i < look.Count-look.LooseCount,
                     Snapshot = item.Snapshot
                 };
             }

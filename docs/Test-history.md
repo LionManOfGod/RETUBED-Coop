@@ -2,6 +2,18 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 65 repeated guest recovery
+
+A desktop host and three successive guest processes used loopback on Upper Reach, seed -2000510018, on 2026-12-21. Each replacement started after the preceding process had exited. Only replacement startup presentation waits were shortened. World drops and the host's equipment deadline stayed enabled.
+
+In the first run host 213512 measured gaps of 26,840 and 27,034 ms. Guest 213524 left with two native hand stacks. Guest 213607 restored those four coins on the floor and published a fresh outfit. The host confirmed all four as loose pickups before guest 213635 returned. All four retained their original seeds and tokens 7–10. The pistol retained token 6, seed -2115278798, loaded magazine, live chamber and suppressor. All twelve items returned without a host drop.
+
+A second verified run on build `B18C745B847C7F7F9829D18FCE22F0CF1FC9828B37B1458C4623049CB2CC5D1B` used host 214003 and guests 214016, 214057 and 214125. The host measured 26,414 and 25,877 ms. Both readers restored the same four coin identities and loaded pistol. The final guest grabbed and released a coin within one frame. The native callback removed exactly that coin from local recovery tracking. This run ended before a further restart could verify that removal on the host.
+
+The corrected build `E3ADFBE73C92D7FD963C3068C3F73B72F09101423E4F6EF3E6541A8EA791870B` ran `./tests/RepeatHands.ps1 -CompletedProfile <guid>` with Facility Shuffle 1.12.0. Host 214401 used a copy of a completed six-stage campaign. Guests 214414, 214455 and 214522 had no local history. Each applied host route 1073741827 before generation. All four processes matched the Infected Reach layout 1C39998C with 18 rooms. Both replacements recovered twelve items after 25,948 and 27,210 ms. The final guest also passed the same-frame grab. All four processes exited without exceptions.
+
+Loopback tests separately exercise a loaded loose pistol through a second restart, transfer at exactly 30 seconds, exclusion on the next return, a queued first shot on re-grab, a full outfit followed by a free slot and rejection of changed item models, tokens or primers. A delayed hand claim previously retired a pickup even when a direct update for the same slot had already won. The regression failed before the ordering fix and passed after it. Recovery requires a current confirmed record. A crash while the pickup is omitted at capacity is still a risk.
+
 ## Protocol 64 immediate guest restart
 
 Two desktop peers used Upper Reach seed -2000510018 on loopback on 2026-12-21. Both trials closed the original guest before launching a fresh guest on a new endpoint. Both left normal world drops enabled. The host measured elapsed time from the last tracked pose to resumed tracking.

@@ -4,11 +4,23 @@ namespace RetubedCoop
 {
     public sealed partial class PoseSession
     {
+        internal void VerifyLooseTrial(ulong id)
+        {
+            var look = looks[id];
+            var gear = CaptureRetained(id,inactive[id]);
+            if (look.LooseCount != 4 || look.LeftStack != 0 || look.RightStack != 0 ||
+                Array.FindAll(gear,item => item?.Snapshot != null && item.Carrier < 0 && !item.Grid).Length != 4)
+                throw new InvalidOperationException("Missing loose pickups before second restart.");
+        }
+
         internal long ParkedTrialTime(ulong id) => inactive[id].ReceivedAt;
     }
 
     public sealed partial class PresencePlugin
     {
+        private bool RepeatHandsTrial => RejoinTrial == "write" &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPEAT_HANDS") == "1";
+
         private bool ColdReturnTrial => RejoinTrial != null &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_COLD_RETURN") == "1";
 

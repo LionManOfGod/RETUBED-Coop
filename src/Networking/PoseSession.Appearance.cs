@@ -16,7 +16,7 @@ namespace RetubedCoop
         // Keep the actual tracked hands for ownership checks. Only the host
         // knows the full history of transfers for a player in this level.
         internal HeldGun VisibleGun(ulong id,HeldGun gun) =>
-            gun.Token != 0 && transferredWear.Contains((id,gun.Token)) ? default : gun;
+            gun.Token != 0 && (StillLoose(id,gun.Token) || transferredWear.Contains((id,gun.Token))) ? default : gun;
 
         private void RelayVisiblePose(PosePacket packet,int length)
         {
@@ -89,6 +89,7 @@ namespace RetubedCoop
                     look.HideTransferredWearable(packet,i);
             }
             // Parked repairs must replay exactly the same filtered appearance.
+            if (look.LooseCount == 0 && look.Count < Appearance.Capacity) looseApprovals.Remove(id);
             track.OutfitReceived(packet,length);
             TrialOutfitReceived(id,look);
         }

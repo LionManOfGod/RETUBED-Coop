@@ -78,7 +78,11 @@ namespace RetubedCoop
                 var carrier = (uint)entry.Carrier < carriers.Length ? carriers[entry.Carrier] : null;
                 var stored = restored.Root.GetComponent<Storable>();
                 if (i >= Appearance.PhysicalSlots+Appearance.Capacity || !stored || !carrier ||
-                    !StoreRetained(carrier,stored,entry)) loose++;
+                    !StoreRetained(carrier,stored,entry))
+                {
+                    if (entry.Carrier < 0) RememberLoose(restored,entry);
+                    loose++;
+                }
             }
             gearAt = 0;
             Debug.Log($"[Rejoin] Restored private gear count={seen.Count} loose={loose}");

@@ -295,7 +295,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 64 |
+| 2 | Version 65 |
 | 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -445,24 +445,26 @@ inventory scripts, physics or interactions are instantiated.
 Players send a complete appearance snapshot at most every 100 ms. It
 includes sequence, pose timestamp, height, pocket count, nine wearable
 IDs, three gear mounts, six pairs of wearable tokens and instance seeds
-and up to 24 items across pockets, handheld stacks and backpack grids. Each pair occupies eight bytes starting
+and up to 24 items across pockets, handheld stacks, backpack grids and restored floor pickups. Each pair occupies eight bytes starting
 at offset 168. Six 32-bit carrier masks follow at offset 216. Bits 0 through 23
 reference occupied pockets and hidden grid entries below the transmitted
 count. Bits 24 and 25 reference left and right hand records for drawn
 tethers. Higher bits and overlapping carrier claims are rejected. A zero token excludes that slot from physical drops. Each pocket item
 uses 36 bytes for catalog ID, pose relative to head yaw and scale.
-The low count byte stores total item slots, the next counts trailing
-40-byte fittings. Bits 16–20 count hidden grid items, 21–25 count left-hand
-stack members and 26–30 count right-hand stack members. Bit 31 is reserved.
-The item order is pockets, left stack, right stack, hidden grid. A nonempty
+At offset 44 bits 0–4 count item slots and bits 8–12 count trailing
+40-byte fittings. Bits 5–7 and 13–14 hold the low three and high two bits
+of the restored pickup count. Bits 16–20 count hidden grid items, 21–25
+count left-hand stack members and 26–30 count right-hand stack members.
+Bits 15 and 31 are reserved. The item order is pockets, left stack,
+right stack, hidden grid, then hidden restored pickups. A nonempty
 hand stack requires at least two members. Their poses use the corresponding
 controller frame. Carrier masks cannot claim those members or a tether in
 the same hand. The host registers supported members of its own held bundles as world
 items. Each uses the host hand that holds the compound body. The avatar
 omits stacks already represented by shared items. For a guest's personal
 stack the host checks shared grips, rescue and gun conflicts at
-drop time and uses the frozen hand pose for the drop. Hidden slots must belong to the backpack mask and may
-not be visual fitting parents. Each fitting identifies a pocket
+drop time and uses the frozen hand pose for the drop. Grid slots must belong to the backpack mask. Restored pickups cannot
+belong to any carrier. Neither kind of hidden slot can be a fitting parent. Each fitting identifies a pocket
 or hand, base item, fitted item and local pose. Pockets use the native
 pocket origin and hands use the firearm transform. A new snapshot
 replaces the entire list, with up to 24 fittings even at full pocket capacity.
@@ -1444,10 +1446,21 @@ Missing hand records and failed spawns leave the carrier private.
 On reconnect, removal checks each hand against the transferred assembly's
 current root and releases the support grip before the primary grip.
 An unrelated pickup in the other hand stays held.
+Protocol 65 reports untouched floor pickups from an authenticated guest
+restart in the remaining inventory slots. The host records eligible
+carrierless tokens only after accepting the corrected pose. Each loose
+record must match that player's token, content and serialized state.
+Only the current confirmed outfit can restore or transfer a pickup.
+A matching pose alone cannot fire an item still marked loose. A new
+hand or pocket record retires the loose claim. A second disconnect
+starts a fresh 30-second period before the normal transfer checks.
+When the 24 slots fill, worn and held gear takes priority. An omitted
+pickup has no recovery guarantee.
+
 A physical wearable or pocket item can be tethered to its own occupied slot.
 Both ends of the tether must agree, including a virtual pocket linked to
 its physical source. A backpack's supported guns,
-magazines and simple loot occupy the final hidden slots. Each supported
+magazines and simple loot occupy the hidden grid slots. Each supported
 child of a native backpack stack uses its own hidden slot and item token.
 A pocket stack uses one visible slot per child, aligned to the pocket proxy.
 The carrier can only transfer when all members fit and have confirmed drops.

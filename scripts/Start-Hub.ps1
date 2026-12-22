@@ -179,13 +179,18 @@ try {
             & $script -Pair -FacilityShuffle:$withShuffle -Rifle:$withRifle -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Bank:$withBank -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
             if ($withCampaign -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'write') {
                 $profiles = Join-Path (Split-Path -Parent (Split-Path -Parent $script)) 'build/lab/PairGuest/profiles'
-                $fresh = [guid]::NewGuid()
-                $dest = New-Item -ItemType Directory -Path "$profiles/$fresh" -ErrorAction Stop
-                Copy-Item -LiteralPath "$profiles/$id/coop" -Destination $dest.FullName -Recurse -ErrorAction Stop
-                $env:RETUBED_COOP_TRIAL_REJOIN = 'read'
-                $env:RETUBED_COOP_TRIAL_MENU = '1'
-                if ($env:RETUBED_COOP_TRIAL_COLD_RETURN -ne '1') { Start-Sleep -Seconds 30 }
-                & $script -Pair -FacilityShuffle:$withShuffle -Campaign -HostAddress '127.0.0.1' -Session $fresh -Root $install
+                $readers = if ($env:RETUBED_COOP_TRIAL_REPEAT_HANDS -eq '1') { 2 } else { 1 }
+                for ($reader=0; $reader -lt $readers; $reader++) {
+                    $fresh = [guid]::NewGuid()
+                    $dest = New-Item -ItemType Directory -Path "$profiles/$fresh" -ErrorAction Stop
+                    Copy-Item -LiteralPath "$profiles/$id/coop" -Destination $dest.FullName -Recurse -ErrorAction Stop
+                    if ($reader -eq 1) { $env:RETUBED_COOP_TRIAL_REPEAT_HANDS = '2' }
+                    $env:RETUBED_COOP_TRIAL_REJOIN = 'read'
+                    $env:RETUBED_COOP_TRIAL_MENU = '1'
+                    if ($env:RETUBED_COOP_TRIAL_COLD_RETURN -ne '1') { Start-Sleep -Seconds 30 }
+                    & $script -Pair -FacilityShuffle:$withShuffle -Campaign -HostAddress '127.0.0.1' -Session $fresh -Root $install
+                    $id = $fresh
+                }
             }
         } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent, $Rifle.IsPresent, $FacilityShuffle.IsPresent
     }

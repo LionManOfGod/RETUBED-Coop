@@ -1277,6 +1277,8 @@ static partial class Program
         RetainedDeadline();
         RestartTransfer();
         EarlyReturn();
+        LooseAppearance();
+        LooseReturn();
         RestartAppearance();
         SharedGunControls();
         ExtractorRestart();
