@@ -1,5 +1,9 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial,[switch]$Handoff,[switch]$SplitPurchase,[switch]$Scoop,[switch]$MovedOutlet)
+param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial,[switch]$Handoff,[switch]$SplitPurchase,[switch]$Scoop,[switch]$MovedOutlet,[hashtable]$BundleResult)
+$checkBundle = $Scoop -or $Partial -or $Handoff
+if ($PSBoundParameters.ContainsKey('BundleResult') -and (!$checkBundle -or $null -eq $BundleResult -or $BundleResult.Count)) {
+    throw 'Provide an empty -BundleResult only with -Scoop, -Partial or -Handoff.'
+}
 if ($Scoop) {
     if ($Partial -or $Handoff) { throw 'Use -Scoop separately from deposit trials.' }
     $Cash = [switch]$true
@@ -147,6 +151,48 @@ try {
     if ($accounts.Count -ne (1 + [int]$Cash.IsPresent)) { throw 'Missing campaign account.' }
     $hashes = @{}
     foreach ($account in $accounts) { $hashes[$account.FullName] = (Get-FileHash -LiteralPath $account.FullName).Hash }
+    if ($checkBundle) {
+        # A bundle fixture starts with two outstanding 50-unit receipts at the same ATM.
+        $commit = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$dir/committed"))
+        if ($commit -cnotmatch '\A([0-9a-f]{32}),([0-9a-f]{32}) ([1-9]\d{0,9})\z' -or
+            $commit -cne [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$proof/committed"))) {
+            throw 'Missing or changed bundle receipt evidence.'
+        }
+        $ids = @([guid]::ParseExact($Matches[1],'N'),[guid]::ParseExact($Matches[2],'N'))
+        $product = [uint32]$Matches[3]
+        if ($ids[0] -eq $ids[1] -or [guid]::Empty -in $ids) { throw 'Invalid bundle receipt identities.' }
+        $stock = [IO.BinaryReader]::new([IO.File]::OpenRead("$slot/stores.bin"))
+        try {
+            if ($stock.ReadUInt32() -ne 0x334B5453 -or $stock.ReadInt32() -ne 0 -or $stock.ReadInt32() -ne 2) {
+                throw 'Expected an isolated two-coin ATM fixture.'
+            }
+            $outlet = $null
+            $remaining = [Collections.Generic.HashSet[guid]]::new([guid[]]$ids)
+            while ($remaining.Count) {
+                $savedId = [guid]::new($stock.ReadBytes(16))
+                $key = $stock.ReadString()
+                if (!$remaining.Remove($savedId) -or $key -cnotmatch '\Aatm/[A-F0-9]{8}/50\z' -or
+                    ($outlet -and $key -cne $outlet) -or $stock.ReadUInt32() -ne $product -or
+                    $stock.ReadBytes(28).Length -ne 28) { throw 'Incorrect ATM receipt, outlet or product.' }
+                $outlet = $key
+            }
+            if ($stock.BaseStream.Position -ne $stock.BaseStream.Length) { throw 'Trailing ATM receipt data.' }
+        } finally { $stock.Dispose() }
+        $owners = @()
+        foreach ($role in 'Host','Guest') {
+            $owner = [guid]::new([IO.File]::ReadAllBytes("$lab/Pair$role/profiles/$fresh/coop/player.id"))
+            $folder = if ($role -eq 'Host') { 'host' } else { 'guests' }
+            $files = @(Get-ChildItem -LiteralPath "$slot/$folder" -File -Filter '*.account')
+            if ($owner -eq [guid]::Empty -or $owner -in $owners -or $files.Count -ne 1 -or
+                $files[0].BaseName -cne $owner.ToString('N')) { throw "Wrong $role ATM account." }
+            $owners += $owner
+            $data = [IO.File]::ReadAllBytes($files[0].FullName)
+            if ($data.Length -lt 28 -or [guid]::new([byte[]]$data[4..19]) -ne $owner -or
+                [BitConverter]::ToInt32($data,20) -ne 0) { throw "Wrong initial $role ATM wallet." }
+        }
+        if (@(Get-ChildItem -LiteralPath $dir.FullName -Force).Count -ne 1) { throw 'Stale ATM pickup evidence.' }
+        $pickupStart = [datetime]::UtcNow
+    }
     Write-Host "Recovering in $fresh"
     $env:RETUBED_COOP_PURCHASE_LAB = $dir.FullName
     $env:RETUBED_COOP_TRIAL_PURCHASE = 'read'
@@ -179,15 +225,44 @@ try {
         }
         if ((Get-FileHash -LiteralPath $file).Hash -ne $hashes[$file]) { throw "Pickup changed $file" }
     }
+    if ($checkBundle) {
+        $expected = [ordered]@{ observed="$product" }
+        if ($Scoop) { $expected.scooped = "$product" }
+        $expected.collected = "$product"
+        $expected.finished = 'seen'
+        $until = [datetime]::UtcNow
+        foreach ($step in $expected.Keys) {
+            $marker = Get-Item -LiteralPath "$dir/$step"
+            if ($marker.LastWriteTimeUtc -lt $pickupStart -or $marker.LastWriteTimeUtc -gt $until -or
+                [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($marker.FullName)) -cne $expected[$step]) {
+                throw "Stale or incorrect ATM pickup evidence for $step."
+            }
+            $pickupStart = $marker.LastWriteTimeUtc
+        }
+        if (@(Get-ChildItem -LiteralPath $dir.FullName -Force).Count -ne ($expected.Count + 1) -or
+            [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$dir/committed")) -cne $commit -or
+            [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$proof/committed")) -cne $commit) {
+            throw 'Unexpected or changed bundle evidence.'
+        }
+        foreach ($file in $hashes.Keys) {
+            if (Test-Path -LiteralPath "$file.deposit") { throw 'Unsettled bundle deposit.' }
+        }
+        if ($null -ne $BundleResult) {
+            $BundleResult.Fixture = $fixture
+            $BundleResult.Recovered = $fresh
+        }
+    }
     if ($Handoff) { Write-Host 'PASS two slot contacts, host and guest each received 50 once.'; return }
     if ($Partial) { Write-Host 'PASS bundle paid 50 then 100 to holder only through locked retry.'; return }
     if ($SplitPurchase) { Write-Host "PASS guest collected $taken before interruption, host recovered only $($record[0]) with unchanged payment."; return }
     if ($Scoop) {
-        if ((Get-Content -LiteralPath "$dir/scooped" -Raw).Trim() -ne $record[1]) { throw 'Missing scoop proof.' }
         Write-Host 'PASS held bundle dropped after locked scoop, collected both receipts on retry with unchanged accounts.'
         return
     }
     Write-Host "PASS host pickup of $units item(s) after restart and save lock with unchanged account files."
 } finally {
-    foreach ($name in $prior.Keys) { [Environment]::SetEnvironmentVariable($name,$prior[$name]) }
+    foreach ($name in $prior.Keys) {
+        if ($null -eq $prior[$name]) { [Environment]::SetEnvironmentVariable($name,[NullString]::Value) }
+        else { [Environment]::SetEnvironmentVariable($name,$prior[$name]) }
+    }
 }

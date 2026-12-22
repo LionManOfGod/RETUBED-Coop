@@ -2,6 +2,20 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 65 two-coin recovery branches
+
+On 2026-12-21 one interrupted desktop pair (233040/233052) created two outstanding ATM receipts for product 2947660260. Three independent restores used the original writer's profile on DLL SHA256 `70083F7F077AEDC479DDB0D0A7871E2F4F93728F02FF078C5720943AF1454A46`. The solo guard matched all 18 entries across both locations.
+
+| Reader pair | Case | Host / guest wallet |
+| --- | --- | --- |
+| 233116/233128 | Locked scoop, drop and successful retry | 0 / 0 |
+| 233151/233204 | Scripted partial deposit, second coin retained during lock | 100 / 0 |
+| 233228/233240 | Two slot contacts with one coin handed to guest | 50 / 50 |
+
+The three readers started from the same two receipt IDs and each saw and collected the same product. This used four pairs instead of six. It covers one interrupted writer. Independent player races and real controller handling still require live tests.
+
+`./tests/CheckBundleRecovery.ps1` repeated all three cases on a fresh writer (233343/233355) and readers 233421/233434, 233459/233511 and 233536/233548. All account, marker and solo comparisons passed. Subsequent script checks accept the same two distinct receipts in either disk order and remove previously absent environment variables on exit.
+
 ## Protocol 65 acknowledged extraction
 
 On 2026-12-21 the first acknowledged trial (232200/232213/232257) failed the fixture's 500 ms belt check while production still protected the pocket. The trial now checks the protected lease during belt reconstruction and starts its draw delay after seeing the purchase mounted. It still requires eight mounted poses and the original 30-second deadline.

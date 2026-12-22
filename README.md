@@ -745,6 +745,11 @@ hand and scripted deposit timing. Run `./tests/StoreRestart.ps1 -Handoff`
 to put a two-coin bundle against the physical slot, release the second
 coin and let the guest deposit it. Each wallet should finish with 50.
 
+For all three two-coin cases, run `./tests/CheckBundleRecovery.ps1` once.
+It interrupts one disposable host and restores separate pairs for a locked
+scoop, partial deposit and handoff. It compares solo saves before and after.
+Skip the equivalent individual runs unless diagnosing a failure.
+
 Run `./tests/StoreRestart.ps1 -Deposit` separately to lock a guest save
 during a deposit and interrupt the disposable host after the retry saves
 the credit, before coin removal. The fresh pair checks both wallets and

@@ -68,6 +68,7 @@ foreach ($case in '-FacilityShuffle -Uploads -InterruptedPeer Guest','-DelayedAr
     if (!$travel -or !$travel.Contains("./tests/TravelRestart.ps1 $case")) { throw "Missing travel case $case" }
 }
 $store = (& "$PSScriptRoot/PlanChecks.ps1" -Work E1 -Related 6>$null | Where-Object Session -eq 'Store recovery').Action
+if (!$store.Contains('./tests/CheckBundleRecovery.ps1')) { throw 'Missing combined bundle recovery.' }
 foreach ($case in '-Scoop','-Partial -ResumeFixture <original>','-Handoff -ResumeFixture <original>') {
     if (!$store -or !$store.Contains("./tests/StoreRestart.ps1 $case")) { throw "Missing shared store case $case" }
 }
