@@ -208,6 +208,16 @@ task. Older checkpoints lack this history and receive IDs on the next
 save. Tasks without a persistent template have only a session receipt.
 Campaign unlock flags stay host-side.
 
+The host checkpoint also stores `CoopRolls` in assignment order. Each
+entry binds the NPC and template to a native task ID, target counts,
+constraint group indexes and reset group indexes. The host resolves
+the saved choices against local assets before restoring the checkpoint.
+When the game asks to regenerate a saved assignment, the host creates
+the script and running copy from those choices. Removing the assignment
+also removes it from the next checkpoint. Older saves and custom jobs
+without matching template groups use native generation. The original
+choices cannot be recovered from a save that never recorded them.
+
 The account's optional reward section stores a marker, ledger GUID, four
 nonnegative totals and length-prefixed receipt strings. Earlier accounts
 load with zero totals. The private balance packet carries cumulative

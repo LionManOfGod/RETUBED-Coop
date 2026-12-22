@@ -326,6 +326,10 @@ try {
                     !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS generated assignment replay and same-template repeat paid exactly twice.' -Quiet)) {
                     throw 'Missing generated assignment replay confirmation.'
                 }
+                if ($env:RETUBED_COOP_TRIAL_REWARD -eq '1' -and
+                    !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS restored procedural ID, counts and filters' -Quiet)) {
+                    throw 'Missing procedural conditions reload confirmation.'
+                }
                 if (!(Test-Path -LiteralPath $orders)) { throw 'Host work order checkpoint missing.' }
                 if ((Select-String -LiteralPath $log.FullName -Pattern 'Reopened co-op Hub|PASS sandbox return' -Quiet) -and
                     (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS native host work order checkpoint restored.' -Quiet) -or

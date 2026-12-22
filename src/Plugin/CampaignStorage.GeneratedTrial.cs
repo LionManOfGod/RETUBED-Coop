@@ -23,6 +23,7 @@ namespace RetubedCoop
                              from t in entry.@group.entries
                              where t && t.minLevel <= 10000 && (t.maxLevel == -1 || t.maxLevel >= 10000) &&
                                 !manager.runningWorkOrders.Any(o => o.procGenTemplate == t)
+                             orderby t.objectives.Sum(g => (g.constraintGroups?.Count ?? 0) + (g.resetConditionGroups?.Count ?? 0)) descending
                              select new { npc = entry.identity, template = t }).First();
             return generator.CreateRandomWorkOrderForNPC(candidate.npc, 10000, true, candidate.template)
                 ?? throw new InvalidOperationException("Generated assignment failed to start.");
@@ -75,6 +76,19 @@ namespace RetubedCoop
 
         private FileStream blockedReward;
 
+        private static string TrialConditions(Data order)
+        {
+            var fields = new List<int> { order.procGenID };
+            foreach (var step in order.objectives)
+            {
+                var goal = order.procGenTemplate.objectives[step.id];
+                fields.Add(step.completeProgress);
+                fields.Add(goal.constraintGroups?.FindIndex(g => ReferenceEquals(g.constraints,step.constraints)) ?? -1);
+                fields.Add(goal.resetConditionGroups?.FindIndex(g => ReferenceEquals(g.resetConditions,step.resetConditions)) ?? -1);
+            }
+            return string.Join(",",fields);
+        }
+
         // In disposable profiles, fail the real guest account write after the host
         // has committed. Only the normal campaign files survive into the next run.
         internal void TrialInterruptedReward(CombatItems items, CampaignOrders orders, bool recover)
@@ -114,7 +128,7 @@ namespace RetubedCoop
                         Check(host,1,payout.Receipt).Stash.Single() != payout.Items.Single())
                         throw new InvalidDataException("Incorrect pending squad reward.");
                     Check(guest,0,payout.Receipt);
-                    File.WriteAllLines(evidence,new[] { template,payout.Receipt,initialHostXp.ToString() });
+                    File.WriteAllLines(evidence,new[] { template,payout.Receipt,initialHostXp.ToString(),TrialConditions(first) });
                     Debug.Log("[Orders] PASS host paid and guest write interrupted.");
                     return;
                 }
@@ -124,6 +138,12 @@ namespace RetubedCoop
             var saved = File.ReadAllLines(evidence);
             var replay = manager.runningWorkOrders.Single(o => o.procGenTemplate &&
                 Utils.RefId(o.procGenTemplate).RefId == saved[0]);
+            if (saved.Length > 3)
+            {
+                if (saved[3] != TrialConditions(replay))
+                    throw new InvalidDataException("Task conditions changed across process restart.");
+                Debug.Log("[Orders] PASS original task ID, counts and filter indexes after restart.");
+            }
             if (journal.Count != 0 || orders.PreparePayout(replay) != saved[1])
                 throw new InvalidDataException("Generated assignment receipt changed on restart.");
             void Verify(int count)
@@ -167,6 +187,14 @@ namespace RetubedCoop
             orders.Open(null, false);
             var replay = manager.runningWorkOrders.Single(o => o.procGenTemplate == first.procGenTemplate);
             if (ReferenceEquals(first, replay)) throw new InvalidOperationException("Expected a fresh native instance.");
+            if (first.procGenID != replay.procGenID || first.objectives.Count != replay.objectives.Count ||
+                first.objectives.Where((step,i) => step.completeProgress != replay.objectives[i].completeProgress ||
+                    !ReferenceEquals(step.constraints,replay.objectives[i].constraints) ||
+                    !ReferenceEquals(step.resetConditions,replay.objectives[i].resetConditions)).Any())
+                throw new InvalidDataException("Reload changed procedural task conditions.");
+            int groups = first.procGenTemplate.objectives.Sum(g => (g.constraintGroups?.Count ?? 0) + (g.resetConditionGroups?.Count ?? 0));
+            if (groups == 0) throw new InvalidOperationException("No procedural filters exercised.");
+            Debug.Log($"[Orders] PASS restored procedural ID, counts and filters across {groups} candidate groups.");
             Complete(replay, 5);
             var repeat = Singleton<ProcGenWorkOrderManager>.I.CreateRandomWorkOrderForNPC(first.assignedNPC,10000,true,first.procGenTemplate);
             Complete(repeat, 10);

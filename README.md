@@ -526,7 +526,9 @@ and verify recovery, duplicate suppression and a new assignment in desktop mode.
 Add `-BlockJournal` to block the primary reward record as well.
 
 To test equal rewards use `RETUBED_COOP_TRIAL_REWARD=1` with the paired
-Hub exit trial. It replays a procedural assignment after a checkpoint reload,
+Hub exit trial (`RETUBED_COOP_TRIAL_HUB_EXIT=1`). It checks that the
+procedural task ID, target counts and filters survive a checkpoint reload,
+replays the assignment,
 starts a fresh assignment from the same template and completes a story task
 twice in the disposable host profile. It reloads both accounts and compares the exact item records and
 the change in each player's money, XP and resources. On Hub return the

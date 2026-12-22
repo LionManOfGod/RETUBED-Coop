@@ -6,6 +6,12 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 61 saved conditions
+
+- **Hub return.** Host `player_20261221_181918.log` and guest `player_20261221_181930.log` ran `./scripts/Start-Hub.ps1 -Pair -Campaign` with seed −2000510018 and both `RETUBED_COOP_TRIAL_HUB_EXIT=1` and `RETUBED_COOP_TRIAL_REWARD=1`. The host reloaded the pre-payment checkpoint and compared the task ID, counts and native constraint and reset lists. Replaying completion did not pay again. A new assignment from the same template paid both players.
+- **Process restart.** `./tests/PayoutRestart.ps1` interrupted the guest account write in host/guest logs `player_20261221_182546.log` and `player_20261221_182559.log`. A second pair (`player_20261221_182628.log` and `player_20261221_182640.log`) loaded only the copied co-op profiles. CannedMeat’s WOT_KnifeInTheDark retained ID 8769, target 6 and group indexes 0 and 0. Both wrist lists had two tasks. The pending reward recovered once, then a fresh assignment paid once. Both runs had zero exceptions. All 113 automated groups and build compatibility passed.
+- **Limits.** This covers a single objective with one group of each kind. Multiple alternatives, partial progress on sequential objectives and simultaneous guest selections still need live tests. Old saves cannot recover choices that were never stored.
+
 ## Protocol 61 procedural previews
 
 - **Desktop pairs.** Run `./scripts/Start-Hub.ps1 -Pair -Campaign` with `RETUBED_COOP_TRIAL_SEED=-2000510018`, `RETUBED_COOP_TRIAL_GREETING=1` and `RETUBED_COOP_TRIAL_ASSIGNMENT=1`. Clear the variables afterward. The trial simulates host level 10000 for eligibility and scripts the poses and dialogue selection.

@@ -25,8 +25,18 @@ namespace RetubedCoop
             [Newtonsoft.Json.JsonProperty]
             public Dictionary<ExternalReference,int> CoopFlags { get; set; }
 
+            [Newtonsoft.Json.JsonProperty]
+            public SavedRoll[] CoopRolls { get; set; }
+
             internal void Validate()
             {
+                if (CoopRolls != null)
+                {
+                    if (CoopReceipts == null || CoopRolls.Length != TransientWorkOrdersProcTemplate.Count)
+                        throw new InvalidDataException("Invalid procedural assignment count.");
+                    for (int i=0;i<CoopRolls.Length;i++)
+                        CoopRolls[i]?.Build(TransientWorkOrdersProcTemplate[i]);
+                }
                 if (CoopReceipts == null) return; // Older co-op slots.
                 if (CoopReceipts.Length != TransientWorkOrdersProcTemplate.Count ||
                     CoopReceipts.Any(id => !Guid.TryParseExact(id, "N", out _)) ||
@@ -136,7 +146,11 @@ namespace RetubedCoop
                 receipts.Clear();
                 if (restore is Checkpoint checkpoint && checkpoint.CoopReceipts != null)
                     for (int i = 0; i < checkpoint.CoopReceipts.Length; i++)
-                        receipts.Add(restore.TransientWorkOrdersProcTemplate[i], checkpoint.CoopReceipts[i]);
+                    {
+                        var assignment = restore.TransientWorkOrdersProcTemplate[i];
+                        receipts.Add(assignment, checkpoint.CoopReceipts[i]);
+                        if (checkpoint.CoopRolls?[i] is SavedRoll roll) rolls.Add(assignment,roll);
+                    }
                 // A legacy slot opened after guest play must not inherit guest unlocks.
                 RestoreFlags((restore as Checkpoint)?.CoopFlags ?? (beforeGuest as Checkpoint)?.CoopFlags);
                 Copy(restore, current);
@@ -202,6 +216,8 @@ namespace RetubedCoop
             next = now + 5000;
             var snapshot = (Checkpoint)Snapshot(manager);
             snapshot.CoopReceipts = snapshot.TransientWorkOrdersProcTemplate.Select(Receipt).ToArray();
+            snapshot.CoopRolls = snapshot.TransientWorkOrdersProcTemplate
+                .Select(a => rolls.TryGetValue(a,out var roll) ? roll : null).ToArray();
             ISaveComponent pending = snapshot;
             pending.Initialize(manager.SaveData.Scope, path + ".pending");
             Directory.CreateDirectory(Path.GetDirectoryName(path));

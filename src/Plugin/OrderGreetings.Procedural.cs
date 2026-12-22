@@ -96,7 +96,11 @@ namespace RetubedCoop
         private static Data Resolve(Conversation c,ProceduralOffer offer)
         {
             if (offer == null) return null;
-            var npc = c.npc.identity.GetAsset();
+            return ResolveSaved(c.npc.identity.GetAsset(),offer);
+        }
+
+        internal static Data ResolveSaved(NPCIdentity npc,ProceduralOffer offer)
+        {
             var generator = Singleton<ProcGenWorkOrderManager>.I;
             if (!npc || !generator) return null;
             var group = generator.assignments.GetAsset().assignments.FirstOrDefault(a => a.identity == npc)?.group;

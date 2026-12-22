@@ -34,6 +34,7 @@ namespace RetubedCoop
             var owner = current;
             if (owner?.storage == null || owner.session.Sandbox || __result == null ||
                 !__0.isProcGen || ReferenceEquals(__0,__result)) return;
+            CampaignOrders.Remember(__0);
             var pair = new Pair { Script=__0, Listed=__result };
             owner.pairs.Remove(__0);
             owner.pairs.Add(__0,pair);
@@ -65,6 +66,9 @@ namespace RetubedCoop
             current = this;
             try
             {
+                if (orders != null)
+                    hooks.Patch(AccessTools.Method(typeof(ProcGenWorkOrderManager),"CreateRandomWorkOrderForNPC"),
+                        prefix:new HarmonyMethod(typeof(CampaignOrders),nameof(CampaignOrders.Generate)));
                 hooks.Patch(AccessTools.Method(typeof(WorkOrderManager),"CreateWorkOrder",new[] { typeof(Data) }),
                     postfix:new HarmonyMethod(typeof(OrderRewards),nameof(Created)));
                 hooks.Patch(AccessTools.Method(typeof(WorkOrderManager), "CompleteWorkOrder", new[] { typeof(Data) }),
