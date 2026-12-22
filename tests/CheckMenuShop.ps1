@@ -1,8 +1,10 @@
 # Test-only sidecar. Build scripts/Build.ps1 and tests/BuildMenuExercise.ps1 first.
 # Each run has two independent non-smoke menu loaders and one shared barrier folder.
 [CmdletBinding()]
-param([Parameter(Mandatory)][guid]$HostCheckpoint,[switch]$HeldScanner,[switch]$SwapRoles,[switch]$Travel,[switch]$NativeStarter,[switch]$ActiveQuit,
+param([Parameter(Mandatory)][guid]$HostCheckpoint,[switch]$HeldScanner,[switch]$SwapRoles,[switch]$Travel,[switch]$NativeStarter,[switch]$ActiveQuit,[switch]$GrindDisconnect,[switch]$HeldItem,
       [ValidateSet('Hoarding','Pocket','Fashion')][string]$Merchant)
+if ($HeldItem -and (!$Travel -or !$GrindDisconnect)) { throw 'HeldItem requires Travel and GrindDisconnect.' }
+if ($GrindDisconnect -and !$Travel) { throw 'GrindDisconnect requires Travel.' }
 if ($Merchant) {
     if (!$SwapRoles -or $HeldScanner -or $ActiveQuit -or $NativeStarter -or $Travel) {
         throw 'Merchant requires SwapRoles alone.'
@@ -224,6 +226,8 @@ function Get-MenuStartInfo([string]$Root) {
         RETUBED_COOP_SESSION=$run; RETUBED_COOP_DATA=$profile; RETUBED_MENU_EXERCISE=$run
         RETUBED_LOGS=[IO.Path]::GetFullPath("$Root/logs"); RECOMPLAUNCHER_DATA=$Root
     }
+    if ($HeldItem) { $settings.RETUBED_MENU_HELD_ITEM = $run }
+    if ($GrindDisconnect) { $settings.RETUBED_MENU_GRIND_DISCONNECT = $run }
     if ($Travel) { $settings.RETUBED_MENU_TRAVEL = $run }
     if ($Merchant) { $settings.RETUBED_MENU_MERCHANT = $Merchant }
     if ($ActiveQuit) { $settings.RETUBED_MENU_ACTIVE_QUIT = $run }
@@ -246,7 +250,7 @@ function Get-MenuBarrierHint {
     try {
         Assert-ShopPath $barriers
         $latest = Get-ChildItem -LiteralPath $barriers -Force -File -ErrorAction Stop |
-            Where-Object { $_.Name -cmatch '\A(Host\.[12]\.code|(Host|Guest)\.[12]\.(active|facility|retired|quit))\z' } |
+            Where-Object { $_.Name -cmatch '\A(Host\.[12]\.code|(Host|Guest)\.[12]\.(active|facility|retired|quit|grinding|detached|recovered|rejoined))\z' } |
             Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
         if (!$latest) { return 'none' }
         return ($latest.Name -creplace '\.code$','.ready')
@@ -348,7 +352,7 @@ function Assert-MenuBarriers([datetime]$Started) {
     $now = [datetime]::UtcNow
     $times = @{}
     $entries = @(Get-ChildItem -LiteralPath $barriers -Force)
-    $expected = if ($ActiveQuit) { 5 } elseif ($Travel) { 9 } else { 10 }
+    $expected = if ($ActiveQuit) { 5 } elseif ($GrindDisconnect) { 13 } elseif ($Travel) { 9 } else { 10 }
     if ($entries.Count -ne $expected) { throw 'Wrong menu barrier count.' }
     foreach ($file in $entries) {
         Assert-ShopPath $file.FullName
@@ -358,7 +362,7 @@ function Assert-MenuBarriers([datetime]$Started) {
         $value = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file.FullName))
         if ($file.Name -cmatch '^Host\.[12]\.code$') {
             if ($value -cnotmatch '\A0000001[1-9][0-9]{4}\z') { throw 'Wrong private menu selector.' }
-        } elseif ($file.Name -cnotmatch '^(Host|Guest)\.[12]\.(active|retired|facility|quit)$' -or $value -cne $run) {
+        } elseif ($file.Name -cnotmatch '^(Host|Guest)\.[12]\.(active|retired|facility|quit|grinding|detached|recovered|rejoined)$' -or $value -cne $run) {
             throw 'Foreign menu barrier.'
         }
         $times[$file.Name] = $file.LastWriteTimeUtc
@@ -369,6 +373,9 @@ function Assert-MenuBarriers([datetime]$Started) {
         if ($ActiveQuit) {
             $groups += 'Host.1.quit','Guest.1.quit'
         } else {
+            if ($GrindDisconnect) {
+                $groups += 'Host.1.grinding','Guest.1.detached','Host.1.recovered','Guest.1.rejoined'
+            }
             $groups += 'Host.1.facility Guest.1.facility','Host.2.active Guest.2.active','Guest.2.retired','Host.2.retired'
         }
         foreach ($group in $groups) {
@@ -424,7 +431,8 @@ function Assert-MenuTravel([string]$Side,[string[]]$Lines,[hashtable]$Proof) {
         }
     } elseif ($history.Count) { throw 'Unexpected guest travel history.' }
     $events = @($Lines -creplace '^\[Info\s*:\s*RETUBED Co-op\]\s*','' |
-        Where-Object { $_ -cmatch '^\[(MenuShop|MenuTravel|Scanner)\]|^\[Hub\] (Hosting from respawner station|Private unicast room joined|PASS guest emerged from central respawner)|^\[Campaign\] (Generated|Host started|Party extracting|Leaving .*scoreboard|Squad wiped|Facility Shuffle)|^Reopened co-op Hub' })
+        Where-Object { $_ -cmatch '^\[(MenuShop|MenuTravel|Scanner|GrindTrial|GrindItem)\]|^\[Hub\] (Hosting from respawner station|Private unicast room joined|PASS guest emerged from central respawner)|^\[Campaign\] (Generated|Host started|Party extracting|Party changed before launch|Leaving .*scoreboard|Squad wiped|Facility Shuffle)|^Reopened co-op Hub' -or
+            ($GrindDisconnect -and $_ -cmatch '^\[Campaign\] Loading host campaign|^\[Facility\] Beginning level generation') })
     $at = 0
     $number = '-?[1-9][0-9]*'
     $starterValue = if ($Side -eq 'Host') { 2 } else { 1 }
@@ -436,8 +444,43 @@ function Assert-MenuTravel([string]$Side,[string[]]$Lines,[hashtable]$Proof) {
         throw "Invalid $Side menu travel start."
     }
     $first = $Matches
+    if ($GrindDisconnect) {
+        $attempt = if ($Side -eq 'Host') {
+            if ($HeldItem) {
+                [int]$itemId = 0
+                [int]$bodyId = 0
+                if ($events[$at++] -cnotmatch "^\[GrindItem\] held hand=Left item=($number) body=($number) collisions=True$" -or
+                    ![int]::TryParse($Matches[1],[ref]$itemId) -or ![int]::TryParse($Matches[2],[ref]$bodyId) -or
+                    $itemId -eq $bodyId) { throw 'Invalid held grind item.' }
+                $heldKey = "item=$itemId body=$bodyId"
+                "[GrindItem] suppressed $heldKey collisions=False noDrop=True noGrab=True"
+            }
+            '[GrindTrial] accepted attempt=1 player=True seed=False'
+            '[Campaign] Party changed before launch. Returning to the Hub station.'
+            if ($HeldItem) {
+                "[GrindItem] restored $heldKey collisions=True held=True"
+                "[GrindItem] PASS $heldKey timers=expired regrab=True drops=2 source=Player removed=True"
+            }
+            '[GrindTrial] recovered attempt=1 departed=True starts=0 extruded=True'
+        } else {
+            '[GrindTrial] guest station disconnect attempt=1'
+            '[GrindTrial] guest retired attempt=1'
+            '[Hub] Private unicast room joined.'
+            '[Hub] PASS guest emerged from central respawner.'
+        }
+        foreach ($entry in $attempt) {
+            if ($events[$at++] -cne $entry) { throw "Invalid $Side interrupted grind." }
+        }
+        if ($events[$at++] -cne "[GrindTrial] rejoined role=$Side profile=True stream=True") {
+            throw "Invalid $Side grind rejoin."
+        }
+    }
     if ($Side -eq 'Host' -and ($events[$at++] -cne '[MenuTravel] launch role=Host seed=-2000510018 free=True' -or
         $events[$at++] -cne '[Campaign] Host started through native campaign menu.')) { throw 'Invalid host menu launch.' }
+    if ($GrindDisconnect -and (($Side -eq 'Guest' -and $events[$at++] -cne '[Campaign] Loading host campaign seed=-2000510018') -or
+        $events[$at++] -cne '[Facility] Beginning level generation of extref://footlong.base/FLevel_Bunker1_UpperReach and seed 1662047190. Weather is extref:///')) {
+        throw "Invalid $Side generation after grind retry."
+    }
     $generated = $events[$at++]
     if ($generated -cnotmatch '^\[Campaign\] Generated seed=-2000510018 level=extref://footlong\.base/FLevel_Bunker1_UpperReach rooms=[1-9]\d* layout=(?!00000000)[0-9A-F]{8}$' -or
         $events[$at++] -cne "[MenuTravel] facility role=$Side stage=0 starter=$starterValue eligible=False rooms=0" -or
@@ -507,6 +550,12 @@ function Assert-MenuLog([string]$Side,[string]$Root,[datetime]$Started,[hashtabl
         $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $profile" -or
         ($lines -match '^\[(Error|Fatal)\s*:\s*(RETUBED Co-op|MenuExercise72|BepInEx)|^\w[\w.]*Exception:|^\[(ShopRestore|ShopRepeat|HubShops|ShopGuard)\]|Recovered host work orders')) {
         throw "Unclean $Side menu trial."
+    }
+    if ((!$HeldItem -or $Side -ne 'Host') -and ($lines -cmatch '^\[GrindItem\]')) {
+        throw "Unexpected $Side held grind proof."
+    }
+    if (!$GrindDisconnect -and ($lines -cmatch '^\[GrindTrial\]|^\[Campaign\] Party changed before launch')) {
+        throw "Unexpected $Side interrupted grind."
     }
     if (!$ActiveQuit -and ($lines -cmatch '^\[MenuQuit\]')) { throw "Unexpected $Side quit proof." }
     if (!$NativeStarter -and ($lines -cmatch '^\[NativeStarter\]')) { throw "Unexpected $Side native proof." }
@@ -640,6 +689,8 @@ try {
     if ($Merchant) { Write-Host "PASS $Merchant release and reversed empty campaign with four native stores locked." }
     elseif ($SwapRoles) { Write-Host 'PASS reversed station roles with a fresh campaign and no co-op Starter unlock on the new host.' }
     if ($HeldScanner) { Write-Host 'PASS both peers deferred cleanup while holding the scanner and released it before rejoining.' }
+    if ($HeldItem) { Write-Host 'PASS held magazine collision recovery, player drop and regrab before launch retry.' }
+    if ($GrindDisconnect) { Write-Host 'PASS interrupted player grind, station rejoin and one successful retry.' }
     $route = if ($ActiveQuit) { 'active host quit with one final checkpoint and clean guest exit' } elseif ($Travel) { 'station to Upper Reach and back with a fresh shop' } else { 'same-scene station reconnect' }
     Write-Host "PASS $route, co-op SHA256=$($hashes['RetubedCoop.dll']) companion SHA256=$($hashes['MenuExercise72.dll'])"
 } finally {

@@ -107,6 +107,13 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             Require(string.IsNullOrEmpty(travelSelection) ||
                 (travelSelection==token && !swapRoles && !exerciseScanner),"Wrong campaign travel selection");
             travel=travelSelection==token;
+            string grindSelection=Env("RETUBED_MENU_GRIND_DISCONNECT");
+            Require(string.IsNullOrEmpty(grindSelection) || (travel && grindSelection==token),"Wrong grind trial selection");
+            interruptGrind=grindSelection==token;
+            string heldSelection=Env("RETUBED_MENU_HELD_ITEM");
+            Require(string.IsNullOrEmpty(heldSelection) || (interruptGrind && heldSelection==token),
+                "Wrong held-item selection");
+            heldItem=!guest && heldSelection==token;
             string nativeSelection=Env("RETUBED_MENU_NATIVE_STARTER");
             Require(string.IsNullOrEmpty(nativeSelection) ||
                 (nativeSelection==token && swapRoles && !exerciseScanner && !travel),"Wrong original Starter selection");
@@ -141,6 +148,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             patch=new Harmony(Id);
             owner=this;
             if (activeQuit && !guest) WatchQuit(lab.FullName);
+            if (interruptGrind && !guest) WatchGrind(assembly.GetType("RetubedCoop.PoseSession",true));
             patch.Patch(AccessTools.Method(assembly.GetType("RetubedCoop.HubStation",true),"Input"),
                 new HarmonyMethod(typeof(MenuExercise72),nameof(Before)),new HarmonyMethod(typeof(MenuExercise72),nameof(After)));
         }
@@ -198,6 +206,8 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         try
         {
             Require(simulate<0 && ReferenceEquals(__instance,owner.MainValue("station")),"Unexpected station");
+            if (owner.interruptGrind && !owner.guest && owner.grind==GrindStage.Grinding)
+                Require(!(bool)Get(owner.MainValue("campaign"),"PanelGrinding"),"Station accepted input during launch recovery");
             simulate=owner.Button(__instance,online);
         }
         catch(Exception e) { owner.Fail(e); }
@@ -206,7 +216,17 @@ public sealed class MenuExercise72 : BaseUnityPlugin
     int Button(object station,bool online)
     {
         Require(!closing || !scannerHand,"Station accepted input while waiting for scanner");
-        if ((travel || activeQuit) && cycle==1 && active) return -1;
+        if (interruptGrind && guest && cycle==1 && active)
+        {
+            if (grind==GrindStage.First && online && Receive("Host","grinding")!=null)
+            {
+                Require(Get(MainValue("session"),"CampaignSeed")==null && connected &&
+                    IPAddress.Loopback.Equals(Get(MainValue("privateRoom"),"Bind")),"Late grinder disconnect");
+                return 14;
+            }
+            if (grind!=GrindStage.Joining || online) return -1;
+        }
+        else if ((travel || activeQuit) && cycle==1 && active) return -1;
         if (!shop || closing || retired || ((SosigExtruder)Get(station,"Machine")).Extruding) return -1;
         Require(IPAddress.Loopback.Equals(Get(MainValue("privateRoom"),"Bind")),"Nonlocal station");
         if (online)
@@ -234,12 +254,26 @@ public sealed class MenuExercise72 : BaseUnityPlugin
 
     static void After(int __result)
     {
-        if (!owner || !owner.running || __result<0) return;
+        if (!owner || !owner.running) return;
+        if (__result<0)
+        {
+            if (owner.grind==GrindStage.Grinding && owner.sawExtrusion &&
+                !(bool)Get(owner.initialStation,"pressed")) owner.sawStation=true;
+            return;
+        }
         try
         {
             if (__result==14)
             {
                 Require(owner.active && !owner.closing,"Disconnect before observation");
+                if (owner.interruptGrind && owner.cycle==1)
+                {
+                    Require(owner.guest && owner.grind==GrindStage.First,"Repeated grinder disconnect");
+                    owner.grind=GrindStage.Detached;
+                    owner.connected=false;
+                    Debug.Log("[GrindTrial] guest station disconnect attempt=1");
+                    return;
+                }
                 if (owner.exerciseScanner && owner.cycle==1) owner.CheckHeld();
                 owner.closing=true;
                 Debug.Log($"[MenuShop] disconnect {owner.Tag}");
@@ -474,6 +508,322 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         return value;
     }
 
+    // One real station Disconnect before the native launch decision. Both
+    // peers stay in cycle 1 until the successful retry returns from play.
+    enum GrindStage { First, Grinding, Detached, Waiting, Joining, Retrying }
+    GrindStage grind;
+    bool interruptGrind, priorPause, sawExtrusion, sawStation;
+    float clearAt;
+    int departures, finishes, vetoes, entries, starts;
+    Guid departedProfile;
+    object initialSession,initialDiscovery,initialStation,originalDestination,priorCash,priorBalance;
+    SosigGrinder selectedGrinder;
+    SosigExtruder outlet;
+    Player originalPlayer;
+
+    void WatchGrind(Type sessionType)
+    {
+        void Watch(Type type,string method,string observer) => patch.Patch(AccessTools.Method(type,method),
+            postfix:new HarmonyMethod(typeof(MenuExercise72),observer));
+        Watch(sessionType,"ReceiveDisconnect",nameof(Departure));
+        Watch(typeof(SosigGrinder),"PlayerFinishedGrinding",nameof(Finished));
+        Watch(typeof(FacilityPanel),"EnteredGrinder",nameof(Entered));
+        Watch(typeof(Facility),"StartRun",nameof(StartedRun));
+    }
+
+    static void Departure(object __instance,bool __result)
+    {
+        if (owner && owner.running && __result && owner.grind==GrindStage.Grinding &&
+            ReferenceEquals(__instance,owner.initialSession)) owner.departures++;
+    }
+
+    static void Finished(SosigGrinder __instance)
+    {
+        var t=owner;
+        if (!t || !t.running || !ReferenceEquals(__instance,t.selectedGrinder)) return;
+        t.finishes++;
+        if (t.grind!=GrindStage.Grinding) return;
+        // Inspect after the veto, before the native caller clears active and
+        // stops its loop. Never throw across the native grinder update.
+        try
+        {
+            var campaign=t.MainValue("campaign");
+            var session=t.initialSession;
+            Require(t.departures==1 && Tracks(session).Count==0 &&
+                ((HashSet<ulong>)Get(session,"departed")).Contains(t.peer) &&
+                !((IDictionary)Get(session,"routes")).Contains(t.peer) &&
+                !((IDictionary)Get(session,"profiles")).Contains(t.peer) &&
+                Get(session,"CampaignSeed")==null && (bool)Get(campaign,"PullInterrupted") &&
+                Get(campaign,"pull")==null && Get(campaign,"panelGrinder")==null,
+                "Missing explicit departure before grind veto");
+            if (t.heldItem) t.CheckGrindItem(false);
+            t.vetoes++;
+        }
+        catch(Exception error) { t.Fail(error); }
+    }
+
+    static void Entered(FacilityPanel __instance)
+    {
+        if (owner && owner.running && ReferenceEquals(__instance,owner.panel)) owner.entries++;
+    }
+
+    static void StartedRun()
+    {
+        if (owner && owner.running) owner.starts++;
+    }
+
+    int startingWallet;
+    int HostWallet()
+    {
+        var wallets=MainValue("wallets");
+        return (int)AccessTools.Method(wallets.GetType(),"Balance").Invoke(wallets,new[]{Get(initialSession,"LocalId")});
+    }
+
+    // A fresh, empty, unharnessed throwable exercises KeepHolding. Never
+    // borrow a shop object, write a hand timer, force a drop or grant a kit.
+    bool heldItem,itemRestored,itemRemoved,invalidDrop;
+    InteractionHand itemHand;
+    Interactable grindItem;
+    Rigidbody itemBody;
+    Magazine emptyMagazine;
+    int itemDrops;
+    string itemIdentity;
+
+    void ObserveItemDrop(InteractionHand hand,Interactable item,InteractionHand.InteractSource source)
+    {
+        itemDrops++;
+        if (!itemRestored || hand!=itemHand || item!=grindItem || source!=InteractionHand.InteractSource.Player ||
+            hand.doNotDrop.Value || hand.doNotGrab.Value || !itemBody || !itemBody.detectCollisions)
+            invalidDrop=true;
+    }
+
+    void CheckGrindItem(bool collisions)
+    {
+        Require(itemHand && itemHand==originalPlayer.LeftInteractionHand && itemHand.IsHoldingSomething &&
+            grindItem && itemHand.HoldingInteractable==grindItem && grindItem.MainHoldingHand==itemHand &&
+            !grindItem.IsCompoundBody && grindItem.Root==grindItem && grindItem.throwable &&
+            !(itemHand.HoldingStorable && itemHand.HoldingStorable.IsHarnessed) &&
+            itemBody && grindItem.Rigidbody==itemBody && itemBody.detectCollisions==collisions &&
+            emptyMagazine && emptyMagazine.RoundCount()==0 && !invalidDrop,"Changed interrupted hand item");
+    }
+
+    void TakeGrindItem()
+    {
+        itemHand=originalPlayer.LeftInteractionHand;
+        Require(itemHand && !itemHand.IsHoldingSomething && !itemHand.HoldingInteractable &&
+            !itemHand.doNotDrop.Value && !itemHand.doNotGrab.Value && !itemHand.GripInput &&
+            !itemHand.TriggerInputRaw,"Expected empty left hand before interrupted pull");
+        var avatar=main.GetType().Assembly.GetType("RetubedCoop.AvatarSource",true);
+        AccessTools.Method(avatar,"PrepareDesktopHands").Invoke(null,new object[]{originalPlayer});
+        var definition=ContentLoadManager.GetAssetsOfType<ItemDef>().Single(d=>d &&
+            d.RefId.ToString()=="extref://footlong.base/M1911A1_7rd_Magazine");
+        var instance=Items.SpawnItem(definition,itemHand.transform.position,Quaternion.identity);
+        grindItem=instance.GetComponent<Interactable>();
+        emptyMagazine=instance.GetComponent<Magazine>();
+        Require(grindItem && grindItem.throwable && grindItem.grabAllowed && !grindItem.IsBeingHeld &&
+            emptyMagazine && emptyMagazine.RoundCount()==0,"Expected a fresh empty trial magazine");
+        itemHand.ForceGrab(grindItem);
+        itemBody=grindItem.Rigidbody;
+        CheckGrindItem(true);
+        Require(!itemHand.doNotDrop.Value && !itemHand.doNotGrab.Value,"Unexpected pre-grind hand timer");
+        itemHand.OnDropped+=ObserveItemDrop;
+        itemIdentity=$"item={grindItem.GetInstanceID()} body={itemBody.GetInstanceID()}";
+        Debug.Log($"[GrindItem] held hand=Left {itemIdentity} collisions=True");
+    }
+
+    void VerifySuppressed()
+    {
+        CheckGrindItem(false);
+        Require(itemHand.doNotDrop.Value && itemHand.doNotGrab.Value && itemDrops==0,
+            "Native grinder did not protect the held item");
+        Debug.Log($"[GrindItem] suppressed {itemIdentity} collisions=False noDrop=True noGrab=True");
+    }
+
+    void ReleaseGrindItem(int expected)
+    {
+        Require(itemHand && !itemHand.GripInput && !itemHand.TriggerInputRaw &&
+            !itemHand.doNotDrop.Value && !itemHand.doNotGrab.Value,"Hand remained blocked after recovery");
+        if (itemDrops==expected-1)
+        {
+            CheckGrindItem(true);
+            // A desktop controller may not tick. Exercise its native no-input
+            // branch only after the real timer gates allow a player release.
+            var gate=main.GetType().Assembly.GetType("RetubedCoop.DownedFireGate",true);
+            Action check=()=>AccessTools.Method(typeof(InteractionHand),"CheckIfShouldDrop").Invoke(itemHand,null);
+            AccessTools.Method(gate,"WithHandCollider").Invoke(null,new object[]{itemHand,check});
+        }
+        Require(!invalidDrop && itemDrops==expected && !itemHand.IsHoldingSomething && !itemHand.HoldingInteractable &&
+            grindItem && !grindItem.IsBeingHeldOrJointedBodyIsHeld && !grindItem.IsCompoundBody &&
+            grindItem.Root==grindItem && grindItem.throwable && !(grindItem.throwable.Storable &&
+                (grindItem.throwable.Storable.IsInStorage || grindItem.throwable.Storable.IsHarnessed)) &&
+            itemBody && grindItem.Rigidbody==itemBody && itemBody.detectCollisions &&
+            emptyMagazine && emptyMagazine.RoundCount()==0,"Unexpected player drop or storage transfer");
+    }
+
+    bool RetireGrindItem()
+    {
+        if (itemRemoved)
+        {
+            Require(!grindItem && !emptyMagazine && !itemHand.IsHoldingSomething,"Trial item survived cleanup");
+            Debug.Log($"[GrindItem] PASS {itemIdentity} timers=expired regrab=True drops=2 source=Player removed=True");
+            return true;
+        }
+        ReleaseGrindItem(1);
+        Require(grindItem.grabAllowed,"Released item is no longer grabbable");
+        itemHand.ForceGrab(grindItem);
+        CheckGrindItem(true);
+        ReleaseGrindItem(2);
+        itemHand.OnDropped-=ObserveItemDrop;
+        var shared=MainValue("shared");
+        // Consume only this exact released root. No assembly traversal.
+        AccessTools.Method(shared.GetType(),"Consume",new[]{typeof(Interactable)}).Invoke(shared,new object[]{grindItem});
+        Require(!grindItem.gameObject.activeSelf && !((IDictionary)Get(shared,"bodies")).Contains(grindItem),
+            "Trial item still registered");
+        Object.Destroy(grindItem.gameObject);
+        itemRemoved=true;
+        return false;
+    }
+
+
+    void FirstGrind(FacilityRun.Config config,FacilityGameMode mode)
+    {
+        initialSession=MainValue("session");
+        initialDiscovery=MainValue("discovery");
+        initialStation=MainValue("station");
+        originalPlayer=Singleton<Player>.I;
+        outlet=(SosigExtruder)Get(initialStation,"Machine");
+        selectedGrinder=(SosigGrinder)Get(panel,"Grinder");
+        priorPause=Pause.BlockPauseUnpause;
+        priorCash=EconomyManager.CurrentMoney;
+        priorBalance=Get(initialSession,"LocalBalance");
+        startingWallet=HostWallet();
+        originalDestination=selectedGrinder.sceneToLoad;
+        departedProfile=(Guid)((IDictionary)Get(initialSession,"profiles"))[peer];
+        Require(initialDiscovery!=null && outlet && !outlet.Extruding && !selectedGrinder.Grinding &&
+            departedProfile!=Guid.Empty && Tracks(initialSession).Count==1 && Tracks(initialSession).Contains(peer),
+            "Invalid pre-grind room");
+        if (heldItem) TakeGrindItem();
+        grind=GrindStage.Grinding;
+        panel.GoToFacility(config,mode);
+        var campaign=MainValue("campaign");
+        Require((bool)Get(Get(selectedGrinder,"playerState"),"active") && (bool)Get(campaign,"PanelGrinding") &&
+            Get(campaign,"pull")!=null && ReferenceEquals(Get(campaign,"panelGrinder"),selectedGrinder) &&
+            ReferenceEquals(Get(panel,"_config"),config) && Get(initialSession,"CampaignSeed")==null,
+            "Native player grind did not start");
+        if (heldItem) VerifySuppressed();
+        Debug.Log("[GrindTrial] accepted attempt=1 player=True seed=False");
+        Send("grinding",token);
+    }
+
+    void RecoverGrind()
+    {
+        Require(ReferenceEquals(initialSession,MainValue("session")) &&
+            ReferenceEquals(initialStation,MainValue("station")) && ReferenceEquals(initialDiscovery,MainValue("discovery")) &&
+            originalPlayer && originalPlayer==Singleton<Player>.I && actor && merchant.Sosig==actor &&
+            Get(initialSession,"CampaignSeed")==null && entries==0 && starts==0 && finishes<=1,
+            "Failed grind launched or lost the original room");
+        if (finishes==0) return;
+        var campaign=MainValue("campaign");
+        Require(vetoes==1 && departures==1 && !selectedGrinder.Grinding &&
+            Get(selectedGrinder,"playingGrindSound")==null && Equals(selectedGrinder.sceneToLoad,originalDestination) &&
+            Get(panel,"_mode")==null && Get(panel,"_config")==null && !(bool)Get(campaign,"reservedLoadout") &&
+            startingWallet==HostWallet() && Equals(priorCash,EconomyManager.CurrentMoney) && Equals(priorBalance,Get(initialSession,"LocalBalance")),
+            "Interrupted grinder left stale panel, audio or balance");
+        if (outlet.ExtrudingPlayer) sawExtrusion=true;
+        if ((bool)Get(campaign,"PullInterrupted") || outlet.ExtrudingPlayer) return;
+        Require(sawExtrusion && !(bool)Get(campaign,"PanelGrinding") && Pause.BlockPauseUnpause==priorPause,
+            "Expected native station recovery");
+        if (heldItem && !itemRestored)
+        {
+            CheckGrindItem(true);
+            Require(itemDrops==0,"Dropped item before native recovery");
+            itemRestored=true;
+            Debug.Log($"[GrindItem] restored {itemIdentity} collisions=True held=True");
+        }
+        if (clearAt==0) clearAt=Time.time+.3f;
+        Require(Time.time-clearAt<12f,"Hand or station remained blocked after cancelled launch");
+        foreach (var hand in new[]{originalPlayer.LeftInteractionHand,originalPlayer.RightInteractionHand})
+            if (hand.doNotGrab.Value || hand.doNotDrop.Value) return;
+        if (Time.time<clearAt || !sawStation || Receive("Guest","detached")==null) return;
+        Require(Runtime("ReadyForSales") && Runtime("Projecting",initialSession,true) &&
+            Tracks(initialSession).Count==0,"Unexpected host roster during recovery");
+        if (heldItem && !RetireGrindItem()) return;
+        grind=GrindStage.Joining;
+        Debug.Log("[GrindTrial] recovered attempt=1 departed=True starts=0 extruded=True");
+        Send("recovered",token);
+    }
+
+    void DetachGuest()
+    {
+        if (MainValue("session")!=null || Runtime("Pending") || actor || parts.Any(p=>p)) return;
+        Require(MainValue("discovery")==null && MainValue("stores")==null && MainValue("wrist")==null &&
+            MainValue("guestProjection")==null && !Runtime("Installed",true) && !Runtime("Installed",false) &&
+            !Runtime("ReadyForSales") && Runtime("IsBound",(object)null),"Incomplete guest retirement");
+        CheckLocked();
+        grind=GrindStage.Waiting;
+        Debug.Log("[GrindTrial] guest retired attempt=1");
+        Send("detached",token);
+    }
+
+    void JoinAfterGrind()
+    {
+        var session=MainValue("session");
+        if (session==null || !connected || !guest && Receive("Guest","rejoined")==null) return;
+        var tracks=Tracks(session);
+        if (tracks.Count!=1 || !(bool)Get(session,"HasPage") || !(bool)Get(session,"ProfilesReady") ||
+            Get(session,"CampaignSeed")!=null || !Equals(Get(session,"UploadScope"),firstCampaign) ||
+            !Runtime("Projecting",session,!guest) || Runtime("ReadyForSales")==guest ||
+            MainValue("wrist")==null || !Equals(Get(MainValue("wrist"),"ShopMask"),2u) ||
+            guest && (!(bool)MainValue("arrived") || !(bool)Get(session,"hasBalance") ||
+                !Equals(Get(session,"appliedMenu"),2u))) return;
+        if (!shop.isActiveAndEnabled || !merchant.Alive || !merchant.Sosig || !merchant.Sosig.body ||
+            !merchant.Sosig.isActiveAndEnabled || shop.DisallowCheckout() || tills.Any(t=>!t.isActiveAndEnabled || !t.didStart)) return;
+        Current();
+        StarterValue();
+        var profiles=(IDictionary)Get(session,"profiles");
+        var here=(ulong)Get(session,"LocalId");
+        var there=tracks.Keys.Cast<ulong>().Single();
+        Require(new Guid((byte[])Get(session,"session"))==firstRoom && (Guid)profiles[here]==firstProfile &&
+            here!=0 && there!=0 && here!=there && (bool)MainValue("guest")==guest &&
+            SosigNPCSpawner.All.Count(n=>ReferenceEquals(n,merchant))==1,"Wrong room or merchant on retry");
+        if (guest)
+        {
+            Require(here!=local && there==peer && merchant.Sosig.GetInstanceID()!=lastActor,
+                "Expected new guest stream and seller on original host");
+            actor=merchant.Sosig;
+            lastActor=actor.GetInstanceID();
+            parts=actor.body.links.Cast<Object>().Concat(actor.body.wearing.Cast<Object>()).Append(actor.body).ToArray();
+        }
+        else
+        {
+            Require(ReferenceEquals(session,initialSession) && here==local && there!=peer &&
+                (Guid)profiles[there]==departedProfile && merchant.Sosig==actor &&
+                starts==0 && entries==0 && finishes==1,"Changed room, account or seller before retry");
+            panel=null;
+            panelArea=null;
+            opened=approached=0;
+            observed=clock.ElapsedMilliseconds;
+        }
+        local=here;
+        peer=there;
+        grind=GrindStage.Retrying;
+        Debug.Log($"[GrindTrial] rejoined role={role} profile=True stream=True");
+        if (guest) Send("rejoined",token);
+    }
+
+    bool Interrupting()
+    {
+        if (grind==GrindStage.First || grind==GrindStage.Retrying) return false;
+        Require(scene==SceneManager.GetActiveScene().handle && !FLSceneManager.IsLoadingNewScene,
+            "Unexpected transition on interrupted pull");
+        if (grind==GrindStage.Grinding) RecoverGrind();
+        else if (grind==GrindStage.Detached) DetachGuest();
+        else if (grind==GrindStage.Joining) JoinAfterGrind();
+        else if (Receive("Host","recovered")!=null) grind=GrindStage.Joining;
+        return true;
+    }
+
+
     void LaunchCampaign()
     {
         if (guest || launched || clock.ElapsedMilliseconds-observed<1000 || Receive("Guest","active")==null) return;
@@ -539,6 +889,12 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             mode && loadout && !loadout.paid && loadout.IsUnlocked(),"Expected free unlocked campaign loadout");
         config.randomizeSeed=false;
         config.seed=TravelSeed;
+        if (interruptGrind)
+        {
+            if (grind==GrindStage.First) { FirstGrind(config,mode); return; }
+            Require(grind==GrindStage.Retrying && entries==0 && starts==0 && finishes==1 &&
+                ReferenceEquals(Get(panel,"Grinder"),selectedGrinder),"Expected fresh explicit retry");
+        }
         launched=true;
         Debug.Log($"[MenuTravel] launch role=Host seed={TravelSeed} free=True");
         panel.GoToFacility(config,mode);
@@ -561,6 +917,9 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             int count=level.levelGen.level.layout.rooms.Count(r=>r.profile &&
                 r.profile.RefId.RefId=="extref://footlong.base/Room_Bunker_NPC_StarterMeat");
             Require(count==0,"Unexpected rescue room for saved merchant");
+            if (interruptGrind && !guest)
+                Require(grind==GrindStage.Retrying && starts==1 && entries==1 && vetoes==1 && finishes==2,
+                    "Expected one cancelled pull and one native launch");
             int starter=StarterValue();
             inFacility=true;
             enteredAt=Time.time;
@@ -780,6 +1139,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
 
     void RestoreTimers()
     {
+        if (itemHand) itemHand.OnDropped-=ObserveItemDrop;
         if (ReferenceEquals(scannerHand,null)) return;
         if (scannerHand) scannerHand.doNotDrop=oldDrop;
         if (scannerBody) scannerBody.disableHandlingAudio=oldAudio;
@@ -1011,6 +1371,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             Require(clock.ElapsedMilliseconds<(travel?285000:165000) && !File.Exists(Path.Combine(folder,"abort")),"Timed out or cancelled: "+Tag);
             Require(!Runtime("Faulted"),"Merchant fault");
             if (activeQuit && active) { QuitConnected(); return; }
+            if (interruptGrind && cycle==1 && active && Interrupting()) return;
             if (travel && cycle==1 && active && InTransit()) return;
             if (ReferenceEquals(shop,null) && !Baseline()) return;
             if (closing) Retire();

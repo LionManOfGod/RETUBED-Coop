@@ -289,6 +289,145 @@ function Test-MenuSwapSlots {
     }
 }
 
+function Test-GrindBarriers([datetime]$Started) {
+    $travel = $true
+    $grindDisconnect = $true
+    $barriers = [IO.Directory]::CreateDirectory("$workspace/grind").FullName
+    $names = 'Host.1.code','Host.1.active','Guest.1.active','Host.1.grinding','Guest.1.detached',
+        'Host.1.recovered','Guest.1.rejoined','Guest.1.facility','Host.1.facility','Host.2.active','Guest.2.active',
+        'Guest.2.retired','Host.2.retired'
+    for ($i=0; $i -lt $names.Count; $i++) {
+        $file = "$barriers/$($names[$i])"
+        $value = if ($i -eq 0) { '000000112345' } else { $run }
+        [IO.File]::WriteAllText($file,$value)
+        [IO.File]::SetLastWriteTimeUtc($file,$Started.AddMilliseconds(100*($i+1)))
+    }
+    Assert-MenuBarriers $Started
+    $grindDisconnect = $false
+    Expect-MenuError { Assert-MenuBarriers $Started } 'Wrong menu barrier count.'
+    $grindDisconnect = $true
+    foreach ($i in 3..6) {
+        $file = "$barriers/$($names[$i])"
+        [IO.File]::SetLastWriteTimeUtc($file,$Started.AddMilliseconds(50))
+        Expect-MenuError { Assert-MenuBarriers $Started } 'Wrong menu travel barrier order.'
+        [IO.File]::SetLastWriteTimeUtc($file,$Started.AddMilliseconds(100*($i+1)))
+    }
+    [IO.File]::WriteAllText("$barriers/Guest.1.rejoined",[guid]::NewGuid().ToString('D'))
+    Expect-MenuError { Assert-MenuBarriers $Started } 'Foreign menu barrier.'
+}
+
+function Test-HeldGrindProof([string]$Side,[string]$Root,[string]$Path,[datetime]$Started,[string[]]$Plain) {
+    $heldItem = $true
+    $vars = (Get-MenuStartInfo $Root).EnvironmentVariables
+    if ($vars['RETUBED_MENU_HELD_ITEM'] -cne $run -or $vars['RETUBED_MENU_GRIND_DISCONNECT'] -cne $run -or
+        $vars['RETUBED_MENU_TRAVEL'] -cne $run) { throw 'Missing held grind settings.' }
+    $key = 'item=-123 body=456'
+    $grip = "[GrindItem] held hand=Left $key collisions=True"
+    if ($Side -eq 'Guest') {
+        Assert-MenuLog $Side $Root $Started $heldPair
+        [IO.File]::WriteAllLines($Path,[string[]]($Plain + $grip))
+        Expect-MenuError { Assert-MenuLog $Side $Root $Started } 'Unexpected Guest held grind proof.'
+        return
+    }
+    Expect-MenuError { Assert-MenuLog $Side $Root $Started } 'Invalid held grind item.'
+    $proof = @(foreach ($line in $Plain) {
+        if ($line.StartsWith('[GrindTrial] accepted ')) {
+            $grip
+            "[GrindItem] suppressed $key collisions=False noDrop=True noGrab=True"
+        }
+        if ($line.StartsWith('[GrindTrial] recovered ')) {
+            "[GrindItem] restored $key collisions=True held=True"
+            "[GrindItem] PASS $key timers=expired regrab=True drops=2 source=Player removed=True"
+        }
+        $line
+    })
+    [IO.File]::WriteAllLines($Path,[string[]]$proof)
+    Assert-MenuLog $Side $Root $Started $heldPair
+    $heldItem = $false
+    Expect-MenuError { Assert-MenuLog $Side $Root $Started } 'Unexpected Host held grind proof.'
+    $heldItem = $true
+    foreach ($entry in $proof -cmatch '^\[GrindItem\]') {
+        Expect-MenuError { Assert-MenuTravel $Side ($proof -cne $entry) @{} } 'Invalid '
+        $duplicate = [Collections.Generic.List[string]]::new([string[]]$proof)
+        $duplicate.Insert($duplicate.IndexOf($entry),$entry)
+        Expect-MenuError { Assert-MenuTravel $Side $duplicate.ToArray() @{} } 'Invalid '
+    }
+    $bad = @{
+        'hand=Left'='hand=Right'; 'item=-123'='item=0'; 'body=456'='body=-123'
+        'restored item=-123'='restored item=123'; 'body=456 collisions=False'='body=457 collisions=False'
+        'collisions=False'='collisions=True'; 'collisions=True held=True'='collisions=False held=True'
+        'noDrop=True'='noDrop=False'; 'noGrab=True'='noGrab=False'; 'held=True'='held=False'
+        'timers=expired'='timers=active'; 'regrab=True'='regrab=False'; 'drops=2'='drops=1'
+        'source=Player'='source=Forced'; 'removed=True'='removed=False'
+    }
+    foreach ($field in $bad.Keys) {
+        Expect-MenuError { Assert-MenuTravel $Side ($proof -creplace $field,$bad[$field]) @{} } 'Invalid '
+    }
+    foreach ($id in '2147483648','-2147483649','-0','01') {
+        Expect-MenuError { Assert-MenuTravel $Side ($proof -creplace 'body=456',"body=$id") @{} } 'Invalid '
+    }
+}
+
+function Test-GrindProof([string]$Side,[string]$Root,[string]$Path,[datetime]$Started,[string[]]$Normal) {
+    $grindDisconnect = $true
+    $vars = (Get-MenuStartInfo $Root).EnvironmentVariables
+    if ($vars['RETUBED_MENU_GRIND_DISCONNECT'] -cne $run -or $vars['RETUBED_MENU_TRAVEL'] -cne $run -or $vars.ContainsKey('RETUBED_MENU_HELD_ITEM')) {
+        throw 'Missing interrupted grind settings.'
+    }
+    $attempt = if ($Side -eq 'Host') {
+        '[GrindTrial] accepted attempt=1 player=True seed=False'
+        '[Campaign] Party changed before launch. Returning to the Hub station.'
+        '[GrindTrial] recovered attempt=1 departed=True starts=0 extruded=True'
+    } else {
+        '[GrindTrial] guest station disconnect attempt=1'
+        '[GrindTrial] guest retired attempt=1'
+        '[Hub] Private unicast room joined.'
+        '[Hub] PASS guest emerged from central respawner.'
+    }
+    $attempt += "[GrindTrial] rejoined role=$Side profile=True stream=True"
+    $generation = '[Facility] Beginning level generation of extref://footlong.base/FLevel_Bunker1_UpperReach and seed 1662047190. Weather is extref:///'
+    $events = @(
+        foreach ($line in $Normal) {
+            if ($line.StartsWith('[Campaign] Generated ')) {
+                if ($Side -eq 'Guest') { '[Campaign] Loading host campaign seed=-2000510018' }
+                $generation
+            }
+            $line
+            if ($line.StartsWith("[MenuShop] active role=$Side cycle=1 ")) { $attempt }
+        }
+    )
+    [IO.File]::WriteAllLines($Path,[string[]]$events)
+    Assert-MenuLog $Side $Root $Started $grindPair
+    Test-HeldGrindProof $Side $Root $Path $Started $events
+    [IO.File]::WriteAllLines($Path,[string[]]$events)
+    $grindDisconnect = $false
+    Expect-MenuError { Assert-MenuLog $Side $Root $Started } "Unexpected $Side interrupted grind."
+    $grindDisconnect = $true
+    Expect-MenuError { Assert-MenuTravel $Side $Normal @{} } 'Invalid '
+    $first = [array]::IndexOf($events,$attempt[0])
+    for ($i=$first; $i -lt $first+$attempt.Count; $i++) {
+        $bad = [Collections.Generic.List[string]]::new([string[]]$events)
+        $bad.RemoveAt($i)
+        Expect-MenuError { Assert-MenuTravel $Side $bad.ToArray() @{} } 'Invalid '
+        $bad.Insert($i,$events[$i])
+        $bad.Insert($i,$events[$i])
+        Expect-MenuError { Assert-MenuTravel $Side $bad.ToArray() @{} } 'Invalid '
+    }
+    $bad = [Collections.Generic.List[string]]::new([string[]]$events)
+    $bad.Insert($first+1,$generation)
+    Expect-MenuError { Assert-MenuTravel $Side $bad.ToArray() @{} } 'Invalid '
+    foreach ($change in 'stream=False','attempt=2','profile=False','seed 1662047191') {
+        $pattern = if ($change.StartsWith('seed ')) { 'seed 1662047190' } else { $change.Split('=')[0] + '=(True|1)' }
+        Expect-MenuError { Assert-MenuTravel $Side ($events -creplace $pattern,$change) @{} } 'Invalid '
+    }
+    if ($Side -eq 'Host') {
+        foreach ($change in 'starts=1','extruded=False','departed=False','player=False','seed=True') {
+            $pattern = $change.Split('=')[0] + '=(True|False|0)'
+            Expect-MenuError { Assert-MenuTravel $Side ($events -creplace $pattern,$change) @{} } 'Invalid '
+        }
+    }
+}
+
 function Test-MenuTravelBarriers([datetime]$Started) {
     $travel = $true
     $barriers = [IO.Directory]::CreateDirectory("$workspace/travel").FullName
@@ -309,7 +448,7 @@ function Test-MenuTravelBarriers([datetime]$Started) {
 function Test-MenuTravelProof([string]$Side,[string]$Root,[string]$Path,[datetime]$Started,[hashtable]$Pair) {
     $travel = $true
     $vars = (Get-MenuStartInfo $Root).EnvironmentVariables
-    if ($vars['RETUBED_MENU_TRAVEL'] -cne $run) { throw 'Missing menu travel token.' }
+    if ($vars['RETUBED_MENU_TRAVEL'] -cne $run -or $vars.ContainsKey('RETUBED_MENU_GRIND_DISCONNECT')) { throw 'Missing menu travel token.' }
     $local = if ($Side -eq 'Host') { 2 } else { 1 }
     $lines = @(
         "[Recomp] user data folder (-recomp-userdata): $([IO.Path]::GetFullPath("$Root/profiles/$run"))"
@@ -338,6 +477,7 @@ function Test-MenuTravelProof([string]$Side,[string]$Root,[string]$Path,[datetim
     $travel = $false
     Expect-MenuError { Assert-MenuLog $Side $Root $Started } "Unclean $Side menu trial."
     $travel = $true
+    Test-GrindProof $Side $Root $Path $Started $lines
     $bad = @{
         'UpperReach'='InfectedReach'; 'seed=-2000510018 level'='seed=1 level'; 'layout=BA7702FD'='layout=00000000'
         "starter=$local"='starter=0'; 'eligible=False'='eligible=True'; 'rooms=0'='rooms=1'
@@ -522,6 +662,10 @@ try {
     $activeQuit = $false
     $merchant = $null
     $travelPair = @{}
+    $grindPair = @{}
+    $heldItem = $false
+    $heldPair = @{}
+    $grindDisconnect = $false
     $source = "$lab/fixture/WorkOrders.json.gz"
     $files = @{}
     $hashes = @{}
@@ -546,6 +690,7 @@ try {
     }
     Assert-MenuBarriers $started
     Test-MenuTravelBarriers $started
+    Test-GrindBarriers $started
     $retired = "$barriers/Guest.1.retired"
     [IO.File]::SetLastWriteTimeUtc($retired,$started.AddMinutes(-1))
     Expect-MenuError { Assert-MenuBarriers $started } 'Stale menu barrier.'
@@ -588,6 +733,10 @@ try {
         [IO.File]::WriteAllText("$root/BepInEx/plugins/MenuExercise72.dll",'tamper')
         Expect-MenuError { Confirm-MenuLoader $root } 'Changed menu plugin'
     }
+    if ($heldPair.Count -ne 2) { throw 'Incomplete held-item pair.' }
+    Write-Host 'PASS held-item identity and collision state across interrupted grind and retry.'
+    if ($grindPair.Count -ne 2) { throw 'Incomplete interrupted grind pair.' }
+    Write-Host 'PASS interrupted grind, recovery, realignment and single launch checks.'
     if ($travelPair.Count -ne 2) { throw 'Incomplete travel pair.' }
     Write-Host 'PASS synthetic menu travel, layout, ownership, barriers and fresh shop after extraction.'
     Write-Host 'PASS synthetic Hoarding, Pocket and Fashion swap masks, registration, stock and native flags.'

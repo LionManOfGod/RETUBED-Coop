@@ -1301,6 +1301,7 @@ static partial class Program
         LootSelection();
         DatagramRecovery();
         HazardTests();
+        InterruptedPanel();
         CampaignRetries();
         RecoveryTravel();
         Campaign(true);

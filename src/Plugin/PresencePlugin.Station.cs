@@ -34,7 +34,8 @@ namespace RetubedCoop
             {
                 // Never tear down the campaign hooks in the middle of the
                 // native launch. LateUpdate still pumps the existing party.
-                if (station != null && station.Visible) station.ShowShopWait("Launching campaign...");
+                if (station != null && station.Visible) station.ShowShopWait(campaign.PullInterrupted
+                    ? "Party changed. Rejoin and retry." : "Launching campaign...");
                 return;
             }
             if (station == null || !station.Visible)

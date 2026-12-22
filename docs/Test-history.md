@@ -2,6 +2,35 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 interrupted campaign launch
+
+On December 22, 2026, desktop host and guest logs 041404 and 041416
+used co-op build `042C9A246221847C1BCD4AD6E44EC986F3D581544072B3FDEBC9083B11AB106D`.
+The guest pressed Disconnect after the host began the native grinder.
+The host observed departure before dispatch, stayed in the same room,
+returned through the station extruder and regained both hands without a
+debit or level start. The same profile rejoined on a fresh stream. One
+free retry loaded Upper Reach (seed -2000510018), extracted via exit 2
+and restored the Starter shop. Each profile recorded 100 XP once and
+the returned shop had 22 offers.
+
+Logs 041936 and 041948 repeated this with test companion
+`BC24D23F4E72369365B6D5E04850472C4BD8FB95C74071956835285B0DB56533`.
+The host held an empty test magazine. The grinder disabled collisions,
+then recovery restored them on the same held body. Native hand timers
+expired, two player releases and a controlled re-grab passed, and the
+companion removed the loose probe before retry. Both fresh shops retired
+cleanly. Both pairs preserved all 18 solo entries across four roots.
+The combined case replaces the plain travel command in the regression
+plan. Omit the held item or both interruption flags to isolate failures.
+
+Loopback checks covered a paid reservation, changed party membership,
+timeout, replacement streams and exactly one debit on retry. Separate
+host log 041547 passed an uninterrupted 1000-credit Maintenance start
+using temporary test funds and unlock. These runs leave native paid
+interruption, silent loss still inside the timeout at dispatch, loss
+after dispatch and physical VR input open.
+
 ## Protocol 72 merchant role reversal
 
 On December 22, 2026, three fresh station pairs reused separate archived

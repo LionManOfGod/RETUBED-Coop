@@ -55,6 +55,8 @@ namespace RetubedCoop
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowPanel)));
             patch.Patch(AccessTools.Method(typeof(SosigGrinder), "GrindPlayer"),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowGrinder)));
+            patch.Patch(AccessTools.Method(typeof(SosigGrinder), "PlayerFinishedGrinding"),
+                prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(FinishPanelGrind)));
             patch.Patch(AccessTools.Method(typeof(InventoryManager), "DumpInInventory",
                 new[] { typeof(IEnumerable<CompoundObjectState>) }),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowInventory)));
@@ -105,9 +107,11 @@ namespace RetubedCoop
         // only after moving the player and fading the scene. Until then the
         // host still has a Hub session with no CampaignSeed.
         private SosigGrinder panelGrinder;
-        internal bool PanelGrinding => !network.CampaignSeed.HasValue && panelGrinder && panelGrinder.Grinding;
+        internal bool PanelGrinding => PullInterrupted ||
+            (!network.CampaignSeed.HasValue && panelGrinder && panelGrinder.Grinding);
 
-        private static bool AllowPanel(FacilityRun.Config __0, FacilityGameMode __1, SosigGrinder ___Grinder, bool ___Grinding)
+        private static bool AllowPanel(FacilityPanel __instance, FacilityRun.Config __0, FacilityGameMode __1,
+            SosigGrinder ___Grinder, bool ___Grinding)
         {
             var c = active;
             if (c == null) return true;
@@ -115,10 +119,8 @@ namespace RetubedCoop
                 !___Grinder.isActiveAndEnabled || ___Grinder.Grinding) return false;
             if (c.client || c.network.Tracks.Count == 0 || !c.network.ProfilesReady ||
                 __0 == null || !__0.isMultiLevelRun ||
-                __0.mode.ToString() != "extref://footlong.base/FacilityGameMode/FGM_Campaign" ||
-                !c.ReserveLoadout(__0, __1)) return false;
-            c.panelGrinder = ___Grinder;
-            return true;
+                __0.mode.ToString() != "extref://footlong.base/FacilityGameMode/FGM_Campaign") return false;
+            return c.BeginPull(__instance,___Grinder,__0,__1);
         }
 
         private static bool AllowInventory(IEnumerable<CompoundObjectState> __0)
@@ -489,6 +491,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            EndRecovery(true);
             Transit?.Detach();
             if (reservedLoadout) wallets.Cancel(network.LocalId);
             if (!client) network.CaptureRoomEligibility = null;
@@ -619,6 +622,7 @@ namespace RetubedCoop
         public bool Wait(PoseSession session, bool guest, long now, Action leave)
         {
             time = now;
+            if (PullInterrupted) { RecoverPull(); return false; }
             if (session.Sandbox && !session.TravelFailed) return WaitSandbox(now, leave);
             if (session.Returning) { ReturnToHub(now, leave); return true; }
             if (session.TravelFailed)

@@ -122,6 +122,10 @@ namespace RetubedCoop
         internal uint? SavedRoomEligibility => resume?.RoomEligibility;
         internal bool? SavedRescueRoomEligible => resume?.RescueRoomEligible;
         internal bool Requested { get; }
+        // A cancelled pull may retry only with the original checkpoint owners.
+        // Prepare will rebind any changed stream IDs from the saved leases.
+        internal bool PreparedPartyMatches() =>
+            !Requested || resume == null || resume.Guests.SequenceEqual(storage.TravelParty());
         internal FacilityRun.Config Config => resume.Config;
 
         internal CampaignTransit(string folder,Guid session,Guid profile,CampaignStorage storage,List<SharedItems.Carry> carried,Squad squad,bool request)

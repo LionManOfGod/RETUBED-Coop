@@ -227,7 +227,8 @@ foreach ($plan in @(@{},@{Work='C2';Related=$true},@{Work='C3';Related=$true},
         $commands.IndexOf('BuildMenuExercise.ps1') -gt $commands.IndexOf('CheckMenuShop.ps1') -or
         [regex]::Matches($shop[0].Action,'CheckMenuShop\.ps1').Count -ne 5 -or
         !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -SwapRoles -NativeStarter') -or
-        !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -Travel') -or
+        !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -Travel -GrindDisconnect -HeldItem,') -or
+        [regex]::Matches($shop[0].Action,' -Travel\b').Count -ne 1 -or
         !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -ActiveQuit') -or
         !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -HeldScanner -SwapRoles') -or
         !$shop[0].Action.Contains($checkout) -or !$shop[0].Action.Contains($replay) -or
@@ -242,14 +243,17 @@ if ($merchants.Count -ne 1 -or !$merchants[0].Action.Contains('./tests/CheckStar
     throw 'Expected the shuffled merchant room matrix.'
 }
 foreach ($case in './tests/CheckStarterMeat.ps1 -RescuedRole Release','./tests/CheckOfficeRooms.ps1 -Release Fashion','./tests/CheckOfficeRooms.ps1 -Release Pocket','./tests/CheckHoardingMeat.ps1 -RescuedRole Release') {
-    if (!$merchants[0].Action.Contains($case)) { throw "Missing merchant check $case" }
+    if ([regex]::Matches($merchants[0].Action,[regex]::Escape($case)).Count -ne 1) { throw "Missing merchant check $case" }
 }
 foreach ($name in 'Pocket','Fashion','Hoarding') {
     $id = $name.ToLowerInvariant()
     $action = $merchants[0].Action
     $marker = "[ShopArchive] $id=<$id>"
     $command = "./tests/CheckMenuShop.ps1 -HostCheckpoint <$id> -SwapRoles -Merchant $name"
-    if ($action.IndexOf($marker) -le $action.IndexOf('BuildMenuExercise.ps1') -or
+    $writer = if ($name -eq 'Hoarding') { './tests/CheckHoardingMeat.ps1 -RescuedRole Release' } else { "./tests/CheckOfficeRooms.ps1 -Release $name" }
+    if ([regex]::Matches($action,[regex]::Escape($marker)).Count -ne 1 -or
+        $action.IndexOf($marker) -le $action.IndexOf($writer) -or
+        $action.IndexOf($marker) -le $action.IndexOf('BuildMenuExercise.ps1') -or
         $action.IndexOf($command) -le $action.IndexOf($marker) -or
         [regex]::Matches($action,[regex]::Escape($command)).Count -ne 1) {
         throw "Missing or duplicated $name checkpoint consumption."
