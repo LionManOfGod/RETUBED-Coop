@@ -370,6 +370,9 @@ namespace RetubedCoop
                     if (sceneHandle != 0 && !session.Playing) { StopSession(); return; }
                     if (!session.Playing && !UnityEngine.Object.FindFirstObjectByType<HubManager>()) return;
                     if (session.Playing && !session.Sandbox && !UnityEngine.Object.FindFirstObjectByType<Facility>()) return;
+                    if (smoke && pair && campaign != null && !session.Playing && !returned &&
+                        Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") is "threat" or "threat-read" &&
+                        !OrderDeliveries.PrepareThreatHub(guest)) return;
                     player = UnityEngine.Object.FindFirstObjectByType<Player>();
                     if (!player) return;
                     sceneHandle = SceneManager.GetActiveScene().handle;
@@ -729,6 +732,16 @@ namespace RetubedCoop
                         voice.Dispose();
                         voice = null;
                     }
+                }
+                if (deliveries?.ThreatTrial == true)
+                {
+                    if (!deliveries.ThreatDone) return;
+                    if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 5500 : 6500);
+                    if (now < hubVerifiedAt) return;
+                    Logger.LogInfo("[Delivery] PASS threat Hub complete");
+                    StopSession();
+                    StartCoroutine(QuitAfterCleanup());
+                    return;
                 }
                 if (deliveries?.RewardTrial == true)
                 {

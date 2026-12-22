@@ -1045,6 +1045,13 @@ startup can miss the deadline and trigger ordinary world drops.
 Use `-EarlyReturn` with the standard late restart to test a brief tracking
 outage in the original process before it quits.
 
+Run `./tests/CheckThreat.ps1` in an idle desktop lab to check a guest handoff
+to Canned Meat and a fresh restart. It activates the NPC in the disposable
+Hub and starts Threat Assessment 1 without the usual rescue and certification.
+The NPC must take one pistol ammo cell from the guest. The host must retain
+one delivery, zero kills and no assignment payout. The metal container is
+checked for eligibility only. The guest uses a scripted grip.
+
 For the complete desktop recovery check, close the solo game and run
 `./tests/CheckTradeRecovery.ps1 -CheckObjectives`, then
 `./tests/CheckTradeRecovery.ps1 -InterruptExtract -ArmsOrder` for

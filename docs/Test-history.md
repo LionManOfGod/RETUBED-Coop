@@ -2,6 +2,37 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 65 Threat Assessment 1
+
+On 2026-12-21 fresh Hub trials 233806 and 233950 exposed the inactive
+Canned Meat spawner. Starting a native order before spawner registration
+caused a native AddNPCBehavior exception. The disposable trial activates
+the scene controller on both peers and waits for a registered, live NPC.
+It leaves the saved rescue flag alone. With this setup, the unmodified
+guest eligibility check in host 234142 refused a pistol ammo cell that the
+native script accepted. Both checks rejected a small metal container.
+
+`./tests/CheckThreat.ps1` passed on DLL SHA256
+`84E4E51A7EDBEE64513027BE4C8B9E375F198FFE67864CF3219AF0C983FFC4E1`.
+Host 234315 and guest 234328 saw the same shared cell 8. A tucked grip
+produced negative NPC priority, then the actual take from the extended
+guest hand retired that cell. The partial order paid nothing. Host 234419
+and guest 234432 reopened a fresh copy. The native running order and both
+primary checkpoints showed one of three deliveries and zero of three
+kills. All 18 solo entries matched.
+
+The same build passed `GIVE=reward` (234541/234555) with two separate
+payments per player for shared offers 6 and 4. `GIVE=1` (234716/234729)
+rejected a tucked hand, locked goal and wrong item before accepting offer
+7 and completing facility travel and private extraction. Both solo checks
+matched all 18 entries. Follow-up guards skip absent filters and require
+a live recipient and registered order for direct story delivery.
+
+The trial starts the order without rescue or certification. It checks the
+wrong item by definition alone. The tucked sample cannot isolate reach
+from NPC readiness or line of sight. Natural NPC availability across
+different saves, simultaneous deliveries and headset gestures remain open.
+
 ## Protocol 65 two-coin recovery branches
 
 On 2026-12-21 one interrupted desktop pair (233040/233052) created two outstanding ATM receipts for product 2947660260. Three independent restores used the original writer's profile on DLL SHA256 `70083F7F077AEDC479DDB0D0A7871E2F4F93728F02FF078C5720943AF1454A46`. The solo guard matched all 18 entries across both locations.

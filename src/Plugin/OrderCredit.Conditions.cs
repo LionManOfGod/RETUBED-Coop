@@ -22,12 +22,18 @@ namespace RetubedCoop
             object[] __4,ref bool __result)
         {
             if (__1 == null || __1.Count == 0) return true;
+            if (__0 == EventTracker.EventType.Give && OrderDeliveries.RejectOtherDelivery(__1,__4))
+            {
+                __result = false;
+                return false;
+            }
             var actor = Actor(__0,__4);
             if (actor == null) return true;
             List<EventFilter> rest = null;
             for (int i=0;i<__1.Count;i++)
             {
                 var condition = __1[i];
+                if (condition == null) continue;
                 if (condition.objectType != EventFilter.ObjectType.Movement &&
                     condition.objectType != EventFilter.ObjectType.ItemEquipped)
                 {

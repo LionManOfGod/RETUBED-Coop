@@ -164,8 +164,15 @@ offers require an active actor and a confirmed shared hand grip no older
 than 200 ms. The host checks the NPC's range, facing, sight, 33 cm of
 horizontal hand extension and at most 75 cm between hand and item. It
 excludes full bags, unpaid stock and assemblies with other claimed parts.
-The native item chooser and an unlocked, unfinished Give objective must
-match the offered definition and NPC.
+The native item chooser and an unfinished Give objective must match the
+offered definition and NPC. An individual unlock is normally required.
+A running, unlocked nonsequential story can also use a visible objective
+with no prerequisites or uniqueness rule if the registered script owns
+the canonical order and its two filters require an item and that NPC.
+The native game can leave the individual unlock unset on these orders.
+For this filter pair the synchronous Give event checks the delivered
+item and recipient before native evaluation so a second held item cannot
+satisfy a different request.
 
 A probe never transfers ownership. During the actual take, the host runs
 the native Give event with the guest as contributor while the grip is

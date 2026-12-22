@@ -23,7 +23,7 @@ namespace RetubedCoop
         private Interactable testItem;
         internal bool RewardTrial { get; }
         internal bool Paid => RewardTrial && done;
-        internal bool Ready => !testing || (!RewardTrial && done);
+        internal bool Ready => !testing || (!RewardTrial && !ThreatTrial && done);
 
         internal PoseFrame Reach(PoseFrame frame)
         {
@@ -50,6 +50,7 @@ namespace RetubedCoop
         internal void Test(long now,uint itemId,CampaignStorage storage,CampaignOrders orders)
         {
             if (!testing || done) return;
+            if (ThreatTrial) { TestThreat(now,storage,orders); return; }
             if (RewardTrial)
             {
                 if (secondItem == 0)
@@ -149,6 +150,7 @@ namespace RetubedCoop
         private void EndTrial()
         {
             if (RewardTrial && Singleton<EventTracker>.I) Singleton<EventTracker>.I.OnEventTracked.RemoveListener(ObserveGive);
+            if (ThreatTrial && Singleton<EventTracker>.I) Singleton<EventTracker>.I.OnEventTracked.RemoveListener(ObserveThreat);
             objective?.Dispose();
             if (behavior) Object.Destroy(behavior);
         }

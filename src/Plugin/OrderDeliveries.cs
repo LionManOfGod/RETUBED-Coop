@@ -30,7 +30,9 @@ namespace RetubedCoop
             this.session = session;
             this.clock = clock;
             RewardTrial = trial == "reward";
-            testing = RewardTrial || trial == "1";
+            ThreatTrial = trial is "threat" or "threat-read";
+            threatRead = trial == "threat-read";
+            testing = RewardTrial || ThreatTrial || trial == "1";
             try
             {
                 foreach (var method in new[] {nameof(Take.PriorityTick),nameof(Take.Tick)})
@@ -124,14 +126,54 @@ namespace RetubedCoop
 
         private static readonly Side[] Sides = {Side.Left,Side.Right};
 
+        // Nonsequential story goals without prerequisites can be active even
+        // though the game never sets their individual unlock bit. Require the
+        // live canonical order and the native item + recipient filter pair.
+        private static bool DirectStoryGive(WorkOrderScript script,WorkOrderDefinition.WorkOrderObjective goal)
+        {
+            var order = script.workOrderData;
+            if (!(script is GenericWorkOrderScript) || !script.isRunning || !order.isUnlocked ||
+                !order.isRunning || order.isCompleted || order.isSequential || order.isProcGen ||
+                goal.hiddenUntilAvailable || goal.prerequisiteObjectiveID?.Count > 0 || goal.onlyCountUniqueEvents ||
+                !ReferenceEquals(order.woRef.GetAsset()?.workOrderData,order) ||
+                !ReferenceEquals(goal.assosciatedWorkOrderData,order) ||
+                !Singleton<WorkOrderManager>.I || Singleton<WorkOrderManager>.I.runningWorkOrders?.Contains(order) != true ||
+                !GiveFilters(goal.constraints,out var item,out var recipient)) return false;
+            return recipient.sosigIdentity && recipient.sosigIdentity == goal.assignedNPC &&
+                (item.itemDef || item._itemCategory != 0);
+        }
+
+        private static bool GiveFilters(List<EventFilter> filters,out EventFilter item,out EventFilter recipient)
+        {
+            item = recipient = default;
+            if (filters?.Count != 2 || filters[0] == null || filters[1] == null) return false;
+            bool first = filters[0].objectType == EventFilter.ObjectType.Object;
+            item = filters[first ? 0 : 1];
+            recipient = filters[first ? 1 : 0];
+            return item.objectType == EventFilter.ObjectType.Object && item.preposition == EventFilter.Preposition.With &&
+                recipient.objectType == EventFilter.ObjectType.SosigIdentity && recipient.preposition == EventFilter.Preposition.Is;
+        }
+
+        private object[] delivery;
+        internal static bool RejectOtherDelivery(List<EventFilter> filters,object[] data)
+        {
+            // The native event can also see the other hand. A second hand
+            // holding the requested object is not a second NPC handoff.
+            if (current == null || data == null || !ReferenceEquals(current.delivery,data) ||
+                !GiveFilters(filters,out var item,out var recipient)) return false;
+            return data.Length != 2 || !ReferenceEquals(data[0],recipient.sosigIdentity) ||
+                !(data[1] is ItemDef given) || !Singleton<EventTracker>.I.CheckItemdef(item,given);
+        }
+
         private static bool Eligible(WorkOrderScript script,Take npc,ItemDef def)
         {
             foreach (var goal in script.workOrderData.objectives)
             {
-                if (goal.objectiveAction != Event.Give || !goal.isUnlocked || goal.isCompleted ||
+                if (goal == null || goal.constraints == null || goal.objectiveAction != Event.Give || goal.isCompleted ||
+                    (!goal.isUnlocked && !DirectStoryGive(script,goal)) ||
                     goal.assignedNPC != npc.brain.sosig.identity) continue;
                 foreach (var filter in goal.constraints)
-                    if (filter.objectType == EventFilter.ObjectType.Object &&
+                    if (filter != null && filter.objectType == EventFilter.ObjectType.Object &&
                         Singleton<EventTracker>.I.CheckItemdef(filter,def)) return true;
             }
             return false;
@@ -146,6 +188,7 @@ namespace RetubedCoop
                 var taken = room.offer;
                 room.offer = default;
                 // Native hand constraints need the grip through event dispatch.
+                room.delivery = data;
                 room.dispatching = true;
                 try
                 {
@@ -154,6 +197,7 @@ namespace RetubedCoop
                 }
                 finally
                 {
+                    room.delivery = null;
                     room.dispatching = false;
                     if (taken.Body) room.shared.ReleaseToNpc(taken.Body);
                 }

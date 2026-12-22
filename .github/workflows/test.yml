@@ -24,6 +24,7 @@ jobs:
           ./tests/TradeReopenEvidence.ps1
           ./tests/TradeRecoveryEvidence.ps1
           ./tests/BundleRecoveryEvidence.ps1
+          ./tests/ThreatEvidence.ps1
           ./tests/SoloGuardEvidence.ps1
       - name: Check synthetic Tailscale status
         run: ./tests/Tailnet.ps1
