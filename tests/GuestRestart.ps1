@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($PSBoundParameters.ContainsKey('VerifyUntil') -and
@@ -23,7 +23,11 @@ if ($TradePark -and ((!$VerifyDrops -and !($ColdReturn -and $ShortSlides)) -or
 if ($HostPickup -and !($TradePark -and $VerifyDrops)) {
     throw 'Use -HostPickup only with -TradePark -VerifyDrops.'
 }
+if ($DelayConfirmation -and !($TradePark -and $ColdReturn -and $ShortSlides)) {
+    throw 'Use -DelayConfirmation only with -TradePark -ColdReturn -ShortSlides.'
+}
 $variables = @{
+    RETUBED_COOP_TRIAL_TRADE_DELAY = [int]$DelayConfirmation.IsPresent
     RETUBED_COOP_TRIAL_TRADE_PICKUP = [int]$HostPickup.IsPresent
     RETUBED_COOP_TRIAL_TRADE = [int]$TradePark.IsPresent
     RETUBED_COOP_TRIAL_TRADE_PARK = [int]$TradePark.IsPresent
@@ -52,7 +56,7 @@ if ($TradePark) {
     }
 }
 
-function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup) {
+function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$DelayConfirmation) {
     $server = @(Get-Content -LiteralPath $logs[0].FullName)
     $writer = @(Get-Content -LiteralPath $logs[1].FullName)
     $reader = @(Get-Content -LiteralPath $logs[2].FullName)
@@ -134,6 +138,21 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup) {
         throw 'Missing original host profile for parked trade.'
     }
     $profileId = [guid]::ParseExact($Matches[1],'D')
+    $waiting = '\[Rejoin\] PASS native pocket waiting'
+    $waits = @($server -cmatch $waiting)
+    if ($waits.Count -ne [int]$DelayConfirmation.IsPresent -or $writer -cmatch $waiting -or $reader -cmatch $waiting) {
+        throw 'Unexpected, missing or repeated native pocket wait.'
+    }
+    if ($DelayConfirmation) {
+        $gap = @($server -cmatch '\[Rejoin\] fresh process ')
+        $waitAt = [array]::IndexOf($server,$waits[0])
+        if ($Late -or $gap.Count -ne 1 -or $gap[0] -cnotmatch '^\[Info\s+:RETUBED Co-op\] \[Rejoin\] fresh process gapMs=\d+ routes=1$' -or
+            $waits[0] -cnotmatch '^\[Rejoin\] PASS native pocket waiting ms=([1-9]\d{3,4})$' -or
+            [int]$Matches[1] -lt 1600 -or [int]$Matches[1] -ge 15000 -or
+            $waitAt -le [array]::IndexOf($server,$gap[0]) -or $waitAt -ge [array]::IndexOf($server,$stages[-1])) {
+            throw 'Invalid native pocket wait duration or order.'
+        }
+    }
     if ($Late) {
         $gap = @($server -cmatch '\[Rejoin\] fresh process ')
         if ($gap.Count -ne 1 -or $gap[0] -cnotmatch '^\[Info\s+:RETUBED Co-op\] \[Rejoin\] fresh process gapMs=(\d+) routes=1$' -or
@@ -226,7 +245,7 @@ try {
         $logs += $sessions
     }
     if ($ColdReturn) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides:$ShortSlides }
-    if ($TradePark) { Assert-ParkedTrade $logs -Late:$VerifyDrops -HostPickup:$HostPickup }
+    if ($TradePark) { Assert-ParkedTrade $logs -Late:$VerifyDrops -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation }
     $required = @(
         'Reconnected to standing avatar.',
         '[Rejoin] PASS quitting original guest.',

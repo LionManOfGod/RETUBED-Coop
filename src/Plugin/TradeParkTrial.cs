@@ -51,6 +51,8 @@ namespace RetubedCoop
         internal bool Holstered { get; private set; }
         internal bool Verified { get; private set; }
         private SharedItems hub;
+        private SharedItems restoredScene;
+        private Interactable restoredBody;
         private ulong owner;
         private int seed;
         private uint id, epoch, content;
@@ -59,7 +61,24 @@ namespace RetubedCoop
         private long? resumedAt;
         private uint lastSequence;
         private int freshPoses;
-        private bool late, released;
+        private bool late, released, delayConfirmation, observedDelay;
+
+        // In the disposable pair, defer only the returning buyer's health
+        // confirmation. The host continues to process real bare poses and leases.
+        internal bool DelayHealth(PoseSession session, ulong peer, SharedItems shared, long now)
+        {
+            if (!delayConfirmation || observedDelay || !lastPose.HasValue || peer != owner ||
+                !session.Tracks.TryGetValue(peer,out var track)) return false;
+            if (!resumedAt.HasValue || now - resumedAt.Value < 1650) return true;
+            if (now - track.ReceivedAt > 150 && now - resumedAt.Value < 2500) return true;
+            if (!track.HoldRestartPocket(Side.FirstPocket,now) || now - track.ReceivedAt > 150 ||
+                track.Latest.Slot(Side.FirstPocket).Capacity != 0)
+                throw new InvalidOperationException("Expected bare restart poses and a reserved belt.");
+            shared.CheckTradeParkLease(shared.FindBody(id),owner,Side.FirstPocket,epoch);
+            Debug.Log($"[Rejoin] PASS native pocket waiting ms={now - resumedAt.Value}");
+            observedDelay = true;
+            return false;
+        }
 
         private static string Fingerprint(uint product, ExtractedItem item)
         {
@@ -93,6 +112,7 @@ namespace RetubedCoop
                 var original = storage.TradeParkSnapshot;
                 if (original == null) return;
                 late = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_LATE") == "1";
+                delayConfirmation = !late && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_DELAY") == "1";
                 owner = storage.TradeParkOwner;
                 seed = storage.TradeParkSeed;
                 uint hubId = storage.TradeParkHubId;
@@ -115,13 +135,24 @@ namespace RetubedCoop
                     if (state.Owner == owner && state.Hand == Side.Right && state.Content == content)
                     {
                         Check(shared,"restored",state.Id,Side.Right,0);
+                        restoredScene = shared;
+                        restoredBody = shared.FindBody(id);
                         hub = null;
                         return;
                     }
                 return;
             }
             var body = shared.FindBody(id);
-            if (!body) throw new InvalidOperationException("Traded pistol disappeared after travel.");
+            if (!body)
+            {
+                // Unity can retain a managed reference after destroying the native object.
+                bool alive = restoredBody;
+                bool registered = alive && restoredScene.RegisteredItem(restoredBody);
+                string stage = resumedAt.HasValue ? "returning" : released ? "released" :
+                    lastPose.HasValue ? "parked" : Holstered ? "holstered" : "restored";
+                throw new InvalidOperationException($"Traded pistol disappeared after travel. stage={stage} " +
+                    $"id={id} epoch={epoch} alive={alive} registered={registered} sameScene={ReferenceEquals(shared,restoredScene)}");
+            }
             if (!Holstered)
             {
                 foreach (var state in shared.States())
@@ -178,7 +209,7 @@ namespace RetubedCoop
             if (!late && (capacity == 0 || capacity == Holster.Occupied))
             {
                 freshPoses = 0;
-                if (now - resumedAt.Value >= 500)
+                if (now - resumedAt.Value >= (delayConfirmation ? 2800 : 500))
                     throw new InvalidOperationException("Restored guest did not advertise a free native belt pocket.");
                 return;
             }

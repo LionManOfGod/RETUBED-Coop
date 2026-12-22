@@ -1035,7 +1035,9 @@ outage in the original process before it quits.
 
 Use `./tests/GuestRestart.ps1 -TradePark -ColdReturn -ShortSlides` to
 buy a loaded pistol, retry a blocked withdrawal, travel with it and
-recover the shared belt pocket before expiry. Run
+recover the shared belt pocket before expiry. Add `-DelayConfirmation`
+to test a delayed host reply while the returning guest can send only
+head and hand tracking. Run
 `./tests/GuestRestart.ps1 -TradePark -VerifyDrops` separately for a
 late return. Add `-HostPickup` to the late case to have the host take
 the released pistol while the guest is absent. The host uses a scripted

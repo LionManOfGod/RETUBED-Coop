@@ -1412,9 +1412,12 @@ alone cannot extend the lease.
 
 During an authenticated fresh restart, anchor packets omit native pockets
 until the new process restores its wearables. The host freezes existing
-shared leases on previously available numbered pockets for up to 1.5 seconds
-from the first accepted return pose. A report for that pocket ends the
-wait even if the pocket is occupied. The old sample cannot issue a grip,
+shared leases on previously available numbered pockets for 1.5 seconds
+from the first accepted return pose. If authenticated restart packets still
+contain only head and hands, the hold can continue until the original
+15-second confirmation deadline. A live pose with movement, grips or mounts
+ends the extra wait. An outfit arriving first cannot cancel the hold.
+A report for the pocket ends either wait even when that pocket is occupied. The old sample cannot issue a grip,
 move the item or operate a trigger. Hands and fallback hips do not receive
 this allowance. Guests rebuild the native pocket list before publishing
 their first live pose. The original 30-second cutoff still revokes the

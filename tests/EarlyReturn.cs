@@ -82,10 +82,12 @@ static partial class Program
             lastBuyer=now;
         }
         ShotRequest Fire(uint stamp) => new(id,1,stamp,77,25,right,new ShotModifiers(.5f,27),token:token);
+        var belt=new Holster[Holster.Count];
+        belt[0]=new Holster(3,left);
         void Hold(PoseSession guest,uint sequence,long now,ExtractedItem item)
         {
             uint stamp=guest.PacketTime(now);
-            guest.Publish(new PoseFrame(sequence,stamp,head,left,right,rightGun:gun));
+            guest.Publish(new PoseFrame(sequence,stamp,head,left,right,rightGun:gun,pockets:belt));
             PumpUntil(host,now,()=>host.Tracks.TryGetValue(id,out var track) &&
                 track.Latest.Sequence==sequence,"same owner active after tracking");
             guest.PublishLook(look,0);
@@ -124,6 +126,9 @@ static partial class Program
 
         // A second loss uses a fresh authenticated route so the recovered
         // assembly must come from the host's retained pages.
+        var sharedPocket=new ItemLease(22);
+        sharedPocket.Resume(id,Side.FirstPocket,anchor.ReceivedAt);
+        uint storedEpoch=sharedPocket.Epoch;
         var ticket=first.CaptureGuestTicket(build,0,0,"level",124);
         first.Dispose();
         long t=Park()-1000;
@@ -141,6 +146,20 @@ static partial class Program
         PumpUntil(host,t+230,()=>anchor.ResumedThrough==fresh.RejoinSequence,"restart receipt acknowledged");
         fresh.TrackRejoin(t+300,head,left,right);
         PumpUntil(host,t+310,()=>host.Tracks.ContainsKey(id),"restart pose accepted");
+        // Delay the signed confirmation while the guest can only send bare poses.
+        // This crosses both the original deadline and the short mount rebuild window.
+        for (int retry=1; retry<=16; retry++)
+        {
+            long at=t+300+100*retry;
+            fresh.TrackRejoin(at,head,left,right);
+            PumpUntil(host,at+10,()=>anchor.Latest.Sequence==fresh.RejoinSequence,"bare restart retry");
+            if (!anchor.HoldRestartPocket(sharedPocket.Hand,at+10))
+                sharedPocket.Resolve(host.Tracks,at+10,left,_=>true,(_,_)=>true);
+            Check(sharedPocket.Owner==id && sharedPocket.Epoch==storedEpoch && sharedPocket.Stored,
+                "signed restart awaiting confirmation retains the original native pocket");
+        }
+        t+=1600;
+        Observe(t+310);
         Check(host.PublishHealth(id,new HealthSnapshot(3,73)),"confirm guest restart");
         PumpUntil(fresh,t+320,()=>fresh.Playing,"restart completed");
         var retained=fresh.TakeRetained();
@@ -151,6 +170,11 @@ static partial class Program
         fresh.RestoreAppearanceCounters((parts,_)=>Array.Copy(parts,look.Sequence,3));
         Hold(fresh,fresh.RejoinSequence+1,t+400,kept.Snapshot);
 
+        Check(!anchor.HoldRestartPocket(sharedPocket.Hand,t+400),"native slot report ends the hold");
+        sharedPocket.Resolve(host.Tracks,t+400,left,_=>true,(_,_)=>true);
+        Check(sharedPocket.Owner==id && sharedPocket.Epoch==storedEpoch && sharedPocket.Stored,
+            "original pocket survives delayed confirmation and live outfit");
+        Console.WriteLine("PASS shared belt across 1600 ms of bare restart retries and fresh native mount");
         long expiry=Park();
         host.Pump(expiry-1);
         Check(drops==0,"no early transfer");

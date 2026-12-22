@@ -1165,7 +1165,8 @@ namespace RetubedCoop
                 foreach (var entry in targets)
                 {
                     entry.Value.SyncLife();
-                    SendHealth(entry.Key, entry.Value.Member.State, resend);
+                    if (!smoke || !tradePark.DelayHealth(session,entry.Key,shared,now))
+                        SendHealth(entry.Key, entry.Value.Member.State, resend);
                 }
                 if (resend) lastHealthSend = now;
             }

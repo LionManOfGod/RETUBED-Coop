@@ -2,9 +2,18 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 65 delayed confirmation
+
+A controlled loopback test reproduced an early loss of a shared belt item when the first health confirmation was delayed for 1,600 ms. While waiting, a guest can send only head and hand data. A missing pocket in those poses previously looked like a removed belt. The extended hold applies to a previously available pocket during the authenticated restart, expires at the original 15-second confirmation limit and cannot restore an expired lease. The local tests include reordered outfits, another crash before a mounted pose, ordinary movement, occupied slots and a fresh draw.
+
+On 2026-12-21 `./tests/GuestRestart.ps1 -TradePark -ColdReturn -ShortSlides -DelayConfirmation` withheld the host's confirmation while tracking continued on desktop loopback. The replacement used shortened presentation waits. The host measured the wait before allowing its next regular health send. The normal 30-second disconnect deadline was enabled.
+
+- Host 222412, guest 222424 and replacement 222509 passed on plugin SHA256 `ECC9C629D3742EEA63507CF70917C34903F5533858CF86174F3F70A3B79677DA`. The host accepted the guest after 25,641 ms and confirmed the original shared pistol still occupied its pocket 1,667 ms later. Facility item 36 remained at epoch 2. The guest recovered eight private items without world drops.
+- Host 222604, guest 222616 and replacement 222700 repeated the test on plugin SHA256 `5A74D2ECE9EA3355A5E866CD014087ED7DA454CF74ACDC526AE304096442DA36`. The gap was 26,097 ms and the additional wait was 1,667 ms. Shared item 36 retained its owner, epoch 2 and full fingerprint. The separate private pistol and both spare magazines also returned. This tests the host's stored lease. A physical draw after reconnect still needs live verification.
+
 ## Protocol 65 host pickup
 
-`./tests/GuestRestart.ps1 -TradePark -VerifyDrops -HostPickup` on 2026-12-21 used a disposable desktop pair with normal startup. After the buyer quit, the host waited for the shared pistol to become a free physical item. A scripted native right-hand grab took the pistol before the replacement guest joined. The trigger was blocked on that instance. The host checked the original fingerprint, ownership and zero shots. The replacement used its own ticket and two advancing shared item states to check the host's hand, live chamber, magazine, three rounds and suppressor. It received no private copy. The host retained the complete serialized proof, including seeds that are absent from guest item packets.
+`./tests/GuestRestart.ps1 -TradePark -VerifyDrops -HostPickup` on 2026-12-21 used a disposable desktop pair with normal startup. After the buyer quit, the host waited for the shared pistol to become a free physical item. A scripted native right-hand grab took the pistol before the replacement guest joined. The trigger was blocked on that instance. The host checked the original fingerprint, ownership and zero shots. The replacement used its own ticket and two advancing shared item states to check the host's hand, live chamber, magazine, three rounds and suppressor. It received no private copy. The host logged a SHA256 fingerprint of the serialized assembly, including seeds that are absent from guest item packets.
 
 - Host 221631, buyer 221643 and replacement 221800 passed with a 62,663 ms gap. Purchased seed 1406050756 moved from Hub ID 5 to facility ID 36. Pocket epoch 2 became epoch 3 at release. The host held ID 36 at epoch 3 across the return. The eight private drops included the buyer's other loaded pistol, seed -1474775774.
 - A repeat with host 221847, buyer 221859 and replacement 222014 passed at 62,112 ms. Purchased seed -1715210638 moved from Hub ID 6 to facility ID 36. Both peers confirmed the host's right-hand lease at epoch 3, with no shots or second copy.
@@ -24,7 +33,7 @@ The same build passed `./tests/RepeatHands.ps1 -CompletedProfile <completed>` wi
 
 The initial trial expected a fallback hip but the actual belt accepted the gun in its first pocket. That exposed a production bug where the replacement's bare anchor pose could release a shared item before its native pocket list arrived. Two shortened startup attempts took 34,997 and 33,680 ms and correctly missed the early deadline. Startup time remains machine dependent.
 
-The offline verifier checks both active accounts, seller balance 10 and empty stash, buyer balance 20 and one small metal container, the facility and tutorial XP receipts and absence of unsettled trades. A live host remained throughout. Another player taking the pistol, extraction after reconnect, menu departure and live headset testing remain open.
+The offline verifier checks both active accounts, seller balance 10 and empty stash, buyer balance 20 and one small metal container, the facility and tutorial XP receipts and absence of unsettled trades. A live host remained throughout. The [scripted host pickup](#protocol-65-host-pickup) ran separately. Competing live pickups, extraction after reconnect, menu departure and live headset testing remain open.
 
 Plugin SHA256 `CD05EFF898F13E41D97B5C0AAD8ED48F3B5D93823CFE225329C2EC1EB8AA822D`.
 

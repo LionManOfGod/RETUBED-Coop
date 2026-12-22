@@ -100,24 +100,38 @@ namespace RetubedCoop
         // Anchor packets have no pocket list. Freeze only already stored
         // equipment until its own native mount is observed, even if occupied.
         private long pocketDeadline;
+        private bool awaitingLivePose;
         private uint pendingPockets;
+        // Before receiving signed health the new process can send only bare
+        // anchors. Bound those retries by the original confirmation window.
+        private bool WaitingForMounts(long now) => now < pocketDeadline ||
+            (RestartReceipt != null && awaitingLivePose && now < RestartUntil);
+
         internal bool HoldRestartPocket(Side slot, long now) =>
             !incapacitated && slot >= Side.FirstPocket && slot <= Side.LastPocket &&
-            now < pocketDeadline && (pendingPockets & (1u << (int)(slot - Side.FirstPocket))) != 0;
+            WaitingForMounts(now) && (pendingPockets & (1u << (int)(slot - Side.FirstPocket))) != 0;
 
         private void UpdateRestartPockets(PoseFrame frame,long now)
         {
             if (RestartingGuest && Initialized)
             {
-                pendingPockets = 0;
+                // A second crash can follow a reordered outfit before any live
+                // pose. Keep the unresolved bits for still-driven leases only.
+                if (!awaitingLivePose) pendingPockets = 0;
                 pocketDeadline = now + 1500;
+                awaitingLivePose = true;
                 for (int i=0; i<Holster.Count; i++)
                 {
-                    byte capacity = EquipmentFrame.Slot(Side.FirstPocket + (uint)i).Capacity;
+                    byte capacity = Latest.Slot(Side.FirstPocket + (uint)i).Capacity;
                     if (capacity != 0 && capacity != Holster.Occupied) pendingPockets |= 1u << i;
                 }
             }
-            if (now >= pocketDeadline || incapacitated) pendingPockets = 0;
+            // A new outfit may precede the first live pose over UDP. Only the
+            // pose tells us whether the rebuilt belt still exposes each slot.
+            if (pendingPockets == 0) return;
+            if (HasGameplayInput(frame) || frame.LeftSlot.Capacity != 0 ||
+                frame.RightSlot.Capacity != 0 || frame.Pockets != null) awaitingLivePose = false;
+            if (incapacitated || !WaitingForMounts(now)) pendingPockets = 0;
             if (pendingPockets == 0 || frame.Pockets == null) return;
             for (int i=0; i<Holster.Count; i++)
                 if (frame.Pockets[i].Capacity != 0) pendingPockets &= ~(1u << i);
@@ -181,6 +195,10 @@ namespace RetubedCoop
 
         public bool Expired(long now) => Initialized && now - ReceivedAt >= TimeoutMs;
 
+        private static bool HasGameplayInput(PoseFrame frame) =>
+            frame.Movement != 0 || frame.Patient != 0 || frame.LeftGrip.Id != 0 || frame.RightGrip.Id != 0 ||
+            frame.LeftGun.Item != 0 || frame.RightGun.Item != 0;
+
         public bool Accept(PoseFrame frame, long now)
         {
             if (!frame.IsValid) return false;
@@ -203,8 +221,7 @@ namespace RetubedCoop
             UpdateRestartPockets(frame,now);
             if (RestartingGuest && Initialized) restartEquipment ??= (Latest,ReceivedAt);
             if (restartEquipment.HasValue && ((!RestartingGuest && now >= RestartUntil) ||
-                frame.Movement != 0 || frame.Patient != 0 || frame.LeftGrip.Id != 0 || frame.RightGrip.Id != 0 ||
-                frame.LeftGun.Item != 0 || frame.RightGun.Item != 0))
+                HasGameplayInput(frame)))
                 restartEquipment = null;
             // All affected requests expire within 1.5 s of pose time.
             if (resumedAt.HasValue && unchecked((int)(frame.TimeMilliseconds-resumedAt.Value)) > 1500)

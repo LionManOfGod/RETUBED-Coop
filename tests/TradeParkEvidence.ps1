@@ -65,10 +65,11 @@ $pickupReader = @(
     $lateReader[2..3]
 )
 
+$script:rejected = 0
 function Test-ParkedEvidence {
     param([string]$Reject, [string[]]$Server=$hostLines, [string[]]$Writer=$guestLines,
         [string[]]$Reader=@("$info [Rejoin] PASS live facility tracking resumed."), [switch]$Late, [switch]$HostPickup,
-        [string]$Private=$privateDrop, [int]$OmitPlugin=-1, [int]$BadSummary=-1,
+        [switch]$DelayConfirmation, [string]$Private=$privateDrop, [int]$OmitPlugin=-1, [int]$BadSummary=-1,
         [switch]$Crash, [switch]$WrongLog, [switch]$Overlap, [switch]$ExpiredHost, [switch]$StaleSummary)
     if ($HostPickup) {
         if (!$PSBoundParameters.ContainsKey('Server')) { $Server = $pickupHost }
@@ -103,9 +104,10 @@ function Test-ParkedEvidence {
     [IO.File]::SetLastWriteTimeUtc($paths[1],$start.AddSeconds(-4))
     [IO.File]::SetLastWriteTimeUtc("$($paths[1]).summary.txt",$closed)
     $logs = foreach ($file in $paths) { Get-Item -LiteralPath $file }
-    try { $result = @(& $proof -Logs $logs -Late:$Late -HostPickup:$HostPickup 6>&1) }
+    try { $result = @(& $proof -Logs $logs -Late:$Late -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation 6>&1) }
     catch {
         if (!$Reject -or !$_.Exception.Message.StartsWith($Reject)) { throw }
+        $script:rejected++
         return
     }
     if ($Reject) { throw "Accepted corrupt evidence, expected $Reject" }
@@ -117,7 +119,7 @@ function Test-ParkedEvidence {
 
 $null = New-Item -ItemType Directory -Path $folder
 try {
-    Set-Content -LiteralPath $proof -Value @('param($Logs,[switch]$Late,[switch]$HostPickup)', $definitions[0].Extent.Text, 'Assert-ParkedTrade $Logs -Late:$Late -HostPickup:$HostPickup')
+    Set-Content -LiteralPath $proof -Value @('param($Logs,[switch]$Late,[switch]$HostPickup,[switch]$DelayConfirmation)', $definitions[0].Extent.Text, 'Assert-ParkedTrade @PSBoundParameters')
     # Account contents are covered separately. Check dispatch without reading any real profile.
     Set-Content -LiteralPath "$folder/VerifyRestartAccounts.ps1" -Value @'
 param([guid]$Profile,[switch]$TradePark)
@@ -125,6 +127,26 @@ if (!$TradePark) { throw 'Wrong account verifier mode.' }
 "Checked $Profile"
 '@
     Test-ParkedEvidence
+    $wait = '[Rejoin] PASS native pocket waiting ms=1600'
+    $delayed = $hostLines[0..10] + $wait + $hostLines[-1]
+    Test-ParkedEvidence -DelayConfirmation -Server $delayed
+    Test-ParkedEvidence -DelayConfirmation -Server ($delayed -replace 'ms=1600','ms=14999')
+    $unexpectedWait = 'Unexpected, missing or repeated native pocket wait'
+    Test-ParkedEvidence $unexpectedWait -DelayConfirmation
+    Test-ParkedEvidence $unexpectedWait -Server $delayed
+    Test-ParkedEvidence $unexpectedWait -Late -Server ($lateHost + $wait)
+    Test-ParkedEvidence $unexpectedWait -DelayConfirmation -Server ($delayed + $wait)
+    Test-ParkedEvidence $unexpectedWait -DelayConfirmation -Server $delayed -Writer ($guestLines + $wait)
+    Test-ParkedEvidence $unexpectedWait -DelayConfirmation -Server $delayed -Reader @($wait)
+    $badWait = 'Invalid native pocket wait'
+    Test-ParkedEvidence $badWait -DelayConfirmation -Server ($hostLines[0..9] + $wait + $hostLines[10,11])
+    Test-ParkedEvidence $badWait -DelayConfirmation -Server ($hostLines + $wait)
+    Test-ParkedEvidence $badWait -DelayConfirmation -Server ($delayed -notmatch 'fresh process')
+    Test-ParkedEvidence $badWait -DelayConfirmation -Server ($delayed + $hostLines[10])
+    Test-ParkedEvidence $badWait -DelayConfirmation -Server ($hostLines[0..10] + "$info $wait" + $hostLines[-1])
+    foreach ($invalidMs in '1599','15000','-1600','1600x','1600 ms') {
+        Test-ParkedEvidence $badWait -DelayConfirmation -Server ($delayed -replace 'ms=1600',"ms=$invalidMs")
+    }
     $sale = 'Invalid sale, lock, withdrawal or grip sequence'
     Test-ParkedEvidence $sale -Server ($hostLines -notmatch 'locked withdrawal')
     Test-ParkedEvidence $sale -Server ($hostLines -replace 'retry id=7','retry id=8')
@@ -197,7 +219,7 @@ if (!$TradePark) { throw 'Wrong account verifier mode.' }
     foreach ($field in 'owner','id','epoch','content','magazine','part') {
         Test-ParkedEvidence $unobserved -Late -HostPickup -Reader ($pickupReader -replace "$field=\d+","$field=9")
     }
-    Write-Host 'PASS early, late and host pickup evidence and rejection of 71 invalid archives.'
+    Write-Host "PASS early, delayed, late and host pickup evidence and rejection of $script:rejected invalid archives."
 } finally {
     $resolved = (Resolve-Path -LiteralPath $folder).ProviderPath
     if ($resolved -ne [IO.Path]::GetFullPath($folder) -or (Split-Path -Leaf $resolved) -notmatch '^RetubedTrade-[0-9a-f]{32}$') {
