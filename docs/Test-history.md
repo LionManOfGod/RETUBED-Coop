@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 62 abandoned loot
+
+Two desktop clients on loopback repeated a completed campaign with `RepeatCampaign.ps1 -Extract -Reward` and seed `-2000510018`. Host `player_20261221_191606.log` and guest `player_20261221_191618.log` matched Infected Reach. The host left a second container of the same model loose. Each account recorded only its own extraction seed once. Neither contained the abandoned seed or the earlier withdrawn item. Early extraction scored 1705. Story and generated payouts matched. `ReopenRewards.ps1` restored verified backups to fresh profiles. Host `player_20261221_191808.log` and guest `player_20261221_191820.log` confirmed earlier progress, spending and both rewards without replay.
+
 ## Protocol 62 staged guest checkpoint
 
 `./tests/TravelRestart.ps1 -InterruptedPeer Guest` passed in the desktop lab with seed `-2000510018`. Write logs `player_20261221_191345.log` and `player_20261221_191357.log` reached the scoreboard. The test put the guest's complete checkpoint back into its staged filename before backup. Restore preserved eight host files and two guest files without room tickets. Only the guest promoted the staged checkpoint. Fresh host `player_20261221_191503.log` and guest `player_20261221_191515.log` recovered scores of 1705 and 1550 and returned to the Hub. A PC that quits before writing the player state still cannot reconstruct it from the other PC.

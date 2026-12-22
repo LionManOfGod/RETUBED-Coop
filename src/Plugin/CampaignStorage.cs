@@ -282,6 +282,7 @@ namespace RetubedCoop
                 return false;
             }
             if (blockedTrialWrite) Debug.Log("[Tube] PASS guest stash saved after retry.");
+            if (RepeatTrial) Debug.Log($"[Tube] Guest extracted seed={state.Objects[0].InstanceSeed}");
             // A listener failure after the durable deposit must not leave a second copy.
             try { OrderCredit.Extracted(player,state); }
             catch (Exception error) when (!trial) { Debug.LogException(error); }
@@ -364,6 +365,18 @@ namespace RetubedCoop
                 position, Quaternion.identity);
             try
             {
+                int intended = 0;
+                if (RepeatTrial)
+                {
+                    // Leave a second, visually identical item loose in the facility.
+                    // Only the original goes through the native extraction path.
+                    var abandoned = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"),
+                        position + Vector3.forward * 1.5f, Quaternion.identity);
+                    intended = fixture.GetComponent<SerializableObjectRoot>().InstanceSeed;
+                    int loose = abandoned.GetComponent<SerializableObjectRoot>().InstanceSeed;
+                    if (intended == loose) throw new InvalidDataException("Ambiguous trial extraction identities.");
+                    Debug.Log($"[Tube] Host extracting seed={intended} abandoned={loose}");
+                }
                 bool lockHost = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOST_RETRY") == "1";
                 using (var locked = lockHost ? new FileStream(Path.Combine(Folder(id),owners[id].ToString("N")+".account.new"),
                     FileMode.OpenOrCreate,FileAccess.Write,FileShare.None) : null)
@@ -386,6 +399,8 @@ namespace RetubedCoop
                 var reopened = new CampaignAccount(Folder(id), owners[id]);
                 if (reopened.Balance != 40 || reopened.Stash.Count != PriorTrialItems+1 || !reopened.Stash.SequenceEqual(host.Stash))
                     throw new InvalidDataException("Host wallet changed stash.");
+                if (RepeatTrial && Load(reopened.Stash[PriorTrialItems]).Objects[0].InstanceSeed != intended)
+                    throw new InvalidDataException("Wrong host extraction identity.");
                 Debug.Log("[Stash] PASS native host extraction and saved wallet=40");
             }
             finally { UnityEngine.Object.Destroy(fixture); }

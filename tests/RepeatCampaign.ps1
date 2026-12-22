@@ -21,7 +21,7 @@ function Read-Orders {
     $reader = [IO.StreamReader]::new($stream)
     try { ($reader.ReadToEnd() | ConvertFrom-Json).Data } finally { $reader.Dispose() }
 }
-function Read-Accounts([int]$count=1) {
+function Read-Accounts([hashtable]$seeds,[int]$count=1) {
     foreach ($role in @('host','guests')) {
         $files = @(Get-ChildItem "$slot/$role/*.account")
         if ($files.Count -ne 1) { throw "Expected one $role account." }
@@ -30,6 +30,7 @@ function Read-Accounts([int]$count=1) {
             $reader.BaseStream.Position = 20
             $balance = $reader.ReadInt32()
             if ($reader.ReadInt32() -ne $count) { throw "Expected $count $role extractions." }
+            $seeds[$role] = @()
             $priorItem = ''
             for ($i=0; $i -lt $count; $i++) {
                 $bytes = $reader.ReadBytes($reader.ReadInt32())
@@ -38,6 +39,8 @@ function Read-Accounts([int]$count=1) {
                 if ($item.Objects.Count -ne 1 -or $item.Objects[0].ItemDef -ne 'extref://footlong.base/MetalContainer_Small') {
                     throw "Unexpected $role item at $i."
                 }
+                if (!$item.Objects[0].InstanceSeed) { throw "Missing $role instance seed at $i." }
+                $seeds[$role] += [int]$item.Objects[0].InstanceSeed
             }
             $ledger = $reader.ReadBytes([int]($reader.BaseStream.Length-$reader.BaseStream.Position))
             if (!$Reward) {
@@ -61,7 +64,8 @@ function Read-Accounts([int]$count=1) {
         } finally { $reader.Dispose() }
     }
 }
-$accounts = @(Read-Accounts)
+$priorSeeds = @{}
+$accounts = @(Read-Accounts $priorSeeds)
 $orders = Read-Orders
 $vars = @{
     RETUBED_COOP_TRIAL_REWARD = [int]$Reward.IsPresent
@@ -90,8 +94,9 @@ try {
         throw 'Previous run changed or unexpected second outcome.'
     }
     $expected = if ($Complete) { 2 } else { 1 }
+    $currentSeeds = @{}
     if ($Reward) {
-        $current = @(Read-Accounts ($expected+1))
+        $current = @(Read-Accounts $currentSeeds ($expected+1))
         $delta = @(3,4,5,11)
         foreach ($i in 0,1) {
             $old = $accounts[$i]
@@ -112,7 +117,28 @@ try {
             $hostPayments = $added
         }
         Write-Host 'PASS equal story and generated payouts, previous receipts preserved, matching new loot.'
-    } elseif (Compare-Object $accounts @(Read-Accounts $expected) -SyncWindow 0) { throw 'Wallet, owner or reward ledger changed.' }
+    } elseif (Compare-Object $accounts @(Read-Accounts $currentSeeds $expected) -SyncWindow 0) { throw 'Wallet, owner or reward ledger changed.' }
+    $log = Get-ChildItem "$lab/PairHost/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $extracted = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Tube\] Host extracting seed=(-?\d+) abandoned=(-?\d+)$')
+    $guest = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Tube\] Guest extracted seed=(-?\d+)$')
+    if ($extracted.Count -ne 1 -or $guest.Count -ne 1 -or
+        !(Select-String -LiteralPath $log.FullName -SimpleMatch "$session" -Quiet)) {
+        throw 'Missing unique host and guest extraction identities for this session.'
+    }
+    $intended = @{ host=[int]$extracted[0].Matches[0].Groups[1].Value; guests=[int]$guest[0].Matches[0].Groups[1].Value }
+    $loose = [int]$extracted[0].Matches[0].Groups[2].Value
+    $withdrawn = $priorSeeds.host + $priorSeeds.guests
+    foreach ($role in 'host','guests') {
+        $saved = $currentSeeds[$role]
+        $other = if ($role -eq 'host') { 'guests' } else { 'host' }
+        if ($saved[$expected-1] -ne $intended[$role] -or $loose -in $saved -or
+            @($saved | Where-Object { $_ -eq $intended[$role] }).Count -ne 1 -or
+            $intended[$role] -in $currentSeeds[$other] -or
+            (!$Complete -and @($saved | Where-Object { $_ -in $withdrawn }).Count)) {
+            throw "Wrong $role extraction, abandoned loot credited or withdrawn item replayed."
+        }
+    }
+    Write-Host 'PASS each account retained its own extraction and neither received the abandoned item.'
     $after = Read-Orders
     foreach ($ref in $orders.CompletedWorkOrdersRefs) {
         if ($ref -notin $after.CompletedWorkOrdersRefs) { throw "Lost completed order $ref" }
