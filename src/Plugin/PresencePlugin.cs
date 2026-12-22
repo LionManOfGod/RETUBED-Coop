@@ -224,6 +224,7 @@ namespace RetubedCoop
                 clock.Start();
                 menu = Environment.GetEnvironmentVariable("RETUBED_COOP_MENU") == "1";
                 InstallShopTrial();
+                PrepareShopRepeat();
                 if (menu)
                 {
                     if (smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PRIVATE") == "1")
@@ -491,7 +492,7 @@ namespace RetubedCoop
                     if (campaign != null && !session.Playing)
                     {
                         hubNpc ??= new HubNpc(guest,smoke && pair && !returned ?
-                            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") : null);
+                            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") : null, RepeatShopRejoining && guest);
                         if (!hubNpc.Prepared) return;
                         if (shopTrial && !PrepareShopTrial()) return;
                         if (!guest && !orders.TryPrepareHub(beforeGuest,now)) return;
@@ -607,8 +608,8 @@ namespace RetubedCoop
                         }
                         else if (campaign != null && !session.Playing)
                         {
-                            storage?.OpenHub(items, player, shared, returned || ReadSecondDelivery || campaign.Transit.Requested || (RejoinTrial != null && !TradePark) || PayoutRestart != null || StoreRestart == "read" || CashRestart);
-                            stashPanel = new StashPanel(session, items, shared, smoke && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
+                            storage?.OpenHub(items, player, shared, returned || RepeatShopRejoining || ReadSecondDelivery || campaign.Transit.Requested || (RejoinTrial != null && !TradePark) || PayoutRestart != null || StoreRestart == "read" || CashRestart);
+                            stashPanel = new StashPanel(session, items, shared, smoke && !RepeatShopRejoining && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
                         }
                         if (campaign != null && !session.Sandbox) stores = new SharedStores(session,squad,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (shopTrial)
@@ -902,6 +903,7 @@ namespace RetubedCoop
                 {
                     if (shopTrial && (!CheckShopView() || stores.Testing)) return;
                     if (!npcReady) return;
+                    if (repeatShop != null && hubVerifiedAt == 0 && !RepeatShopReady()) return;
                     if (shopTrial && StoreRestart == "read")
                     {
                         if (hubVerifiedAt == 0)
@@ -911,10 +913,11 @@ namespace RetubedCoop
                             Logger.LogInfo("[Store] PASS purchase restart read");
                         }
                     }
-                    else if (stashPanel?.Verified != true) return;
+                    else if (!RepeatShopRejoining && stashPanel?.Verified != true) return;
                     if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 7000 : 9500);
                     if (now < hubVerifiedAt) return;
                     if (shopTrial && !CheckShopRestoreTrial(wrist.ShopMask)) return;
+                    ObserveShopRepeat();
                     StopSession();
                     StartCoroutine(shopTrial ? FinishShopRestoreTrial() : QuitAfterCleanup());
                     return;

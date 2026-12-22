@@ -125,6 +125,7 @@ foreach ($selection in @(@{Work='C5'},@{Work='N1';Related=$true})) {
     foreach ($consumer in $consumers) {
         $row = @($reuse | Where-Object Session -eq $consumer)
         if ($row.Count -ne 1 -or !$row[0].Action.Contains("-CompletedProfile $profile") -or
+            ($consumer -eq 'Repeated hand recovery' -and !$row[0].Action.Contains("./tests/RepeatHands.ps1 -CompletedProfile $profile -InfectedStarter Guest")) -or
             $needed.Session.IndexOf($source) -gt $needed.Session.IndexOf($consumer)) {
             throw "Incorrect shared victory handling for $consumer"
         }
@@ -209,19 +210,23 @@ foreach ($plan in @(@{},@{Work='C2';Related=$true},@{Work='C3';Related=$true},
     $shop = @($rows | Where-Object Session -eq 'Hub shop restoration')
     $commands = $rows.Action -join ' '
     $writer = './tests/CheckStarterMeat.ps1 -RescuedRole Release -InspectHubShops'
+    $starterArchive = '[ShopArchive] starter=<starter>'
     $checkout = './tests/CheckShopRestore.ps1 -HostCheckpoint <starter> -Checkout'
     $sale = '[ShopArchive] sale=<sale>'
     $replay = './tests/CheckShopRestore.ps1 -ReplayCheckout <sale>'
     if ($shop.Count -ne 1 -or $commands.Contains('CheckHiddenNpc.ps1') -or
         [regex]::Matches($commands,'CheckStarterMeat\.ps1 -RescuedRole Release').Count -ne 1 -or
-        !$commands.Contains($writer) -or $commands.IndexOf($writer) -gt $commands.IndexOf('-HostCheckpoint <starter>') -or
-        [regex]::Matches($commands,'CheckShopRestore\.ps1').Count -ne 4 -or
+        !$commands.Contains($writer) -or [regex]::Matches($commands,[regex]::Escape($starterArchive)).Count -ne 1 -or
+        $commands.IndexOf($writer) -gt $commands.IndexOf($starterArchive) -or
+        $commands.IndexOf($starterArchive) -gt $commands.IndexOf('-HostCheckpoint <starter>') -or
+        [regex]::Matches($commands,'CheckShopRestore\.ps1').Count -ne 5 -or
         !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 for both local directions') -or
+        !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 -HostCheckpoint <starter> -Repeat') -or
         !$shop[0].Action.Contains($checkout) -or !$shop[0].Action.Contains($replay) -or
         $shop[0].Action.IndexOf($checkout) -gt $shop[0].Action.IndexOf($sale) -or
         $shop[0].Action.IndexOf($sale) -gt $shop[0].Action.IndexOf($replay) -or
         !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 -EmptyHostSlot')) {
-        throw 'Expected one Starter release and five Hub shop pairs with one checkout before its cold replay.'
+        throw 'Expected one Starter release and six Hub shop pairs with one checkout before its cold replay.'
     }
 }
 $merchants = @($doors | Where-Object Session -eq 'Merchant rooms')
@@ -274,7 +279,8 @@ foreach ($selection in @(@{},@{Work='E1';Related=$true},@{Work='C4';Related=$tru
     if (!$store.Contains($writer) -or $store.IndexOf($marker) -le $store.IndexOf($writer) -or
         $store.IndexOf($blocked) -le $store.IndexOf($marker)) { throw 'Missing ATM writer ID before blocked reader.' }
     foreach ($case in '-Scoop','-Partial -ResumeFixture <original>','-Handoff -ResumeFixture <original>') {
-        if (!$store.Contains("./tests/StoreRestart.ps1 $case")) { throw "Missing shared store case $case" }
+        if ($store.Contains("./tests/StoreRestart.ps1 $case") -or
+            !$recovery[0].Evidence.Contains("./tests/StoreRestart.ps1 $case")) { throw "Expected diagnostic only for $case" }
     }
 }
 if ((& "$PSScriptRoot/PlanChecks.ps1" -Group Transactions 6>$null).Action -match 'CheckBlockedHandoff\.ps1') {

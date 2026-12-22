@@ -2,6 +2,18 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 repeat shop connection
+
+On December 22, 2026, desktop pair 032557/032609 ran `-HostCheckpoint <starter> -Repeat`
+on `9DD66D4A71412F093AD9AB96A5DC7BDC6714A49EFD3CE8F8A8D40411B888795C`.
+Both processes kept the same Hub, store, spawner and two tills through
+two joins with fresh peer identities and shopkeepers. Each disconnect
+retired the projected actor and restored local visibility before reuse.
+The source checkpoint and 18 solo entries across four roots stayed intact.
+See `repeat72a.log`. Local compatibility checks passed in 147 seconds.
+The stricter stock and stash checks passed on both archived logs. This test reconnects automatically with the same
+roles and excludes checkout, travel and ordinary Lobby controls.
+
 ## Protocol 72 blocked ATM handoff
 
 On December 22, 2026, two isolated desktop pairs cloned the same two-coin

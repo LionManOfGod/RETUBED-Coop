@@ -32,6 +32,7 @@ function Test-ShopCase([string]$problem,[string]$failure,[string]$only='Host',[s
         $profile = [guid]::NewGuid()
         $parameters.HostCheckpoint = $profile
         if ($problem -like 'sale*') { $parameters.Checkout = $true }
+        if ($problem -like 'repeat*') { $parameters.Repeat = $true }
         $sourceFixture = [IO.Path]::GetFullPath("$fake/build/lab/PairHost/profiles/$profile/coop/slot-1/WorkOrders.json.gz")
         Write-CheckpointFixture $sourceFixture $problem
         $originalHash = (Get-FileHash -LiteralPath $sourceFixture).Hash
@@ -44,6 +45,9 @@ function Test-ShopCase([string]$problem,[string]$failure,[string]$only='Host',[s
         if (!$reason -or !$reason.StartsWith($failure)) { throw "Unexpected $problem outcome ($reason)." }
     } elseif ($reason -or @($proof -match '^PASS Starter shop restored').Count -ne $(if ($only) {1} else {2})) {
         throw "Missing shop proof ($reason)."
+    }
+    if (!$failure -and $parameters.Repeat -and @($proof -match '^PASS two Starter shop connections').Count -ne 1) {
+        throw 'Missing second shop restoration.'
     }
     $expected = if ($only) { "guard $($only.ToLowerInvariant()) end" } else { 'guard host guest end' }
     if ($only -eq 'Slot' -and (Get-FileHash -LiteralPath $sourceFixture).Hash -cne $originalHash) {
@@ -61,7 +65,7 @@ function Test-ShopCase([string]$problem,[string]$failure,[string]$only='Host',[s
 
 try {
     foreach ($key in 'RETUBED_ROOT','RETUBED_COOP_TRIAL_SHOP_RESCUED','RETUBED_COOP_TRIAL_GIVE',
-        'RETUBED_COOP_TRIAL_HUB_SHOPS','RETUBED_COOP_TRIAL_HOST_STOCK','RETUBED_COOP_TRIAL_SEED','RETUBED_COOP_TRIAL_OTHER') {
+        'RETUBED_COOP_TRIAL_HUB_SHOPS','RETUBED_COOP_TRIAL_SHOP_REPEAT','RETUBED_COOP_TRIAL_HOST_STOCK','RETUBED_COOP_TRIAL_SEED','RETUBED_COOP_TRIAL_OTHER') {
         $prior[$key] = [Environment]::GetEnvironmentVariable($key)
         [Environment]::SetEnvironmentVariable($key,'inherited')
     }
@@ -108,6 +112,21 @@ if ($owner -in 'slot','empty') {
         else { Write-CheckpointFixture $primary empty }
     }
 } elseif (Test-Path Env:RETUBED_COOP_TRIAL_HOST_STOCK) { throw 'Leaked host mode.' }
+$repeatTrial = $problem -like 'repeat*'
+if ($repeatTrial) {
+    $barrierDir = "$fake/build/lab/shop-repeat-$Session"
+    if ($env:RETUBED_COOP_TRIAL_SHOP_REPEAT -cne "$Session" -or $owner -cne 'slot' -or
+        !(Test-Path -LiteralPath $barrierDir -PathType Container) -or (Get-ChildItem -LiteralPath $barrierDir -Force)) {
+        throw 'Wrong shop repeat setup.'
+    }
+    foreach ($name in 'Guest.retired','Host.retired','Host.listening') {
+        if ($problem -eq 'repeatMissing' -and $name -eq 'Guest.retired') { continue }
+        $value = if ($problem -eq 'repeatWrongId' -and $name -eq 'Host.retired') { [guid]::NewGuid() } else { $Session }
+        [IO.File]::WriteAllText("$barrierDir/$name","$value")
+    }
+    if ($problem -eq 'repeatStale') { [IO.File]::SetLastWriteTimeUtc("$barrierDir/Host.listening",[datetime]::UtcNow.AddDays(-1)) }
+    if ($problem -eq 'repeatExtra') { [IO.File]::WriteAllText("$barrierDir/extra","$Session") }
+} elseif (Test-Path Env:RETUBED_COOP_TRIAL_SHOP_REPEAT) { throw 'Leaked repeat fixture.' }
 $trace.Add($owner)
 foreach ($role in 'Host','Guest') {
     $active = $owner -eq $role -or $owner -eq 'empty'
@@ -232,6 +251,52 @@ foreach ($role in 'Host','Guest') {
     }
     $lines = $lines[0..3] + $detail + $lines[4..($lines.Count-1)]
     if ($role -eq 'Guest' -and $problem -eq 'lateCensus') { $lines += $detail[1] }
+    if ($repeatTrial) {
+        $native = $lines[1..($lines.Count-1)]
+        $lines = @(
+            $lines[0]
+            foreach ($cycle in 1,2) {
+                if ($cycle -eq 2 -and $problem -eq 'repeatOnce') { continue }
+                if ($cycle -eq 2 -and $role -eq 'Host' -and $problem -eq 'repeatEarlyRoll') {
+                    'STORE: placed item M1911A1 on shelf Coop stock template'
+                }
+                $actorId = if ($cycle -eq 1 -or $problem -eq 'repeatActor') { -36 } else { 875 }
+                $suffix = "role=$role cycle=$cycle scene=-854 store=123 merchant=42"
+                foreach ($line in $native) {
+                    if ($cycle -eq 2 -and $problem -eq 'repeatOrders' -and $line.StartsWith('[Orders]')) { continue }
+                    $line
+                    if ($line.StartsWith('[ShopGuard]')) {
+                        "[ShopRepeat] joined $suffix actor=$actorId tills=2"
+                    }
+                }
+                if ($cycle -eq 1 -and $role -eq 'Host') {
+                    'STORE: placed item M1911A1 on shelf Coop stock template'
+                    '[Stash] Fixture objects=1 groups=0 supported=True'
+                }
+                if ($cycle -eq 2 -and $role -eq 'Host' -and $problem -eq 'repeatReroll') {
+                    'STORE: placed item M1911A1 on shelf Coop stock template'
+                }
+                if ($cycle -eq 2 -and $role -eq 'Guest' -and $problem -eq 'repeatReseed') {
+                    '[Stash] Fixture objects=1 groups=0 supported=True'
+                }
+                if ($cycle -eq 2 -and $problem -eq 'repeatMissingEnd') { continue }
+                "[ShopRepeat] PASS retired $suffix neutral=True actorGone=True tills=2"
+            }
+        )
+        if ($role -eq 'Guest') {
+            $mid = [int](($lines.Count-1)/2)+1
+            switch ($problem) {
+                'repeatScene' { $lines = $lines[0..($mid-1)] + ($lines[$mid..($lines.Count-1)] -replace 'scene=-854','scene=71') }
+                'repeatGuard' { $lines = $lines[0..($mid-1)] + ($lines[$mid..($lines.Count-1)] -notmatch '^\[ShopGuard\]') }
+                'repeatDirty' { $lines[-1] = $lines[-1].Replace('neutral=True','neutral=False') }
+                'repeatStore' { $lines[-1] = $lines[-1].Replace('store=123','store=999') }
+                'repeatSwap' { $lines[-1],$lines[-2] = $lines[-2],$lines[-1] }
+                'repeatSold' { $lines += '[Store] PASS checkout' }
+                'repeatDuplicate' { $lines += $lines[-1] }
+            }
+        }
+    }
+    if ($problem -eq 'unexpectedRepeat') { $lines += '[ShopRepeat] joined' }
     [IO.File]::WriteAllLines($log,[string[]]$lines)
     [IO.File]::WriteAllLines("$log.summary.txt",[string[]]@($log,'exceptions: 0 (0 distinct)','no crash'))
 }
@@ -270,6 +335,25 @@ foreach ($role in 'Host','Guest') {
     }
     Test-ShopCase nativeGuard 'Unexpected Host merchant guard replay.'
     Test-ShopCase noGuardHost 'Invalid Host merchant guard replay.' Slot
+    Test-ShopCase repeat '' Slot
+    Test-ShopCase repeatEarlyRoll 'Invalid Host repeat stock reroll or stash seed.' Slot
+    Test-ShopCase repeatReroll 'Invalid Host repeat stock reroll or stash seed.' Slot
+    Test-ShopCase repeatReseed 'Invalid Guest repeat stock reroll or stash seed.' Slot
+    foreach ($fault in 'repeatScene','repeatGuard','repeatDirty','repeatStore','repeatSwap','repeatSold','repeatDuplicate') {
+        Test-ShopCase $fault 'Invalid Guest' Slot
+    }
+    foreach ($fault in 'repeatOnce','repeatActor','repeatMissingEnd') { Test-ShopCase $fault 'Invalid Host repeat' Slot }
+    foreach ($fault in 'repeatMissing','repeatWrongId','repeatStale','repeatExtra') {
+        Test-ShopCase $fault 'Invalid shop repeat barrier' Slot
+    }
+    Test-ShopCase repeatOrders 'Invalid shop checkpoint restoration.' Slot
+    Test-ShopCase unexpectedRepeat 'Unexpected Host shop repeat.' Slot
+    $trace = [Collections.Generic.List[string]]::new()
+    $denied = $false
+    try { & "$tests/CheckShopRestore.ps1" -HostCheckpoint ([guid]::NewGuid()) -Repeat -Checkout }
+    catch { if ($_.Exception.Message -cne 'Run shop repeat separately from checkout.') { throw }; $denied = $true }
+    if (!$denied -or $trace.Count) { throw 'Combined checkout and repeat reached the trial guard.' }
+    Write-Host 'PASS two Hub connections, matching scene and merchant, fresh seller actors and reconnect barriers.'
     Test-ShopCase sale '' Slot
     Test-ShopCase saleRepeat 'Unexpected Host Starter checkout.' Slot
     Test-ShopCase saleCount 'Invalid Starter payment sequence.' Slot

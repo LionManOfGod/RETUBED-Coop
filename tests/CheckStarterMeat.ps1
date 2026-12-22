@@ -121,15 +121,36 @@ function Read-StarterRelease([string]$Role,[string[]]$Lines) {
 function Confirm-StarterCheckpoint([string]$Profile) {
     $file = "$Profile/coop/slot-1/WorkOrders.json.gz"
     try {
+        if ($InspectHubShops) {
+            $current = [IO.Path]::GetFullPath($file)
+            while ($current) {
+                if ([IO.File]::GetAttributes($current) -band [IO.FileAttributes]::ReparsePoint) {
+                    throw 'Unsafe Starter shop checkpoint link.'
+                }
+                $current = [IO.Path]::GetDirectoryName($current)
+            }
+        }
         $gzip = [IO.Compression.GZipStream]::new([IO.File]::OpenRead($file),[IO.Compression.CompressionMode]::Decompress)
         $inputJson = [IO.StreamReader]::new($gzip)
-        try { $data = ($inputJson.ReadToEnd() | ConvertFrom-Json).Data } finally { $inputJson.Dispose() }
+        try { $record = $inputJson.ReadToEnd() | ConvertFrom-Json } finally { $inputJson.Dispose() }
+        $data = $record.Data
     } catch { throw "Invalid Starter Meat checkpoint. $($_.Exception.Message)" }
     $key = 'extref://footlong.base/FacilityFlag/FoundMerchant_0_StarterMeat'
     if ($null -eq $data.CoopFlags) { throw 'Invalid Starter Meat flag dictionary.' }
     $entry = $data.CoopFlags.PSObject.Properties[$key]
     if (!$entry -or $entry.Name -cne $key -or ($entry.Value -isnot [int] -and $entry.Value -isnot [long]) -or
         $entry.Value -ne 2) { throw 'Invalid Starter Meat saved release flag.' }
+    if (!$InspectHubShops) { return }
+    # Advertise only a slot that CheckShopRestore can consume as its Starter-only checkpoint.
+    $merchants = @($data.CoopFlags.PSObject.Properties | Where-Object { $_.Name -match '/(FoundMerchant_|CannedMeat)' })
+    if (($record.Version -isnot [int] -and $record.Version -isnot [long]) -or $record.Version -ne 0 -or
+        $data.CoopFlags -isnot [pscustomobject] -or $merchants.Count -ne 1 -or
+        $data.ObjectiveProgress -isnot [pscustomobject] -or $data.RunningWorkOrdersRefs -isnot [array]) {
+        throw 'Invalid Starter Meat shop checkpoint.'
+    }
+    foreach ($field in 'TransientWorkOrdersProcTemplate','CoopReceipts','CoopRolls') {
+        if ($data.$field -isnot [array] -or $data.$field.Length) { throw 'Invalid Starter Meat procedural shop orders.' }
+    }
 }
 
 function Read-StarterProof([string]$Role,[string]$Rescued,[string]$Profile,[hashtable]$Previous) {
@@ -227,6 +248,7 @@ try {
             if ($rescued -eq 'Release') {
                 if (!$leader.Release -or $leader.Release -cne $peer.Release) { throw 'Invalid Starter Meat paired door evidence.' }
                 Confirm-StarterCheckpoint $profiles.Host
+                if ($InspectHubShops) { $results.Starter = $id.ToString('D') }
                 Write-Host "Verified Starter Meat release $($leader.Release)"
             }
             $results[$rescued] = $leader
@@ -249,3 +271,5 @@ try {
     }
     foreach ($name in $prior.Keys) { [Environment]::SetEnvironmentVariable($name,$prior[$name]) }
 }
+# The solo guard has also verified cleanup before publishing this fixture.
+if ($results.Starter) { Write-Host "[ShopArchive] starter=$($results.Starter)" }

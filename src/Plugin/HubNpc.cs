@@ -21,7 +21,7 @@ namespace RetubedCoop
         private float retryAt;
         internal bool HiddenTest { get; }
 
-        internal HubNpc(bool guest,string mode)
+        internal HubNpc(bool guest,string mode,bool reuseHidden = false)
         {
             this.guest = guest;
             hub = Object.FindFirstObjectByType<HubManager>();
@@ -30,6 +30,18 @@ namespace RetubedCoop
             previous = root && root.activeSelf;
             HiddenTest = mode == "hidden";
             trial = HiddenTest || mode is "threat" or "threat-read" or "threat2" or "threat2-read";
+            if (reuseHidden)
+            {
+                // In the isolated second join, the first disconnect already
+                // restored this guest's rescued actor. Never reseed a second one.
+                if (!guest || !HiddenTest || !FieldVendos.TrialProfile("Guest") ||
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SHOP_REPEAT") !=
+                        Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION") ||
+                    !previous || !HostVisible || !npc || !npc.Alive || !npc.Sosig ||
+                    !npc.Sosig.enabled || SuppressedActor(npc.Sosig) || !SosigNPCSpawner.All.Contains(npc))
+                    throw new InvalidOperationException("Missing original rescued guest during repeat.");
+                return;
+            }
             if (!trial) return;
             if (!FieldVendos.TrialProfile(guest ? "Guest" : "Host") || !npc || previous || HostVisible)
                 throw new InvalidOperationException("Expected an isolated, locked Hub before rescue.");

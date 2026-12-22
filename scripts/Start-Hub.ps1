@@ -354,8 +354,10 @@ try {
             }
             $checks = @(Select-String -LiteralPath $log.FullName -Pattern '^\[HubNPC\] PASS')
             $expected = if ($HostAddress) { 'guest' } else { 'host' }
-            if ($checks.Count -ne 2 -or $checks[0].Line -cne "[HubNPC] PASS $expected hidden" -or
-                $checks[1].Line -cne "[HubNPC] PASS $expected original visibility restored") {
+            $cycles = if ($shopTrial -and $env:RETUBED_COOP_TRIAL_SHOP_RESCUED -ceq 'slot' -and
+                $env:RETUBED_COOP_TRIAL_SHOP_REPEAT -ceq "$Session") { 2 } else { 1 }
+            $pairChecks = @("[HubNPC] PASS $expected hidden","[HubNPC] PASS $expected original visibility restored")
+            if (($checks.Line -join [char]10) -cne (($pairChecks * $cycles) -join [char]10)) {
                 throw 'Missing hidden or restored NPC evidence.'
             }
             Write-Host "PASS hidden and restored NPC $($log.Name)"

@@ -69,11 +69,17 @@ namespace RetubedCoop
                     throw new InvalidOperationException("Shop cleanup did not complete.");
                 shopRestore.Restored();
                 shopRestore = null;
+                repeatShop?.Retired();
             }
             catch (Exception error)
             {
                 Logger.LogError(error);
                 Application.Quit(1);
+                yield break;
+            }
+            if (repeatShop?.Cycle == 1)
+            {
+                yield return RepeatShopJoin();
                 yield break;
             }
             Application.Quit();
@@ -97,6 +103,9 @@ namespace RetubedCoop
             private readonly (string Item,string Section,int Price)[] originalStock, savedStock;
             private readonly Func<bool> hostReady, hostRetired;
 
+            internal Store RepeatStore => shop;
+            internal SosigNPCSpawner RepeatMerchant => npc;
+            internal StoreCheckOut[] RepeatTills => tills;
             internal bool Ready => hostReady?.Invoke() ?? true;
             internal bool Retired()
             {

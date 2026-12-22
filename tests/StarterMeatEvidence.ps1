@@ -65,6 +65,7 @@ function New-ShopInventory([guid]$Session,[string]$Side) {
 function Write-StarterFixture([guid]$Fresh,[string]$Direction) {
     if (!$seen.Add($Fresh) -or $Fresh -eq [guid]::Empty) { throw 'Reused Starter Meat profile.' }
     $steps.Add($Direction)
+    if ($Direction -eq 'release') { $fixture.Id = $Fresh.ToString('D') }
     $enabled = $Direction -cin 'guest','release'
     $effective = if ($enabled) { 1 } else { 2 }
     $placement = if ($enabled) { 'rooms=1 locks=2 position=-4,3,0,2' } else { 'rooms=0 locks=0 position=none' }
@@ -114,7 +115,15 @@ function Write-StarterFixture([guid]$Fresh,[string]$Direction) {
                     $slot = [IO.Directory]::CreateDirectory("$folder/coop/slot-1").FullName
                     $gzip = [IO.Compression.GZipStream]::new([IO.File]::Create("$slot/WorkOrders.json.gz"),[IO.Compression.CompressionMode]::Compress)
                     $writer = [IO.StreamWriter]::new($gzip)
-                    try { $writer.Write((@{Data=@{CoopFlags=@{$key=$progress}}} | ConvertTo-Json -Depth 5 -Compress)) }
+                    $record = @{Version=0; Data=@{ CoopFlags=@{$key=$progress}; ObjectiveProgress=@{}
+                        RunningWorkOrdersRefs=@(); TransientWorkOrdersProcTemplate=@(); CoopReceipts=@(); CoopRolls=@() }}
+                    switch ($problem) {
+                        'shopVersion' { $record.Version = '0' }
+                        'shopExtra' { $record.Data.CoopFlags['extref://footlong.base/FacilityFlag/CannedMeat'] = 2 }
+                        'shopOrders' { $record.Data.RunningWorkOrdersRefs = $null }
+                        'shopReceipt' { $record.Data.CoopReceipts = @('pending') }
+                    }
+                    try { $writer.Write(($record | ConvertTo-Json -Depth 5 -Compress)) }
                     finally { $writer.Dispose() }
                 }
             } else {
@@ -204,11 +213,20 @@ function Test-StarterWrapper([string]$problem,[string]$Only,[string]$faultRole='
     if ($shops) { $options.InspectHubShops = $true }
     $branches = if ($Only) { $Only.ToLowerInvariant() } else { 'guest host' }
     $reason = $null
-    try { $output = [string[]]@(& "$fakeTests/CheckStarterMeat.ps1" @options 6>&1) }
+    $fixture = @{}
+    # Keep earlier output even when a later guard fails.
+    $messages = [Collections.Generic.List[string]]::new()
+    try { & "$fakeTests/CheckStarterMeat.ps1" @options 6>&1 | ForEach-Object { $messages.Add([string]$_) } }
     catch {
         $reason = $_.Exception.Message
         if (!$problem -or $reason -cnotmatch '^Invalid Starter Meat ') { throw }
     }
+    $output = $messages.ToArray()
+    $archives = @($output -cmatch '^\[ShopArchive\]')
+    if (!$problem -and $Only -eq 'Release' -and $shops) {
+        if (!$fixture.Id -or $archives.Count -ne 1 -or $archives[0] -cne "[ShopArchive] starter=$($fixture.Id)" -or
+            $output[-1] -cne $archives[0]) { throw 'Wrong validated Starter archive.' }
+    } elseif ($archives.Count) { throw "Unexpected Starter archive for $problem." }
     if ($problem -and !$reason) { throw "Accepted invalid Starter Meat $problem." }
     $expected = if ($problem -eq 'guard') { 'roots guard finally' } else { "roots guard $branches finally" }
     if (($steps -join ' ') -cne $expected) { throw "Wrong Starter Meat guard sequence ($steps)." }
@@ -252,6 +270,7 @@ function Invoke-SoloGuard([string[]]$Roots,[scriptblock]$Action) {
     try {
         if ($problem -eq 'guard') { throw 'Invalid Starter Meat synthetic guard failure.' }
         & $Action
+        if ($problem -eq 'guardAfter') { throw 'Invalid Starter Meat guard after successful release.' }
     } finally { $steps.Add('finally') }
 }
 '@
@@ -271,6 +290,10 @@ Write-StarterFixture $Session $env:RETUBED_COOP_TRIAL_STARTER_ROOM
     Test-StarterWrapper
     Test-StarterWrapper -shops
     Test-StarterWrapper -Only Release -shops
+    foreach ($fault in 'shopVersion','shopExtra','shopOrders','shopReceipt','noCheckpoint','peerCard','probeStale','guardAfter') {
+        Test-StarterWrapper $fault Release -shops
+    }
+    Write-Host 'PASS one eligible Starter checkpoint GUID after paired verification and guard cleanup.'
     Test-StarterWrapper probeDisabled Guest
     foreach ($fault in 'probeNone','probeStale','probeOther','probeCount','probeMissing','probeDuplicate','probeWrongDef',
         'probeWrongFlag','probeTruncated','probeTwice','probeLate') {

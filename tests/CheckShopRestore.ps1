@@ -5,6 +5,7 @@ param(
     [Parameter(ParameterSetName='Local')][ValidateSet('Host','Guest')][string]$RescuedRole,
     [Parameter(ParameterSetName='Slot',Mandatory)][guid]$HostCheckpoint,
     [Parameter(ParameterSetName='Slot')][switch]$Checkout,
+    [Parameter(ParameterSetName='Slot')][switch]$Repeat,
     [Parameter(ParameterSetName='Cold',Mandatory)][guid]$ReplayCheckout,
     [Parameter(ParameterSetName='Empty',Mandatory)][switch]$EmptyHostSlot
 )
@@ -33,6 +34,7 @@ if ($cold) {
 }
 if ($GuestOnly -and !$RescuedRole) { $RescuedRole = 'Guest' }
 if ($PSCmdlet.ParameterSetName -eq 'Slot') {
+    if ($Checkout -and $Repeat) { throw 'Run shop repeat separately from checkout.' }
     if ($HostCheckpoint -eq [guid]::Empty) { throw 'Invalid host checkpoint profile.' }
     $cases = @('Slot')
 }
@@ -196,6 +198,24 @@ function Assert-ShopSale([string]$Role,[string[]]$Lines) {
     $sales[$Role] = $trace[-2]
 }
 
+function Assert-RepeatBarriers([string]$Folder,[guid]$Session,[datetime]$Started) {
+    Assert-ShopPath $Folder
+    $names = 'Host.retired','Guest.retired','Host.listening'
+    if (@(Get-ChildItem -LiteralPath $Folder -Force).Count -ne $names.Count) { throw 'Invalid shop repeat barrier set.' }
+    $latest = $Started
+    $now = [datetime]::UtcNow
+    foreach ($name in $names) {
+        $file = Join-Path $Folder $name
+        Assert-ShopPath $file
+        $stamp = [IO.File]::GetLastWriteTimeUtc($file)
+        if ($stamp -lt $Started -or $stamp -gt $now -or ($name -eq 'Host.listening' -and $stamp -lt $latest) -or
+            [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file)) -cne $Session.ToString('D')) {
+            throw 'Invalid shop repeat barrier.'
+        }
+        if ($stamp -gt $latest) { $latest = $stamp }
+    }
+}
+
 function Assert-ShopLog([string]$Role,[string]$Profile,[string]$Owner,[hashtable]$Previous) {
     $folder = "$lab/Pair$Role/logs"
     Assert-ShopPath $folder
@@ -214,6 +234,35 @@ function Assert-ShopLog([string]$Role,[string]$Profile,[string]$Owner,[hashtable
         ($lines -match '^\[(Error|Fatal)\s*:\s*RETUBED Co-op\]|^\w[\w.]*Exception:|^\[Campaign\] Generated')) {
         throw "Invalid $Role shop session."
     }
+    if ($Repeat) {
+        # One process and profile, exactly two complete native censuses. Distinct
+        # slices keep duplicate events in one cycle from satisfying the other.
+        $starts = @(for ($i=0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -cmatch '^\[HubShops\] role=\w+ session=') { $i }
+        })
+        if ($starts.Count -ne 2 -or ($lines -cmatch '^\[(ShopSale|ShopCold|ShopGrip|Store)\]')) {
+            throw "Invalid $Role repeat sessions."
+        }
+        $identity = @{}
+        $split = $starts[1]
+        Assert-ShopCycle $Role $Profile $Owner $lines[0..($split-1)] 1 $identity
+        Assert-ShopCycle $Role $Profile $Owner $lines[$split..($lines.Count-1)] 2 $identity
+        # Setup is allowed only on the first connection. Include the interval
+        # after retirement and before the second native inventory census.
+        $retired = $false
+        foreach ($line in $lines) {
+            if ($line.StartsWith("[ShopRepeat] PASS retired role=$Role cycle=1 ")) { $retired = $true }
+            if ($retired -and $line -cmatch '^STORE: .*Coop stock template|^\[Stash\] Fixture objects=') {
+                throw "Invalid $Role repeat stock reroll or stash seed."
+            }
+        }
+    } else {
+        if ($lines -cmatch '^\[ShopRepeat\]') { throw "Unexpected $Role shop repeat." }
+        Assert-ShopCycle $Role $Profile $Owner $lines
+    }
+}
+
+function Assert-ShopCycle([string]$Role,[string]$Profile,[string]$Owner,[string[]]$Lines,[int]$Cycle,[hashtable]$Identity) {
     $id = Split-Path -Leaf $Profile
     $visible = $Owner -eq 'Empty' -or $Role -eq $Owner
     $shared = $Owner -in 'Host','Slot'
@@ -253,12 +302,33 @@ function Assert-ShopLog([string]$Role,[string]$Profile,[string]$Owner,[hashtable
         }
     } elseif ($guards.Count) { throw "Unexpected $Role merchant guard replay." }
     Assert-ShopBaseline $Role $visible $events[2] $lines
+    if ($Cycle) {
+        $ids = '-?[1-9][0-9]*'
+        if ($events[0] -cnotmatch " scene=($ids) ") { throw "Invalid $Role repeat scene." }
+        $scene = $Matches[1]
+        if ($events[2] -cnotmatch " store=($ids) .* merchant=($ids) ") { throw "Invalid $Role repeat store." }
+        $components = "scene=$scene store=$($Matches[1]) merchant=$($Matches[2])"
+        $suffix = "role=$Role cycle=$Cycle $components"
+        $trace = @($lines -cmatch '^\[(ShopRepeat|ShopGuard|ShopRestore|HubNPC)\]')
+        if ($trace.Count -ne 8 -or $trace[3] -cne $guards[0] -or
+            $trace[4] -cnotmatch "^\[ShopRepeat\] joined $suffix actor=($ids) tills=2$" -or
+            $trace[7] -cne "[ShopRepeat] PASS retired $suffix neutral=True actorGone=True tills=2") {
+            throw "Invalid $Role repeat cycle $Cycle."
+        }
+        $actor = $Matches[1]
+        if ($Cycle -eq 1) {
+            $Identity.Components = $components
+            $Identity.Actor = $actor
+        } elseif ($Identity.Components -cne $components -or $Identity.Actor -ceq $actor) {
+            throw "Invalid $Role repeat identity."
+        }
+    }
     if ($Checkout) { Assert-ShopSale $Role $lines }
     if ($cold) { Assert-ColdLog $Role $lines $Profile $replay }
 }
 
 # The guard invokes the action in a child scope. Keep the manifest on failure too.
-$archiveState = @{ Original = $null }
+$archiveState = @{ Original = $null; Checkpoint = $null }
 $prior = @{}
 $plugin = [IO.File]::Open("$project/build/RetubedCoop.dll",'Open','Read','Read')
 try {
@@ -297,6 +367,13 @@ try {
                 if ($selected -eq 'Slot' -and !$cold) {
                     $source = [IO.Path]::GetFullPath("$lab/PairHost/profiles/$HostCheckpoint/coop/slot-1/WorkOrders.json.gz")
                     Assert-ShopCheckpoint $source $true
+                    if ($Repeat) {
+                        $archiveState.Checkpoint = Get-FileHash -LiteralPath $source
+                        $barriers = "$lab/shop-repeat-$id"
+                        $null = New-Item -ItemType Directory -Path $barriers -ErrorAction Stop
+                        Assert-ShopPath $barriers
+                        $env:RETUBED_COOP_TRIAL_SHOP_REPEAT = $id.ToString('D')
+                    }
                     Assert-ShopPath (Split-Path -Parent $checkpoint) -Create
                     [IO.File]::Copy($source,$checkpoint,$false)
                     Assert-ShopCheckpoint $checkpoint $true
@@ -331,6 +408,10 @@ try {
                     Write-Host 'PASS projected Starter checkout, retry and repeated shelf checks.'
                     Write-Host "[ShopArchive] sale=$id"
                 }
+                if ($Repeat) {
+                    Assert-RepeatBarriers $barriers $id $started
+                    Write-Host 'PASS two Starter shop connections and cleanups in the same Hub on both peers.'
+                }
                 Write-Host "PASS Starter shop restored after disconnect in independent $selected case."
             } else {
                 Write-Host "PASS Starter shop restored after disconnect with $selected locally rescued."
@@ -339,10 +420,16 @@ try {
     }
 } finally {
     $plugin.Dispose()
-    foreach ($key in 'SEED','GIVE','HUB_SHOPS','SHOP_RESCUED','HOST_STOCK','STORE','PURCHASE','SHOP_COLD') {
+    foreach ($key in 'SEED','GIVE','HUB_SHOPS','SHOP_RESCUED','HOST_STOCK','STORE','PURCHASE','SHOP_COLD','SHOP_REPEAT') {
         [Environment]::SetEnvironmentVariable("RETUBED_COOP_TRIAL_$key",[NullString]::Value)
     }
     [Environment]::SetEnvironmentVariable("RETUBED_COOP_PURCHASE_LAB",[NullString]::Value)
     foreach ($key in $prior.Keys) { [Environment]::SetEnvironmentVariable($key,$prior[$key]) }
     if ($cold -and $archiveState.Original) { Assert-ColdSource $ReplayCheckout $archiveState.Original }
+    if ($archiveState.Checkpoint) {
+        Assert-ShopPath $archiveState.Checkpoint.Path
+        if ((Get-FileHash -LiteralPath $archiveState.Checkpoint.Path).Hash -cne $archiveState.Checkpoint.Hash) {
+            throw 'Shop repeat source checkpoint changed.'
+        }
+    }
 }
