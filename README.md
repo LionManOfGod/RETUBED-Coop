@@ -115,6 +115,11 @@ The host also supplies the starting blueprints on matching field vending
 chips. A station with different occupied sockets, apps or player-installed
 chips is outside this repair. XP and personal uploads stay separate.
 
+To test a guest restart against an unlocked host variant, use
+`./tests/ShuffledGuestRestart.ps1 -CompletedProfile <guid>` with the
+profile ID from a successful six-stage desktop run. The test copies only
+the host history and tasks into an isolated slot and starts a fresh guest.
+
 ### Rejoin a running campaign
 
 If a guest's game closes, relaunch with the same build, profile and network

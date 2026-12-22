@@ -1315,6 +1315,7 @@ static partial class Program
         DifficultySync();
         PersonalRepair();
         OutfitBackup();
+        OutfitBurst();
         DelayedHandRecovery();
         PackRecovery();
         DropObserver();

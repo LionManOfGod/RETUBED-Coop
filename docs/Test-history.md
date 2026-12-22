@@ -4,7 +4,7 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 ## Protocol 64 reconnect and shared controls
 
-136 automated checks passed. Two same-model guns with different tokens left the same hand across two restarts. Neither transferred token could fire or register again. The host and an observer rejected old outfit pages, hid the transferred pistol and displayed the fresh replacement with movement and sparse pocket poses intact. Shared trigger, slide, attachment and reload inputs now require a confirmed grip within 150 ms, even while a lease remains reserved during reconnect. Appearance records without individual tokens still cannot prove ownership.
+137 automated groups passed. A burst-loss test withheld both outfit copies, then three personal records, then two. Only confirmed items dropped at the deadline and the repaired weapon could no longer fire under its prior token. Two same-model guns with different tokens left the same hand across two restarts. Neither transferred token could fire or register again. The host and an observer rejected old outfit pages, hid the transferred pistol and displayed the fresh replacement with movement and sparse pocket poses intact. Shared trigger, slide, attachment and reload inputs now require a confirmed grip within 150 ms, even while a lease remains reserved during reconnect. Appearance records without individual tokens still cannot prove ownership.
 
 Host 203228 and guest 203240 passed `-Pair -Magazine` with three credited shots, manual slide operation, a replacement magazine and Magma45 removal and reinstallation. Host 203321 and guest 203334 passed `-Pair -Pistol` with one credited shot, support from either hand and native belt and chest rig draws.
 
@@ -15,6 +15,10 @@ On 2026-12-21, `StoreRestart.ps1 -MovedOutlet` wrote on 202933 and 202945 and re
 ## Protocol 64 moving range
 
 Host 202706 and guest 202718 passed `SmallRange.ps1 -Moving`. The guest fired on a 6 mm movement sample over 46 ms. The host measured 10 mm over 56 ms at completion. Both recorded 100 points, restarted bay 1, shared pistol 1 and returned to the Hub with unchanged accounts. The test used local desktop processes, with no simulated WAN delay.
+
+## Protocol 64 shuffled guest restart
+
+On 2026-12-21, `ShuffledGuestRestart.ps1` copied only a successful host run history and work orders into a disposable slot with empty accounts. The guest had no completed campaign. Host 203600, first guest 203612 and replacement guest 203734 all generated Infected Reach with native seed 1662047190, 19 doors, 17 controls, 18 rooms and layout 1C39998C. Both guests applied route 1073741827. Host targeting resumed, damage persisted and eight distinct transfers were acknowledged with no duplicated gear.
 
 ## Protocol 64 repeat campaign with Shuffle
 
