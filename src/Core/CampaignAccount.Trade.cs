@@ -83,6 +83,21 @@ namespace RetubedCoop
             File.Delete(marker);
         }
 
+        // Match WriteAccount's fixed header and optional reward ledger. A full
+        // buyer must decline before either participant stages a replacement.
+        private bool FitsTrade(string record)
+        {
+            if (stash.Count >= MaxItems) return false;
+            long bytes = 28L + 4 + Utf8.GetByteCount(record);
+            foreach (var item in stash) bytes += 4L + Utf8.GetByteCount(item);
+            if (receipts.Count != 0)
+            {
+                bytes += 40;
+                foreach (var key in receipts) bytes += 4L + Utf8.GetByteCount(key);
+            }
+            return bytes <= MaxBytes;
+        }
+
         internal static bool Trade(string slot,Wallets wallets,ulong seller,ulong buyer,int index,
             string listed,int price, Action<int> checkpoint = null)
         {
@@ -91,7 +106,7 @@ namespace RetubedCoop
             if (from == null || to == null || from.Owner == to.Owner || index < 0 ||
                 index >= from.stash.Count || !ReferenceEquals(listed,from.stash[index]) ||
                 price < 0 || price > wallets.Balance(buyer) || from.Balance > int.MaxValue-price ||
-                to.stash.Count >= MaxItems || !from.Exists) return false;
+                !from.Exists || !to.FitsTrade(listed)) return false;
             string marker = Path.Combine(slot,PendingTrade);
             if (File.Exists(marker)) throw new IOException("Unfinished trade in this slot.");
             bool InSlot(CampaignAccount account) => account.InFolder(Path.Combine(slot,"host")) ||

@@ -10,7 +10,36 @@ namespace RetubedCoop
         private uint voiceSequence;
         // Focus and listener mutes survive audio component recreation in this room.
         private VoiceFocusGate voiceFocus = new VoiceFocusGate();
-        internal VoiceFocusGate BeginVoice() => voiceFocus = voiceFocus.Replacement();
+        private const int VoiceFreshMs = 500;
+        private long? lastVoiceContact;
+        internal VoiceFocusGate BeginVoice()
+        {
+            lastVoiceContact = null;
+            return voiceFocus = voiceFocus.Replacement();
+        }
+
+        // Tracks stay visible for three seconds. A stale route must not keep
+        // recording or silently resume a held press when poses start again.
+        internal bool CanCaptureVoice(VoiceFocusGate gate, bool focused, bool eligible, bool pressed, long now)
+        {
+            if (gate != voiceFocus) return false;
+            long? newest = null;
+            foreach (var peer in tracks)
+            {
+                // In the Hub all incoming poses travel through the host. Once
+                // the level starts, require the identified host's own pose.
+                if (host != null && Playing && peer.Key != leader) continue;
+                if (!newest.HasValue || peer.Value.ReceivedAt > newest.Value)
+                    newest = peer.Value.ReceivedAt;
+            }
+            // Pump can replace a stale pose before this input update observes it.
+            if (newest.HasValue && lastVoiceContact.HasValue &&
+                newest.Value - lastVoiceContact.Value > VoiceFreshMs) gate.Disarm();
+            lastVoiceContact = newest;
+            bool live = newest.HasValue && now >= newest.Value && now - newest.Value <= VoiceFreshMs;
+            return gate.CanSpeak(focused, eligible && live && !Returning &&
+                (!CampaignSeed.HasValue || Playing) && (AllowVoice == null || AllowVoice(LocalId)), pressed, now);
+        }
 
         private readonly HashSet<ulong> mutedVoices = new HashSet<ulong>();
         internal bool IsVoiceMuted(ulong id) => mutedVoices.Contains(id);
@@ -38,7 +67,7 @@ namespace RetubedCoop
         {
             foreach (var pair in tracks)
             {
-                if (pair.Key == senderId || now - pair.Value.ReceivedAt > 500 ||
+                if (pair.Key == senderId || now - pair.Value.ReceivedAt > VoiceFreshMs ||
                     !VoicePacket.Audible(head, pair.Value.Latest.Head)) continue;
                 Send(packet, routes[pair.Key], VoicePacket.Size);
             }
@@ -47,12 +76,14 @@ namespace RetubedCoop
         private bool ReceiveVoice(IPEndPoint source, int length, long now)
         {
             if (!PosePacket.ReadHeader(incoming, length, session, room, 7, VoicePacket.Size, out var id) ||
-                !tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 500 ||
+                !tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > VoiceFreshMs ||
                 (host == null && !routes[id].Equals(source)) ||
                 (AllowVoice != null && !AllowVoice(id))) return false;
-            int age = unchecked((int)(track.Latest.TimeMilliseconds - PosePacket.Read(incoming, 36)));
+            uint stamp = PosePacket.Read(incoming, 36);
+            int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
             uint sequence = PosePacket.Read(incoming, 32);
-            if (age < -250 || age > 500 || !track.Voice.Accept(sequence, now)) return false;
+            if (age < -250 || age > VoiceFreshMs || track.PredatesResume(stamp) ||
+                !track.Voice.Accept(sequence, now)) return false;
             if (host == null) RelayVoice(incoming, id, track.Latest.Head, now);
             // A host's personal mute must never silence a speaker for other guests.
             if (!IsVoiceMuted(id) && VoicePacket.Audible(localFrame.Head, track.Latest.Head))

@@ -1250,6 +1250,8 @@ static partial class Program
         Voice();
         VoiceFocus();
         VoiceMute();
+        VoiceReconnect();
+        TradeCapacity();
         OrderCheckpointTests();
         RangeKitPackets();
         RangeKitRestart();

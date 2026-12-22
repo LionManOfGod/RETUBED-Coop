@@ -172,8 +172,8 @@ namespace RetubedCoop
             }
             if (!pushToTalk) return;
             var input = Singleton<Input>.I;
-            bool eligible = allowed && session.Tracks.Count != 0 && head && input;
-            if (!focus.CanSpeak(Application.isFocused, eligible,
+            bool eligible = allowed && head && input;
+            if (!session.CanCaptureVoice(focus, Application.isFocused, eligible,
                 eligible && input.GetButton(Input.XRKeyCode.StickButton, Input.XRHand.Left), now))
             {
                 StopMic();
