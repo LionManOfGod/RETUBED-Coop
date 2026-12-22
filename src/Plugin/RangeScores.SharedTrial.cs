@@ -18,6 +18,11 @@ namespace RetubedCoop
         internal bool SharedShotTrial(SharedItems items, uint id, long now)
         {
             if (!testSharedShot) return true;
+            if (System.Environment.GetEnvironmentVariable("RETUBED_COOP_RANGE") == "small")
+            {
+                Debug.Log("[Sandbox] Skipped large-range shared shot trial on the small range.");
+                return true;
+            }
             if (guest)
             {
                 if (state.Phase != RangePhase.Practical) return false;

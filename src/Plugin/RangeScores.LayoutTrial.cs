@@ -13,6 +13,40 @@ namespace RetubedCoop
 
         private readonly bool trialKits = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_KIT") == "1";
         private readonly bool restartKits = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_KIT_RESTART") == "1";
+        private readonly bool reverseKits = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_KIT_REVERSE") == "1";
+        private Interactable temporaryMagazine;
+        private long firstGrantAt;
+
+        // Occupy one real hand for the host's first grant. The guest can
+        // receive the same grant normally, then keep it across the restart.
+        private void HoldTrialMagazine()
+        {
+            var player = Singleton<Player>.I;
+            if (!EmptyLoadout(player)) throw new System.Exception("Expected an empty host before kit trial");
+            var item = new CombatItems().TrialItem("extref://footlong.base/M1911A1_7rd_Magazine");
+            temporaryMagazine = Items.SpawnItem(item, player.Head.position + Vector3.up, Quaternion.identity)
+                .GetComponent<Interactable>();
+            temporaryMagazine.disableHandlingAudio.Set(60);
+            var hand = player.LeftInteractionHand;
+            hand.ForceGrab(temporaryMagazine);
+            hand.doNotDrop.Set(5);
+            if (hand.HoldingInteractable != temporaryMagazine)
+                throw new System.Exception("Host failed to hold trial magazine");
+        }
+
+        private void ReleaseTrialMagazine()
+        {
+            var player = Singleton<Player>.I;
+            var hand = player.LeftInteractionHand;
+            if (!temporaryMagazine || hand.HoldingInteractable != temporaryMagazine)
+                throw new System.Exception("Host trial magazine changed during first grant");
+            DownedFireGate.WithHandCollider(hand, () => hand.ForceDrop());
+            hand.doNotDrop.Set(0);
+            temporaryMagazine.gameObject.SetActive(false);
+            Object.Destroy(temporaryMagazine.gameObject);
+            if (!EmptyLoadout(player)) throw new System.Exception("Host still equipped before restart");
+        }
+
         private int lostFirst, lostRestart;
         private bool sawFirstRun;
 
@@ -22,6 +56,7 @@ namespace RetubedCoop
                 course != layouts[layoutIndex] || !course || !HasKit(course)) return false;
             if (courseKit == 1)
             {
+                if (reverseKits && lostFirst == 2) return false;
                 lostFirst++;
                 return true;
             }
@@ -91,6 +126,7 @@ namespace RetubedCoop
                     if (now-layoutAt < (layoutIndex == 0 ? 700 : 200)) return false;
                     fixture = true;
                     manager.challengeSceneRunner.challengeDefinition = expected.challengeDefinition;
+                    if (restartKits && fixedKit && kitChecks == 0 && reverseKits) HoldTrialMagazine();
                     expected.Setup(fixedKit ? 1 : -1);
                     if (restartKits && fixedKit && kitChecks == 0)
                     {
@@ -108,10 +144,23 @@ namespace RetubedCoop
                 if (restartKits && fixedKit && kitChecks == 0)
                 {
                     if (lostFirst == 0 || kitSerial != 1) return false;
-                    firstGear = Singleton<Player>.I.GetAllStorables().ToArray();
-                    if (firstGear.Length == 0) throw new System.Exception("Missing host kit before restart");
+                    if (reverseKits)
+                    {
+                        if (lostFirst < 2) return false;
+                        if (firstGrantAt == 0) firstGrantAt = now;
+                        if (now - firstGrantAt < 700) return false;
+                        ReleaseTrialMagazine();
+                    }
+                    else
+                    {
+                        firstGear = Singleton<Player>.I.GetAllStorables().ToArray();
+                        if (firstGear.Length == 0) throw new System.Exception("Missing host kit before restart");
+                    }
                     kitChecks++;
+                    uint previousGeneration = ShotGeneration;
                     expected.Setup(1);
+                    if (previousGeneration == ShotGeneration)
+                        throw new System.Exception("Same-course restart retained queued shots");
                     layoutRunning = false;
                     layoutAt = now;
                     return false;
@@ -129,8 +178,18 @@ namespace RetubedCoop
             {
                 if (restartKits && fixedKit && kitChecks == 0)
                 {
-                    if (course != expected || coursePhase != 4 || session.TargetCount != StageTargets+1) return false;
-                    if (kitSerial != 0 || !EmptyLoadout(Singleton<Player>.I))
+                    if (course != expected || coursePhase != 4) return false;
+                    if (reverseKits)
+                    {
+                        if (session.TargetCount != StageTargets+2 || kitSerial == 0) return false;
+                        if (kitSerial != 1 || session.Targets[StageTargets+1].Kind != RangeTarget.FixedKit ||
+                            session.Targets[StageTargets+1].Id != 1)
+                            throw new System.Exception("Guest missed first grant before reverse restart");
+                        firstGear = Singleton<Player>.I.GetAllStorables().ToArray();
+                        if (firstGear.Length == 0) throw new System.Exception("Missing guest kit before restart");
+                    }
+                    else if (session.TargetCount != StageTargets+1) return false;
+                    else if (kitSerial != 0 || !EmptyLoadout(Singleton<Player>.I))
                         throw new System.Exception("Guest equipped before restart");
                     sawFirstRun = true;
                     layoutRunning = true;
@@ -179,8 +238,12 @@ namespace RetubedCoop
                 {
                     if (guest ? !sawFirstRun : lostFirst == 0 || lostRestart != 2)
                         throw new System.Exception("Missing restart loss coverage");
-                    Debug.Log(guest ? "[Sandbox] PASS same-course restart empty guest received kit 2" :
-                        $"[Sandbox] PASS same-course restart host retained kit 1 dropped={lostFirst}+{lostRestart}");
+                    if (reverseKits)
+                        Debug.Log(guest ? "[Sandbox] PASS same-course restart guest retained kit 1" :
+                            $"[Sandbox] PASS same-course restart empty host received kit 2 dropped={lostFirst}+{lostRestart}");
+                    else
+                        Debug.Log(guest ? "[Sandbox] PASS same-course restart empty guest received kit 2" :
+                            $"[Sandbox] PASS same-course restart host retained kit 1 dropped={lostFirst}+{lostRestart}");
                 }
             }
             Debug.Log($"[Sandbox] Layout {course.name} paper={paper.Length} steel={steel.Length} visible={visible} enable={course.gosToEnable.Length} disable={course.gosToDisableAfterStart.Length} open={!BarrierClosed()}");

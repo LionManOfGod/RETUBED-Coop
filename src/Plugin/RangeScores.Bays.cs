@@ -22,13 +22,13 @@ namespace RetubedCoop
             if (c == null || c.guest || !c.manager || !__0 || __instance != Singleton<Player>.I) return;
             if (__0 == c.manager.playerStartPoint)
             {
-                c.session.MoveToBay(0);
+                if (c.session.MoveToBay(0)) InvalidateShots();
                 return;
             }
             foreach (var bay in c.manager.bays)
                 if (bay && __0 == bay.PlayerSpawnPoint)
                 {
-                    c.session.MoveToBay((uint)bay.bayType + 1);
+                    if (c.session.MoveToBay((uint)bay.bayType + 1)) InvalidateShots();
                     return;
                 }
         }

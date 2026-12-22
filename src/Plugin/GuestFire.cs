@@ -22,7 +22,7 @@ namespace RetubedCoop
         private readonly Stopwatch clock;
         private readonly bool orderTrial;
         internal readonly Func<FirearmBase,uint> GunToken;
-        private readonly List<(RemoteTrack Track, ShotRequest Shot, long Deadline)> awaitingPose = new();
+        private readonly List<(RemoteTrack Track, ShotRequest Shot, long Deadline, uint Generation)> awaitingPose = new();
         private struct Volley
         {
             internal Vector3 First;
@@ -126,7 +126,9 @@ namespace RetubedCoop
             var p = muzzle.position;
             var q = Quaternion.LookRotation(volley.First);
             var pose = new TrackedPose(p.x, p.y, p.z, q.x, q.y, q.z, q.w);
-            if (session.RequestShot(gunId, roundId, pose, clock.ElapsedMilliseconds, mods, (byte)index, volley.Extra, GunToken(firearm))) Submitted++;
+            uint token = GunToken(firearm);
+            if (token != 0 && session.RequestShot(gunId, roundId, pose, clock.ElapsedMilliseconds, mods,
+                (byte)index, volley.Extra, token)) Submitted++;
         }
 
         private void OnRequest(ShotRequest shot)
@@ -134,7 +136,7 @@ namespace RetubedCoop
             var track = session.Tracks[shot.Player];
             if (session.OwnsShot(shot)) Spawn(shot);
             else if (awaitingPose.Count < 64 && session.AwaitingDraw(shot,track))
-                awaitingPose.Add((track, shot, clock.ElapsedMilliseconds + 250));
+                awaitingPose.Add((track, shot, clock.ElapsedMilliseconds + 250, RangeScores.ShotGeneration));
         }
 
         private void Spawn(ShotRequest shot)
@@ -202,6 +204,7 @@ namespace RetubedCoop
                 var entry = awaitingPose[i];
                 var shot = entry.Shot;
                 if (now > entry.Deadline || session.Returning ||
+                    (session.Sandbox && entry.Generation != RangeScores.ShotGeneration) ||
                     !session.Tracks.TryGetValue(shot.Player, out var track) || track != entry.Track ||
                     now - track.ReceivedAt > 500 || !track.AllowsInput(shot.TimeMilliseconds,shot.HealthRevision) ||
                     unchecked((int)(track.Latest.TimeMilliseconds - shot.TimeMilliseconds)) > 250)

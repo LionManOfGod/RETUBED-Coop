@@ -160,7 +160,8 @@ namespace RetubedCoop
         public bool IsValid => (Movement == 0 || (Movement & 192) == MovementSample) && ValidCap && ValidRescue && ValidForegrip && ValidReference(LeftReference, LeftGrip, LeftGun) &&
             ValidReference(RightReference, RightGrip, RightGun) && (!LeftSqueeze || (LeftGrip.Id == 0 && LeftGun.Item == 0)) &&
             (!RightSqueeze || (RightGrip.Id == 0 && RightGun.Item == 0)) && Head.IsValid && LeftHand.IsValid && RightHand.IsValid &&
-            LeftGun.ValidFor(Head) && RightGun.ValidFor(Head) && LeftGrip.Valid && RightGrip.Valid &&
+            LeftGun.ValidFor(Head) && RightGun.ValidFor(Head) &&
+            (LeftGun.Token == 0 || LeftGun.Token != RightGun.Token) && LeftGrip.Valid && RightGrip.Valid &&
             LeftSlot.ValidFor(Head) && RightSlot.ValidFor(Head) && ValidPockets();
     }
 }

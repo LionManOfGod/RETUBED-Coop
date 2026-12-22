@@ -55,6 +55,8 @@ namespace RetubedCoop
             foreach (var method in new[] { "Setup", "StartChallenge", "EndChallenge", "DisableChallenge" })
                 hooks.Patch(AccessTools.Method(typeof(Course), method),
                     prefix: new HarmonyMethod(typeof(RangeScores), nameof(HostCourse)));
+            hooks.Patch(AccessTools.Method(typeof(Course), "StartChallenge"),
+                postfix: new HarmonyMethod(typeof(RangeScores), nameof(StartedCourse)));
             hooks.Patch(AccessTools.Method(typeof(Course), "Setup"),
                 postfix: new HarmonyMethod(typeof(RangeScores), nameof(Prepared)));
             hooks.Patch(AccessTools.Method(typeof(Course), "DisableChallenge"),
@@ -100,6 +102,12 @@ namespace RetubedCoop
             return hash;
         }
 
+        private static void StartedCourse(Course __instance)
+        {
+            if (active != null && !active.guest && __instance.running && active.course == __instance)
+                InvalidateShots();
+        }
+
         private static void Prepared(Course __instance)
         {
             if (active != null && !active.guest) active.SelectCourse(__instance);
@@ -112,6 +120,8 @@ namespace RetubedCoop
 
         private void ClearCourse()
         {
+            // SelectCourse clears the previous setup even if the new course is identical.
+            if (!guest) InvalidateShots();
             while (restoreCourse.Count > 0) restoreCourse.Pop()();
             course = null;
             panel = null;

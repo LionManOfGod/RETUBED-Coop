@@ -22,6 +22,7 @@ namespace RetubedCoop
         {
             var c = active;
             if (c == null || c.guest || !c.manager || c.manager.challengeRunner != __instance) return;
+            InvalidateShots();
             var group = c.NativeTargets;
             foreach (var target in group)
             {

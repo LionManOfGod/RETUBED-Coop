@@ -145,10 +145,14 @@ namespace RetubedCoop
         internal bool AwaitingDraw(ShotRequest shot, RemoteTrack track)
         {
             var frame = track.Latest;
-            return !Returning && shot.Token != 0 && !transferredWear.Contains((shot.Player,shot.Token)) &&
-                !track.PredatesResume(shot.TimeMilliseconds) && track.AllowsInput(shot.TimeMilliseconds,shot.HealthRevision) &&
-                unchecked((int)(shot.TimeMilliseconds-frame.TimeMilliseconds)) >= 0 &&
-                frame.LeftGun.Token != shot.Token && frame.RightGun.Token != shot.Token;
+            int ahead = unchecked((int)(shot.TimeMilliseconds-frame.TimeMilliseconds));
+            if (ahead < 0 || Returning || shot.Token == 0 || transferredWear.Contains((shot.Player,shot.Token)) ||
+                track.PredatesResume(shot.TimeMilliseconds) || !track.AllowsInput(shot.TimeMilliseconds,shot.HealthRevision))
+                return false;
+            if (frame.LeftGun.Token != shot.Token && frame.RightGun.Token != shot.Token) return true;
+            // A fast swing can move the muzzle beyond the tolerance between
+            // poses. Wait only for a newer sample of an otherwise matching gun.
+            return ahead > 0 && MatchesShotHand(shot,frame,awaitingMuzzle:true);
         }
 
         internal bool OwnsShot(ShotRequest shot)
@@ -156,11 +160,15 @@ namespace RetubedCoop
             if (Returning || shot.Token == 0 || transferredWear.Contains((shot.Player,shot.Token)) ||
                 !tracks.TryGetValue(shot.Player,out var track) || track.PredatesResume(shot.TimeMilliseconds) ||
                 !track.AllowsInput(shot.TimeMilliseconds,shot.HealthRevision)) return false;
-            var frame = track.Latest;
+            return MatchesShotHand(shot,track.Latest,awaitingMuzzle:false);
+        }
+
+        private bool MatchesShotHand(ShotRequest shot,PoseFrame frame,bool awaitingMuzzle)
+        {
             bool Matches(HeldGun gun, Grip grip, Side side)
             {
                 if (grip.Id != 0 || frame.RescueHand == side || gun.Token != shot.Token ||
-                    gun.Item != shot.Weapon || ItemLease.DistanceSquared(gun.Muzzle,shot.Muzzle) > .25f) return false;
+                    gun.Item != shot.Weapon) return false;
                 // A current private record can contradict the hand. Older records
                 // may still describe a holster or the opposite hand before a draw.
                 if (personalGear.TryGetValue(shot.Player,out var slots) &&
@@ -177,7 +185,8 @@ namespace RetubedCoop
                         if (i != hand && item.Token == shot.Token) return false;
                     }
                 }
-                return true;
+                float distanceSquared = ItemLease.DistanceSquared(gun.Muzzle,shot.Muzzle);
+                return awaitingMuzzle ? distanceSquared > .25f : distanceSquared <= .25f;
             }
             return Matches(frame.LeftGun,frame.LeftGrip,Side.Left) ||
                 Matches(frame.RightGun,frame.RightGrip,Side.Right);

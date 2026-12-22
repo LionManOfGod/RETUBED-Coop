@@ -16,13 +16,15 @@ Two desktop clients on loopback repeated a completed campaign with `RepeatCampai
 
 `./tests/TravelRestart.ps1 -InterruptedPeer Guest` passed in the desktop lab with seed `-2000510018`. Write logs `player_20261221_191345.log` and `player_20261221_191357.log` reached the scoreboard. The test put the guest's complete checkpoint back into its staged filename before backup. Restore preserved eight host files and two guest files without room tickets. Only the guest promoted the staged checkpoint. Fresh host `player_20261221_191503.log` and guest `player_20261221_191515.log` recovered scores of 1705 and 1550 and returned to the Hub. A PC that quits before writing the player state still cannot reconstruct it from the other PC.
 
+The host-side variant passed with `-InterruptedPeer Host`. Write logs `player_20261221_192118.log` and `player_20261221_192131.log` reached the scoreboard. The staged host file survived backup and restore. Recovery logs `player_20261221_192238.log` and `player_20261221_192250.log` confirmed the same 1705 and 1550 scores.
+
 ## Protocol 62 avatar cleanup
 
 `./tests/GuestRestart.ps1 -Stacks -VerifyDrops` passed on desktop loopback with seed `-2000510018`. Host `player_20261221_191134.log` saw ten avatar objects destroyed and verified that a second appearance update left transferred slots and fittings empty. Guest `player_20261221_191146.log` quit and `player_20261221_191257.log` returned to Upper Reach with position, health and twelve drop receipts. All four stack members transferred. No private copies were restored. The host excluded the parked player from enemy memory until a fresh sighting.
 
 ## Protocol 62 shared pistol and range penalties
 
-The [combined range run](Sandbox-trials.md) on loopback passed with `player_20261221_190911.log` and `player_20261221_190923.log`. Both clients counted one no-shoot penalty and one boundary violation. The host then fired the shared pistol under guest ownership, with the host and guest on opposite sides of the boundary. Two live shots counted and the spent chamber added nothing. Both accounts stayed unchanged after return. Manual trigger input remains open.
+The [combined range run](Sandbox-trials.md) on loopback passed with `player_20261221_190911.log` and `player_20261221_190923.log`. Both clients counted one no-shoot penalty and one boundary violation. The host then fired the shared pistol under guest ownership, with the host and guest on opposite sides of the boundary. Two live shots counted and the spent chamber added nothing. Both accounts stayed unchanged after return. Manual trigger input remains open. The [reverse restart](Sandbox-trials.md) also passed with `player_20261221_191902.log` and `player_20261221_191914.log`. The guest kept kit 1, the empty host received kit 2, and both returned with unchanged accounts.
 
 ## Protocol 62 delayed facility arrival
 

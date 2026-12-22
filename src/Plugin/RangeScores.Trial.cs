@@ -29,7 +29,10 @@ namespace RetubedCoop
             var player = Singleton<Player>.I;
             if (!guest && session.BayRevision != expectedRevision)
             {
+                uint previousGeneration = ShotGeneration;
                 player.Teleport(anchor);
+                if (previousGeneration == ShotGeneration)
+                    throw new System.Exception("Bay teleport retained queued shots");
                 if (session.Bay != target || session.BayRevision == 0)
                     throw new System.Exception("Native teleport was not published.");
             }

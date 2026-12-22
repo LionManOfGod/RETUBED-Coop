@@ -54,6 +54,31 @@ After the layout checks, both players return to the range lobby. The guest lifts
 
 If the host loses the guest trigger owner, the pistol has no live round or the host and guest are on the same side of the boundary, the trial fails before scoring that shot. A missing guest scorecard or Hub return also leaves the run incomplete. Check both logs even if one side reports success.
 
+## Reverse restart with only the guest equipped
+
+After the combined run exits, use the following settings in a fresh window. Keep the large range selected.
+
+```powershell
+$env:RETUBED_COOP_TRIAL_SANDBOX = '1'
+$env:RETUBED_COOP_TRIAL_KIT = '1'
+$env:RETUBED_COOP_TRIAL_KIT_RESTART = '1'
+$env:RETUBED_COOP_TRIAL_KIT_REVERSE = '1'
+$env:RETUBED_COOP_TRIAL_PENALTIES = '1'
+$env:RETUBED_COOP_TRIAL_SHARED_RANGE = '1'
+& ./scripts/Start-Hub.ps1 -Pair -Campaign
+```
+
+The host holds a temporary magazine during the first grant, so only the guest receives kit 1. The trial removes the magazine and checks that the host is empty before restarting the same course. It suppresses the first two snapshots with kit 1, the restart setup and the first two running snapshots with kit 2.
+
+- Host must log `PASS same-course restart empty host received kit 2 dropped=2+2`.
+- Guest must log `PASS same-course restart guest retained kit 1`. The trial compares the guest’s original equipment objects after the restart.
+
+## What restart checks cover
+
+Protocol 62 lets the host wait up to 250 ms for a draw pose after receiving a personal shot request. The host discards queued requests if the course or bay changes during that wait. The desktop trial checks that the host changes the round counter on a same-course restart and a same-bay teleport. It does not inject a shot into the queue during the reset.
+
+A shot sent before reset can reach the host for the first time after reset. Protocol 62 carries no round identifier in that request, so the host cannot reliably distinguish it from a fresh shot if the normal timing and ownership checks pass. This case remains open. The simulated kit losses affect target snapshots only.
+
 Close this PowerShell window after testing to discard the trial settings. For a failed run, compare the newest player logs under `build/lab/PairHost/logs` and `build/lab/PairGuest/logs` locally. Record the last successful check and the first exception.
 
 ## Recorded restart run
@@ -73,3 +98,9 @@ On 2026-12-21, protocol 62 passed the combined desktop trial on host `player_202
 - The first guest shot hit no-shoot paper inside the box. The steel hit came from outside. Both players saw `no-shoot=1 outside=1 penalties=60 score=-55`. The bullseye awarded 100 points and the spinner reset.
 - The host retained kit 1 with `dropped=6+2`. The empty guest received kit 2. Both retained eight items across 16 grants and completed all 15 layouts.
 - Both saw the guest lift pistol 5. The host verified the first shared shot was inside and dry fire left the counts unchanged. Both recorded `shots=2 outside=1` for the shared pistol. The guest used the wrist return and both accounts were unchanged in the Hub.
+
+## Recorded reverse run
+
+On 2026-12-21, protocol 62 passed the reverse trial on host `player_20261221_191902.log` and guest `player_20261221_191914.log`. The host skipped kit 1, then received kit 2 with `dropped=2+2`. The guest retained kit 1. Both preserved eight items through 16 grants across 15 layouts.
+
+Both logs confirmed 100 bullseye points, spinner reset, `no-shoot=1 outside=1 penalties=60 score=-55` and shared pistol 5 with `shots=2 outside=1`. The host verified dry fire left the counters unchanged. The guest requested the wrist return and both accounts were unchanged in the Hub.

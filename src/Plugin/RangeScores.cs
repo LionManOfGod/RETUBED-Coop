@@ -7,6 +7,11 @@ namespace RetubedCoop
 {
     internal sealed partial class RangeScores : System.IDisposable
     {
+        // Local to the host. A queued shot waiting for a draw pose belongs
+        // to the round in which it arrived, even on a same-course restart.
+        internal static uint ShotGeneration { get; private set; }
+        private static void InvalidateShots() => ShotGeneration = unchecked(ShotGeneration + 1);
+
         private static RangeScores active;
         private readonly Harmony hooks = new Harmony("org.retubed.coop.range.scores");
         private readonly PoseSession session;
@@ -54,6 +59,7 @@ namespace RetubedCoop
 
         private void Change(RangePhase phase)
         {
+            if (!guest && phase != RangePhase.Running) InvalidateShots();
             state = new RangeScore { Revision = state.Revision + 1, Phase = phase };
             next = 0;
         }
