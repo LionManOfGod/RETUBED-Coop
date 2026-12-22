@@ -6,9 +6,11 @@ param(
     # Optional historical host and guest log names, in that order.
     [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs,
     [switch]$FacilityShuffle,
-    [switch]$AllowLoggedExceptions
+    [switch]$AllowLoggedExceptions,
+    [switch]$AutoGrid
 )
 $ErrorActionPreference = 'Stop'
+if ($AutoGrid -and $First -ne 0) { throw '-AutoGrid requires stage 0 in both logs.' }
 if ($AllowLoggedExceptions -and !$ReplayLogs) { throw 'Use -AllowLoggedExceptions only with explicit archival -ReplayLogs.' }
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
 $baseline = $null
@@ -25,6 +27,34 @@ function Get-ExpectedShuffleOrder([int]$Seed) {
         }
     } while (($order -join ',') -eq '0,1,2,3,4,5')
     $order
+}
+
+function Get-AutoGridProof([string]$Role,[string[]]$Lines) {
+    $left = @($Lines -cmatch '^\[Tube\] PASS left private item=')
+    if ($left.Count -ne 1 -or $left[0] -cnotmatch '^\[Tube\] PASS left private item=([1-9]\d*) stored for exit\.$') {
+        throw "Missing or repeated $Role private grid item at exit."
+    }
+    $item = $Matches[1]
+    $stored = if ($Role -eq 'Host') { "[Tube] Shared pack $item stored=True" } else { "[Tube] Stored guest pack $item" }
+    $expected = @(
+        "[Tube] PASS full grid returned pack id=$item"
+        $stored
+        "[Tube] PASS shared grid withdrawal id=$item"
+        $stored
+        $left[0]
+    )
+    if ($Role -eq 'Host') { $expected += "[Tube] PASS exit committed stored guest item=$item." }
+    # A direct send and a second commitment must both fail this proof.
+    $events = @($Lines -cmatch '^\[Tube\] (Shared pack \d+ stored=True|Stored guest pack |PASS (full grid returned|shared grid withdrawal|left private item|exit committed|private extraction))')
+    $start = @($Lines -cmatch "^\[Tube\] Testing pack $item at ")
+    $exit = @($Lines -cmatch '^\[Transit\] Saved scores levels=1 ')
+    if ($start.Count -ne 1 -or $exit.Count -ne 1 -or
+        (Compare-Object $expected $events -CaseSensitive -SyncWindow 0) -or
+        [array]::IndexOf($Lines,$start[0]) -ge [array]::IndexOf($Lines,$events[0]) -or
+        [array]::IndexOf($Lines,$events[-1]) -ge [array]::IndexOf($Lines,$exit[0])) {
+        throw "Incorrect $Role private grid sequence or exit credit for item $item."
+    }
+    return $left[0]
 }
 
 foreach ($role in @('Host','Guest')) {
@@ -70,6 +100,11 @@ foreach ($role in @('Host','Guest')) {
         }
     }
     $proof = @()
+    if ($AutoGrid) {
+        $proof += Get-AutoGridProof $role $lines
+        $actors = @($lines -cmatch '^\[Campaign\] PASS facility actors ')
+        if ($actors.Count -ne $route.Count) { throw "Missing or repeated $role actor checks." }
+    }
     if ($FacilityShuffle) {
         $seeds = @($lines -cmatch '^\[Info\s*:\s*Facility Shuffle\] Seed ')
         if (@($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$').Count -ne 1 -or
@@ -149,6 +184,14 @@ foreach ($role in @('Host','Guest')) {
         if (!$last -and @($lines -match "^\[Transit\] Saved scores levels=$($step+1) ").Count -ne 1) {
             throw "Missing $role score checkpoint at step $step."
         }
+        if ($AutoGrid) {
+            if ($actors[$i] -cnotmatch '^\[Campaign\] PASS facility actors replicated=([1-9]\d*) guestCopiesRemoved=(\d+)$' -or
+                ([int]$Matches[2] -gt 0) -ne ($role -eq 'Guest')) {
+                throw "Invalid $role actor evidence at step $step."
+            }
+            # The guest may generate a different number of native copies.
+            $proof += "step=$step replicated=$($Matches[1])"
+        }
         $proof += "$($route[$i]) $door $layout"
     }
     $transitions = $route.Count-1
@@ -184,4 +227,5 @@ foreach ($role in @('Host','Guest')) {
     Write-Host "PASS $role visited $($route.Count) facilities ending at $location in $($log.Name)"
 }
 & "$PSScriptRoot/VerifyRunHistory.ps1" -Session $Session -HostLog $hostLog -Stage $floor -Biome $biome
+if ($AutoGrid) { Write-Host 'PASS both peers left the same item stored and the host credited it once on exit.' }
 Write-Host 'PASS party reached the last campaign facility and extracted together.'

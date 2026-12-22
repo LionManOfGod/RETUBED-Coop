@@ -119,6 +119,9 @@ namespace RetubedCoop
                 return;
             }
             if (kind != Event.FacilityItemExtracted && kind != Event.FacilityItemExtractedViaTube) return;
+            // The host's own tube can finish before the guest's automatic send.
+            // This isolated objective measures only the guest's native events.
+            if (OrderCredit.Actor(kind,data) == null) return;
             if (!ReferenceEquals(source, Singleton<Facility>.I) || data.Length != 1 || !(data[0] is ItemDef item))
                 throw new InvalidOperationException("Invalid guest extraction payload.");
             (kind == Event.FacilityItemExtracted ? items : sent).Add(item);
@@ -225,6 +228,9 @@ namespace RetubedCoop
             for (int i = 0; i < parts; i++)
                 if (items[i] != sent[i]) throw new InvalidOperationException("Mismatched guest extraction item.");
             Debug.Log("[Orders] PASS guest tube and extraction objectives parts=" + parts);
+            tube.progress = extracted.progress = 0;
+            items.Clear();
+            sent.Clear();
         }
 
         private void VerifyRetiredGuest(RemoteTarget guest, Dictionary<ulong,RemoteTarget> targets)

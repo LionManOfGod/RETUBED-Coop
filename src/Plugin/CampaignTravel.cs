@@ -219,6 +219,7 @@ namespace RetubedCoop
             }
             if (AlternateTrial && currentStage == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CARD") == "1" && !Doors.TrialExitReaders)
                 throw new InvalidOperationException("No security reader on an alternate exit.");
+            network.ExitStillAvailable = (id,toHub) => FindExit(id) is Exit e && e.Available && (e.Level == null) == toHub;
             network.CanExtract = (player, pose, id) => FindExit(id) is Exit e && e.Level == null && e.Near(pose);
             network.CanAdvance = (player, pose, id) => FindExit(id) is Exit e && e.Level != null && e.Near(pose);
             Debug.Log($"[Campaign] Facility exits={exits.Count} available={exits.Count(e => e.Available)}");
@@ -535,8 +536,22 @@ namespace RetubedCoop
             Debug.Log($"[Campaign] Native crowd trial started with {actors.Length} map actors.");
         }
 
+        private long actorStableAt;
+        private int actorSample;
         public bool VerifyActors(bool guest, EnemyReplication enemies)
         {
+            // An initial UDP batch can end halfway through the roster.
+            // Observe the same nonzero total across several publication ticks.
+            if (FullTrial && currentStage > 0)
+            {
+                if (actorSample != enemies.Count)
+                {
+                    actorSample = enemies.Count;
+                    actorStableAt = time + 1000;
+                    Debug.Log($"[Campaign] Sampling actors step={currentStage} count={actorSample}");
+                }
+                if (time < actorStableAt) return false;
+            }
             if (CrowdTrial && enemies.Count < 40) return false;
             if (enemies.Count == 0 || (guest && (!clear || removed == 0))) return false;
             Debug.Log($"[Campaign] PASS facility actors replicated={enemies.Count} guestCopiesRemoved={removed}");
@@ -628,7 +643,8 @@ namespace RetubedCoop
                 continuing = true;
                 scoreboardAt = 0;
                 reported = clear = false;
-                removed = 0;
+                removed = actorSample = 0;
+                actorStableAt = 0;
                 fingerprint = 2166136261;
                 leave();
                 Debug.Log("[Campaign] Whole party advancing to " + next.level.RefId);

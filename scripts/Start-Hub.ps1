@@ -491,6 +491,13 @@ try {
             if (@(Select-String -LiteralPath $log.FullName -SimpleMatch "[Drone] PASS $marker").Count -ne 1) {
                 throw "Missing drone proof for $marker"
             }
+            if ($env:RETUBED_COOP_TRIAL_DRONE_FIRE -eq '1') {
+                $proof = if ($HostAddress) { '[Drone] PASS guest fired one native pistol shot and received host acknowledgement.' }
+                    else { '[Drone] PASS host native guest projectile damaged drone 1 by ' }
+                if (@(Select-String -LiteralPath $log.FullName -SimpleMatch $proof).Count -ne 1) {
+                    throw "Missing unique $proof"
+                }
+            }
         }
         if ($facilityTrial -and $env:RETUBED_COOP_TRIAL_TWO_BUTTONS -eq '1') {
             $fixture = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Campaign\] Two-button fixture door=(\d+) neighbor=0 control=1$')
