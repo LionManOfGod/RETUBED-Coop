@@ -212,6 +212,11 @@ The host checkpoint also stores `CoopRolls` in assignment order. Each
 entry binds the NPC and template to a native task ID, target counts,
 constraint group indexes and reset group indexes. The host resolves
 the saved choices against local assets before restoring the checkpoint.
+Each restored objective loads its progress, completion and unlock state
+from the native save tables before the script starts. The host copies
+those fields to the running list at creation and after procedural events.
+This includes resets that occur after the game's counter update. The
+guest wrist and the next host checkpoint both read the running list.
 When the game asks to regenerate a saved assignment, the host creates
 the script and running copy from those choices. Removing the assignment
 also removes it from the next checkpoint. Older saves and custom jobs

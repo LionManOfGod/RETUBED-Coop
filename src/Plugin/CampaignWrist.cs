@@ -208,6 +208,9 @@ namespace RetubedCoop
                         progress = step.Current, completeProgress = step.Target
                     });
                 rows.Add(row);
+                if (trial && row.isProcGen && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PAYOUT") == "read")
+                    foreach (var goal in row.objectives)
+                        Debug.Log($"[Orders] Guest wrist progress {row.Id} {goal.progress}/{goal.completeProgress}");
             }
             Refresh();
         }

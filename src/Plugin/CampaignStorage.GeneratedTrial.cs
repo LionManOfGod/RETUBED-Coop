@@ -74,6 +74,21 @@ namespace RetubedCoop
             Debug.Log($"[Orders] PASS parked reward cash={saved.Balance} xp={saved.Experience} meat={saved.Meat} metal={saved.Metal} mustard={saved.Mustard}");
         }
 
+        private static void AdvanceTrial(Data order,int prior)
+        {
+            var step = order.objectives.First();
+            var script = UnityEngine.Object.FindObjectsByType<ProcGenWorkOrderScript>(FindObjectsSortMode.None)
+                .Single(s => s.workOrderData.procGenID == order.procGenID);
+            var live = script.workOrderData.objectives.First();
+            if (!live.useProgress || live.completeProgress <= 1 || live.progress != prior ||
+                step.progress != prior || live.isCompleted || step.isCompleted)
+                throw new InvalidDataException("Missing partial progress before contribution.");
+            script.IncreaseProgress(live);
+            if (live.progress != prior+1 || step.progress != prior+1)
+                throw new InvalidDataException("Partial progress did not advance on both native task copies.");
+            Debug.Log($"[Orders] PASS contribution {order}/{order.procGenID} {prior}->{live.progress}/{live.completeProgress}");
+        }
+
         private FileStream blockedReward;
 
         private static string TrialConditions(Data order)
@@ -112,6 +127,7 @@ namespace RetubedCoop
             if (!recover)
             {
                 var first = StartTrialAssignment();
+                AdvanceTrial(first,0);
                 string template = Utils.RefId(first.procGenTemplate).RefId;
                 string pending = Path.Combine(Folder(guest),owners[guest].ToString("N") + ".account.new");
                 blockedReward = new FileStream(pending,FileMode.CreateNew,FileAccess.Write,FileShare.None);
@@ -128,7 +144,7 @@ namespace RetubedCoop
                         Check(host,1,payout.Receipt).Stash.Single() != payout.Items.Single())
                         throw new InvalidDataException("Incorrect pending squad reward.");
                     Check(guest,0,payout.Receipt);
-                    File.WriteAllLines(evidence,new[] { template,payout.Receipt,initialHostXp.ToString(),TrialConditions(first) });
+                    File.WriteAllLines(evidence,new[] { template,payout.Receipt,initialHostXp.ToString(),TrialConditions(first),"partial" });
                     Debug.Log("[Orders] PASS host paid and guest write interrupted.");
                     return;
                 }
@@ -152,6 +168,7 @@ namespace RetubedCoop
                     throw new InvalidDataException("Different squad loot after recovery.");
             }
             Verify(1);
+            if (saved.Length > 4 && saved[4] == "partial") AdvanceTrial(replay,1);
             var npc = replay.assignedNPC;
             var templateAgain = replay.procGenTemplate;
             PayTrial(items,replay);

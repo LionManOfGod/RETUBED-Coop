@@ -259,6 +259,18 @@ try {
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch $expected -Quiet)) {
                 throw "Missing payout restart evidence in $log"
             }
+            if ($env:RETUBED_COOP_TRIAL_PAYOUT -eq 'read') {
+                $fixture = Get-Content -LiteralPath "$project/build/lab/PairHost/profiles/$Session/coop/slot-$CampaignSlot/trial-assignment.txt"
+                if ($fixture.Count -ge 5 -and $fixture[4] -eq 'partial') {
+                    $id,$target = ($fixture[3] -split ',')[0,1]
+                    $task = "$($fixture[0])/$id"
+                    $proof = if ($HostAddress) { "Guest wrist progress $task 1/$target" } else { "PASS contribution $task 1->2/$target" }
+                    if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $proof -Quiet)) {
+                        throw "Missing $proof in $log"
+                    }
+                    Write-Host $proof
+                }
+            }
             Write-Host "$expected $($log.Name)"
             return
         }

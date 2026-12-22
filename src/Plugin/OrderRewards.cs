@@ -39,6 +39,30 @@ namespace RetubedCoop
             owner.pairs.Remove(__0);
             owner.pairs.Add(__0,pair);
             owner.pairs.Add(__result,pair);
+            UpdateListed(pair);
+        }
+
+        // Native cloning omits progress. The event handler also resets counters
+        // and marks steps complete on the script after updating the wrist copy.
+        private static void UpdateListed(Pair pair)
+        {
+            if (pair.Closing) return;
+            var source = pair.Script.objectives;
+            var listed = pair.Listed.objectives;
+            if (source.Count != listed.Count) return;
+            for (int i=0;i<source.Count;i++)
+            {
+                listed[i].progress = source[i].progress;
+                listed[i].isCompleted = source[i].isCompleted;
+                listed[i].isUnlocked = source[i].isUnlocked;
+            }
+        }
+
+        private static void AfterEvent(ProcGenWorkOrderScript __instance)
+        {
+            var source = __instance.workOrderData;
+            if (source != null && current != null && current.pairs.TryGetValue(source,out var pair))
+                UpdateListed(pair);
         }
 
         private static bool Begin(Data __0,ref Pair __state)
@@ -67,8 +91,12 @@ namespace RetubedCoop
             try
             {
                 if (orders != null)
+                {
+                    hooks.Patch(AccessTools.Method(typeof(ProcGenWorkOrderScript),"OnEventTracked"),
+                        postfix:new HarmonyMethod(typeof(OrderRewards),nameof(AfterEvent)));
                     hooks.Patch(AccessTools.Method(typeof(ProcGenWorkOrderManager),"CreateRandomWorkOrderForNPC"),
                         prefix:new HarmonyMethod(typeof(CampaignOrders),nameof(CampaignOrders.Generate)));
+                }
                 hooks.Patch(AccessTools.Method(typeof(WorkOrderManager),"CreateWorkOrder",new[] { typeof(Data) }),
                     postfix:new HarmonyMethod(typeof(OrderRewards),nameof(Created)));
                 hooks.Patch(AccessTools.Method(typeof(WorkOrderManager), "CompleteWorkOrder", new[] { typeof(Data) }),

@@ -755,6 +755,10 @@ namespace RetubedCoop
                         if (!session.HasPage || session.Tracks.Count != 1 || !session.ProfilesReady) return;
                         if (!guest)
                         {
+                            // Allow the recovered board to reach the guest before
+                            // the test completes and removes the assignment.
+                            if (recover && hubVerifiedAt == 0) hubVerifiedAt = now + 3500;
+                            if (recover && now < hubVerifiedAt) return;
                             storage.TrialInterruptedReward(items,orders,recover);
                             if (!recover) orders = null; // Preserve the pre-payment checkpoint on test shutdown.
                         }

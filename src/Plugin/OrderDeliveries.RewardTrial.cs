@@ -78,6 +78,8 @@ namespace RetubedCoop
             if (handoff == 0) handoff = now;
             if (now-handoff < 1000) return;
             if (!listed.isCompleted || !scriptOrder.isCompleted || scriptOrder.objectives[0].progress != 1 ||
+                listed.objectives[0].progress != 1 || !listed.objectives[0].isCompleted ||
+                !scriptOrder.objectives[0].isCompleted ||
                 shared.FindBody(testId)) throw new InvalidOperationException("Incomplete native delivery.");
             var template = Utils.RefId(listed.procGenTemplate).RefId;
             if (manager.SaveData.TransientWorkOrdersProcTemplate.Any(a => a.template.RefId == template))
@@ -111,8 +113,11 @@ namespace RetubedCoop
             {
                 var a = prior[i];
                 var b = after[i];
+                // The timed tutorial may finish during either handoff.
+                const string tutorial = "extref://footlong.base/wo_001_confirmdigitcount";
+                int tutorialXp = !a.Paid(tutorial) && b.Paid(tutorial) ? 25 : 0;
                 if (a.Owner != b.Owner || a.Paid(receipt) || !b.Paid(receipt) || b.Balance != a.Balance+13 ||
-                    b.Experience != a.Experience+7 || b.Meat != a.Meat+3 || b.Metal != a.Metal+4 ||
+                    b.Experience != a.Experience+7+tutorialXp || b.Meat != a.Meat+3 || b.Metal != a.Metal+4 ||
                     b.Mustard != a.Mustard+5 || b.Stash.Count != a.Stash.Count+1 ||
                     b.Stash.Last() != after[0].Stash.Last())
                     throw new InvalidOperationException($"Delivery payout mismatch account={i} money={b.Balance-a.Balance} xp={b.Experience-a.Experience} stash={b.Stash.Count-a.Stash.Count}");

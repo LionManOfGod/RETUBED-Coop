@@ -82,7 +82,10 @@ namespace RetubedCoop
                 (o.isProcGen && !o.isCompleted && o.assignedNPC == __0))) return false;
             var restored = roll.Build(entry);
             foreach (var step in restored.objectives)
+            {
                 manager.SaveData.ObjectiveProgressTarget[roll.Template+"_"+step.id] = step.completeProgress;
+                step.Load(restored);
+            }
             __result = manager.CreateWorkOrder(restored);
             return false;
         }
