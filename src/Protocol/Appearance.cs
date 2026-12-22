@@ -98,6 +98,19 @@ namespace RetubedCoop
         private static bool Local(TrackedPose p, float limit) =>
             p.IsValid && p.X*p.X + p.Y*p.Y + p.Z*p.Z <= limit*limit;
 
+        // Called on an already validated guest outfit before caching and
+        // forwarding it. Preserve the indices of independent pocket records.
+        internal void HideTransferredWearable(byte[] snapshot,int slot)
+        {
+            Worn[slot] = 0;
+            PosePacket.Write(snapshot,48+4*slot,0);
+            if (PocketMasks[slot] != 0) return;
+            WearTokens[slot] = 0;
+            WearSeeds[slot] = 0;
+            PosePacket.Write(snapshot,168+8*slot,0);
+            PosePacket.Write(snapshot,172+8*slot,0);
+        }
+
         // Keep the last complete outfit on screen until both pages pass validation.
         // A new sequence replaces an incomplete one without mixing pocket indexes.
         internal bool ReceivePage(byte[] b, int length, long now, out int complete, bool relayed = false)
@@ -168,9 +181,15 @@ namespace RetubedCoop
                 for (int i=0; i<PhysicalSlots; i++)
                 {
                     uint mask = PosePacket.Read(b,MaskOffset+i*4);
+                    uint token = PosePacket.Read(b,168+i*8);
+                    bool worn = PosePacket.Read(b,48+i*4) != 0;
+                    // Unsupported wearables can be visual-only. Only a host
+                    // relay can hide a retired carrier while preserving its
+                    // nonempty mask and the original, bounded carrier token.
+                    if (token > 1024 || (token != 0 && !worn && (!relayed || mask == 0))) return false;
                     if (mask == 0) continue;
                     if (i < 2 || i > 4 || (mask & ~allowed) != 0 || (assigned & mask) != 0 ||
-                        PosePacket.Read(b,168+i*8) == 0 || PosePacket.Read(b,48+i*4) == 0) return false;
+                        token == 0) return false;
                     assigned |= mask;
                 }
                 uint stacks = ((1u << (left+right))-1) << (n-hidden-left-right);

@@ -64,8 +64,32 @@ static partial class Program
         gear.Scale[1] = 1;
         gear.Mounts[1] = new TrackedPose(0,0,0,0,0,0,1);
         gear.PocketMasks[4] = 6;
-        gear.Worn[4] = 93;
         gear.WearTokens[4] = 6;
+        size = gear.Encode(malformed,key.ToByteArray(),12,guest.LocalId,0,90);
+        Check(!parsed.Accept(malformed,size,0,90) && new Appearance().Accept(malformed,size,0,90,true),
+            "only a host relay may hide a transferred pack with a valid grid mask");
+        foreach (uint invalid in new uint[]{0,1025})
+        {
+            gear.WearTokens[4] = invalid;
+            size = gear.Encode(malformed,key.ToByteArray(),12,guest.LocalId,0,90);
+            Check(!parsed.Accept(malformed,size,0,90) && !parsed.Accept(malformed,size,0,90,true),
+                "a hidden grid still needs its bounded carrier token");
+        }
+        gear.WearTokens[4] = 6;
+        gear.PocketMasks[4] = 7;
+        size = gear.Encode(malformed,key.ToByteArray(),12,guest.LocalId,0,90);
+        Check(!parsed.Accept(malformed,size,0,90,true),"suppression cannot bypass overlapping carrier validation");
+        gear.PocketMasks[4] = 6;
+        gear.Worn[4] = 93;
+        gear.WearTokens[0] = 1;
+        size = gear.Encode(malformed,key.ToByteArray(),12,guest.LocalId,0,90);
+        Check(!parsed.Accept(malformed,size,0,90) && !parsed.Accept(malformed,size,0,90,true),
+            "an empty unmasked slot cannot claim a token");
+        gear.WearTokens[0] = 0;
+        gear.Worn[0] = 94;
+        size = gear.Encode(malformed,key.ToByteArray(),12,guest.LocalId,0,90);
+        Check(new Appearance().Accept(malformed,size,0,90),"unsupported visual-only headwear remains valid");
+        gear.Worn[0] = 0;
         var mag = new ExtractedItem(42,new[] {(12u,false)});
         guest.Publish(Frame(2,90));
         guest.PublishLook(gear,0);
@@ -105,6 +129,20 @@ static partial class Program
         guest.Publish(Frame(4,30800));
         Check(cleared=="97263" && loot==1,"clear pocket before removing rig");
         gear.Items[0] = 79;
+        foreach (bool paged in new[]{false,true})
+        {
+            gear.FittingCount = paged ? Appearance.MaxFittings : 0;
+            for (int i=0;i<gear.FittingCount;i++)
+                gear.Fittings[i]=new Appearance.Fitting { Parent=0,ParentId=79,Item=82,Pose=gear.Mounts[0] };
+            guest.PublishLook(gear,0);
+            Pump(paged ? 30840 : 30800);
+            foreach (var filtered in new[]{host.Looks[guest.LocalId],visible})
+                Check(filtered.Sequence[0]==gear.Sequence[0] && filtered.Worn[3]==0 && filtered.Worn[4]==0 &&
+                    filtered.GridCount==2 && filtered.PocketMasks[3]==1 && filtered.PocketMasks[4]==6 &&
+                    filtered.Items[0]==79 && filtered.FittingCount==gear.FittingCount,
+                    "host and observer suppress retired carriers without changing pocket indices");
+        }
+        gear.FittingCount = 0;
         gear.WearTokens[3] = 5;
         gear.WearTokens[4] = 8;
         guest.PublishLook(gear,0);
@@ -118,9 +156,11 @@ static partial class Program
             rejected++;
             return false;
         };
-        Pump(30800);
-        Check(!viewer.Parked(guest.LocalId) && visible.RemovedGear==0 && visible.Items[0]==79,
-            "returning guest can fill the cleared pocket with another item");
+        Pump(30880);
+        Check(!viewer.Parked(guest.LocalId) && visible.RemovedGear==0 && visible.Items[0]==79 &&
+            visible.Worn[3]==91 && visible.Worn[4]==93 && host.Looks[guest.LocalId].Worn[3]==91 &&
+            host.Looks[guest.LocalId].Worn[4]==93,"same-model carrier replacements retain their new tokens");
+        Console.WriteLine("PASS stale belt and backpack suppression, valid relay masks and same-model replacements");
         Pump(61000);
         Check(made==4 && rejected==1 && belts==1 && packs==1,"failed restore keeps replacement pack private");
         guest.Publish(Frame(5,61100));

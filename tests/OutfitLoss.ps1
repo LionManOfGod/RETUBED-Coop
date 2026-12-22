@@ -1,0 +1,154 @@
+[CmdletBinding()]
+param(
+    # Optional archived host and guest player logs, in that order.
+    [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs,
+    # Only for archived pairs recorded before the host observer existed.
+    [switch]$AllowLegacyReplay
+)
+$ErrorActionPreference = 'Stop'
+if ($AllowLegacyReplay -and !$ReplayLogs) { throw 'Legacy evidence requires -ReplayLogs.' }
+$project = Split-Path -Parent $PSScriptRoot
+if (!$PSBoundParameters.ContainsKey('ReplayLogs')) {
+    $session = [guid]::NewGuid()
+    $settings = @{}
+    foreach ($entry in Get-ChildItem Env:RETUBED_COOP_TRIAL_*) { $settings[$entry.Name] = $null }
+    $settings.RETUBED_COOP_TRIAL_SEED = '-2000510018'
+    $settings.RETUBED_COOP_TRIAL_DISCONNECT = '1'
+    $settings.RETUBED_COOP_TRIAL_HAND_STACK = '1'
+    $settings.RETUBED_COOP_TRIAL_REPAIR = '3'
+    $settings.RETUBED_COOP_TRIAL_OUTFIT_LOSS = '1'
+    $prior = @{}
+    try {
+        foreach ($key in $settings.Keys) {
+            $prior[$key] = [Environment]::GetEnvironmentVariable($key)
+            [Environment]::SetEnvironmentVariable($key,$settings[$key])
+        }
+        $started = Get-Date
+        & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session
+    } finally {
+        foreach ($key in $prior.Keys) { [Environment]::SetEnvironmentVariable($key,$prior[$key]) }
+    }
+} elseif (!$ReplayLogs) { throw 'Supply host and guest filenames.' }
+
+foreach ($role in 'Host','Guest') {
+    $folder = "$project/build/lab/Pair$role/logs"
+    $guest = $role -eq 'Guest'
+    if ($ReplayLogs) {
+        $log = Get-Item -LiteralPath (Join-Path $folder $ReplayLogs[[int]$guest])
+    } else {
+        $log = Get-ChildItem -LiteralPath $folder -File -Filter 'player_*.log' |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if (!$log -or $log.LastWriteTime -lt $started) { throw "Missing fresh $role log." }
+    }
+    $lines = @(Get-Content -LiteralPath $log.FullName)
+    $profile = @($lines -match '^\[Recomp\] user data folder ')
+    if ($profile.Count -ne 1 -or $profile[0] -notmatch "^\[Recomp\] user data folder \(-recomp-userdata\): .+[\\/]Pair$role[\\/]profiles[\\/]([a-f0-9-]{36})$") {
+        throw "Missing isolated $role profile."
+    }
+    $id = [guid]::ParseExact($Matches[1],'D')
+    if ($ReplayLogs -and !$guest) { $session = $id }
+    if ($id -eq [guid]::Empty -or $session -ne $id) { throw "Wrong $role trial session $id." }
+    $summary = @(Get-Content -LiteralPath "$($log.FullName).summary.txt")
+    if ($summary.Count -lt 3 -or (Split-Path -Leaf $summary[0]) -ne $log.Name -or
+        $summary[1] -cne 'exceptions: 0 (0 distinct)' -or $summary[2] -cne 'no crash' -or
+        @($lines -match 'PASS campaign layout agreement and facility tracking').Count -ne 1 -or
+        @($lines -match 'PASS Hub capture with independent desktop peer').Count -ne 1 -or
+        @($lines -match '^\[(Error|Fatal)\s*:RETUBED Co-op\]|^\[Disconnect\] Declined gear drop').Count) {
+        throw "Incomplete or failed $role trial in $($log.Name)."
+    }
+    Write-Host "$role $($log.Name) session $session"
+    if ($guest) { $peer = $lines } else { $authority = $lines }
+}
+
+foreach ($marker in 'PASS held two coins in right hand.', 'Suppressing direct outfit for repair trial.',
+    'PASS retained only the offline coin.', 'PASS removed guest pistol assembly.', 'PASS removed guest backpack magazine.') {
+    if (@($peer -cmatch ([regex]::Escape($marker)+'$')).Count -ne 1) { throw "Missing or repeated $marker" }
+}
+$coins = @($peer -cmatch '^\[Stack\] \S+ seed=-?\d+ offline=(True|False) simple=True$')
+if ($coins.Count -ne 3) { throw 'Expected two hand coins and one offline addition.' }
+$items = @{ pistol='M1911A1'; mag='M1911A1_7rd_Magazine' }
+$seeds = @{}
+foreach ($i in 0..2) {
+    if ($coins[$i] -cnotmatch '^\[Stack\] (\S+) seed=(-?\d+) offline=(True|False) simple=True$' -or
+        [bool]::Parse($Matches[3]) -ne ($i -eq 2)) { throw 'Wrong order of hand and offline stack additions.' }
+    $name = @('first','second','offline')[$i]
+    $items[$name] = $Matches[1]
+    $seeds[$name] = $Matches[2]
+}
+if (@($seeds.Values | Sort-Object -Unique).Count -ne 3) { throw 'Duplicate coin seed.' }
+
+# Require consecutive updates with the same four objects. The first two
+# lose both outfit copies, the third is missing three records despite its
+# backup, and subsequent backups must recover the two suppressed records.
+$batches = @($peer -cmatch '^\[OutfitLoss\] batch=')
+if ($batches.Count -lt 4) { throw 'Missing recovery after the loss burst.' }
+$tokens = @{}
+$lost = @()
+$recovered = @()
+for ($i=0; $i -lt $batches.Count; $i++) {
+    if ($batches[$i] -cnotmatch '^\[OutfitLoss\] batch=(\d+) seq=(\d+) primary=False backup=(True|False)$' -or
+        [int]$Matches[1] -ne $i+1 -or [bool]::Parse($Matches[3]) -ne ($i -ge 2)) {
+        throw "Wrong outfit omission in batch $($i+1)."
+    }
+    $seq = [long]$Matches[2]
+    if ($i -gt 0 -and $seq -ne $previous+1) { throw "Missing outfit proof before $seq." }
+    $previous = $seq
+    if ($i -lt 2) { $lost += $seq }
+    if ($i -ge 3) { $recovered += $seq }
+    foreach ($name in 'first','second','pistol','mag') {
+        $record = @($peer -cmatch "^\[OutfitLoss\] seq=$seq role=$name ")
+        $direct = $name -eq 'second' -or ($name -eq 'first' -and $i -ge 3)
+        if ($record.Count -ne 1 -or $record[0] -cnotmatch "token=([1-9]\d*) seed=(-?\d+) direct=$direct$") {
+            throw "Wrong direct record for $name at $seq."
+        }
+        if (!$i) {
+            $tokens[$name] = $Matches[1]
+            if (!$seeds.ContainsKey($name)) { $seeds[$name] = $Matches[2] }
+        }
+        if ($tokens[$name] -ne $Matches[1] -or $seeds[$name] -ne $Matches[2]) {
+            throw "Changed $name identity at $seq."
+        }
+    }
+}
+if (@($tokens.Values | Sort-Object -Unique).Count -ne 4) { throw 'Expected four distinct tokens.' }
+$receipt = $null
+foreach ($name in 'pistol','mag','first','second','offline') {
+    $prefix = [regex]::Escape("[Disconnect] Restored personal $($items[$name]) seed=$($seeds[$name]) ")
+    $drops = @($authority -cmatch "^$prefix")
+    if ($name -eq 'offline') {
+        if ($drops.Count) { throw 'Host duplicated the offline addition.' }
+        continue
+    }
+    if ($drops.Count -ne 1 -or ($name -eq 'pistol' -and $drops[0] -cnotmatch ' chamber=[1-9]\d* rounds=3 mounts=1$') -or
+        ($name -eq 'mag' -and $drops[0] -cnotmatch ' chamber= rounds=2 ')) { throw "Wrong native $name drop." }
+    $clear = @($peer -cmatch "^\[OutfitLoss\] cleared seq=\d+ token=$($tokens[$name])$")
+    if ($clear.Count -ne 1 -or $clear[0] -cnotmatch 'seq=(\d+) ' -or $recovered -notcontains [long]$Matches[1]) {
+        throw "Missing exact recovery receipt for $name."
+    }
+    if (!$receipt) { $receipt = $Matches[1] }
+    if ($receipt -ne $Matches[1]) { throw 'Guest cleared objects from different outfits.' }
+}
+$received = @($authority -cmatch '^\[OutfitLoss\] received')
+if (@($peer -cmatch '^\[OutfitLoss\] received').Count) { throw 'Unexpected guest outfit observer.' }
+if (!$received.Count -and $AllowLegacyReplay) {
+    Write-Warning 'Legacy replay lacks independent host outfit reception evidence.'
+} else {
+    $player = $null
+    $confirmed = 0
+    foreach ($line in $received) {
+        if ($line -cnotmatch '^\[OutfitLoss\] received seq=(\d+) stamp=(\d+) rightStack=(\d+) player=([1-9]\d*)$') {
+            throw "Malformed host outfit marker $line"
+        }
+        if (!$player) { $player = $Matches[4] }
+        if ($player -ne $Matches[4]) { throw 'Host observed multiple guest identities.' }
+        $seq = [long]$Matches[1]
+        if ($lost -contains $seq) { throw "Host accepted suppressed outfit $seq." }
+        if ($seq -eq [long]$receipt) {
+            if ($Matches[3] -ne '2') { throw "Host received the wrong hand stack at $receipt." }
+            $confirmed++
+        }
+    }
+    if ($confirmed -ne 1) { throw "Expected exactly one host outfit at recovery sequence $receipt." }
+    Write-Host "PASS host missed $($lost -join ', ') and accepted the hand pair at $receipt"
+}
+Write-Host "PASS $($batches.Count) consecutive native outfits, three missing records, recovered pistol, magazine and hand pair at $receipt"

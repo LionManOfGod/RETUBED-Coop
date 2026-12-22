@@ -203,6 +203,11 @@ static partial class Program
         // but its pocket zero still refers to a different item.
         look.Items[0] = 80;
         look.Count = 2;
+        // Reusing the old pistol token as a wearable cannot restore its
+        // effects, even if the observer needs the cached parked outfit.
+        look.Worn[3] = 93;
+        look.WearTokens[3] = 5;
+        look.PocketMasks[3] = 2;
         if (paged)
         {
             look.FittingCount = Appearance.MaxFittings;
@@ -279,6 +284,7 @@ static partial class Program
         Hold(deadline+4500);
         Hold(deadline+5500);
         Check(frozen.Sequence[0]==4 && frozen.RemovedGear==host.Looks[ticket.Player].RemovedGear &&
+            frozen.Worn[3]==0 && host.Looks[ticket.Player].Worn[3]==0 && frozen.PocketMasks[3]==2 &&
             frozen.Items[0]==80 && frozen.Items[1]==77 && frozen.FittingCount==look.FittingCount &&
             drops==2 && magazines==1 && buyer.Parked(ticket.Player) && host.Parked(ticket.Player),
             "final outfit repairs the pocket map without spawning again or reviving the connection");

@@ -279,7 +279,9 @@ static partial class Program
         guest.PublishPersonal(wear,Appearance.Capacity,94,83,mag);
         guest.PublishPersonal(wear,Appearance.Capacity+1,95,83,mag);
         Host(34300);
-        Check(host.Looks[guest.LocalId].Worn[0] == 43,"stale trial wearable received before repeated disconnect");
+        Check(host.Looks[guest.LocalId].Sequence[0]==wear.Sequence[0] &&
+            host.Looks[guest.LocalId].Worn[0]==0 && host.Looks[guest.LocalId].WearTokens[0]==0 &&
+            host.Looks[guest.LocalId].Worn[1]==52,"retired headwear cannot restore armor alongside retained gear");
         // Only the left visual stays fresh. Its last pose now holds a shared
         // object, while the right visual is too old to justify a personal drop.
         var last = Frame(9,34900);

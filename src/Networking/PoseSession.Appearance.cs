@@ -78,6 +78,21 @@ namespace RetubedCoop
             Page(tail, Appearance.Prefix + extra);
         }
 
+        partial void TrialOutfitReceived(ulong id, Appearance look);
+
+        private void AcceptHostOutfit(ulong id,RemoteTrack track,Appearance look,byte[] packet,int length)
+        {
+            for (int i=0; i<Appearance.PhysicalSlots; i++)
+            {
+                uint token = look.WearTokens[i];
+                if (token != 0 && transferredWear.Contains((id,token)))
+                    look.HideTransferredWearable(packet,i);
+            }
+            // Parked repairs must replay exactly the same filtered appearance.
+            track.OutfitReceived(packet,length);
+            TrialOutfitReceived(id,look);
+        }
+
         private bool ReceiveLook(IPEndPoint source, int length, long now)
         {
             if (length < (incoming[3] == Appearance.Last ? Appearance.Prefix : Appearance.Header) || length > Appearance.MaxSize ||
@@ -103,7 +118,7 @@ namespace RetubedCoop
                 if (host == null) track.ObserveOutfit(PosePacket.Read(incoming,32));
                 if (host == null && complete != 0)
                 {
-                    track.OutfitReceived(look.Pending,complete);
+                    AcceptHostOutfit(id,track,look,look.Pending,complete);
                     ConfirmPendingPersonal(id,look,track,now);
                     SendLook(look.Pending, complete, id);
                 }
@@ -112,7 +127,10 @@ namespace RetubedCoop
             if (!look.Accept(incoming, length, incoming[3] - 27, now, relayed)) return false;
             if (host == null)
             {
-                if (incoming[3] == 27) track.OutfitReceived(incoming,length);
+                if (incoming[3] == 27)
+                {
+                    AcceptHostOutfit(id,track,look,incoming,length);
+                }
                 if (look.Seen[0]) ConfirmPendingPersonal(id,look,track,now);
                 Broadcast(incoming, id, length);
             }

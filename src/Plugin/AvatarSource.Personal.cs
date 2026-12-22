@@ -15,6 +15,8 @@ namespace RetubedCoop
         private readonly Dictionary<uint,Interactable> weaponOriginals = new();
         private Interactable trialWeapon;
         private bool loggedWeapon, loggedPackOmission;
+        private int lossBatch;
+        private bool lossActive;
 
         private static MultiGrabInstance HeldStack(InteractionHand hand) =>
             hand.IsHoldingSomething && hand.HoldingInteractable ?
@@ -47,13 +49,25 @@ namespace RetubedCoop
 
         private void PublishPersonal(PoseSession session, LevelRecycler recycler)
         {
+            // EquipDisconnectTrial is restricted to the disposable campaign.
+            // The right-hand pair is created one second before the pause.
+            lossActive = trialWeapon && trialPackMag && firstCoin && secondCoin &&
+                look.RightStack == 2 && HandStackTrial &&
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPAIR") == "3" &&
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OUTFIT_LOSS") == "1";
+            if (lossActive) lossBatch++;
             for (int i=0; i<look.Count; i++) SendItem(session,recycler,i,pocketRoots[i]);
             var a = PersonalHand(player.LeftInteractionHand);
             var b = PersonalHand(player.RightInteractionHand);
             if (!HeldStack(player.LeftInteractionHand)) SendItem(session,recycler,Appearance.Capacity,a);
             if (a != b && !HeldStack(player.RightInteractionHand)) SendItem(session,recycler,Appearance.Capacity+1,b);
             session.PublishPersonalRepair(look);
-            session.PublishOutfitBackup(look);
+            // REPAIR=3 already suppresses the primary outfit, pistol and pack
+            // magazine. Restore the backup one update before the missing coin.
+            bool backup = !lossActive || lossBatch > 2;
+            if (backup) session.PublishOutfitBackup(look);
+            if (lossActive)
+                Debug.Log($"[OutfitLoss] batch={lossBatch} seq={look.Sequence[0]} primary=False backup={backup}");
         }
 
         // A seed alone is sufficient for a stateless item. A grid stack
@@ -106,12 +120,21 @@ namespace RetubedCoop
             string trial = trialWeapon == item || trialPackMag == item ?
                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPAIR") : null;
             bool omit = trial == "3" || trial == "2" || (trialWeapon == item && trial == "1");
+            string role = null;
+            if (lossActive)
+            {
+                role = item == trialWeapon ? "pistol" : item == trialPackMag ? "mag" :
+                    item == firstCoin.interactable ? "first" : item == secondCoin.interactable ? "second" : null;
+                if (role == "first" && lossBatch <= 3) omit = true;
+            }
             if (omit && trialPackMag == item && !loggedPackOmission)
             {
                 loggedPackOmission = true;
                 Debug.Log($"[Disconnect] Suppressing direct pack magazine seed={snapshot.Seed}");
             }
             session.PublishPersonal(look,index,token,content,snapshot,omit);
+            if (role != null)
+                Debug.Log($"[OutfitLoss] seq={look.Sequence[0]} role={role} token={token} seed={snapshot.Seed} direct={!omit}");
             if (trialWeapon == item && !loggedWeapon)
             {
                 loggedWeapon = true;
@@ -203,6 +226,8 @@ namespace RetubedCoop
             }
             else ReconcileMagazine(token,sequence,item,shared);
             weaponOriginals.Remove(token);
+            if (lossBatch > 0 && sequence.HasValue)
+                Debug.Log($"[OutfitLoss] cleared seq={sequence.Value} token={token}");
             gearAt = 0;
         }
 
