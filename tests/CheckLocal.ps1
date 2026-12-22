@@ -23,12 +23,12 @@ try {
         TradeReopen = 1
         TradeRecovery = 1
         BundleRecovery = 1
-        Threat = 2
+        Threat = 1
         ThreatTwo = 1
         ThreatTwoAccount = 1
         HiddenNpc = 1
         RescueRoom = 1
-        TransitDecision = 2
+        TransitDecision = 1
         StarterMeat = 2
         MenuShop = 1
         BlockedHandoff = 2
@@ -42,7 +42,7 @@ try {
         SmallRange = 2
         InfectedStarter = 2
         ShuffledVendo = 2
-        OfficeRooms = 2
+        OfficeRooms = 1
         HoardingMeat = 1
     }
     $runChecks = {

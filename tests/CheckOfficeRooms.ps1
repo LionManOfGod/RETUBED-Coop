@@ -13,6 +13,7 @@ if ($Release) {
     $Release = if ($Release -eq 'Fashion') { 'Fashion' } else { 'Pocket' }
 }
 . "$PSScriptRoot/SoloGuard.ps1"
+. "$PSScriptRoot/ShopProfiles.ps1"
 $project = Split-Path -Parent $PSScriptRoot
 $install = Split-Path -Parent (Split-Path -Parent $project)
 if ($env:RETUBED_ROOT -and (Resolve-Path -LiteralPath $env:RETUBED_ROOT).Path -ne $install) {
@@ -177,6 +178,7 @@ function Read-OfficeProof([string]$Role,[string]$Mode,[string]$Profile,[hashtabl
 
 $prior = @{}
 $results = @{}
+$archive = @{}
 $plugin = [IO.File]::Open("$project/build/RetubedCoop.dll",'Open','Read','Read')
 try {
     foreach ($entry in Get-ChildItem Env:) {
@@ -209,6 +211,11 @@ try {
             if ($Release) {
                 if (!$leader.Release -or $leader.Release -cne $peer.Release) { throw 'Invalid Offices paired door evidence.' }
                 Confirm-OfficeCheckpoint $profiles.Host
+                if ($Seed -eq 313008731) {
+                    try { Assert-ShopArchive "$project/build/lab" $id $Release }
+                    catch { throw 'Invalid Offices shop archive.' }
+                    $archive.Id = $id
+                }
                 Write-Host "Verified Offices release $($leader.Release)"
             }
             $results[$mode] = $leader
@@ -231,3 +238,5 @@ try {
     }
     foreach ($name in $prior.Keys) { [Environment]::SetEnvironmentVariable($name,$prior[$name]) }
 }
+# Publish the default-seed source only after solo guard and environment cleanup.
+if ($archive.Id) { Write-Host "[ShopArchive] $($Release.ToLowerInvariant())=$($archive.Id)" }

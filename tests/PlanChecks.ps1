@@ -122,12 +122,13 @@ if ($chosen['Shuffled campaign'] -and $chosen['Vending stock']) {
     $run.Covers = (($run.Covers + ' ' + $stock.Covers).Split(' ') | Select-Object -Unique) -join ' '
     [void]$chosen.Remove('Vending stock')
 }
-# Every shop pair repeats the hidden NPC and original-actor checks.
+# The smoke shop trials repeat hidden NPC and original-actor checks.
 if ($chosen['Hub shop restoration']) {
     $hub = $sessions['Hub assignments and delivery']
     $hub.Action = $hub.Action.Replace('./tests/CheckHiddenNpc.ps1','the hidden NPC check in Hub shop restoration')
     if ($chosen['Merchant rooms']) {
         $shops = $sessions['Hub shop restoration']
+        $shops.Action = $shops.Action.Replace(' Build the separate test plugin with ./tests/BuildMenuExercise.ps1 once.','')
         $shops.Action = $shops.Action.Replace(' If needed, run ./tests/CheckStarterMeat.ps1 -RescuedRole Release -InspectHubShops once.','')
     }
 }

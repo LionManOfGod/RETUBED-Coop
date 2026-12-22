@@ -4,6 +4,7 @@ param([ValidateSet('Guest','Host','Release')][string]$RescuedRole,
       [ValidateSet(313011249,313013883)][int]$Seed = 313011249)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/SoloGuard.ps1"
+. "$PSScriptRoot/ShopProfiles.ps1"
 $project = Split-Path -Parent $PSScriptRoot
 $install = Split-Path -Parent (Split-Path -Parent $project)
 if ($env:RETUBED_ROOT -and (Resolve-Path -LiteralPath $env:RETUBED_ROOT).Path -ne $install) {
@@ -136,6 +137,7 @@ function Read-HoardingProof([string]$Role,[string]$Rescued,[string]$Profile,[has
 
 $prior = @{}
 $results = @{}
+$archive = @{}
 $plugin = [IO.File]::Open("$project/build/RetubedCoop.dll",'Open','Read','Read')
 try {
     foreach ($entry in Get-ChildItem Env:) {
@@ -167,6 +169,11 @@ try {
             if ($rescued -eq 'Release') {
                 if (!$leader.Release -or $leader.Release -cne $peer.Release) { throw 'Invalid Hoarding Meat paired door evidence.' }
                 Confirm-HoardingCheckpoint $profiles.Host
+                if ($Seed -eq 313011249) {
+                    try { Assert-ShopArchive "$project/build/lab" $id 'Hoarding' }
+                    catch { throw 'Invalid Hoarding Meat shop archive.' }
+                    $archive.Id = $id
+                }
                 Write-Host "Verified Hoarding Meat release $($leader.Release)"
             }
             $results[$rescued] = $leader
@@ -188,3 +195,5 @@ try {
     }
     foreach ($name in $prior.Keys) { [Environment]::SetEnvironmentVariable($name,$prior[$name]) }
 }
+# Publish the default-seed source only after solo guard and environment cleanup.
+if ($archive.Id) { Write-Host "[ShopArchive] hoarding=$($archive.Id)" }

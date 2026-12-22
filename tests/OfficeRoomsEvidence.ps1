@@ -12,6 +12,7 @@ $seen = [Collections.Generic.HashSet[guid]]::new()
 function Write-OfficeFixture([guid]$Fresh,[string]$Direction) {
     if (!$seen.Add($Fresh) -or $Fresh -eq [guid]::Empty) { throw 'Reused Offices profile.' }
     $steps.Add($Direction)
+    $capture.Id = $Fresh
     $level = 'extref://footlong.base/FLevel_Bunker2_Offices'
     $levelSeed = if ($expectedSeed -eq 313006320) { 1135325750 } else { 2063655034 }
     $hash = $hashes[$Direction]
@@ -25,6 +26,18 @@ function Write-OfficeFixture([guid]$Fresh,[string]$Direction) {
     $secondRoom = if ($pocket) { 'rooms=1 locks=1 position=2,6,-1,0' } else { $absent }
     foreach ($side in 'Host','Guest') {
         $folder = [IO.Directory]::CreateDirectory("$fakeProject/build/lab/Pair$side/profiles/$Fresh").FullName
+        if ($targetName) {
+            $suffix = if ($targetName -eq 'Fashion') { '2_Fashion' } else { '1_Pocket' }
+            $native = @{}
+            if (($side -eq 'Host' -and $problem -ne 'nativeMissing') -or ($side -eq 'Guest' -and $problem -eq 'nativeLeak')) {
+                $native["extref://footlong.base/FacilityFlag/FoundMerchant_$($suffix)Meat"] = 2
+            }
+            $dataFolder = [IO.Directory]::CreateDirectory("$folder/SaveData/Profile0/footlong.base").FullName
+            $nativeZip = [IO.Compression.GZipStream]::new([IO.File]::Create("$dataFolder/Flags.json.gz"),[IO.Compression.CompressionMode]::Compress)
+            $nativeWriter = [IO.StreamWriter]::new($nativeZip)
+            try { $nativeWriter.Write((@{Version=0; Data=@{Flags=$native}} | ConvertTo-Json -Depth 5 -Compress)) }
+            finally { $nativeWriter.Dispose() }
+        }
         $logs = [IO.Directory]::CreateDirectory("$fakeProject/build/lab/Pair$side/logs").FullName
         $stamp = [datetime]::new(2026,12,22,0,0,0,[DateTimeKind]::Utc).AddSeconds($seen.Count)
         $path = Join-Path $logs ('player_' + $stamp.ToString('yyyyMMdd_HHmmss',[cultureinfo]::InvariantCulture) + '.log')
@@ -69,7 +82,7 @@ function Write-OfficeFixture([guid]$Fresh,[string]$Direction) {
                 }
                 $flags = @{}
                 $flags[$keys[$targetName]] = 2
-                if ($targetName -ceq 'Pocket') { $flags[$keys[$other]] = 1 }
+                if ($expectedSeed -eq 313006320) { $flags[$keys[$other]] = 1 }
                 switch ($problem) {
                     'wrongFlag' { $flags[$keys[$targetName]] = 1 }
                     'stringFlag' { $flags[$keys[$targetName]] = '2' }
@@ -83,7 +96,11 @@ function Write-OfficeFixture([guid]$Fresh,[string]$Direction) {
                     $slot = [IO.Directory]::CreateDirectory("$folder/coop/slot-1").FullName
                     $gzip = [IO.Compression.GZipStream]::new([IO.File]::Create("$slot/WorkOrders.json.gz"),[IO.Compression.CompressionMode]::Compress)
                     $writer = [IO.StreamWriter]::new($gzip)
-                    try { $writer.Write((@{Data=@{CoopFlags=$flags}} | ConvertTo-Json -Depth 5 -Compress)) }
+                    $data = @{CoopFlags=$flags; ObjectiveProgress=@{}; RunningWorkOrdersRefs=@()
+                        TransientWorkOrdersProcTemplate=@(); CoopReceipts=@(); CoopRolls=@()}
+                    if ($problem -eq 'pending') { $data.CoopReceipts = @('unexpected') }
+                    if ($problem -eq 'extraMerchant') { $data.CoopFlags['extref://footlong.base/FacilityFlag/FoundMerchant_0_StarterMeat'] = 2 }
+                    try { $writer.Write((@{Version=0;Data=$data} | ConvertTo-Json -Depth 5 -Compress)) }
                     finally { $writer.Dispose() }
                 }
             } else {
@@ -190,11 +207,20 @@ function Test-OfficeWrapper([string]$problem,[string]$Only,[string]$faultRole='G
     $branches = if ($Only) { $Only.ToLowerInvariant() } else { 'both fashion pocket none' }
     if ($targetName) { $options.Release = $targetName; $branches = 'both' }
     $reason = $null
-    try { $output = [string[]]@(& "$fakeTests/CheckOfficeRooms.ps1" @options 6>&1) }
+    $capture = @{}
+    $messages = [Collections.Generic.List[string]]::new()
+    try { & "$fakeTests/CheckOfficeRooms.ps1" @options 6>&1 | ForEach-Object { $messages.Add([string]$_) } }
     catch {
         $reason = $_.Exception.Message
         if (!$problem -or $reason -cnotmatch '^Invalid Offices ') { throw }
     }
+    $output = $messages.ToArray()
+    $markers = @($output -cmatch '^\[ShopArchive\]')
+    if (!$problem -and $targetName -and $expectedSeed -eq 313008731) {
+        $target = $targetName.ToLowerInvariant()
+        if (!$capture.Id -or $markers.Count -ne 1 -or $markers[0] -cne "[ShopArchive] $target=$($capture.Id)" -or
+            $output[-1] -cne $markers[0]) { throw 'Wrong Offices archive source.' }
+    } elseif ($markers.Count) { throw "Unexpected Offices archive for $problem." }
     if ($problem -and !$reason) { throw "Accepted invalid Offices $problem." }
     $expected = if ($problem -eq 'conflict') { '' } elseif ($problem -eq 'guard') { 'roots guard finally' } else { "roots guard $branches finally" }
     if (($steps -join ' ') -cne $expected) { throw "Wrong Offices guard sequence ($steps)." }
@@ -221,6 +247,7 @@ try {
     $fakeScripts = [IO.Directory]::CreateDirectory("$fakeProject/scripts").FullName
     $dummy = Join-Path ([IO.Directory]::CreateDirectory("$fakeProject/build").FullName) 'RetubedCoop.dll'
     [IO.File]::WriteAllBytes($dummy,[byte[]](1,2,3))
+    Copy-Item -LiteralPath "$PSScriptRoot/ShopProfiles.ps1" -Destination $fakeTests
     Copy-Item -LiteralPath "$PSScriptRoot/CheckOfficeRooms.ps1" -Destination $fakeTests
     Set-Content -LiteralPath "$fakeTests/SoloGuard.ps1" -Value @'
 function Get-SoloRoots([string]$InstallRoot) {
@@ -235,6 +262,7 @@ function Invoke-SoloGuard([string[]]$Roots,[scriptblock]$Action) {
     try {
         if ($problem -eq 'guard') { throw 'Invalid Offices synthetic guard failure.' }
         & $Action
+        if ($problem -eq 'guardAfter') { throw 'Invalid Offices post-guard failure.' }
     } finally { $steps.Add('finally') }
 }
 '@
@@ -258,6 +286,10 @@ Write-OfficeFixture $Session $env:RETUBED_COOP_TRIAL_OFFICE_ROOM
     }
     Test-OfficeWrapper -targetName Fashion
     Test-OfficeWrapper -Only Both -targetName Pocket
+    Test-OfficeWrapper -targetName Pocket -expectedSeed 313006320
+    foreach ($fault in 'guardAfter','pending','extraMerchant','nativeMissing','nativeLeak') {
+        Test-OfficeWrapper $fault -targetName Pocket
+    }
     Test-OfficeWrapper conflict Fashion -targetName Pocket
     Test-OfficeWrapper misplaced Both
     foreach ($fault in 'wrongFlag','stringFlag','alsoFreed','stringOther','onlyOther','wrongCase','noCheckpoint',

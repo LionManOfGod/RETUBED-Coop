@@ -36,6 +36,30 @@ function Assert-ShopCheckpoint([string]$Path,[bool]$Unlocked) {
     } elseif ($entries.Count) { throw 'Unexpected merchant in empty host slot.' }
 }
 
+# Only advertise isolated release pairs that a fresh station swap can consume.
+function Assert-ShopArchive([string]$LabRoot,[guid]$Session,[string]$Target) {
+    $lab = [IO.Path]::GetFullPath($LabRoot)
+    $index = @{Pocket=1;Fashion=2;Hoarding=3}[$Target]
+    if (!$index -or $Session -eq [guid]::Empty) { throw 'Invalid merchant archive identity.' }
+    $starter = "extref://footlong.base/FacilityFlag/FoundMerchant_$($index)_$($Target)Meat"
+    Assert-ShopCheckpoint "$lab/PairHost/profiles/$Session/coop/slot-1/WorkOrders.json.gz" $true
+    foreach ($side in 'Host','Guest') {
+        $path = "$lab/Pair$side/profiles/$Session/SaveData/Profile0/footlong.base/Flags.json.gz"
+        Assert-ShopPath $path
+        $gzip = [IO.Compression.GZipStream]::new([IO.File]::OpenRead($path),[IO.Compression.CompressionMode]::Decompress)
+        $reader = [IO.StreamReader]::new($gzip)
+        try { $record = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+        $flags = $record.Data.Flags
+        $entries = @($flags.PSObject.Properties | Where-Object { $_.Name -match '/(FoundMerchant_|CannedMeat)' })
+        if (($record.Version -isnot [int] -and $record.Version -isnot [long]) -or $record.Version -ne 0 -or
+            $flags -isnot [pscustomobject] -or $entries.Count -ne [int]($side -eq 'Host') -or
+            ($side -eq 'Host' -and ($entries[0].Name -cne $starter -or $entries[0].Value -ne 2 -or
+                ($entries[0].Value -isnot [int] -and $entries[0].Value -isnot [long])))) {
+            throw 'Invalid original native merchant flags.'
+        }
+    }
+}
+
 function Assert-ShopDisk([string]$Profile,[bool]$Unlocked) {
     $file = Join-Path $Profile $nativeFile
     Assert-ShopPath $file

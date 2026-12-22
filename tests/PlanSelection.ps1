@@ -222,10 +222,10 @@ foreach ($plan in @(@{},@{Work='C2';Related=$true},@{Work='C3';Related=$true},
         [regex]::Matches($commands,'CheckShopRestore\.ps1').Count -ne 5 -or
         !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 for both local directions') -or
         !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 -HostCheckpoint <starter> -Repeat') -or
-        !$shop[0].Action.Contains('./tests/BuildMenuExercise.ps1') -or
+        [regex]::Matches($commands,'BuildMenuExercise\.ps1').Count -ne 1 -or
         !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -HeldScanner,') -or
         $commands.IndexOf('BuildMenuExercise.ps1') -gt $commands.IndexOf('CheckMenuShop.ps1') -or
-        [regex]::Matches($commands,'CheckMenuShop\.ps1').Count -ne 5 -or
+        [regex]::Matches($shop[0].Action,'CheckMenuShop\.ps1').Count -ne 5 -or
         !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -SwapRoles -NativeStarter') -or
         !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -Travel') -or
         !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -ActiveQuit') -or
@@ -243,6 +243,17 @@ if ($merchants.Count -ne 1 -or !$merchants[0].Action.Contains('./tests/CheckStar
 }
 foreach ($case in './tests/CheckStarterMeat.ps1 -RescuedRole Release','./tests/CheckOfficeRooms.ps1 -Release Fashion','./tests/CheckOfficeRooms.ps1 -Release Pocket','./tests/CheckHoardingMeat.ps1 -RescuedRole Release') {
     if (!$merchants[0].Action.Contains($case)) { throw "Missing merchant check $case" }
+}
+foreach ($name in 'Pocket','Fashion','Hoarding') {
+    $id = $name.ToLowerInvariant()
+    $action = $merchants[0].Action
+    $marker = "[ShopArchive] $id=<$id>"
+    $command = "./tests/CheckMenuShop.ps1 -HostCheckpoint <$id> -SwapRoles -Merchant $name"
+    if ($action.IndexOf($marker) -le $action.IndexOf('BuildMenuExercise.ps1') -or
+        $action.IndexOf($command) -le $action.IndexOf($marker) -or
+        [regex]::Matches($action,[regex]::Escape($command)).Count -ne 1) {
+        throw "Missing or duplicated $name checkpoint consumption."
+    }
 }
 # Mixed includes the reverse layout. Cold replay needs a fresh unrescued
 # guest and a closed entrance, so keep it separate from the mixed pair.

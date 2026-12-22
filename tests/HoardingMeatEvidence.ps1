@@ -12,6 +12,7 @@ $seen = [Collections.Generic.HashSet[guid]]::new()
 function Write-HoardingFixture([guid]$Fresh,[string]$Direction) {
     if (!$seen.Add($Fresh) -or $Fresh -eq [guid]::Empty) { throw 'Reused Hoarding Meat profile.' }
     $steps.Add($Direction)
+    $capture.Id = $Fresh
     $enabled = $Direction -cin 'guest','release'
     $effective = if ($enabled) { 1 } else { 2 }
     $placement = if ($enabled) { 'rooms=1 locks=2 position=-4,3,0,2' } else { 'rooms=0 locks=0 position=none' }
@@ -19,6 +20,18 @@ function Write-HoardingFixture([guid]$Fresh,[string]$Direction) {
     $hash = if ($enabled -or $problem -eq 'identical') { 'A494C8EC' } else { '705BC31F' }
     foreach ($side in 'Host','Guest') {
         $folder = [IO.Directory]::CreateDirectory("$fakeProject/build/lab/Pair$side/profiles/$Fresh").FullName
+        if ($Direction -eq 'release') {
+            $suffix = '3_Hoarding'
+            $native = @{}
+            if (($side -eq 'Host' -and $problem -ne 'nativeMissing') -or ($side -eq 'Guest' -and $problem -eq 'nativeLeak')) {
+                $native["extref://footlong.base/FacilityFlag/FoundMerchant_$($suffix)Meat"] = 2
+            }
+            $dataFolder = [IO.Directory]::CreateDirectory("$folder/SaveData/Profile0/footlong.base").FullName
+            $nativeZip = [IO.Compression.GZipStream]::new([IO.File]::Create("$dataFolder/Flags.json.gz"),[IO.Compression.CompressionMode]::Compress)
+            $nativeWriter = [IO.StreamWriter]::new($nativeZip)
+            try { $nativeWriter.Write((@{Version=0; Data=@{Flags=$native}} | ConvertTo-Json -Depth 5 -Compress)) }
+            finally { $nativeWriter.Dispose() }
+        }
         $logs = [IO.Directory]::CreateDirectory("$fakeProject/build/lab/Pair$side/logs").FullName
         $path = Join-Path $logs ('player_20261222_00{0:0000}.log' -f $seen.Count)
         $flag = if ($side -eq $Direction) { 2 } else { 1 }
@@ -63,7 +76,11 @@ function Write-HoardingFixture([guid]$Fresh,[string]$Direction) {
                     $slot = [IO.Directory]::CreateDirectory("$folder/coop/slot-1").FullName
                     $gzip = [IO.Compression.GZipStream]::new([IO.File]::Create("$slot/WorkOrders.json.gz"),[IO.Compression.CompressionMode]::Compress)
                     $writer = [IO.StreamWriter]::new($gzip)
-                    try { $writer.Write((@{Data=@{CoopFlags=@{$key=$progress}}} | ConvertTo-Json -Depth 5 -Compress)) }
+                    $data = @{CoopFlags=@{$key=$progress}; ObjectiveProgress=@{}; RunningWorkOrdersRefs=@()
+                        TransientWorkOrdersProcTemplate=@(); CoopReceipts=@(); CoopRolls=@()}
+                    if ($problem -eq 'pending') { $data.CoopReceipts = @('unexpected') }
+                    if ($problem -eq 'extraMerchant') { $data.CoopFlags['extref://footlong.base/FacilityFlag/FoundMerchant_0_StarterMeat'] = 2 }
+                    try { $writer.Write((@{Version=0;Data=$data} | ConvertTo-Json -Depth 5 -Compress)) }
                     finally { $writer.Dispose() }
                 }
             } else {
@@ -163,11 +180,20 @@ function Test-HoardingWrapper([string]$problem,[string]$Only,[string]$faultRole=
     if ($Only) { $options.RescuedRole = $Only }
     $branches = if ($Only) { $Only.ToLowerInvariant() } else { 'guest host' }
     $reason = $null
-    try { $output = [string[]]@(& "$fakeTests/CheckHoardingMeat.ps1" @options 6>&1) }
+    $capture = @{}
+    $messages = [Collections.Generic.List[string]]::new()
+    try { & "$fakeTests/CheckHoardingMeat.ps1" @options 6>&1 | ForEach-Object { $messages.Add([string]$_) } }
     catch {
         $reason = $_.Exception.Message
         if (!$problem -or $reason -cnotmatch '^Invalid Hoarding Meat ') { throw }
     }
+    $output = $messages.ToArray()
+    $markers = @($output -cmatch '^\[ShopArchive\]')
+    if (!$problem -and ($Only -eq 'Release') -and $expectedSeed -eq 313011249) {
+        $target = 'hoarding'
+        if (!$capture.Id -or $markers.Count -ne 1 -or $markers[0] -cne "[ShopArchive] $target=$($capture.Id)" -or
+            $output[-1] -cne $markers[0]) { throw 'Wrong Hoarding Meat archive source.' }
+    } elseif ($markers.Count) { throw "Unexpected Hoarding Meat archive for $problem." }
     if ($problem -and !$reason) { throw "Accepted invalid Hoarding Meat $problem." }
     $expected = if ($problem -eq 'guard') { 'roots guard finally' } else { "roots guard $branches finally" }
     if (($steps -join ' ') -cne $expected) { throw "Wrong Hoarding Meat guard sequence ($steps)." }
@@ -193,6 +219,7 @@ try {
     $fakeScripts = [IO.Directory]::CreateDirectory("$fakeProject/scripts").FullName
     $dummy = Join-Path ([IO.Directory]::CreateDirectory("$fakeProject/build").FullName) 'RetubedCoop.dll'
     [IO.File]::WriteAllBytes($dummy,[byte[]](1,2,3))
+    Copy-Item -LiteralPath "$PSScriptRoot/ShopProfiles.ps1" -Destination $fakeTests
     Copy-Item -LiteralPath "$PSScriptRoot/CheckHoardingMeat.ps1" -Destination $fakeTests
     Set-Content -LiteralPath "$fakeTests/SoloGuard.ps1" -Value @'
 function Get-SoloRoots([string]$InstallRoot) {
@@ -207,6 +234,7 @@ function Invoke-SoloGuard([string[]]$Roots,[scriptblock]$Action) {
     try {
         if ($problem -eq 'guard') { throw 'Invalid Hoarding Meat synthetic guard failure.' }
         & $Action
+        if ($problem -eq 'guardAfter') { throw 'Invalid Hoarding Meat post-guard failure.' }
     } finally { $steps.Add('finally') }
 }
 '@
@@ -228,6 +256,9 @@ Write-HoardingFixture $Session $env:RETUBED_COOP_TRIAL_HOARDING_ROOM
     Test-HoardingWrapper -Only Host
     Test-HoardingWrapper -Only Release
     Test-HoardingWrapper -Only Release -Alternate
+    foreach ($fault in 'guardAfter','pending','extraMerchant','nativeMissing','nativeLeak') {
+        Test-HoardingWrapper $fault Release
+    }
     Test-HoardingWrapper misplaced Guest
     foreach ($fault in 'missingNative','wrongAsset','wrongLevel','wrongReader','unlocked','downedId','heldId','wrongFlag',
         'stringFlag','otherFlag','noCheckpoint','sameDoor','doorRange','readerRange','zeroCard','overflowCard','sameCard',

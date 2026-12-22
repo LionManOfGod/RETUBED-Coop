@@ -8,6 +8,7 @@ if ($errors) { throw $errors[0] }
 foreach ($fn in $tree.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]},$false)) {
     if ($fn.Name -in 'Confirm-MenuLoader',
         'New-MenuRoot','Get-MenuStartInfo','Assert-MenuBarriers','Assert-MenuLog',
+        'Get-MenuMerchantFlag','Assert-MenuCheckpoint','Read-MenuSave','Assert-MenuMerchantDisk',
         'Assert-MenuQuit','Assert-MenuTravel','Assert-MenuCompanion','Assert-MenuSlots','Get-MenuBarrierHint','Get-MenuFailureHint','Invoke-MenuPair') {
         . ([scriptblock]::Create($fn.Extent.Text))
     }
@@ -129,10 +130,73 @@ function Test-MenuSwapProof([string]$Side,[string]$Root,[string]$Path,[string[]]
     [IO.File]::WriteAllLines($Path,[string[]]($proof -creplace 'cycle=2 scene=-777','cycle=2 scene=-888'))
     Expect-MenuError { Assert-MenuLog $Side $Root $Started } "Wrong $Side menu identities."
     [IO.File]::WriteAllLines($Path,[string[]]$proof)
+    Test-MerchantChoice $Side $Root $Path $proof $Started
+    [IO.File]::WriteAllLines($Path,[string[]]$proof)
     $flags = "$Root/profiles/$run/$nativeFile"
     Write-JsonGzip $flags @{Flags=@{$starter=2}}
     Expect-MenuError { Assert-MenuLog $Side $Root $Started } 'Native Starter flag no longer absent.'
     Write-JsonGzip $flags @{Flags=@{}}
+}
+
+function Test-MerchantChoice([string]$Side,[string]$Root,[string]$Path,[string[]]$SwapProof,[datetime]$Started) {
+    $profile = "$Root/profiles/$run"
+    $registration = [int]($Side -eq 'Host')
+    $bits = @{Hoarding=16; Pocket=4; Fashion=8}
+    foreach ($merchant in $bits.Keys) {
+        $vars = (Get-MenuStartInfo $Root).EnvironmentVariables
+        if ($vars['RETUBED_MENU_MERCHANT'] -cne $merchant -or $vars['RETUBED_MENU_SWAP_ROLES'] -cne $run) {
+            throw 'Missing merchant swap selection.'
+        }
+        $bit = $bits[$merchant]
+        $proof = @(foreach ($line in $SwapProof) {
+            $line
+            if ($line -cmatch '^\[MenuShop\] (active|PASS retired) (role=\w+ cycle=([12])) ') {
+                $key = $Matches[2]
+                $mask = if ($Matches[3] -eq '1') { $bit } else { 0 }
+                if ($Matches[1] -ceq 'active') {
+                    "[MenuMerchant] active $key target=$merchant bit=$bit mask=$mask registered=$registration"
+                } else {
+                    "[MenuMerchant] PASS restored $key target=$merchant registered=$registration locked=4"
+                }
+            }
+        })
+        [IO.File]::WriteAllLines($Path,[string[]]$proof)
+        Assert-MenuLog $Side $Root $Started
+        foreach ($fault in 'target','bit','mask','count','registration','missing') {
+            $bad = switch ($fault) {
+                'target' { $proof -replace 'target=\w+','target=Other' }
+                'bit' { $proof -replace 'bit=\d+','bit=2' }
+                'mask' { $proof -replace 'mask=0 registered','mask=4 registered' }
+                'count' { $proof -replace 'locked=4','locked=3' }
+                'registration' { $proof -replace "registered=$registration locked","registered=$(1-$registration) locked" }
+                'missing' { $proof -cnotmatch '^\[MenuMerchant\] active ' }
+            }
+            [IO.File]::WriteAllLines($Path,[string[]]$bad)
+            Expect-MenuError { Assert-MenuLog $Side $Root $Started } "Invalid $Side merchant"
+        }
+        $flag = Get-MenuMerchantFlag $merchant
+        $sample = "$Root/sample/WorkOrders.json.gz"
+        $record = @{CoopFlags=@{$flag=2}; ObjectiveProgress=@{}; RunningWorkOrdersRefs=@()
+            TransientWorkOrdersProcTemplate=@(); CoopReceipts=@(); CoopRolls=@()}
+        Write-JsonGzip $sample $record
+        Assert-MenuCheckpoint $sample
+        $record.CoopFlags[$starter] = 2
+        Write-JsonGzip $sample $record
+        Expect-MenuError { Assert-MenuCheckpoint $sample } 'Expected only the saved Starter merchant.'
+        Write-JsonGzip "$profile/$nativeFile" @{Flags=@{$flag=2}}
+        Assert-MenuMerchantDisk $profile $true $true
+        Expect-MenuError { Assert-MenuMerchantDisk $profile $false $false } 'Wrong native merchant rescue.'
+        Write-JsonGzip "$profile/$nativeFile" @{Flags=@{}}
+        Expect-MenuError { Assert-MenuMerchantDisk $profile $true $true } 'Wrong native merchant rescue.'
+        $stores = Join-Path (Split-Path -Parent "$profile/$nativeFile") 'Stores.json.gz'
+        $store = $flag.Replace('/FacilityFlag/FoundMerchant_','/Store/StoreHub_')
+        Write-JsonGzip $stores @{storeStates=@{$store=@{}}}
+        Expect-MenuError { Assert-MenuMerchantDisk $profile $false $false } 'Native merchant stock changed.'
+        Remove-Item -LiteralPath $stores
+    }
+    [IO.File]::WriteAllLines($Path,[string[]]$proof)
+    $merchant = $null
+    Expect-MenuError { Assert-MenuLog $Side $Root $Started } "Unexpected $Side merchant proof."
 }
 
 function Test-NativeMenuSwap {
@@ -456,6 +520,7 @@ try {
     $travel = $false
     $nativeStarter = $false
     $activeQuit = $false
+    $merchant = $null
     $travelPair = @{}
     $source = "$lab/fixture/WorkOrders.json.gz"
     $files = @{}
@@ -496,7 +561,7 @@ try {
             $vars['RETUBED_COOP_SLOT'] -cne '1' -or $vars['RETUBED_COOP_DATA'] -cne $profile -or $vars['RECOMPLAUNCHER_DATA'] -cne $root -or
             $vars.ContainsKey('RETUBED_COOP_MENU_SHOPS') -or $vars['RETUBED_MENU_EXERCISE'] -cne $run -or
             $vars['RETUBED_COOP_SMOKE'] -cne '0' -or $vars['RETUBED_COOP_PAIR'] -cne '0' -or
-            $vars.ContainsKey('RETUBED_MENU_HELD_SCANNER') -or $vars.ContainsKey('RETUBED_MENU_SWAP_ROLES') -or $vars.ContainsKey('RETUBED_MENU_ACTIVE_QUIT') -or $vars.ContainsKey('RETUBED_MENU_TRAVEL') -or $vars.ContainsKey('RETUBED_MENU_NATIVE_STARTER') -or
+            $vars.ContainsKey('RETUBED_MENU_MERCHANT') -or $vars.ContainsKey('RETUBED_MENU_HELD_SCANNER') -or $vars.ContainsKey('RETUBED_MENU_SWAP_ROLES') -or $vars.ContainsKey('RETUBED_MENU_ACTIVE_QUIT') -or $vars.ContainsKey('RETUBED_MENU_TRAVEL') -or $vars.ContainsKey('RETUBED_MENU_NATIVE_STARTER') -or
             $vars.ContainsKey('RETUBED_COOP_HOST') -or ($vars.Keys -like 'RETUBED_COOP_TRIAL_*') -or
             !$info.Arguments.Contains($profile)) { throw 'Wrong child settings.' }
         Write-JsonGzip "$profile/$nativeFile" @{ Flags=@{} }
@@ -525,6 +590,7 @@ try {
     }
     if ($travelPair.Count -ne 2) { throw 'Incomplete travel pair.' }
     Write-Host 'PASS synthetic menu travel, layout, ownership, barriers and fresh shop after extraction.'
+    Write-Host 'PASS synthetic Hoarding, Pocket and Fashion swap masks, registration, stock and native flags.'
     Test-NativeMenuSwap
     Write-Host 'PASS synthetic unlocked native role swap, visibility, retained sellers and box counts.'
     Test-MenuSwapSlots

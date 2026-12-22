@@ -2,6 +2,20 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 merchant role reversal
+
+On December 22, 2026, three fresh station pairs reused separate archived
+release checkpoints after checking both source logs and saved flags. Co-op
+build `4B38601D4699530ECABCAF6B4C3F7F1A017EE0189BB26971812ADACC54D7963D`
+and companion `0700E9085515320FD7AD13FF9D6312F210F6B69A6BD0C3C499EB8A6D37AC1265`
+passed Hoarding at 040748/040800, Pocket at 040831/040843 and Fashion at
+040914/040926. Each party saw just the rescued seller, switched roles,
+then saw all four stores locked on the empty host slot. Both clients
+restored the original spawner registration and tills. Source checks and
+all solo guards passed (`menuSellers72a.log`). Local compatibility checks
+passed in 132 seconds (`merchantLocal72.log`). These runs did not purchase
+stock or test ongoing dialogue.
+
 ## Protocol 72 host shops in the Lobby
 
 On December 22, 2026, build

@@ -1,7 +1,14 @@
 # Test-only sidecar. Build scripts/Build.ps1 and tests/BuildMenuExercise.ps1 first.
 # Each run has two independent non-smoke menu loaders and one shared barrier folder.
 [CmdletBinding()]
-param([Parameter(Mandatory)][guid]$HostCheckpoint,[switch]$HeldScanner,[switch]$SwapRoles,[switch]$Travel,[switch]$NativeStarter,[switch]$ActiveQuit)
+param([Parameter(Mandatory)][guid]$HostCheckpoint,[switch]$HeldScanner,[switch]$SwapRoles,[switch]$Travel,[switch]$NativeStarter,[switch]$ActiveQuit,
+      [ValidateSet('Hoarding','Pocket','Fashion')][string]$Merchant)
+if ($Merchant) {
+    if (!$SwapRoles -or $HeldScanner -or $ActiveQuit -or $NativeStarter -or $Travel) {
+        throw 'Merchant requires SwapRoles alone.'
+    }
+    $Merchant = ('Hoarding','Pocket','Fashion' -eq $Merchant)[0]
+}
 if ($ActiveQuit -and ($NativeStarter -or $HeldScanner -or $Travel -or $SwapRoles)) { throw 'ActiveQuit requires a dedicated menu pair.' }
 if ($NativeStarter -and (!$SwapRoles -or $HeldScanner -or $Travel)) { throw 'NativeStarter requires SwapRoles alone.' }
 if ($Travel -and ($SwapRoles -or $HeldScanner)) { throw 'Travel requires a dedicated menu pair.' }
@@ -11,7 +18,7 @@ $install = Split-Path -Parent (Split-Path -Parent $project)
 if ($env:RETUBED_ROOT -and (Resolve-Path -LiteralPath $env:RETUBED_ROOT).Path -ne $install) {
     throw 'Expected RETUBED beside ModDev.'
 }
-if ($HostCheckpoint -eq [guid]::Empty) { throw 'Provide a Starter release checkpoint.' }
+if ($HostCheckpoint -eq [guid]::Empty) { throw 'Provide a merchant release checkpoint.' }
 $lab = [IO.Path]::GetFullPath("$project/build/lab")
 $starter = 'extref://footlong.base/FacilityFlag/FoundMerchant_0_StarterMeat'
 $nativeFile = 'SaveData/Profile0/footlong.base/Flags.json.gz'
@@ -33,6 +40,91 @@ $pins = [Collections.Generic.List[IO.FileStream]]::new()
 $source = "$lab/PairHost/profiles/$HostCheckpoint/coop/slot-1/WorkOrders.json.gz"
 
 . "$PSScriptRoot/ShopProfiles.ps1"
+
+function Get-MenuMerchantFlag([string]$Target) {
+    $index = @{ Pocket=1; Fashion=2; Hoarding=3 }[$Target]
+    if (!$index) { throw 'Unknown menu merchant.' }
+    "extref://footlong.base/FacilityFlag/FoundMerchant_$($index)_$($Target)Meat"
+}
+
+function Assert-MenuCheckpoint([string]$Path) {
+    # ShopProfiles validates exactly one saved rescue. Scope its expected key
+    # to this call so native Starter checks retain their original meaning.
+    if ($Merchant) { $starter = Get-MenuMerchantFlag $Merchant }
+    Assert-ShopCheckpoint $Path $true
+}
+
+function Read-MenuSave([string]$Path) {
+    Assert-ShopPath $Path
+    $gzip = [IO.Compression.GZipStream]::new([IO.File]::OpenRead($Path),[IO.Compression.CompressionMode]::Decompress)
+    $reader = [IO.StreamReader]::new($gzip)
+    try { $record = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+    if (($record.Version -isnot [int] -and $record.Version -isnot [long]) -or $record.Version -ne 0) {
+        throw 'Invalid menu save version.'
+    }
+    $record.Data
+}
+
+function Assert-MenuMerchantDisk([string]$Profile,[bool]$Released,[bool]$Archive) {
+    $path = Join-Path $Profile $nativeFile
+    $flags = (Read-MenuSave $path).Flags
+    if ($flags -isnot [pscustomobject]) { throw 'Invalid native menu flags.' }
+    $entries = @($flags.PSObject.Properties | Where-Object { $_.Name -match '/(FoundMerchant_|CannedMeat)' })
+    if ($entries.Count -ne [int]$Released -or ($Released -and ($entries[0].Name -cne (Get-MenuMerchantFlag $Merchant) -or
+        ($entries[0].Value -isnot [int] -and $entries[0].Value -isnot [long]) -or $entries[0].Value -ne 2))) {
+        throw 'Wrong native merchant rescue.'
+    }
+    if ($Archive) { return }
+    $stores = Join-Path (Split-Path -Parent $path) 'Stores.json.gz'
+    if (!(Test-Path -LiteralPath $stores -ErrorAction Stop)) { return }
+    $stock = (Read-MenuSave $stores).storeStates
+    if ($stock -isnot [pscustomobject] -or ($stock.PSObject.Properties.Name -match '/Store/(Store_Starter|StoreHub_[123]_(Pocket|Fashion|Hoarding)Meat)$')) {
+        throw 'Native merchant stock changed.'
+    }
+}
+
+function Assert-MenuRelease([string]$TestRoot,[guid]$Id) {
+    # Load only the two pure proof readers. The release launcher is never run.
+    $office = $Merchant -ne 'Hoarding'
+    if ($office) {
+        $scriptName='CheckOfficeRooms.ps1'; $kind='Office'; $release=$Merchant
+        $seed=313008731; $levelSeed=2063655034
+    } else {
+        $scriptName='CheckHoardingMeat.ps1'; $kind='Hoarding'
+        $seed=313011249; $levelSeed=1694457695
+    }
+    $errors = $null
+    $tree = [Management.Automation.Language.Parser]::ParseFile("$TestRoot/$scriptName",[ref]$null,[ref]$errors)
+    $functions = @($tree.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -cin "Read-$($kind)Proof","Read-$($kind)Release"},$false))
+    if ($errors -or $functions.Count -ne 2) { throw 'Missing merchant release readers.' }
+    foreach ($fn in $functions) { . ([scriptblock]::Create($fn.Extent.Text)) }
+    function Get-OfficeLogs([string]$Role) { $archiveLogs[$Role] }
+    function Get-HoardingLogs([string]$Role) { $archiveLogs[$Role] }
+    $archiveLogs = @{}
+    $proofs = @{}
+    foreach ($side in 'Host','Guest') {
+        $profile = [IO.Path]::GetFullPath("$lab/Pair$side/profiles/$Id")
+        Assert-MenuMerchantDisk $profile ($side -eq 'Host') $true
+        $folder = "$lab/Pair$side/logs"
+        Assert-ShopPath $folder
+        $marker = "[Recomp] user data folder (-recomp-userdata): $profile"
+        $logs = @(foreach ($file in Get-ChildItem -LiteralPath $folder -File -Filter 'player_*.log') {
+            if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            if (Select-String -LiteralPath $file.FullName -SimpleMatch $marker -Quiet) { $file }
+        })
+        if ($logs.Count -ne 1) { throw "Expected one archived $side merchant release." }
+        Assert-ShopPath "$($logs[0].FullName).summary.txt"
+        $archiveLogs[$side] = $logs[0]
+        $proofs[$side] = if ($office) { Read-OfficeProof $side Both $profile @{} }
+                         else { Read-HoardingProof $side Release $profile @{} }
+    }
+    foreach ($field in 'Placement','Rooms','Layout','Generation','Release') {
+        if (!$proofs.Host.$field -or $proofs.Host.$field -cne $proofs.Guest.$field) {
+            throw 'Mismatched paired merchant release.'
+        }
+    }
+}
 
 function Assert-MenuCompanion([string]$ProjectRoot) {
     $output = "$ProjectRoot/build/MenuExercise72.dll"
@@ -99,7 +191,7 @@ function New-MenuRoot([string]$Side) {
         Assert-ShopPath $slot -Create
         $copy = "$slot/WorkOrders.json.gz"
         [IO.File]::Copy($source,$copy,$false)
-        Assert-ShopCheckpoint $copy $true
+        Assert-MenuCheckpoint $copy
         if ((Get-FileHash -LiteralPath $copy).Hash -cne $sourceHash) { throw 'Wrong menu checkpoint.' }
     }
     $root
@@ -133,6 +225,7 @@ function Get-MenuStartInfo([string]$Root) {
         RETUBED_LOGS=[IO.Path]::GetFullPath("$Root/logs"); RECOMPLAUNCHER_DATA=$Root
     }
     if ($Travel) { $settings.RETUBED_MENU_TRAVEL = $run }
+    if ($Merchant) { $settings.RETUBED_MENU_MERCHANT = $Merchant }
     if ($ActiveQuit) { $settings.RETUBED_MENU_ACTIVE_QUIT = $run }
     if ($NativeStarter) { $settings.RETUBED_MENU_NATIVE_STARTER = $run }
     if ($SwapRoles) { $settings.RETUBED_MENU_SWAP_ROLES = $run }
@@ -308,7 +401,7 @@ function Assert-MenuBarriers([datetime]$Started) {
 }
 
 function Assert-MenuSlots([hashtable]$PairRoots) {
-    Assert-ShopCheckpoint "$($PairRoots.Host)/coop/slot-1/WorkOrders.json.gz" $true
+    Assert-MenuCheckpoint "$($PairRoots.Host)/coop/slot-1/WorkOrders.json.gz"
     if (!$SwapRoles) { return }
     Assert-ShopCheckpoint "$($PairRoots.Guest)/coop/slot-1/WorkOrders.json.gz" $false
     $ids = [Collections.Generic.HashSet[guid]]::new()
@@ -417,7 +510,9 @@ function Assert-MenuLog([string]$Side,[string]$Root,[datetime]$Started,[hashtabl
     }
     if (!$ActiveQuit -and ($lines -cmatch '^\[MenuQuit\]')) { throw "Unexpected $Side quit proof." }
     if (!$NativeStarter -and ($lines -cmatch '^\[NativeStarter\]')) { throw "Unexpected $Side native proof." }
+    if (!$Merchant -and ($lines -cmatch '^\[MenuMerchant\]')) { throw "Unexpected $Side merchant proof." }
     Assert-ShopDisk $profile ([bool]$NativeStarter)
+    if ($Merchant) { Assert-MenuMerchantDisk $profile $false $false }
     if (Test-Path -LiteralPath "$profile/coop") { throw "Unexpected $Side smoke data." }
     if ($Travel) {
         Assert-MenuTravel $Side $lines $Proof
@@ -425,7 +520,7 @@ function Assert-MenuLog([string]$Side,[string]$Root,[datetime]$Started,[hashtabl
         return
     }
     if ($lines -cmatch '^\[Campaign\] Generated|^\[MenuTravel\]') { throw "Unclean $Side menu trial." }
-    $events = @($lines -cmatch '^\[(MenuShop|Scanner|NativeStarter|MenuQuit)\]|^\[Hub\] (Hosting from respawner station|Private unicast room joined|PASS guest emerged from central respawner)')
+    $events = @($lines -cmatch '^\[(MenuShop|Scanner|NativeStarter|MenuQuit|MenuMerchant)\]|^\[Hub\] (Hosting from respawner station|Private unicast room joined|PASS guest emerged from central respawner)')
     $at = 0
     $number = '-?[1-9][0-9]*'
     if ($NativeStarter) {
@@ -454,6 +549,15 @@ function Assert-MenuLog([string]$Side,[string]$Root,[datetime]$Started,[hashtabl
         }
         if ($cycle -eq 1) { $identity = $Matches[1]; $actor = $Matches[2] }
         elseif ($identity -cne $Matches[1] -or (!$NativeStarter -and $actor -ceq $Matches[2])) { throw "Wrong $Side menu identities." }
+        if ($Merchant) {
+            $bit = @{Pocket=4; Fashion=8; Hoarding=16}[$Merchant]
+            $mask = if ($swapped) { 0 } else { $bit }
+            if ($events[$at++] -cnotmatch "^\[MenuMerchant\] active $prefix target=$Merchant bit=$bit mask=$mask registered=([01])$") {
+                throw "Invalid $Side merchant mask."
+            }
+            if ($cycle -eq 1) { $registration = $Matches[1] }
+            elseif ($registration -cne $Matches[1]) { throw "Changed $Side merchant registration." }
+        }
         if ($swapped -and $events[$at++] -cne "[MenuShop] PASS swapped $prefix profile=True fresh=True mask=0 stash=0 balance=0") {
             throw "Invalid $Side swapped campaign."
         }
@@ -478,6 +582,9 @@ function Assert-MenuLog([string]$Side,[string]$Root,[datetime]$Started,[hashtabl
             ($NativeStarter -and $events[$at++] -cne "[NativeStarter] PASS restored $prefix raw=2 visible=True boxes=$boxes")) {
             throw "Invalid $Side menu retirement."
         }
+        if ($Merchant -and $events[$at++] -cne "[MenuMerchant] PASS restored $prefix target=$Merchant registered=$registration locked=4") {
+            throw "Invalid $Side merchant restoration."
+        }
     }
     if ($events.Count -ne $at) { throw "Extra $Side menu proof." }
     Write-Host "PASS $Side menu proof $($log[0].Name)"
@@ -488,7 +595,7 @@ if ($active) { throw 'Close the game before this isolated test.' }
 foreach ($path in $python,"$game/launch.py","$game/winhttp.dll","$game/RETUBED.exe") {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing menu dependency: $path" }
 }
-Assert-ShopCheckpoint $source $true
+Assert-MenuCheckpoint $source
 Assert-MenuCompanion $project
 try {
     foreach ($path in @($files.Values) + @($source)) {
@@ -496,6 +603,7 @@ try {
         $pins.Add($stream)
         if (!$stream.Length) { throw 'Empty menu input.' }
     }
+    if ($Merchant) { Assert-MenuRelease $PSScriptRoot $HostCheckpoint }
     & "$PSScriptRoot/CheckLabBuild.ps1" -Project $project
     Assert-MenuCompanion $project
     foreach ($name in $files.Keys) { $hashes[$name] = (Get-FileHash -LiteralPath $files[$name]).Hash }
@@ -526,10 +634,11 @@ try {
         }
     } finally {
         Assert-ShopPath $source
-        if ((Get-FileHash -LiteralPath $source).Hash -cne $sourceHash) { throw 'Starter source changed.' }
+        if ((Get-FileHash -LiteralPath $source).Hash -cne $sourceHash) { throw 'Menu source changed.' }
     }
     if ($NativeStarter) { Write-Host 'PASS both native Starter sellers and box counts restored after a hidden second campaign.' }
-    if ($SwapRoles) { Write-Host 'PASS reversed station roles with a fresh campaign and no co-op Starter unlock on the new host.' }
+    if ($Merchant) { Write-Host "PASS $Merchant release and reversed empty campaign with four native stores locked." }
+    elseif ($SwapRoles) { Write-Host 'PASS reversed station roles with a fresh campaign and no co-op Starter unlock on the new host.' }
     if ($HeldScanner) { Write-Host 'PASS both peers deferred cleanup while holding the scanner and released it before rejoining.' }
     $route = if ($ActiveQuit) { 'active host quit with one final checkpoint and clean guest exit' } elseif ($Travel) { 'station to Upper Reach and back with a fresh shop' } else { 'same-scene station reconnect' }
     Write-Host "PASS $route, co-op SHA256=$($hashes['RetubedCoop.dll']) companion SHA256=$($hashes['MenuExercise72.dll'])"

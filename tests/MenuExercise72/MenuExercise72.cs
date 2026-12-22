@@ -115,6 +115,13 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             Require(string.IsNullOrEmpty(quitSelection) ||
                 (quitSelection==token && !nativeStarter && !travel && !swapRoles && !exerciseScanner),"Wrong active quit selection");
             activeQuit=quitSelection==token;
+            string selection=Env("RETUBED_MENU_MERCHANT");
+            if (!string.IsNullOrEmpty(selection))
+            {
+                target=Array.IndexOf(Merchants,selection);
+                Require(target>0 && swapRoles && !exerciseScanner && !nativeStarter && !travel && !activeQuit,
+                    "Wrong merchant selection");
+            }
             clock.Start();
             Require(Setting("MENU")=="1" && Setting("SMOKE")=="0" && Setting("PAIR")=="0" &&
                 Setting("SLOT")=="1" && Setting("CAMPAIGN")=="1" && Setting("VOICE")=="Off" &&
@@ -315,12 +322,69 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             "Original saved inventory changed");
     }
 
+    // The swap uses one archived host rescue. Both native profiles start locked.
+    static readonly string[] Merchants={"Starter","Pocket","Fashion","Hoarding"};
+    int target;
+    string Target => Merchants[target];
+    uint TargetBit => 2u<<target;
+    static string Suffix(int i) => $"{i}_{Merchants[i]}Meat";
+    static string StoreKey(int i) => "extref://footlong.base/Store/"+(i==0?"Store_Starter":"StoreHub_"+Suffix(i));
+    (Store Shop,SosigNPCSpawner Npc,int Count)[] gated;
+
+    bool CaptureGated(Scene current)
+    {
+        var stores=Object.FindObjectsByType<Store>(FindObjectsInactive.Include,FindObjectsSortMode.None)
+            .Where(s=>s && s.gameObject.scene==current).ToArray();
+        gated=new (Store,SosigNPCSpawner,int)[Merchants.Length];
+        for (int i=0;i<gated.Length;i++)
+        {
+            var root=stores.SingleOrDefault(s=>s.storeDef.RefId==StoreKey(i));
+            if (!root || !Runtime("Ready",root)) return false;
+            var npc=(SosigNPCSpawner)Get(root,"merchant");
+            int count=SosigNPCSpawner.All.Count(n=>ReferenceEquals(n,npc));
+            Require(npc && count<=1,"Missing or duplicate native merchant");
+            gated[i]=(root,npc,count);
+        }
+        return true;
+    }
+
+    void CheckGated(uint mask)
+    {
+        var location=Singleton<FlagManager>.I.SaveDataLocation;
+        Require(SaveManager.CurrentProfile.TryGetComponent<FlagManager.FlagsSaveData>(
+            location.Namespace,location.Name,out var flags),"Missing native merchant data");
+        for (int i=0;i<gated.Length;i++)
+        {
+            var (root,npc,count)=gated[i];
+            bool visible=(mask & (2u<<i))!=0;
+            string key="extref://footlong.base/FacilityFlag/FoundMerchant_"+Suffix(i);
+            string identity="extref://footlong.base/"+(i==0?"":"NPCIdentity/")+"ID_"+Merchants[i]+"Meat";
+            Require(root && root.gameObject.scene.handle==scene && root.storeDef.RefId==StoreKey(i) &&
+                root.storeDef.TryGetAsset(out var def) && def.facilityFlag.RefId==key &&
+                !flags.Flags.Keys.Any(k=>k.RefId==key) && Runtime("Ready",root) &&
+                root.gameObject.activeSelf==visible && root.isActiveAndEnabled==visible &&
+                npc && ReferenceEquals(npc,Get(root,"merchant")) && npc.identity.RefId==identity &&
+                npc.GetComponentInParent<Store>(true)==root && npc.isActiveAndEnabled==visible &&
+                SosigNPCSpawner.All.Count(n=>ReferenceEquals(n,npc))==(visible?1:count) &&
+                (visible ? npc.Sosig && npc.Alive && npc.Sosig.isActiveAndEnabled : !npc.Sosig),
+                "Unexpected native merchant state: "+Merchants[i]);
+            var checkouts=root.GetComponentsInChildren<StoreCheckOut>(true);
+            Require(checkouts.Length==2 && checkouts.Count(t=>t.type==StoreCheckOut.Type.Static)==1 &&
+                checkouts.Count(t=>t.type==StoreCheckOut.Type.Handheld)==1 &&
+                checkouts.All(t=>t && t.store==root && t.isActiveAndEnabled==visible && Runtime("Idle",t)),
+                "Unexpected checkout state: "+Merchants[i]);
+        }
+        Require(gated[target].Shop==shop && gated[target].Npc==merchant && gated[target].Count==registered,
+            "Changed selected merchant");
+    }
+
     bool Baseline()
     {
         if (MainValue("station")==null) return false;
         var current=SceneManager.GetActiveScene();
+        if (target!=0 && !CaptureGated(current)) return false;
         var found=Object.FindObjectsByType<Store>(FindObjectsInactive.Include,FindObjectsSortMode.None)
-            .SingleOrDefault(s=>s && s.gameObject.scene==current && s.storeDef.RefId=="extref://footlong.base/Store/Store_Starter");
+            .SingleOrDefault(s=>s && s.gameObject.scene==current && s.storeDef.RefId==StoreKey(target));
         if (!found || !Runtime("Ready",found)) return false;
         var npc=(SosigNPCSpawner)Get(found,"merchant");
         var pair=found.GetComponentsInChildren<StoreCheckOut>(true);
@@ -332,12 +396,13 @@ public sealed class MenuExercise72 : BaseUnityPlugin
                 pair.Count(t=>t.type==StoreCheckOut.Type.Handheld)==1,"Wrong original Starter checkouts");
         }
         else Require(!found.gameObject.activeSelf && npc && !npc.Sosig && pair.Length==2 &&
-            pair.All(t=>t && t.store==found && !t.isActiveAndEnabled && Runtime("Idle",t)),"Expected locked native Starter");
+            pair.All(t=>t && t.store==found && !t.isActiveAndEnabled && Runtime("Idle",t)),"Expected locked native "+Target);
         scene=current.handle;
         shop=found;
         merchant=npc;
         tills=pair;
         registered=SosigNPCSpawner.All.Count(n=>ReferenceEquals(n,npc));
+        if (target!=0) CheckGated(0);
         if (nativeStarter) RememberOriginal();
         return true;
     }
@@ -363,7 +428,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         Require(!shop.gameObject.activeSelf && !merchant.Sosig && !actor && !parts.Any(p=>p) &&
             tills.All(t=>!t.isActiveAndEnabled) &&
             SosigNPCSpawner.All.Count(n=>ReferenceEquals(n,merchant))==registered,
-            "Old Starter projection leaked into the opposite role");
+            "Old "+Target+" projection leaked into the opposite role");
     }
 
     void CheckIdentity(object session,ulong here,ulong there)
@@ -628,7 +693,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             return;
         }
         var tracks=Tracks(session);
-        uint mask=Swapped?0u:2u;
+        uint mask=Swapped?0u:TargetBit;
         if ((swapRoles || travel) && ((Guid)Get(session,"UploadScope")==Guid.Empty ||
             (guest ? !(bool)Get(session,"hasBalance") : (uint)Get(session,"walletSequence")==0))) return;
         if (tracks.Count!=1 || !(bool)Get(session,"HasPage") || !(bool)Get(session,"ProfilesReady") ||
@@ -646,6 +711,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         Require(here!=0 && there!=0 && here!=there && here!=local && there!=peer && Runtime("Installed",!guest) &&
             !Runtime("Installed",guest) && (Swapped || SosigNPCSpawner.All.Count(n=>ReferenceEquals(n,merchant))==1),
             "Reused menu role");
+        if (target!=0) CheckGated(mask);
         if (swapRoles) CheckIdentity(session,here,there);
         if (travel) TravelIdentity(session,here,there);
         if (nativeStarter) CheckOriginal(!Swapped,false);
@@ -661,6 +727,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         observed=clock.ElapsedMilliseconds;
         active=true;
         Debug.Log($"[MenuShop] active {Tag} {Native} actor={(Swapped && !nativeStarter?0:lastActor)} tills=2");
+        if (target!=0) Debug.Log($"[MenuMerchant] active {Tag} target={Target} bit={TargetBit} mask={mask} registered={registered}");
         if (Swapped) Debug.Log($"[MenuShop] PASS swapped {Tag} profile=True fresh=True mask=0 stash=0 balance=0");
         if (travel && cycle==2) Debug.Log($"[MenuTravel] PASS returned role={role} fresh=True profile=True campaign=True mask=2");
         if (nativeStarter) Debug.Log($"[NativeStarter] active {Tag} raw=2 visible={!Swapped} boxes={originals.Length}");
@@ -910,6 +977,11 @@ public sealed class MenuExercise72 : BaseUnityPlugin
                 Debug.Log($"[NativeStarter] PASS restored {Tag} raw=2 visible=True boxes={originals.Length}");
             }
             else Debug.Log($"[MenuShop] PASS retired {Tag} {Native} neutral=True actorGone=True tills=2");
+            if (target!=0)
+            {
+                CheckGated(0);
+                Debug.Log($"[MenuMerchant] PASS restored {Tag} target={Target} registered={registered} locked={gated.Length}");
+            }
             Send("retired",token);
             retired=true;
         }
