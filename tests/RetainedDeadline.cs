@@ -42,7 +42,7 @@ static partial class Program
         first.Dispose();
         int drops = 0, cleared = 0, teleports = 0;
         host.DropWearable = (_,slot,_,_,_) => { if (slot == 0) return false; drops++; return true; };
-        fresh.RemoveWearable = token => { Check(token == 6,"only confirmed belt removed"); cleared++; };
+        fresh.RemoveWearable = (token,sequence) => { Check(token == 6,"only confirmed belt removed"); cleared++; };
         fresh.RestorePosition = (_,_) => teleports++;
         // Route a spare, authenticated guest through a lossy loopback relay.
         // Its probe must never move the host endpoint or start gameplay.

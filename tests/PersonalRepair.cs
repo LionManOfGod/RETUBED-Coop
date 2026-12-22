@@ -153,7 +153,7 @@ static partial class Program
                 dropped |= 1<<index;
                 return true;
             };
-            guest.RemoveWearable = token => Check(pending.Remove(token),"exact transfer token once "+label);
+            guest.RemoveWearable = (token,sequence) => Check(pending.Remove(token),"exact transfer token once "+label);
             long deadline = 90 + PoseSession.EquipmentGraceMs;
             host.Pump(deadline-1);
             Check(host.Parked(guest.LocalId) && dropped==0,"no early drop "+label);

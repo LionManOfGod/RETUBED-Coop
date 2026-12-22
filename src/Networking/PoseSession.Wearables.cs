@@ -6,7 +6,7 @@ namespace RetubedCoop
     public sealed partial class PoseSession
     {
         internal Func<ulong,int,uint,int,TrackedPose,bool> DropWearable;
-        internal Action<uint> RemoveWearable;
+        internal Action<uint,uint> RemoveWearable;
         private sealed class WearReceipt
         {
             internal readonly uint[] Tokens = new uint[Appearance.DropSlots];
@@ -122,6 +122,7 @@ namespace RetubedCoop
             droppedWear.TryGetValue(id,out var receipt);
             for (int i=0; i<Appearance.DropSlots; i++)
                 PosePacket.Write(resumePacket,68+i*4,receipt?.Tokens[i] ?? 0);
+            PosePacket.Write(resumePacket,68+Appearance.DropSlots*4,receipt?.Sequence ?? 0);
         }
 
         private uint ClearWear()
@@ -141,7 +142,7 @@ namespace RetubedCoop
                 // but retire each unique local object once per level.
                 if (!transferredWear.Contains((LocalId,token)))
                 {
-                    RemoveWearable?.Invoke(token);
+                    RemoveWearable?.Invoke(token,PosePacket.Read(incoming,68+Appearance.DropSlots*4));
                     transferredWear.Add((LocalId,token));
                 }
                 mask |= 1u << i;

@@ -138,7 +138,7 @@ static partial class Program
             return true;
         };
         var originals = new HashSet<uint> {75,76,77,91,93};
-        guest.RemoveWearable = token => originals.Remove(token);
+        guest.RemoveWearable = (token,sequence) => originals.Remove(token);
         Host(90);
         var returned = new HashSet<uint>();
         var previews = new HashSet<uint>();

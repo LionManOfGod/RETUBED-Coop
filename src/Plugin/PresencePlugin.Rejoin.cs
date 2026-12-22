@@ -124,7 +124,7 @@ namespace RetubedCoop
             var right = actor.RightInteractionHand.ControllerRefTransform();
             if (!left || !right) return;
             // Count confirmed tokens only in the disposable restart trial.
-            if (RejoinTrial == "read") session.RemoveWearable = token => trialDrops.Add(token);
+            if (RejoinTrial == "read") session.RemoveWearable = (token,sequence) => trialDrops.Add(token);
             session.TrackRejoin(now,Capture(actor.Head),Capture(left),Capture(right));
         }
     }

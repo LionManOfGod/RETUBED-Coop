@@ -1512,8 +1512,9 @@ disconnect trial uses a holstered M1911A1 with a loaded chamber, a
 three-round magazine and a suppressor.
 
 A fresh pose from the original guest ID and party endpoint requests a
-return. The host sends type 46 (196 bytes) with the last accepted sequence,
-head pose, height and 32 dropped item tokens. The guest teleports once,
+return. The host sends type 46 (200 bytes) with the last accepted sequence,
+head pose, height, 32 dropped item tokens and the outfit sequence at byte 196.
+The sequence identifies the magazine that belonged to a transferred gun. The guest teleports once,
 removes only the original objects identified by those tokens and
 acknowledges with type 47 (44 bytes), including the anchor sequence,
 last pre-teleport sequence and cleared-slot mask. Retries repeat the acknowledgment. The guest records each cleared token for the level so duplicate receipts cannot repeat native removal. Additional transfers on the same anchor still clear when the 30-second deadline passes. The host accepts movement

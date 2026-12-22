@@ -8,6 +8,12 @@ Two isolated desktop clients on loopback ran the personal weapon changes in 932f
 
 The [sandbox restart trial](Sandbox-trials.md) passed on the same machine. Host `player_20261221_184709.log` and guest `player_20261221_184722.log` completed the same-course restart after simulated snapshot loss and returned with unchanged accounts. This run used normal scoring.
 
+## Protocol 62 offline magazine swap
+
+Run the disconnect trial with seed `-2000510018` and `RETUBED_COOP_TRIAL_DISCONNECT`, `RETUBED_COOP_TRIAL_GUN_GRID`, `RETUBED_COOP_TRIAL_HARNESS`, `RETUBED_COOP_TRIAL_DRAW_TETHER` and `RETUBED_COOP_TRIAL_MAG_SWAP` set to 1. Use `./scripts/Start-Hub.ps1 -Pair -Campaign`.
+
+On two desktop clients over loopback the guest drew the tethered pistol, lost contact and changed magazines. The original and replacement had the same seed. Host `player_20261221_185121.log` recovered the loaded M1911A1 with three rounds and one attachment at 30 seconds. Guest `player_20261221_185133.log` removed the original and kept the one-round replacement and unrelated offline loot. Both clients exited successfully. This trial did not change individual cartridges or attachments during the outage.
+
 ## Protocol 53 delayed controls
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.

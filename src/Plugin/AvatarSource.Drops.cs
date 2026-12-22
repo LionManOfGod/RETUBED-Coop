@@ -304,6 +304,7 @@ namespace RetubedCoop
         internal void ChangeTrialPack(bool reconnected)
         {
             if (checkedOffline) return;
+            MagazineSwapTrial(reconnected);
             string mode = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER");
             bool offlinePickup = HarnessTrial && mode is "Left" or "Swap";
             if (!reconnected)

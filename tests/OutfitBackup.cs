@@ -149,7 +149,7 @@ static partial class Program
             };
             var pending = new HashSet<uint>();
             if (backup) pending.UnionWith(new uint[] {101,102,103,104,105});
-            guest.RemoveWearable = token => Check(pending.Remove(token),"only current tokens retired once "+label);
+            guest.RemoveWearable = (token,sequence) => Check(pending.Remove(token),"only current tokens retired once "+label);
             long deadline = 150 + PoseSession.EquipmentGraceMs;
             host.Pump(deadline-1);
             Check(host.Parked(guest.LocalId) && dropped.Count==0,"no early transfer "+label);

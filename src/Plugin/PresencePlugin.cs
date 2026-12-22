@@ -445,7 +445,7 @@ namespace RetubedCoop
                             id => (id == session.LocalId || session.ProfilesReady) && session.CanInteract(id),
                             guest, bankingTrial || CashRestart, stores);
                         enemies = new EnemyReplication(session, guest, items);
-                        fire = new GuestFire(session, items, targets, clock, guest, smoke && reply != null, gun => appearance?.GunToken(gun) ?? 0);
+                        fire = new GuestFire(session, items, targets, clock, guest, smoke && reply != null, gun => appearance?.GunToken(gun,recycler) ?? 0);
                         if (!guest && reply != null) reply.ObserveRequests(session,fire);
                     }
                     string mode = Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE");
@@ -475,7 +475,7 @@ namespace RetubedCoop
                         }
                         if (guest)
                         {
-                            session.RemoveWearable = token => appearance.ClearOriginal(token,shared);
+                            session.RemoveWearable = (token,sequence) => appearance.ClearOriginal(token,shared,sequence);
                             var retained = session.TakeRetained();
                             if (retained != null)
                             {
@@ -543,11 +543,11 @@ namespace RetubedCoop
                             var a = HeldGunView.Held(player.LeftInteractionHand);
                             var b = HeldGunView.Held(player.RightInteractionHand);
                             var leftGun = shared.Registered(player.LeftInteractionHand) ? default :
-                                HeldGunView.Capture(items, a, frame.Head, appearance.GunToken(a));
+                                HeldGunView.Capture(items, a, frame.Head, appearance.GunToken(a,recycler));
                             var rightGun = reply != null && guest ? reply.TrialGun :
                                 guest && smoke && session.Sandbox && RangeScores.TrialPistol ?
-                                    HeldGunView.Capture(items, RangeScores.TrialPistol, frame.Head, appearance.GunToken(RangeScores.TrialPistol)) :
-                                a == b || shared.Registered(player.RightInteractionHand) ? default : HeldGunView.Capture(items, b, frame.Head, appearance.GunToken(b));
+                                    HeldGunView.Capture(items, RangeScores.TrialPistol, frame.Head, appearance.GunToken(RangeScores.TrialPistol,recycler)) :
+                                a == b || shared.Registered(player.RightInteractionHand) ? default : HeldGunView.Capture(items, b, frame.Head, appearance.GunToken(b,recycler));
                             frame = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head,
                                 frame.LeftHand, frame.RightHand, leftGun, rightGun);
                         }

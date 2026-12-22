@@ -92,6 +92,13 @@ static partial class Program
         Check(!Owns(1,near) && Owns(2,near),"same-model replacement at the same muzzle");
         Hold(6,default,new HeldGun(77,near,near));
         Check(!Owns(0,near) && !Owns(2,near),"unidentified visual cannot authorize a shot");
+        var track = host.Tracks[guest.LocalId];
+        track.ObserveLife(new HealthSnapshot(1,0,Life.Down,30000));
+        Check(!host.AwaitingDraw(early,track),"down cancels pending draw");
+        track.ObserveLife(new HealthSnapshot(2,1));
+        Hold(7,first,default);
+        Check(!Owns(1,near) && host.OwnsShot(new ShotRequest(guest.LocalId,3,350,77,25,near,
+            token:1,healthRevision:2)),"only a fresh shot observing revival can fire");
         Console.WriteLine("PASS personal shot instance, reordered draw, hand swap and same-model replacement");
     }
 }

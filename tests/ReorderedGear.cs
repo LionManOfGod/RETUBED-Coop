@@ -103,7 +103,7 @@ static partial class Program
         lease.Resolve(host.Tracks,30110,pickup,_=>true,(_,_)=>true);
         Check(lease.Owner==buyer.LocalId,"third player picks up gun");
         int cleared=0, restored=0;
-        fresh.RemoveWearable = token => { Check(token==5,"only dropped gun token"); cleared++; };
+        fresh.RemoveWearable = (token,sequence) => { Check(token==5 && sequence==1,"dropped gun token and exact outfit sequence"); cleared++; };
         fresh.RestorePosition = (_,_) => restored++;
         fresh.BeginRejoin(ticket,30200);
         fresh.Pump(30200);

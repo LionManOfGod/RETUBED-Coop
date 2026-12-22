@@ -86,7 +86,7 @@ static partial class Program
             return true;
         };
         string cleared = "";
-        guest.RemoveWearable = token => cleared += token.ToString();
+        guest.RemoveWearable = (token,sequence) => cleared += token.ToString();
         for (uint t=2000;t<=30000;t+=2000)
         {
             viewer.Publish(Frame(t,t));

@@ -74,8 +74,12 @@ namespace RetubedCoop
                 serial.Components.Length == 0 && obj.GetComponentsInChildren<SerializableObjectRoot>(true).Length == 1;
         }
 
-        internal uint GunToken(FirearmBase gun) =>
-            gun ? ItemToken(SharedItems.Primary(gun.GetComponent<Interactable>())) : 0;
+        internal uint GunToken(FirearmBase gun, LevelRecycler recycler = null)
+        {
+            if (!gun) return 0;
+            var item = SharedItems.Primary(gun.GetComponent<Interactable>());
+            return !item || recycler?.IsPreview(item) == true ? 0 : ItemToken(item);
+        }
 
         private uint ItemToken(Interactable item)
         {
@@ -99,6 +103,7 @@ namespace RetubedCoop
             if (token == 0) return;
             var snapshot = PrivateExtraction.Capture(item.gameObject,catalog);
             if (snapshot == null) return;
+            RememberAssembly(token,look.Sequence[0],item,snapshot);
             string trial = trialWeapon == item || trialPackMag == item ?
                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPAIR") : null;
             bool omit = trial == "3" || trial == "2" || (trialWeapon == item && trial == "1");
@@ -150,7 +155,7 @@ namespace RetubedCoop
             ReleaseRemainder(rest,0);
         }
 
-        internal void ClearOriginal(uint token,SharedItems shared)
+        internal void ClearOriginal(uint token,SharedItems shared,uint? sequence = null)
         {
             if (!weaponOriginals.TryGetValue(token,out var item)) { RemoveWear(token); return; }
             if (item)
@@ -159,6 +164,7 @@ namespace RetubedCoop
                 // Split only that child before resolving the owning rigidbody.
                 if (item.throwable && item.throwable.parentMultiGrab)
                     SplitTransferred(item.throwable);
+                DetachTransferredMagazine(item);
                 var stored = item.Root.GetComponent<Storable>();
                 if (stored && stored.IsHarnessed)
                 {
@@ -192,9 +198,11 @@ namespace RetubedCoop
                     }
                     Debug.Log("[Disconnect] PASS removed guest pistol assembly.");
                 }
+                ReconcileMagazine(token,sequence,item,shared);
                 shared.ConsumeAssembly(item);
                 weaponTokens.Remove(item);
             }
+            else ReconcileMagazine(token,sequence,item,shared);
             weaponOriginals.Remove(token);
             gearAt = 0;
         }
