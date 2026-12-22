@@ -440,11 +440,16 @@ static partial class Program
             Check(failed && File.Exists(file + ".bak"), "truncation fails closed with backup");
             Console.WriteLine("PASS persistent wallets, failed payouts, stash reload, slot isolation and interrupted writes");
 
+            var scope = CampaignAccount.UploadScope(slot);
+            Check(scope != Guid.Empty && CampaignAccount.UploadScope(slot) == scope &&
+                CampaignAccount.UploadScope(Path.Combine(path.FullName,"other-scope")) != scope,
+                "VendOS scope is stable and slot-specific before a payout");
             var room = Guid.NewGuid();
             var bind = new IPEndPoint(IPAddress.Loopback, 0);
             using var host = new PoseSession(room, 1, bind) { CampaignEnabled = true };
             using var guest = new PoseSession(room, 1, bind, host.LocalEndpoint);
             using var rival = new PoseSession(room, 1, bind, host.LocalEndpoint);
+            host.UploadScope = scope;
             host.SetProfile(Guid.NewGuid());
             int joins = 0;
             host.ProfileJoined += (player, owner) =>
@@ -511,7 +516,7 @@ static partial class Program
             Thread.Sleep(20);
             guest.Pump(825);
             Check(guest.Visible[1] == 81 && guest.StashCount == 8 && guest.PageStart == 6 &&
-                guest.RewardId == recipient.RewardId && guest.EarnedXP == 11 && guest.LocalBalance == 23 &&
+                guest.UploadScope == scope && guest.RewardId == recipient.RewardId && guest.EarnedXP == 11 && guest.LocalBalance == 23 &&
                 guest.Earned.Meat == 3 && guest.Earned.Metal == 4 && guest.Earned.Mustard == 5 &&
                 host.RewardId == Guid.Empty, "reward ledger and live private stash refresh");
             Console.WriteLine("PASS private stash pages, withdrawal retries, deposit and paging");

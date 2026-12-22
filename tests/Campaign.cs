@@ -429,20 +429,34 @@ static partial class Program
         Check((route & 1)==1 && CampaignRoute.Index(route,3)==1 &&
             CampaignRoute.Unpack(route,3,sizes).SequenceEqual(choices),"host route survives local unlock differences");
         for (uint raw=0;raw<144;raw++)
-            Check(CampaignRoute.Pack(CampaignRoute.Index(raw,3),3,(raw & 1)!=0,sizes,
-                CampaignRoute.Unpack(raw,3,sizes))==raw,"unique stage combination");
-        foreach (uint invalidRoute in new[] {144u,0x80000000u,uint.MaxValue})
+        {
+            int index = CampaignRoute.Index(raw,3);
+            var selected = CampaignRoute.Unpack(raw,3,sizes);
+            Check(CampaignRoute.Pack(index,3,(raw & 1)!=0,sizes,selected)==raw,"unique stage combination");
+            uint marked = CampaignRoute.Pack(index,3,(raw & 1)!=0,sizes,selected,shuffled:true);
+            Check(marked==(raw | CampaignRoute.Shuffled) && CampaignRoute.Index(marked,3)==index &&
+                CampaignRoute.Unpack(marked,3,sizes).SequenceEqual(selected),"Shuffle preserves native selections");
+        }
+        foreach (uint invalidRoute in new[] {144u,144u | CampaignRoute.Shuffled,0x80000000u,0xc0000000u,uint.MaxValue})
         {
             bool rejected = false;
             try { CampaignRoute.Unpack(invalidRoute,3,sizes); }
             catch (ArgumentException) { rejected = true; }
             Check(rejected,"unknown route or sandbox flag refused");
         }
-        bool overflow = false;
-        try { CampaignRoute.Pack(0,1,false,Enumerable.Repeat(2,31).ToArray(),Enumerable.Repeat(1,31).ToArray()); }
-        catch (OverflowException) { overflow = true; }
-        Check(overflow,"never truncate host route");
-        Console.WriteLine("PASS campaign variants, weather, catalog index, invalid route and overflow");
+        const int limit = 1 << 29;
+        uint largest = CampaignRoute.Pack(0,1,true,new[] {limit},new[] {limit-1},true);
+        Check(largest==0x7fffffffu && CampaignRoute.Unpack(largest,1,new[] {limit})[0]==limit-1,
+            "largest route leaves sandbox bit clear");
+        foreach (int count in new[] {1,2})
+        {
+            bool overflow = false;
+            try { CampaignRoute.Pack(0,count,false,new[] {limit+1},new[] {limit/count}); }
+            catch (OverflowException) { overflow = true; }
+            Check(overflow,"neither stage nor catalog may overwrite Shuffle bit");
+        }
+        Console.WriteLine("PASS campaign variants, Shuffle, weather, catalog index, invalid route and overflow");
+        route |= CampaignRoute.Shuffled;
         var key = Guid.NewGuid();
         var room = Guid.NewGuid();
         var bind = new IPEndPoint(IPAddress.Loopback,0);

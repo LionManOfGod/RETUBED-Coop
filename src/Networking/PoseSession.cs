@@ -114,7 +114,8 @@ namespace RetubedCoop
             byte barrel = 0, PelletDirection[] additional = null, uint token = 0)
         {
             if (host == null || pending.Count >= 32) return false;
-            var shot = new ShotRequest(LocalId, unchecked(++shotSequence), PacketTime(now), weapon, round, muzzle, modifiers, barrel, additional, token, LocalHealth?.Revision ?? 0);
+            var shot = new ShotRequest(LocalId, unchecked(++shotSequence), PacketTime(now), weapon, round, muzzle, modifiers, barrel, additional, token,
+                LocalHealth?.Revision ?? 0, Sandbox ? SandboxGeneration : 0u);
             if (!shot.Valid) return false;
             pending.Add(new PendingShot { Request = shot, Started = now, LastSent = now });
             SendShot(shot);
@@ -160,6 +161,7 @@ namespace RetubedCoop
             PosePacket.WriteHeader(receipt, session, room, 5, shot.Player);
             PosePacket.Write(receipt, 32, shot.Sequence);
             Send(receipt, route, ShotRequest.AckSize);
+            if (shot.Generation != (Sandbox ? SandboxGeneration : 0u)) return false;
             if (!track.Shots.Admit(shot, track.Latest, now)) return false;
             ShotReceived?.Invoke(shot);
             return true;
@@ -324,6 +326,7 @@ namespace RetubedCoop
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
             if ((length == TravelSize || length == TravelSize+20) && incoming[3] == 9) return TravelPacket(source, length, now);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (length >= 4 && incoming[3] == 63) return ReceiveDrone(length);
             if (length >= 4 && incoming[3] == 59) return ReceiveGreeting(source,length,now);
             if (length >= 4 && (incoming[3] == 60 || incoming[3] == 61))
                 return ReceiveAssignment(source,length,now);

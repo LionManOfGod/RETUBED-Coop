@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][guid]$CompletedProfile,[switch]$Complete,[switch]$Shortcut,[switch]$Reward,[switch]$Extract)
+param([Parameter(Mandatory)][guid]$CompletedProfile,[switch]$Complete,[switch]$Shortcut,[switch]$Reward,[switch]$Extract,
+    [switch]$FacilityShuffle)
 if ($Shortcut) { $Complete = [switch]$true }
 if ($Complete -and $Extract) { throw 'Choose one route, early extraction or campaign completion.' }
 $wipe = !$Complete -and !$Extract
@@ -12,6 +13,45 @@ $slot = "$lab/PairHost/profiles/$session/coop/slot-1"
 $history = "$slot/run-history.json"
 $first = @(Get-Content -LiteralPath $history -Raw | ConvertFrom-Json)
 if ($first.Count -ne 1 -or $first[0].died -or $first[0].depthLevel -ne 5) { throw 'Expected one successful six-facility run.' }
+
+function Assert-ShuffledRepeat {
+    # The fixed seed keeps Reach first. The completed host profile unlocks
+    # Infected Reach even when the guest would select Upper Reach locally.
+    $baseline = $null
+    foreach ($role in 'Host','Guest') {
+        $log = Get-ChildItem "$lab/Pair$role/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $lines = Get-Content -LiteralPath $log.FullName
+        $seeds = @($lines -cmatch '^\[Info\s*:\s*Facility Shuffle\] Seed ')
+        $orders = @($lines -cmatch '^\[Campaign\] Facility Shuffle order=')
+        $levels = @($lines -cmatch '^\[Campaign\] Generated seed=')
+        if (!($lines -match "$session") -or
+            @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$').Count -ne 1 -or
+            @($lines -match '^\[(Error|Fatal)\s*:\s*Facility Shuffle\]').Count -or
+            $seeds.Count -ne 1 -or $seeds[0] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Seed -2000510018: ' -or
+            $orders.Count -ne 1 -or $orders[0] -cne '[Campaign] Facility Shuffle order=0,3,4,2,1,5') {
+            throw "Missing or incorrect $role Shuffle repeat route."
+        }
+        if (!$levels.Count -or (!$Complete -and $levels.Count -ne 1) -or
+            $levels[0] -cnotmatch '^\[Campaign\] Generated seed=-2000510018 level=extref://footlong\.base/FacilityLevel/FLevel_Bunker1_InfectedReach rooms=[1-9]\d* layout=(?!00000000)[0-9A-F]{8}$') {
+            throw "$role did not generate Infected Reach first on the repeat run."
+        }
+        if ($role -eq 'Guest') {
+            $routes = @($lines -cmatch '^\[Campaign\] Applying host route ')
+            # Bit 30 marks Shuffle. The native Infected Reach route with weather is 3.
+            if ($routes.Count -ne 1 -or $routes[0] -cne "[Campaign] Applying host route $((1 -shl 30) -bor 3)" -or
+                [array]::IndexOf($lines,$routes[0]) -ge [array]::IndexOf($lines,$levels[0])) {
+                throw 'Guest did not apply the shuffled host variant before generation.'
+            }
+        }
+        $proof = @($seeds[0],$levels[0])
+        if ($baseline -and (Compare-Object $baseline $proof -CaseSensitive -SyncWindow 0)) {
+            throw 'Different shuffled order or opening layout on the two peers.'
+        }
+        $baseline = $proof
+    }
+    Write-Host "PASS shuffled host variant on both peers. $($baseline[1])"
+}
+
 function Read-Orders {
     $stream = [IO.Compression.GZipStream]::new([IO.File]::OpenRead("$slot/WorkOrders.json.gz"),[IO.Compression.CompressionMode]::Decompress)
     $reader = [IO.StreamReader]::new($stream)
@@ -83,8 +123,9 @@ try {
         [Environment]::SetEnvironmentVariable($name,$vars[$name])
     }
     Write-Host "Second campaign profile $session"
-    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session
-    if ($Complete) { & "$PSScriptRoot/VerifyCampaign.ps1" -Session $session -Shortcut:$Shortcut }
+    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session -FacilityShuffle:$FacilityShuffle
+    if ($FacilityShuffle) { Assert-ShuffledRepeat }
+    if ($Complete) { & "$PSScriptRoot/VerifyCampaign.ps1" -Session $session -Shortcut:$Shortcut -FacilityShuffle:$FacilityShuffle }
     $runs = @(Get-Content -LiteralPath $history -Raw | ConvertFrom-Json)
     if ($runs.Count -ne 2 -or $runs[1].died -ne $wipe -or ($runs[0] | ConvertTo-Json -Compress) -cne ($first[0] | ConvertTo-Json -Compress)) {
         throw 'Previous run changed or unexpected second outcome.'

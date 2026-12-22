@@ -27,10 +27,13 @@ namespace RetubedCoop
         internal bool InFolder(string directory) => string.Equals(Path.GetFullPath(path),
             Path.GetFullPath(Path.Combine(directory, profile.ToString("N") + ".account")), StringComparison.OrdinalIgnoreCase);
 
-        public static Guid Profile(string directory)
+        public static Guid Profile(string directory) => Identity(directory,"player.id");
+        internal static Guid UploadScope(string directory) => Identity(directory,"campaign.id");
+
+        private static Guid Identity(string directory,string name)
         {
             Directory.CreateDirectory(directory);
-            string file = Path.Combine(directory, "player.id");
+            string file = Path.Combine(directory, name);
             if (!File.Exists(file))
             {
                 var id = Guid.NewGuid();

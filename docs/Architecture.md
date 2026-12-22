@@ -295,7 +295,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 62 |
+| 2 | Version 63 |
 | 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -405,7 +405,7 @@ by a stable hash of its definition name. Its kind is 3 for setup,
 for the optional entrance laser grid type. Y holds four visibility bits
 for the hand panel, start page, timer page and end page. Z holds the
 hold timer fraction from 0 to 1. The panel includes a physical barrier.
-Guests apply the panel state without firing local start events. Targets
+Guests apply the panel state without firing local start events. In target snapshots the count word at byte 40 carries the count in the low 11 bits and the current round in the upper 21. Guests adopt that round after receiving all pages. Targets
 follow in scene hierarchy
 order, paper first and then steel. Kinds 6 and 7 represent upright
 and scored steel. For paper, subtract 8 to obtain two bits each for
@@ -770,6 +770,8 @@ still need playtesting.
 
 ## Enemy replication
 
+[Hostile facility drones](Drone-trials.md) use type 63. The host sends a 72-byte packet with a sequence, facility-local actor ID, content ID and pose at offsets 32, 36, 40 and 44. Only the current host may send updates during active campaign play. A zero content ID retires the actor. Temporary loss of updates hides the passive guest view after one second. Guest AI is disabled before native registration, and destruction waits for the pending effect load.
+
 The game controls spawn counts. The host tracks all supported non-friendly
 Sosigs in the active AI registry. Each guest gets a separate update schedule
 at up to 20 Hz. With 32 or fewer actors every actor gets a snapshot each
@@ -807,7 +809,7 @@ the price once the party agrees on the map and the local player enters
 play with the selected configuration. Session teardown releases any
 outstanding reservation. Guest launch uses the free procedural selection.
 Type 9 normally uses a 48-byte packet with the previous scene header, phase at
-byte 32, signed seed at 36, layout fingerprint at 40 and route options at 44. Bit 0 selects random weather. Bit 31 is reserved for sandbox. Bits 1–30 encode the sorted campaign index followed by one variant index per stage in biome order, least significant first. Each radix is its catalog size. The host reads the baked route after native launch. Guests use those choices during native run construction before weather generation, bypassing local play counts and unlock filters for this run. Unknown variants and overflow fail closed. Load (1) carries
+byte 32, signed seed at 36, layout fingerprint at 40 and route options at 44. Bit 0 selects random weather. Bit 31 is reserved for sandbox. Bit 30 marks Facility Shuffle. Bits 1–29 encode the sorted campaign index followed by one variant index per stage in biome order, least significant first. Each radix is its catalog size. The host reads the baked route after native launch. Guests use those choices during native run construction before weather generation, bypassing local play counts and unlock filters for this run. With Facility Shuffle, peers include the plugin module ID in their room fingerprint. Co-op inverts the installed plugin's seeded permutation before encoding the native choices. It lets the plugin apply its own permutation at launch and repeats the reference swap on the isolated checkpoint preview. Unknown variants and overflow fail closed. Load (1) carries
 the seed and uses byte 40 for the previous map's exit ID, zero on first
 launch. Ready (2) echoes it with the guest fingerprint. The host sends
 Play (3) only after every admitted endpoint agrees, or Reject (4) on
@@ -960,11 +962,11 @@ count starts at bit 8. Other VendOS applications still need integration.
 ## Personal ATM balances
 
 ATM navigation and the displayed balance are local. Each host wallet is
-keyed by player stream for this session. Type 12 is a 72-byte direct
+keyed by player stream for this session. Type 12 is an 88-byte direct
 balance update with the recipient in the header, sequence at byte 32
 and nonnegative balance at 36. Cumulative task meat, metal, mustard and XP
-occupy bytes 40 through 55. The last 16 bytes identify the recipient’s
-reward ledger for local spending. Type 13 is a 52-byte withdrawal request
+occupy bytes 40 through 55. Bytes 56–71 identify the recipient’s
+reward ledger for local spending. Bytes 72–87 hold the host slot ID for private VendOS uploads. The client combines this ID with its own persistent profile so unlocks stay independent before any task payout. Type 13 is a 52-byte withdrawal request
 with sequence, tracked pose time, outlet position hash and denomination
 at offsets 32, 36, 40 and 44, followed by the guest's health revision at 48.
 Requests retry for 450 ms. The host checks
@@ -1780,11 +1782,12 @@ at 80 through 92 run from the barrel outwards with zero padding at the end.
 The zero-based barrel index and total projectile count occupy bytes 96 and 97.
 The rotation in the muzzle pose at 48 describes the first projectile.
 Each additional pellet contributes three float32 direction components in
-world space from byte 106. Bytes 98 and 102 start the uint32 item token
-and last observed health revision. At most 92 projectiles fit in 1198 bytes.
+world space from byte 106. The word at 98 packs the item token in its low 11 bits and sandbox round in its upper 21 bits. The word at 102 carries the last observed health revision. Outside the sandbox the round must be zero. Retries keep the original round. The host acknowledges old rounds without spawning a projectile. At most 92 projectiles fit in 1198 bytes.
 A type 5 receipt echoes the stream
 ID and sequence. It confirms delivery only. Clients retry every 75 ms for
 up to 750 ms and keep at most 32 outstanding requests.
+
+A fresh pre-shot personal snapshot for the same token, hand and model can contradict a requested muzzle device. In that case the host waits up to 250 ms for a matching chain of mounted devices. This check does not establish authoritative ammunition or detect omitted devices.
 
 The host requires an active endpoint and a recent tracked pose. A 64-entry
 sequence window permits reordering and prevents duplicate shots. The host

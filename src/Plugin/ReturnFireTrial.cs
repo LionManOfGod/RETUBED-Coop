@@ -1,11 +1,63 @@
 using System;
 using Footlong;
 using Footlong.Ballistics;
+using Footlong.Content;
 using Unity.Entities;
 using UnityEngine;
 
 namespace RetubedCoop
 {
+    public sealed partial class PoseSession
+    {
+        // Hub trials have no campaign inventory stream. Supply a bare pistol
+        // only during this request, without changing the live outfit or pose.
+        internal void WithTrialBarePistol(ShotRequest shot, Action<ShotRequest> dispatch)
+        {
+            if (Playing || host != null || personalGear.ContainsKey(shot.Player) ||
+                !looks.TryGetValue(shot.Player,out var look) || !OwnsShot(shot) ||
+                tracks[shot.Player].Latest.RightGun.Token != shot.Token)
+                throw new InvalidOperationException("Missing held Hub pistol for muzzle trial.");
+            var slots = new PersonalItem[Appearance.Capacity+2];
+            slots[Appearance.Capacity+1] = new PersonalItem {
+                Sequence=look.Sequence[0], Stamp=look.EquipmentStamp, Token=shot.Token, Content=shot.Weapon,
+                Snapshot=new ExtractedItem(1,null,new ExtractedItem.Weapon { Chamber=shot.Round })
+            };
+            personalGear.Add(shot.Player,slots);
+            try
+            {
+                if (!OwnsShot(shot) || !AwaitingShotDevices(shot,false))
+                    throw new InvalidOperationException("Missing current bare pistol evidence.");
+                dispatch(shot);
+            }
+            finally { personalGear.Remove(shot.Player); }
+        }
+    }
+
+    internal sealed partial class GuestFire
+    {
+        internal Action<ShotRequest> TrialDispatch => OnRequest;
+        private bool TrialDevicePending => awaitingPose.Exists(entry => entry.Devices);
+
+        internal bool TrialDeviceExpired()
+        {
+            // A delayed host frame can deliver both requests in one Pump,
+            // before the normal end-of-pump expiry pass.
+            ResolveShots(clock.ElapsedMilliseconds);
+            return !TrialDevicePending;
+        }
+
+        internal void TrialSuppressorClaim(ShotRequest shot)
+        {
+            // Start the pending window before resolving cold catalog prefabs.
+            // The transport already acknowledged the request on receipt.
+            session.WithTrialBarePistol(shot,OnRequest);
+            if (!TrialDevicePending) throw new InvalidOperationException("Missing device claim did not wait.");
+            if (!items.TryGetValue(shot.Round,out var ammo) || !ammo.TryGetProperty<ItemRoundDef>(out var round) ||
+                round.NumProjectiles != shot.Count || !(Speed(shot,round) > 0))
+                throw new InvalidOperationException("Trial suppressor must be compatible with the loaded gun.");
+        }
+    }
+
     // Instrument only the disposable guard. Native damage is applied by SosigLink.
     internal sealed class TrialImpact : MonoBehaviour, IGetHit
     {
@@ -46,13 +98,36 @@ namespace RetubedCoop
         private PoseSession monitored;
         private Action<ShotRequest> onRequest;
         private bool invalidSent, invalidRejected;
+        private bool CheckSuppressor => !buckshot && Environment.GetEnvironmentVariable("RETUBED_COOP_SUPPRESSED") != "1";
+        private bool claimSeen, claimExpired;
+        private long heldSince, claimAcknowledgedAt;
+        private bool claimSent;
 
-        // Subscribe after GuestFire so the host has already validated this request.
+        // Wrap the normal host listener once so the temporary evidence exists
+        // before validation and is gone while the deferred request times out.
         internal void ObserveRequests(PoseSession session,GuestFire fire)
         {
             monitored = session;
+            session.ShotReceived -= fire.TrialDispatch;
             onRequest = shot =>
             {
+                if (CheckSuppressor && shot.Modifiers[0] != 0)
+                {
+                    if (!invalidRejected || claimSeen) throw new InvalidOperationException("Unexpected suppressor claim.");
+                    fire.TrialSuppressorClaim(shot);
+                    claimSeen = true;
+                    return;
+                }
+                if (CheckSuppressor && shot.Weapon != shot.Round)
+                {
+                    if (!claimSeen || !fire.TrialDeviceExpired() || fire.Spawned != 0 || !orders.NoShots)
+                        throw new InvalidOperationException("Unmounted suppressor fired or failed to expire.");
+                    claimExpired = true;
+                    Debug.Log("[Orders] PASS unmounted suppressor expired without a projectile or credit.");
+                }
+                if (shot.Weapon == shot.Round && !session.OwnsShot(shot))
+                    throw new InvalidOperationException("Invalid ammunition must be tested with a confirmed held gun.");
+                fire.TrialDispatch(shot);
                 if (shot.Weapon != shot.Round) return;
                 if (invalidRejected || fire.Spawned != 0 || orders == null || !orders.NoShots)
                     throw new InvalidOperationException("Rejected ammunition produced a projectile or task credit.");
@@ -116,6 +191,7 @@ namespace RetubedCoop
             if (!shooter.Holstered || shooter.Arms.armedFirearm)
                 throw new InvalidOperationException("Expected native remote aim followed by holster.");
             if (!invalidRejected) throw new InvalidOperationException("Missing rejected shot request.");
+            if (CheckSuppressor && !claimExpired) throw new InvalidOperationException("Missing suppressor rejection.");
             orders.VerifyShot();
             Debug.Log($"[CoopTrial] PASS remote gun rendered and holstered, armed writes={shooter.ArmedWrites}");
             Debug.Log($"[CoopTrial] PASS guest projectile damaged host guard. Integrity={head.Integrity}, mustard={guard.body.Mustard}");
@@ -130,7 +206,7 @@ namespace RetubedCoop
             {
                 if (now - shotAt > 500) TrialGun = default;
                 if (session.PendingShots > 0 || now - shotAt < 800) return false;
-                if (fire.Submitted != 1 || session.AcknowledgedShots != 2)
+                if (fire.Submitted != 1 || session.AcknowledgedShots != (CheckSuppressor ? 3 : 2))
                     throw new InvalidOperationException($"Guest shot receipts={session.AcknowledgedShots}, submitted={fire.Submitted}");
                 if (!session.Enemies.TryGetValue(enemyId, out var track)) return false;
                 var result = track.Latest;
@@ -181,6 +257,11 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Trial gun failed to align.");
             Physics.SyncTransforms();
             TrialGun = HeldGunView.Capture(items, pistol, new TrackedPose(eye.x, eye.y, eye.z, 0, 0, 0, 1), fire.GunToken(pistol));
+            // Pose publication runs earlier in the frame. Let the first
+            // right-hand samples reach the host before testing bad ammo.
+            if (TrialGun.Token == 0) throw new InvalidOperationException("Missing trial weapon identity.");
+            if (heldSince == 0) heldSince = now;
+            if (now-heldSince < 200) return false;
             // Use the real held gun and muzzle with a non-ammunition catalog entry.
             // Wait for its transport receipt before firing the live volley.
             if (!invalidSent)
@@ -191,6 +272,24 @@ namespace RetubedCoop
                 return false;
             }
             if (session.AcknowledgedShots == 0) return false;
+            if (CheckSuppressor)
+            {
+                // The false request uses real ammunition and a compatible
+                // Magma45 on a physically bare gun.
+                if (!claimSent)
+                {
+                    if (!items.TryGetId(ammo,out uint cartridge) ||
+                        !items.TryGetId(items.TrialItem("extref://footlong.base/Suppressor_Magma45"),out uint device) ||
+                        !session.RequestShot(TrialGun.Item,cartridge,TrialGun.Muzzle,now,
+                            new ShotModifiers(.5f,device),token:TrialGun.Token))
+                        throw new InvalidOperationException("Failed to submit the unmounted suppressor.");
+                    claimSent = true;
+                    return false;
+                }
+                if (session.AcknowledgedShots < 2) return false;
+                if (claimAcknowledgedAt == 0) claimAcknowledgedAt = now;
+                if (now-claimAcknowledgedAt < 400) return false;
+            }
             Debug.Log($"[CoopTrial] Guest firing {pistol.name} at {direction} from {muzzle.position}");
             pistol.Fire(barrel.chamber, barrel);
             Debug.Log($"[CoopTrial] Guest projectile count={fire.LastCount}");

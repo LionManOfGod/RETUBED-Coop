@@ -6,9 +6,14 @@ $lab = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ('c
 try {
     $source = "$lab/source"
     $id = [guid]::NewGuid()
+    $scope = [guid]::NewGuid()
+    $uploads = "personal/$($scope.ToString('N')).$($id.ToString('N')).uploads"
     $account = "slot-1/host/$($id.ToString('N')).account"
     [IO.Directory]::CreateDirectory("$source/coop/slot-1/host") | Out-Null
+    [IO.Directory]::CreateDirectory("$source/coop/personal") | Out-Null
     [IO.File]::WriteAllBytes("$source/coop/player.id",$id.ToByteArray())
+    [IO.File]::WriteAllBytes("$source/coop/slot-1/campaign.id",$scope.ToByteArray())
+    [IO.File]::WriteAllBytes("$source/coop/$uploads",[byte[]](255..0))
     [IO.File]::WriteAllBytes("$source/coop/$account",[byte[]](0..255))
     [IO.File]::WriteAllText("$source/coop/slot-1/work-order.pending",'Pending payment')
     [IO.File]::WriteAllText("$source/coop/guest.ticket",'excluded')
@@ -18,7 +23,7 @@ try {
     $clean = "$lab/fresh lab"
     & $restore -Backup $zip -Lab $clean -ExpectedSha256 $hash
     function Confirm-RoundTrip {
-        foreach ($part in @('player.id',$account,'slot-1/work-order.pending')) {
+        foreach ($part in @('player.id','slot-1/campaign.id',$uploads,$account,'slot-1/work-order.pending')) {
             if ((Get-FileHash -LiteralPath "$source/coop/$part").Hash -ne
                 (Get-FileHash -LiteralPath "$clean/coop/$part").Hash) { throw "Changed file $part" }
         }
@@ -60,14 +65,21 @@ try {
     Copy-Item -LiteralPath "$source/coop" -Destination $hostFolder.FullName -Recurse
     $guestFolder = [IO.Directory]::CreateDirectory("$lab/PairGuest/profiles/$originalPair/coop")
     $guestId = [guid]::NewGuid()
+    $guestUploads = "personal/$($scope.ToString('N')).$($guestId.ToString('N')).uploads"
+    [IO.Directory]::CreateDirectory("$($guestFolder.FullName)/personal") | Out-Null
+    [IO.File]::WriteAllBytes("$($guestFolder.FullName)/$guestUploads",[byte[]](1..128))
     [IO.File]::WriteAllBytes("$($guestFolder.FullName)/player.id",$guestId.ToByteArray())
     [IO.File]::WriteAllText("$($guestFolder.FullName)/guest.ticket.new",'private')
     & "$PSScriptRoot/RestorePair.ps1" -Lab $lab -SourceProfile $originalPair -NewProfile $newPair
     $guestCopy = "$lab/PairGuest/profiles/$newPair/coop"
     if ([guid]::new([IO.File]::ReadAllBytes("$guestCopy/player.id")) -ne $guestId -or
-        @(Get-ChildItem -LiteralPath $guestCopy -Force).Count -ne 1) { throw 'Guest identity or isolation failure.' }
+        @(Get-ChildItem -LiteralPath $guestCopy -Force -File -Recurse).Count -ne 2 -or
+        (Get-FileHash -LiteralPath "$guestCopy/$guestUploads").Hash -ne
+        (Get-FileHash -LiteralPath "$($guestFolder.FullName)/$guestUploads").Hash) { throw 'Guest identity or isolation failure.' }
     $clean = "$lab/PairHost/profiles/$newPair"
     Confirm-RoundTrip
+    if (Test-Path -LiteralPath "$clean/coop/$guestUploads") { throw 'Guest VendOS uploads leaked into host backup.' }
+    Write-Host 'PASS restored campaign identity and separate host and guest VendOS uploads byte for byte.'
     Write-Host 'PASS isolated campaign restore, byte fidelity, private ticket exclusion, overwrite refusal and rejected backup cleanup.'
 } finally {
     if ((Split-Path -Parent $lab) -ne [IO.Path]::GetTempPath().TrimEnd('\','/') -or

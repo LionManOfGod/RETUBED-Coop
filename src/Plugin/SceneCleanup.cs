@@ -29,6 +29,8 @@ namespace RetubedCoop
                     prefix: new HarmonyMethod(typeof(SceneCleanup), nameof(CanRebuild)));
                 hooks.Patch(AccessTools.Method(typeof(VisualEffectDef), nameof(VisualEffectDef.ReleasePrefab)),
                     prefix: new HarmonyMethod(typeof(SceneCleanup), nameof(CanRelease)));
+                hooks.Patch(AccessTools.Method(typeof(GrillWeather), "OnDestroy"),
+                    prefix: new HarmonyMethod(typeof(SceneCleanup), nameof(RemoveWeather)));
                 hooks.Patch(AccessTools.Method(typeof(Throwable), "OnDestroy"),
                     prefix: new HarmonyMethod(typeof(SceneCleanup), nameof(BeforeDestroy)));
                 hooks.Patch(AccessTools.Method(typeof(VirtualRigidbody), "OnDestroy"),
@@ -75,6 +77,19 @@ namespace RetubedCoop
                 entry.Effect.ReleasePrefab();
                 Debug.Log("[Cleanup] Released pending effect after load.");
             }
+        }
+
+        // The AI manager can disappear before its weather object. In that
+        // order native cleanup stops before detaching the two static handlers.
+        private static bool RemoveWeather(GrillWeather __instance)
+        {
+            if (Singleton<AIManager>.I) return true;
+            Sosig.ModifySpeedGlobal -= (Sosig.SpeedModifier)Delegate.CreateDelegate(
+                typeof(Sosig.SpeedModifier),__instance,AccessTools.Method(typeof(GrillWeather),"ModifySosigSpeed"));
+            Sosig.ModifyDamageResistGlobal -= (Sosig.DamageResistModifier)Delegate.CreateDelegate(
+                typeof(Sosig.DamageResistModifier),__instance,AccessTools.Method(typeof(GrillWeather),"ModifySosigDamage"));
+            Debug.Log("[Cleanup] Detached grill weather after AI manager teardown.");
+            return false;
         }
 
         private static void BeforeDestroy(Throwable __instance)

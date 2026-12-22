@@ -2,6 +2,20 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 63 round boundaries and personal state
+
+126 automated groups passed, including same-course shot retries, partial target snapshots, muzzle device chains, private VendOS upload records, profile and campaign separation, and drone movement, retirement and stage changes. The host acknowledges requests sent before a sandbox reset without firing them in the new round. Device checks use timely personal equipment snapshots. A rapid attachment and removal between snapshots can still lose a valid shot. Synthetic exports and restores preserved campaign scope and personal uploads in private backups only.
+
+## Protocol 63 Facility Shuffle
+
+On 2026-12-21, a first run with Shuffle 1.12.0 failed before loading because Habs was not a native second-stage variant. After correcting route encoding, `FullCampaign.ps1 -FacilityShuffle` on two desktop processes with seed `-2000510018` passed on host `player_20261221_193829.log` and guest `player_20261221_193841.log`. Both followed Upper Reach, Habs, Stilts, Warehouses, Offices and Bridge. Layout hashes matched in order at A494C8EC, 7618A7FB, 64351C06, DE351404, 0F9C8632 and 792EEA1C. The host reopened one completed run at 4505. Guest-local population may differ before cleanup. In Habs the guest removed 30 local actors and displayed the host's 29. These counts exclude drones.
+
+`TravelRestart.ps1 -FacilityShuffle -InterruptedPeer Host` saved at the first scoreboard on host 194224 and guest 194236. The test staged the host file before rename, then backed up and restored both profiles. Fresh processes 194343 and 194355 reproduced Habs in slot two with level seed 386793928 and layout 7618A7FB, original gear and scores of 1705 and 1550. Neither run verifies headsets, WAN, different versions or arbitrary mod combinations.
+
+## Protocol 62 checked door controls, Visit and blocked gear
+
+Host 193249 and guest 193302 passed the combined desktop trial on 2026-12-21. The host rejected a locked button, activated its neighboring control once, and credited the test Visit only on fresh area changes after establishing a baseline. A forced final-slot refusal kept eight guest gear originals in place through two attempts. Recovery then cleared each once and hid the wrist message. The scripted wrist pose does not establish headset visibility. The host and guest also passed the Habs to Bridge checkpoint replay on 192925 and 192937 after fixing unstable door layout keys.
+
 ## Protocol 62 blocked gear and extraction retries
 
 The 122 automated groups include delayed empty and older position replies during gear cleanup. A simulated busy item blocked the whole batch before teleport. A later native refusal stopped cleanup before removing the carrier. Retrying removed only the remaining items and waited for a new pose. The in-game wrist message still needs headset verification. See [gear recovery](Gear-trials.md).

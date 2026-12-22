@@ -19,6 +19,10 @@ SaveData/
 *.[zZ][iI][pP].*.tmp
 [gG][uU][eE][sS][tT].[tT][iI][cC][kK][eE][tT]*
 player.id
+campaign.id
+*.uploads
+*.uploads.new
+*.uploads.bak
 *.account
 *.account.*
 

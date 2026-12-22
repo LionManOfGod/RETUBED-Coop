@@ -7,10 +7,13 @@ namespace RetubedCoop
 {
     internal sealed partial class RangeScores : System.IDisposable
     {
-        // Local to the host. A queued shot waiting for a draw pose belongs
-        // to the round in which it arrived, even on a same-course restart.
-        internal static uint ShotGeneration { get; private set; }
-        private static void InvalidateShots() => ShotGeneration = unchecked(ShotGeneration + 1);
+        internal static uint ShotGeneration => active?.session.SandboxGeneration ?? 0;
+        private static void InvalidateShots()
+        {
+            if (active == null || active.guest) return;
+            active.session.InvalidateSandboxShots();
+            active.nextTargets = 0;
+        }
 
         private static RangeScores active;
         private readonly Harmony hooks = new Harmony("org.retubed.coop.range.scores");
@@ -150,7 +153,17 @@ namespace RetubedCoop
 
         public void Update(long now)
         {
-            if (!manager || !manager.scoreCard) return;
+            if (!manager || !manager.scoreCard || !manager.challengeRunner)
+            {
+                // A small range can have no target runner. A reset must
+                // still reach the guest so free shooting remains available.
+                if (!guest && session.SandboxGeneration != 0 && now >= nextTargets)
+                {
+                    session.PublishTargets(session.Targets, 0);
+                    nextTargets = now + 250;
+                }
+                if (!manager || !manager.scoreCard) return;
+            }
             UpdateTargets(now);
             if (guest)
             {

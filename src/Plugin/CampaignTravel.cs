@@ -36,6 +36,7 @@ namespace RetubedCoop
             active = this;
             this.wallets = wallets;
             stock = storage?.Stock;
+            FacilityDrones.Install(patch,session,guest);
             PatchHistory(storage?.HistoryPath);
             patch.Patch(AccessTools.Method(typeof(StoreManager),"CompletedFacilityLevel"),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(RestockAfterLevel)));
@@ -58,7 +59,7 @@ namespace RetubedCoop
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowInventory)));
             patch.Patch(AccessTools.Method(typeof(Facility), "StartRun"),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(BeforeRun)),
-                postfix: new HarmonyMethod(typeof(CampaignTravel), nameof(Started)),
+                postfix: new HarmonyMethod(typeof(CampaignTravel), nameof(Started)) { after = new[] { ShuffleId } },
                 finalizer: new HarmonyMethod(typeof(CampaignTravel), nameof(EndRunSelection)));
             patch.Patch(AccessTools.Method(typeof(FacilityBiome.Stage),nameof(FacilityBiome.Stage.GetLevel)),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(SelectVariant)));
@@ -397,6 +398,8 @@ namespace RetubedCoop
             // Only the host pulls here. Warping the guest to the handle would
             // move both gripped objects through walls, triggering a forced drop.
             if (client || time < exitTrialAt) return;
+            if (time > exitTrialAt + 25000 || local.Phase != Life.Standing)
+                throw new TimeoutException($"Stage {currentStage} host cannot pull exit phase={local.Phase}.");
             var exit = TrialTarget(false);
             if (exit == null) throw new InvalidOperationException($"No available default exit after step {currentStage}.");
             foreach (var peer in network.Tracks)
@@ -408,6 +411,7 @@ namespace RetubedCoop
                     continue;
                 }
                 exit.Grinder.GrindPlayer();
+                if (network.Playing) break;
                 Debug.Log(currentStage == 1 ? "[Campaign] Host pulled second next-level handle." :
                     $"[Campaign] Host pulled next-level handle after step {currentStage}.");
                 break;
@@ -461,6 +465,8 @@ namespace RetubedCoop
             if (c == null || !__0.isMultiLevelRun) return;
             if (c.routeStages != null && c.routeCursor != c.routeStages.Length)
                 throw new InvalidOperationException("Native campaign skipped a host stage.");
+            var order = ShuffleOrder(Facility.Run);
+            if (order != null) Debug.Log("[Campaign] Facility Shuffle order=" + string.Join(",",order));
             if (c.client || c.network.CampaignSeed.HasValue) return;
             if (c.Transit.Requested) c.Transit.RestoreRun();
             else c.Transit.AbandonPrevious();
@@ -474,6 +480,7 @@ namespace RetubedCoop
             Transit?.Detach();
             if (reservedLoadout) wallets.Cancel(network.LocalId);
             if (active == this) active = null;
+            FacilityDrones.Uninstall(network);
             patch.UnpatchSelf();
         }
         private Facility generated;

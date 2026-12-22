@@ -30,6 +30,7 @@ namespace RetubedCoop
             this.wallets = wallets;
             this.trial = trial;
             slot = directory;
+            session.UploadScope = CampaignAccount.UploadScope(slot);
             CampaignAccount.RecoverTrade(directory);
             Stock = new CampaignStock(directory);
             journal = new RewardJournal(slot,json => JsonConvert.DeserializeObject<Payout>(json),

@@ -55,7 +55,9 @@ namespace RetubedCoop
                         if (count == PoseSession.TargetLimit) break;
                     }
                 }
-                if ((count > 0 || hadTargets || session.BayRevision != 0) && !DropKitSnapshot() &&
+                // Repeat empty resets too. One lost final page must not block
+                // guest shots indefinitely after the last challenge is gone.
+                if ((count > 0 || hadTargets || session.BayRevision != 0 || session.SandboxGeneration != 0) && !DropKitSnapshot() &&
                     !session.PublishTargets(session.Targets, count) && fixture)
                     throw new System.Exception("Invalid target snapshot in range trial.");
                 hadTargets = count > 0;

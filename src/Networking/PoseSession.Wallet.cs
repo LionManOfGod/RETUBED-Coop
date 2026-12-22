@@ -5,7 +5,8 @@ namespace RetubedCoop
 {
     public sealed partial class PoseSession
     {
-        private const int BalanceSize = 72;
+        private const int BalanceSize = 88;
+        internal Guid UploadScope { get; set; }
         internal Guid RewardId { get; private set; }
         internal Resources3 Earned { get; private set; }
         internal int EarnedXP { get; private set; }
@@ -88,6 +89,7 @@ namespace RetubedCoop
                 PosePacket.Write(walletPacket, 48, (uint)(account?.Mustard ?? 0));
                 PosePacket.Write(walletPacket, 52, (uint)(account?.Experience ?? 0));
                 (account?.RewardId ?? Guid.Empty).ToByteArray().CopyTo(walletPacket, 56);
+                UploadScope.ToByteArray().CopyTo(walletPacket,72);
                 Send(walletPacket, route.Value, BalanceSize);
             }
         }
@@ -105,6 +107,10 @@ namespace RetubedCoop
             Array.Copy(incoming, 56, bytes, 0, 16);
             var ledger = new Guid(bytes);
             if ((meat | metal | mustard | xp) < 0 || (ledger == Guid.Empty && (meat | metal | mustard | xp) != 0)) return false;
+            Array.Copy(incoming,72,bytes,0,16);
+            var scope = new Guid(bytes);
+            if (UploadScope != Guid.Empty && scope != UploadScope) return false;
+            UploadScope = scope;
             RewardId = ledger;
             Earned = new Resources3(meat, metal, mustard);
             EarnedXP = xp;

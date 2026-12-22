@@ -434,13 +434,13 @@ static partial class Program
 
         var pellets = Enumerable.Repeat(new PelletDirection(0, 0, 1), ShotRequest.MaxProjectiles - 1).ToArray();
         pellets[0] = new PelletDirection(.6f, 0, .8f);
-        var shell = new ShotRequest(1, 2, 3, 4, 5, frame.RightHand, default, 1, pellets, 1024, uint.MaxValue);
+        var shell = new ShotRequest(1, 2, 3, 4, 5, frame.RightHand, default, 1, pellets, 1024, uint.MaxValue, 0x1fffff);
         pellets[0] = default;
         var data = new byte[ShotRequest.Maximum];
         shell.Encode(data, id.ToByteArray(), 1);
         Check(shell.Valid && shell.Length == data.Length && data.Length <= 1200 &&
             ShotRequest.TryDecode(data, data.Length, id.ToByteArray(), 1, out var volley) &&
-            volley.Token == 1024 && volley.HealthRevision == uint.MaxValue &&
+            volley.Generation == 0x1fffff && volley.Token == 1024 && volley.HealthRevision == uint.MaxValue &&
             volley.Additional(0).X == .6f && volley.Additional(1).Z == 1 && volley.Barrel == 1, "maximum shell");
         Check(!ShotRequest.TryDecode(data, data.Length - 12, id.ToByteArray(), 1, out _), "missing final pellet");
         PosePacket.Write(data,98,1025);
@@ -1256,6 +1256,11 @@ static partial class Program
         OrderCheckpointTests();
         RangeKitPackets();
         RangeKitRestart();
+        GridExit();
+        DroneSync();
+        PersonalUploads();
+        RangeShotRestart();
+        ShotDevices();
         Pings();
         Healing();
         Revives();

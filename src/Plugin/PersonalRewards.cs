@@ -8,7 +8,7 @@ namespace RetubedCoop
 {
     // The host reports cumulative earned amounts. The private Hub spends
     // resources locally. Remember spending per host account across launches.
-    internal sealed class PersonalRewards : IDisposable
+    internal sealed partial class PersonalRewards : IDisposable
     {
         private readonly string directory;
         private Guid ledger;
@@ -18,7 +18,12 @@ namespace RetubedCoop
         private bool initialized, dirty;
         private EventTracker tracker;
 
-        internal PersonalRewards(string data) => directory = Path.Combine(data, "personal");
+        internal PersonalRewards(string data)
+        {
+            directory = Path.Combine(data, "personal");
+            profile = CampaignAccount.Profile(data);
+            ProtectUploadSaves();
+        }
 
         private static Resources3 Current() => new Resources3(EconomyManager.CurrentMeat,
             EconomyManager.CurrentMetal, EconomyManager.CurrentMustard);
@@ -73,7 +78,15 @@ namespace RetubedCoop
 
         internal void Update(PoseSession session)
         {
-            if (session.Sandbox || session.RewardId == Guid.Empty || !Singleton<EconomyManager>.I ||
+            if (session.Sandbox)
+            {
+                if (live != null) CloseUploads();
+                return;
+            }
+            if (uploadTrial != null && live == null) SeedUploadBaseline();
+            UpdateUploads(session.UploadScope,session.Playing);
+            if (uploadTrial != null) CheckUploadTrial(session);
+            if (session.RewardId == Guid.Empty || !Singleton<EconomyManager>.I ||
                 !Singleton<ExperienceManager>.I) return;
             if (!initialized)
             {
@@ -148,6 +161,8 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            try { CloseUploads(); }
+            finally { StopUploadProtection(); }
             Listen(null);
             if (!initialized) return;
             initialized = false;

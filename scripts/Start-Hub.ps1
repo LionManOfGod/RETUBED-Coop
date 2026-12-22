@@ -6,6 +6,7 @@ param(
     [switch]$Tailscale,
     [switch]$Campaign,
     [switch]$ResumeCampaign,
+    [switch]$FacilityShuffle,
     [ValidateRange(1,99)]
     [int]$CampaignSlot = 1,
     [switch]$Bank,
@@ -104,6 +105,14 @@ if ($Pair) {
     $lab = Join-Path $lab "Pair$role"
 }
 $loader = Join-Path $lab 'BepInEx'
+if ($FacilityShuffle) {
+    $shuffleFile = Join-Path $Root 'ModDev/FacilityShuffle/FacilityShuffle.dll'
+    if (!(Test-Path -LiteralPath $shuffleFile -PathType Leaf)) {
+        throw 'Install Facility Shuffle in ModDev/FacilityShuffle on each PC first.'
+    }
+    # Keep optional plugins out of subsequent normal launches.
+    $loader = Join-Path $lab 'Shuffle/BepInEx'
+}
 $profile = Join-Path $lab "profiles\$Session"
 $logs = Join-Path $lab 'logs'
 if (!(Test-Path -LiteralPath "$game\winhttp.dll")) { throw 'Enable the local BepInEx loader first.' }
@@ -112,6 +121,7 @@ New-Item -ItemType Directory -Force -Path "$loader\core","$loader\plugins",$logs
 Copy-Item "$Root\recompdata\mods\BepInEx\core\*.dll" "$loader\core" -Force
 Copy-Item "$project\build\RetubedCoop.dll" "$loader\plugins" -Force
 Copy-Item "$project\build\Concentus.dll" "$loader\plugins" -Force
+if ($FacilityShuffle) { Copy-Item -LiteralPath $shuffleFile -Destination "$loader\plugins" -Force }
 $menu = (!$Smoke -and !$HostAddress -and !$PSBoundParameters.ContainsKey('Session') -and !$PSBoundParameters.ContainsKey('BindAddress') -and (!$Combat -or $Campaign)) -or ($Pair -and $Campaign -and $env:RETUBED_COOP_TRIAL_MENU -eq '1')
 $variables = @{
     RETUBED_COOP_MENU = [int]$menu
@@ -161,10 +171,10 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign, $withBank, $withRifle)
+            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign, $withBank, $withRifle, $withShuffle)
             # Stagger both Unity asset loads to limit peak disk and memory pressure.
             Start-Sleep -Seconds 12
-            & $script -Pair -Rifle:$withRifle -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Bank:$withBank -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
+            & $script -Pair -FacilityShuffle:$withShuffle -Rifle:$withRifle -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Bank:$withBank -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
             if ($withCampaign -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'write') {
                 $profiles = Join-Path (Split-Path -Parent (Split-Path -Parent $script)) 'build/lab/PairGuest/profiles'
                 $fresh = [guid]::NewGuid()
@@ -173,9 +183,9 @@ try {
                 $env:RETUBED_COOP_TRIAL_REJOIN = 'read'
                 $env:RETUBED_COOP_TRIAL_MENU = '1'
                 Start-Sleep -Seconds 30
-                & $script -Pair -Campaign -HostAddress '127.0.0.1' -Session $fresh -Root $install
+                & $script -Pair -FacilityShuffle:$withShuffle -Campaign -HostAddress '127.0.0.1' -Session $fresh -Root $install
             }
-        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent, $Rifle.IsPresent
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent, $Rifle.IsPresent, $FacilityShuffle.IsPresent
     }
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
@@ -320,6 +330,19 @@ try {
             foreach ($line in $required) {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $line -Quiet)) { throw "Missing $line" }
             }
+            if ($env:RETUBED_COOP_TRIAL_UPLOAD -in 'write','read') {
+                $owner = if ($HostAddress) { 'Guest item=M4A1' } else { 'Host item=M1911A1' }
+                $marker = "[VendOS] PASS personal upload $env:RETUBED_COOP_TRIAL_TRANSIT role=$owner"
+                if (@(Select-String -LiteralPath $log.FullName -SimpleMatch $marker).Count -ne 1) {
+                    throw "Missing unique $marker"
+                }
+                $side = if ($HostAddress) { 'Guest' } else { 'Host' }
+                $disk = "[VendOS] PASS isolated native save $env:RETUBED_COOP_TRIAL_TRANSIT role=$side"
+                if (@(Select-String -LiteralPath $log.FullName -SimpleMatch $disk).Count -ne 1) {
+                    throw "Missing unique $disk"
+                }
+                Write-Host $marker
+            }
             Write-Host "PASS transit $env:RETUBED_COOP_TRIAL_TRANSIT $($log.Name)"
             return
         }
@@ -462,6 +485,12 @@ try {
         }
         if ($facilityTrial -and !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS locked press rejected and unlocked door=' -Quiet)) {
             throw 'Missing campaign door interaction confirmation.'
+        }
+        if ($facilityTrial -and $env:RETUBED_COOP_TRIAL_DRONE -eq '1') {
+            $marker = if ($HostAddress) { 'guest removed native hostile and followed and retired passive drone.' } else { 'host moved and retired native hostile drone.' }
+            if (@(Select-String -LiteralPath $log.FullName -SimpleMatch "[Drone] PASS $marker").Count -ne 1) {
+                throw "Missing drone proof for $marker"
+            }
         }
         if ($facilityTrial -and $env:RETUBED_COOP_TRIAL_TWO_BUTTONS -eq '1') {
             $fixture = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Campaign\] Two-button fixture door=(\d+) neighbor=0 control=1$')
@@ -1092,6 +1121,10 @@ try {
                 (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS rejected guest shot left projectiles and credit at zero.' -Quiet) -or
                  !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS one guest shooting objective increment per volley.' -Quiet))) {
                 throw 'Missing shooting objective confirmation.'
+            }
+            if (!$HostAddress -and $env:RETUBED_COOP_BUCKSHOT -ne '1' -and $env:RETUBED_COOP_SUPPRESSED -ne '1' -and
+                !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS unmounted suppressor expired without a projectile or credit.' -Quiet)) {
+                throw 'Missing bare pistol suppressor rejection.'
             }
             $replyProof = if ($HostAddress) { 'PASS native guest firearm' } else { 'PASS guest projectile damaged host guard' }
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $replyProof -Quiet)) {

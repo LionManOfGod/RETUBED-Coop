@@ -12,6 +12,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace RetubedCoop
 {
+    [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInPlugin("org.retubed.coop", "RETUBED Co-op", "0.1.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
@@ -74,6 +75,7 @@ namespace RetubedCoop
         private ThreatTrial trial;
         private ReturnFireTrial reply;
         private EnemyReplication enemies;
+        private FacilityDrones drones;
         private GuestFire fire;
         private CombatItems items;
         private bool combat;
@@ -210,6 +212,8 @@ namespace RetubedCoop
             string identity = "Hub-v4/" + Application.unityVersion + "/" +
                 typeof(Player).Assembly.ManifestModule.ModuleVersionId + "/" +
                 typeof(PresencePlugin).Assembly.ManifestModule.ModuleVersionId;
+            if (CampaignTravel.ShuffleAssembly is System.Reflection.Assembly shuffle)
+                identity += "/Shuffle/" + shuffle.ManifestModule.ModuleVersionId;
             uint hash = 2166136261;
             foreach (char ch in identity) hash = unchecked((hash ^ ch) * 16777619);
             return hash;
@@ -266,7 +270,7 @@ namespace RetubedCoop
             }
             else if (session.StashCount != (sandboxReturn ? 0 : 1 + CampaignStorage.PriorTrialItems) || appliedPhase != Life.Standing || player.CurrentHealth != player.MaxHealth ||
                 (!guest && wallets.Balance(session.LocalId) != (sandboxReturn ? 0 : 40)))
-                throw new InvalidOperationException("Unexpected account or health after Hub return.");
+                throw new InvalidOperationException($"Unexpected Hub state stash={session.StashCount} phase={appliedPhase} health={player.CurrentHealth}/{player.MaxHealth} balance={session.LocalBalance} guest={guest}.");
             if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 1200 : menu ? 3800 : 2500);
             if (now < hubVerifiedAt) return;
             if (!guest && !sandboxReturn && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STORE") is "1" or "handheld")
@@ -429,6 +433,7 @@ namespace RetubedCoop
                             campaign.Transit.Arrived();
                             campaign.CommitLoadout();
                             if (smoke && !guest && session.StageNumber == 0) levelShopsBefore = storage.Stock.LevelStockCount;
+                            drones = new FacilityDrones(session,guest,items,null,smoke);
                             ammo = new InfiniteAmmo(player);
                             if (!guest) quadDamage = new GuestQuadDamage(targets);
                             campaign.Doors.Start(session, guest, smoke && RejoinTrial == null && session.StageNumber == 0, targets, shared);
@@ -663,6 +668,7 @@ namespace RetubedCoop
                 {
                     if (session.Playing && !session.Sandbox) campaign.Doors.Update(now);
                     enemies.Update(now);
+                    drones?.Update(now);
                     if (guest && combatTest && !captured)
                     {
                         var eye = Offset(Capture(player.Head));
@@ -879,6 +885,7 @@ namespace RetubedCoop
                 if (smoke && (campaign == null || session.Playing) && avatars.Count == 1 && session.Accepted >= 20 &&
                     (pair || (simulated != null && simulated.Accepted >= 20)))
                 {
+                    if (drones != null && !drones.Verified) return;
                     RemoteTarget probe = null;
                     foreach (var target in targets.Values) probe = target;
                     if (!guest && (probe == null || probe.Writes < 3)) return;
@@ -1050,6 +1057,14 @@ namespace RetubedCoop
         {
             // Player.Damage invokes this event before deciding whether to start solo death.
             // Keep the scripted survivor alive through crossfire until the trial downs them.
+            // The unattended route driver waits motionless in the spawn volume.
+            // Keep its scripted 30% respawn value between departure checks.
+            if (smoke && CampaignTravel.FullTrial && !guest && session != null && session.StageNumber > 0 &&
+                local.Phase == Life.Standing)
+            {
+                player.SetHealth(local.Health);
+                return;
+            }
             if (trial?.TestSwitch == true && local.Phase == Life.Standing)
             {
                 player.SetHealth(player.MaxHealth);
@@ -1482,6 +1497,8 @@ namespace RetubedCoop
             shared = null;
             fire?.Dispose();
             fire = null;
+            drones?.Dispose();
+            drones = null;
             enemies?.Dispose();
             enemies = null;
             if (session != null) { session.DropWearable = null; session.RemoveWearable = null; session.CanRemoveWearable = null; session.GearBlocked = null; session.SpawnPersonal = null; }

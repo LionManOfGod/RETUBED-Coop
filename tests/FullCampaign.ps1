@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture, [int]$Seed = -2000510018)
+param([guid]$ResumeFixture, [int]$Seed = -2000510018, [switch]$FacilityShuffle)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
@@ -39,8 +39,8 @@ try {
         if ($first -lt 1) { throw 'Missing travel checkpoint.' }
     }
     Write-Host "Campaign profile $session first=$first"
-    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $session -ResumeCampaign:([bool]$ResumeFixture)
-    & "$PSScriptRoot/VerifyCampaign.ps1" -Session $session -First $first
+    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -FacilityShuffle:$FacilityShuffle -Session $session -ResumeCampaign:([bool]$ResumeFixture)
+    & "$PSScriptRoot/VerifyCampaign.ps1" -Session $session -First $first -FacilityShuffle:$FacilityShuffle
 } finally {
     foreach ($name in $prior.Keys) {
         [Environment]::SetEnvironmentVariable($name,$prior[$name])

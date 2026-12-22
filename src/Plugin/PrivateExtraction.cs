@@ -159,6 +159,7 @@ namespace RetubedCoop
                 var original = trialGun == id ? Capture(item.gameObject) : null;
                 if (!storage.TryExtractGuest(player,item)) return false;
                 shared.ConsumeAssembly(item);
+                if (automaticTrial) Debug.Log($"[Tube] PASS exit committed stored guest item={id}.");
                 if (trialGun == id)
                 {
                     var saved = storage.ReopenTrialWithdrawal(player);
@@ -459,14 +460,29 @@ namespace RetubedCoop
             Debug.Log($"[Tube] PASS restarted guest returned original loaded pistol id={trialGun}");
         }
 
+        private bool automaticTrial;
+        private PneumaticStation trialStation;
+        private long stationDeadline;
+
         public bool Check(uint id, long now)
         {
-            if (stations.Length == 0) return true;
+            if (!trialStation && started == 0)
+            {
+                trialStation = stations.FirstOrDefault(s => s && Open(s.Container) &&
+                    s.Container.GetComponentInChildren<GridStorage>());
+                if (!trialStation)
+                {
+                    if (stationDeadline == 0) stationDeadline = now + 12000;
+                    if (now < stationDeadline) return false;
+                    throw new TimeoutException($"No usable private extraction grid among {stations.Length} stations.");
+                }
+                Debug.Log($"[Tube] Selected extraction grid {Array.IndexOf(stations,trialStation)} of {stations.Length}.");
+            }
             if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUN_GRID") == "1")
             {
                 if (!guest && !spawnedTrialGun)
                 {
-                    var fixture = HandoffTrial.TravelPistol(items, stations[0].transform.position + Vector3.up);
+                    var fixture = HandoffTrial.TravelPistol(items, trialStation.transform.position + Vector3.up);
                     if (!shared.Deploy(fixture.GetComponent<Interactable>())) throw new InvalidOperationException("Cannot deploy trial pistol.");
                     spawnedTrialGun = true;
                 }
@@ -497,11 +513,11 @@ namespace RetubedCoop
                 }
                 id = trialMagazine;
             }
-            var station = stations[0];
+            var station = trialStation;
             var c = station.Container;
             if (started == 0)
             {
-                if (!Open(c) || !c.GetComponentInChildren<GridStorage>()) return true;
+                if (!Open(c) || !c.GetComponentInChildren<GridStorage>()) return false;
                 started = now;
                 baseline = Extracted;
                 if (guest) Fill(c, trialGun == 0 ? items[shared.States().Single(s => s.Id == id).Content] :
@@ -557,6 +573,14 @@ namespace RetubedCoop
                 return false;
             }
             if (session.Transferring || shared.States().Any(s => s.Id == id)) return false;
+            if (sawDraw && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_AUTO_GRID") == "1")
+            {
+                if (!c || c.GetStored().Count != (guest ? 1 : 0) || Extracted != baseline || finalized)
+                    throw new InvalidOperationException("Unexpected contents before automatic extraction.");
+                automaticTrial = true;
+                Debug.Log($"[Tube] PASS left private item={id} stored for exit.");
+                return true;
+            }
             if (!guest)
             {
                 if (!c || c.GetStored().Count != 0 || Extracted != baseline)

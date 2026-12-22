@@ -77,7 +77,7 @@ The host holds a temporary magazine during the first grant, so only the guest re
 
 Protocol 62 lets the host wait up to 250 ms for a draw pose after receiving a personal shot request. The host discards queued requests if the course or bay changes during that wait. The desktop trial checks that the host changes the round counter on a same-course restart and a same-bay teleport. It does not inject a shot into the queue during the reset.
 
-A shot sent before reset can reach the host for the first time after reset. Protocol 62 carries no round identifier in that request, so the host cannot reliably distinguish it from a fresh shot if the normal timing and ownership checks pass. This case remains open. The simulated kit losses affect target snapshots only.
+Protocol 63 adds the round to each personal shot and target snapshot. The loopback test sends an old shot for the first time after a same-course restart. It receives an acknowledgement without firing, while a fresh shot passes. The simulated kit losses affect target snapshots only.
 
 Close this PowerShell window after testing to discard the trial settings. For a failed run, compare the newest player logs under `build/lab/PairHost/logs` and `build/lab/PairGuest/logs` locally. Record the last successful check and the first exception.
 

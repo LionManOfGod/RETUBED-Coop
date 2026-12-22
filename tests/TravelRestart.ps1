@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([switch]$ThirdFacility,[switch]$DelayedArrival,[ValidateSet('Host','Guest')][string]$InterruptedPeer)
+param([switch]$ThirdFacility,[switch]$DelayedArrival,[ValidateSet('Host','Guest')][string]$InterruptedPeer,
+    [switch]$FacilityShuffle,[switch]$Uploads)
 if ($DelayedArrival) { $ThirdFacility = [switch]$true }
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -7,18 +8,68 @@ $chain = $env:RETUBED_COOP_TRIAL_CHAIN
 $delay = $env:RETUBED_COOP_TRIAL_DELAY_ARRIVAL
 $steps = if ($ThirdFacility) { 2 } else { 1 }
 $old = $env:RETUBED_COOP_TRIAL_TRANSIT
+$oldUploads = $env:RETUBED_COOP_TRIAL_UPLOAD
 $seed = $env:RETUBED_COOP_TRIAL_SEED
 $next = $env:RETUBED_COOP_TRIAL_NEXT
 $write = [guid]::NewGuid()
 $read = [guid]::NewGuid()
+
+function Get-ShuffledTransition([guid]$Session,[string]$Action) {
+    # This trial always launches with seed -2000510018. Shuffle 1.12 moves
+    # Habs and Stilts into the second and third slots respectively.
+    $destination = 'extref://footlong.base/FacilityLevel/' + @('FLevel_Bunker4_Habs','FLevel_Bunker5_Stilts')[$steps-1]
+    $level = [regex]::Escape($destination)
+    $baseline = $null
+    foreach ($role in 'Host','Guest') {
+        $log = Get-ChildItem "$project/build/lab/Pair$role/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $lines = Get-Content -LiteralPath $log.FullName
+        $orders = @($lines -cmatch '^\[Campaign\] Facility Shuffle order=')
+        $seeds = @($lines -cmatch '^\[Info\s*:\s*Facility Shuffle\] Seed ')
+        if (!($lines -match "$Session") -or
+            @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$').Count -ne 1 -or
+            @($lines -match '^\[(Error|Fatal)\s*:\s*Facility Shuffle\]').Count -or
+            $orders.Count -ne 1 -or $orders[0] -cne '[Campaign] Facility Shuffle order=0,3,4,2,1,5' -or
+            $seeds.Count -ne 1 -or $seeds[0] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Seed -2000510018: ') {
+            throw "Missing or incorrect $role Shuffle route during $Action."
+        }
+        $moves = @($lines -cmatch "^\[Transit\] $Action \S+ step=$steps ")
+        if ($moves.Count -ne 1 -or $moves[0] -cnotmatch "^\[Transit\] $Action ([a-fA-F0-9]{32} step=$steps seed=-2000510018 destination=$level levelSeed=-?\d+) ") {
+            throw "Unexpected $role Shuffle checkpoint during $Action."
+        }
+        $transition = $Matches[1].ToLowerInvariant()
+        $proof = @($seeds[0],$transition)
+        if ($Action -eq 'Resuming') {
+            $generated = @($lines -cmatch '^\[Campaign\] Generated seed=')
+            # Only the chained trial emits the stage and level on arrival.
+            $arrival = if ($ThirdFacility) {
+                "[Campaign] PASS whole party reached next facility step=$steps level=$destination"
+            } else {
+                '[Info   :RETUBED Co-op] PASS whole party reached next facility'
+            }
+            if ($generated.Count -ne 1 -or $generated[0] -cnotmatch "^\[Campaign\] Generated seed=-2000510018 level=$level rooms=[1-9]\d* layout=(?!00000000)[A-F0-9]{8}$" -or
+                @($lines -ceq $arrival).Count -ne 1) {
+                throw "Missing $role arrival at shuffled destination $destination."
+            }
+            $proof += $generated[0]
+        }
+        if ($baseline -and (Compare-Object $baseline $proof -CaseSensitive -SyncWindow 0)) {
+            throw "Host and guest disagree on shuffled travel during $Action."
+        }
+        $baseline = $proof
+    }
+    return $transition
+}
+
 try {
     $env:RETUBED_COOP_TRIAL_SEED = '-2000510018'
     $env:RETUBED_COOP_TRIAL_NEXT = '1'
     $env:RETUBED_COOP_TRIAL_CHAIN = [int]$ThirdFacility.IsPresent
     $env:RETUBED_COOP_TRIAL_DELAY_ARRIVAL = [int]$DelayedArrival.IsPresent
     $env:RETUBED_COOP_TRIAL_TRANSIT = 'write'
+    if ($Uploads) { $env:RETUBED_COOP_TRIAL_UPLOAD = 'write' }
     Write-Host "Capture profile $write"
-    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $write
+    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $write -FacilityShuffle:$FacilityShuffle
+    if ($FacilityShuffle) { $transition = Get-ShuffledTransition $write 'Saved' }
     if ($DelayedArrival) {
         $guestLog = Get-ChildItem "$project/build/lab/PairGuest/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         $events = @(Select-String -LiteralPath $guestLog.FullName -SimpleMatch -Pattern @(
@@ -80,9 +131,16 @@ try {
         Write-Host "PASS $InterruptedPeer staged checkpoint survived backup and restore."
     }
     $env:RETUBED_COOP_TRIAL_TRANSIT = 'read'
+    if ($Uploads) { $env:RETUBED_COOP_TRIAL_UPLOAD = 'read' }
     $env:RETUBED_COOP_TRIAL_SEED = '98765'
     Write-Host "Recovery profile $read"
-    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -ResumeCampaign -Session $read
+    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -ResumeCampaign -Session $read -FacilityShuffle:$FacilityShuffle
+    if ($FacilityShuffle) {
+        if ((Get-ShuffledTransition $read 'Resuming') -cne $transition) {
+            throw 'Shuffle recovery changed the transition, destination or level seed.'
+        }
+        Write-Host "PASS both peers recovered the original shuffled destination at step $steps."
+    }
     foreach ($role in @('Host','Guest')) {
         if ($InterruptedPeer) {
             $log = Get-ChildItem "$project/build/lab/Pair$role/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -107,6 +165,7 @@ try {
     }
     Write-Host 'PASS inter-facility restart from isolated campaign data.'
 } finally {
+    $env:RETUBED_COOP_TRIAL_UPLOAD = $oldUploads
     $env:RETUBED_COOP_TRIAL_TRANSIT = $old
     $env:RETUBED_COOP_TRIAL_SEED = $seed
     $env:RETUBED_COOP_TRIAL_NEXT = $next

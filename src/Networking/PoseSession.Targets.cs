@@ -37,6 +37,18 @@ namespace RetubedCoop
         private RangeTarget[] staging = new RangeTarget[TargetCapacity];
         private uint targetSequence;
         private int pages, expected;
+        // Match the 21 bits above a shot's 11-bit gun token. The count field
+        // carries the same split so all eleven pages still fit in one snapshot.
+        private const int GenerationShift = 11;
+        private uint stagedGeneration;
+        public uint SandboxGeneration { get; private set; }
+
+        internal void InvalidateSandboxShots()
+        {
+            if (!Sandbox || host != null) return;
+            SandboxGeneration = SandboxGeneration == (uint.MaxValue >> GenerationShift)
+                ? 1u : SandboxGeneration + 1;
+        }
 
         private static bool ActiveCourse(uint kind) => kind == 3 || kind == 4;
 
@@ -61,7 +73,7 @@ namespace RetubedCoop
             if (++targetSequence == 0) targetSequence++;
             PosePacket.Write(b, 32, targetSequence);
             PosePacket.Write(b, 36, BayRevision);
-            PosePacket.Write(b, 40, (uint)count);
+            PosePacket.Write(b, 40, (uint)count | (SandboxGeneration << GenerationShift));
             int start = 0;
             do
             {
@@ -91,20 +103,24 @@ namespace RetubedCoop
                 !PosePacket.ReadHeader(b, length, session, room, 34, length, out var sender) ||
                 sender != leader || PosePacket.Read(b, 36) != BayRevision) return false;
             uint seq = PosePacket.Read(b, 32);
-            int total = (int)PosePacket.Read(b, 40), start = (int)PosePacket.Read(b, 44);
+            uint packed = PosePacket.Read(b, 40);
+            uint generation = packed >> GenerationShift;
+            int total = (int)(packed & ((1u << GenerationShift) - 1)), start = (int)PosePacket.Read(b, 44);
             if (seq == 0 || (targetSequence != 0 && unchecked((int)(seq - targetSequence)) < 0) ||
                 total < 0 || total > TargetCapacity || start < 0 || start % TargetsPerPage != 0 ||
                 start >= System.Math.Max(1,total)) return false;
             int n = System.Math.Min(TargetsPerPage, total-start);
             int bit = 1 << (start/TargetsPerPage);
             if (length != HeaderSize + n*TargetSize ||
-                (seq == targetSequence && (expected != total || (pages & bit) != 0))) return false;
+                (seq == targetSequence && (expected != total || stagedGeneration != generation ||
+                    (pages & bit) != 0))) return false;
             // Validate before touching another sequence's pending pages.
             for (int i=0; i<n; i++) if (!ValidEntry(ReadTarget(b, i), start+i, total)) return false;
             if (seq != targetSequence)
             {
                 targetSequence = seq;
                 expected = total;
+                stagedGeneration = generation;
                 pages = 0;
             }
             for (int i=0; i<n; i++) staging[start+i] = ReadTarget(b, i);
@@ -116,6 +132,9 @@ namespace RetubedCoop
                 Targets = staging;
                 staging = previous;
                 TargetCount = total;
+                // Keep using the previous generation until the whole new
+                // snapshot is visible, including any fixed-kit trailer.
+                SandboxGeneration = generation;
             }
             return true;
         }

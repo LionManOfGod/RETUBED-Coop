@@ -7,6 +7,27 @@ namespace RetubedCoop
 {
     internal sealed partial class CampaignTravel
     {
+        internal const string ShuffleId = "local.retubed.facilityshuffle";
+        internal static System.Reflection.Assembly ShuffleAssembly =>
+            BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue(ShuffleId,out var info) && info.Instance
+                ? info.Instance.GetType().Assembly : null;
+
+        // Ask the installed mod for its exact permutation. Only level references
+        // move. Weather, seed, completed scores and exit pointers stay in place.
+        private static int[] ShuffleOrder(FacilityRun run)
+        {
+            var assembly = ShuffleAssembly;
+            if (assembly == null || run.bakedCampaign.Length != 1 || run.bakedCampaign[0].levels.Length != 6)
+                return null;
+            var method = assembly.GetType("Route")?.GetMethod("Order",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic,
+                null,new[] { typeof(int) },null);
+            var order = method?.Invoke(null,new object[] { run.seed }) as int[];
+            if (order == null || !order.OrderBy(i => i).SequenceEqual(Enumerable.Range(0,6)) || order[5] != 5)
+                throw new InvalidOperationException("Unsupported Facility Shuffle route. Use the same compatible build on both PCs.");
+            return order;
+        }
+
         private FacilityBiome.Stage[] routeStages;
         private FacilityLevel[] routeLevels;
         private int routeCursor;
@@ -21,10 +42,17 @@ namespace RetubedCoop
             var stages = Stages(campaign);
             var levels = run.bakedCampaign.SelectMany(b => b.levels).ToArray();
             if (levels.Length != stages.Length) throw new InvalidOperationException("Incomplete host campaign.");
+            var order = ShuffleOrder(run);
+            if (order != null)
+            {
+                var native = new FacilityRun.Level[levels.Length];
+                for (int i=0;i<order.Length;i++) native[order[i]] = levels[i];
+                levels = native;
+            }
             var choices = stages.Select(s => s.GetLevels().ToArray()).ToArray();
             var selected = choices.Select((row,i) => Array.FindIndex(row,x => x.RefId == levels[i].level.RefId)).ToArray();
             return CampaignRoute.Pack(Array.IndexOf(catalog,campaign),catalog.Length,run.config.randomizeWeather,
-                choices.Select(row => row.Length).ToArray(),selected);
+                choices.Select(row => row.Length).ToArray(),selected,order != null);
         }
 
         // The game filters variations using local play counts, experience and
@@ -49,6 +77,15 @@ namespace RetubedCoop
             {
                 c.ApplyRoute(config,route.Value);
                 var run = new FacilityRun(config);
+                // The preview constructor bypasses Facility.StartRun and its
+                // postfix. Replay the reference swap only on this private run.
+                var order = ShuffleOrder(run);
+                if (order != null)
+                {
+                    var slots = run.bakedCampaign[0].levels;
+                    var maps = slots.Select(slot => slot.level).ToArray();
+                    for (int i=0;i<order.Length;i++) slots[i].level = maps[order[i]];
+                }
                 if (RouteOptions(run) != route.Value) throw new InvalidOperationException("Checkpoint route changed.");
                 return run;
             }
@@ -62,6 +99,9 @@ namespace RetubedCoop
             if (catalog[CampaignRoute.Index(route,catalog.Length)] != campaign)
                 throw new InvalidOperationException("Campaign changed since departure.");
             var stages = Stages(campaign);
+            if (((route & CampaignRoute.Shuffled) != 0) !=
+                (ShuffleAssembly != null && campaign.biomes.Length == 1 && stages.Length == 6))
+                throw new InvalidOperationException("Use the original Facility Shuffle setting for this campaign.");
             var choices = stages.Select(s => s.GetLevels().ToArray()).ToArray();
             var indices = CampaignRoute.Unpack(route,catalog.Length,choices.Select(row => row.Length).ToArray());
             var levels = choices.Select((row,i) => row[indices[i]].GetAsset()).ToArray();

@@ -4,11 +4,29 @@ param(
     [int]$First = 0,
     [switch]$Shortcut,
     # Optional historical host and guest log names, in that order.
-    [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs
+    [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs,
+    [switch]$FacilityShuffle,
+    [switch]$AllowLoggedExceptions
 )
 $ErrorActionPreference = 'Stop'
+if ($AllowLoggedExceptions -and !$ReplayLogs) { throw 'Use -AllowLoggedExceptions only with explicit archival -ReplayLogs.' }
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
 $baseline = $null
+
+# Independently reproduce Facility Shuffle 1.12.0's five movable floors.
+# The sixth floor remains Bridge even when resuming partway through the run.
+function Get-ExpectedShuffleOrder([int]$Seed) {
+    $random = [System.Random]::new(($Seed -bxor 0x53a7162d))
+    $order = @(0,1,2,3,4,5)
+    do {
+        for ($i=4; $i -gt 0; $i--) {
+            $j = $random.Next($i+1)
+            $order[$i],$order[$j] = $order[$j],$order[$i]
+        }
+    } while (($order -join ',') -eq '0,1,2,3,4,5')
+    $order
+}
+
 foreach ($role in @('Host','Guest')) {
     $folder = "$lab/Pair$role/logs"
     if ($ReplayLogs) {
@@ -20,19 +38,73 @@ foreach ($role in @('Host','Guest')) {
         throw "$role log does not match the trial profile."
     }
     $lines = Get-Content -LiteralPath $log.FullName
-    $errorsInGame = @($lines -match '^[\w.]+Exception:').Count
-    if ($errorsInGame) { Write-Warning "$role logged $errorsInGame exceptions. Review $($log.FullName) before sign-off." }
+    $errorsInGame = @($lines -match '^(?:\[(?:Error|Fatal)\s*:[^\]]+\]\s*)?[\w.]*Exception:')
+    if ($errorsInGame.Count) {
+        $issue = "$role logged $($errorsInGame.Count) exception(s) in $($log.Name). First was $($errorsInGame[0])"
+        if (!$AllowLoggedExceptions) { throw $issue }
+        Write-Warning "Diagnostic replay only. $issue"
+    }
     $route = @($lines -match '^\[Route\] step=')
     $records = @($lines -match '^(\[Route\] step=|\[Campaign\] (Doors=|Generated seed=))')
     if (!$route.Count -or $records.Count -ne 3 * $route.Count) { throw "Unverified $role facility layout." }
-    if ($Shortcut) {
-        if ($First -ne 0 -or $route.Count -ne 5 -or $route[1] -notmatch 'biome=0 floor=2 .*Warehouses$' -or
-            @($lines -match '^\[Campaign\] PASS alternate route 0/2 .*Warehouses$').Count -ne 1 -or
-            ($role -eq 'Host' -and @($lines -match '^\[CardTrial\] PASS guest keycard rejected then accepted once').Count -ne 1)) {
-            throw "Missing guest shortcut to Warehouses in $role."
+    if ($First -eq 0 -and $env:RETUBED_COOP_TRIAL_DRONE -eq '1') {
+        $marker = if ($role -eq 'Host') {
+            '[Drone] PASS host moved and retired native hostile drone.'
+        } else {
+            '[Drone] PASS guest removed native hostile and followed and retired passive drone.'
+        }
+        $arrival = [array]::IndexOf($lines,$route[0])
+        $departure = [array]::IndexOf($lines,$route[1])
+        $again = if ($role -eq 'Host') {
+            '[Drone] PASS host re-enabled the original native drone with ID 1.'
+        } else {
+            '[Drone] PASS guest expired and restored the same drone ID before retirement.'
+        }
+        $drone = [array]::IndexOf($lines,$marker)
+        $reactivation = [array]::IndexOf($lines,$again)
+        if (@($lines -ceq $again).Count -ne 1 -or $reactivation -le $arrival -or $reactivation -ge $drone) {
+            throw "Missing $role drone reactivation during stage 0."
+        }
+        if (@($lines -ceq $marker).Count -ne 1 -or $drone -le $arrival -or $drone -ge $departure) {
+            throw "Expected exactly one $role drone trial result during stage 0."
         }
     }
     $proof = @()
+    if ($FacilityShuffle) {
+        $seeds = @($lines -cmatch '^\[Info\s*:\s*Facility Shuffle\] Seed ')
+        if (@($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$').Count -ne 1 -or
+            @($lines -cmatch '^\[Info\s*:\s*Facility Shuffle\] Facility Shuffle ready\.$').Count -ne 1 -or
+            @($lines -match '^\[(Error|Fatal)\s*:\s*Facility Shuffle\]').Count -or
+            $seeds.Count -ne 1 -or $seeds[0] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Seed (-?\d+): .+$') {
+            throw "Missing or failed $role Facility Shuffle 1.12.0 initialization or run."
+        }
+        $shuffleSeed = [int]$Matches[1]
+        $order = @(Get-ExpectedShuffleOrder $shuffleSeed)
+        $announced = @($lines -cmatch '^\[Campaign\] Facility Shuffle order=')
+        if ($announced.Count -ne 1 -or $announced[0] -cne "[Campaign] Facility Shuffle order=$($order -join ',')") {
+            throw "Wrong $role shuffle permutation for seed $shuffleSeed."
+        }
+        $proof += $announced[0]
+        $resumes = @($lines -cmatch '^\[Transit\] Resuming ')
+        $scores = @($lines -cmatch '^\[Transit\] Restored scores ')
+        if ($First -gt 0) {
+            if ($resumes.Count -ne 1 -or $scores.Count -ne 1 -or
+                $scores[0] -cnotmatch "^\[Transit\] Restored scores levels=$First total=-?\d+$" -or
+                $resumes[0] -cnotmatch "^\[Transit\] Resuming ([a-f0-9]{32}) step=$First seed=$shuffleSeed destination=(\S+) levelSeed=(-?\d+) leases=\d+$") {
+                throw "Missing $role shuffled checkpoint or restored scores."
+            }
+            $destination = $Matches[2]
+            $proof += "$($Matches[1]) $destination $($Matches[3])"
+        } elseif ($resumes.Count -or $scores.Count) { throw "Unexpected $role shuffle resume." }
+    }
+    if ($Shortcut) {
+        if ($First -ne 0 -or $route.Count -ne 5 -or $route[1] -notmatch 'biome=0 floor=2 .*level=(\S+)$' -or
+            (!$FacilityShuffle -and $Matches[1] -notlike '*Warehouses') -or
+            @($lines -ceq "[Campaign] PASS alternate route 0/2 $($Matches[1])").Count -ne 1 -or
+            ($role -eq 'Host' -and @($lines -match '^\[CardTrial\] PASS guest keycard rejected then accepted once').Count -ne 1)) {
+            throw "Missing guest shortcut to floor 2 in $role."
+        }
+    }
     $locations = @{}
     for ($i=0; $i -lt $route.Count; $i++) {
         if ($route[$i] -notmatch '^\[Route\] step=(\d+) count=(\d+) biome=(\d+) floor=(\d+) last=(True|False) level=(.+)$') {
@@ -58,6 +130,15 @@ foreach ($role in @('Host','Guest')) {
             throw "Invalid $role facility fingerprint at step $step."
         }
         $location = "$biome/$floor"
+        if ($FacilityShuffle) {
+            if ($count -ne 6 -or $biome -ne 0 -or $floor -ne ($step+[int]($Shortcut -and $i -gt 0)) -or
+                !$layout.StartsWith("[Campaign] Generated seed=$shuffleSeed level=") -or
+                ($First -gt 0 -and $i -eq 0 -and $level -cne $destination) -or
+                $level -cnotmatch '^extref://footlong\.base/(?:FacilityLevel/)?FLevel_Bunker([1-6])_\w+$' -or
+                [int]$Matches[1] -ne 1+$order[$floor]) {
+                throw "Wrong $role shuffled facility at step $step in $location."
+            }
+        }
         if ($Shortcut -and ($biome -ne 0 -or $floor -ne ($i+[int]($i -gt 0)))) { throw "Wrong shortcut stage at $step." }
         if ($step -ne $First+$i -or $count -ne $First+$route.Count+[int]$Shortcut.IsPresent -or $locations.ContainsKey($location) -or
             $last -ne ($i -eq $route.Count-1)) { throw "Skipped or repeated $role stage $step at $location." }

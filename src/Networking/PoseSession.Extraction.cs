@@ -93,8 +93,43 @@ namespace RetubedCoop
         private void Recall(ulong player,uint item,uint epoch,uint content)
         {
             FinishPack(item,false);
+            ClearPreview(player,item,epoch,content);
+        }
+
+        private void ClearPreview(ulong player,uint item,uint epoch,uint content)
+        {
             if (!recalls.TryGetValue(player,out var queue)) recalls.Add(player,queue = new Queue<Transfer>());
             queue.Enqueue(new Transfer { Item=item, Epoch=epoch, Content=content, State=Step.Recall });
+        }
+
+        // Native pneumatic stations send their contents on either successful
+        // exit. Only a confirmed Stored receipt owns a host-side original.
+        // Settle before clearing the scene. A save failure leaves the remaining
+        // originals available to draw or retry on a new handle pull.
+        private bool SettleExitGrids(long now)
+        {
+            if (host != null || Sandbox || privateItems.Count == 0) return true;
+            ExpirePacks(now);
+            foreach (uint id in new List<uint>(privateItems.Keys))
+            {
+                if (!privateItems.TryGetValue(id,out var receipt)) continue;
+                ulong player = receipt.Player;
+                if (inactive.ContainsKey(player)) continue;
+                transfers.TryGetValue(player,out var transfer);
+                bool sending = transfer != null && transfer.Item == id && transfer.State == Step.Extract;
+                if (sending && transfer.SaveFailures != 0 && !CanInteract(player))
+                {
+                    Recall(player,id,receipt.Epoch,receipt.Content);
+                    privateItems.Remove(id);
+                    transfer.State = Step.Rejected;
+                    continue;
+                }
+                if (ReleaseItem == null || !ReleaseItem(player,id,Side.None,true,now)) return false;
+                privateItems.Remove(id);
+                if (sending) transfer.State = Step.Done;
+                ClearPreview(player,id,receipt.Epoch,receipt.Content);
+            }
+            return true;
         }
 
         private void RetryPack(long now)

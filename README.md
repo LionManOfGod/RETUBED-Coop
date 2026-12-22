@@ -101,6 +101,16 @@ Room codes are plaintext and provide no authentication. Keep these
 ports off the public internet. Explicit bind and host launch options
 below still allow direct connections without discovery.
 
+### Facility Shuffle
+
+For a shuffled campaign, install the same Facility Shuffle 1.12.0 build at
+`ModDev/FacilityShuffle/FacilityShuffle.dll` under the game root on **each PC**.
+Start each player with `./scripts/Start-Hub.ps1 -FacilityShuffle`. The host
+uses the normal campaign controls. Each PC uses the host's seed and stage
+choices to generate the same shuffled route. Keep the switch on when
+rejoining or resuming. The launcher uses a separate plugin folder so a
+normal launch leaves Shuffle off. The co-op download excludes Shuffle.
+
 ### Rejoin a running campaign
 
 If a guest's game closes, relaunch with the same build, profile and network
@@ -356,7 +366,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 62. Magazines preserve up to
+seconds. All players need protocol version 63. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -431,6 +441,11 @@ scoreboard restart with two disposable desktop pairs. Add `-ThirdFacility`
 to restart after two completed levels and extract to the Hub. Use
 `-InterruptedPeer Guest` or `-InterruptedPeer Host` to test recovery when
 one PC finished writing the checkpoint but did not finish renaming it.
+
+For a shuffled desktop pair, run `./tests/FullCampaign.ps1 -FacilityShuffle`.
+Use `./tests/TravelRestart.ps1 -FacilityShuffle -InterruptedPeer Host` to
+check the first shuffled transition after a staged host save. Both require
+the [optional local installation](#facility-shuffle).
 
 Run `./tests/FullCampaign.ps1` to follow the default exits from a fresh
 Hub to the last facility. Add `-ResumeFixture <profile-guid>` to copy a
