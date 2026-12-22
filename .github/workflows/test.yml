@@ -10,6 +10,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Check PowerShell syntax
+        shell: pwsh
+        run: |
+          foreach ($script in Get-ChildItem -Path scripts,tests -File -Recurse -Filter '*.ps1') {
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$null, [ref]$errors)
+            if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
+          }
+      - name: Check synthetic Tailscale status
+        run: ./tests/Tailnet.ps1
       - run: ./tests/ExportCoop.ps1
       - run: ./tests/RestoreCoop.ps1
       - run: ./scripts/Get-Codec.ps1
