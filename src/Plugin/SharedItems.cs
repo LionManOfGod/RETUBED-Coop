@@ -530,9 +530,8 @@ namespace RetubedCoop
             }
             if (lease.Owner == session.LocalId) lease.Release();
             if (!body.Driven && (!interaction.grabAllowed || !item.grabAllowed || item.Rigidbody.isKinematic)) return;
-            if (body.Driven && lease.Owner != 0 && (session.HoldEquipment(lease.Owner,now) ||
-                lease.Hand >= Side.FirstPocket && session.Tracks.TryGetValue(lease.Owner,out var returning) &&
-                returning.HoldRestartPocket(lease.Hand,now) && Allowed(lease.Owner)))
+            if (body.Driven && lease.Owner != 0 && (session.HoldEquipment(lease.Owner,now,lease) ||
+                session.HoldRestartLease(lease,now) && Allowed(lease.Owner)))
             {
                 body.Velocity = Vector3.zero;
                 if (body.Control != null)
@@ -560,6 +559,8 @@ namespace RetubedCoop
                 pose = new TrackedPose(center.x,center.y,center.z,0,0,0,1);
             }
             lease.Resolve(session.Tracks, now, pose, Allowed, Clear, body.Grenade?.Pulled == true ? null : CanStow, required, support);
+            if (old != 0 && lease.Owner == 0 && CampaignStorage.TradeParkEnabled && session.Tracks.TryGetValue(old,out var priorGrip))
+                Debug.Log($"[Carry] Released {lease.Id} side={previousHand} age={now-priorGrip.ReceivedAt} allowed={Allowed(old)} right={priorGrip.Latest.RightGrip.Id}/{priorGrip.Latest.RightGrip.Epoch}");
             bool switched = old != 0 && old == lease.Owner && previousHand != lease.Hand &&
                 previousHand <= Side.Right && !lease.Stored;
             if (switched)
@@ -667,7 +668,7 @@ namespace RetubedCoop
                 Physics.Linecast(body.LastPosition, point, Singleton<AIManager>.I.environmentLayerMask &
                     ~(1 << 11), QueryTriggerInteraction.Ignore))
             {
-                if (CampaignTravel.ChainTrial) Debug.Log($"[Carry] Blocked grip {lease.Id} {body.LastPosition} to {point}");
+                if (CampaignTravel.ChainTrial || CampaignStorage.TradeParkEnabled) Debug.Log($"[Carry] Blocked grip {lease.Id} {body.LastPosition} to {point}");
                 lease.Release();
                 Restore(item, body, false);
                 return;
@@ -982,7 +983,7 @@ namespace RetubedCoop
                         right = new Grip(state.Id,state.Epoch);
                     }
                 }
-                if (session.Playing && state.Owner == session.LocalId)
+                if (session.Playing && state.Owner == session.LocalId && !DeferReturnedGun(view,state,now))
                 {
                     if (state.Hand == Side.Left && left.Id == 0) left = new Grip(state.Id, state.Epoch);
                     if (state.Hand == Side.Right && right.Id == 0) right = new Grip(state.Id, state.Epoch);
@@ -1036,6 +1037,7 @@ namespace RetubedCoop
                 Flashes++;
                 view.FlashUntil = now + 65;
             }
+            CheckReturnedView(state);
             view.State = Last = state;
             view.Seen = now;
         }

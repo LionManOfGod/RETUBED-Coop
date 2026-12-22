@@ -72,6 +72,28 @@ foreach ($option in '-CompletedProfile <guid> -InfectedStarter Guest','-Complete
         throw "Expected one shuffled restart for $option"
     }
 }
+foreach ($id in 'N1','N4') {
+    if ('Active host silence' -in (Get-SelectedPlanNames -Work $id) -or
+        'Active host silence' -notin (Get-SelectedPlanNames -Work $id -Related)) { throw "Wrong host outage selection for $id" }
+}
+if ('Active host silence' -in (Get-SelectedPlanNames -Work G1 -Related) -or
+    @(& "$PSScriptRoot/PlanChecks.ps1" -Work N1,N4 -Related 6>$null |
+        Where-Object { $_.Action.Contains('./tests/CheckLostHost.ps1') }).Count -ne 1) {
+    throw 'Expected one independent active host outage.'
+}
+$hand = 'Shared hand return'
+foreach ($id in 'G1','G2','N1','C4','E1') {
+    if ($hand -notin (Get-SelectedPlanNames -Work $id -Related)) { throw "Missing shared hand return for $id" }
+}
+if ($hand -in $allTiers -or $hand -in (Get-SelectedPlanNames -Work N4 -Related)) {
+    throw 'Shared hand return must stay independent of focused checks and host silence.'
+}
+$recovery = @(& "$PSScriptRoot/PlanChecks.ps1" -Group Recovery,Transactions -Work N4,G2 -Related 6>$null)
+foreach ($test in 'CheckHandReturn','CheckLostHost') {
+    if (@($recovery | Where-Object { $_.Action.Contains("./tests/$test.ps1") }).Count -ne 1) {
+        throw "Expected a single $test in combined recovery coverage."
+    }
+}
 $source = 'Campaign continuity'
 $shuffle = 'Shuffled campaign'
 foreach ($consumer in 'Repeated hand recovery','Keycard shortcut','Repeat rewards','Shuffled recovery') {

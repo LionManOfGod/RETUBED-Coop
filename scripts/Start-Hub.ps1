@@ -295,6 +295,21 @@ try {
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_LOST_HOST -ceq "$Session") {
+            if (!$log -or $log.LastWriteTime -lt $started -or $env:RETUBED_COOP_TRIAL_SEED -cne '-2000510018') {
+                throw 'Invalid lost host trial launch.'
+            }
+            $evidence = @{ Profile = $Session; GuestLog = $log.FullName }
+            if (!$HostAddress) {
+                $peer = Get-ChildItem -LiteralPath "$project/build/lab/PairGuest/logs" -Filter 'player_*.log' -File |
+                    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                if (!$peer -or $peer.LastWriteTime -lt $started) { throw 'Missing lost host guest log.' }
+                $evidence.GuestLog = $peer.FullName
+                $evidence.HostLog = $log.FullName
+            }
+            & "$project/tests/VerifyLostHost.ps1" @evidence
+            return
+        }
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_GIVE -eq 'hidden') {
             if (!$log -or $log.LastWriteTime -lt $started -or
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch "user data folder (-recomp-userdata): $profile" -Quiet) -or

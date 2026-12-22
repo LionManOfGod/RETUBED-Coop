@@ -1507,6 +1507,16 @@ this allowance. Guests rebuild the native pocket list before publishing
 their first live pose. The original 30-second cutoff still revokes the
 lease before this logic runs.
 
+A separate hold covers a guest's previously shared hand item. A bare
+post-teleport pose preserves only its side, ID and epoch until the signed
+restart expires. The first live pose allows up to 750 ms for the matching
+grip within that deadline. During this wait the host freezes the body and
+clears trigger and slide input. The returning guest can select the original
+shared gun from a fresh view by pressing the same free hand. Conflicting
+equipment or rescue input cancels that side. Rejection survives later packets
+in the same update, so a stale grip cannot operate, swap or store the item.
+A new loose pickup still uses the ordinary selection rules.
+
 After three seconds the route expires. Each peer retains the last avatar
 in the level. The host disables its hitboxes, AI targeting and participation
 in revives and wipe checks. Health is retained. For simple noncosmetic wearables, the host checks
@@ -1756,6 +1766,17 @@ Quitting mid-level leaves it available for 24 hours. A guest offline
 during travel may still see the button, but the host rejects the old
 facility. A failed initial check leaves the guest in the Hub. The guest
 can cancel using Disconnect while the check is pending.
+
+During active campaign play, the guest checks the last accepted leader
+pose after processing incoming packets. A missing first pose starts the
+timer at entry to that stage. Stale packets and other guests cannot
+refresh it. After three seconds, display the wrist warning. After six
+seconds the guest can try a new endpoint. While the host cannot reply,
+that endpoint cannot complete admission and the host parks the guest.
+After 60 seconds, skip retries, close the session and return locally to
+the Hub with the ticket. No death, reward or exit request is part of
+this return. The host's equipment deadline remains 30 seconds from
+its own last accepted guest pose.
 
 For a paired campaign lab run, RETUBED_COOP_TRIAL_DISCONNECT=1 pauses
 guest pose traffic for 32.5 seconds and checks a physical belt item,

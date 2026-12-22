@@ -14,7 +14,7 @@ namespace RetubedCoop
                 body.Lease.Owner != owner || body.Lease.Hand != slot || body.Lease.Epoch != epoch ||
                 body.Driven != (owner != 0 && owner != session.LocalId) || body.OnBelt != (slot >= Side.LeftHip) ||
                 (owner == 0 && (body.Locked || !item.grabAllowed || item.IsBeingHeld)))
-                throw new InvalidOperationException($"Unexpected traded pistol lease, expected owner={owner} hand={slot} epoch={epoch}");
+                throw new InvalidOperationException($"Unexpected traded pistol lease, expected owner={owner} hand={slot} epoch={epoch} actual={body?.Lease.Owner}/{body?.Lease.Hand}/{body?.Lease.Epoch} driven={body?.Driven}");
         }
 
         // Read the host's physical assembly independently of the preview and item packet.
@@ -106,13 +106,20 @@ namespace RetubedCoop
 
         internal void Update(PoseSession session, CampaignStorage storage, SharedItems shared, long now)
         {
-            if (Verified) return;
+            if (Verified)
+            {
+                if (handTrial) shared.CheckHandBody(restoredBody,owner,epoch);
+                return;
+            }
             if (!HubReady)
             {
                 var original = storage.TradeParkSnapshot;
                 if (original == null) return;
                 late = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_LATE") == "1";
                 delayConfirmation = !late && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_DELAY") == "1";
+                handTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_HAND") == "1";
+                if (handTrial && (late || delayConfirmation || pickupRequested || !FieldVendos.TrialProfile("Host")))
+                    throw new InvalidOperationException("Invalid shared hand host fixture.");
                 owner = storage.TradeParkOwner;
                 seed = storage.TradeParkSeed;
                 uint hubId = storage.TradeParkHubId;
@@ -153,6 +160,7 @@ namespace RetubedCoop
                 throw new InvalidOperationException($"Traded pistol disappeared after travel. stage={stage} " +
                     $"id={id} epoch={epoch} alive={alive} registered={registered} sameScene={ReferenceEquals(shared,restoredScene)}");
             }
+            if (handTrial) { CheckReturnedHand(session,shared,body,now); return; }
             if (!Holstered)
             {
                 foreach (var state in shared.States())

@@ -2,6 +2,53 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 71 shared hand return
+
+On 2026-12-22 the initial desktop controller lost the pistol before disconnect
+(021056/021109). Diagnostics caught a floor crossing at 0.13 to −0.04 m
+(021439/021451). A raised hand survived until rejoin, then jumped 2.31 m
+(021552/021605/021648). Both movements should release the grip. The scripted
+hand now stays at chest level within reach in this Upper Reach fixture.
+No production reach, motion or obstruction limits changed.
+
+Build `8973EFE0AFC8CD435AB2B19D919AE4DEAFE2A6A84FF1E0D2825961050557078A`
+passed the scripted hand return in 25,374 ms (021742/021754/021838).
+The verifier first rejected ordinary reconstruction of private gear. Replay
+passed after requiring a separate private pistol, both magazines and the
+small container on the reader. A synthetic second copy of the purchase fails.
+
+Build `7592465ACACE8282BAFE172F60DAEB717B22E4FA780CC2AAF3947FF4C789BDFA`
+added rejection of late and conflicting input before physics updates.
+The repeat (022051/022104/022150) took 26,722 ms. The same buyer held
+facility item 36 at epoch 1 before disconnect and after two empty samples
+and eight fresh grip samples. The native loaded assembly matched throughout.
+Both accounts matched the sale, the host dropped nothing and the solo guard
+matched 18 entries. Loopback accepted 29,999 ms and released at 30,000 ms.
+A matching grip at 749 ms after live input succeeded. At 750 ms neither
+a matching grip, automatic storage nor a hand swap could reclaim it.
+`CheckLocal.ps1 -Compatibility` passed in 132 seconds on the repeat build.
+Both desktop returns shortened startup waits and used a scripted grip.
+Physical controller recovery and ordinary cold startup remain open.
+
+## Protocol 71 active host silence
+
+The first two desktop runs (020217/020229 and 020542/020555) failed the
+host assertion. The test expected accepted tracking after 55 seconds.
+The second host last accepted a pose at 5,978 ms. Route renewal had
+changed the guest endpoint, and the host could not confirm it while
+outbound traffic was suppressed. The revised trial checks late attempts
+and rejects acceptance of the unconfirmed endpoint.
+
+On 2026-12-22 build
+`63031E2F748A5BFD0560D6351B411EF08FDB37D4070B258ED155EF415F679C06`
+passed one-way host silence in Upper Reach (020828/020840). Both players
+started alive in layout `6B28D79E`. The guest displayed the wrist warning
+at 3,000 ms and timed out at 60,005 ms. The host saw a late retry without
+accepting the endpoint and checked the parked guest at 70,007 ms.
+The guest reached the Hub with its original ticket, no death, reward or
+extraction. Its saved account hash and all 18 solo entries matched.
+This scenario did not include in-flight payments or a real host shutdown.
+
 ## Protocol 71 captive departure
 
 On 2026-12-22, protocol 70 build

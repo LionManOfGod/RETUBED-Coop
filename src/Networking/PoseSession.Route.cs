@@ -57,6 +57,8 @@ namespace RetubedCoop
         private bool AvailableRoute(IPEndPoint source) =>
             !party.ContainsValue(source) && !routes.ContainsValue(source);
 
+        internal long LastRouteAttempt(ulong id) => checks.TryGetValue(id,out var check) ? check.Sent : 0;
+
         private void ChallengeRoute(ulong id, IPEndPoint source, uint sequence, long now)
         {
             if (!inactive.TryGetValue(id,out var track) || !routeKeys.TryGetValue(id,out var key) ||

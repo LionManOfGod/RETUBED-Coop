@@ -155,7 +155,7 @@ namespace RetubedCoop
         {
             if (Owner == 0 || Stored || !tracks.TryGetValue(Owner, out var track)) return 0;
             long age = now - track.ReceivedAt;
-            return age >= 0 && age <= 200 && Wants(track.Latest, Hand) ? Owner : 0;
+            return age >= 0 && age <= 200 && !track.RejectRestartHand(this,now) && Wants(track.Latest, Hand) ? Owner : 0;
         }
 
         public bool Stored => Hand >= Side.LeftHip && Hand <= Side.LastPocket;
@@ -217,7 +217,7 @@ namespace RetubedCoop
             if (Owner != 0)
             {
                 if (!tracks.TryGetValue(Owner, out var held) || now - held.ReceivedAt > 350 ||
-                    !allowed(Owner)) { Release(); return; }
+                    held.RejectRestartHand(this,now) || !allowed(Owner)) { Release(); return; }
                 var frame = held.Latest;
                 if (Stored)
                 {
@@ -268,6 +268,7 @@ namespace RetubedCoop
                     best = d;
                 }
             }
+            if (Owner != 0) tracks[Owner].GrantedLooseHand(this);
         }
     }
 }

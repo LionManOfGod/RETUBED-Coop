@@ -11,9 +11,18 @@ namespace RetubedCoop
     {
         private RectTransform panel;
 
-        internal void Update(Player player, bool blocked, bool desktopTrial)
+        private TextMeshProUGUI label;
+        private const string GearText = "<color=#FFCA72><b>Reconnect paused</b></color>\n" +
+            "Restore your original gear to reconnect.\n" +
+            "Detach new accessories or free stuck gear.";
+        private const string HostText = "<color=#FFCA72><b>Reconnecting to host</b></color>\n" +
+            "Wait for the host before moving gear.\n" +
+            "If the host stays offline, you'll return to the Hub.";
+        internal bool HostNoticeVisible => panel && panel.gameObject.activeInHierarchy && label && label.text == HostText;
+
+        internal void Update(Player player, bool blocked, bool desktopTrial, bool disconnected = false)
         {
-            if (!blocked || !player || !player.Head || !player.LeftHand)
+            if ((!blocked && !disconnected) || !player || !player.Head || !player.LeftHand)
             {
                 Hide();
                 return;
@@ -31,6 +40,8 @@ namespace RetubedCoop
             }
 
             if (!panel) CreatePanel();
+            string text = disconnected ? HostText : GearText;
+            if (label.text != text) label.text = text;
             panel.localScale = Vector3.one * (.0007f * distance);
             panel.SetPositionAndRotation(position, Quaternion.LookRotation(direction, head.up));
             if (!panel.gameObject.activeSelf) panel.gameObject.SetActive(true);
@@ -46,7 +57,7 @@ namespace RetubedCoop
             background.color = new Color(.025f, .05f, .075f, .96f);
             background.raycastTarget = false;
 
-            var label = new GameObject("Reconnect", typeof(RectTransform), typeof(TextMeshProUGUI))
+            label = new GameObject("Reconnect", typeof(RectTransform), typeof(TextMeshProUGUI))
                 .GetComponent<TextMeshProUGUI>();
             label.rectTransform.SetParent(panel, false);
             label.rectTransform.sizeDelta = panel.sizeDelta - new Vector2(28, 12);
@@ -54,9 +65,6 @@ namespace RetubedCoop
             label.fontSize = 24;
             label.alignment = TextAlignmentOptions.Center;
             label.color = Color.white;
-            label.text = "<color=#FFCA72><b>Reconnect paused</b></color>\n" +
-                "Restore your original gear to reconnect.\n" +
-                "Detach new accessories or free stuck gear.";
         }
 
         private void Hide()
@@ -69,6 +77,7 @@ namespace RetubedCoop
             Hide();
             if (panel) UnityEngine.Object.Destroy(panel.gameObject);
             panel = null;
+            label = null;
         }
     }
 }

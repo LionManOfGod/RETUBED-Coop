@@ -126,6 +126,7 @@ namespace RetubedCoop
                     Application.targetFrameRate = 45;
                 }
                 launchId = Guid.Parse(key);
+                PrepareLostHostTrial();
                 cleanup = new SceneCleanup();
                 profileFolder = expected;
                 clock.Start();
@@ -305,6 +306,7 @@ namespace RetubedCoop
             {
                 SceneCleanup.Drain();
                 long now = clock.ElapsedMilliseconds;
+                if (lostHubAt != 0) { VerifyLostHub(now); return; }
                 if (returningAfterFailure) return;
                 if (menu && campaign?.Rejoining != null && !session.RejoinConfirmed)
                 {
@@ -340,7 +342,7 @@ namespace RetubedCoop
                     if (guest)
                     {
                         bool trial = DisconnectTrial && AvatarSource.BlockedGearTrial;
-                        recoveryPrompt.Update(player,session.WaitingForGear,trial);
+                        if (CheckHostLink(now,trial)) return;
                         if (trial) appearance?.ObserveBlockedTrial(session.WaitingForGear);
                     }
                     UpdateGuestReturn();
@@ -458,10 +460,13 @@ namespace RetubedCoop
                             if (guest && smoke && CampaignTravel.RestartTrial && campaign.Transit.ResumeStage > 0)
                                 campaign.Transit.VerifyTrialWear(player);
                             if (guest && TicketsEnabled) SaveGuestReturn();
+                            if (smoke && guest) PrepareHandTrade();
                             if (campaign.Rejoining != null)
                             {
                                 sequence = unchecked(session.RejoinSequence + 1);
                                 rejoinedAt = now;
+                                if (guest && (!smoke || handTrade) && campaign.Rejoining.Player == session.LocalId)
+                                    shared.BeginHandReturn(now);
                                 Logger.LogInfo("[Rejoin] Restored guest position and health.");
                             }
                             campaign.Transit.Arrived();
@@ -470,7 +475,7 @@ namespace RetubedCoop
                             drones = new FacilityDrones(session,guest,items,null,smoke);
                             ammo = new InfiniteAmmo(player);
                             if (!guest) quadDamage = new GuestQuadDamage(targets);
-                            campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0 &&
+                            campaign.Doors.Start(session, guest, smoke && !lostHostTrial && session.StageNumber == 0 &&
                                 (RejoinTrial == null || ColdRescueTrial && RejoinTrial == "write"), targets, shared);
                             if (guest && ColdRescueTrial && RejoinTrial == "read") campaign.Doors.StartColdReplay(now);
                             campaign.Loot.Bind(shared, guest);
@@ -482,7 +487,7 @@ namespace RetubedCoop
                                 effectTrial = new EffectTrial(session,shared,guest,player);
                             storage?.BeginFacility();
                             if (smoke) FieldVendos.Census(session,items,guest);
-                            recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && session.StageNumber == 0, storage);
+                            recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && !lostHostTrial && session.StageNumber == 0, storage);
                         }
                         else if (campaign != null && !session.Playing)
                         {
@@ -638,11 +643,12 @@ namespace RetubedCoop
                                 var lh = player.LeftInteractionHand;
                                 var rh = player.RightInteractionHand;
                                 bool active = appliedPhase == Life.Standing;
-                                frame = shared.Request(appearance.Mounts(frame), active && helpingHand != Side.Left && lh.GripInput && !lh.IsHoldingSomething,
-                                    active && helpingHand != Side.Right && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
+                                frame = shared.RequestLive(appearance.Mounts(frame), active && helpingHand != Side.Left && lh.GripInput && !lh.IsHoldingSomething,
+                                    active && helpingHand != Side.Right && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh), active, helpingHand, now);
                             }
                         }
-                        if (guest && session.Playing && TradePark) frame = HolsterPurchase(frame,now);
+                        if (guest && session.Playing && handTrade) frame = HandTradePose(frame,now);
+                        else if (guest && session.Playing && TradePark) frame = HolsterPurchase(frame,now);
                         else if (guest && session.Playing && TradeExtract)
                             frame = ReleasedPurchase == 0 ? DrawPurchase(frame,now) : recycler.ExtractorTrial.Reach(frame);
                         else if (guest && session.Playing && RejoinTrial == "read") frame = appearance.Mounts(frame);
@@ -650,7 +656,7 @@ namespace RetubedCoop
                             frame = campaign.Doors.Reach(frame);
                         if (guest && GridRestartTrial && session.Playing && !gridStored)
                             frame = recycler.ExtractorTrial.Reach(frame);
-                        if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0 && RejoinTrial == null)
+                        if (session.Playing && !session.Sandbox && smoke && guest && !lostHostTrial && session.StageNumber == 0 && RejoinTrial == null)
                         {
                             if (campaign.TrialHub) frame = campaign.ExitPose(frame);
                             else if (campaign.TrialExit) frame = campaign.CarryPose(shared, appearance.Mounts(frame));
@@ -894,6 +900,7 @@ namespace RetubedCoop
                     StartCoroutine(QuitAfterCleanup());
                     return;
                 }
+                if (lostHostTrial && session.Playing) { CheckLostHostTrial(now); return; }
                 if (smoke && returned) { CheckReturnedHub(now); return; }
                 if (smoke && session.Sandbox)
                 {
@@ -968,6 +975,7 @@ namespace RetubedCoop
                         if (session.Tracks.Count == 0 || (guest ? !session.LocalHealth.HasValue :
                             session.RouteChanges < (RepeatHandsTrial ? 2 : 1) || session.Accepted < resumedPackets + 20)) return;
                         if (guest && (now < 1000 + rejoinedAt || !TradePeerReady)) return;
+                        if (guest && handTrade && !handFollowing) return;
                         if (guest && ColdRescueTrial && !campaign.Doors.ColdReplayReady()) return;
                         if (TradeExtract && !ExtractPurchase(now)) return;
                         if (ParkedRewardTrial && guest)
@@ -1668,6 +1676,10 @@ namespace RetubedCoop
             voice?.SetPaused(paused);
         }
 
-        private void OnDestroy() { startupTrial?.UnpatchSelf(); CloseStation(); StopSession(); cleanup?.Dispose(); }
+        private void OnDestroy()
+        {
+            try { startupTrial?.UnpatchSelf(); CloseStation(); StopSession(); cleanup?.Dispose(); }
+            finally { LostHostGuard.End(); }
+        }
     }
 }

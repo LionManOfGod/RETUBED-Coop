@@ -129,8 +129,11 @@ If a guest's game closes, relaunch with the same build, profile and network
 mode and choose **Rejoin level** at the central respawner. The host must
 still be playing the same level. The station waits up to 15 seconds for
 a response. If the host is unavailable, check the connection and retry.
-A guest who only loses network connectivity can leave the game open
-for automatic recovery.
+During a campaign, a guest sees **Reconnecting to host** after three
+seconds without host tracking. Leave the game open for automatic
+recovery. Wait before moving gear. If contact has not resumed after
+60 seconds, the guest returns to the Hub and keeps the rejoin ticket.
+The host must still be running that level to accept the ticket.
 
 The host keeps the disconnected avatar in place until the level changes.
 After 30 seconds, supported gear drops into the shared level. Rejoining
@@ -1029,6 +1032,12 @@ Only share source or the plugin DLL. The ignored lab contains local runtime
 libraries, test saves and logs.
 
 ## Next multiplayer milestone
+
+Run `./tests/CheckHandReturn.ps1` to buy a loaded pistol, travel and
+restart the buyer with it in the right hand. This desktop test shortens
+startup waits. Use `./tests/CheckLostHost.ps1` separately to suppress
+host replies and check the guest's wrist warning, ticket and Hub fallback.
+Both use disposable lab profiles and compare solo saves.
 
 Run `./tests/GuestRestart.ps1 -Stacks` to check the 30-second drop with
 one pocket stack and one backpack stack. Add `-KeepEquipment` to simulate

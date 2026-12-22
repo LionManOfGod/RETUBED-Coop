@@ -240,8 +240,17 @@ namespace RetubedCoop
                 if (route.Key != except) Send(buffer, route.Value, length);
         }
 
+        // Only the disposable authority trial opts in. Keep receiving guest poses.
+        internal bool SuppressHostTrafficForTrial { get; set; }
+        internal long SuppressedHostPackets { get; private set; }
+
         private void Send(byte[] buffer, IPEndPoint target, int length = PosePacket.Size)
         {
+            if (host == null && SuppressHostTrafficForTrial)
+            {
+                SuppressedHostPackets++;
+                return;
+            }
             try
             {
                 socket.SendTo(buffer, length, SocketFlags.None, target);
@@ -298,6 +307,8 @@ namespace RetubedCoop
                 else Rejected++;
             }
             TickGridExit(now,false);
+            TickHostLink(now);
+            if (HostStatus == HostLink.Lost) return;
             if (probe != null) { TickProbe(now); return; }
             if (Returning) { TickReturn(now); return; }
             if (host != null) { RenewRoute(now); RetryShots(now); }

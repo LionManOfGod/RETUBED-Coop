@@ -79,6 +79,8 @@ namespace RetubedCoop
             {
                 scoreCount = 0;
                 pendingPockets = 0;
+                Reject(ref restartLeft,ref rejectedLeft);
+                Reject(ref restartRight,ref rejectedRight);
                 ClearGreeting();
             }
         }
@@ -111,6 +113,66 @@ namespace RetubedCoop
             !incapacitated && slot >= Side.FirstPocket && slot <= Side.LastPocket &&
             WaitingForMounts(now) && (pendingPockets & (1u << (int)(slot - Side.FirstPocket))) != 0;
 
+        // Bare restart poses carry tracking only. Remember identity, never
+        // trigger pressure. First live input allows one snapshot round trip.
+        private Grip restartLeft, restartRight, rejectedLeft, rejectedRight;
+        private long handDeadline;
+
+        private bool HandExpired(long now) => now >= RestartUntil || !awaitingLivePose && now >= handDeadline;
+
+        private static void Reject(ref Grip pending,ref Grip rejected)
+        {
+            if (pending.Id == 0) return;
+            rejected = pending;
+            pending = default;
+        }
+
+        // Pump can accept several poses before the physics update. A late
+        // matching packet must not undo an earlier conflict or deadline.
+        private void CheckHand(ref Grip pending,ref Grip rejected,Side side,PoseFrame frame,long now)
+        {
+            if (pending.Id == 0) return;
+            if (incapacitated || RestartReceipt == null || !RestartingGuest && HandExpired(now) ||
+                frame.RescueHand == side || (side == Side.Left ? frame.LeftGun : frame.RightGun).Item != 0)
+            {
+                Reject(ref pending,ref rejected);
+                return;
+            }
+            var grip = side == Side.Left ? frame.LeftGrip : frame.RightGrip;
+            if (grip.Id == 0) return;
+            if (grip.Id == pending.Id && grip.Epoch == pending.Epoch &&
+                ItemLease.DistanceSquared(side == Side.Left ? frame.LeftHand : frame.RightHand,frame.Head) <= 2.25f)
+                pending = default;
+            else Reject(ref pending,ref rejected);
+        }
+
+        internal bool RejectRestartHand(ItemLease lease,long now)
+        {
+            if (lease.Hand != Side.Left && lease.Hand != Side.Right) return false;
+            var rejected = lease.Hand == Side.Left ? rejectedLeft : rejectedRight;
+            if (rejected.Id == lease.Id && rejected.Epoch == lease.Epoch) return true;
+            var pending = lease.Hand == Side.Left ? restartLeft : restartRight;
+            return pending.Id == lease.Id && pending.Epoch == lease.Epoch && HandExpired(now);
+        }
+
+        // A previous request may have named a loose item that this player
+        // never owned. A newly granted pickup starts an ordinary lease.
+        internal void GrantedLooseHand(ItemLease lease)
+        {
+            ref var rejected = ref (lease.Hand == Side.Left ? ref rejectedLeft : ref rejectedRight);
+            if (rejected.Id == lease.Id && rejected.Epoch == lease.Epoch) rejected = default;
+        }
+
+        internal bool HoldRestartHand(Side side,uint id,uint epoch,long now)
+        {
+            if (incapacitated || id == 0 || epoch == 0 || RestartReceipt == null ||
+                now >= RestartUntil || (!awaitingLivePose && now >= handDeadline)) return false;
+            var rejected = side == Side.Left ? rejectedLeft : side == Side.Right ? rejectedRight : default;
+            if (rejected.Id == id && rejected.Epoch == epoch) return false;
+            var previous = side == Side.Left ? restartLeft : side == Side.Right ? restartRight : default;
+            return previous.Id == id && previous.Epoch == epoch;
+        }
+
         private void UpdateRestartPockets(PoseFrame frame,long now)
         {
             if (RestartingGuest && Initialized)
@@ -118,6 +180,14 @@ namespace RetubedCoop
                 // A second crash can follow a reordered outfit before any live
                 // pose. Keep the unresolved bits for still-driven leases only.
                 if (!awaitingLivePose) pendingPockets = 0;
+                if (!awaitingLivePose || now >= RestartUntil)
+                {
+                    Reject(ref restartLeft,ref rejectedLeft);
+                    Reject(ref restartRight,ref rejectedRight);
+                    restartLeft = Latest.LeftGrip.WithTrigger(0);
+                    restartRight = Latest.RightGrip.WithTrigger(0);
+                }
+                handDeadline = 0;
                 pocketDeadline = now + 1500;
                 awaitingLivePose = true;
                 for (int i=0; i<Holster.Count; i++)
@@ -128,9 +198,15 @@ namespace RetubedCoop
             }
             // A new outfit may precede the first live pose over UDP. Only the
             // pose tells us whether the rebuilt belt still exposes each slot.
+            if (awaitingLivePose && (HasGameplayInput(frame) || frame.LeftSlot.Capacity != 0 ||
+                frame.RightSlot.Capacity != 0 || frame.Pockets != null))
+            {
+                awaitingLivePose = false;
+                handDeadline = now + 750;
+            }
+            CheckHand(ref restartLeft,ref rejectedLeft,Side.Left,frame,now);
+            CheckHand(ref restartRight,ref rejectedRight,Side.Right,frame,now);
             if (pendingPockets == 0) return;
-            if (HasGameplayInput(frame) || frame.LeftSlot.Capacity != 0 ||
-                frame.RightSlot.Capacity != 0 || frame.Pockets != null) awaitingLivePose = false;
             if (incapacitated || !WaitingForMounts(now)) pendingPockets = 0;
             if (pendingPockets == 0 || frame.Pockets == null) return;
             for (int i=0; i<Holster.Count; i++)

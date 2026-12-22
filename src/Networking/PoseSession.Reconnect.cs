@@ -7,11 +7,17 @@ namespace RetubedCoop
     {
         internal const int EquipmentGraceMs = 30000;
         internal bool Parked(ulong id) => Playing && inactive.ContainsKey(id);
-        internal bool HoldEquipment(ulong id, long now)
+        internal bool HoldRestartLease(ItemLease lease,long now) =>
+            Playing && lease.Owner != 0 && tracks.TryGetValue(lease.Owner,out var track) &&
+            (track.HoldRestartPocket(lease.Hand,now) ||
+             track.HoldRestartHand(lease.Hand,lease.Id,lease.Epoch,now));
+
+        internal bool HoldEquipment(ulong id, long now, ItemLease lease = null)
         {
             if (!Playing || !tracks.TryGetValue(id, out var track) && !inactive.TryGetValue(id, out track)) return false;
             long age = now - track.ReceivedAt;
-            return age > 350 && age < EquipmentGraceMs;
+            return age > 350 && age < EquipmentGraceMs &&
+                (lease == null || !track.RejectRestartHand(lease,now));
         }
 
         internal Action<TrackedPose,float> RestorePosition;

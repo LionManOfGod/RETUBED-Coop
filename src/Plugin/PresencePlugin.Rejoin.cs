@@ -12,7 +12,7 @@ namespace RetubedCoop
         private long rejoinedAt, nextTicketCheck;
         private int ticketStage = -1;
         private bool ticketAvailable, returningAfterFailure;
-        private bool TicketsEnabled => !smoke ? menu : RejoinTrial != null;
+        private bool TicketsEnabled => !smoke ? menu : RejoinTrial != null || lostHostTrial;
 
         private bool CanReturn(long now)
         {

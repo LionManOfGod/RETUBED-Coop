@@ -1264,6 +1264,8 @@ static partial class Program
 
     static void Main()
     {
+        HostLoss();
+        RestartHand();
         TradeRecovery();
         TradeNetwork();
         CheckoutRecovery();

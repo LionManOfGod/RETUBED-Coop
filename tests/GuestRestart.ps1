@@ -1,11 +1,17 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [hashtable]$TradeResult, [switch]$RescueRelease, [switch]$RescueDeparture)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradeHand, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [hashtable]$TradeResult, [switch]$RescueRelease, [switch]$RescueDeparture)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($null -ne $TradeResult -and $TradeResult.Count -ne 0) { throw 'Supply an empty trade result table for each run.' }
 if ($PSBoundParameters.ContainsKey('VerifyUntil') -and
     (!$PSBoundParameters.ContainsKey('VerifySince') -or $VerifyUntil -le $VerifySince)) {
     throw 'Use -VerifyUntil only with an earlier -VerifySince to replay an archived pair.'
+}
+if ($TradeHand -and (!$ColdReturn -or !$ShortSlides -or $TradePark -or $HostPickup -or
+    $DelayConfirmation -or $TradeExtract -or $Stacks -or $HandStacks -or $PrivateGrid -or $OfflineHost -or
+    $SecondFacility -or $ParkedReward -or $VerifyDrops -or $EarlyReturn -or $KeepEquipment -or
+    $RescueRelease -or $null -ne $TradeResult)) {
+    throw 'Use -TradeHand only with -ColdReturn -ShortSlides and optional archive dates.'
 }
 if ($RescueDeparture -and !$RescueRelease) { throw 'Use -RescueDeparture with -RescueRelease.' }
 if ($RescueRelease -and (!(($ColdReturn -and $ShortSlides -and !$VerifyDrops) -or
@@ -54,8 +60,9 @@ $variables = @{
     RETUBED_COOP_TRIAL_SAVE_RETRY = [int]$TradeExtract.IsPresent
     RETUBED_COOP_TRIAL_TRADE_DELAY = [int]$DelayConfirmation.IsPresent
     RETUBED_COOP_TRIAL_TRADE_PICKUP = [int]$HostPickup.IsPresent
-    RETUBED_COOP_TRIAL_TRADE = [int]$TradePark.IsPresent
-    RETUBED_COOP_TRIAL_TRADE_PARK = [int]$TradePark.IsPresent
+    RETUBED_COOP_TRIAL_TRADE = [int]($TradePark -or $TradeHand)
+    RETUBED_COOP_TRIAL_TRADE_PARK = [int]($TradePark -or $TradeHand)
+    RETUBED_COOP_TRIAL_TRADE_HAND = [int]$TradeHand.IsPresent
     RETUBED_COOP_TRIAL_TRADE_LATE = [int]($TradePark -and $VerifyDrops)
     RETUBED_COOP_TRIAL_REPEAT_HANDS = 0
     RETUBED_COOP_TRIAL_SHORT_SLIDES = [int]$ShortSlides.IsPresent
@@ -80,7 +87,8 @@ if ($RescueRelease) {
     $variables.RETUBED_COOP_TRIAL_SEED = '313005738'
     $variables.RETUBED_COOP_PURCHASE_LAB = $null
 }
-if ($TradePark -or $RescueRelease) {
+if ($TradeHand) { $variables.RETUBED_COOP_PURCHASE_LAB = $null }
+if ($TradePark -or $RescueRelease -or $TradeHand) {
     # Do not inherit another checkout, payout or campaign fixture.
     foreach ($entry in Get-ChildItem Env:RETUBED_COOP_TRIAL_*) {
         if (!$variables.ContainsKey($entry.Name)) { $variables[$entry.Name] = $null }
@@ -357,7 +365,7 @@ $previous = @{}
 try {
     foreach ($name in $variables.Keys) {
         $previous[$name] = [Environment]::GetEnvironmentVariable($name)
-        if ($RescueRelease -and $null -eq $variables[$name]) {
+        if (($RescueRelease -or $TradeHand) -and $null -eq $variables[$name]) {
             [Environment]::SetEnvironmentVariable($name,[NullString]::Value)
         } else { [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
     }
@@ -401,6 +409,12 @@ try {
         $argsProof = @{ Logs = $logs; Late = $VerifyDrops.IsPresent; Departure = $RescueDeparture.IsPresent }
         if (!$PSBoundParameters.ContainsKey('VerifySince')) { $argsProof.Profile = $original }
         & "$PSScriptRoot/VerifyColdRescue.ps1" @argsProof
+    }
+    if ($TradeHand) {
+        $proof = @{ Logs = $logs }
+        if (!$PSBoundParameters.ContainsKey('VerifySince')) { $proof.Profile = $original }
+        [guid]$handProfile = & "$PSScriptRoot/VerifyHandReturn.ps1" @proof
+        & "$PSScriptRoot/VerifyRestartAccounts.ps1" -Profile $handProfile -TradePark
     }
     if ($TradePark) { Assert-ParkedTrade $logs -Late:$VerifyDrops -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation -TradeExtract:$TradeExtract -InterruptExtract:$InterruptExtract -PendingExtraction:$PendingExtraction -CheckObjectives:$CheckObjectives -ArmsOrder:$ArmsOrder -TradeResult $TradeResult }
     $required = @(

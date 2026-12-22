@@ -24,6 +24,8 @@ try {
     & ./tests/RescueRoomEvidence.ps1
     & ./tests/TransitDecisionEvidence.ps1
     & ./tests/StarterMeatEvidence.ps1
+    & ./tests/HandReturnEvidence.ps1
+    & ./tests/LostHostEvidence.ps1
     & ./tests/InfectedStarterEvidence.ps1
     & ./tests/ShuffledVendoEvidence.ps1
     & ./tests/OfficeRoomsEvidence.ps1
