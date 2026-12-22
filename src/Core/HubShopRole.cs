@@ -11,10 +11,16 @@ namespace RetubedCoop
         internal bool Neutral => !role.HasValue;
         internal bool IsHost => role == true;
         internal bool Matches(bool host) => role == host;
+        // One projection may outlive its connection during retirement. Keep
+        // a separate token so a stale view cannot bind to a later same-role join.
+        internal object Stamp { get; private set; }
+        internal bool Owns(object session,bool host) =>
+            session != null && ReferenceEquals(owner,session) && role == host && !Closing;
 
         internal bool Claim(object session,bool host)
         {
             if (session == null || !Neutral) return false;
+            Stamp = new object();
             owner = session;
             role = host;
             return true;
@@ -23,6 +29,7 @@ namespace RetubedCoop
         internal bool Close(object session)
         {
             if (session == null || !ReferenceEquals(owner,session)) return false;
+            Stamp = null;
             owner = null;
             Closing = true;
             return true;

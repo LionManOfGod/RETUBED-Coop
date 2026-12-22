@@ -26,10 +26,10 @@ namespace RetubedCoop
         // Invoke only after native Start, before introducing a different root state.
         internal HubNpc.GuestShops BindGuestShops(HubManager hub)
         {
-            if (!guest || session.Playing || session.Sandbox || guestShops != null || active != this)
+            if (!guest || !HubShopRuntime.Authorized(session,false) || guestShops != null || active != this)
                 throw new InvalidOperationException("Invalid Hub projection binding.");
             IncludeAllNativeTills(hub);
-            var view = new HubNpc.GuestShops(hub);
+            var view = new HubNpc.GuestShops(session,hub);
             foreach (var b in UnityEngine.Object.FindObjectsByType<StoreBox>(FindObjectsInactive.Include,FindObjectsSortMode.None))
             {
                 if (!b || b.gameObject.scene != hub.gameObject.scene || !b.Purchasable || b.Purchased) continue;
@@ -57,6 +57,8 @@ namespace RetubedCoop
         internal bool HideGuestShopStock()
         {
             if (guestShops == null) return true;
+            if (active != this || !HubShopRuntime.Projecting(session,false) || !HubShopRuntime.IsBound(guestShops))
+                throw new InvalidOperationException("Guest shop owner or projection lost.");
             bool ready = true;
             foreach (var shop in guestShops.Originals)
             {

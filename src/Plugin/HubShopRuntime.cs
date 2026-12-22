@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using Footlong.PortCompat;
 using System.Reflection;
 using System.Reflection.Emit;
 using Footlong;
@@ -31,7 +33,8 @@ namespace RetubedCoop
         internal static bool IsBound(HubNpc.ShopProjection scope) => ReferenceEquals(scope,bound);
         internal static void VerifyGuards(Store shop)
         {
-            if (bound == null || retiring || Faulted) throw new InvalidOperationException("Missing shop projection.");
+            if (!trialHost.HasValue || bound == null || Pending || Faulted)
+                throw new InvalidOperationException("Missing trial shop projection.");
             bound.VerifyGuards(shop);
         }
         internal static bool Installed(bool isHost) => patch != null && role.Matches(isHost);
@@ -49,8 +52,53 @@ namespace RetubedCoop
         private static int scene;
         private static Harmony patch;
 
-        // No ordinary Lobby authorization yet. The trial wrapper still has
-        // to validate the selected role, isolated roots and launch arguments.
+        // The observer lives across sessions. A menu launch ID identifies the
+        // redirected profile, while each Connect creates a distinct room session.
+        private static Guid menuLaunch;
+        private static string menuProfile;
+        private static bool? trialHost;
+
+        private static string MenuProfile(Guid launchId,string folder)
+        {
+            string Env(string key) => Environment.GetEnvironmentVariable("RETUBED_COOP_" + key);
+            if (launchId == Guid.Empty || Env("SESSION") != launchId.ToString("D") ||
+                Env("MENU") != "1" || Env("SMOKE") != "0" || Env("PAIR") != "0" ||
+                !string.IsNullOrEmpty(Env("HOST")) || !RecompPaths.Redirected ||
+                string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(Env("DATA")) ||
+                !string.IsNullOrEmpty(Env("TRIAL_HUB_SHOPS")) ||
+                !string.IsNullOrEmpty(Env("TRIAL_SHOP_RESCUED")) ||
+                Env("TRIAL_HOST_STOCK") == "1" || Env("TRIAL_MENU") == "1")
+                throw new InvalidOperationException("Expected an isolated co-op station.");
+            var profile = new DirectoryInfo(folder);
+            bool Same(string other) => string.Equals(profile.FullName,Path.GetFullPath(other),StringComparison.OrdinalIgnoreCase);
+            if (profile.Name != launchId.ToString("D") || profile.Parent?.Name != "profiles" ||
+                profile.Parent.Parent?.Name != "lab" || profile.Parent.Parent.Parent?.Name != "build" ||
+                !Same(Env("DATA")) || !Same(RecompPaths.PersistentDataPath))
+                throw new InvalidOperationException("Unexpected co-op station profile.");
+            for (var current = profile; current != null; current = current.Parent)
+                if (!current.Exists || (current.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("Unverified co-op station directory.");
+            return profile.FullName;
+        }
+
+        internal static void ObserveMenu(Guid launchId,string profileFolder)
+        {
+            if (patch != null) throw new InvalidOperationException("Shop observer already installed.");
+            var profile = MenuProfile(launchId,profileFolder);
+            Observe();
+            menuLaunch = launchId;
+            menuProfile = profile;
+        }
+
+        internal static void ClaimMenu(PoseSession session,Guid launchId,string profileFolder)
+        {
+            if (trialHost.HasValue || launchId == Guid.Empty || launchId != menuLaunch ||
+                !string.Equals(menuProfile,MenuProfile(launchId,profileFolder),StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Shop observer belongs to another station.");
+            Claim(session);
+        }
+
+        // Keep the existing disposable reader and projected-host gates separate.
         internal static void ObserveTrial(bool expectedHost)
         {
             string token = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_SHOPS");
@@ -60,6 +108,7 @@ namespace RetubedCoop
                 expectedHost && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOST_STOCK") != "1")
                 throw new InvalidOperationException("Invalid disposable shop observer.");
             Observe();
+            trialHost = expectedHost;
         }
 
         private static void Observe()
@@ -86,11 +135,12 @@ namespace RetubedCoop
 
         internal static void ClaimTrial(PoseSession session)
         {
-            if (session == null || !session.CampaignEnabled || session.Playing ||
-                session.Sandbox || session.CampaignSeed.HasValue)
-                throw new InvalidOperationException("Expected a campaign Hub session.");
+            if (session == null || !trialHost.HasValue || menuLaunch != Guid.Empty ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_SHOPS") !=
+                Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION"))
+                throw new InvalidOperationException("Expected a disposable shop observer.");
             bool isHost = session.HostEndpoint == null;
-            if (!FieldVendos.TrialProfile(isHost ? "Host" : "Guest") ||
+            if (trialHost != isHost || !FieldVendos.TrialProfile(isHost ? "Host" : "Guest") ||
                 isHost && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOST_STOCK") != "1")
                 throw new InvalidOperationException("Unexpected trial role.");
             Claim(session);
@@ -98,10 +148,37 @@ namespace RetubedCoop
 
         private static void Claim(PoseSession session)
         {
-            if (patch == null || bound != null || Pending || Faulted ||
+            if (session == null || !session.CampaignEnabled || session.Playing ||
+                session.Sandbox || session.Returning || session.CampaignSeed.HasValue ||
+                patch == null || bound != null || Pending || Faulted ||
                 !role.Claim(session,session.HostEndpoint == null))
                 throw new InvalidOperationException("Hub shop observer cannot accept this session.");
         }
+
+        internal static bool TrialSession(PoseSession session,bool isHost) =>
+            trialHost == isHost && role.Owns(session,isHost);
+
+        internal static bool Authorized(PoseSession session,bool isHost) =>
+            patch != null && role.Owns(session,isHost) && !Pending && !Faulted &&
+            session.CampaignEnabled && !session.Playing && !session.Sandbox && !session.Returning &&
+            (session.HostEndpoint == null) == isHost;
+
+        internal static object ProjectionStamp(PoseSession session,bool isHost,HubManager hub)
+        {
+            if (!Authorized(session,isHost) || !hub || hub.gameObject.scene != SceneManager.GetActiveScene() ||
+                bound != null) throw new InvalidOperationException("Unexpected Hub shop owner or scene.");
+            return role.Stamp;
+        }
+
+        internal static bool Projecting(PoseSession session,bool isHost) =>
+            Authorized(session,isHost) && bound != null && Current(bound);
+
+        internal static bool Current(HubNpc.ShopProjection scope) =>
+            scope != null && ReferenceEquals(scope,bound) && ReferenceEquals(scope.Stamp,role.Stamp) &&
+            role.Matches(scope.Host) && !Pending && !Faulted && scene == SceneManager.GetActiveScene().handle;
+
+        internal static bool CanRoll(PoseSession session,Store source) =>
+            Projecting(session,true) && source && bound.Owns(source);
 
         internal static void Close(PoseSession session)
         {
@@ -169,7 +246,9 @@ namespace RetubedCoop
 
         internal static bool Bind(HubNpc.ShopProjection slots,int handle)
         {
-            if (slots == null || !Installed(slots.Host) || bound != null || Pending || Faulted) return false;
+            if (slots == null || !Installed(slots.Host) || bound != null || Pending || Faulted ||
+                !ReferenceEquals(slots.Stamp,role.Stamp) || handle != SceneManager.GetActiveScene().handle ||
+                slots.Scene != handle) return false;
             commerceReady = false;
             bound = slots;
             scene = handle;
@@ -228,6 +307,9 @@ namespace RetubedCoop
             patch?.UnpatchSelf();
             patch = null;
             role = new HubShopRole();
+            trialHost = null;
+            menuProfile = null;
+            menuLaunch = Guid.Empty;
             Faulted = false;
             started.Clear();
             failed.Clear();

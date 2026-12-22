@@ -11,7 +11,7 @@ $prior = @{}
 try {
     $null = [IO.Directory]::CreateDirectory($tests)
     $null = [IO.Directory]::CreateDirectory("$work/scripts")
-    foreach ($script in 'ShopCold','CheckShopRestore','VerifyRestartAccounts','RestorePair','SoloGuard') {
+    foreach ($script in 'ShopCold','ShopProfiles','CheckShopRestore','VerifyRestartAccounts','RestorePair','SoloGuard') {
         Copy-Item -LiteralPath "$PSScriptRoot/$script.ps1" -Destination $tests
     }
     Copy-Item -LiteralPath "$repo/scripts/Restore-Coop.ps1","$repo/scripts/Export-Coop.ps1" -Destination "$work/scripts"
@@ -24,6 +24,7 @@ try {
     $a=[Management.Automation.Language.Parser]::ParseFile("$tests/CheckShopRestore.ps1",[ref]$null,[ref]$errors)
     if ($errors) { throw $errors[0] }
     $a.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]},$false) | ForEach-Object { . ([scriptblock]::Create($_.Extent.Text)) }
+    . "$tests/ShopProfiles.ps1"
     . "$tests/ShopCold.ps1"
     $starter='extref://footlong.base/FacilityFlag/FoundMerchant_0_StarterMeat'
     $nativeFile='SaveData/Profile0/footlong.base/Flags.json.gz'

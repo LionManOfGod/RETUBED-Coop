@@ -105,9 +105,9 @@ namespace RetubedCoop
             return shelf;
         }
 
-        internal HostShopRoll(Store source,CombatItems catalog)
+        internal HostShopRoll(PoseSession session,Store source,CombatItems catalog)
         {
-            if (!FieldVendos.TrialProfile("Host") || !source || !source.isActiveAndEnabled ||
+            if (!HubShopRuntime.CanRoll(session,source) || !source.isActiveAndEnabled ||
                 !source.storeDef.TryGetAsset(out var def) ||
                 CampaignTravel.RoomBit(def.facilityFlag.RefId) is not (2u or 4u or 8u or 16u))
                 throw new InvalidOperationException("Invalid host stock generator.");

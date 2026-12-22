@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 
 namespace RetubedCoop
 {
-    // Disposable host prototype. Keep this alive across Hub -> facility -> Hub.
+    // The flag overlay follows its host through travel until session teardown.
     internal sealed class HostMerchantFlags : IDisposable
     {
         private static HostMerchantFlags active;
@@ -21,13 +21,12 @@ namespace RetubedCoop
         private object preparation;
         private bool initialized;
 
-        internal HostMerchantFlags()
+        private readonly PoseSession session;
+        internal HostMerchantFlags(PoseSession session)
         {
-            if (active != null || !FieldVendos.TrialProfile("Host") ||
-                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOST_STOCK") != "1" ||
-                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_SHOPS") !=
-                Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION"))
-                throw new InvalidOperationException("Expected one disposable shop host.");
+            if (active != null || !HubShopRuntime.Authorized(session,true))
+                throw new InvalidOperationException("Expected the active co-op shop host.");
+            this.session = session;
             try
             {
                 var redirect = new HarmonyMethod(typeof(HostMerchantFlags),nameof(RouteFlags));
@@ -47,6 +46,8 @@ namespace RetubedCoop
         // instance used by Open. No bootstrapping from current solo progress.
         internal void Prepare(object pending,Dictionary<ExternalReference,int> saved)
         {
+            if (active != this || !HubShopRuntime.Authorized(session,true))
+                throw new InvalidOperationException("Stale host shop preparation.");
             if (ReferenceEquals(preparation,pending)) return;
             preparation = pending;
             values.Clear();
@@ -67,7 +68,7 @@ namespace RetubedCoop
         private HubNpc.HostShops projection;
         internal bool PrepareMerchants(HubManager hub)
         {
-            if (!hub || HostShopLifetime.Pending || HostShopLifetime.Faulted) return false;
+            if (active != this || !hub || !HubShopRuntime.Authorized(session,true)) return false;
             if (projection == null)
             {
                 var shops = Object.FindObjectsByType<Store>(FindObjectsInactive.Include,FindObjectsSortMode.None)
@@ -81,8 +82,10 @@ namespace RetubedCoop
                          item.IsBeingHeldOrJointedBodyIsHeld || item.IsCompoundBody))) return false;
                 var inspect = BeforeProjection;
                 BeforeProjection = null;
+                if (inspect != null && !HubShopRuntime.TrialSession(session,true))
+                    throw new InvalidOperationException("Shop inspection is restricted to a disposable trial.");
                 inspect?.Invoke(hub);
-                var view = new HubNpc.HostShops(hub);
+                var view = new HubNpc.HostShops(session,hub);
                 if (!HostShopLifetime.Bind(view,hub.gameObject.scene.handle))
                     throw new InvalidOperationException("Overlapping host Hub scopes.");
                 projection = view;
@@ -93,8 +96,9 @@ namespace RetubedCoop
         internal void LeaveHub()
         {
             if (projection == null) return;
+            var old = projection;
             projection = null;
-            HostShopLifetime.Retire();
+            if (HubShopRuntime.IsBound(old)) HostShopLifetime.Retire();
         }
 
         internal uint Visibility()
@@ -188,11 +192,15 @@ namespace RetubedCoop
 
         public void Dispose()
         {
-            LeaveHub();
-            if (active == this) active = null;
-            patch.UnpatchSelf();
-            values.Clear();
-            preparation = null;
+            if (active != this) return;
+            try { LeaveHub(); }
+            finally
+            {
+                active = null;
+                values.Clear();
+                preparation = null;
+                patch.UnpatchSelf();
+            }
         }
     }
 }

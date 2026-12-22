@@ -11,7 +11,7 @@ namespace RetubedCoop
 {
     internal sealed partial class HubNpc
     {
-        // Disposable-pair draft. This object belongs to the current Hub.
+        // Each view belongs to one connection and one Hub.
         // A failed TryRestore must be retried from the station, even after disconnect.
         internal abstract class ShopProjection
         {
@@ -81,11 +81,13 @@ namespace RetubedCoop
 
             internal bool Host { get; }
 
-            protected ShopProjection(HubManager hub,bool host)
+            internal object Stamp { get; }
+            internal int Scene => scene;
+
+            protected ShopProjection(PoseSession session,HubManager hub,bool host)
             {
                 Host = host;
-                if (!hub || !HubShopRuntime.Installed(host) || !FieldVendos.TrialProfile(host ? "Host" : "Guest"))
-                    throw new InvalidOperationException("Expected disposable Hub.");
+                Stamp = HubShopRuntime.ProjectionStamp(session,host,hub);
                 scene = hub.gameObject.scene.handle;
                 var all = Object.FindObjectsByType<Store>(FindObjectsInactive.Include,FindObjectsSortMode.None)
                     .Where(s => s && s.gameObject.scene.handle == scene).ToArray();
@@ -143,7 +145,7 @@ namespace RetubedCoop
 
             internal bool Apply(uint? hostVisible)
             {
-                if (!hostVisible.HasValue || HubShopRuntime.Faulted) return false;
+                if (!hostVisible.HasValue || !HubShopRuntime.Current(this)) return false;
                 if ((hostVisible.Value & ~Mask) != 0 || applied.HasValue && applied != hostVisible)
                     throw new InvalidOperationException("Expected one stable host shop decision per Hub.");
                 applied = hostVisible;

@@ -18,7 +18,8 @@ namespace RetubedCoop
         // ordinary RefreshStock. Include closed roots to protect native stock.
         internal void BindHostShops(HubManager hub,uint mask)
         {
-            if (guest || session.Playing || session.Sandbox || !hub || !FieldVendos.TrialProfile("Host") ||
+            if (guest || active != this || !hub || !HubShopRuntime.Projecting(session,true) ||
+                hub.gameObject.scene != UnityEngine.SceneManagement.SceneManager.GetActiveScene() ||
                 records == null || hostMerchants != null || (mask & ~30u) != 0)
                 throw new InvalidOperationException("Invalid host shop binding.");
             hostMerchants = UnityEngine.Object.FindObjectsByType<Store>(FindObjectsInactive.Include,FindObjectsSortMode.None)
@@ -54,7 +55,8 @@ namespace RetubedCoop
         internal bool RefreshHostShops()
         {
             if (hostMerchants == null) return true;
-            if (HostShopLifetime.Faulted) throw new InvalidOperationException("Native merchant lost.");
+            if (active != this || !HubShopRuntime.Projecting(session,true))
+                throw new InvalidOperationException("Host shop owner or projection lost.");
             records.RequireClean();
             foreach (var shop in hostMerchants)
             {
@@ -81,7 +83,7 @@ namespace RetubedCoop
                 var saved = rule == CampaignStock.Restock.Always ? null : records.Read(Key(shop));
                 if (saved != null) { batches.Add(shop,saved); continue; } // Includes legitimately empty shelves.
                 if (!hostRolls.TryGetValue(shop,out var roll))
-                    hostRolls.Add(shop,roll = new HostShopRoll(shop,shared.Catalog));
+                    hostRolls.Add(shop,roll = new HostShopRoll(session,shop,shared.Catalog));
                 if (!roll.Ready) return false;
                 batches.Add(shop,roll.Stock);
             }

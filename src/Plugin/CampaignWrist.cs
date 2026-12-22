@@ -30,6 +30,7 @@ namespace RetubedCoop
         private long next;
         private byte[] shown;
         private readonly HubShopBoard projectedShops;
+        private readonly PoseSession menuHub;
         // Host sets this before Tick. Guests consume it only after a complete board.
         internal uint? ShopMask { get; set; }
         internal bool? CannedMeatVisible { get; set; }
@@ -38,9 +39,17 @@ namespace RetubedCoop
         private static readonly System.Reflection.FieldInfo ModalData = AccessTools.Field(typeof(WorkOrderModal), "_data");
         private static readonly System.Reflection.FieldInfo ListData = AccessTools.Field(typeof(WorkOrderDataSource), "_dataList");
 
-        public CampaignWrist(bool guest, bool trial, bool shopTrial)
+        public CampaignWrist(bool guest, bool trial, bool shopTrial, PoseSession menuHub = null)
         {
             this.trial = trial;
+            if (menuHub != null)
+            {
+                if (trial || shopTrial || !menuHub.CampaignEnabled || menuHub.CampaignSeed.HasValue ||
+                    menuHub.Sandbox || menuHub.Returning)
+                    throw new InvalidOperationException("Menu shop board requires an ordinary Hub.");
+                this.menuHub = menuHub;
+                if (!guest) menuHub.WatchMenuSales();
+            }
             if (!guest) return;
             if (trial && shopTrial) projectedShops = new HubShopBoard();
             hooks = new Harmony("org.retubed.coop.wrist");
@@ -155,8 +164,31 @@ namespace RetubedCoop
             }
         }
 
+        private void ClearShopBoard(OrderGreetings greetings)
+        {
+            ShopMask = null;
+            CannedMeatVisible = null;
+            rows.Clear();
+            greetings?.ShowStories(null);
+            greetings?.ShowGenerated(new Dictionary<string,ProceduralOffer>(StringComparer.Ordinal));
+        }
+
         public void Tick(PoseSession session, long now, OrderGreetings greetings)
         {
+            if (menuHub != null)
+            {
+                try
+                {
+                    if (!ReferenceEquals(session,menuHub) || session.CampaignSeed.HasValue || session.Returning)
+                        throw new InvalidOperationException("Shop board outlived its Hub.");
+                    if (hooks != null && !session.MenuBoardReady(now)) return;
+                }
+                catch
+                {
+                    ClearShopBoard(greetings);
+                    throw;
+                }
+            }
             if (hooks == null)
             {
                 if (now < next || session.Tracks.Count == 0) return;
@@ -177,7 +209,7 @@ namespace RetubedCoop
                         encoded = OrderCard.Pack(cards,cannedMeatVisible:visible,shopMask:shops);
                     if (encoded.Length > PoseSession.MaxOrderBytes)
                         throw new InvalidOperationException("Work order display exceeds packet budget.");
-                    session.PublishOrders(encoded);
+                    session.PublishOrders(encoded,menuHub == null ? (long?)null : now);
                 }
                 catch (Exception e) when (!trial)
                 {
@@ -199,11 +231,7 @@ namespace RetubedCoop
             {
                 // A complete corrupt revision must not leave the previous
                 // sellers or offers usable until the next publication.
-                ShopMask = null;
-                CannedMeatVisible = null;
-                greetings?.ShowStories(null);
-                greetings?.ShowGenerated(new Dictionary<string,ProceduralOffer>(StringComparer.Ordinal));
-                rows.Clear();
+                ClearShopBoard(greetings);
                 throw new InvalidOperationException("Invalid or changed shop board in the disposable Hub.");
             }
             if (incoming == null) return;
@@ -240,6 +268,7 @@ namespace RetubedCoop
             CannedMeatVisible = null;
             ShopMask = null;
             if (hooks == null) return;
+            menuHub?.ConfirmMenuShops(0,null);
             current = null;
             hooks.UnpatchSelf();
             rows.Clear();

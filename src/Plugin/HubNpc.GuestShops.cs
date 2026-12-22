@@ -6,7 +6,7 @@ namespace RetubedCoop
     {
         internal sealed class GuestShops : ShopProjection
         {
-            internal GuestShops(HubManager hub) : base(hub,host:false) { }
+            internal GuestShops(PoseSession session,HubManager hub) : base(session,hub,host:false) { }
         }
     }
 }

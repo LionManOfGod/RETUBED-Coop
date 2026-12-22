@@ -74,7 +74,7 @@ try {
     $scripts = [IO.Directory]::CreateDirectory("$fake/scripts").FullName
     $dummy = Join-Path ([IO.Directory]::CreateDirectory("$fake/build").FullName) 'RetubedCoop.dll'
     [IO.File]::WriteAllBytes($dummy,[byte[]](1,2,3))
-    Copy-Item -LiteralPath "$PSScriptRoot/CheckShopRestore.ps1" -Destination $tests
+    Copy-Item -LiteralPath "$PSScriptRoot/CheckShopRestore.ps1","$PSScriptRoot/ShopProfiles.ps1" -Destination $tests
     Set-Content -LiteralPath "$tests/SoloGuard.ps1" -Value @'
 function Get-SoloRoots([string]$InstallRoot) {
     if ($InstallRoot -ne $synthetic) { throw 'Wrong test install.' }

@@ -70,13 +70,20 @@ static partial class Program
         var valid = Ticket();
         Check(valid != null, "active guest captured");
         using var wrong = Client(Guid.NewGuid());
+        wrong.WatchMenuBoard();
         bool rejected = false;
         try { wrong.BeginRejoin(valid,220); }
         catch (InvalidOperationException) { rejected = true; }
         Check(rejected, "different local profile rejected");
+        Check(wrong.WatchingMenuBoard,"invalid ticket changed menu scope");
 
         using var guest = Client(profile);
+        // Ordinary Connect arms the Hub watch before StartGuestReturn
+        // switches directly into the saved facility, bypassing BeginTravel.
+        guest.WatchMenuBoard();
         guest.BeginRejoin(valid,230);
+        Check(!guest.WatchingMenuBoard && guest.AllowsStockGrip(Side.Left,true,null),
+            "a cold guest carried a Hub shop restriction into the facility");
         guest.Pump(230);
         Pump(host,240);
         Pump(guest,250);
@@ -229,6 +236,15 @@ static partial class Program
         Check(SpinWait.SpinUntil(() => { guest.Pump(4453); return doors!=0; },1000) && doors==1 && locks==1,
             "first post-restart wrapped door and coin update delivered once");
         Console.WriteLine("PASS restart receipt rejects prior and equal door snapshots across retry and wrap");
+        // Facility wrist publications intentionally have no Hub visibility.
+        var facilityOrders = OrderCard.Pack(Array.Empty<OrderCard>());
+        host.PublishOrders(facilityOrders);
+        Check(SpinWait.SpinUntil(() =>
+        {
+            guest.Pump(4454);
+            return guest.OrderBoard != null;
+        },1000) && guest.OrderBoard.AsSpan().SequenceEqual(facilityOrders),
+            "menu readiness suppressed the resumed facility wrist");
         var kept = guest.TakeRetained();
         Check(kept != null && kept[3]?.Token == 20 && kept[3].Seed == -330 &&
             kept[Appearance.PhysicalSlots]?.Carrier == 3 && kept[Appearance.PhysicalSlots].Snapshot.Seed == -440 &&

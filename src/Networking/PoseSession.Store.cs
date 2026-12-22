@@ -23,7 +23,7 @@ namespace RetubedCoop
         public bool ScanOffer(uint box,uint epoch,int price,TrackedPose scanner,long now)
         {
             if (host == null || !CampaignEnabled || Sandbox || !CanInteract(LocalId) || price < 0 || now < scanUntil ||
-                !InReach(localFrame,box,epoch,scanner)) return false;
+                !CanSubmitScan(now) || !InReach(localFrame,box,epoch,scanner)) return false;
             PosePacket.WriteHeader(scanPacket,session,room,40,LocalId);
             PosePacket.Write(scanPacket,32,++scanSequence);
             PosePacket.Write(scanPacket,36,localFrame.TimeMilliseconds);
@@ -41,7 +41,7 @@ namespace RetubedCoop
         private void RetryScan(long now)
         {
             if (now >= scanUntil) return;
-            if (!CanInteract(LocalId)) { scanUntil = 0; return; }
+            if (!CanInteract(LocalId) || !CanSubmitScan(now)) { scanUntil = 0; return; }
             if (now < scanRetry) return;
             Send(scanPacket,host,scanPacket.Length);
             scanRetry = now+90;
@@ -63,7 +63,8 @@ namespace RetubedCoop
                 (track.LastScan.HasValue && (unchecked((int)(sequence-track.LastScan.Value)) <= 0 ||
                 now-track.ScanAt < 250)) || !InReach(track.Latest,box,epoch,scanner)) return false;
             track.LastScan = sequence;
-            if (!track.AllowsInput(stamp, PosePacket.Read(incoming, 80)) || !CanInteract(sender)) return false;
+            if (!track.AllowsInput(stamp, PosePacket.Read(incoming, 80)) || !CanInteract(sender) ||
+                !AcceptsMenuScan(now)) return false;
             track.ScanAt = now;
             Scanned?.Invoke(sender,box,epoch,(int)price,scanner);
             return true;

@@ -55,6 +55,13 @@ namespace RetubedCoop
 
         private void RemoteScan(ulong buyer,uint id,uint epoch,int amount,TrackedPose pose)
         {
+            // Pump invokes us before the regular stores.Update on this frame.
+            // The accepted hand can already be newer than the previous frame's
+            // clock. Use the host receipt stamp for the synchronous first
+            // checkout step. Subsequent Update calls still advance the clock.
+            if (!session.Tracks.TryGetValue(buyer,out var track)) return;
+            now = track.ScanAt;
+            if (!BuyerAdmitted(buyer)) return;
             var item = shared.FindBody(id);
             if (!item || !shared.Matches(item,epoch) || !item.TryGetComponent<StoreBox>(out var box) ||
                 !stock.Contains(box) || (hostMerchants != null && !HostShopLifetime.AllowsCheckout(box.store)) || amount != box.PriceWithDiscount) return;

@@ -5,8 +5,62 @@ using RetubedCoop;
 
 static partial class Program
 {
+    static void ScannerReceipts()
+    {
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        var key = Guid.NewGuid();
+        using var host = new PoseSession(key,21,bind) { CampaignEnabled=true };
+        using var guest = new PoseSession(key,21,bind,host.LocalEndpoint) { CampaignEnabled=true };
+        var hand = new TrackedPose(0,1,0,0,0,0,1);
+        var box = new TrackedPose(.6f,1,0,0,0,0,1);
+        var lease = new ItemLease(7);
+        lease.Resume(guest.LocalId,Side.Right,1);
+        void Grip(uint seq,uint time) => guest.Publish(new PoseFrame(seq,time,hand,hand,box,
+            rightGrip:new Grip(lease.Id,lease.Epoch)));
+        bool Trigger(long time) => guest.ScanOffer(lease.Id,lease.Epoch,25,hand,time);
+        void Pump(long time,Func<bool> done)
+        {
+            Check(SpinWait.SpinUntil(() => { host.Pump(time); return done(); },1000),"missing checkout datagram");
+        }
+        int scans = 0;
+        host.Scanned += (buyer,id,epoch,price,scanner) =>
+        {
+            var track = host.Tracks[buyer];
+            Check(buyer == guest.LocalId && id == lease.Id && epoch == lease.Epoch &&
+                lease.ConfirmedHolder(host.Tracks,track.ScanAt) == buyer,"receipt lost an eligible box holder");
+            if (scans == 0)
+                Check(track.ScanAt == 30 && track.ReceivedAt == 30 &&
+                    lease.ConfirmedHolder(host.Tracks,29) == 0,
+                    "the preceding store update must be too old for this pose");
+            else
+                Check(track.ScanAt == 610 && track.ReceivedAt == 410,
+                    "scan receipt cannot substitute the hand sample time");
+            scans++;
+        };
+        // Both outgoing datagrams are queued before the first host drain.
+        Grip(1,20);
+        Check(Trigger(21),"same-tick trigger");
+        Pump(30,()=>scans == 1);
+        guest.Pump(120);
+        Pump(130,()=>host.Rejected == 1);
+        Check(scans == 1 && host.Tracks[guest.LocalId].ScanAt == 30,"retry renewed the receipt");
+        Grip(2,400);
+        Pump(410,()=>host.Tracks[guest.LocalId].Latest.Sequence == 2);
+        Check(Trigger(580),"delayed trigger");
+        Pump(610,()=>scans == 2);
+        Check(lease.ConfirmedHolder(host.Tracks,611) == 0,"cached receipt authorized delayed payment");
+        Grip(3,800);
+        Pump(810,()=>host.Tracks[guest.LocalId].Latest.Sequence == 3);
+        Check(Trigger(900),"expired trigger fixture");
+        Pump(1011,()=>host.Rejected == 2);
+        Check(scans == 2 && host.Tracks[guest.LocalId].ScanAt == 610 &&
+            lease.ConfirmedHolder(host.Tracks,1011) == 0,"201 ms hand renewed a receipt");
+        Console.WriteLine("PASS checkout receipt covers same-tick pose, retry and hand freshness boundary");
+    }
+
     static void DelayedControls()
     {
+        ScannerReceipts();
         var room = Guid.NewGuid();
         var bind = new IPEndPoint(IPAddress.Loopback,0);
         using var host = new PoseSession(room,20,bind) { CampaignEnabled=true };

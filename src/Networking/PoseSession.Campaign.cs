@@ -161,6 +161,7 @@ namespace RetubedCoop
             tracks.Clear();
             looks.Clear();
             OrderBoard = orderPending = null;
+            LeaveMenuShops();
             checks.Clear();
             droppedWear.Clear();
             transferredWear.Clear();

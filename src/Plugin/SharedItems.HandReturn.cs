@@ -96,7 +96,7 @@ namespace RetubedCoop
                     returnLeft = returnRight = default;
                 }
             }
-            return Request(frame,gripLeft,gripRight,leftPressure,rightPressure);
+            return Request(frame,gripLeft,gripRight,leftPressure,rightPressure,liveNow:now);
         }
     }
 }

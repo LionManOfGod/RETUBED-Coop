@@ -354,7 +354,7 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == 45) return ReceiveBlast(length);
             if (length >= 4 && incoming[3] == 44) return ReceiveBody(length,now);
             if (length >= 4 && incoming[3] == 43) return ReceiveHazard(source, length, now);
-            if (length >= 4 && incoming[3] == 42) return ReceiveOrders(length);
+            if (length >= 4 && incoming[3] == 42) return ReceiveOrders(length,now);
             if (length >= 4 && incoming[3] == 41) return ReceiveSlowdown(length);
             if (length >= 4 && incoming[3] == 40) return ReceiveScan(source,length,now);
             if (length >= 4 && incoming[3] == 39) return ReceiveEffects(length);
@@ -478,7 +478,11 @@ namespace RetubedCoop
             }
             // Commit only after the same route, sequence and clock checks as
             // movement. Delayed datagrams cannot roll back the active settings.
-            if (hostPose) Difficulty = incoming[length-1];
+            if (hostPose)
+            {
+                Difficulty = incoming[length-1];
+                menuBoard?.ObserveHost(id,now);
+            }
             if (host == null)
             {
                 if (Playing) entered.Add(id);

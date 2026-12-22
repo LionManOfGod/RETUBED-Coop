@@ -56,6 +56,8 @@ namespace RetubedCoop
             bool ranges = session != null && !guest && campaign != null && session.ProfilesReady &&
                 session.Tracks.Count > 0 && !session.CampaignSeed.HasValue;
             string status = storage?.RewardsUnsaved == true ? "Save failed. Keep host open. Check disk." : message;
+            if (menuShopWaitUntil != 0 && storage?.RewardsUnsaved != true)
+                status = "Release shop items and close shop dialogue.";
             int action = station.Input(actor, session != null || discovery != null, status, simulate, ranges, canRejoin);
             if (ranges && (action == HubStation.Range || action == HubStation.LargeRange))
             {

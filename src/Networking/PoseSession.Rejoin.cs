@@ -73,6 +73,7 @@ namespace RetubedCoop
                 !profiles.TryGetValue(LocalId, out var profile) || profile != ticket.Profile)
                 throw new InvalidOperationException("Guest ticket does not match this connection.");
 
+            LeaveMenuShops();
             routeKeys.Remove(LocalId);
             profiles.Remove(LocalId);
             LocalId = ticket.Player;

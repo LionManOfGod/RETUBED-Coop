@@ -54,8 +54,24 @@ Reject 11. Protocol 72 uses bit 8 for a known merchant list and bits
 9–12 for Starter, Pocket, Fashion and Hoarding Meat respectively.
 A known empty list hides all four shops. No list leaves local state
 unspecified. Reject shop bits without bit 8, reserved bits 7 and 13
-and counts above 64. This adds no bytes. The shop projection currently
-runs only in disposable Hub tests.
+and counts above 64. This adds no bytes. Shop projection is active only for disposable tests and isolated station
+launches with a matching per-launch opt-in. The station mode contributes
+to the room and return ticket fingerprint. Ordinary launches keep the
+previous behavior until the remaining travel and merchant checks pass.
+
+A station guest starts observing before its first network poll. The first
+complete known decision binds the four merchant bits for this Hub. A
+changed or withdrawn decision ends the session. Host pose freshness and
+the complete list are checked separately. A new revision every five
+seconds renews an unchanged list without rebuilding the display. A repeat
+of the same page cannot renew the 20-second limit. Retries advance the
+first page by a quarter of the list, rounded up, to cover burst tail loss.
+Travel and accepted return tickets discard the watch.
+
+Remote checkout requires a published list matching host stock. Guest grips
+and handheld requests wait for the corresponding local shop state. A
+scanner held during disconnect delays shop restoration and station input
+until released. The previous room socket closes during that wait.
 The visibility bits survive both fallback encodings even when no offers fit.
 Guests use only a complete board for this Hub. They keep their own rescue
 flag. Facilities leave the field unspecified.

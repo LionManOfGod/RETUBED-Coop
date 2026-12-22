@@ -2,6 +2,49 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 Lobby shop lifecycle
+
+On December 22, 2026, the isolated station pair at 033841/033853
+(`station72c.log`, build `249C3B7364EB39DC40B2F9D1D47E16758184863833C96AAC44E6210728C0CFE5`)
+connected twice through the same respawner. A separate test plugin drove
+station buttons on loopback with smoke mode off. Both clients started
+with locked native shops. Only the host co-op slot had rescued Starter.
+Both clients saw the same shop, then restored their original visibility
+and removed the temporary actors on both disconnects.
+
+At 034205/034217, `held72a.log` on
+`B929E581B95AAFC6DF4D9DEF5E0F264DDC161581DC7BF773CFEA23924884443B`
+added a scripted left-hand scanner grab before the first disconnect.
+Both stations remained unavailable for 23 frames while held (host 507 ms,
+guest 508 ms). Native player release allowed cleanup and rejoin. Both
+runs passed the source and solo guards. Controller reach, dialogue,
+merchant death and real network conditions remain open.
+
+The loopback regression in `menuTailRed72.log` reproduced a blocked
+guest when only the front quarter of every order list burst arrived.
+After rotating the initial page, seven-page and 64-page lists recovered
+without rebuilding an unchanged display. Late completion at 20 seconds
+still failed closed (`menuTailGreen72.log`).
+
+At 034324/034337, a separate handheld smoke pair on
+`6369B92A235B227BBBE90519012C454921FB774D1D16B43F908BE16B464578EF`
+used host receipt time for the initial scan check. Three scripted scans
+covered refusal, interruption and one purchase of item 9 for 250.
+Both peers agreed and the reopened shelf retained three of four boxes.
+One uncollected item returned. Solo checks passed (`receipt72a.log`).
+This run did not force same-frame packet arrival.
+
+On the same co-op build at 034547/034559, both station players held and
+released scanners before switching roles (`swap72a.log`). Both kept their
+local profile in the same scene. The new host started a separate campaign.
+Both peers saw a known empty merchant list, no Starter actor and no
+active Starter tills. Both personal balances and stashes started empty.
+The old host retained its rescued merchant in its own slot. This does
+not establish isolation for nonzero balances. The solo guard passed.
+The same build passed local checks with compatibility in 330 seconds,
+including same-frame receipt timing, retry refusal and the 200/201 ms
+hand age boundary (`menuLocal72.log`).
+
 ## Protocol 72 repeat shop connection
 
 On December 22, 2026, desktop pair 032557/032609 ran `-HostCheckpoint <starter> -Repeat`

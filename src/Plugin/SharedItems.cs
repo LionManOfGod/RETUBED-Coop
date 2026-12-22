@@ -1042,12 +1042,13 @@ namespace RetubedCoop
             view.Seen = now;
         }
 
-        private Grip Select(PoseFrame frame, TrackedPose hand, bool pressed, Grip current, Grip other)
+        private Grip Select(PoseFrame frame, TrackedPose hand, bool pressed, Grip current, Grip other, bool allowStock)
         {
             if (!pressed) return default;
             if (current.Id != 0)
             {
                 if (views.TryGetValue(current.Id, out var existing) && existing.State.Epoch == current.Epoch &&
+                    (allowStock || existing.State.Stock.Product == 0) &&
                     (existing.State.Owner == 0 || existing.State.Owner == session.LocalId)) return current;
                 return default;
             }
@@ -1056,6 +1057,7 @@ namespace RetubedCoop
             foreach (var view in views.Values)
             {
                 var state = view.State;
+                if (!allowStock && state.Stock.Product != 0) continue;
                 bool stored = state.Owner == session.LocalId && state.Hand >= Side.LeftHip;
                 if ((state.Owner != 0 && !stored) || state.Id == other.Id) continue;
                 var target = stored && frame.Slot(state.Hand).Capacity != 0 ? frame.Hip(state.Hand) : state.Pose;
@@ -1176,7 +1178,7 @@ namespace RetubedCoop
             return primary == secondary ? (byte)0 : primary ? (byte)1 : (byte)2;
         }
 
-        public PoseFrame Request(PoseFrame p, bool gripLeft, bool gripRight, byte leftTrigger = 0, byte rightTrigger = 0, byte? scriptedCap = null)
+        public PoseFrame Request(PoseFrame p, bool gripLeft, bool gripRight, byte leftTrigger = 0, byte rightTrigger = 0, byte? scriptedCap = null, long? liveNow = null)
         {
             waitLeft &= gripLeft;
             waitRight &= gripRight;
@@ -1188,8 +1190,12 @@ namespace RetubedCoop
             else if (!contactLeft.Active && left.Id == 0) contactLeft = ContactAt(p.LeftHand,right,Side.Right);
             if (!gripRight || waitRight) contactRight = default;
             else if (!contactRight.Active && right.Id == 0) contactRight = ContactAt(p.RightHand,left,Side.Left);
-            left = Select(p, p.LeftHand, gripLeft && !waitLeft && !contactLeft.Active, left, right);
-            right = Select(p, p.RightHand, gripRight && !waitRight && !contactRight.Active, right, left);
+            bool leftStock = !session.WatchingMenuBoard ||
+                session.AllowsStockGrip(Side.Left,player.LeftInteractionHand.GripInput,liveNow);
+            bool rightStock = !session.WatchingMenuBoard ||
+                session.AllowsStockGrip(Side.Right,player.RightInteractionHand.GripInput,liveNow);
+            left = Select(p, p.LeftHand, gripLeft && !waitLeft && !contactLeft.Active, left, right, leftStock);
+            right = Select(p, p.RightHand, gripRight && !waitRight && !contactRight.Active, right, left, rightStock);
             var leftRef = Reference(left, player.LeftInteractionHand);
             var rightRef = Reference(right, player.RightInteractionHand);
             bool braceLeft = CurrentMount(contactLeft) && rightRef.IsValid && contactLeft.Fore != 0 && contactLeft.Matches(right) && p.LeftGun.Item == 0;
