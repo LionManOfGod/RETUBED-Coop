@@ -227,7 +227,7 @@ foreach ($plan in @(@{},@{Work='C2';Related=$true},@{Work='C3';Related=$true},
         $commands.IndexOf('BuildMenuExercise.ps1') -gt $commands.IndexOf('CheckMenuShop.ps1') -or
         [regex]::Matches($shop[0].Action,'CheckMenuShop\.ps1').Count -ne 5 -or
         !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -SwapRoles -NativeStarter') -or
-        !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -Travel -GrindDisconnect -HeldItem,') -or
+        !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -Travel -GrindDisconnect -HeldItem -Paid,') -or
         [regex]::Matches($shop[0].Action,' -Travel\b').Count -ne 1 -or
         !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -ActiveQuit') -or
         !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -HeldScanner -SwapRoles') -or

@@ -316,15 +316,70 @@ function Test-GrindBarriers([datetime]$Started) {
     Expect-MenuError { Assert-MenuBarriers $Started } 'Foreign menu barrier.'
 }
 
+function Test-PaidGrindProof([string]$Side,[string]$Root,[string]$Path,[datetime]$Started,[string[]]$Free) {
+    $paid = $true
+    $vars = (Get-MenuStartInfo $Root).EnvironmentVariables
+    if ($vars['RETUBED_MENU_PAID'] -cne $run -or $vars['RETUBED_MENU_HELD_ITEM'] -cne $run) {
+        throw 'Missing paid grind settings.'
+    }
+    $funded = '[GrindPay] funded price=75 unlock=True'
+    if ($Side -eq 'Guest') {
+        Assert-MenuLog $Side $Root $Started $paidPair
+        [IO.File]::WriteAllLines($Path,[string[]]($Free + $funded))
+        Expect-MenuError { Assert-MenuLog $Side $Root $Started } 'Unexpected Guest paid grind proof.'
+        return
+    }
+    Expect-MenuError { Assert-MenuLog $Side $Root $Started } 'Invalid paid grind funding.'
+    $proof = @(foreach ($line in $Free) {
+        if ($line.StartsWith('[GrindItem] held ')) { $funded }
+        if ($line.StartsWith('[GrindTrial] accepted ')) { '[GrindPay] reserved attempt=1 available=0 disk=75' }
+        if ($line.StartsWith('[GrindTrial] recovered ')) { '[GrindPay] cancelled available=75 disk=75' }
+        $line -creplace 'free=True','free=False'
+        if ($line.StartsWith('[MenuTravel] launch ')) { '[GrindPay] reserved attempt=2 available=0 disk=75' }
+        if ($line.StartsWith('[Campaign] Generated ')) { '[GrindPay] PASS charges=1 available=0 disk=0 backup=75 solo=True' }
+    })
+    [IO.File]::WriteAllLines($Path,[string[]]$proof)
+    Assert-MenuLog $Side $Root $Started $paidPair
+    $paid = $false
+    Expect-MenuError { Assert-MenuLog $Side $Root $Started } 'Unexpected Host paid grind proof.'
+    $paid = $true
+    foreach ($entry in $proof -cmatch '^\[GrindPay\]') {
+        Expect-MenuError { Assert-MenuTravel $Side ($proof -cne $entry) @{} } 'Invalid '
+        $bad = [Collections.Generic.List[string]]::new([string[]]$proof)
+        $i = $bad.IndexOf($entry)
+        $bad.Insert($i,$entry)
+        Expect-MenuError { Assert-MenuTravel $Side $bad.ToArray() @{} } 'Invalid '
+        $bad.RemoveAt($i)
+        $bad.RemoveAt($i)
+        $bad.Insert($i-1,$entry)
+        Expect-MenuError { Assert-MenuTravel $Side $bad.ToArray() @{} } 'Invalid '
+    }
+    $changes = @{
+        'price=75'='price=72'; 'unlock=True'='unlock=False'; 'reserved attempt=1'='reserved attempt=2'
+        'available=0 disk=75'='available=75 disk=75'; 'cancelled available=75'='cancelled available=0'
+        'cancelled available=75 disk=75'='cancelled available=75 disk=0'; 'free=False'='free=True'
+        'attempt=2 available=0 disk=75'='attempt=2 available=0 disk=0'; 'charges=1'='charges=2'
+        'disk=0 backup=75'='disk=75 backup=75'; 'backup=75'='backup=0'; 'solo=True'='solo=False'
+    }
+    foreach ($field in $changes.Keys) {
+        Expect-MenuError { Assert-MenuTravel $Side ($proof -creplace $field,$changes[$field]) @{} } 'Invalid '
+    }
+    foreach ($price in '0','-1','075','2147483648') {
+        Expect-MenuError { Assert-MenuTravel $Side ($proof -creplace '=75(?= |$)',"=$price") @{} } 'Invalid '
+    }
+    [IO.File]::WriteAllLines($Path,$Free)
+}
+
 function Test-HeldGrindProof([string]$Side,[string]$Root,[string]$Path,[datetime]$Started,[string[]]$Plain) {
     $heldItem = $true
     $vars = (Get-MenuStartInfo $Root).EnvironmentVariables
-    if ($vars['RETUBED_MENU_HELD_ITEM'] -cne $run -or $vars['RETUBED_MENU_GRIND_DISCONNECT'] -cne $run -or
+    if ($vars.ContainsKey('RETUBED_MENU_PAID') -or $vars['RETUBED_MENU_HELD_ITEM'] -cne $run -or $vars['RETUBED_MENU_GRIND_DISCONNECT'] -cne $run -or
         $vars['RETUBED_MENU_TRAVEL'] -cne $run) { throw 'Missing held grind settings.' }
     $key = 'item=-123 body=456'
     $grip = "[GrindItem] held hand=Left $key collisions=True"
     if ($Side -eq 'Guest') {
         Assert-MenuLog $Side $Root $Started $heldPair
+        Test-PaidGrindProof $Side $Root $Path $Started $Plain
         [IO.File]::WriteAllLines($Path,[string[]]($Plain + $grip))
         Expect-MenuError { Assert-MenuLog $Side $Root $Started } 'Unexpected Guest held grind proof.'
         return
@@ -343,6 +398,7 @@ function Test-HeldGrindProof([string]$Side,[string]$Root,[string]$Path,[datetime
     })
     [IO.File]::WriteAllLines($Path,[string[]]$proof)
     Assert-MenuLog $Side $Root $Started $heldPair
+    Test-PaidGrindProof $Side $Root $Path $Started $proof
     $heldItem = $false
     Expect-MenuError { Assert-MenuLog $Side $Root $Started } 'Unexpected Host held grind proof.'
     $heldItem = $true
@@ -664,6 +720,8 @@ try {
     $travelPair = @{}
     $grindPair = @{}
     $heldItem = $false
+    $paid = $false
+    $paidPair = @{}
     $heldPair = @{}
     $grindDisconnect = $false
     $source = "$lab/fixture/WorkOrders.json.gz"
@@ -733,7 +791,9 @@ try {
         [IO.File]::WriteAllText("$root/BepInEx/plugins/MenuExercise72.dll",'tamper')
         Expect-MenuError { Confirm-MenuLoader $root } 'Changed menu plugin'
     }
+    if ($paidPair.Count -ne 2) { throw 'Incomplete paid pair.' }
     if ($heldPair.Count -ne 2) { throw 'Incomplete held-item pair.' }
+    Write-Host 'PASS paid reservation, cancellation, retry, single charge and free-mode isolation.'
     Write-Host 'PASS held-item identity and collision state across interrupted grind and retry.'
     if ($grindPair.Count -ne 2) { throw 'Incomplete interrupted grind pair.' }
     Write-Host 'PASS interrupted grind, recovery, realignment and single launch checks.'

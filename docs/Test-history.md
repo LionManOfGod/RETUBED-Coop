@@ -2,6 +2,20 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 paid interruption and held item
+
+On December 22, logs 042356 and 042408 used the same co-op build as
+the free run below with test companion
+`AC3808A317B43A6E29BAE92AB4126B1C5CAF2DEDA9C55251A417CD6F08E6304B`.
+One temporary unlock and one 1000-credit deposit funded both attempts.
+The first reservation left 1000 on disk. Cancellation made all 1000
+available again. After two releases and a re-grab of the same magazine,
+the same guest rejoined. The second reservation committed once on arrival.
+The account held zero with a 1000-credit backup before rewards. Both
+players extracted to new shops and all 18 solo entries stayed unchanged.
+Use this combined run by default. Earned funds, physical input and loss
+after dispatch remain separate checks.
+
 ## Protocol 72 interrupted campaign launch
 
 On December 22, 2026, desktop host and guest logs 041404 and 041416

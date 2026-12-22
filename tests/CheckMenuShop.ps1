@@ -1,8 +1,9 @@
 # Test-only sidecar. Build scripts/Build.ps1 and tests/BuildMenuExercise.ps1 first.
 # Each run has two independent non-smoke menu loaders and one shared barrier folder.
 [CmdletBinding()]
-param([Parameter(Mandatory)][guid]$HostCheckpoint,[switch]$HeldScanner,[switch]$SwapRoles,[switch]$Travel,[switch]$NativeStarter,[switch]$ActiveQuit,[switch]$GrindDisconnect,[switch]$HeldItem,
+param([Parameter(Mandatory)][guid]$HostCheckpoint,[switch]$HeldScanner,[switch]$SwapRoles,[switch]$Travel,[switch]$NativeStarter,[switch]$ActiveQuit,[switch]$GrindDisconnect,[switch]$HeldItem,[switch]$Paid,
       [ValidateSet('Hoarding','Pocket','Fashion')][string]$Merchant)
+if ($Paid -and !$HeldItem) { throw 'Paid requires Travel, GrindDisconnect and HeldItem.' }
 if ($HeldItem -and (!$Travel -or !$GrindDisconnect)) { throw 'HeldItem requires Travel and GrindDisconnect.' }
 if ($GrindDisconnect -and !$Travel) { throw 'GrindDisconnect requires Travel.' }
 if ($Merchant) {
@@ -226,6 +227,7 @@ function Get-MenuStartInfo([string]$Root) {
         RETUBED_COOP_SESSION=$run; RETUBED_COOP_DATA=$profile; RETUBED_MENU_EXERCISE=$run
         RETUBED_LOGS=[IO.Path]::GetFullPath("$Root/logs"); RECOMPLAUNCHER_DATA=$Root
     }
+    if ($Paid) { $settings.RETUBED_MENU_PAID = $run }
     if ($HeldItem) { $settings.RETUBED_MENU_HELD_ITEM = $run }
     if ($GrindDisconnect) { $settings.RETUBED_MENU_GRIND_DISCONNECT = $run }
     if ($Travel) { $settings.RETUBED_MENU_TRAVEL = $run }
@@ -431,7 +433,7 @@ function Assert-MenuTravel([string]$Side,[string[]]$Lines,[hashtable]$Proof) {
         }
     } elseif ($history.Count) { throw 'Unexpected guest travel history.' }
     $events = @($Lines -creplace '^\[Info\s*:\s*RETUBED Co-op\]\s*','' |
-        Where-Object { $_ -cmatch '^\[(MenuShop|MenuTravel|Scanner|GrindTrial|GrindItem)\]|^\[Hub\] (Hosting from respawner station|Private unicast room joined|PASS guest emerged from central respawner)|^\[Campaign\] (Generated|Host started|Party extracting|Party changed before launch|Leaving .*scoreboard|Squad wiped|Facility Shuffle)|^Reopened co-op Hub' -or
+        Where-Object { $_ -cmatch '^\[(MenuShop|MenuTravel|Scanner|GrindTrial|GrindItem|GrindPay)\]|^\[Hub\] (Hosting from respawner station|Private unicast room joined|PASS guest emerged from central respawner)|^\[Campaign\] (Generated|Host started|Party extracting|Party changed before launch|Leaving .*scoreboard|Squad wiped|Facility Shuffle)|^Reopened co-op Hub' -or
             ($GrindDisconnect -and $_ -cmatch '^\[Campaign\] Loading host campaign|^\[Facility\] Beginning level generation') })
     $at = 0
     $number = '-?[1-9][0-9]*'
@@ -447,6 +449,11 @@ function Assert-MenuTravel([string]$Side,[string[]]$Lines,[hashtable]$Proof) {
     if ($GrindDisconnect) {
         $attempt = if ($Side -eq 'Host') {
             if ($HeldItem) {
+                if ($Paid) {
+                    [int]$price = 0
+                    if ($events[$at++] -cnotmatch '^\[GrindPay\] funded price=([1-9][0-9]{0,9}) unlock=True$' -or
+                        ![int]::TryParse($Matches[1],[ref]$price)) { throw 'Invalid paid grind funding.' }
+                }
                 [int]$itemId = 0
                 [int]$bodyId = 0
                 if ($events[$at++] -cnotmatch "^\[GrindItem\] held hand=Left item=($number) body=($number) collisions=True$" -or
@@ -455,12 +462,14 @@ function Assert-MenuTravel([string]$Side,[string[]]$Lines,[hashtable]$Proof) {
                 $heldKey = "item=$itemId body=$bodyId"
                 "[GrindItem] suppressed $heldKey collisions=False noDrop=True noGrab=True"
             }
+            if ($Paid) { "[GrindPay] reserved attempt=1 available=0 disk=$price" }
             '[GrindTrial] accepted attempt=1 player=True seed=False'
             '[Campaign] Party changed before launch. Returning to the Hub station.'
             if ($HeldItem) {
                 "[GrindItem] restored $heldKey collisions=True held=True"
                 "[GrindItem] PASS $heldKey timers=expired regrab=True drops=2 source=Player removed=True"
             }
+            if ($Paid) { "[GrindPay] cancelled available=$price disk=$price" }
             '[GrindTrial] recovered attempt=1 departed=True starts=0 extruded=True'
         } else {
             '[GrindTrial] guest station disconnect attempt=1'
@@ -475,7 +484,8 @@ function Assert-MenuTravel([string]$Side,[string[]]$Lines,[hashtable]$Proof) {
             throw "Invalid $Side grind rejoin."
         }
     }
-    if ($Side -eq 'Host' -and ($events[$at++] -cne '[MenuTravel] launch role=Host seed=-2000510018 free=True' -or
+    if ($Side -eq 'Host' -and ($events[$at++] -cne "[MenuTravel] launch role=Host seed=-2000510018 free=$(!$Paid)" -or
+        ($Paid -and $events[$at++] -cne "[GrindPay] reserved attempt=2 available=0 disk=$price") -or
         $events[$at++] -cne '[Campaign] Host started through native campaign menu.')) { throw 'Invalid host menu launch.' }
     if ($GrindDisconnect -and (($Side -eq 'Guest' -and $events[$at++] -cne '[Campaign] Loading host campaign seed=-2000510018') -or
         $events[$at++] -cne '[Facility] Beginning level generation of extref://footlong.base/FLevel_Bunker1_UpperReach and seed 1662047190. Weather is extref:///')) {
@@ -483,6 +493,7 @@ function Assert-MenuTravel([string]$Side,[string[]]$Lines,[hashtable]$Proof) {
     }
     $generated = $events[$at++]
     if ($generated -cnotmatch '^\[Campaign\] Generated seed=-2000510018 level=extref://footlong\.base/FLevel_Bunker1_UpperReach rooms=[1-9]\d* layout=(?!00000000)[0-9A-F]{8}$' -or
+        ($Paid -and $Side -eq 'Host' -and $events[$at++] -cne "[GrindPay] PASS charges=1 available=0 disk=0 backup=$price solo=True") -or
         $events[$at++] -cne "[MenuTravel] facility role=$Side stage=0 starter=$starterValue eligible=False rooms=0" -or
         ($Side -eq 'Host' -and $events[$at++] -cnotmatch '^\[MenuTravel\] pull role=Host exit=[1-9]\d* available=True$')) {
         throw "Invalid $Side menu facility."
@@ -550,6 +561,9 @@ function Assert-MenuLog([string]$Side,[string]$Root,[datetime]$Started,[hashtabl
         $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $profile" -or
         ($lines -match '^\[(Error|Fatal)\s*:\s*(RETUBED Co-op|MenuExercise72|BepInEx)|^\w[\w.]*Exception:|^\[(ShopRestore|ShopRepeat|HubShops|ShopGuard)\]|Recovered host work orders')) {
         throw "Unclean $Side menu trial."
+    }
+    if ((!$Paid -or $Side -ne 'Host') -and ($lines -cmatch '^\[GrindPay\]')) {
+        throw "Unexpected $Side paid grind proof."
     }
     if ((!$HeldItem -or $Side -ne 'Host') -and ($lines -cmatch '^\[GrindItem\]')) {
         throw "Unexpected $Side held grind proof."
@@ -689,6 +703,7 @@ try {
     if ($Merchant) { Write-Host "PASS $Merchant release and reversed empty campaign with four native stores locked." }
     elseif ($SwapRoles) { Write-Host 'PASS reversed station roles with a fresh campaign and no co-op Starter unlock on the new host.' }
     if ($HeldScanner) { Write-Host 'PASS both peers deferred cleanup while holding the scanner and released it before rejoining.' }
+    if ($Paid) { Write-Host 'PASS paid loadout reservation cancelled, then charged once with the original balance backed up.' }
     if ($HeldItem) { Write-Host 'PASS held magazine collision recovery, player drop and regrab before launch retry.' }
     if ($GrindDisconnect) { Write-Host 'PASS interrupted player grind, station rejoin and one successful retry.' }
     $route = if ($ActiveQuit) { 'active host quit with one final checkpoint and clean guest exit' } elseif ($Travel) { 'station to Upper Reach and back with a fresh shop' } else { 'same-scene station reconnect' }

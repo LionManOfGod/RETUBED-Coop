@@ -114,6 +114,11 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             Require(string.IsNullOrEmpty(heldSelection) || (interruptGrind && heldSelection==token),
                 "Wrong held-item selection");
             heldItem=!guest && heldSelection==token;
+            string paidSelection=Env("RETUBED_MENU_PAID");
+            Require(string.IsNullOrEmpty(paidSelection) || (heldSelection==token && paidSelection==token),
+                "Wrong paid trial selection");
+            paidTrial=!guest && paidSelection==token;
+            if (paidTrial) paidRoot=Path.Combine(lab.FullName,"coop","slot-1","host");
             string nativeSelection=Env("RETUBED_MENU_NATIVE_STARTER");
             Require(string.IsNullOrEmpty(nativeSelection) ||
                 (nativeSelection==token && swapRoles && !exerciseScanner && !travel),"Wrong original Starter selection");
@@ -572,6 +577,112 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         if (owner && owner.running) owner.starts++;
     }
 
+    // Dedicated first-use, redirected host only. A single synthetic coin
+    // funds both pulls. Reserve, Cancel and Commit remain production calls.
+    bool paidTrial;
+    FacilityLoadout paidKit;
+    string paidRoot,paidFile,paidRef;
+    int price;
+    object fundedWallets,paidSolo;
+    readonly List<string> payments=new();
+
+    static void PaymentCall(object __instance,ulong __0,System.Reflection.MethodBase __originalMethod)
+    {
+        var t=owner;
+        if (t && t.running && ReferenceEquals(t.fundedWallets,__instance) && __0==t.local)
+            t.payments.Add(__originalMethod.Name);
+    }
+
+    void CheckPayment(string sequence,int available,int disk,bool reserved)
+    {
+        var session=MainValue("session");
+        var campaign=MainValue("campaign");
+        var accounts=(IDictionary)Get(fundedWallets,"accounts");
+        var holds=(IDictionary)Get(fundedWallets,"reservations");
+        Require(ReferenceEquals(fundedWallets,MainValue("wallets")) && ReferenceEquals(session,initialSession) &&
+            (ulong)Get(session,"LocalId")==local && Equals(Get(accounts[local],"Owner"),firstProfile) &&
+            string.Join(",",payments)==sequence && HostWallet()==available &&
+            (int)Get(accounts[local],"Balance")==disk && holds.Count==(reserved?1:0) &&
+            (!reserved || Equals(holds[local],price)) && (bool)Get(campaign,"reservedLoadout")==reserved &&
+            Equals(paidSolo,EconomyManager.CurrentMoney),"Unexpected paid selection, reservation or solo charge");
+        bool committed=disk==0;
+        var dir=new DirectoryInfo(paidRoot);
+        Folder(dir);
+        Require(dir.GetFileSystemInfos().Length==(committed?2:1),"Unexpected paid account recovery files");
+        void CheckFile(string path,int expected)
+        {
+            var file=new FileInfo(path);
+            Require(file.Exists && file.Length==28 && (file.Attributes&FileAttributes.ReparsePoint)==0,
+                "Missing clean paid account");
+            using var reader=new BinaryReader(file.OpenRead());
+            Require(reader.ReadUInt32()==0x31434352u && new Guid(reader.ReadBytes(16))==firstProfile &&
+                reader.ReadInt32()==expected && reader.ReadInt32()==0 && reader.BaseStream.Position==reader.BaseStream.Length,
+                "Wrong owner, cash or items on disk");
+        }
+        CheckFile(paidFile,disk);
+        if (committed) CheckFile(paidFile+".bak",price);
+    }
+
+    void FundPaidKit(FacilityCampaignScreen screen)
+    {
+        initialSession=MainValue("session");
+        fundedWallets=MainValue("wallets");
+        paidSolo=EconomyManager.CurrentMoney;
+        var directory=new DirectoryInfo(paidRoot);
+        Folder(directory);
+        paidFile=Path.Combine(paidRoot,firstProfile.ToString("N")+".account");
+        var account=((IDictionary)Get(fundedWallets,"accounts"))[local];
+        Require(paidTrial && !guest && role=="Host" && cycle==1 && heldItem && grind==GrindStage.First &&
+            firstProfile!=Guid.Empty && (ulong)Get(initialSession,"LocalId")==local &&
+            IPAddress.Loopback.Equals(((IPEndPoint)Get(initialSession,"LocalEndpoint")).Address) &&
+            Equals(Get(account,"Owner"),firstProfile) && Same((string)Get(account,"path"),paidFile) &&
+            directory.GetFileSystemInfos().Length==0 && HostWallet()==0 && (int)Get(account,"Balance")==0,
+            "Expected unused redirected host account");
+        var mode=ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
+            .Single(m=>m && m.RefId.ToString()=="extref://footlong.base/FacilityGameMode/FGM_Campaign");
+        paidKit=mode.GetLoadouts().Select(x=>x.GetAsset()).First(x=>x && x.paid && x.cost>0);
+        price=paidKit.cost;
+        paidRef=paidKit.RefId.ToString();
+        Require(mode.payForLoadouts && !paidKit.IsUnlocked() &&
+            paidRef.StartsWith("extref://footlong.base/",StringComparison.Ordinal),
+            "Expected locked native campaign offer");
+        var unlock=paidKit.unlockFlag.GetAsset();
+        Require(unlock && FlagManager.GetFlagValue(unlock)==0 &&
+            !unlock.RefId.ToString().Contains("FoundMerchant_") && !unlock.RefId.ToString().Contains("CannedMeat"),
+            "Unexpected loadout unlock flag");
+        FlagManager.SetFlagValue(unlock,1);
+        Require(paidKit.IsUnlocked(),"Could not unlock disposable host offer");
+        ((LoadoutList)Get(screen,"_loadoutList")).SetValue(paidKit);
+        Require(ReferenceEquals(Get(screen,"_loadout"),paidKit) && !screen.ReadyToGrind(),"Unfunded paid lever enabled");
+
+        var type=fundedWallets.GetType();
+        var deposit=AccessTools.Method(type,"Deposit",new[]{typeof(ulong),typeof(uint),typeof(int)});
+        var watch=new HarmonyMethod(typeof(MenuExercise72),nameof(PaymentCall));
+        foreach (var method in new[]{deposit,AccessTools.Method(type,"Reserve"),AccessTools.Method(type,"Cancel"),
+            AccessTools.Method(type,"Commit")}) patch.Patch(method,postfix:watch);
+        Require((bool)deposit.Invoke(fundedWallets,new object[]{local,uint.MaxValue-1,price}) && screen.ReadyToGrind(),
+            "Single loadout deposit failed");
+        CheckPayment("Deposit",price,price,false);
+        Debug.Log($"[GrindPay] funded price={price} unlock=True");
+    }
+
+    void CheckPaidReservation(int attempt,FacilityCampaignScreen screen)
+    {
+        CheckPayment(attempt==1?"Deposit,Reserve":"Deposit,Reserve,Cancel,Reserve",0,price,true);
+        Require(Equals(Get(MainValue("campaign"),"selectedLoadout"),paidKit.RefId.ToString()) &&
+            !screen.ReadyToGrind(),"Unexpected paid kit or enabled reserved lever");
+        Debug.Log($"[GrindPay] reserved attempt={attempt} available=0 disk={price}");
+    }
+
+    void PaidArrival()
+    {
+        Require(Facility.Run.config.GetLoadout()?.RefId.ToString()==paidRef,
+            "Different paid kit loaded");
+        CheckPayment("Deposit,Reserve,Cancel,Reserve,Commit",0,0,false);
+        Debug.Log($"[GrindPay] PASS charges=1 available=0 disk=0 backup={price} solo=True");
+    }
+
+
     int startingWallet;
     int HostWallet()
     {
@@ -711,6 +822,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             ReferenceEquals(Get(panel,"_config"),config) && Get(initialSession,"CampaignSeed")==null,
             "Native player grind did not start");
         if (heldItem) VerifySuppressed();
+        if (paidTrial) CheckPaidReservation(1,(FacilityCampaignScreen)Get(panel,"_currentScreen"));
         Debug.Log("[GrindTrial] accepted attempt=1 player=True seed=False");
         Send("grinding",token);
     }
@@ -727,7 +839,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         Require(vetoes==1 && departures==1 && !selectedGrinder.Grinding &&
             Get(selectedGrinder,"playingGrindSound")==null && Equals(selectedGrinder.sceneToLoad,originalDestination) &&
             Get(panel,"_mode")==null && Get(panel,"_config")==null && !(bool)Get(campaign,"reservedLoadout") &&
-            startingWallet==HostWallet() && Equals(priorCash,EconomyManager.CurrentMoney) && Equals(priorBalance,Get(initialSession,"LocalBalance")),
+            startingWallet==HostWallet() && Equals(priorCash,EconomyManager.CurrentMoney) && (paidTrial || Equals(priorBalance,Get(initialSession,"LocalBalance"))),
             "Interrupted grinder left stale panel, audio or balance");
         if (outlet.ExtrudingPlayer) sawExtrusion=true;
         if ((bool)Get(campaign,"PullInterrupted") || outlet.ExtrudingPlayer) return;
@@ -748,6 +860,12 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         Require(Runtime("ReadyForSales") && Runtime("Projecting",initialSession,true) &&
             Tracks(initialSession).Count==0,"Unexpected host roster during recovery");
         if (heldItem && !RetireGrindItem()) return;
+        if (paidTrial)
+        {
+            CheckPayment("Deposit,Reserve,Cancel",price,price,false);
+            Require(Get(campaign,"selectedLoadout")==null,"Stale paid reservation");
+            Debug.Log($"[GrindPay] cancelled available={price} disk={price}");
+        }
         grind=GrindStage.Joining;
         Debug.Log("[GrindTrial] recovered attempt=1 departed=True starts=0 extruded=True");
         Send("recovered",token);
@@ -871,7 +989,16 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             return;
         }
         var chosen=(FacilityLoadout)Get(screen,"_loadout");
-        if (!chosen || chosen.paid || !chosen.IsUnlocked())
+        if (paidTrial)
+        {
+            if (!paidKit) { FundPaidKit(screen); return; }
+            if (chosen!=paidKit)
+            {
+                ((LoadoutList)Get(screen,"_loadoutList")).SetValue(paidKit);
+                return;
+            }
+        }
+        else if (!chosen || chosen.paid || !chosen.IsUnlocked())
         {
             var campaignMode=ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
                 .Single(m=>m && m.RefId.ToString()=="extref://footlong.base/FacilityGameMode/FGM_Campaign");
@@ -886,7 +1013,9 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         var mode=config.GetMode();
         Require(config.isMultiLevelRun && config.campaign.RefId=="extref://footlong.base/FCampaign_Main" &&
             config.mode.RefId=="extref://footlong.base/FacilityGameMode/FGM_Campaign" &&
-            mode && loadout && !loadout.paid && loadout.IsUnlocked(),"Expected free unlocked campaign loadout");
+            mode && loadout && loadout.paid==paidTrial && loadout.IsUnlocked() &&
+            (!paidTrial || (mode.payForLoadouts && loadout==paidKit && loadout.cost==price)),
+            "Wrong campaign loadout");
         config.randomizeSeed=false;
         config.seed=TravelSeed;
         if (interruptGrind)
@@ -896,8 +1025,9 @@ public sealed class MenuExercise72 : BaseUnityPlugin
                 ReferenceEquals(Get(panel,"Grinder"),selectedGrinder),"Expected fresh explicit retry");
         }
         launched=true;
-        Debug.Log($"[MenuTravel] launch role=Host seed={TravelSeed} free=True");
+        Debug.Log($"[MenuTravel] launch role=Host seed={TravelSeed} free={!paidTrial}");
         panel.GoToFacility(config,mode);
+        if (paidTrial) CheckPaidReservation(2,screen);
     }
 
     void CheckFacility(object session)
@@ -920,6 +1050,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             if (interruptGrind && !guest)
                 Require(grind==GrindStage.Retrying && starts==1 && entries==1 && vetoes==1 && finishes==2,
                     "Expected one cancelled pull and one native launch");
+            if (paidTrial) PaidArrival();
             int starter=StarterValue();
             inFacility=true;
             enteredAt=Time.time;
