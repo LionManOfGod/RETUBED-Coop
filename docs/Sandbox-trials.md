@@ -1,4 +1,11 @@
-# Large-range desktop trials
+# Sandbox desktop trials
+
+For the small range, run `./tests/SmallRange.ps1` or add `-Moving` to
+require measured movement when the guest fires and the host scores.
+Both trials check the first score, repeat visit, pistol transfer, return
+to the Hub and unchanged accounts.
+
+## Large range
 
 Run these from the project root in a fresh PowerShell window with the game closed. Build once. Each launch runs a host and guest over loopback with separate disposable profiles. Wait for both to exit before starting another trial or rebuilding. Leave `RETUBED_COOP_RANGE` unset so the large range loads.
 

@@ -91,6 +91,7 @@ namespace RetubedCoop
             if (c.guest) return false;
             var def = __instance.CurrentChallengeDefinition;
             if (!def) return false;
+            if (c.fixture && c.movingTrial && def == c.trial) c.ReportMotion("host completion");
             __instance.currentID = __0;
             c.Result((int)__1, __2, (int)__3, def.bronzeScore, def.silverScore, def.goldScore, def.isIpsec);
             if (c.fixture) return false;

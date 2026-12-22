@@ -16,6 +16,41 @@ namespace RetubedCoop
         private FirearmBase pistol;
         internal static FirearmBase TrialPistol => active?.pistol;
 
+        private readonly bool movingTrial =
+            System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_MOVING_RANGE") == "1" &&
+            System.Environment.GetEnvironmentVariable("RETUBED_COOP_RANGE") == "small";
+        private Vector3 motionOrigin;
+        private int motionStart, motionEnd, motionMm, motionMs;
+
+        // Measure the actual native or displayed transform over a short window.
+        // A guest must fire on the frame that finishes a fresh movement sample.
+        private bool ObserveMotion(Vector3 position)
+        {
+            int now = Mathf.RoundToInt(Time.realtimeSinceStartup * 1000);
+            int elapsed = now - motionStart;
+            if (motionStart != 0 && elapsed < 30) return false;
+            int distance = Mathf.RoundToInt(Vector3.Distance(position, motionOrigin) * 1000);
+            bool moving = motionStart != 0 && elapsed <= 150 && distance >= 3;
+            motionOrigin = position;
+            motionStart = now;
+            if (!moving) return false;
+            motionEnd = now;
+            motionMm = distance;
+            motionMs = elapsed;
+            return true;
+        }
+
+        private void ReportMotion(string action)
+        {
+            int age = Mathf.RoundToInt(Time.realtimeSinceStartup * 1000) - motionEnd;
+            if (motionEnd == 0 || age > 150)
+            {
+                Debug.LogWarning($"[Sandbox] No fresh movement sample at {action} ageMs={age}");
+                return;
+            }
+            Debug.Log($"[Sandbox] PASS moving bullseye {action} deltaMm={motionMm} intervalMs={motionMs} ageMs={age}");
+        }
+
         private bool ShootTrial(Vector3 point)
         {
             var eye = Singleton<Player>.I.Head.position;
@@ -38,6 +73,7 @@ namespace RetubedCoop
             if (body) body.constraints = RigidbodyConstraints.FreezeAll;
             Physics.SyncTransforms();
             Debug.Log($"[Sandbox] Guest firing from {muzzle.position} at {point}");
+            if (movingTrial && !hitPassed) ReportMotion("guest fire");
             pistol.Fire(barrel.chamber,barrel);
             return true;
         }
@@ -85,11 +121,14 @@ namespace RetubedCoop
             }
             if (!guest && runner.IsRunning && NativeTargets.Count > 0)
             {
-                var delta = Mathf.Clamp01((now-started-600)/700f);
+                float elapsed = Mathf.Max(0, now - started - 600);
+                float distance = movingTrial ? Mathf.PingPong(elapsed * .0002f, .65f)
+                    : .65f * Mathf.Clamp01(elapsed / 700f);
                 var target = NativeTargets[0];
-                target.transform.position = origin + Destination(testedBay).right * (.65f * delta);
+                target.transform.position = origin + Destination(testedBay).right * distance;
                 // FixedUpdate derives the next physics pose from the movement origin.
                 target.GetComponent<TargetMovement>().Initialize();
+                if (movingTrial) ObserveMotion(target.transform.position);
             }
             if (guest && !fired)
             {
@@ -107,7 +146,8 @@ namespace RetubedCoop
                     previous = point;
                     settled = now;
                 }
-                if (Vector3.Distance(origin,point) < .25f || now-settled < 400) return false;
+                if (Vector3.Distance(origin,point) < .25f) return false;
+                if (movingTrial ? !ObserveMotion(point) : now-settled < 400) return false;
                 if (!ShootTrial(point)) return false;
                 fired = true;
                 Object.Destroy(pistol.gameObject,.5f);
