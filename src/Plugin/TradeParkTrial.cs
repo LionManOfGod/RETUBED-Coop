@@ -209,8 +209,11 @@ namespace RetubedCoop
             if (!late && (capacity == 0 || capacity == Holster.Occupied))
             {
                 freshPoses = 0;
-                if (now - resumedAt.Value >= (delayConfirmation ? 2800 : 500))
-                    throw new InvalidOperationException("Restored guest did not advertise a free native belt pocket.");
+                // A bare authenticated return pose can precede the rebuilt belt.
+                // Fail as soon as its actual lease protection ends or a slot is occupied.
+                if (capacity == Holster.Occupied || !track.HoldRestartPocket(Side.FirstPocket,now))
+                    throw new InvalidOperationException($"No free return pocket after {now-resumedAt.Value} ms, capacity={capacity}.");
+                shared.CheckTradeParkLease(body,owner,Side.FirstPocket,epoch);
                 return;
             }
             if (unchecked((int)(frame.Sequence - lastSequence)) <= 0) return;

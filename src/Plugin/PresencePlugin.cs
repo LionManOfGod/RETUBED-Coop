@@ -381,6 +381,11 @@ namespace RetubedCoop
                         if (!guest)
                         {
                             orders.Open(beforeGuest, returned);
+                            if (PayoutRestart == "audit" && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_AUDIT") == "1" &&
+                                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_OBJECTIVES") == "1")
+                                orders.CheckTrialExtraction("reopened");
+                            if (TradeExtract && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ARMS_ORDER") == "1")
+                                orders.StartArmsTrial();
                             if (ParkedRewardTrial) storage.StartParkedAssignment();
                             beforeGuest = null;
                         }
@@ -784,6 +789,8 @@ namespace RetubedCoop
                         if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_AUDIT") == "1")
                         {
                             if (!ReopenedTrade()) return;
+                            if (!guest && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ARMS_ORDER") == "1")
+                                orders.CheckArmsTrial("reopened");
                         }
                         else
                         {

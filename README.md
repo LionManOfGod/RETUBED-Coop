@@ -1041,12 +1041,24 @@ Use `-EarlyReturn` with the standard late restart to test a brief tracking
 outage in the original process before it quits.
 
 For the complete desktop recovery check, close the solo game and run
-`./tests/CheckTradeRecovery.ps1`. Repeat with `-InterruptExtract` for
-the host interruption after the account was installed. Use
+`./tests/CheckTradeRecovery.ps1 -CheckObjectives`, then
+`./tests/CheckTradeRecovery.ps1 -InterruptExtract -ArmsOrder` for
+the host interruption after the account was installed. Finally use
 `./tests/CheckTradeRecovery.ps1 -PendingExtraction` to lock the ordinary
 `.account.new` stage and interrupt the host after it publishes the recovery decision
 but before it installs the replacement. Each run includes two successive restored
-pairs. It compares names, timestamps, lengths and file hashes under solo
+pairs. The first run checks guest tube and extraction progress on the host and after
+both restores. These disposable objectives count the three weapon parts
+without paying a reward. The `-PendingExtraction` cutoff occurs before
+the events and cannot be combined with this check.
+
+The second run uses the built-in Arms Procurement order. The script unlocks and starts the
+order in the disposable host Hub. Only the pistol should count toward
+the three required firearms. It checks the running order, saved progress
+and both restored sessions. Use `-ArmsOrder` separately from
+`-PendingExtraction` and `-CheckObjectives`.
+
+Each run compares names, timestamps, lengths and file hashes under solo
 `SaveData` and `Vault` directories before and after the run. It reports
 aggregate counts only. It leaves settings and Unity logs out of the
 comparison. If a save tree is unavailable because of a permissions error,

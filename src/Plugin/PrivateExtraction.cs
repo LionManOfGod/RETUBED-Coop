@@ -168,7 +168,7 @@ namespace RetubedCoop
                     throw new InvalidOperationException("Extraction no longer matches the purchased weapon.");
                 Action staged = tradedTrial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PENDING_EXTRACTION") == "1"
                     ? () => InterruptPurchase(id,true) : null;
-                if (!storage.TryExtractGuest(player,item,tradedTrial,staged)) return false;
+                if (!storage.TryExtractGuest(player,item,now,tradedTrial,staged)) return false;
                 if (tradedTrial) InterruptPurchase(id);
                 shared.ConsumeAssembly(item);
                 if (automaticTrial) Debug.Log($"[Tube] PASS exit committed stored guest item={id}.");

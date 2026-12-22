@@ -51,7 +51,40 @@ if ('Parked trade' -notin (Get-SelectedPlanNames -Group Recovery,Transactions) -
 $repeat = Get-SelectedPlanNames -Work C5
 if ('Repeat rewards' -notin $repeat -or 'Store recovery' -in $repeat -or
     'Store recovery' -in (Get-SelectedPlanNames -Work C5 -Related)) { throw 'Unexpected C5 recovery selection' }
-if ('Payout recovery' -notin (Get-SelectedPlanNames -Work C2)) { throw 'C2 lost payout coverage' }
+$objectives = Get-SelectedPlanNames -Work C2
+if ('Payout recovery' -notin $objectives) { throw 'C2 lost payout coverage' }
+$hub = 'Hub assignments and delivery'
+$doors = @(& "$PSScriptRoot/PlanChecks.ps1" -Work C3 -Related 6>$null)
+if ($hub -notin $objectives -or $hub -in (Get-SelectedPlanNames -Work C3) -or $hub -notin $doors.Session) {
+    throw 'Expected focused C2 and related C3 coverage for Hub assignments and delivery.'
+}
+$hubAction = ($doors | Where-Object Session -eq $hub).Action
+foreach ($case in './scripts/Start-Hub.ps1 -Pair -Campaign','GREETING=1 ASSIGNMENT=1 TWO_BUTTONS=1',
+                  'GREETING=1 ASSIGNMENT=story','GIVE=1','GIVE=reward') {
+    if (!$hubAction.Contains($case)) { throw "Missing Hub case $case" }
+}
+$travel = ($doors | Where-Object Session -eq 'Shuffled recovery').Action
+foreach ($case in '-FacilityShuffle -Uploads -InterruptedPeer Guest','-DelayedArrival -InterruptedPeer Host') {
+    if (!$travel -or !$travel.Contains("./tests/TravelRestart.ps1 $case")) { throw "Missing travel case $case" }
+}
+$store = (& "$PSScriptRoot/PlanChecks.ps1" -Work E1 -Related 6>$null | Where-Object Session -eq 'Store recovery').Action
+foreach ($case in '-Scoop','-Partial -ResumeFixture <original>','-Handoff -ResumeFixture <original>') {
+    if (!$store -or !$store.Contains("./tests/StoreRestart.ps1 $case")) { throw "Missing shared store case $case" }
+}
+if ('Parked trade' -in $objectives -or 'Parked trade' -in (Get-SelectedPlanNames -Work C2,G1) -or
+    'Parked trade' -in (Get-SelectedPlanNames -Work C2,C4)) {
+    throw 'C2 alone cannot substitute for recovery or transaction work.'
+}
+$trade = @(& "$PSScriptRoot/PlanChecks.ps1" -Work C2 -Related 6>$null | Where-Object Session -eq 'Parked trade')
+if ($trade.Count -ne 1) { throw 'Expected one related parked trade session for C2.' }
+# Compare complete switch sets so combined or missing modes cannot pass by matching a substring.
+$modes = foreach ($command in [regex]::Matches($trade[0].Action,'\./tests/CheckTradeRecovery\.ps1((?:\s+-[A-Za-z]+)*)')) {
+    ($command.Groups[1].Value.Trim() -split '\s+' | Sort-Object) -join ' '
+}
+$expectedModes = '-CheckObjectives','-ArmsOrder -InterruptExtract','-PendingExtraction'
+if (@($modes).Count -ne $expectedModes.Count -or (Compare-Object $expectedModes $modes)) {
+    throw 'Expected separate objective, interrupted Arms Procurement and pending extraction commands.'
+}
 
 $first = Get-SelectedPlanNames -Group Recovery,Transactions -Work C4,G1,C2
 if (Compare-Object $first (Get-SelectedPlanNames -Work G1,N1,C4,E1,C2)) { throw 'Wrong union of overlapping selections' }

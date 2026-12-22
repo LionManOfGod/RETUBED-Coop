@@ -90,11 +90,14 @@ $interruptHost = $extractHost[0..17] + '[Tube] PASS committed before acknowledge
 $interruptReader = $extractReader[0..3] + '[Tube] PASS interrupted before acknowledgement id=36'
 $journal = '[Tube] PASS journaled extraction before replacement id=36 seed=-42'
 $pendingHost = $extractHost[0..14] + $journal + $interruptHost[-1]
+$savedObjectives = '[Orders] PASS saved guest objectives tube=3 extraction=3'
+$armedOrder = '[Orders] PASS armed guest order firearms=0/3'
+$savedOrder = '[Orders] PASS saved guest order firearms=1/3'
 $script:rejected = 0
 function Test-ParkedEvidence {
     param([string]$Reject, [string[]]$Server=$hostLines, [string[]]$Writer=$guestLines,
         [string[]]$Reader=@("$info [Rejoin] PASS live facility tracking resumed."), [switch]$Late, [switch]$HostPickup,
-        [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [string]$InvalidMarker,
+        [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction,[switch]$CheckObjectives,[switch]$ArmsOrder, [string]$InvalidMarker,
         [string]$Private=$privateDrop, [int]$OmitPlugin=-1, [int]$BadSummary=-1,
         [switch]$Crash, [switch]$WrongLog, [switch]$Overlap, [switch]$ExpiredHost, [switch]$StaleSummary)
     if ($TradeExtract) {
@@ -156,7 +159,7 @@ function Test-ParkedEvidence {
     }
     $logs = foreach ($file in $paths) { Get-Item -LiteralPath $file }
     $handoff = @{}
-    try { $result = @(& $proof -Logs $logs -Late:$Late -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation -TradeExtract:$TradeExtract -InterruptExtract:$InterruptExtract -PendingExtraction:$PendingExtraction -TradeResult $handoff 6>&1) }
+    try { $result = @(& $proof -Logs $logs -Late:$Late -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation -TradeExtract:$TradeExtract -InterruptExtract:$InterruptExtract -PendingExtraction:$PendingExtraction -CheckObjectives:$CheckObjectives -ArmsOrder:$ArmsOrder -TradeResult $handoff 6>&1) }
     catch {
         if (!$Reject -or !$_.Exception.Message.StartsWith($Reject)) { throw }
         if ($handoff.Count) { throw 'Rejected evidence supplied a reopen profile.' }
@@ -165,12 +168,21 @@ function Test-ParkedEvidence {
     }
     if ($Reject) { throw "Accepted corrupt evidence, expected $Reject" }
     if ($TradeExtract) {
-        if ($handoff.Count -ne (2 + [int]$PendingExtraction.IsPresent) -or
+        if ($handoff.Count -ne (2 + [int]$PendingExtraction.IsPresent + [int]$CheckObjectives.IsPresent + [int]$ArmsOrder.IsPresent) -or
+            $handoff.ContainsKey('ArmsOrder') -ne $ArmsOrder.IsPresent -or
+            ($ArmsOrder -and ($handoff.ArmsOrder -isnot [bool] -or !$handoff.ArmsOrder)) -or
+            $handoff.ContainsKey('CheckObjectives') -ne $CheckObjectives.IsPresent -or
+            ($CheckObjectives -and ($handoff.CheckObjectives -isnot [bool] -or !$handoff.CheckObjectives)) -or
             $handoff.ContainsKey('PendingExtraction') -ne $PendingExtraction.IsPresent -or
             ($PendingExtraction -and ($handoff.PendingExtraction -isnot [bool] -or !$handoff.PendingExtraction)) -or
             $handoff.Profile -isnot [guid] -or $handoff.Profile -ne $profileId -or
             $handoff.TradeSeed -isnot [int] -or $handoff.TradeSeed -ne -42) {
             throw 'Wrong profile or signed purchase seed for ReopenTrade.'
+        }
+        $suffix = if ($CheckObjectives) { ' -CheckObjectives' } elseif ($PendingExtraction) { ' -PendingExtraction' } elseif ($ArmsOrder) { ' -ArmsOrder' } else { '' }
+        $commands = @($result -cmatch '^Reopen twice with ')
+        if ($commands.Count -ne 1 -or [string]$commands[0] -cne "Reopen twice with ./tests/ReopenTrade.ps1 -Profile $profileId -TradeSeed -42$suffix") {
+            throw 'Wrong reopen command or switches.'
         }
     } elseif ($handoff.Count) { throw 'Unexpected reopen profile without extraction.' }
     if (@($result -ceq "Checked $profileId extract=$($TradeExtract.IsPresent) pending=$($PendingExtraction.IsPresent)").Count -ne 1 -or
@@ -181,10 +193,11 @@ function Test-ParkedEvidence {
 
 $null = New-Item -ItemType Directory -Path $folder
 try {
-    Set-Content -LiteralPath $proof -Value @('param($Logs,[switch]$Late,[switch]$HostPickup,[switch]$DelayConfirmation,[switch]$TradeExtract,[switch]$InterruptExtract,[switch]$PendingExtraction,[hashtable]$TradeResult)',
+    Set-Content -LiteralPath $proof -Value @('param($Logs,[switch]$Late,[switch]$HostPickup,[switch]$DelayConfirmation,[switch]$TradeExtract,[switch]$InterruptExtract,[switch]$PendingExtraction,[switch]$CheckObjectives,[switch]$ArmsOrder,[hashtable]$TradeResult)',
         '$project = $PSScriptRoot', $definitions[0].Extent.Text, 'Assert-ParkedTrade @PSBoundParameters')
     # Account contents are covered separately. Check dispatch without reading any real profile.
     Set-Content -LiteralPath "$folder/VerifyRestartAccounts.ps1" -Value @'
+[CmdletBinding()]
 param([guid]$Profile,[switch]$TradePark,[switch]$TradeExtract,[int]$TradeSeed,[switch]$PendingExtraction)
 if (!$TradePark) { throw 'Wrong account verifier mode.' }
 if ($TradeExtract -and $TradeSeed -ne -42) { throw 'Wrong purchase seed.' }
@@ -368,7 +381,54 @@ if (!$TradeExtract -and $PSBoundParameters.ContainsKey('TradeSeed')) { throw 'Un
         Test-ParkedEvidence $invalidPurchase @pending -Server ($pendingHost + $extra)
     }
     Test-ParkedEvidence 'Stale or mismatched interruption' @pending -InvalidMarker 'stopped'
-    Write-Host "PASS early, delayed, late, host pickup, extraction, interrupted and pending extraction evidence and rejection of $script:rejected invalid archives."
+
+    $invalidArms = 'Arms order requires extraction'
+    $badStart = 'Invalid host Arms order'
+    Test-ParkedEvidence $invalidArms -ArmsOrder
+    Test-ParkedEvidence $invalidArms @pending -ArmsOrder
+    Test-ParkedEvidence $invalidArms -TradeExtract -CheckObjectives -ArmsOrder
+    Test-ParkedEvidence $badStart -Server ($hostLines + $armedOrder)
+    Test-ParkedEvidence $unexpected -Server ($hostLines + $savedOrder)
+    $invalidObjectives = 'Objective verification requires extraction'
+    Test-ParkedEvidence $invalidObjectives -CheckObjectives
+    Test-ParkedEvidence $invalidObjectives @pending -CheckObjectives
+    Test-ParkedEvidence $unexpected -Server ($hostLines + $savedObjectives)
+    Test-ParkedEvidence $invalidPurchase @pending -Server ($pendingHost + $savedObjectives)
+    foreach ($interrupt in $false,$true) {
+        $options = @{ TradeExtract=$true; InterruptExtract=$interrupt }
+        $plain = if ($interrupt) { $interruptHost } else { $extractHost }
+        $guest = if ($interrupt) { $interruptReader } else { $extractReader }
+        $checked = $plain[0..16] + $savedObjectives + $plain[17..($plain.Count-1)]
+        Test-ParkedEvidence @options -CheckObjectives -Server $checked
+        Test-ParkedEvidence $invalidPurchase @options -Server $checked
+        Test-ParkedEvidence $invalidPurchase @options -CheckObjectives -Server $plain
+        Test-ParkedEvidence $invalidPurchase @options -CheckObjectives -Server ($checked + $savedObjectives)
+        Test-ParkedEvidence $invalidPurchase @options -CheckObjectives -Server ($checked -replace 'tube=3','tube=2')
+        Test-ParkedEvidence $invalidPurchase @options -CheckObjectives -Server ($checked -replace 'extraction=3','extraction=4')
+        Test-ParkedEvidence $invalidPurchase @options -CheckObjectives -Server ($plain[0..15] + $savedObjectives + $plain[16..($plain.Count-1)])
+        Test-ParkedEvidence $invalidPurchase @options -CheckObjectives -Server ($plain[0..17] + $savedObjectives + $plain[18..($plain.Count-1)])
+        Test-ParkedEvidence $invalidPurchase @options -CheckObjectives -Server $checked -Reader ($guest + $savedObjectives)
+        Test-ParkedEvidence $unexpected @options -CheckObjectives -Server $checked -Writer ($extractWriter + $savedObjectives)
+
+        $armed = @($plain[0],$armedOrder) + $plain[1..16] + $savedOrder + $plain[17..($plain.Count-1)]
+        Test-ParkedEvidence @options -ArmsOrder -Server $armed
+        Test-ParkedEvidence $badStart @options -Server $armed
+        Test-ParkedEvidence $badStart @options -ArmsOrder -Server ($armed -cne $armedOrder)
+        Test-ParkedEvidence $badStart @options -ArmsOrder -Server ($armed + $armedOrder)
+        Test-ParkedEvidence $badStart @options -ArmsOrder -Server ($armed -replace 'firearms=0/3','firearms=1/3')
+        Test-ParkedEvidence $badStart @options -ArmsOrder -Server ($armed[0,2,3,1] + $armed[4..($armed.Count-1)])
+        Test-ParkedEvidence $badStart @options -ArmsOrder -Server $armed -Writer ($extractWriter + $armedOrder)
+        Test-ParkedEvidence $badStart @options -ArmsOrder -Server $armed -Reader ($guest + $armedOrder)
+        Test-ParkedEvidence $invalidPurchase @options -ArmsOrder -Server ($armed -cne $savedOrder)
+        Test-ParkedEvidence $invalidPurchase @options -ArmsOrder -Server ($armed + $savedOrder)
+        Test-ParkedEvidence $invalidPurchase @options -ArmsOrder -Server ($armed -replace 'firearms=1/3','firearms=2/3')
+        Test-ParkedEvidence $invalidPurchase @options -ArmsOrder -Server ($armed[0..16] + $armed[18,17] + $armed[19..($armed.Count-1)])
+        Test-ParkedEvidence $invalidPurchase @options -ArmsOrder -Server ($armed[0..17] + $armed[19,18] + $armed[20..($armed.Count-1)])
+        Test-ParkedEvidence $invalidPurchase @options -ArmsOrder -Server ($armed + $savedObjectives)
+        Test-ParkedEvidence $invalidPurchase @options -ArmsOrder -Server $armed -Reader ($guest + $savedOrder)
+        Test-ParkedEvidence $unexpected @options -ArmsOrder -Server $armed -Writer ($extractWriter + $savedOrder)
+    }
+    Write-Host "PASS early, delayed, late, host pickup, extraction, interrupted, pending extraction and synthetic and Arms order checkpoint evidence and rejection of $script:rejected invalid archives."
 } finally {
     $resolved = (Resolve-Path -LiteralPath $folder).ProviderPath
     if ($resolved -ne [IO.Path]::GetFullPath($folder) -or (Split-Path -Leaf $resolved) -notmatch '^RetubedTrade-[0-9a-f]{32}$') {

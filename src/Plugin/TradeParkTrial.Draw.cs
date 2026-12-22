@@ -52,7 +52,7 @@ namespace RetubedCoop
     {
         internal uint ReleasedPurchase { get; private set; }
         private uint drawId, drawEpoch;
-        private long? drawnAt;
+        private long? drawnAt, freePocketAt;
         private bool releaseRequested;
 
         // Only the reader drives this pose. Never spawn or move the private pistol
@@ -60,7 +60,7 @@ namespace RetubedCoop
         private PoseFrame DrawPurchase(PoseFrame frame, long now)
         {
             var mounted = appearance.Mounts(frame);
-            if (ReleasedPurchase != 0 || rejoinedAt == 0 || now - rejoinedAt < 900)
+            if (ReleasedPurchase != 0 || rejoinedAt == 0)
                 return mounted;
             if (now - rejoinedAt > 6000)
                 throw new TimeoutException($"Buyer did not draw and release the native pocket pistol id={drawId}");
@@ -85,7 +85,14 @@ namespace RetubedCoop
             if (drawId == 0)
             {
                 byte capacity = mounted.Slot(Side.FirstPocket).Capacity;
-                if (capacity == 0 || capacity == Holster.Occupied) return mounted;
+                if (capacity == 0 || capacity == Holster.Occupied)
+                {
+                    freePocketAt = null;
+                    return mounted;
+                }
+                // Give the host eight real mounted poses after this slot becomes available.
+                freePocketAt ??= now;
+                if (now - freePocketAt.Value < 900) return mounted;
                 drawId = gun.Id;
                 drawEpoch = gun.Epoch;
                 Debug.Log($"[BuyerDraw] PASS pocket id={drawId} epoch={drawEpoch}");

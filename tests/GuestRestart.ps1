@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [hashtable]$TradeResult)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [hashtable]$TradeResult)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($null -ne $TradeResult -and $TradeResult.Count -ne 0) { throw 'Supply an empty trade result table for each run.' }
@@ -32,8 +32,16 @@ if ($TradeExtract -and (!($TradePark -and $ColdReturn -and $ShortSlides) -or $De
 }
 if ($InterruptExtract -and !$TradeExtract) { throw 'Use -InterruptExtract only with -TradeExtract.' }
 if ($PendingExtraction -and !$InterruptExtract) { throw 'Use -PendingExtraction only with -InterruptExtract.' }
+if ($ArmsOrder -and (!$TradeExtract -or $PendingExtraction -or $CheckObjectives)) {
+    throw 'Use -ArmsOrder only with -TradeExtract and without -PendingExtraction or -CheckObjectives.'
+}
+if ($CheckObjectives -and (!$TradeExtract -or $PendingExtraction)) {
+    throw 'Use -CheckObjectives only with -TradeExtract and without -PendingExtraction.'
+}
 $variables = @{
     RETUBED_COOP_TRIAL_PENDING_EXTRACTION = [int]$PendingExtraction.IsPresent
+    RETUBED_COOP_TRIAL_TRADE_OBJECTIVES = [int]$CheckObjectives.IsPresent
+    RETUBED_COOP_TRIAL_ARMS_ORDER = [int]$ArmsOrder.IsPresent
     RETUBED_COOP_TRADE_INTERRUPT = $null
     RETUBED_COOP_TRIAL_TRADE_EXTRACT = [int]$TradeExtract.IsPresent
     RETUBED_COOP_TRIAL_SAVE_RETRY = [int]$TradeExtract.IsPresent
@@ -66,8 +74,14 @@ if ($TradePark) {
     }
 }
 
-function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [hashtable]$TradeResult) {
+function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [hashtable]$TradeResult) {
     if ($PendingExtraction -and !($TradeExtract -and $InterruptExtract)) { throw 'Pending extraction requires interruption.' }
+    if ($ArmsOrder -and (!$TradeExtract -or $PendingExtraction -or $CheckObjectives)) {
+        throw 'Arms order requires extraction without pending or synthetic objectives.'
+    }
+    if ($CheckObjectives -and (!$TradeExtract -or $PendingExtraction)) {
+        throw 'Objective verification requires extraction without a pending decision.'
+    }
     $server = @(Get-Content -LiteralPath $logs[0].FullName)
     $writer = @(Get-Content -LiteralPath $logs[1].FullName)
     $reader = @(Get-Content -LiteralPath $logs[2].FullName)
@@ -143,6 +157,14 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
         } elseif ([array]::IndexOf($text,$stages[0]) -ge $at -or [array]::IndexOf($text,$stages[1]) -le $at) {
             throw 'Host did not restore the traded pistol after travel.'
         }
+    }
+    $armed = '\[Orders\] PASS armed guest order'
+    $starts = @($server -cmatch $armed)
+    $withdrawal = @($server -cmatch '\[TradePark\] PASS locked withdrawal ')
+    if ($starts.Count -ne [int]$ArmsOrder.IsPresent -or $writer -cmatch $armed -or $reader -cmatch $armed -or
+        ($ArmsOrder -and ($starts[0] -cne '[Orders] PASS armed guest order firearms=0/3' -or
+            [array]::IndexOf($server,$starts[0]) -ge [array]::IndexOf($server,$withdrawal[0])))) {
+        throw 'Invalid host Arms order before withdrawal.'
     }
     $profiles = @($server -cmatch '^\[Recomp\] user data folder ')
     if ($profiles.Count -ne 1 -or $profiles[0] -cnotmatch '[\\/]PairHost[\\/]profiles[\\/]([a-fA-F0-9-]{36})$') {
@@ -229,7 +251,7 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
             throw 'Late trade requires one live host and two non-overlapping guests.'
         }
     }
-    $extraction = '\[BuyerDraw\] PASS |\[Orders\] PASS guest tube and extraction|' +
+    $extraction = '\[BuyerDraw\] PASS |\[Orders\] PASS (?:guest tube and extraction|saved guest objectives|saved guest order)|' +
         '\[Tube\] (?:Shared pack |Stored guest pack |PASS (?:journaled extraction|locked guest stash|guest stash saved|reopened guest pistol|extracted purchase|saved pistol|private extraction|committed before|interrupted before))'
     if ($writer -cmatch $extraction -or (!$TradeExtract -and ($server -cmatch $extraction -or $reader -cmatch $extraction))) {
         throw 'Unexpected trade extraction evidence.'
@@ -253,6 +275,8 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
             } else {
                 '[Tube] PASS locked guest stash left extraction uncommitted.'
                 '[Tube] PASS guest stash saved after retry.'
+                if ($CheckObjectives) { '[Orders] PASS saved guest objectives tube=3 extraction=3' }
+                if ($ArmsOrder) { '[Orders] PASS saved guest order firearms=1/3' }
                 '[Orders] PASS guest tube and extraction objectives parts=3'
             }
             if ($InterruptExtract) {
@@ -305,8 +329,10 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
             $TradeResult.Profile = $profileId
             $TradeResult.TradeSeed = [int]$originalSeed
             if ($PendingExtraction) { $TradeResult.PendingExtraction = $true }
+            if ($CheckObjectives) { $TradeResult.CheckObjectives = $true }
+            if ($ArmsOrder) { $TradeResult.ArmsOrder = $true }
         }
-        $suffix = if ($PendingExtraction) { ' -PendingExtraction' } else { '' }
+        $suffix = if ($PendingExtraction) { ' -PendingExtraction' } elseif ($CheckObjectives) { ' -CheckObjectives' } elseif ($ArmsOrder) { ' -ArmsOrder' } else { '' }
         Write-Host "Reopen twice with ./tests/ReopenTrade.ps1 -Profile $profileId -TradeSeed $originalSeed$suffix"
     } else {
         & "$PSScriptRoot/VerifyRestartAccounts.ps1" -Profile $profileId -TradePark
@@ -342,7 +368,7 @@ try {
     }
     if ($InterruptExtract) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides -Interrupted }
     elseif ($ColdReturn) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides:$ShortSlides }
-    if ($TradePark) { Assert-ParkedTrade $logs -Late:$VerifyDrops -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation -TradeExtract:$TradeExtract -InterruptExtract:$InterruptExtract -PendingExtraction:$PendingExtraction -TradeResult $TradeResult }
+    if ($TradePark) { Assert-ParkedTrade $logs -Late:$VerifyDrops -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation -TradeExtract:$TradeExtract -InterruptExtract:$InterruptExtract -PendingExtraction:$PendingExtraction -CheckObjectives:$CheckObjectives -ArmsOrder:$ArmsOrder -TradeResult $TradeResult }
     $required = @(
         'Reconnected to standing avatar.',
         '[Rejoin] PASS quitting original guest.',

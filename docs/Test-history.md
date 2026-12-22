@@ -2,6 +2,24 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 65 acknowledged extraction
+
+On 2026-12-21 the first acknowledged trial (232200/232213/232257) failed the fixture's 500 ms belt check while production still protected the pocket. The trial now checks the protected lease during belt reconstruction and starts its draw delay after seeing the purchase mounted. It still requires eight mounted poses and the original 30-second deadline.
+
+`./tests/CheckTradeRecovery.ps1 -CheckObjectives` passed on pinned host and guest DLL SHA256 `70083F7F077AEDC479DDB0D0A7871E2F4F93728F02FF078C5720943AF1454A46`. Host 232409 recorded a 25,994 ms gap between guests 232421 and 232506. The locked save and retry produced one loaded purchase (seed -1746741143). Both reopens (232540/232552 and 232619/232631) preserved both counters at 3/100 and the original accounts. All 18 solo entries matched.
+
+The same build passed `./tests/GuestRestart.ps1 -TradePark -ColdReturn -ShortSlides -DelayConfirmation` under the solo guard. Host 232707 measured 25,954 ms between guests 232720 and 232804, then 1,667 ms of protected pocket waiting. Pistol 36 (seed -1364508451) stayed at epoch 2 with its original owner. The private pistol and both spare magazines returned without drops, balances remained 10 and 20, and all 18 solo entries matched.
+
+## Protocol 65 Arms Procurement recovery
+
+On 2026-12-21 `./tests/CheckTradeRecovery.ps1 -InterruptExtract -ArmsOrder` passed using DLL SHA256 `911AFC05AE60E3D6C6EFCD178430C62DD4A50354D47A78787C990DCC0B2DD5D3`. Host 231901 used the native unlock and start methods to arm Arms Procurement at 0/3 in the disposable Hub. Guest 231914 bought the loaded pistol, seed -398619116. Replacement 231959 returned in 25,958 ms. After a failed save and retry, the native order counted one firearm while both isolated counters counted all three parts. The host verified the live script, running list and primary checkpoint before being stopped without replying to the guest.
+
+Fresh pairs 232031/232043 and 232111/232123 each restored the running order at 1/3 and the same settled accounts. The two solo locations matched across 18 entries. This exercises the game's firearm filter and partial story objective. The scripted unlock bypasses the normal offer prerequisites. Natural acceptance, completion, payment and a crash between the account decision and objective dispatch remain open.
+
+## Protocol 65 guest extraction objectives
+
+On 2026-12-21 `./tests/CheckTradeRecovery.ps1 -InterruptExtract -CheckObjectives` passed on desktop loopback using DLL SHA256 `F11FE906312AB16B01DF39EE4891E85529031F1F7BAB82A1C0CF899C82BA6072`. Host 231532 recorded a 27,461 ms gap between original guest 231544 and replacement 231629. After the blocked save and successful retry, the native handler credited the pistol, magazine and suppressor to each of the two disposable objectives. The host saved 3 of 100 for both and stopped before acknowledging the extraction. The watcher confirmed host exit and the guest still had a pending transfer. Both restored pairs (231705/231718 and 231749/231801) read the primary checkpoint, retained those counters without completion and preserved one loaded purchase. All 18 solo entries matched. The fixture temporarily includes the test handler's order during native saving. This checks scripted progress without a quest payout.
+
 ## Protocol 65 recovery before account replacement
 
 On 2026-12-21 `./tests/CheckTradeRecovery.ps1 -PendingExtraction` passed on DLL SHA256 `9FBAB69634000871D21720874BF44AB136EB6F14C7882094F2C987AF4829E990`. Host 230418 sold a loaded pistol to guest 230430. Replacement 230515 returned after 25,918 ms. The host kept the normal account stage locked, wrote the alternate stage and published DEP2 for pistol 36, seed -735964965. The watcher stopped that host before primary replacement or the success response. The reader still awaited that exact transfer. The original buyer file held just the container. The staged file held the container and the loaded pistol.

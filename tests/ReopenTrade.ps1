@@ -1,7 +1,10 @@
 # Reopen the extracted purchase in two consecutive fresh pairs, never in the source profile.
 [CmdletBinding()]
-param([Parameter(Mandatory)][guid]$Profile, [Parameter(Mandatory)][int]$TradeSeed, [switch]$PendingExtraction)
+param([Parameter(Mandatory)][guid]$Profile, [Parameter(Mandatory)][int]$TradeSeed,
+      [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder)
 $ErrorActionPreference = 'Stop'
+if ($PendingExtraction -and $CheckObjectives) { throw 'Pending extraction precedes guest objective credit.' }
+if ($ArmsOrder -and ($PendingExtraction -or $CheckObjectives)) { throw 'Use -ArmsOrder without -PendingExtraction or -CheckObjectives.' }
 $project = Split-Path -Parent $PSScriptRoot
 $lab = Join-Path $project 'build/lab'
 $checks = @{ TradePark=$true; TradeExtract=$true; TradeSeed=$TradeSeed }
@@ -59,7 +62,41 @@ function Assert-TradeRecovery([guid]$Id,[string[]]$Proof,[switch]$Staged) {
     }
 }
 
-function Assert-AuditLog([string]$Role,[guid]$Session,[datetime]$Since,[string]$Expected) {
+function Assert-TradeObjectives([guid]$Id,[switch]$ArmsOrder) {
+    $file = "$lab/PairHost/profiles/$Id/coop/slot-1/WorkOrders.json.gz"
+    $stream = [IO.Compression.GZipStream]::new([IO.File]::OpenRead($file),[IO.Compression.CompressionMode]::Decompress)
+    $reader = [IO.StreamReader]::new($stream)
+    try { $data = ($reader.ReadToEnd() | ConvertFrom-Json).Data } finally { $reader.Dispose() }
+    if ($ArmsOrder) {
+        $order = 'extref://footlong.base/wo_armsprocurement'
+        $keys = @($order + '_0')
+        $progress = 1
+        $goal = 3
+        foreach ($field in 'RunningWorkOrdersRefs','UnlockedWorkOrdersRefs','CompletedWorkOrdersRefs') {
+            $refs = $data.$field
+            $expected = if ($field -eq 'CompletedWorkOrdersRefs') { 0 } else { 1 }
+            if ($refs -isnot [array] -or @($refs | Where-Object { $_ -isnot [string] }).Count -or
+                @($refs -ceq $order).Count -ne $expected -or @($refs -eq $order).Count -ne $expected) {
+                throw 'Missing active Arms Procurement order.'
+            }
+        }
+    } else {
+        $keys = 'extref://retubed.coop/Trial_5','extref://retubed.coop/Trial_6'
+        $progress = 3
+        $goal = 100
+    }
+    foreach ($key in $keys) {
+        $value = $data.ObjectiveProgress.PSObject.Properties[$key]
+        $target = if ($null -ne $data.ObjectiveProgressTarget) { $data.ObjectiveProgressTarget.PSObject.Properties[$key] }
+        if ($value.Name -cne $key -or ($value.Value -isnot [long] -and $value.Value -isnot [int]) -or $value.Value -ne $progress -or
+            ($null -ne $target -and ($target.Name -cne $key -or ($target.Value -isnot [long] -and $target.Value -isnot [int]) -or $target.Value -ne $goal)) -or
+            $data.CompletedObjectives -isnot [array] -or $data.CompletedObjectives -contains $key) {
+            throw "Wrong guest objective checkpoint for $key."
+        }
+    }
+}
+
+function Assert-AuditLog([string]$Role,[guid]$Session,[datetime]$Since,[string]$Expected,[switch]$CheckObjectives,[switch]$ArmsOrder) {
     $pair = Join-Path $lab "Pair$Role"
     $logs = @(Get-ChildItem -LiteralPath "$pair/logs" -File -Filter 'player_*.log' |
         Where-Object { $_.CreationTimeUtc -ge $Since })
@@ -82,12 +119,26 @@ function Assert-AuditLog([string]$Role,[guid]$Session,[datetime]$Since,[string]$
     if ($events.Count -ne 2 -or $events[0] -cne $Expected -or $events[1] -cne '[Orders] PASS payout restart audit') {
         throw "Wrong $Role ledger, balance, stash, XP or audit sequence."
     }
+    if (($CheckObjectives -or $ArmsOrder) -and $Role -eq 'Host') {
+        $marker = if ($ArmsOrder) { '[Orders] PASS reopened guest order firearms=1/3' }
+                  else { '[Orders] PASS reopened guest objectives tube=3 extraction=3' }
+        $orders = @($lines -cmatch '\[Orders\] (?:(?:Restored|Recovered) host work orders|PASS reopened guest |Reopened ledger=)' -creplace '^\[Info\s+:RETUBED Co-op\] ','')
+        if ($orders.Count -ne 3 -or $orders[0] -cne '[Orders] Restored host work orders.' -or
+            $orders[1] -cne $marker -or $orders[2] -cne $Expected) {
+            throw 'Missing or inconsistent restored guest objectives.'
+        }
+    } elseif ($lines -cmatch '\[Orders\] PASS reopened guest ') {
+        throw 'Unexpected restored guest objective evidence.'
+    }
 }
 
 $slot = "$lab/PairHost/profiles/$Profile/coop/slot-1"
+if ($CheckObjectives -or $ArmsOrder) { Assert-TradeObjectives $Profile -ArmsOrder:$ArmsOrder }
 $expected = @{ Host=(Read-ExpectedAudit "$slot/host"); Guest=(Read-ExpectedAudit "$slot/guests" -Staged:$PendingExtraction) }
 if ($PendingExtraction) { $proof = @(Get-TradeRecoveryProof $Profile -Staged) }
 $settings = @{ RETUBED_COOP_TRADE_INTERRUPT=$null; RETUBED_COOP_TRIAL_PAYOUT='audit'; RETUBED_COOP_TRIAL_TRADE_AUDIT='1' }
+if ($CheckObjectives) { $settings.RETUBED_COOP_TRIAL_TRADE_OBJECTIVES = '1' }
+if ($ArmsOrder) { $settings.RETUBED_COOP_TRIAL_ARMS_ORDER = '1' }
 foreach ($entry in Get-ChildItem Env:RETUBED_COOP_TRIAL_*) {
     if (!$settings.ContainsKey($entry.Name)) { $settings[$entry.Name] = $null }
 }
@@ -110,9 +161,13 @@ try {
             $baseline = if ($PendingExtraction) { $source } else { $Profile }
             & $verifier -BeforeProfile $baseline -Profile $fresh @checks
         }
+        if ($CheckObjectives -or $ArmsOrder) { Assert-TradeObjectives $fresh -ArmsOrder:$ArmsOrder }
         $start = [datetime]::UtcNow
         & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh
-        foreach ($role in 'Host','Guest') { Assert-AuditLog $role $fresh $start $expected[$role] }
+        foreach ($role in 'Host','Guest') {
+            Assert-AuditLog $role $fresh $start $expected[$role] -CheckObjectives:$CheckObjectives -ArmsOrder:$ArmsOrder
+        }
+        if ($CheckObjectives -or $ArmsOrder) { Assert-TradeObjectives $fresh -ArmsOrder:$ArmsOrder }
         if ($recover) {
             & $verifier -Profile $fresh @checks
             Assert-TradeRecovery $fresh $proof

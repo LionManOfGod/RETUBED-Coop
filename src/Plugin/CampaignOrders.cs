@@ -79,6 +79,7 @@ namespace RetubedCoop
         public CampaignOrders(string folder, bool trial, CampaignStorage storage)
         {
             this.storage = storage;
+            storage.Orders = this;
             path = Path.Combine(folder, "WorkOrders");
             this.trial = trial;
         }
@@ -214,14 +215,14 @@ namespace RetubedCoop
             if (trial) Singleton<WorkOrderManager>.I.SaveData.ObjectiveProgress[Probe] = 99;
         }
 
-        public void Save(long now, bool force = false)
+        public bool Save(long now, bool force = false)
         {
-            if (!active || (!force && now < next)) return;
+            if (!active || (!force && now < next)) return false;
             // Never persist task removal ahead of its reward. Regular retries
             // run on the host tick. Travel, disconnect and shutdown try once more.
-            if (storage.RewardsUnsaved && (!force || !storage.FlushRewards())) return;
+            if (storage.RewardsUnsaved && (!force || !storage.FlushRewards())) return false;
             var manager = Singleton<WorkOrderManager>.I;
-            if (!manager || manager.SaveData == null) return;
+            if (!manager || manager.SaveData == null) return false;
             next = now + 5000;
             var snapshot = (Checkpoint)Snapshot(manager);
             snapshot.CoopReceipts = snapshot.TransientWorkOrdersProcTemplate.Select(Receipt).ToArray();
@@ -234,6 +235,7 @@ namespace RetubedCoop
             string destination = path + OrderCheckpoint.Extension;
             if (File.Exists(destination)) File.Replace(pending.FilePath, destination, destination + ".bak");
             else File.Move(pending.FilePath, destination);
+            return true;
         }
     }
 }

@@ -112,6 +112,15 @@ accepted guest actions. A committed guest tube deposit emits both native
 extraction events per serialized part. Opening a grid, withdrawing from
 it and rejected transfers give no extraction credit.
 
+For a guest send the host compares the live order list and objective
+progress, targets, completion and unlock state before and after the
+whole event batch. If they changed, the host attempts a work-order
+checkpoint before acknowledging the extraction. Unsaved rewards still
+block that checkpoint. A checkpoint failure cannot resubmit an already
+committed item. Recovery of a guest account alone never dispatches the
+events again. A crash before the events or checkpoint can still leave
+objective progress behind the inventory.
+
 Protocol 57 relays guest NPC discovery in the campaign Hub and facilities.
 The guest listens for the native FindSosig event and matches the supplied
 identity with the conversation's spawner. Type 59 carries the last pose

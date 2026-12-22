@@ -21,6 +21,7 @@ namespace RetubedCoop
         private readonly Wallets wallets;
         private readonly string slot;
         internal readonly CampaignStock Stock;
+        internal CampaignOrders Orders { private get; set; }
         private readonly bool trial;
         internal OrderCreditTrial CreditTest { get; private set; }
 
@@ -349,7 +350,7 @@ namespace RetubedCoop
         }
 
         private bool blockedTrialWrite;
-        public bool TryExtractGuest(ulong player, Interactable item, bool traded = false, Action staged = null)
+        public bool TryExtractGuest(ulong player, Interactable item, long now, bool traded = false, Action staged = null)
         {
             // Save the original host object, never a serialized graph supplied by a peer.
             var state = ObjectSerialization.SaveObjectState(item.gameObject, !item.GetComponent<SelfLoadingFirearm>());
@@ -398,7 +399,12 @@ namespace RetubedCoop
             if (blockedTrialWrite) Debug.Log("[Tube] PASS guest stash saved after retry.");
             if (RepeatTrial) Debug.Log($"[Tube] Guest extracted seed={state.Objects[0].InstanceSeed}");
             // A listener failure after the durable deposit must not leave a second copy.
-            try { OrderCredit.Extracted(player,state); }
+            try
+            {
+                bool probe = trial && traded && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_OBJECTIVES") == "1";
+                bool arms = trial && traded && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ARMS_ORDER") == "1";
+                Orders.CreditExtraction(player,state,now,probe ? CreditTest.TrialOrder : null,arms);
+            }
             catch (Exception error) when (!trial) { Debug.LogException(error); }
             CreditTest?.VerifyTube(state.Objects.Count);
             return true;

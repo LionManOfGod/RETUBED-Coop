@@ -13,6 +13,7 @@ try {
     & ./tests/TradeParkEvidence.ps1
     & ./tests/TradeAccountEvidence.ps1
     & ./tests/TradeReopenEvidence.ps1
+    & ./tests/TradeRecoveryEvidence.ps1
     & ./tests/SoloGuardEvidence.ps1
     git diff --check
     if ($LASTEXITCODE) { throw 'Working tree whitespace check failed.' }

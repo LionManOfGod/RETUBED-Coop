@@ -221,6 +221,8 @@ namespace RetubedCoop
             if (greeting.progress != 1) throw new InvalidOperationException("Guest discovery advanced another objective.");
         }
 
+        internal WorkOrderDefinition.WorkOrderData TrialOrder => tube.assosciatedWorkOrderData;
+
         internal void VerifyTube(int parts)
         {
             if (tube.progress != parts || extracted.progress != parts || items.Count != parts || sent.Count != parts)
