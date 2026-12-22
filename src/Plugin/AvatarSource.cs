@@ -377,6 +377,11 @@ namespace RetubedCoop
 
         public void Publish(PoseSession session, long now, SharedItems shared, LevelRecycler recycler)
         {
+            if (primerTrial && ForeignTrial)
+            {
+                foreignProbe = session.CanRemoveWearable;
+                if (RetryCartridgeTrial) retryCartridgeSession = session;
+            }
             TrackLoose(shared,recycler,now >= gearAt);
             if (now >= gearAt)
             {

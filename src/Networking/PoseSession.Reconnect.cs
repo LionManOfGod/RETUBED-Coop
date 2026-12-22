@@ -87,11 +87,13 @@ namespace RetubedCoop
             if (!head.IsValid || !(height >= .3f && height <= 3f)) return false;
             // An anchor can gain transfers at grace expiry. A delayed copy
             // from before that point must never bypass a blocked removal.
+            var batch = new WearReceipt { Sequence=PosePacket.Read(incoming,68+Appearance.DropSlots*4) };
             uint offered = 0;
             for (int i=0; i<Appearance.DropSlots; i++)
             {
                 uint token = PosePacket.Read(incoming,68+i*4);
                 if (token > 1024) return false;
+                batch.Tokens[i] = token;
                 if (token != 0) offered |= 1u << i;
             }
             if (offeredAnchor == anchor && (offered & offeredMask) != offeredMask) return false;
@@ -104,7 +106,7 @@ namespace RetubedCoop
                 blockedAnchor = anchor;
                 return false;
             }
-            if (!CanClearWear()) return Block("Restore the original weapon assembly to reconnect.");
+            if (!CanClearWear(batch)) return Block("Restore the original weapon assembly to reconnect.");
             if (restoredSequence != anchor)
             {
                 ClearConversation();
@@ -113,7 +115,7 @@ namespace RetubedCoop
                 restoredSequence = anchor;
             }
             uint mask;
-            try { mask = ClearWear(); }
+            try { mask = ClearWear(batch); }
             catch (NativeGearPendingException error) { return Block(error.Message); }
             // A native detach can fail after teleport. Ignore all poses from
             // the unresolved interval and acknowledge only a complete batch.

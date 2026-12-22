@@ -24,6 +24,7 @@ namespace RetubedCoop
                     replacementTrialMagazine.currentMagazineWell || replacementTrialMagazine.RoundCount() != (primerTrial ? 3 : 1) ||
                     replacementTrialMagazine.GetComponent<SerializableObjectRoot>().InstanceSeed != swapSeed)
                     throw new InvalidOperationException("Reconciliation left the wrong magazine after the offline swap.");
+                if (ForeignTrial) VerifyForeignReceipt();
                 if (primerTrial) VerifyTrialPrimers(true);
                 else Debug.Log("[Disconnect] PASS removed original three-round magazine and kept same-seed one-round replacement.");
                 return;
@@ -53,17 +54,24 @@ namespace RetubedCoop
                 if (primerTrial) SetPrimerOrder(replacementTrialMagazine,ammo,true);
                 else if (!replacementTrialMagazine.LoadWithRound(ammo,1))
                     throw new InvalidOperationException("Failed to load the offline replacement magazine.");
+                if (ForeignTrial)
+                {
+                    VerifyTrialPrimers(false);
+                    BeginForeignTrial();
+                }
                 if (!well.TryInsertMagazine(replacementTrialMagazine,1f,true) ||
                     (!well.HasLockedMagazine &&
                      !(bool)HarmonyLib.AccessTools.Method(typeof(MagazineWell),"LockMagazine").Invoke(well,new object[] { true })))
                     throw new InvalidOperationException("Failed to lock the offline replacement magazine.");
                 swappedTrialMagazine = true;
-                if (primerTrial) VerifyTrialPrimers(false);
+                if (ForeignTrial) CheckForeignContents();
+                else if (primerTrial) VerifyTrialPrimers(false);
                 else Debug.Log($"[Disconnect] Offline magazine swap seed={swapSeed} original=3 replacement=1");
             }
             if (!originalTrialMagazine || PersonalHand(left) != originalTrialMagazine.GetComponent<Interactable>() ||
                 !well.HasLockedMagazine || well.CurrentMagazine != replacementTrialMagazine)
                 throw new InvalidOperationException("Offline magazine swap lost its original grip or replacement.");
+            if (ForeignTrial) CheckForeignPreflight();
         }
     }
 }

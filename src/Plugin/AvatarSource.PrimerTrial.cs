@@ -127,6 +127,7 @@ namespace RetubedCoop
                 var check = new byte[ExtractedItem.Maximum];
                 if (actual == null || actual.Write(check) != size || !wire.SequenceEqual(check))
                     throw new InvalidOperationException("Spent pistol changed on recapture.");
+                CheckLooseCartridges(copy,well.CurrentMagazine,spent,spawned);
             }
             finally
             {
@@ -144,6 +145,53 @@ namespace RetubedCoop
             CheckLocalCartridges(original,originalCartridges);
             CheckPrimerOrder(original,catalog,primerMagazineSeed,false);
             Debug.Log($"[Spent] PASS roundtrip gun={primerGunSeed} mag={primerMagazineSeed} chamber=spent order=LLS shots=0 original=live");
+            Debug.Log($"[Loose] PASS copy gun={primerGunSeed} mag={primerMagazineSeed} spent=ejected live=mag-breech-chamber-loose tail=LS wrappers=2 active=0 shots=0");
+        }
+
+        // Exercise native holder transfers synchronously on the disposable
+        // copy only. A contents callback can briefly observe two holders, so
+        // inspect ownership only after each native operation has returned.
+        private void CheckLooseCartridges(SelfLoadingFirearm copy,Magazine magazine,RoundData spent,
+            List<GameObject> spawned)
+        {
+            var chamber = copy.GetBarrel(0).chamber;
+            var breech = copy.GetBreechFromBarrelIndex(0);
+            var saved = ReadCartridges(magazine,0);
+            var ammo = catalog.TrialItem(PrimerAmmo);
+            if (breech == null || breech.HasRound || breech.ConnectedRoundCarrier?.HasRound() == true ||
+                saved.Length != 3 || saved.Any(c => c.Data.def != ammo || ReferenceEquals(c.Data,spent) ||
+                    originalCartridges.Any(r => ReferenceEquals(c.Data,r))) ||
+                ReferenceEquals(saved[0].Data,saved[1].Data))
+                throw new InvalidOperationException("Expected independent copied cartridges and empty breech.");
+            var top = saved[0];
+            var rest = new[] { saved[1],saved[2] };
+            Round Eject(RoundData expected,bool fired)
+            {
+                var loose = chamber.Eject(false);
+                if (loose) spawned.Add(loose.gameObject);
+                if (!loose || !loose.gameObject.activeInHierarchy || loose.hasBeenLoaded ||
+                    !ReferenceEquals(loose.roundData,expected) || expected.def != ammo || expected.fired != fired ||
+                    chamber.Loaded() || breech.HasRound)
+                    throw new InvalidOperationException("Native ejection changed identity, primer or holder.");
+                return loose;
+            }
+
+            var casing = Eject(spent,true);
+            if (!SameCartridges(magazine,saved,0) || !breech.LoadRoundFromMagazine(magazine,0) ||
+                !breech.HasRound || !top.MatchesLive(breech.GetRoundInBreech()) ||
+                chamber.Loaded() || !SameCartridges(magazine,rest,0))
+                throw new InvalidOperationException("Breech failed to take only the live top.");
+            if (!breech.ChamberRound() || breech.HasRound || !chamber.Loaded() ||
+                !top.MatchesLive(chamber.LoadedRound()) || !SameCartridges(magazine,rest,0))
+                throw new InvalidOperationException("Chamber failed to receive the live breech round.");
+            var live = Eject(top.Data,false);
+            var well = copy.GetMagazineWell(0);
+            if (!casing || !casing.gameObject.activeInHierarchy || casing.hasBeenLoaded ||
+                casing.gameObject == live.gameObject || !ReferenceEquals(casing.roundData,spent) ||
+                !spent.fired || spent.def != ammo || !well || !well.HasLockedMagazine ||
+                well.CurrentMagazine != magazine || !SameCartridges(magazine,rest,0) ||
+                breech.ConnectedRoundCarrier?.HasRound() == true || spawned.Count != 5)
+                throw new InvalidOperationException("Expected two separate loose wrappers and the untouched LS suffix.");
         }
 
         private void VerifyTrialPrimers(bool complete)

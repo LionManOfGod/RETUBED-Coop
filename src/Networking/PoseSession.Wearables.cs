@@ -17,15 +17,41 @@ namespace RetubedCoop
         private uint? blockedAnchor;
         internal bool WaitingForGear => blockedAnchor.HasValue;
 
-        private bool CanClearWear()
+        // A local token records prior publication. Only the authenticated
+        // offer being applied identifies the items that actually transferred.
+        private WearReceipt applyingWear;
+        private uint applyingToken;
+        internal bool? TransferredTogether(uint token,uint sequence,uint other)
+        {
+            if (applyingWear == null || restoringAnchor || applyingToken != token ||
+                applyingWear.Sequence != sequence || other == 0 || other > 1024 || other == token) return null;
+            bool together = Array.IndexOf(applyingWear.Tokens,other) >= 0;
+            if (!together && transferredWear.Contains((LocalId,other))) return null;
+            return together;
+        }
+
+        private bool ApplyWearItem(WearReceipt batch,uint token,bool preflight)
+        {
+            if (applyingWear != null) throw new NativeGearPendingException("Nested gear receipt.");
+            applyingWear = batch;
+            applyingToken = token;
+            try
+            {
+                if (preflight) return CanRemoveWearable(token,batch.Sequence);
+                RemoveWearable?.Invoke(token,batch.Sequence);
+                return true;
+            }
+            finally { applyingWear = null; applyingToken = 0; }
+        }
+
+        private bool CanClearWear(WearReceipt batch)
         {
             if (restoringAnchor || CanRemoveWearable == null) return true;
-            uint sequence = PosePacket.Read(incoming,68+Appearance.DropSlots*4);
             for (int i=0; i<Appearance.DropSlots; i++)
             {
-                uint token = PosePacket.Read(incoming,68+i*4);
+                uint token = batch.Tokens[i];
                 if (token != 0 && !transferredWear.Contains((LocalId,token)) &&
-                    !CanRemoveWearable(token,sequence)) return false;
+                    !ApplyWearItem(batch,token,true)) return false;
             }
             return true;
         }
@@ -149,13 +175,13 @@ namespace RetubedCoop
             PosePacket.Write(resumePacket,68+Appearance.DropSlots*4,receipt?.Sequence ?? 0);
         }
 
-        private uint ClearWear()
+        private uint ClearWear(WearReceipt batch)
         {
             uint mask = 0;
             // Empty the native pockets before removing their owner.
             for (int i=Appearance.DropSlots-1; i>=0; i--)
             {
-                uint token = PosePacket.Read(incoming,68+i*4);
+                uint token = batch.Tokens[i];
                 if (token == 0 || token > 1024) continue;
                 // A restarted process begins with no previous physical items.
                 // Remove confirmed drops from the pending loadout instead.
@@ -166,7 +192,7 @@ namespace RetubedCoop
                 // but retire each unique local object once per level.
                 if (!transferredWear.Contains((LocalId,token)))
                 {
-                    RemoveWearable?.Invoke(token,PosePacket.Read(incoming,68+Appearance.DropSlots*4));
+                    ApplyWearItem(batch,token,false);
                     transferredWear.Add((LocalId,token));
                 }
                 mask |= 1u << i;

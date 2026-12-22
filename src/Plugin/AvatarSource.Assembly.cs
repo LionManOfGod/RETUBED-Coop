@@ -25,6 +25,7 @@ namespace RetubedCoop
             if (history.Count == 0 || !ReferenceEquals(history[history.Count-1].Magazine,magazine) ||
                 !parts.SameAs(history[history.Count-1].Parts))
                 history.Add((sequence,magazine,parts));
+            RememberCartridges(token,sequence,item,magazine,snapshot);
             return true;
         }
 
@@ -90,20 +91,88 @@ namespace RetubedCoop
             if (item && !gun) throw new NativeGearPendingException("Missing transferred firearm.");
             var well = gun ? gun.GetMagazineWell(0) : null;
             var current = well ? well.CurrentMagazine : null;
+            // A previous indexed pop may have succeeded before a native callback
+            // interrupted cleanup. The replacement is now loose, so MovedTop
+            // cannot enforce the private-preview exclusion on the next offer.
+            if (cartridges.TryGetValue(token,out var witnesses))
+                foreach (var witness in witnesses)
+                    if (witness.AppliedAt == sequence && (LevelRecycler.IsActivePreview(item) ||
+                        (original && LevelRecycler.IsActivePreview(original.GetComponent<Interactable>()))))
+                        throw new NativeGearPendingException("Release transferred gear from the private preview.");
             if ((current && !CanReleaseMagazine(current,shared)) ||
                 (original && original != current && !CanReleaseMagazine(original,shared)))
                 throw new NativeGearPendingException("Cannot isolate transferred magazine.");
             ReconcileAttachments(item,current,history[index].Parts,shared,preflight);
-            if (preflight) return;
+            if (preflight)
+            {
+                if (current && current != original && history[index].Parts.CanSeparate)
+                    MovedTop(token,sequence.Value,gun,original,current,shared,false);
+                return;
+            }
+            MountedParts? expected = null;
+            void CheckCartridgeAssembly()
+            {
+                if (!expected.HasValue) return;
+                if (!item || !gun || !well || gun.GetMagazineWell(0) != well || well.CurrentMagazine ||
+                    item.GetComponent<SelfLoadingFirearm>() != gun || shared.RegisteredItem(item) ||
+                    LevelRecycler.IsActivePreview(item) || !weaponOriginals.TryGetValue(token,out var mapped) ||
+                    !ReferenceEquals(mapped,item) || !ReadMountedParts(item,null,shared).SameAs(expected.Value))
+                    throw new NativeGearPendingException("Transferred weapon changed during cartridge removal.");
+            }
             if (current && current != original)
             {
+                var moved = history[index].Parts.CanSeparate
+                    ? MovedTop(token,sequence.Value,gun,original,current,shared,false) : null;
+                // Snapshot after attachment reconciliation, before removing the
+                // replacement. The original receipt may include a retired leaf.
+                if (moved != null) expected = ReadMountedParts(item,current,shared);
+                var rest = moved == null ? null : ReadCartridges(current,1);
                 // The replacement stays local. Release it before consuming the
                 // gun, which otherwise destroys every member still attached.
                 if (!well.RemoveMagazine(false,false,false) || well.CurrentMagazine || current.currentMagazineWell)
                     throw new NativeGearPendingException("Cannot release replacement magazine.");
-                if (current.TryGetComponent<Storable>(out var loose) &&
-                    !loose.IsInStorage && !loose.interactable.Root.IsBeingHeld)
-                    ReleaseRemainder(loose,0);
+                try
+                {
+                    if (moved != null)
+                    {
+                        if (ReferenceEquals(moved,MovedTop(token,sequence.Value,gun,original,current,shared,true)))
+                        {
+                            try { ConsumeMovedTop(moved,current,rest); }
+                            catch (Exception error)
+                            {
+                                // Evaluate after the helper's finally has observed the suffix.
+                                // A catch filter would run before that finally.
+                                if (!moved.Used || !moved.Interrupted || !moved.Removed ||
+                                    !(error is InvalidOperationException || error is ArgumentException ||
+                                      error is NullReferenceException || error is UnityEngine.MissingReferenceException) ||
+                                    !item || shared.RegisteredItem(item) || LevelRecycler.IsActivePreview(item) ||
+                                    !PrivateMagazine(original,shared,true) || !LooseReplacement(current,shared,out _) ||
+                                    ReplacementTransferred(token,sequence.Value,current) != false ||
+                                    !SameCartridges(current,rest,0)) throw;
+                                // RemoveAt completed before a native contents observer failed.
+                                // The next offer can retire the originals without another pop.
+                                moved.AppliedAt = sequence.Value;
+                                UnityEngine.Debug.LogWarning("[Gear] Retrying after cartridge callback " + error.GetType().Name);
+                                throw new NativeGearPendingException("Retrying transferred gear after magazine release.");
+                            }
+                        }
+                        if (moved.Removed) moved.AppliedAt = sequence.Value;
+                        else if (!warnedCartridgeChange)
+                        {
+                            warnedCartridgeChange = true;
+                            UnityEngine.Debug.LogWarning("[Gear] Magazine changed during release. Kept uncertain cartridge.");
+                        }
+                    }
+                }
+                finally
+                {
+                    if (LooseReplacement(current,shared,out var loose)) ReleaseRemainder(loose,0);
+                }
+                // ContentsChanged may return normally after moving a part or
+                // registering the gun. Leave the originals mapped for retry.
+                CheckCartridgeAssembly();
+                if (moved != null && original && !PrivateMagazine(original,shared,true))
+                    throw new NativeGearPendingException("Transferred magazine changed during cartridge removal.");
             }
             if (original && original != current)
             {
@@ -124,6 +193,10 @@ namespace RetubedCoop
                     weaponOriginals.Remove(prior);
                 }
             }
+            // Releasing a held original and disabling it can invoke more native
+            // callbacks. Check the group again before ConsumeAssembly enumerates it.
+            CheckCartridgeAssembly();
+            cartridges.Remove(token);
             assemblies.Remove(token);
         }
     }

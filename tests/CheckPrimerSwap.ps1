@@ -1,8 +1,12 @@
 [CmdletBinding()]
 param(
-    [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs
+    [switch]$ForeignMagazine,
+    [switch]$RetryCartridge,
+    [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs,
+    [switch]$RequireLoose
 )
 $ErrorActionPreference = 'Stop'
+if ($RetryCartridge -and !$ForeignMagazine) { throw 'Cartridge retry requires -ForeignMagazine.' }
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
 . "$PSScriptRoot/SoloGuard.ps1"
@@ -29,6 +33,8 @@ if (!$PSBoundParameters.ContainsKey('ReplayLogs')) {
         RETUBED_COOP_TRIAL_DRAW_TETHER = '1'
         RETUBED_COOP_TRIAL_PRIMER_SWAP = '1'
     }
+    if ($ForeignMagazine) { $settings.RETUBED_COOP_TRIAL_FOREIGN_MAGAZINE = '1' }
+    if ($RetryCartridge) { $settings.RETUBED_COOP_TRIAL_RETRY_CARTRIDGE = '1' }
     try {
         foreach ($entry in Get-ChildItem Env:) {
             if ($entry.Name -like 'RETUBED_COOP_TRIAL_*' -or
@@ -95,6 +101,15 @@ if (@($proof.Host -match '^\[Spent\]').Count -or
          [Array]::IndexOf($proof.Guest,$spent[0]) -ge [Array]::IndexOf($proof.Guest,$sent[0])))) {
     throw 'Invalid spent chamber roundtrip.'
 }
+$loose = @($proof.Guest -match '^\[Loose\]')
+if (@($proof.Host -match '^\[Loose\]').Count -or
+    ((!$ReplayLogs -or $RequireLoose -or $loose.Count) -and
+        ($spent.Count -ne 1 -or $loose.Count -ne 1 -or
+         $loose[0] -cne "[Loose] PASS copy $identity spent=ejected live=mag-breech-chamber-loose tail=LS wrappers=2 active=0 shots=0" -or
+         [Array]::IndexOf($proof.Guest,$loose[0]) -le [Array]::IndexOf($proof.Guest,$spent[0]) -or
+         [Array]::IndexOf($proof.Guest,$loose[0]) -ge [Array]::IndexOf($proof.Guest,$sent[0])))) {
+    throw 'Invalid loose cartridge proof.'
+}
 $spawn = @($proof.Host -cmatch '^\[Disconnect\] Restored personal M1911A1 seed=')
 $publish = @($proof.Guest -cmatch '^\[Disconnect\] Sent personal pistol index=')
 $draw = '[Disconnect] PASS drawn tether mode=1 index=25'
@@ -117,4 +132,64 @@ if ($sent[1] -cne "[Primers] offline $identity order=SLL" -or
     @($proof.Host -ceq $deadline).Count -ne 1) {
     throw 'Primer order, native drop, removal or same-seed survivor mismatch.'
 }
+$moves = @($proof.Guest -match '^\[Cartridge\]')
+if (@($proof.Host -match '^\[Cartridge\]').Count -or (!$ForeignMagazine -and $moves.Count)) {
+    throw 'Unexpected cartridge evidence.'
+}
+$applied = @($proof.Guest -match '^\[Gear\] Cartridge applied')
+if (@($proof.Host -match '^\[Gear\] Cartridge applied').Count -or (!$ForeignMagazine -and $applied.Count)) {
+    throw 'Unexpected cartridge evidence.'
+}
+$retries = @($proof.Guest -match '^\[CartridgeRetry\]')
+if (@($proof.Host -match '^\[CartridgeRetry\]').Count -or (!$RetryCartridge -and $retries.Count)) {
+    throw 'Unexpected cartridge retry evidence.'
+}
+if ($ForeignMagazine) {
+    $clear = [Array]::IndexOf($proof.Guest,'[Disconnect] PASS removed guest pistol assembly.')
+    if ($moves.Count -ne 2 -or
+        $moves[0] -cne "[Cartridge] PASS preflight $identity original=LS replacement=LSLL controls=ok" -or
+        $moves[1] -cne "[Cartridge] PASS consumed $identity moved=1 replacement=SLL retry=unchanged" -or
+        [Array]::IndexOf($proof.Guest,$moves[0]) -le [Array]::IndexOf($proof.Guest,$sent[1]) -or
+        [Array]::IndexOf($proof.Guest,$moves[0]) -ge $clear -or
+        [Array]::IndexOf($proof.Guest,$moves[1]) -le $clear -or
+        [Array]::IndexOf($proof.Guest,$moves[1]) -ge [Array]::IndexOf($proof.Guest,$sent[2])) {
+        throw 'Invalid foreign cartridge evidence.'
+    }
+    if ($applied.Count -ne 1 -or
+        $applied[0] -cnotmatch '^\[Gear\] Cartridge applied seq=([0-9]{1,10}) first=([0-9]{1,10}) last=([0-9]{1,10})$' -or
+        [Array]::IndexOf($proof.Guest,$applied[0]) -le $clear -or
+        [Array]::IndexOf($proof.Guest,$applied[0]) -ge [Array]::IndexOf($proof.Guest,$moves[1])) {
+        throw 'Invalid cartridge receipt sequence.'
+    }
+    $seq = [long]$Matches[1]
+    $first = [long]$Matches[2]
+    $last = [long]$Matches[3]
+    $width = ($last - $first + 4294967296L) % 4294967296L
+    if ($first -gt [uint32]::MaxValue -or $last -gt [uint32]::MaxValue -or $seq -gt [uint32]::MaxValue -or
+        $width -gt [int]::MaxValue -or (($seq - $first + 4294967296L) % 4294967296L) -gt $width) {
+        throw 'Invalid cartridge receipt sequence.'
+    }
+    if ($RetryCartridge) {
+        if ($retries.Count -ne 3 -or
+            $retries[0] -cnotmatch '^\[CartridgeRetry\] pending anchor=([0-9]{1,10}) seq=([0-9]{1,10}) token=([1-9][0-9]{0,3})$') {
+            throw 'Invalid same-anchor cartridge retry.'
+        }
+        $anchor = [long]$Matches[1]
+        $offered = [long]$Matches[2]
+        $token = [int]$Matches[3]
+        if ($anchor -gt [uint32]::MaxValue -or $offered -ne $seq -or $token -gt 1024 -or
+            $retries[1] -cne "[CartridgeRetry] cleared anchor=$anchor seq=$seq token=$token" -or
+            $retries[2] -cne "[CartridgeRetry] PASS resolved seq=$seq token=$token" -or
+            [Array]::IndexOf($proof.Guest,$retries[0]) -le [Array]::IndexOf($proof.Guest,$moves[0]) -or
+            [Array]::IndexOf($proof.Guest,$retries[0]) -ge $clear -or
+            [Array]::IndexOf($proof.Guest,$retries[1]) -le $clear -or
+            [Array]::IndexOf($proof.Guest,$retries[1]) -ge [Array]::IndexOf($proof.Guest,$retries[2]) -or
+            [Array]::IndexOf($proof.Guest,$retries[2]) -ge [Array]::IndexOf($proof.Guest,$applied[0])) {
+            throw 'Invalid same-anchor cartridge retry.'
+        }
+        Write-Host "PASS same-anchor cartridge retry anchor=$anchor seq=$seq token=$token"
+    }
+    Write-Host "PASS transferred live cartridge removed once, $identity profile=$sessionId"
+}
+if ($loose.Count) { Write-Host "PASS disposable M1911 chamber and loose cartridge identity, $identity profile=$sessionId" }
 Write-Host "PASS original LLS on host, replacement SLL on guest, $identity profile=$sessionId"

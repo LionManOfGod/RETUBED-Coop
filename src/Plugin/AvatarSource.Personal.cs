@@ -211,7 +211,8 @@ namespace RetubedCoop
                 }
                 ReleaseMatching(main == left ? right : left);
                 ReleaseMatching(main == left ? left : right);
-                if (item == trialWeapon)
+                bool trialPistol = item == trialWeapon;
+                if (trialPistol)
                 {
                     if (PersonalHand(left) == item || PersonalHand(right) == item)
                         throw new InvalidOperationException("Drawn trial pistol still held.");
@@ -220,10 +221,10 @@ namespace RetubedCoop
                         Debug.Log($"[Disconnect] Released drawn grips left={heldLeft} right={heldRight}");
                         Debug.Log("[Disconnect] PASS released drawn pistol from hand.");
                     }
-                    Debug.Log("[Disconnect] PASS removed guest pistol assembly.");
                 }
                 ReconcileMagazine(token,sequence,item,shared);
                 shared.ConsumeAssembly(item);
+                if (trialPistol) Debug.Log("[Disconnect] PASS removed guest pistol assembly.");
                 weaponTokens.Remove(item);
             }
             else ReconcileMagazine(token,sequence,item,shared);

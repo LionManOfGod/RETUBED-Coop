@@ -2,6 +2,26 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 transferred cartridge retry
+
+On December 22, 2026, desktop pairs 052350/052403 (interruption)
+and 052546/052558 (ordinary) on build
+`39014C76850978BF1A90D78FC1ACE4DB50FAC8823EB0585C3221F2B4CAB310B1`
+moved a live round from a detached magazine into a replacement with the
+same seed before the host's drop. The host recovered live/live/spent.
+The guest retained the original three replacement references in order,
+spent/live/live, after the transferred round was removed.
+
+On `E1A41CE394E269FF1FC65D97C3447D467DFF6512C925BC97858FFA696C32C602`
+host 053047 and guest 053059 repeated the interruption with the spare
+indexed locally but absent from the transfer. The native callback threw
+after the pop. Anchor 564, sequence 147 and token 6 stayed fixed on retry.
+A separate disposable pistol ejected a spent casing, fed the exact live
+top through breech and chamber and ejected it without firing. Both loose
+objects were inactive after cleanup. All three pairs preserved 18 solo
+entries. The disposable copy does not prove loose or chambered ownership
+across reconnect. The indexed spare was not published in an earlier outfit.
+
 ## Protocol 72 delayed ATM recovery
 
 Host 052900 and guest 052912 on build

@@ -744,6 +744,7 @@ namespace RetubedCoop
                         }
                         if (guest)
                         {
+                            appearance.TransferredTogether = session.TransferredTogether;
                             session.CanRemoveWearable = (token,sequence) => appearance.CanClearOriginal(token,sequence,shared) &&
                                 (!DisconnectTrial || appearance.TrialPermitClear(token));
                             session.GearBlocked = reason => Logger.LogWarning("Waiting for transferred gear. " + reason);

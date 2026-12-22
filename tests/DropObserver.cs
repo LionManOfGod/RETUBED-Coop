@@ -245,12 +245,36 @@ static partial class Program
         Pump(122510);
         Pump(123020);
         cleared = "";
+        int probes = 0;
+        bool CheckBatch(uint token,uint sequence)
+        {
+            uint other = token == 16 ? 17u : 16u;
+            Check(guest.TransferredTogether(token,sequence,other) == true &&
+                guest.TransferredTogether(token,sequence,18) == false &&
+                guest.TransferredTogether(token,sequence,15) == false &&
+                guest.TransferredTogether(token,sequence,7) == null &&
+                guest.TransferredTogether(other,sequence,token) == null &&
+                guest.TransferredTogether(token,unchecked(sequence+1u),other) == null,
+                "batch includes both accepted peers, excludes rejected items and refuses stale identity");
+            return true;
+        }
+        guest.CanRemoveWearable = (token,sequence) => { probes++; return CheckBatch(token,sequence); };
+        var removeStack = guest.RemoveWearable;
+        guest.RemoveWearable = (token,sequence) =>
+        {
+            CheckBatch(token,sequence);
+            removeStack(token,sequence);
+        };
         guest.Publish(Frame(12,123100));
         Pump(123100);
         guest.Publish(Frame(13,123200));
         Pump(123200);
         Check(copies==2 && declined==1 && cleared=="1716" && !host.Parked(guest.LocalId),
             "only successful stack members clear on rejoin");
+        Check(probes == 2 && guest.TransferredTogether(16,gear.Sequence[0],17) == null,
+            "membership is scoped to native preflight and removal");
+        guest.CanRemoveWearable = null;
+        guest.RemoveWearable = removeStack;
         Array.Clear(gear.PocketMasks);
         Array.Clear(gear.WearTokens);
         Array.Clear(gear.Worn);

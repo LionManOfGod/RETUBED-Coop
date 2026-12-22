@@ -39,6 +39,13 @@ The guest should log `PASS removed original suppressor and kept same-seed offlin
 
 Use `./tests/CheckPrimerSwap.ps1` for a separate same-count swap. Both magazines carry three rounds and share a seed. Check that the host receives live/live/spent and the guest keeps spent/live/live after losing the original assembly.
 
+For G2.04 use `./tests/CheckPrimerSwap.ps1 -ForeignMagazine -RetryCartridge`.
+This includes the same-seed primer check, the loose casing and live round on
+a disposable copy, and an interruption after the indexed spare loses the
+transferred round. Require the same anchor, sequence and token on retry.
+Use `-ForeignMagazine` alone for the uninterrupted path. Add `-RequireLoose`
+when replaying newer logs to reject archives missing the chamber proof.
+
 For both runs check the host's 30-second release for one M1911A1 with a loaded chamber, three magazine rounds and one mount. Require both Hub smoke checks to pass and both game summaries under `build/lab` to show zero exceptions.
 
 ## What identifies the weapon
