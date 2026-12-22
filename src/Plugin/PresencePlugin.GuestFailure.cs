@@ -15,7 +15,7 @@ namespace RetubedCoop
                 "RETUBED_COOP_TRIAL_GUEST_NONCE"), "N", out var nonce) || nonce == Guid.Empty) return;
             if (guest)
             {
-                if (RejoinTrial == "read" && rejoinedAt != 0 && now - rejoinedAt > 8000)
+                if (RejoinTrial == "read" && rejoinedAt != 0 && now - rejoinedAt > (TradeExtract ? 35000 : 8000))
                     throw new TimeoutException("TradePark reader could not finish after reconnect.");
                 return;
             }

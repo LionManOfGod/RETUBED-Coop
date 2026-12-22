@@ -231,7 +231,7 @@ namespace RetubedCoop
             return true;
         }
 
-        private void VerifyTradeAccounts(bool drawn)
+        private CampaignAccount VerifyTradeAccounts(bool drawn, bool extracted = false)
         {
             var seller = session.LocalId;
             var from = new CampaignAccount(Folder(seller),owners[seller]);
@@ -239,10 +239,11 @@ namespace RetubedCoop
             var buyer = accounts[TradeParkOwner];
             if (from.Stash.Count != 0 || from.Balance != 10 || accounts[seller].Stash.Count != 0 ||
                 accounts[seller].Balance != 10 || buyer.Balance != 20 || to.Balance != 20 ||
-                !to.Stash.SequenceEqual(buyer.Stash) || to.Stash.Count != (drawn ? 1 : 2) ||
+                !to.Stash.SequenceEqual(buyer.Stash) || to.Stash.Count != (drawn && !extracted ? 1 : 2) ||
                 to.Stash[0] != tradeContainer || (!drawn && to.Stash[1] != tradePistol) ||
                 File.Exists(Path.Combine(slot,"trade.pending")))
                 throw new InvalidDataException("Trade park account mismatch.");
+            return to;
         }
 
         internal void ConfirmTradeGrip(SharedItems shared)
@@ -326,15 +327,25 @@ namespace RetubedCoop
             active.Append(active.session.LocalId, added);
         }
 
-        internal CompoundObjectState ReopenTrialWithdrawal(ulong player)
+        internal CompoundObjectState ReopenTrialWithdrawal(ulong player, bool traded = false)
         {
             if (!trial) throw new InvalidOperationException("Trial account required.");
+            if (traded)
+            {
+                if (player != TradeParkOwner || !blockedTrialWrite || TradeParkSnapshot == null)
+                    throw new InvalidOperationException("Missing purchased weapon or failed save proof.");
+                var saved = Load(VerifyTradeAccounts(true,extracted:true).Stash[1]);
+                if (saved.Objects.Count != 3 || saved.Objects[0].InstanceSeed != TradeParkSeed ||
+                    saved.Objects[0].ItemDef.GetAsset() != Load(tradePistol).Objects[0].ItemDef.GetAsset())
+                    throw new InvalidDataException("Wrong weapon credited to buyer.");
+                return saved;
+            }
             var account = new CampaignAccount(Folder(player), owners[player]);
             return Load(account.Stash.Single());
         }
 
         private bool blockedTrialWrite;
-        public bool TryExtractGuest(ulong player, Interactable item)
+        public bool TryExtractGuest(ulong player, Interactable item, bool traded = false)
         {
             // Save the original host object, never a serialized graph supplied by a peer.
             var state = ObjectSerialization.SaveObjectState(item.gameObject, !item.GetComponent<SelfLoadingFirearm>());
@@ -342,17 +353,24 @@ namespace RetubedCoop
                 throw new InvalidDataException("Invalid guest extraction.");
             var account = accounts[player];
             int before = account.Stash.Count;
+            bool lockedPurchase = false;
             try
             {
-                using var locked = trial && !blockedTrialWrite && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SAVE_RETRY") == "1"
-                    ? new FileStream(Path.Combine(Folder(player),owners[player].ToString("N")+".account.new"),
-                        FileMode.OpenOrCreate,FileAccess.Write,FileShare.None) : null;
+                using var locked = trial && !blockedTrialWrite && (traded ||
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SAVE_RETRY") == "1")
+                    ? account.LockDepositTrial() : null;
+                lockedPurchase = traded && locked != null;
                 Append(player, new List<CompoundObjectState> { state });
             }
             catch (Exception error) when (account.Stash.Count == before &&
                 (error is IOException || error is UnauthorizedAccessException || error is InvalidDataException))
             {
-                if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SAVE_RETRY") == "1" && !blockedTrialWrite)
+                if (traded)
+                {
+                    if (!lockedPurchase || !(error is IOException) || player != TradeParkOwner) throw;
+                    VerifyTradeAccounts(true);
+                }
+                if (trial && !blockedTrialWrite && (lockedPurchase || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SAVE_RETRY") == "1"))
                 {
                     blockedTrialWrite = true;
                     Debug.Log("[Tube] PASS locked guest stash left extraction uncommitted.");

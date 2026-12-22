@@ -7,6 +7,27 @@ namespace RetubedCoop
     {
         private bool TradePark => TradeTrial && RejoinTrial == "write" && CampaignStorage.TradeParkEnabled;
         private readonly TradeParkTrial tradePark = new TradeParkTrial();
+        private bool TradeExtract => ColdReturnTrial &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_EXTRACT") == "1" &&
+            (guest ? RejoinTrial == "read" : TradePark);
+
+        private bool ReopenedTrade()
+        {
+            if (session.LocalBalance != (guest ? 20 : 10) || session.StashCount != (guest ? 2 : 0) ||
+                session.Earned.Meat != 0 || session.Earned.Metal != 0 || session.Earned.Mustard != 0 ||
+                (session.EarnedXP != 50 && !(guest && session.EarnedXP == 25))) return false;
+            return !guest || (session.Visible[0] != 0 && session.Visible[1] != 0 &&
+                items[session.Visible[0]] == items.TrialItem("extref://footlong.base/MetalContainer_Small") &&
+                items[session.Visible[1]] == items.TrialItem("extref://footlong.base/M1911A1"));
+        }
+
+        private bool ExtractPurchase(long now)
+        {
+            if (!guest && (!tradePark.Verified || !tradePark.CheckDraw(session,shared,now))) return false;
+            uint id = guest ? ReleasedPurchase : tradePark.PurchasedId;
+            return id != 0 && recycler.ExtractorTrial.CheckTraded(id,now);
+        }
+
         private uint purchaseId;
         private long purchaseAt, purchaseDeadline;
         private bool purchaseStored;

@@ -159,6 +159,11 @@ namespace RetubedCoop
                 string data = CampaignFolder();
                 if (!int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT"), out int slot) ||
                     slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
+                if (smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_AUDIT") == "1" &&
+                    (slot != 1 || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PAYOUT") != "audit" ||
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_RESUME") == "1" ||
+                    !FieldVendos.TrialProfile(guest ? "Guest" : "Host")))
+                    throw new InvalidOperationException("Trade audit requires a fresh isolated pair.");
                 if (!guest)
                 {
                     string slotFolder = Path.Combine(data, "slot-" + slot);
@@ -605,6 +610,8 @@ namespace RetubedCoop
                             }
                         }
                         if (guest && session.Playing && TradePark) frame = HolsterPurchase(frame,now);
+                        else if (guest && session.Playing && TradeExtract)
+                            frame = ReleasedPurchase == 0 ? DrawPurchase(frame,now) : recycler.ExtractorTrial.Reach(frame);
                         else if (guest && session.Playing && RejoinTrial == "read") frame = appearance.Mounts(frame);
                         if (guest && GridRestartTrial && session.Playing && !gridStored)
                             frame = recycler.ExtractorTrial.Reach(frame);
@@ -773,10 +780,18 @@ namespace RetubedCoop
                     if (!rewardTriggered)
                     {
                         if (!session.HasPage || !session.ProfilesReady || session.Tracks.Count != 1 ||
-                            session.RewardId == Guid.Empty || session.LocalBalance != (guest ? 23 : 63) ||
-                            session.StashCount < 2 || session.Earned.Meat != 3 || session.Earned.Metal != 4 ||
-                            session.Earned.Mustard != 5 || session.EarnedXP < 11) return;
-                        personal.CheckTrialRemainder(session);
+                            session.RewardId == Guid.Empty) return;
+                        if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_AUDIT") == "1")
+                        {
+                            if (!ReopenedTrade()) return;
+                        }
+                        else
+                        {
+                            if (session.LocalBalance != (guest ? 23 : 63) ||
+                                session.StashCount < 2 || session.Earned.Meat != 3 || session.Earned.Metal != 4 ||
+                                session.Earned.Mustard != 5 || session.EarnedXP < 11) return;
+                            personal.CheckTrialRemainder(session);
+                        }
                         Logger.LogInfo($"[Orders] Reopened ledger={session.RewardId:N} cash={session.LocalBalance} stash={session.StashCount} xp={session.EarnedXP}");
                         rewardTriggered = true;
                         hubVerifiedAt = now + (guest ? 800 : 4500);
@@ -875,6 +890,7 @@ namespace RetubedCoop
                         if (session.Tracks.Count == 0 || (guest ? !session.LocalHealth.HasValue :
                             session.RouteChanges < (RepeatHandsTrial ? 2 : 1) || session.Accepted < resumedPackets + 20)) return;
                         if (guest && (now < 1000 + rejoinedAt || !TradePeerReady)) return;
+                        if (TradeExtract && !ExtractPurchase(now)) return;
                         if (ParkedRewardTrial && guest)
                         {
                             if (session.RewardId == Guid.Empty || session.LocalBalance < 5 || session.EarnedXP < 2 ||

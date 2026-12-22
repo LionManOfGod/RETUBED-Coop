@@ -12,6 +12,18 @@ $entry = 'extref://footlong.base/wo_014_enterthefacility'
 $container = '{"Objects":[{"ItemDef":"extref://footlong.base/MetalContainer_Small","InstanceSeed":11}]}'
 $pistol = '{"Objects":[{"ItemDef":"extref://footlong.base/M1911A1","InstanceSeed":12}]}'
 
+$base = 'extref://footlong.base/'
+$round = @{ Fired=$false; ItemDef="${base}Round_45ACP_FMJ_M1911" }
+$gun = @{ Objects=@(
+    @{ ItemDef="${base}M1911A1"; InstanceSeed=-37; Components=@(
+        @{State=@{ MagazineObjectIndex=1; Barrels=@{ Chamber=@{ Fired=$false; LoadedRound=$round.ItemDef } }
+            AttachedObjects=@(@{ObjectIndex=2}) }}
+    ) }
+    @{ ItemDef="${base}M1911A1_7rd_Magazine"; InstanceSeed=25; Components=@(@{State=@{LoadedRounds=@($round,$round,$round)}}) }
+    @{ ItemDef="${base}Suppressor_Magma45"; InstanceSeed=35 }
+) } | ConvertTo-Json -Depth 12 -Compress
+$ledger = [guid]::NewGuid()
+
 function Write-TradeRecord([IO.BinaryWriter]$Writer,[string]$Record) {
     $bytes = [Text.Encoding]::UTF8.GetBytes($Record)
     $Writer.Write($bytes.Length)
@@ -29,7 +41,7 @@ function Write-TradeAccount {
         $w.Write($Items.Count)
         foreach ($item in $Items) { Write-TradeRecord $w $item }
         $w.Write(0x3152574F) # OWR1
-        $w.Write([guid]::NewGuid().ToByteArray())
+        $w.Write($ledger.ToByteArray())
         foreach ($resource in 0,0,0) { $w.Write($resource) }
         $w.Write([int](25 * $Receipts.Count + $BonusXP))
         $w.Write($Receipts.Count)
@@ -76,13 +88,52 @@ try {
     Assert-TradeEvidence $payment -BuyerItems @()
     Assert-TradeEvidence $payment -BuyerItems @($pistol)
     Assert-TradeEvidence $payment -BuyerItems @($container,$pistol)
+    # The previous buyer file must be identical apart from the one new gun record.
+    $file = "$slot/guests/$($buyer.ToString('N')).account"
+    Write-TradeAccount guests $buyer 20 @($container) @($entry) 0
+    Copy-Item -LiteralPath $file -Destination "$file.bak"
+    function Assert-ExtractEvidence([string]$Item,[bool]$Accept,[int]$Seed=-37,[string]$First=$container) {
+        Write-TradeAccount guests $buyer 20 @($First,$Item) @($entry) 0
+        try { & $verifier -Profile $run -TradePark -TradeExtract -TradeSeed $Seed 6>$null }
+        catch {
+            if ($Accept -or $_.Exception.Message -cne 'Offline check failed during extracted purchase.') { throw }
+            return
+        }
+        if (!$Accept) { throw 'Unexpected extracted purchase acceptance.' }
+    }
+    Assert-ExtractEvidence $gun $true
+    Assert-ExtractEvidence $gun $false -Seed 37
+    Assert-ExtractEvidence $gun $false -First ($container.Replace('11','12'))
+    Assert-ExtractEvidence ($gun.Replace('"Fired":false','"Fired":true')) $false
+    Assert-ExtractEvidence ($gun.Replace('Suppressor_Magma45','Broken')) $false
+    Assert-ExtractEvidence $pistol $false
+
     Assert-TradeEvidence 'current account validation' -BuyerReceipts @($entry,$entry)
     Assert-TradeEvidence $rewards -SellerReceipts @($entry)
     Assert-TradeEvidence $rewards -BuyerReceipts @($tutorial)
     Assert-TradeEvidence $rewards -BuyerReceipts @($entry,'unexpected')
     Assert-TradeEvidence $rewards -ExtraXP 25
-    [IO.File]::WriteAllBytes("$slot/work-order.pending",[byte[]]@(1))
-    Assert-TradeEvidence $rewards
+    # HostExtraction replays nested batch accounts on startup. Even a different
+    # owner's orphan batch disqualifies an otherwise clean single-host fixture.
+    foreach ($owner in $seller,([guid]::NewGuid())) {
+        $folder = "host/$($owner.ToString('N')).extractions"
+        [void][IO.Directory]::CreateDirectory("$slot/$folder")
+        $batch = [guid]::NewGuid()
+        Write-TradeAccount $folder $batch 0 @($pistol) @() 0
+        try { Assert-TradeEvidence 'current account validation' }
+        finally { Remove-Item -LiteralPath "$slot/$folder/$($batch.ToString('N')).account" -Force }
+    }
+    # Isolate each candidate so the default marker cannot hide a missed fallback.
+    $journal = "work-order-$([guid]::NewGuid().ToString('N')).pending"
+    foreach ($directory in $slot,"$slot/host") {
+        foreach ($namePart in 'work-order.pending','work-order.pending.new',$journal,"$journal.new") {
+            $pending = Join-Path $directory $namePart
+            [IO.File]::WriteAllBytes($pending,[byte[]]@(1))
+            try { Assert-TradeEvidence $rewards }
+            finally { Remove-Item -LiteralPath $pending -Force }
+        }
+    }
+    Assert-TradeEvidence
     Write-Host 'PASS synthetic trade balances, retained inventory and work order payouts'
 } finally {
     $target = Get-Item -LiteralPath $fixture.FullName

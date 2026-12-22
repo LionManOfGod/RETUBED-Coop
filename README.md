@@ -1037,7 +1037,13 @@ Use `./tests/GuestRestart.ps1 -TradePark -ColdReturn -ShortSlides` to
 buy a loaded pistol, retry a blocked withdrawal, travel with it and
 recover the shared belt pocket before expiry. Add `-DelayConfirmation`
 to test a delayed host reply while the returning guest can send only
-head and hand tracking. Run
+head and hand tracking. In a separate early run add `-TradeExtract`
+to the base command to draw the purchased pistol and send it through
+the private grid. The script moves the released gun within reach,
+locks the first save and checks the retry against both accounts. Use
+the printed `./tests/ReopenTrade.ps1 -Profile <guid> -TradeSeed <seed>`
+command with the original profile and signed pistol seed to launch two
+consecutive restored pairs and compare both ledgers and stash records. Run
 `./tests/GuestRestart.ps1 -TradePark -VerifyDrops` separately for a
 late return. Add `-HostPickup` to the late case to have the host take
 the released pistol while the guest is absent. The host uses a scripted

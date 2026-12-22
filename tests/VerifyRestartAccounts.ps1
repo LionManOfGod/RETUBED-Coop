@@ -8,7 +8,9 @@ param(
     [ValidateRange(1,99)][int]$Slot=1,
     [switch]$GuardPistol,
     [switch]$SplitPurchase,
-    [switch]$TradePark
+    [switch]$TradePark,
+    [switch]$TradeExtract,
+    [int]$TradeSeed
 )
 $ErrorActionPreference = 'Stop'
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
@@ -18,6 +20,9 @@ if ($Profile -eq [guid]::Empty -or ($compare -and ($BeforeProfile -eq [guid]::Em
 }
 if ($SplitPurchase -and (!$compare -or $GuardPistol)) { throw 'Use -SplitPurchase with -BeforeProfile and without -GuardPistol.' }
 if ($TradePark -and ($SplitPurchase -or $GuardPistol)) { throw 'Use -TradePark separately from other fixtures.' }
+if ($TradeExtract -ne $PSBoundParameters.ContainsKey('TradeSeed') -or ($TradeExtract -and (!$TradePark -or !$TradeSeed))) {
+    throw 'Use -TradeExtract with -TradePark and the nonzero -TradeSeed from the sale.'
+}
 $utf8 = [Text.UTF8Encoding]::new($false,$true)
 
 function Read-Identity([string]$Path) {
@@ -86,7 +91,8 @@ function Read-Pair([guid]$Id) {
     $pair = @{ Folder=$folder; Scope=(Read-Identity "$folder/campaign.id") }
     if (Get-ChildItem -LiteralPath $guest -File -Recurse -Force -Filter '*.account*') { throw 'Guest wrote an account replica.' }
     if (Get-ChildItem -LiteralPath $folder -File -Recurse -Force | Where-Object {
-        $_.Name -match '\.account\.(?!bak$)|^trade\.pending|^stores\.bin\.new$'
+        $_.Name -match '\.account\.(?!bak$)|^trade\.pending|^stores\.bin\.new$' -or
+            ($_.Directory.Name -like '*.extractions' -and $_.Name -like '*.account')
     }) { throw 'Unsettled account operation.' }
     $owners = @{host=(Read-Identity "$authority/player.id"); guests=(Read-Identity "$guest/player.id")}
     if ($owners.host -eq $owners.guests) { throw 'Shared player identity.' }
@@ -103,7 +109,13 @@ function Assert-GuardPistol($Pair) {
     $parts = $Pair.guests.Items[0].Objects
     if ($Pair.host.Items.Count -ne 1 -or $Pair.host.Items[0].Objects.Count -ne 1 -or
         $Pair.host.Items[0].Objects[0].ItemDef -cne "${base}MetalContainer_Small" -or
-        $Pair.guests.Items.Count -ne 1 -or $parts.Count -ne 3 -or $parts[0].ItemDef -cne "${base}M1911A1" -or
+        $Pair.guests.Items.Count -ne 1) { throw 'Incorrect stash partition.' }
+    Assert-LoadedPurchase $parts
+}
+
+function Assert-LoadedPurchase($parts) {
+    $base = 'extref://footlong.base/'
+    if ($parts.Count -ne 3 -or $parts[0].ItemDef -cne "${base}M1911A1" -or
         $parts[1].ItemDef -cne "${base}M1911A1_7rd_Magazine" -or $parts[2].ItemDef -cne "${base}Suppressor_Magma45") {
         throw 'Incorrect stash partition or weapon parts.'
     }
@@ -203,14 +215,42 @@ try {
     if ($TradePark) {
         $phase = 'trade payment and withdrawn weapon'
         if ($after.host.Balance -ne 10 -or $after.guests.Balance -ne 20 -or
-            $after.host.Items.Count -ne 0 -or $after.guests.Items.Count -ne 1 -or
+            $after.host.Items.Count -ne 0 -or $after.guests.Items.Count -ne (1 + [int]$TradeExtract.IsPresent) -or
             $after.guests.Items[0].Objects.Count -ne 1 -or
             $after.guests.Items[0].Objects[0].ItemDef -cne 'extref://footlong.base/MetalContainer_Small') {
             throw 'Unexpected trade settlement or remaining inventory.'
         }
+        if ($TradeExtract) {
+            $phase = 'extracted purchase'
+            $parts = $after.guests.Items[1].Objects
+            Assert-LoadedPurchase $parts
+            if ($parts[0].InstanceSeed -ne $TradeSeed) { throw 'Wrong sold weapon.' }
+
+            # Undo the single appended RCC2 record in memory. The previous file
+            # must match exactly, including the original container and XP ledger.
+            $buyer = Get-ChildItem -LiteralPath "$($after.Folder)/guests" -File -Filter '*.account'
+            $bytes = [IO.File]::ReadAllBytes($buyer.FullName)
+            $offset = 32 + [BitConverter]::ToInt32($bytes,28)
+            $end = $offset + 4 + [BitConverter]::ToInt32($bytes,$offset)
+            $before = [byte[]]::new($bytes.Length - ($end - $offset))
+            [Array]::Copy($bytes,$before,$offset)
+            [BitConverter]::GetBytes([int]1).CopyTo($before,24)
+            [Array]::Copy($bytes,$end,$before,$offset,$bytes.Length-$end)
+            $source = [IO.MemoryStream]::new($before,$false)
+            try {
+                if ((Get-FileHash -InputStream $source).Hash -cne (Get-FileHash -LiteralPath "$($buyer.FullName).bak").Hash) {
+                    throw 'Expected exactly one appended record.'
+                }
+            } finally { $source.Dispose() }
+        }
         $phase = 'trade work order receipts'
-        if (Get-ChildItem -LiteralPath $after.Folder -File -Force -Filter 'work-order.pending*') {
-            throw 'Unsettled work order.'
+        # RewardJournal can queue multiple payouts and fall back to the host folder.
+        # A staged write also disqualifies a clean shutdown.
+        foreach ($directory in $after.Folder,"$($after.Folder)/host") {
+            if (Get-ChildItem -LiteralPath $directory -File -Force -Filter 'work-order*.pending*' |
+                Where-Object { $_.Name -match '^work-order(?:-[0-9a-f]{32})?\.pending(?:\.new)?$' }) {
+                throw 'Unsettled work order.'
+            }
         }
         # The timed tutorial can finish before the buyer joins. Facility entry pays both players.
         $tutorial = 'extref://footlong.base/wo_001_confirmdigitcount'
@@ -232,7 +272,8 @@ try {
     throw "Offline check failed during $phase."
 }
 Write-Host "PASS isolated owners, host stash=$($after.host.Items.Count) guest stash=$($after.guests.Items.Count) reward receipts=$($after.host.Paid+$after.guests.Paid)"
-if ($TradePark) { Write-Host 'PASS seller balance 10, buyer balance 20, only the buyer container remains in storage.' }
+if ($TradeExtract) { Write-Host 'PASS seller 10, buyer 20, one original loaded purchase appended with container and receipts unchanged.' }
+elseif ($TradePark) { Write-Host 'PASS seller balance 10, buyer balance 20, only the buyer container remains in storage.' }
 if ($compare) { Write-Host 'PASS same campaign and byte-identical host and guest accounts after restart.' }
 if ($GuardPistol) { Write-Host 'PASS only the guest has the three-part pistol with a live chamber and three magazine rounds.' }
 if ($SplitPurchase) { Write-Host 'PASS two paid units, one surviving receipt and no outstanding delivery after pickup.' }

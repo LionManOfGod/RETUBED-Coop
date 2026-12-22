@@ -54,7 +54,11 @@ namespace RetubedCoop
             {
                 session.StorePack = Store;
                 session.ClearPrivatePack = ClearPrivate;
-                session.ExtractionRejected = id => Debug.LogWarning($"[Tube] Extraction {id} was not saved. Check the level for the returned item.");
+                session.ExtractionRejected = id =>
+                {
+                    if (tradedTrial && id == trialGun) throw new InvalidOperationException("Purchased pistol extraction rejected.");
+                    Debug.LogWarning($"[Tube] Extraction {id} was not saved. Check the level for the returned item.");
+                };
             }
             else
             {
@@ -130,6 +134,7 @@ namespace RetubedCoop
                 !stations.Any(s => s && s.isActiveAndEnabled &&
                     Vector3.Distance(s.transform.position, item.transform.position) < 2f)) return null;
             var snapshot = Capture(item.gameObject);
+            if (tradedTrial) Debug.Log($"[Tube] Reserving purchase id={id} holder={shared.CurrentHolder(item,now) == player} captured={snapshot != null}");
             if (snapshot == null || !shared.Reserve(item, player, epoch, content, now)) return null;
             return snapshot;
         }
@@ -158,12 +163,15 @@ namespace RetubedCoop
             if (sentAway)
             {
                 var original = trialGun == id ? Capture(item.gameObject) : null;
-                if (!storage.TryExtractGuest(player,item)) return false;
+                if (tradedTrial && (id != trialGun || player != storage.TradeParkOwner || original?.Gun == null ||
+                    !SameWeapon(original,storage.TradeParkSnapshot)))
+                    throw new InvalidOperationException("Extraction no longer matches the purchased weapon.");
+                if (!storage.TryExtractGuest(player,item,tradedTrial)) return false;
                 shared.ConsumeAssembly(item);
                 if (automaticTrial) Debug.Log($"[Tube] PASS exit committed stored guest item={id}.");
                 if (trialGun == id)
                 {
-                    var saved = storage.ReopenTrialWithdrawal(player);
+                    var saved = storage.ReopenTrialWithdrawal(player,tradedTrial);
                     var roots = ObjectSerialization.RestoreObjects(saved,point,Quaternion.identity);
                     if (roots == null || roots.Length != 3) throw new InvalidOperationException("Missing saved weapon parts.");
                     try
@@ -172,6 +180,12 @@ namespace RetubedCoop
                         if (original?.Gun == null || restored?.Gun == null || !SameWeapon(original,restored))
                             throw new InvalidOperationException("Guest account changed the extracted weapon.");
                         Debug.Log($"[Tube] PASS reopened guest pistol id={id} parts=3");
+                        if (tradedTrial)
+                        {
+                            if (!SameWeapon(restored,storage.TradeParkSnapshot) || shared.FindBody(id))
+                                throw new InvalidOperationException("Purchased pistol was duplicated or changed.");
+                            Debug.Log($"[Tube] PASS extracted purchase id={id} seed={restored.Seed} container=unchanged");
+                        }
                     }
                     finally { shared.ConsumeAssembly(roots[0].GetComponent<Interactable>()); }
                 }
@@ -329,7 +343,8 @@ namespace RetubedCoop
                         if (now - since >= 550)
                         {
                             pendingEpoch = state.Epoch;
-                            session.RequestPack(state.Id, state.Epoch, state.Content, now);
+                            bool requested = session.RequestPack(state.Id, state.Epoch, state.Content, now);
+                            if (tradedTrial) Debug.Log($"[Tube] Purchase request id={state.Id} accepted={requested}");
                             candidate = 0;
                             // Avoid repeated requests for unsupported gear while held over a grid.
                             withdrawn.Add(state.Id);
@@ -393,11 +408,26 @@ namespace RetubedCoop
             if (returned != 0 && !checkedReturn) return shared.Request(frame, false, false);
             var p = new TrackedPose(point.x, point.y, point.z + (drew && !sawDraw && shared.States().Any(
                 s => s.Owner == session.LocalId && withdrawn.Contains(s.Id)) ? .38f : 0), 0, 0, 0, 1);
+            if (tradedTrial)
+            {
+                // Center the item, not the controller, over the grid once the
+                // normal grip has supplied its actual offset from the hand.
+                var held = shared.States().FirstOrDefault(s => s.Id == trialGun);
+                if (held.Owner == session.LocalId && held.Hand == Side.Right && held.Sequence != tradeGripSequence)
+                {
+                    tradeGripSequence = held.Sequence;
+                    var target = point - Vector3.forward * .12f;
+                    tradeGripCorrection = Vector3.ClampMagnitude(tradeGripCorrection +
+                        .4f * (target - Position(held.Pose)),.32f);
+                }
+                var hand = point + tradeGripCorrection;
+                p = new TrackedPose(hand.x,hand.y,hand.z,0,0,0,1);
+            }
             var eye = new TrackedPose(point.x, point.y + .35f, point.z + .3f, 0, 0, 0, 1);
             return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, eye, p, p), false, true);
         }
 
-        private uint trialMagazine, trialGun;
+        private uint trialMagazine, trialGun, tradeGripSequence;
         private bool spawnedTrialGun;
         private RoundData[] Expected(Magazine mag)
         {
@@ -469,6 +499,54 @@ namespace RetubedCoop
         private bool automaticTrial;
         private PneumaticStation trialStation;
         private long stationDeadline;
+        private bool tradedTrial;
+        private long tradeDoneAt, tradeSample;
+        private Vector3 tradeGripCorrection;
+
+        // Start only after the recovered buyer has drawn and released this exact
+        // facility lease. The ordinary test moves a loose body into reach of the grid.
+        internal bool CheckTraded(uint id, long now)
+        {
+            if (!tradedTrial)
+            {
+                if (id == 0 || trialGun != 0 || started != 0 || !session.Playing || session.Sandbox ||
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_EXTRACT") != "1" ||
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN") != (guest ? "read" : "write") ||
+                    !FieldVendos.TrialProfile(guest ? "Guest" : "Host"))
+                    throw new InvalidOperationException("Invalid trade extraction fixture.");
+                var gun = shared.States().Single(s => s.Id == id);
+                if (gun.Owner != 0 || gun.Shots != 0 || !HandoffTrial.Equipped(gun) ||
+                    items[gun.Content] != items.TrialItem("extref://footlong.base/M1911A1"))
+                    throw new InvalidOperationException("Expected the released buyer pistol.");
+                if (!guest)
+                {
+                    var original = shared.TradeParkAssembly(storage.TradeParkSeed,out var state);
+                    if (original?.Gun == null || state.Id != id || storage.TradeParkSnapshot == null ||
+                        !SameWeapon(original,storage.TradeParkSnapshot))
+                        throw new InvalidOperationException("Incorrect traded pistol at extractor.");
+                }
+                trialGun = id;
+                tradedTrial = true;
+            }
+            if (started != 0 && tradeDoneAt == 0 && now >= tradeSample)
+            {
+                tradeSample = now + 1500;
+                var view = shared.States().FirstOrDefault(s => s.Id == id);
+                float distance = view.Id == 0 ? -1 : Vector3.Distance(Position(view.Pose),point-Vector3.forward*.15f);
+                Debug.Log($"[Tube] Purchase id={view.Id} hand={view.Hand} epoch={view.Epoch} distance={distance:F3} candidate={candidate} withdrawn={withdrawn.Contains(id)} transfer={session.Transferring}");
+            }
+            if (id != trialGun || returned != 0)
+                throw new InvalidOperationException("Unexpected change to the purchased extraction.");
+            if (tradeDoneAt == 0)
+            {
+                if (!Check(id,now)) return false;
+                if (guest ? !sent || local.Count != 0 || leaving.Count != 0 : !finalized || shared.FindBody(id))
+                    throw new InvalidOperationException("Purchased extraction still pending.");
+                // Continue answering retransmissions if the first Done packet was lost.
+                tradeDoneAt = now + (guest ? 0 : 1500);
+            }
+            return now >= tradeDoneAt;
+        }
 
         public bool Check(uint id, long now)
         {
@@ -484,7 +562,8 @@ namespace RetubedCoop
                 }
                 Debug.Log($"[Tube] Selected extraction grid {Array.IndexOf(stations,trialStation)} of {stations.Length}.");
             }
-            if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUN_GRID") == "1")
+            if (tradedTrial) id = trialGun;
+            else if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUN_GRID") == "1")
             {
                 if (!guest && !spawnedTrialGun)
                 {
@@ -526,7 +605,7 @@ namespace RetubedCoop
                 if (!Open(c) || !c.GetComponentInChildren<GridStorage>()) return false;
                 started = now;
                 baseline = Extracted;
-                if (guest) Fill(c, trialGun == 0 ? items[shared.States().Single(s => s.Id == id).Content] :
+                if (guest && !tradedTrial) Fill(c, trialGun == 0 ? items[shared.States().Single(s => s.Id == id).Content] :
                     items.TrialItem("extref://footlong.base/MetalContainer_Small"));
                 point = c.GetComponentInChildren<GridStorage>().transform.position + Vector3.forward * .15f;
                 Debug.Log($"[Tube] Testing pack {id} at {point}");
@@ -559,12 +638,20 @@ namespace RetubedCoop
                 if (!guest && shared.States().Any(s => s.Id == id && s.Owner == 0))
                 {
                     var item = shared.FindBody(id);
-                    item.Rigidbody.position += point - item.transform.position;
+                    if (tradedTrial)
+                    {
+                        // The background host may have no physics ticks to update the transform.
+                        item.Root.transform.position += point - item.transform.position;
+                        item.Rigidbody.position = item.Root.transform.position;
+                        item.Rigidbody.angularVelocity = Vector3.zero;
+                        item.Rigidbody.WakeUp();
+                    }
+                    else item.Rigidbody.position += point - item.transform.position;
                     item.Rigidbody.linearVelocity = Vector3.zero;
                 }
                 return false;
             }
-            if (!checkedReturn) throw new InvalidOperationException("Full grid return was skipped.");
+            if (!tradedTrial && !checkedReturn) throw new InvalidOperationException("Full grid return was skipped.");
             if (parkTrial) return !session.Transferring && !shared.States().Any(s => s.Id == id);
             if (recallTrial && !recalled)
             {
@@ -611,7 +698,7 @@ namespace RetubedCoop
                         throw new InvalidOperationException("Incomplete private weapon.");
                     CheckGuardTrial(id,check);
                 }
-                if (!drew)
+                if (!tradedTrial && !drew)
                 {
                     var stored = c.GetStored().Single();
                     ((GridStorage)stored.inStorage).Remove(stored);
@@ -630,7 +717,7 @@ namespace RetubedCoop
                 if (saved.Last().Objects.Count != 3) throw new InvalidOperationException("Incomplete private gun extraction.");
                 Debug.Log($"[Tube] PASS saved pistol id={id} parts=3");
             }
-            if (!sawDraw) throw new InvalidOperationException("Grid withdrawal not observed.");
+            if (!tradedTrial && !sawDraw) throw new InvalidOperationException("Grid withdrawal not observed.");
             Debug.Log($"[Tube] PASS private extraction id={id} added={Extracted - baseline}");
             return true;
         }

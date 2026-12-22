@@ -12,6 +12,7 @@ try {
     & ./tests/RepeatHandsEvidence.ps1
     & ./tests/TradeParkEvidence.ps1
     & ./tests/TradeAccountEvidence.ps1
+    & ./tests/TradeReopenEvidence.ps1
     git diff --check
     if ($LASTEXITCODE) { throw 'Working tree whitespace check failed.' }
     git diff --cached --check

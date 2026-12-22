@@ -65,13 +65,38 @@ $pickupReader = @(
     $lateReader[2..3]
 )
 
+$extractWriter = $guestLines + '[Rejoin] original pistol token=6 content=213773794 seed=771 chamber=3029506943'
+$extractHost = @(
+    $hostLines
+    "[BuyerDraw] PASS drawn owner=100 seed=-42 id=36 epoch=2 fingerprint=$hash"
+    "[BuyerDraw] PASS released owner=0 seed=-42 id=36 epoch=3 fingerprint=$hash"
+    '[Tube] Shared pack 36 stored=True'
+    '[Tube] PASS locked guest stash left extraction uncommitted.'
+    '[Tube] PASS guest stash saved after retry.'
+    '[Orders] PASS guest tube and extraction objectives parts=3'
+    '[Tube] PASS reopened guest pistol id=36 parts=3'
+    '[Tube] PASS extracted purchase id=36 seed=-42 container=unchanged'
+    '[Tube] PASS private extraction id=36 added=0'
+)
+$extractReader = @(
+    '[BuyerDraw] PASS pocket id=36 epoch=2'
+    '[BuyerDraw] PASS drawn id=36 epoch=2'
+    '[BuyerDraw] PASS released id=36 epoch=3'
+    '[Tube] Stored guest pack 36'
+    '[Tube] PASS saved pistol id=36 parts=3'
+    '[Tube] PASS private extraction id=36 added=1'
+)
 $script:rejected = 0
 function Test-ParkedEvidence {
     param([string]$Reject, [string[]]$Server=$hostLines, [string[]]$Writer=$guestLines,
         [string[]]$Reader=@("$info [Rejoin] PASS live facility tracking resumed."), [switch]$Late, [switch]$HostPickup,
-        [switch]$DelayConfirmation, [string]$Private=$privateDrop, [int]$OmitPlugin=-1, [int]$BadSummary=-1,
+        [switch]$DelayConfirmation, [switch]$TradeExtract, [string]$Private=$privateDrop, [int]$OmitPlugin=-1, [int]$BadSummary=-1,
         [switch]$Crash, [switch]$WrongLog, [switch]$Overlap, [switch]$ExpiredHost, [switch]$StaleSummary)
-    if ($HostPickup) {
+    if ($TradeExtract) {
+        if (!$PSBoundParameters.ContainsKey('Server')) { $Server = $extractHost }
+        if (!$PSBoundParameters.ContainsKey('Writer')) { $Writer = $extractWriter }
+        if (!$PSBoundParameters.ContainsKey('Reader')) { $Reader = $extractReader }
+    } elseif ($HostPickup) {
         if (!$PSBoundParameters.ContainsKey('Server')) { $Server = $pickupHost }
         if (!$PSBoundParameters.ContainsKey('Reader')) { $Reader = $pickupReader }
         if (!$PSBoundParameters.ContainsKey('Writer')) { $Writer = $lateWriter }
@@ -104,14 +129,14 @@ function Test-ParkedEvidence {
     [IO.File]::SetLastWriteTimeUtc($paths[1],$start.AddSeconds(-4))
     [IO.File]::SetLastWriteTimeUtc("$($paths[1]).summary.txt",$closed)
     $logs = foreach ($file in $paths) { Get-Item -LiteralPath $file }
-    try { $result = @(& $proof -Logs $logs -Late:$Late -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation 6>&1) }
+    try { $result = @(& $proof -Logs $logs -Late:$Late -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation -TradeExtract:$TradeExtract 6>&1) }
     catch {
         if (!$Reject -or !$_.Exception.Message.StartsWith($Reject)) { throw }
         $script:rejected++
         return
     }
     if ($Reject) { throw "Accepted corrupt evidence, expected $Reject" }
-    if (@($result -ceq "Checked $profileId").Count -ne 1 -or
+    if (@($result -ceq "Checked $profileId extract=$($TradeExtract.IsPresent)").Count -ne 1 -or
         @($result -cmatch '^PASS traded pistol seed=-42 ').Count -ne 1) {
         throw 'Missing successful proof or incorrect original account profile.'
     }
@@ -119,12 +144,14 @@ function Test-ParkedEvidence {
 
 $null = New-Item -ItemType Directory -Path $folder
 try {
-    Set-Content -LiteralPath $proof -Value @('param($Logs,[switch]$Late,[switch]$HostPickup,[switch]$DelayConfirmation)', $definitions[0].Extent.Text, 'Assert-ParkedTrade @PSBoundParameters')
+    Set-Content -LiteralPath $proof -Value @('param($Logs,[switch]$Late,[switch]$HostPickup,[switch]$DelayConfirmation,[switch]$TradeExtract)', $definitions[0].Extent.Text, 'Assert-ParkedTrade @PSBoundParameters')
     # Account contents are covered separately. Check dispatch without reading any real profile.
     Set-Content -LiteralPath "$folder/VerifyRestartAccounts.ps1" -Value @'
-param([guid]$Profile,[switch]$TradePark)
+param([guid]$Profile,[switch]$TradePark,[switch]$TradeExtract,[int]$TradeSeed)
 if (!$TradePark) { throw 'Wrong account verifier mode.' }
-"Checked $Profile"
+if ($TradeExtract -and $TradeSeed -ne -42) { throw 'Wrong purchase seed.' }
+if (!$TradeExtract -and $PSBoundParameters.ContainsKey('TradeSeed')) { throw 'Unexpected purchase seed.' }
+"Checked $Profile extract=$($TradeExtract.IsPresent)"
 '@
     Test-ParkedEvidence
     $wait = '[Rejoin] PASS native pocket waiting ms=1600'
@@ -219,7 +246,44 @@ if (!$TradePark) { throw 'Wrong account verifier mode.' }
     foreach ($field in 'owner','id','epoch','content','magazine','part') {
         Test-ParkedEvidence $unobserved -Late -HostPickup -Reader ($pickupReader -replace "$field=\d+","$field=9")
     }
-    Write-Host "PASS early, delayed, late and host pickup evidence and rejection of $script:rejected invalid archives."
+    Test-ParkedEvidence -TradeExtract
+    $unexpected = 'Unexpected trade extraction'
+    Test-ParkedEvidence $unexpected -Server $extractHost
+    Test-ParkedEvidence $unexpected -Reader $extractReader
+    Test-ParkedEvidence $unexpected -TradeExtract -Writer ($guestLines + $extractReader[0])
+    $privateIdentity = 'Expected a private pistol distinct'
+    Test-ParkedEvidence $privateIdentity -TradeExtract -Writer $guestLines
+    Test-ParkedEvidence $privateIdentity -TradeExtract -Writer ($extractWriter + $extractWriter[-1])
+    Test-ParkedEvidence $privateIdentity -TradeExtract -Writer ($extractWriter -replace 'seed=771','seed=-42')
+    $invalidPurchase = 'Invalid purchased pistol'
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost[0..10] + $extractHost[12,11] + $extractHost[13..20])
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost[0..13] + $extractHost[15,14] + $extractHost[16..20])
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost[0..14] + $extractHost[16,15] + $extractHost[17..20])
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost -replace 'stored=True','stored=False')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost -replace 'added=0','added=1')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost -replace 'drawn owner=100','drawn owner=200')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost -replace 'released owner=0','released owner=100')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost -replace 'id=36 epoch=3','id=36 epoch=2')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost[0..11] + $extractHost[12].Replace($hash,('A' * 64)) + $extractHost[13..20])
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost -replace 'reopened guest pistol id=36','reopened guest pistol id=7')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost -replace 'seed=-42 container','seed=42 container')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost -replace 'container=unchanged','container=changed')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Reader $extractReader[1,0,2,3,4,5]
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Reader $extractReader[0,1,2,4,3,5]
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Reader ($extractReader -replace 'Stored guest pack 36','Stored guest pack 7')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Reader ($extractReader -replace 'added=1','added=0')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Reader ($extractReader -replace 'id=36','id=7')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Reader ($extractReader -replace 'epoch=3','epoch=2')
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Reader ($extractReader -replace 'parts=3','parts=1')
+    foreach ($line in $extractHost[12..20]) {
+        Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost -cne $line)
+        Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost + $line)
+    }
+    foreach ($line in $extractReader) {
+        Test-ParkedEvidence $invalidPurchase -TradeExtract -Reader ($extractReader -cne $line)
+        Test-ParkedEvidence $invalidPurchase -TradeExtract -Reader ($extractReader + $line)
+    }
+    Write-Host "PASS early, delayed, late, host pickup and extraction evidence and rejection of $script:rejected invalid archives."
 } finally {
     $resolved = (Resolve-Path -LiteralPath $folder).ProviderPath
     if ($resolved -ne [IO.Path]::GetFullPath($folder) -or (Split-Path -Leaf $resolved) -notmatch '^RetubedTrade-[0-9a-f]{32}$') {
