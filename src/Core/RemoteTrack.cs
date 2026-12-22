@@ -6,6 +6,10 @@ namespace RetubedCoop
         // known frame of incapacitation even if its first copy arrives late.
         private bool incapacitated;
         private uint? interruptedThrough;
+        private uint? resumedAt;
+
+        internal bool PredatesResume(uint stamp) =>
+            resumedAt.HasValue && unchecked((int)(stamp-resumedAt.Value)) < 0;
 
         private uint? revivedAt;
         private uint? lastHealth;
@@ -108,6 +112,7 @@ namespace RetubedCoop
             // before the disconnect must not run against the restored pose.
             if (Expired(now))
             {
+                resumedAt = frame.TimeMilliseconds;
                 uint cutoff = unchecked(frame.TimeMilliseconds-1);
                 if (!LastGreeting.HasValue || unchecked((int)(cutoff-LastGreeting.Value)) > 0)
                     LastGreeting = cutoff;
@@ -118,6 +123,8 @@ namespace RetubedCoop
                 frame.LeftGun.Item != 0 || frame.RightGun.Item != 0))
                 restartEquipment = null;
             // All affected requests expire within 1.5 s of pose time.
+            if (resumedAt.HasValue && unchecked((int)(frame.TimeMilliseconds-resumedAt.Value)) > 1500)
+                resumedAt = null;
             if (!incapacitated && interruptedThrough.HasValue &&
                 unchecked((int)(frame.TimeMilliseconds - interruptedThrough.Value)) > 1500)
                 interruptedThrough = null;

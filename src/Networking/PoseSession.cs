@@ -151,7 +151,10 @@ namespace RetubedCoop
             if (!ShotRequest.TryDecode(incoming, length, session, room, out var shot) ||
                 !routes.TryGetValue(shot.Player, out var route) || !route.Equals(source)) return false;
             var track = tracks[shot.Player];
-            if (now - track.ReceivedAt > 500) return false;
+            // The restarted pose clock can still be inside the shot reorder
+            // window. An unseen old shot must neither fire a transferred gun
+            // nor acknowledge the new process's first use of that sequence.
+            if (now - track.ReceivedAt > 500 || track.PredatesResume(shot.TimeMilliseconds)) return false;
 
             // Acknowledge receipt, including duplicates after a lost acknowledgement.
             PosePacket.WriteHeader(receipt, session, room, 5, shot.Player);

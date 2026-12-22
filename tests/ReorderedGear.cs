@@ -146,6 +146,25 @@ static partial class Program
         void Resolve(long now) => lease.Resolve(host.Tracks,now,pickup,_=>true,(_,_)=>true);
         Resolve(31130);
         Check(lease.Owner==buyer.LocalId,"returning guest cannot displace the holder");
+        // Replay an unseen pre-transfer request on the now valid guest route.
+        // Its timestamp is still inside the ordinary shot reordering window.
+        var shooter = host.Tracks[ticket.Player];
+        Check(shooter.Latest.TimeMilliseconds-pose.TimeMilliseconds<=750 && shooter.Shots.Newest==0,
+            "old request is otherwise fresh and unseen");
+        int shots=0;
+        host.ShotReceived += shot => {
+            Check(shot.Player==ticket.Player && shot.Weapon==79,"only the new personal gun may fire");
+            shots++;
+        };
+        var delayed = new byte[ShotRequest.Size];
+        new ShotRequest(ticket.Player,1,pose.TimeMilliseconds,77,25,pickup)
+            .Encode(delayed,key.ToByteArray(),ticket.Room);
+        var sender = (System.Net.Sockets.Socket)typeof(PoseSession).GetField("socket",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(fresh);
+        sender.SendTo(delayed,host.LocalEndpoint);
+        Pump(host,31135);
+        Check(shots==0 && shooter.Shots.Newest==0 && lease.Owner==buyer.LocalId,
+            "stale fire cannot spend the resumed sequence or fire the transferred weapon");
         long rejected = host.Rejected;
         fresh.PublishPersonal(look,0,5,77,gun);
         Pump(host,31140);
@@ -171,7 +190,9 @@ static partial class Program
         look.Count = 1;
         fresh.PublishLook(look,0);
         fresh.PublishPersonal(look,Appearance.Capacity,8,79,other);
+        Check(fresh.RequestShot(79,25,pose.Head,31200),"fresh shot after equipment transfer");
         Pump(host,31210);
+        Check(shots==1 && shooter.Shots.Newest==1,"first real post-return shot keeps its sequence");
         Pump(buyer,31220);
         Check(buyer.Looks[ticket.Player].Sequence[0]==3,"observer keeps newest relayed outfit in a burst");
         // Lose only the final outfit relay. The observer saw the gun pose,
