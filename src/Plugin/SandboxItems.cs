@@ -66,7 +66,7 @@ namespace RetubedCoop
             return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, head, hand, hand), false, true);
         }
 
-        private bool passed;
+        private bool passed, lifted;
         private long checkStart;
         public void Check(PoseSession session, long now)
         {
@@ -74,7 +74,14 @@ namespace RetubedCoop
             if (checkStart == 0) checkStart = now;
             if (now - checkStart > 85000)
                 throw new System.TimeoutException($"Sandbox pickup failed items={shared.Count} pistol={pistol} granted={granted}");
-            if (!devices.CheckTrial(now) || !scores.CheckTrial(now)) return;
+            if (lifted)
+            {
+                if (scores.SharedShotTrial(shared, pistol, now)) FinishTrial(session, now);
+                return;
+            }
+            // The shared-fire fixture can start a new round on the host
+            // before the guest finishes checking the lifted pistol.
+            if (granted == 0 && (!devices.CheckTrial(now) || !scores.CheckTrial(now))) return;
             foreach (var s in shared.States())
             {
                 if (!HandoffTrial.Equipped(s) || (pistol != 0 && pistol != s.Id)) continue;
@@ -89,16 +96,20 @@ namespace RetubedCoop
                 }
                 if (s.Owner == 0 || s.Pose.Y < start.Y + .22f || now - granted < (guest ? 1000 : 500)) return;
                 Debug.Log("[Sandbox] PASS guest lifted equipped pistol " + pistol);
-                passed = true;
-                if (guest)
-                {
-                    var wrist = Object.FindFirstObjectByType<WristMenuScenePage>(FindObjectsInactive.Include);
-                    if (wrist) wrist.Btn_ReturnToHub();
-                    else session.PullExit(now, true);
-                    Debug.Log("[Sandbox] Return requested via " + (wrist ? "wrist menu" : "session"));
-                }
+                lifted = true;
+                if (scores.SharedShotTrial(shared, pistol, now)) FinishTrial(session, now);
                 return;
             }
+        }
+
+        private void FinishTrial(PoseSession session, long now)
+        {
+            passed = true;
+            if (!guest) return;
+            var wrist = Object.FindFirstObjectByType<WristMenuScenePage>(FindObjectsInactive.Include);
+            if (wrist) wrist.Btn_ReturnToHub();
+            else session.PullExit(now, true);
+            Debug.Log("[Sandbox] Return requested via " + (wrist ? "wrist menu" : "session"));
         }
     }
 }

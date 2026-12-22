@@ -32,6 +32,28 @@ $env:RETUBED_COOP_TRIAL_PENALTIES = '1'
 
 The host places a temporary firing box around the guest’s starting head position and removes the scoring zones from a paper target marked as a no-shoot. The guest shoots that target inside the box, moves outside and hits steel. The host log must show `PASS first guest shot inside on no-shoot paper` before the steel shot. Both logs must show `A=0 steel=1 shots=2` and matching `PASS guest no-shoot=1 outside=1` lines with the same penalty and score. The trial counts one miss, checks the steel points and adds the penalties for untouched paper zones, the no-shoot and the out-of-bounds shot. The final score must equal the steel points minus those penalties.
 
+## Combined run with the guest’s shared pistol
+
+Use the following settings in a fresh window to run the restart, penalty and shared-weapon checks together on the same build.
+
+```powershell
+$env:RETUBED_COOP_TRIAL_SANDBOX = '1'
+$env:RETUBED_COOP_TRIAL_KIT = '1'
+$env:RETUBED_COOP_TRIAL_KIT_RESTART = '1'
+$env:RETUBED_COOP_TRIAL_PENALTIES = '1'
+$env:RETUBED_COOP_TRIAL_SHARED_RANGE = '1'
+& ./scripts/Start-Hub.ps1 -Pair -Campaign
+```
+
+After the layout checks, both players return to the range lobby. The guest lifts a loaded shared pistol with its magazine and attachment. The host calls the native firearm code while the guest still owns the pistol. The trial puts the two players on opposite sides of a temporary boundary, then moves the box between shots. This tests attribution of a shared weapon under guest control. Physical trigger input and a manual handback still need separate checks.
+
+1. Both logs must show `PASS guest lifted equipped pistol` with the same item ID.
+2. The host must log `PASS shared guest inside and dry fire unchanged`. The first live shot counts once inside the box. Firing again on the spent chamber must leave both counters unchanged.
+3. The second live shot counts outside the box. Both logs must show `PASS shared guest score shots=2 outside=1`. The guest checks the practical scorecard before requesting the Hub return.
+4. Both players must log `PASS sandbox return with unchanged account`.
+
+If the host loses the guest trigger owner, the pistol has no live round or the host and guest are on the same side of the boundary, the trial fails before scoring that shot. A missing guest scorecard or Hub return also leaves the run incomplete. Check both logs even if one side reports success.
+
 Close this PowerShell window after testing to discard the trial settings. For a failed run, compare the newest player logs under `build/lab/PairHost/logs` and `build/lab/PairGuest/logs` locally. Record the last successful check and the first exception.
 
 ## Recorded restart run
@@ -43,3 +65,11 @@ On 2026-12-21, protocol 62 desktop logs `player_20261221_184709.log` (host) and 
 - Both recorded the guest lifting equipped pistol 5 and returning to the Hub with unchanged accounts.
 
 Penalties were disabled for this run. Separate PCs, VR controls and real network loss still need testing.
+
+## Recorded combined run
+
+On 2026-12-21, protocol 62 passed the combined desktop trial on host `player_20261221_190911.log` and guest `player_20261221_190923.log`. An earlier pair passed the shooting checks but exceeded the original time limit while loading the Hub. The rerun used a 300-second sandbox timeout.
+
+- The first guest shot hit no-shoot paper inside the box. The steel hit came from outside. Both players saw `no-shoot=1 outside=1 penalties=60 score=-55`. The bullseye awarded 100 points and the spinner reset.
+- The host retained kit 1 with `dropped=6+2`. The empty guest received kit 2. Both retained eight items across 16 grants and completed all 15 layouts.
+- Both saw the guest lift pistol 5. The host verified the first shared shot was inside and dry fire left the counts unchanged. Both recorded `shots=2 outside=1` for the shared pistol. The guest used the wrist return and both accounts were unchanged in the Hub.

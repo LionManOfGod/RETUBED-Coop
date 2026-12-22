@@ -17,6 +17,7 @@ namespace RetubedCoop
         {
             public SelfLoadingFirearm Gun;
             public RemoteTarget Shooter;
+            public Vector3 Eye;
             public readonly SharedSlide Slide = new SharedSlide();
             public readonly TriggerLatch Latch = new TriggerLatch();
             public float Pressure;
@@ -136,7 +137,16 @@ namespace RetubedCoop
         private static void TrackShot(EventTracker tracker, EventTracker.EventType kind, object source, object[] data)
         {
             if (kind == EventTracker.EventType.Shoot && firing != null && ReferenceEquals(source,firing.Gun))
-                OrderCredit.TrackActor(tracker,firing.Shooter,kind,source,data);
+            {
+                // A shared weapon already produced its projectile on the host.
+                // The native practical listener uses the host's boundary flag,
+                // so account for the remote discharge here exactly once.
+                if (RangeScores.InRange)
+                {
+                    if (firing.Shooter.Active) RangeScores.GuestShot(firing.Eye);
+                }
+                else OrderCredit.TrackActor(tracker,firing.Shooter,kind,source,data);
+            }
             else tracker.Track(kind,source,data);
         }
 

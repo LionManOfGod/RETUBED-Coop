@@ -672,6 +672,7 @@ namespace RetubedCoop
             if (body.Control != null)
             {
                 var c = body.Control;
+                c.Eye = Position(frame.Head);
                 var grip = lease.Hand == Side.Left ? frame.LeftGrip : frame.RightGrip;
                 long age = now - remote.ReceivedAt;
                 c.Received = System.Diagnostics.Stopwatch.GetTimestamp() -

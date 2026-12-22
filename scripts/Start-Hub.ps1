@@ -373,6 +373,15 @@ try {
                         Sort-Object LastWriteTime -Descending | Select-Object -First 1
                     if (!$peer -or $peer.LastWriteTime -lt $started) { throw 'Missing current guest log.' }
                 }
+                if ($env:RETUBED_COOP_TRIAL_SHARED_RANGE -eq '1') {
+                    $proofs = @('[Sandbox] PASS shared guest score shots=2 outside=1')
+                    if (!$HostAddress) { $proofs += '[Sandbox] PASS shared guest inside and dry fire unchanged' }
+                    foreach ($proof in $proofs) {
+                        if (@(Select-String -LiteralPath $log.FullName -SimpleMatch $proof).Count -ne 1) {
+                            throw "Missing or repeated shared range result $proof"
+                        }
+                    }
+                }
                 $expectedA = 1
                 if ($env:RETUBED_COOP_TRIAL_PENALTIES -eq '1') {
                     $expectedA = 0
@@ -787,10 +796,12 @@ try {
                         }
                     }
                 }
-                if ($env:RETUBED_COOP_TRIAL_STACK -eq '1' -or $env:RETUBED_COOP_TRIAL_POCKET_STACK -eq '1' -or $env:RETUBED_COOP_TRIAL_HAND_STACK -eq '1') {
+                if ($env:RETUBED_COOP_TRIAL_STACK_REMAINDER -eq '1' -or $env:RETUBED_COOP_TRIAL_STACK -eq '1' -or $env:RETUBED_COOP_TRIAL_POCKET_STACK -eq '1' -or $env:RETUBED_COOP_TRIAL_HAND_STACK -eq '1') {
                     $coins = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[Stack\] (\S+) seed=(-?\d+) offline=(True|False) simple=True')
-                    if ($coins.Count -ne 3 -or
-                        !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Stack] PASS retained only the offline coin.' -Quiet)) {
+                    $extra = $env:RETUBED_COOP_TRIAL_STACK_REMAINDER -eq '1'
+                    $retained = if ($extra) { '[Stack] PASS retained only the two offline coins in one stack' } else { '[Stack] PASS retained only the offline coin.' }
+                    if ($coins.Count -ne (3 + [int]$extra) -or
+                        !(Select-String -LiteralPath $peer.FullName -SimpleMatch $retained -Quiet)) {
                         throw 'Incomplete native stack recovery.'
                     }
                     $seenSeeds = @{}
@@ -799,13 +810,23 @@ try {
                         $seed = $groups[2].Value
                         $label = "Restored personal $($groups[1].Value) seed=$seed "
                         $expected = if ($i -lt 2) { 1 } else { 0 }
-                        if ($seenSeeds.ContainsKey($seed) -or [bool]::Parse($groups[3].Value) -ne ($i -eq 2) -or
+                        if ($seenSeeds.ContainsKey($seed) -or [bool]::Parse($groups[3].Value) -ne ($i -ge 2) -or
                             @(Select-String -LiteralPath $log.FullName -SimpleMatch $label).Count -ne $expected) {
                             throw "Wrong stacked item transfer for $seed"
                         }
                         $seenSeeds[$seed] = $true
                     }
-                    Write-Host 'PASS two distinct stack drops and one unconfirmed addition retained'
+                    Write-Host "PASS two distinct stack drops and $($coins.Count-2) offline additions retained"
+                }
+                $swaps = @{
+                    MAG_SWAP = 'removed original three-round magazine and kept same-seed one-round replacement.'
+                    ATTACHMENT_SWAP = 'removed original suppressor and kept same-seed offline replacement.'
+                }
+                foreach ($swap in $swaps.Keys) {
+                    if ([Environment]::GetEnvironmentVariable("RETUBED_COOP_TRIAL_$swap") -eq '1' -and
+                        @(Select-String -LiteralPath $peer.FullName -SimpleMatch "[Disconnect] PASS $($swaps[$swap])").Count -ne 1) {
+                        throw "Missing or repeated offline swap check $swap"
+                    }
                 }
                 $drawMode = $env:RETUBED_COOP_TRIAL_DRAW_TETHER
                 if ($drawMode -in '1','Left','Both','Swap') {
@@ -1126,7 +1147,7 @@ try {
         $summary = Get-Item "$($log.FullName).summary.txt" -ErrorAction SilentlyContinue
         if (!$summary -or $summary.LastWriteTime -lt $started -or
             !(Select-String -LiteralPath $summary.FullName -Pattern '^exceptions: 0 ' -Quiet)) {
-            if ($env:RETUBED_COOP_TRIAL_DRAW_TETHER -in '1','Left','Both','Swap' -or $env:RETUBED_COOP_TRIAL_STACK -eq '1' -or $env:RETUBED_COOP_TRIAL_POCKET_STACK -eq '1' -or $env:RETUBED_COOP_TRIAL_HAND_STACK -eq '1') {
+            if ($env:RETUBED_COOP_TRIAL_DRAW_TETHER -in '1','Left','Both','Swap' -or $env:RETUBED_COOP_TRIAL_STACK_REMAINDER -eq '1' -or $env:RETUBED_COOP_TRIAL_STACK -eq '1' -or $env:RETUBED_COOP_TRIAL_POCKET_STACK -eq '1' -or $env:RETUBED_COOP_TRIAL_HAND_STACK -eq '1') {
                 throw "Gear trial requires zero exceptions. Inspect $logs."
             }
             Write-Warning "Inspect the game exception summary in $logs."

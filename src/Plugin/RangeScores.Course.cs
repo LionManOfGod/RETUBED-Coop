@@ -204,6 +204,8 @@ namespace RetubedCoop
             obj.SetActive(on);
         }
 
+        internal static bool InRange => active != null;
+
         internal static void GuestShot(Vector3 eye)
         {
             var r = active;
