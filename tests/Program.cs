@@ -1275,6 +1275,7 @@ static partial class Program
         Loopback();
         Shots();
         ShotOwnership();
+        ShotScoring();
         FrozenGunIdentity();
         ExitRecovery();
     }

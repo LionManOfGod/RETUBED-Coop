@@ -185,7 +185,11 @@ namespace RetubedCoop
             }
             LastCount = shot.Count;
             Spawned++;
-            if (session.Sandbox) RangeScores.GuestShot(eye);
+            if (session.Sandbox)
+            {
+                var position = session.Tracks[shot.Player].ScoringHead(shot.TimeMilliseconds);
+                RangeScores.GuestShot(new Vector3(position.X,position.Y,position.Z));
+            }
             else if (session.CampaignEnabled || orderTrial) CreditPersonalShot(shot.Player,weapon);
         }
 

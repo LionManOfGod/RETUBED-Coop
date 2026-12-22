@@ -8,6 +8,58 @@ namespace RetubedCoop
         private uint? interruptedThrough;
         private uint? resumedAt;
 
+        // Only sandbox boundary scoring rewinds. Authority, reach and
+        // obstruction checks still use the current pose. Ten samples cover
+        // the 250 ms scoring window at the normal 33 ms send interval.
+        private const int ScoringWindowMs = 250;
+        private readonly (uint Stamp, TrackedPose Head)[] scoring = new (uint, TrackedPose)[10];
+        private int scoreNext, scoreCount;
+
+        private void RememberHead(PoseFrame frame, long now)
+        {
+            if (incapacitated || RestartingGuest)
+            {
+                scoreCount = 0;
+                return;
+            }
+            if (scoreCount > 0)
+            {
+                int gap = unchecked((int)(frame.TimeMilliseconds - Latest.TimeMilliseconds));
+                // Permit head motion plus up to 8 m/s of locomotion. Never
+                // interpolate across a jump, repeated timestamp or long gap.
+                float limit = .08f + .008f * gap;
+                if (gap <= 0 || gap > 100 || now - ReceivedAt > ScoringWindowMs ||
+                    ItemLease.DistanceSquared(frame.Head, Latest.Head) > limit * limit)
+                    scoreCount = 0;
+            }
+            scoring[scoreNext] = (frame.TimeMilliseconds, frame.Head);
+            scoreNext = (scoreNext + 1) % scoring.Length;
+            if (scoreCount < scoring.Length) scoreCount++;
+        }
+
+        internal (float X, float Y, float Z) ScoringHead(uint stamp)
+        {
+            var head = Latest.Head;
+            int age = unchecked((int)(Latest.TimeMilliseconds - stamp));
+            if (age > 0 && age <= ScoringWindowMs)
+            {
+                int index = (scoreNext + scoring.Length - 1) % scoring.Length;
+                for (int i = 1; i < scoreCount; i++)
+                {
+                    var newer = scoring[index];
+                    index = (index + scoring.Length - 1) % scoring.Length;
+                    var older = scoring[index];
+                    int elapsed = unchecked((int)(stamp - older.Stamp));
+                    if (elapsed < 0) continue;
+                    float t = elapsed / (float)unchecked(newer.Stamp - older.Stamp);
+                    var a = older.Head;
+                    var b = newer.Head;
+                    return (a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Z + (b.Z - a.Z) * t);
+                }
+            }
+            return (head.X, head.Y, head.Z);
+        }
+
         internal bool PredatesResume(uint stamp) =>
             resumedAt.HasValue && unchecked((int)(stamp-resumedAt.Value)) < 0;
 
@@ -23,7 +75,11 @@ namespace RetubedCoop
             if (Initialized && (incapacitated || phase != Life.Standing))
                 interruptedThrough = Latest.TimeMilliseconds;
             incapacitated = phase != Life.Standing;
-            if (incapacitated) ClearGreeting();
+            if (incapacitated)
+            {
+                scoreCount = 0;
+                ClearGreeting();
+            }
         }
 
         // A newer pose can be in flight at revival. The request itself must
@@ -129,6 +185,7 @@ namespace RetubedCoop
                 unchecked((int)(frame.TimeMilliseconds - interruptedThrough.Value)) > 1500)
                 interruptedThrough = null;
             MissingOutfit = null;
+            RememberHead(frame, now);
             Latest = frame;
             ReceivedAt = now;
             Initialized = true;
