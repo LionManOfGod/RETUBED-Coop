@@ -116,6 +116,7 @@ namespace RetubedCoop
                     throw new InvalidOperationException("Co-op requires isolated user data.");
                 smoke = Environment.GetEnvironmentVariable("RETUBED_COOP_SMOKE") == "1";
                 pair = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_PAIR") == "1";
+                ShuffleRequirement.Verify();
                 if (smoke)
                 {
                     Application.runInBackground = true;

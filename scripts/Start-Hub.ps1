@@ -125,6 +125,7 @@ if ($FacilityShuffle) { Copy-Item -LiteralPath $shuffleFile -Destination "$loade
 $menu = (!$Smoke -and !$HostAddress -and !$PSBoundParameters.ContainsKey('Session') -and !$PSBoundParameters.ContainsKey('BindAddress') -and (!$Combat -or $Campaign)) -or ($Pair -and $Campaign -and $env:RETUBED_COOP_TRIAL_MENU -eq '1')
 $variables = @{
     RETUBED_COOP_MENU = [int]$menu
+    RETUBED_COOP_REQUIRE_SHUFFLE = [int]$FacilityShuffle.IsPresent
     RETUBED_COOP_TAILSCALE = [int]$Tailscale.IsPresent
     RETUBED_COOP_PEERS = $privatePeers
     RETUBED_COOP_BANK = [int]$Bank.IsPresent
