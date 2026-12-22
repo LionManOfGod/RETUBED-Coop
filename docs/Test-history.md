@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 62 held weapons and sandbox restart
+
+Two isolated desktop clients on loopback ran the personal weapon changes in 932f8a1. Host `player_20261221_184538.log` and guest `player_20261221_184550.log` passed ReturnFire. Invalid ammunition gave zero credit. The live volley advanced Shoot once, matched speed 252.3658 and damaged the guard. Both clients reported final guest health 38.23172. The later reconnect receipt extension requires both peers to rebuild.
+
+The [sandbox restart trial](Sandbox-trials.md) passed on the same machine. Host `player_20261221_184709.log` and guest `player_20261221_184722.log` completed the same-course restart after simulated snapshot loss and returned with unchanged accounts. This run used normal scoring.
+
 ## Protocol 53 delayed controls
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.

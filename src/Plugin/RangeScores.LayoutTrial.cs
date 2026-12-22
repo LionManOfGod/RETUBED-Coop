@@ -12,6 +12,25 @@ namespace RetubedCoop
         private bool layoutRunning, layoutsDone;
 
         private readonly bool trialKits = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_KIT") == "1";
+        private readonly bool restartKits = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_KIT_RESTART") == "1";
+        private int lostFirst, lostRestart;
+        private bool sawFirstRun;
+
+        private bool DropKitSnapshot()
+        {
+            if (!fixture || !trialKits || !restartKits || layouts == null || layoutIndex >= layouts.Length ||
+                course != layouts[layoutIndex] || !course || !HasKit(course)) return false;
+            if (courseKit == 1)
+            {
+                lostFirst++;
+                return true;
+            }
+            if (kitChecks != 1) return false;
+            if (courseKit == 0 || !layoutRunning) return true;
+            if (courseKit != 2 || lostRestart >= 2) return false;
+            lostRestart++;
+            return true;
+        }
         private int kitChecks;
         private Storable[] firstGear;
 
@@ -73,10 +92,30 @@ namespace RetubedCoop
                     fixture = true;
                     manager.challengeSceneRunner.challengeDefinition = expected.challengeDefinition;
                     expected.Setup(fixedKit ? 1 : -1);
+                    if (restartKits && fixedKit && kitChecks == 0)
+                    {
+                        // Publish the running course before the delayed kit coroutine.
+                        ReleasePanel();
+                        if (course.doorLaser) course.doorLaser.TurnOffGrid();
+                        if (!session.PublishTargets(session.Targets, CaptureCourse()))
+                            throw new System.Exception("Missing initial running snapshot");
+                        layoutRunning = true;
+                    }
                     layoutAt = now;
                     return false;
                 }
                 if (now-layoutAt < 700) return false;
+                if (restartKits && fixedKit && kitChecks == 0)
+                {
+                    if (lostFirst == 0 || kitSerial != 1) return false;
+                    firstGear = Singleton<Player>.I.GetAllStorables().ToArray();
+                    if (firstGear.Length == 0) throw new System.Exception("Missing host kit before restart");
+                    kitChecks++;
+                    expected.Setup(1);
+                    layoutRunning = false;
+                    layoutAt = now;
+                    return false;
+                }
                 if (!layoutRunning)
                 {
                     ReleasePanel();
@@ -88,6 +127,16 @@ namespace RetubedCoop
             }
             else
             {
+                if (restartKits && fixedKit && kitChecks == 0)
+                {
+                    if (course != expected || coursePhase != 4 || session.TargetCount != StageTargets+1) return false;
+                    if (kitSerial != 0 || !EmptyLoadout(Singleton<Player>.I))
+                        throw new System.Exception("Guest equipped before restart");
+                    sawFirstRun = true;
+                    layoutRunning = true;
+                    kitChecks++;
+                    return false;
+                }
                 if (course != expected || session.TargetCount != StageTargets+1+(fixedKit ? 1 : 0)) return false;
                 if (course.doorLaser && (float)course.doorLaser.ActiveType != session.Targets[0].X) return false;
                 if (!layoutRunning)
@@ -126,6 +175,13 @@ namespace RetubedCoop
                     throw new System.Exception("Missing or replaced fixed kit gear");
                 firstGear = gear;
                 kitChecks++;
+                if (restartKits && kitChecks == 2)
+                {
+                    if (guest ? !sawFirstRun : lostFirst == 0 || lostRestart != 2)
+                        throw new System.Exception("Missing restart loss coverage");
+                    Debug.Log(guest ? "[Sandbox] PASS same-course restart empty guest received kit 2" :
+                        $"[Sandbox] PASS same-course restart host retained kit 1 dropped={lostFirst}+{lostRestart}");
+                }
             }
             Debug.Log($"[Sandbox] Layout {course.name} paper={paper.Length} steel={steel.Length} visible={visible} enable={course.gosToEnable.Length} disable={course.gosToDisableAfterStart.Length} open={!BarrierClosed()}");
             if (!guest)

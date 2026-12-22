@@ -84,7 +84,11 @@ namespace RetubedCoop
             if (course.doorLaser && header.X >= 0 && header.X <= (int)LaserGrid.Type.Barrier &&
                 (float)course.doorLaser.ActiveType != header.X)
                 course.doorLaser.SetActiveGrid((LaserGrid.Type)(int)header.X);
-            if (coursePhase != header.Kind)
+            // A restart can lose every setup snapshot. A new grant still
+            // identifies the reset even when both snapshots say "running".
+            bool restarted = grant != 0 && courseKit != grant;
+            if (grant != 0) courseKit = grant;
+            if (coursePhase != header.Kind || restarted)
             {
                 coursePhase = header.Kind;
                 foreach (var obj in course.gosToDisableAfterStart) if (obj) obj.SetActive(coursePhase == 3);

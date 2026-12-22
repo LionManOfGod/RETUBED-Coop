@@ -373,15 +373,39 @@ try {
                         Sort-Object LastWriteTime -Descending | Select-Object -First 1
                     if (!$peer -or $peer.LastWriteTime -lt $started) { throw 'Missing current guest log.' }
                 }
-                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Sandbox] PASS practical guest shot A=1 steel=1 shots=2' -Quiet)) {
+                $expectedA = 1
+                if ($env:RETUBED_COOP_TRIAL_PENALTIES -eq '1') {
+                    $expectedA = 0
+                    if (!$HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Sandbox] PASS first guest shot inside on no-shoot paper' -Quiet)) {
+                        throw 'Missing in-bounds paper shot before the guest moved outside for steel.'
+                    }
+                    $penalty = Select-String -LiteralPath $log.FullName -Pattern '^\[Sandbox\] PASS guest no-shoot=1 outside=1 penalties=[1-9]\d* score=-?\d+$' |
+                        Select-Object -Last 1
+                    if (!$penalty -or (!$HostAddress -and !(Select-String -LiteralPath $peer.FullName -SimpleMatch $penalty.Line -Quiet))) {
+                        throw 'Missing or inconsistent practical no-shoot and boundary penalties.'
+                    }
+                }
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "[Sandbox] PASS practical guest shot A=$expectedA steel=1 shots=2" -Quiet)) {
                     throw 'Missing shared practical course shot and steel score.'
                 }
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Sandbox] PASS guest spinner hit and reset' -Quiet)) {
                     throw 'Missing guest spinner impact, movement or reset.'
                 }
                 if ($env:RETUBED_COOP_TRIAL_KIT -eq '1') {
-                    foreach ($pattern in '^\[Sandbox\] Fixed kit layouts=\d+ empty=True$', '^\[Sandbox\] Applied fixed kit 1 ',
-                        '^\[Sandbox\] Skipped fixed kit 2:', '^\[Sandbox\] PASS fixed kits=\d+ preserved=[1-9]\d*$') {
+                    $kitPatterns = @('^\[Sandbox\] Fixed kit layouts=\d+ empty=True$', '^\[Sandbox\] PASS fixed kits=\d+ preserved=[1-9]\d*$')
+                    if ($env:RETUBED_COOP_TRIAL_KIT_RESTART -eq '1' -and $HostAddress) {
+                        $kitPatterns += '^\[Sandbox\] Applied fixed kit 2 ', '^\[Sandbox\] Skipped fixed kit 3:',
+                            '^\[Sandbox\] PASS same-course restart empty guest received kit 2$'
+                    } else {
+                        $kitPatterns += '^\[Sandbox\] Applied fixed kit 1 ', '^\[Sandbox\] Skipped fixed kit 2:'
+                        if ($env:RETUBED_COOP_TRIAL_KIT_RESTART -eq '1') {
+                            $kitPatterns += '^\[Sandbox\] PASS same-course restart host retained kit 1 dropped=[1-9]\d*\+2$'
+                            if (!(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Sandbox] PASS same-course restart empty guest received kit 2' -Quiet)) {
+                                throw 'Guest did not recover the second kit.'
+                            }
+                        }
+                    }
+                    foreach ($pattern in $kitPatterns) {
                         if (!(Select-String -LiteralPath $log.FullName -Pattern $pattern -Quiet)) {
                             throw "Missing fixed kit evidence matching $pattern."
                         }
