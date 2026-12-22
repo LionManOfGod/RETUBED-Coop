@@ -28,6 +28,43 @@ namespace RetubedCoop
             return true;
         }
 
+        // Probe every receipt before clearing hands or storage. A later
+        // native refusal can be retried against the same assembly history.
+        internal bool CanClearOriginal(uint token,uint sequence,SharedItems shared)
+        {
+            if (!weaponOriginals.TryGetValue(token,out var item)) return true;
+            if (item && shared.RegisteredItem(item)) return false;
+            if (!assemblies.ContainsKey(token))
+            {
+                if (!item) return true;
+                if (item.TryGetComponent<Magazine>(out var magazine))
+                    return CanReleaseMagazine(magazine,shared);
+                // Ordinary loot may need splitting out of a native stack.
+                return !item.GetComponent<SelfLoadingFirearm>() &&
+                    (item.Root == item || (item.throwable && item.throwable.parentMultiGrab));
+            }
+            try
+            {
+                ReconcileMagazine(token,sequence,item,shared,preflight:true);
+                return true;
+            }
+            catch (NativeGearPendingException) { return false; }
+        }
+
+        private static bool CanReleaseMagazine(Magazine magazine,SharedItems shared)
+        {
+            if (!magazine.TryGetComponent<Interactable>(out var body) || shared.RegisteredItem(body)) return false;
+            var well = magazine.currentMagazineWell;
+            if (!well) return body.Root == body || (body.throwable && body.throwable.parentMultiGrab);
+            var group = body.virtualRigidbody ? body.virtualRigidbody.parent : null;
+            if (well.CurrentMagazine != magazine || !group || !group.root ||
+                !group.root.GetComponent<FirearmBase>()) return false;
+            foreach (var member in group.childBodies)
+                if (!member || !member.TryGetComponent<Interactable>(out var part) || shared.RegisteredItem(part))
+                    return false;
+            return true;
+        }
+
         // A loose magazine can have been inserted into another player's
         // confirmed gun or an entirely local gun while offline. Never follow
         // its compound root to remove a weapon that wasn't in the receipt.
@@ -37,27 +74,33 @@ namespace RetubedCoop
             var well = magazine.currentMagazineWell;
             if (well && (well.CurrentMagazine != magazine || !well.RemoveMagazine(false,false,false) ||
                 magazine.currentMagazineWell || well.CurrentMagazine == magazine))
-                throw new InvalidOperationException("Cannot release transferred magazine.");
+                throw new NativeGearPendingException("Cannot release transferred magazine.");
             if (item.Root != item)
-                throw new InvalidOperationException("Transferred magazine is still part of another assembly.");
+                throw new NativeGearPendingException("Transferred magazine is still part of another assembly.");
         }
 
-        private void ReconcileMagazine(uint token,uint? sequence,Interactable item,SharedItems shared)
+        private void ReconcileMagazine(uint token,uint? sequence,Interactable item,SharedItems shared,bool preflight=false)
         {
             if (!sequence.HasValue || !assemblies.TryGetValue(token,out var history)) return;
             int index = history.Count-1;
             while (index >= 0 && unchecked((int)(sequence.Value-history[index].First)) < 0) index--;
-            if (index < 0) throw new InvalidOperationException("No matching magazine history for transferred gun.");
+            if (index < 0) throw new NativeGearPendingException("No matching magazine history for transferred gun.");
             var original = history[index].Magazine;
-            var well = item ? item.GetComponent<SelfLoadingFirearm>().GetMagazineWell(0) : null;
+            var gun = item ? item.GetComponent<SelfLoadingFirearm>() : null;
+            if (item && !gun) throw new NativeGearPendingException("Missing transferred firearm.");
+            var well = gun ? gun.GetMagazineWell(0) : null;
             var current = well ? well.CurrentMagazine : null;
-            ReconcileAttachments(item,current,history[index].Parts,shared);
+            if ((current && !CanReleaseMagazine(current,shared)) ||
+                (original && original != current && !CanReleaseMagazine(original,shared)))
+                throw new NativeGearPendingException("Cannot isolate transferred magazine.");
+            ReconcileAttachments(item,current,history[index].Parts,shared,preflight);
+            if (preflight) return;
             if (current && current != original)
             {
                 // The replacement stays local. Release it before consuming the
                 // gun, which otherwise destroys every member still attached.
                 if (!well.RemoveMagazine(false,false,false) || well.CurrentMagazine || current.currentMagazineWell)
-                    throw new InvalidOperationException("Cannot release replacement magazine.");
+                    throw new NativeGearPendingException("Cannot release replacement magazine.");
                 if (current.TryGetComponent<Storable>(out var loose) &&
                     !loose.IsInStorage && !loose.interactable.Root.IsBeingHeld)
                     ReleaseRemainder(loose,0);
@@ -66,7 +109,7 @@ namespace RetubedCoop
             {
                 var body = original.GetComponent<Interactable>();
                 if (!body || shared.RegisteredItem(body))
-                    throw new InvalidOperationException("Missing private magazine for transferred gun.");
+                    throw new NativeGearPendingException("Missing private magazine for transferred gun.");
                 if (body.throwable && body.throwable.parentMultiGrab) SplitTransferred(body.throwable);
                 DetachTransferredMagazine(body);
                 var stored = body.GetComponent<Storable>();

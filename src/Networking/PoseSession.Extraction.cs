@@ -213,7 +213,14 @@ namespace RetubedCoop
                 {
                     if (step != Step.Extract || ReleaseItem == null || FinishPack == null) return false;
                     if (now < t.RetrySaveAt) return true;
-                    if (ReleaseItem(player,item,Side.None,true,now)) t.State = Step.Done;
+                    // A failed write made no durable change. The guest can
+                    // lose interaction rights before the next attempt.
+                    if (t.SaveFailures != 0 && !CanInteract(player))
+                    {
+                        FinishPack(item,false);
+                        t.State = Step.Rejected;
+                    }
+                    else if (ReleaseItem(player,item,Side.None,true,now)) t.State = Step.Done;
                     else if (++t.SaveFailures < 3)
                     {
                         t.RetrySaveAt = now+500;

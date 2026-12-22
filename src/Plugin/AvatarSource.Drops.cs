@@ -229,7 +229,7 @@ namespace RetubedCoop
                         grid.Remove(item);
                         ReleaseRemainder(item,loose++);
                     }
-                    if (!grid.IsEmpty) return;
+                    if (!grid.IsEmpty) throw new NativeGearPendingException("Empty the backpack to reconnect.");
                 }
                 packGrids.Remove(stored);
                 if (trialHat) Debug.Log("[Disconnect] Cleared guest backpack grids.");

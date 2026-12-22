@@ -37,7 +37,7 @@ namespace RetubedCoop
         private static MountedParts ReadMountedParts(Interactable item,Magazine magazine,SharedItems shared)
         {
             if (!TryReadMountedParts(item,magazine,shared,out var parts))
-                throw new InvalidOperationException("Cannot identify every private member of the transferred weapon.");
+                throw new NativeGearPendingException("Cannot identify every private member of the transferred weapon.");
             return parts;
         }
 
@@ -85,31 +85,34 @@ namespace RetubedCoop
             if (!part.TryGetComponent<Interactable>(out var body) || shared.RegisteredItem(body) ||
                 part.HasSubAttachments() || part.Attached || body.Root != body ||
                 (body.virtualRigidbody && body.virtualRigidbody.parent))
-                throw new InvalidOperationException("Transferred accessory is not a loose private item.");
+                throw new NativeGearPendingException("Transferred accessory is not a loose private item.");
             return body;
         }
 
-        private void ReconcileAttachments(Interactable item,Magazine magazine,MountedParts confirmed,SharedItems shared)
+        private void ReconcileAttachments(Interactable item,Magazine magazine,MountedParts confirmed,SharedItems shared,bool preflight)
         {
             var actual = ReadMountedParts(item,magazine,shared);
             if (actual.SameAs(confirmed)) return;
             // A semi-permanent child's Detach can remove its parent instead.
             // Never detach across an unconfirmed branch of the mount tree.
             if (!confirmed.CanSeparate || !actual.CanSeparate)
-                throw new InvalidOperationException("Cannot safely separate changed weapon attachments.");
+                throw new NativeGearPendingException("Cannot safely separate changed weapon attachments.");
             var original = confirmed.Members.Length == 0 ? null : confirmed.Members[0];
             var oldBody = original ? PrivateLeaf(original,shared) : null;
             if (actual.Members.Length != 0)
             {
                 var replacement = actual.Members[0];
-                if (!replacement.TryGetComponent<Storable>(out var loose) || !replacement.Detach(false))
-                    throw new InvalidOperationException("Cannot release the offline accessory.");
+                if (!replacement.TryGetComponent<Storable>(out var loose))
+                    throw new NativeGearPendingException("Offline accessory has no storage component.");
+                if (preflight) return;
+                if (!replacement.Detach(false))
+                    throw new NativeGearPendingException("Cannot release the offline accessory.");
                 var body = PrivateLeaf(replacement,shared);
                 if (ReadMountedParts(item,magazine,shared).Members.Length != 0)
-                    throw new InvalidOperationException("Unexpected weapon membership after detachment.");
+                    throw new NativeGearPendingException("Unexpected weapon membership after detachment.");
                 if (!body.IsBeingHeld && !loose.IsInStorage) ReleaseRemainder(loose,1);
             }
-            if (!oldBody) return;
+            if (preflight || !oldBody) return;
             var stored = oldBody.GetComponent<Storable>();
             if (stored && stored.IsHarnessed) stored.ClearHarnessed();
             if (stored && stored.IsInStorage) stored.inStorage.Remove(stored);

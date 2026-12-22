@@ -3,10 +3,32 @@ using System.Collections.Generic;
 
 namespace RetubedCoop
 {
+    internal sealed class NativeGearPendingException : InvalidOperationException
+    {
+        internal NativeGearPendingException(string message) : base(message) { }
+    }
+
     public sealed partial class PoseSession
     {
         internal Func<ulong,int,uint,int,TrackedPose,bool> DropWearable;
         internal Action<uint,uint> RemoveWearable;
+        internal Func<uint,uint,bool> CanRemoveWearable;
+        internal Action<string> GearBlocked;
+        private uint? blockedAnchor;
+        internal bool WaitingForGear => blockedAnchor.HasValue;
+
+        private bool CanClearWear()
+        {
+            if (restoringAnchor || CanRemoveWearable == null) return true;
+            uint sequence = PosePacket.Read(incoming,68+Appearance.DropSlots*4);
+            for (int i=0; i<Appearance.DropSlots; i++)
+            {
+                uint token = PosePacket.Read(incoming,68+i*4);
+                if (token != 0 && !transferredWear.Contains((LocalId,token)) &&
+                    !CanRemoveWearable(token,sequence)) return false;
+            }
+            return true;
+        }
         private sealed class WearReceipt
         {
             internal readonly uint[] Tokens = new uint[Appearance.DropSlots];

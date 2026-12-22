@@ -16,7 +16,8 @@ namespace RetubedCoop
 
         internal Action<TrackedPose,float> RestorePosition;
         private readonly byte[] resumePacket = new byte[72+Appearance.DropSlots*4];
-        private uint? restoredSequence;
+        private uint? restoredSequence, offeredAnchor;
+        private uint offeredMask;
         private uint restoredThrough;
 
         // A new pose from the original party endpoint requests a return. Keep
@@ -74,18 +75,44 @@ namespace RetubedCoop
                 owner != LocalId || !localFrame.Head.IsValid) return false;
             uint anchor = PosePacket.Read(incoming,32);
             if (unchecked((int)(localFrame.Sequence-anchor)) <= 0) return false;
+            if (offeredAnchor.HasValue && unchecked((int)(anchor-offeredAnchor.Value)) < 0) return false;
+            var head = PosePacket.ReadPose(incoming,36);
+            float height = PosePacket.ReadFloat(incoming,64);
+            if (!head.IsValid || !(height >= .3f && height <= 3f)) return false;
+            // An anchor can gain transfers at grace expiry. A delayed copy
+            // from before that point must never bypass a blocked removal.
+            uint offered = 0;
+            for (int i=0; i<Appearance.DropSlots; i++)
+            {
+                uint token = PosePacket.Read(incoming,68+i*4);
+                if (token > 1024) return false;
+                if (token != 0) offered |= 1u << i;
+            }
+            if (offeredAnchor == anchor && (offered & offeredMask) != offeredMask) return false;
+            bool expanded = offeredAnchor == anchor && offered != offeredMask;
+            offeredAnchor = anchor;
+            offeredMask = offered;
+            bool Block(string reason)
+            {
+                if (blockedAnchor != anchor) GearBlocked?.Invoke(reason);
+                blockedAnchor = anchor;
+                return false;
+            }
+            if (!CanClearWear()) return Block("Restore the original weapon assembly to reconnect.");
             if (restoredSequence != anchor)
             {
-                if (restoredSequence.HasValue && unchecked((int)(anchor-restoredSequence.Value)) <= 0) return false;
-                var head = PosePacket.ReadPose(incoming,36);
-                float height = PosePacket.ReadFloat(incoming,64);
-                if (!head.IsValid || !(height >= .3f && height <= 3f)) return false;
                 ClearConversation();
                 RestorePosition?.Invoke(head,height);
                 restoredThrough = localFrame.Sequence;
                 restoredSequence = anchor;
             }
-            uint mask = ClearWear();
+            uint mask;
+            try { mask = ClearWear(); }
+            catch (NativeGearPendingException error) { return Block(error.Message); }
+            // A native detach can fail after teleport. Ignore all poses from
+            // the unresolved interval and acknowledge only a complete batch.
+            if (expanded || blockedAnchor == anchor) restoredThrough = localFrame.Sequence;
+            blockedAnchor = null;
             PosePacket.WriteHeader(resumePacket,session,room,restoringAnchor ? (byte)55 : (byte)47,LocalId);
             PosePacket.Write(resumePacket,32,anchor);
             PosePacket.Write(resumePacket,36,restoredThrough);

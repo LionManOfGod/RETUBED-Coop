@@ -20,6 +20,7 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, HeldGunView[]> guns = new Dictionary<ulong, HeldGunView[]>();
         private readonly List<ulong> removed = new List<ulong>();
         private AvatarSource appearance;
+        private readonly GearRecoveryPrompt recoveryPrompt = new GearRecoveryPrompt();
         private bool trialLook, capturedLook, sawDraw;
         private readonly Dictionary<ulong, PlayerView> viewsByPlayer = new Dictionary<ulong, PlayerView>();
         private PoseSession session;
@@ -304,7 +305,7 @@ namespace RetubedCoop
                 else if (menu && session?.CampaignSeed == null) UpdateStation(now);
                 else CloseStation();
                 if (session == null && (!smoke || !menu)) return;
-                if (smoke && now > (CampaignTravel.FullTrial ? 1200000 : RejoinTrial != null || CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && session.StageNumber > 0 ? 300000 : pair ? 180000 : 90000))
+                if (smoke && now > (CampaignTravel.FullTrial ? 1200000 : RejoinTrial != null || CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && (session.StageNumber > 0 || sandboxReturn || session.Sandbox) ? 300000 : pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (session == null) return;
                 difficulty?.Tick(now);
@@ -320,6 +321,7 @@ namespace RetubedCoop
                         return;
                     }
                     session.Pump(now);
+                    if (guest) recoveryPrompt.Update(player,session.WaitingForGear);
                     UpdateGuestReturn();
                     if (campaign.Rejoining != null && session.TravelFailed && (!smoke || RejoinTrial == "offline"))
                     {
@@ -475,6 +477,8 @@ namespace RetubedCoop
                         }
                         if (guest)
                         {
+                            session.CanRemoveWearable = (token,sequence) => appearance.CanClearOriginal(token,sequence,shared);
+                            session.GearBlocked = reason => Logger.LogWarning("Waiting for transferred gear. " + reason);
                             session.RemoveWearable = (token,sequence) => appearance.ClearOriginal(token,shared,sequence);
                             var retained = session.TakeRetained();
                             if (retained != null)
@@ -1466,9 +1470,10 @@ namespace RetubedCoop
             fire = null;
             enemies?.Dispose();
             enemies = null;
-            if (session != null) { session.DropWearable = null; session.RemoveWearable = null; session.SpawnPersonal = null; }
+            if (session != null) { session.DropWearable = null; session.RemoveWearable = null; session.CanRemoveWearable = null; session.GearBlocked = null; session.SpawnPersonal = null; }
             appearance?.CleanupTrial();
             appearance = null;
+            recoveryPrompt.Dispose();
             player = null;
             appliedRevision = null;
             health.Clear();

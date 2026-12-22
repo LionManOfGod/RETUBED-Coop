@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 62 blocked gear and extraction retries
+
+The 122 automated groups include delayed empty and older position replies during gear cleanup. A simulated busy item blocked the whole batch before teleport. A later native refusal stopped cleanup before removing the carrier. Retrying removed only the remaining items and waited for a new pose. The in-game wrist message still needs headset verification. See [gear recovery](Gear-trials.md).
+
+A separate extraction case revoked interaction rights after a failed save. The original returned to the world once without another write. Duplicate requests and a restarted guest did not create a stash copy. An already committed extraction stayed committed.
+
 ## Protocol 62 abandoned loot
 
 Two desktop clients on loopback repeated a completed campaign with `RepeatCampaign.ps1 -Extract -Reward` and seed `-2000510018`. Host `player_20261221_191606.log` and guest `player_20261221_191618.log` matched Infected Reach. The host left a second container of the same model loose. Each account recorded only its own extraction seed once. Neither contained the abandoned seed or the earlier withdrawn item. Early extraction scored 1705. Story and generated payouts matched. `ReopenRewards.ps1` restored verified backups to fresh profiles. Host `player_20261221_191808.log` and guest `player_20261221_191820.log` confirmed earlier progress, spending and both rewards without replay.

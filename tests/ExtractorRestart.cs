@@ -8,7 +8,7 @@ static partial class Program
 {
     static void ExtractorRestart()
     {
-        foreach (string interruption in new[] { "reserved", "stored", "save failed", "committed", "drawn" })
+        foreach (string interruption in new[] { "reserved", "stored", "save failed", "revoked", "committed", "drawn" })
         {
             var key = Guid.NewGuid();
             var profile = Guid.NewGuid();
@@ -49,7 +49,7 @@ static partial class Program
             };
             host.ReleaseItem = (owner,item,hand,extract,now) => {
                 attempts++;
-                if (interruption == "save failed") return false;
+                if (interruption == "save failed" || (interruption == "revoked" && attempts == 1)) return false;
                 Check(reserved.Remove(item) && (extract ? stash : world).Add(item),"single release");
                 return true;
             };
@@ -77,7 +77,18 @@ static partial class Program
                 {
                     bool extract = interruption != "drawn";
                     Check(old.LeaveGrid(2,1,89,200,Side.Left,extract),"private exit request");
-                    Pump(host,210); // kill the guest before it sees a result
+                    Pump(host,210);
+                    if (interruption == "revoked")
+                    {
+                        Check(attempts == 1 && reserved.Contains(2),"first write failed while standing");
+                        host.AllowInteraction = id => id != ticket.Player;
+                        old.Pump(720);
+                        old.Pump(880); // queue a duplicate before the rejection arrives
+                        PumpUntil(host,890,() => world.Contains(2) || stash.Contains(2),"retry received");
+                        Check(attempts == 1 && world.SetEquals(new uint[]{2}) && stash.Count == 0,
+                            "lost permission returns the original once without retrying the save");
+                        host.AllowInteraction = null;
+                    }
                 }
             }
             old.Dispose();
@@ -112,6 +123,6 @@ static partial class Program
             Store(fresh,3,3800);
             Check(recalls == 0 && reserved.SetEquals(new uint[]{3}),"fresh transfer sequence after "+interruption);
         }
-        Console.WriteLine("PASS guest restart during extractor reservation, private storage, failed save, committed save and draw");
+        Console.WriteLine("PASS guest restart during extractor reservation, private storage, failed save, revoked retry, committed save and draw");
     }
 }

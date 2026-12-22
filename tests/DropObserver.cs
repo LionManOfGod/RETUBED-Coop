@@ -1,5 +1,7 @@
 using System;
 using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
 using System.Threading;
 using RetubedCoop;
 
@@ -295,6 +297,113 @@ static partial class Program
         Pump(216250);
         Check(hands==6 && cleared=="2928" && !host.Parked(guest.LocalId),
             "a newer shared grip supersedes only the left stack");
+        // A busy native slot must defer the whole receipt, including the
+        // already removable pocket item and the position correction.
+        gear.LeftStack = gear.RightStack = 0;
+        gear.Count = 2;
+        gear.Worn[3] = 91;
+        gear.WearTokens[3] = 30;
+        gear.PocketMasks[3] = 3;
+        var anchor = Frame(24,216500);
+        guest.Publish(anchor);
+        guest.PublishLook(gear,0);
+        guest.PublishPersonal(gear,0,31,81,new ExtractedItem(401));
+        guest.PublishPersonal(gear,1,32,81,new ExtractedItem(402));
+        Pump(216510);
+        int spawned = 0, refused = 0, restored = 0;
+        bool busy = true;
+        cleared = "";
+        host.SpawnPersonal = (_,_,_) => { spawned++; return true; };
+        host.DropWearable = (_,slot,_,_,_) =>
+        {
+            Check(slot==3 && spawned==2,"both items transfer before the belt");
+            spawned++;
+            return true;
+        };
+        int warnings = 0;
+        guest.GearBlocked = _ => warnings++;
+        guest.CanRemoveWearable = (token,sequence) =>
+        {
+            Check(sequence==gear.Sequence[0] && token>=30 && token<=32,"preflight only the current receipt");
+            if (!busy || token!=31) return true;
+            refused++;
+            return false;
+        };
+        guest.RestorePosition = (head,_) =>
+        {
+            Check(!busy && head.Equals(anchor.Head),"teleport only to the approved anchor");
+            restored++;
+        };
+        // Delay an actual pre-deadline response until the host has already
+        // sent the final receipt for the same frozen pose.
+        var socketField = typeof(PoseSession).GetField("socket",BindingFlags.Instance | BindingFlags.NonPublic);
+        var client = (Socket)socketField.GetValue(guest);
+        var server = (Socket)socketField.GetValue(host);
+        byte[] CaptureOffer(uint sequence,uint time)
+        {
+            guest.Publish(Frame(sequence,time));
+            var buffer = new byte[1200];
+            int length = 0;
+            PumpUntil(host,time,() =>
+            {
+                while (client.Poll(0,SelectMode.SelectRead))
+                {
+                    length = client.Receive(buffer);
+                    if (length>=4 && buffer[3]==46) return true;
+                }
+                return false;
+            },"missing resume response for pose "+sequence);
+            Array.Resize(ref buffer,length);
+            return buffer;
+        }
+        var empty = CaptureOffer(25,245900);
+        Check(PosePacket.Read(empty,32)==anchor.Sequence && PosePacket.Read(empty,68+Appearance.DropSlots*4)==0 &&
+            spawned==0,"pre-deadline response has no transfers");
+        Pump(246510);
+        server.SendTo(CaptureOffer(26,246600),guest.LocalEndpoint);
+        PumpUntil(guest,246601,() => warnings==1,"blocked receipt arrived");
+        guest.Publish(Frame(27,246700));
+        Pump(246700);
+        Check(warnings==1 && refused==1 && cleared=="" && restored==0 && spawned==3 && host.Parked(guest.LocalId),
+            "one blocked pocket prevents partial removal, teleport and acknowledgement");
+        long beforeReplay = guest.Rejected;
+        server.SendTo(empty,guest.LocalEndpoint);
+        PosePacket.Write(empty,32,anchor.Sequence-1);
+        server.SendTo(empty,guest.LocalEndpoint);
+        PumpUntil(guest,246750,() => guest.Rejected>=beforeReplay+2,"both stale offers arrived");
+        Check(guest.Rejected==beforeReplay+2 && warnings==1 && restored==0 && cleared=="",
+            "neither a shrinking receipt nor an earlier anchor can bypass blocked preflight");
+        busy = false;
+        int attempts = 0;
+        guest.RemoveWearable = (token,sequence) =>
+        {
+            Check(sequence==gear.Sequence[0],"retry retains the original outfit sequence");
+            if (token==31 && ++attempts==1) throw new NativeGearPendingException("Native release is still busy.");
+            cleared += token.ToString();
+        };
+        server.SendTo(CaptureOffer(28,246800),guest.LocalEndpoint);
+        PumpUntil(guest,246801,() => attempts==1,"first native cleanup attempted");
+        Check(attempts==1 && restored==1 && cleared=="32" && host.Parked(guest.LocalId),
+            "mid-apply refusal leaves the dependent belt untouched");
+        // Queue two retries before either acknowledgement reaches the host.
+        var firstRetry = CaptureOffer(29,247000);
+        var secondRetry = CaptureOffer(30,247200);
+        long guestAccepted = guest.Accepted, hostAccepted = host.Accepted;
+        server.SendTo(firstRetry,guest.LocalEndpoint);
+        server.SendTo(secondRetry,guest.LocalEndpoint);
+        PumpUntil(guest,247210,() => guest.Accepted>=guestAccepted+2,"both cleanup retries arrived");
+        PumpUntil(host,247220,() => host.Accepted>=hostAccepted+2,"both cleanup acknowledgements arrived");
+        Check(host.Parked(guest.LocalId) && attempts==2 && restored==1 && cleared=="323130",
+            "retries retire both items and belt once but still require a corrected pose");
+        guest.Publish(Frame(30,247200));
+        long beforeStalePose = host.Rejected;
+        PumpUntil(host,247250,() => host.Rejected>beforeStalePose || !host.Parked(guest.LocalId),"stale pose arrived");
+        Check(host.Parked(guest.LocalId),"replayed pose from unresolved cleanup cannot reactivate the guest");
+        guest.Publish(Frame(31,247300));
+        PumpUntil(host,247300,() => !host.Parked(guest.LocalId),"corrected pose arrived");
+        Check(!host.Parked(guest.LocalId) && spawned==3 && restored==1 && cleared=="323130",
+            "fresh pose resumes after successful removal with no duplicate drops");
+        Console.WriteLine("PASS blocked preflight, delayed empty response and interrupted native cleanup retry");
         Console.WriteLine("PASS dual handheld stack drop positions and carrier conflict checks");
         Console.WriteLine("PASS visible pocket stack with duplicate member delivery");
         Console.WriteLine("PASS equal-seed stack members, duplicate delivery and partial drop recovery");

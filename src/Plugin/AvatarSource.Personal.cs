@@ -147,7 +147,7 @@ namespace RetubedCoop
             // Dissolving a held pair invokes the native drop and re-grab path.
             DownedFireGate.WithHandCollider(stored.interactable.MainHoldingHand, () => stack.RemoveChild(child));
             if (child.IsMultiGrabChild || child.interactable.Root != child.interactable)
-                throw new InvalidOperationException("Confirmed drop is still attached to a stack.");
+                throw new NativeGearPendingException("Confirmed drop is still attached to a stack.");
             if (storage == null || !rest || rest.IsInStorage || rest.interactable.IsBeingHeld) return;
             if (storage is GridStorage grid && grid.DumpStore(rest,false)) return;
             if (storage is Pocket pocket && pocket.CanStore(rest)) { pocket.Store(rest,false); return; }

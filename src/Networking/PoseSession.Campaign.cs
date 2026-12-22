@@ -156,7 +156,7 @@ namespace RetubedCoop
             outgoingRepair.Seen = 0;
             backupLength = 0;
             nextRenewal = 0;
-            restoredSequence = null;
+            restoredSequence = blockedAnchor = offeredAnchor = null;
             inactive.Clear();
             routes.Clear();
             requestUntil = 0;
