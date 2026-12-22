@@ -680,6 +680,12 @@ and saves a panel image as `stash.png` in each test profile.
 
 ## Store checkout
 
+When you connect through the Lobby, the host's co-op campaign determines
+which rescued Hub merchants appear. Your own unlocks return on disconnect.
+Put down shop items and close shop conversations before changing rooms.
+If someone is holding a scanner during disconnect, the station waits for
+release before accepting another connection.
+
 In campaign co-op, the host supplies the stock and discounted prices.
 Hold a box with its barcode facing the counter scanner, or scan it with
 the handheld reader in your other hand. Keep holding it until checkout
@@ -692,7 +698,8 @@ Hub purchases save remaining stock in the host's co-op slot. Each shop
 follows its native restock rule. Some refresh every visit, some after a
 successful level or when sold out, and some never refresh. A wipe
 preserves stock at shops that require a successful level. When the slot
-has no stock record, the host's current shelves seed the co-op shop.
+has no stock record for a rescued merchant, the host generates that
+shop's co-op inventory separately from the original shelves.
 Disconnecting reveals the original solo boxes. If the host closes during
 a Hub payment, reopening the slot refunds an unfinished debit. Completed
 purchases stay charged. Uncollected Hub items return at their shop when

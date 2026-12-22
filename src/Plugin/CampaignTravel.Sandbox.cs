@@ -20,7 +20,8 @@ namespace RetubedCoop
                 patch.Patch(method, prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(SandboxExit)));
         }
 
-        private static bool AllowSandbox() => active == null || (!active.client && !active.reservedLoadout && !active.network.CampaignSeed.HasValue &&
+        private static bool AllowSandbox() => active == null || (!active.client && !active.PanelGrinding &&
+            !active.reservedLoadout && !active.network.CampaignSeed.HasValue &&
             active.network.ProfilesReady && active.network.Tracks.Count > 0);
 
         private static bool SandboxExit()

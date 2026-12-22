@@ -30,6 +30,13 @@ namespace RetubedCoop
 
         private void UpdateStation(long now)
         {
+            if (campaign?.PanelGrinding == true)
+            {
+                // Never tear down the campaign hooks in the middle of the
+                // native launch. LateUpdate still pumps the existing party.
+                if (station != null && station.Visible) station.ShowShopWait("Launching campaign...");
+                return;
+            }
             if (station == null || !station.Visible)
             {
                 if (now < nextLookup) return;

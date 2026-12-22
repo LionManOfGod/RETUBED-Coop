@@ -223,15 +223,18 @@ foreach ($plan in @(@{},@{Work='C2';Related=$true},@{Work='C3';Related=$true},
         !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 for both local directions') -or
         !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 -HostCheckpoint <starter> -Repeat') -or
         !$shop[0].Action.Contains('./tests/BuildMenuExercise.ps1') -or
-        !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -HeldScanner') -or
+        !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -HeldScanner,') -or
         $commands.IndexOf('BuildMenuExercise.ps1') -gt $commands.IndexOf('CheckMenuShop.ps1') -or
-        [regex]::Matches($commands,'CheckMenuShop\.ps1').Count -ne 2 -or
+        [regex]::Matches($commands,'CheckMenuShop\.ps1').Count -ne 5 -or
+        !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -SwapRoles -NativeStarter') -or
+        !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -Travel') -or
+        !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -ActiveQuit') -or
         !$shop[0].Action.Contains('./tests/CheckMenuShop.ps1 -HostCheckpoint <starter> -HeldScanner -SwapRoles') -or
         !$shop[0].Action.Contains($checkout) -or !$shop[0].Action.Contains($replay) -or
         $shop[0].Action.IndexOf($checkout) -gt $shop[0].Action.IndexOf($sale) -or
         $shop[0].Action.IndexOf($sale) -gt $shop[0].Action.IndexOf($replay) -or
         !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 -EmptyHostSlot')) {
-        throw 'Expected one Starter release and eight Hub shop pairs with one checkout before its cold replay.'
+        throw 'Expected one Starter release and eleven Hub shop pairs with one checkout before its cold replay.'
     }
 }
 $merchants = @($doors | Where-Object Session -eq 'Merchant rooms')

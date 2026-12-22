@@ -2,6 +2,40 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 host shops in the Lobby
+
+On December 22, 2026, build
+`4B38601D4699530ECABCAF6B4C3F7F1A017EE0189BB26971812ADACC54D7963D`
+used normal station shop activation with smoke mode off. The companion
+plugin drove desktop inputs on private loopback in two isolated installs
+of the loader. Each pair preserved the source checkpoint and 18 solo
+entries across four roots. Local checks with `-Compatibility -TwoWorkers`
+passed in 124 seconds on that build (`lobbyParallel72.log`). The two
+processes took 34 and 58 seconds for 30 synthetic suites. Launch checks,
+solo guards, builds and network tests remained serial.
+
+- At 040141/040153 the host entered the campaign panel's proximity area,
+  chose a free loadout and launched Upper Reach with seed -2000510018.
+  Both clients omitted the already rescued Starter room. Host exit 2
+  returned both to fresh Hub scenes with the same profiles, campaign and
+  Starter visibility. Both disconnected cleanly (`liveTravel72d.log`).
+- At 040335/040347 the host quit with the guest still connected. The
+  application quit callback wrote one forced checkpoint. Destruction did
+  not write again. The backup matched the previous primary and both clients
+  exited cleanly (`liveQuit72a.log`). The two snapshots had identical
+  contents. The write count comes from callback observation. Earlier
+  cancelled travel exposed a duplicate shutdown save after native flag
+  disposal. A failed initial save remains a separate case.
+
+Earlier build `B1D1C2D639B79E7C0CEB86896855FE16375E888570010A1BADABE1DBB2E9F942`
+passed the same trip at 035741/035753 (`travel72c.log`). At 035922/035934
+both disposable profiles started with a native Starter unlock. The empty
+second host slot hid both sellers. The original actors and inventory
+returned on disconnect, with 21 original boxes on the first host and 15
+on the other peer (`nativeSwap72a.log`). The tests use scripted movement,
+panel selection and exit activation. Physical VR controls and separate
+PCs remain unverified.
+
 ## Protocol 72 Lobby shop lifecycle
 
 On December 22, 2026, the isolated station pair at 033841/033853

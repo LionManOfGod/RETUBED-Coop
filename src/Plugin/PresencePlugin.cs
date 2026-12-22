@@ -233,10 +233,9 @@ namespace RetubedCoop
                 menu = Environment.GetEnvironmentVariable("RETUBED_COOP_MENU") == "1";
                 InstallShopTrial();
                 PrepareShopRepeat();
-                // Opt in per redirected launch until station, travel and checkout
-                // have all been exercised together on the release candidate.
-                if (menu && !smoke && !shopTrial && launchId != Guid.Empty &&
-                    Environment.GetEnvironmentVariable("RETUBED_COOP_MENU_SHOPS") == launchId.ToString("D"))
+                // Observe native Store.Start before a direction is chosen.
+                // Claim only the specific station connection in Connect.
+                if (menu && !smoke)
                 {
                     HubShopRuntime.ObserveMenu(launchId,profileFolder);
                     menuShops = shopObserver = true;
@@ -361,11 +360,20 @@ namespace RetubedCoop
         private long wipeAt, hubVerifiedAt;
 
         // A previous Hub can still own an async restock job. Keep the new
-        // route only, never a reference to the retired socket or shop scope.
-        private (IPAddress Address,IPEndPoint Host,Guid Key)? pendingShopReturn;
+        // route bound to this exact destination, never the retired socket or scope.
+        private (IPAddress Address,IPEndPoint Host,Guid Key,HubManager Hub,int Scene)? pendingShopReturn;
 
         private void ReopenHub(long now)
         {
+            // Let the destination finish activating before observing a later
+            // scene transition as cancellation of its pending route.
+            HubManager hub = null;
+            if (menuShops)
+            {
+                if (FLSceneManager.IsLoadingNewScene) return;
+                hub = UnityEngine.Object.FindFirstObjectByType<HubManager>();
+                if (!hub || hub.gameObject.scene != SceneManager.GetActiveScene()) return;
+            }
             sandboxReturn = session.Sandbox;
             successfulReturn = session.Extracted;
             var key = session.ReturnSession;
@@ -374,10 +382,52 @@ namespace RetubedCoop
             StopSession();
             if (menuShops && !HubShopRuntime.DrainStopped())
             {
-                pendingShopReturn = (address,endpoint,key);
+                pendingShopReturn = (address,endpoint,key,hub,hub.gameObject.scene.handle);
                 return;
             }
             OpenReturnRoute(now,address,endpoint,key);
+        }
+
+        private bool HandleShopReturn(long now)
+        {
+            if (pendingShopReturn is not { } route) return false;
+            var hub = route.Hub;
+            if (!hub || FLSceneManager.IsLoadingNewScene || !hub.gameObject.scene.isLoaded ||
+                hub.gameObject.scene.handle != route.Scene || SceneManager.GetActiveScene().handle != route.Scene)
+            {
+                pendingShopReturn = null;
+                CloseStation();
+                message = "Hub changed. Return cancelled.";
+                return true; // Normal stopped-session cleanup resumes next frame.
+            }
+
+            bool ready = HubShopRuntime.DrainStopped();
+            var actor = Singleton<Player>.I;
+            if (actor && hub.mainExtruder)
+            {
+                // Travel closes discovery and removes the station. Only offer
+                // Disconnect here, including on the frame retirement finishes.
+                if (station == null || !station.Visible || station.Machine != hub.mainExtruder)
+                {
+                    station?.Dispose();
+                    station = new HubStation(hub.mainExtruder,actor,smoke,privateRoom != null);
+                    station.ShowShopWait(""); // Ignore a held trigger on arrival.
+                }
+                string status = HubShopRuntime.Faulted ? "Shop changed. Reload the Hub." : "Waiting for shops to reopen...";
+                if (station.Input(actor,true,status) == HubStation.Disconnect)
+                {
+                    pendingShopReturn = null;
+                    message = "Return cancelled";
+                    station.ShowShopWait(message);
+                    return true;
+                }
+            }
+            if (ready)
+            {
+                pendingShopReturn = null;
+                OpenReturnRoute(now,route.Address,route.Host,route.Key);
+            }
+            return true;
         }
 
         private void OpenReturnRoute(long now,IPAddress address,IPEndPoint endpoint,Guid key)
@@ -447,6 +497,7 @@ namespace RetubedCoop
                 long now = clock.ElapsedMilliseconds;
                 if (lostHubAt != 0) { VerifyLostHub(now); return; }
                 if (returningAfterFailure) return;
+                if (HandleShopReturn(now)) return;
                 // Runs before station input and its session-null early return.
                 // The hidden trial drives this same drain from its proof coroutine.
                 if (menu && shopObserver && session == null && !HubShopRuntime.DrainStopped())
@@ -454,12 +505,6 @@ namespace RetubedCoop
                     if (station != null && station.Visible)
                         station.ShowShopWait(HubShopRuntime.Faulted ? "Shop changed. Reload the Hub." :
                             "Release the scanner and close any shop dialogue.");
-                    return;
-                }
-                if (pendingShopReturn is { } route)
-                {
-                    pendingShopReturn = null;
-                    OpenReturnRoute(now,route.Address,route.Host,route.Key);
                     return;
                 }
                 if (menu && campaign?.Rejoining != null && !session.RejoinConfirmed)
@@ -1744,7 +1789,9 @@ namespace RetubedCoop
 
         private void OnApplicationQuit()
         {
-            if (session != null && !session.Sandbox) orders?.Save(clock.ElapsedMilliseconds, true);
+            if (session == null || session.Sandbox) return;
+            try { orders?.SaveFinal(clock.ElapsedMilliseconds, quitting: true); }
+            catch (Exception error) { Logger.LogError(error); }
         }
 
         private void StopSession()
@@ -1787,7 +1834,7 @@ namespace RetubedCoop
             orders = null;
             if (session != null && !session.Sandbox)
             {
-                try { closingOrders?.Save(clock.ElapsedMilliseconds, true); }
+                try { closingOrders?.SaveFinal(clock.ElapsedMilliseconds, quitting: false); }
                 catch (Exception error) { Logger.LogError(error); }
             }
             // Travel calls LeaveScene before native hand serialization.

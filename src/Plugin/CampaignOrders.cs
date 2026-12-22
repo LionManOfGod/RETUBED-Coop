@@ -305,6 +305,32 @@ namespace RetubedCoop
             if (trial) Singleton<WorkOrderManager>.I.SaveData.ObjectiveProgress[Probe] = 99;
         }
 
+        // Unity invokes OnApplicationQuit before destroying the plugin. The
+        // second callback can run after the native flag manager has gone.
+        private bool quitAttempted, quitSaved;
+
+        internal void SaveFinal(long now, bool quitting)
+        {
+            if (quitSaved || !active || prepared != null) return;
+            if (quitAttempted && (!Singleton<FlagManager>.I || !Singleton<WorkOrderManager>.I))
+            {
+                // The original checkpoint failure was already reported. Keep
+                // the independent reward journal retry without taking a partial
+                // snapshot from destroyed native objects.
+                if (storage.RewardsUnsaved && !storage.FlushRewards())
+                    throw new IOException("Could not flush outstanding co-op rewards at shutdown.");
+                return;
+            }
+            quitAttempted |= quitting;
+            bool written = Save(now, true);
+            if (!quitAttempted) return;
+            if (!written)
+                throw new IOException(storage.RewardsUnsaved
+                    ? "Cannot checkpoint host orders with unsaved rewards at shutdown."
+                    : "Cannot checkpoint host orders without live work order data at shutdown.");
+            quitSaved = true;
+        }
+
         public bool Save(long now, bool force = false)
         {
             if (!active || prepared != null || (!force && now < next)) return false;

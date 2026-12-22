@@ -54,10 +54,10 @@ Reject 11. Protocol 72 uses bit 8 for a known merchant list and bits
 9–12 for Starter, Pocket, Fashion and Hoarding Meat respectively.
 A known empty list hides all four shops. No list leaves local state
 unspecified. Reject shop bits without bit 8, reserved bits 7 and 13
-and counts above 64. This adds no bytes. Shop projection is active only for disposable tests and isolated station
-launches with a matching per-launch opt-in. The station mode contributes
-to the room and return ticket fingerprint. Ordinary launches keep the
-previous behavior until the remaining travel and merchant checks pass.
+and counts above 64. This adds no bytes. Lobby connections use host shop projection by default. The observer starts
+before native shops load and claims a role only after connection. The
+station mode contributes to the room and return ticket fingerprint.
+Direct connections and disposable smoke cases have separate entry paths.
 
 A station guest starts observing before its first network poll. The first
 complete known decision binds the four merchant bits for this Hub. A

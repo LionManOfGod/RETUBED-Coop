@@ -101,15 +101,24 @@ namespace RetubedCoop
             if (active?.Rejoining != null) __0 = null;
         }
 
+        // The native grinder starts synchronously but calls Facility.StartRun
+        // only after moving the player and fading the scene. Until then the
+        // host still has a Hub session with no CampaignSeed.
+        private SosigGrinder panelGrinder;
+        internal bool PanelGrinding => !network.CampaignSeed.HasValue && panelGrinder && panelGrinder.Grinding;
+
         private static bool AllowPanel(FacilityRun.Config __0, FacilityGameMode __1, SosigGrinder ___Grinder, bool ___Grinding)
         {
             var c = active;
             if (c == null) return true;
-            if (c.network.CampaignSeed.HasValue || ___Grinding || !___Grinder || ___Grinder.Grinding) return false;
-            return !c.client && c.network.Tracks.Count > 0 && c.network.ProfilesReady &&
-                __0 != null && __0.isMultiLevelRun &&
-                __0.mode.ToString() == "extref://footlong.base/FacilityGameMode/FGM_Campaign" &&
-                c.ReserveLoadout(__0, __1);
+            if (c.network.CampaignSeed.HasValue || c.PanelGrinding || ___Grinding || !___Grinder ||
+                !___Grinder.isActiveAndEnabled || ___Grinder.Grinding) return false;
+            if (c.client || c.network.Tracks.Count == 0 || !c.network.ProfilesReady ||
+                __0 == null || !__0.isMultiLevelRun ||
+                __0.mode.ToString() != "extref://footlong.base/FacilityGameMode/FGM_Campaign" ||
+                !c.ReserveLoadout(__0, __1)) return false;
+            c.panelGrinder = ___Grinder;
+            return true;
         }
 
         private static bool AllowInventory(IEnumerable<CompoundObjectState> __0)
@@ -153,7 +162,8 @@ namespace RetubedCoop
             var c = active;
             if (c == null) return true;
             if (!c.network.CampaignSeed.HasValue)
-                return !c.client && c.network.ProfilesReady && c.network.Tracks.Count > 0 && c.StartDestination(__instance);
+                return !c.client && !c.PanelGrinding && c.network.ProfilesReady &&
+                    c.network.Tracks.Count > 0 && c.StartDestination(__instance);
             if (c.network.Sandbox)
             {
                 if (c.network.Playing && !__instance.Locked && __instance.sceneToLoad.RefId == CommonSceneDefs.Hub.RefId.ToString())

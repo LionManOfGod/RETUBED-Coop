@@ -8,7 +8,7 @@ if ($errors) { throw $errors[0] }
 foreach ($fn in $tree.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]},$false)) {
     if ($fn.Name -in 'Confirm-MenuLoader',
         'New-MenuRoot','Get-MenuStartInfo','Assert-MenuBarriers','Assert-MenuLog',
-        'Assert-MenuCompanion','Assert-MenuSlots','Invoke-MenuPair') {
+        'Assert-MenuQuit','Assert-MenuTravel','Assert-MenuCompanion','Assert-MenuSlots','Get-MenuBarrierHint','Get-MenuFailureHint','Invoke-MenuPair') {
         . ([scriptblock]::Create($fn.Extent.Text))
     }
 }
@@ -135,6 +135,71 @@ function Test-MenuSwapProof([string]$Side,[string]$Root,[string]$Path,[string[]]
     Write-JsonGzip $flags @{Flags=@{}}
 }
 
+function Test-NativeMenuSwap {
+    $nativeStarter = $true
+    $swapRoles = $true
+    $run = [guid]::NewGuid().ToString('D')
+    $workspace = Join-Path $lab "menu-$run"
+    $menuRoots = @{}
+    foreach ($side in 'Host','Guest') {
+        $root = New-MenuRoot $side
+        $menuRoots[$side] = $root
+        $profile = [IO.Path]::GetFullPath("$root/profiles/$run")
+        Assert-ShopDisk $profile $true
+        if ((Test-Path -LiteralPath "$profile/SaveData/Profile0/footlong.base/Stores.json.gz") -or
+            ($side -eq 'Guest' -and (Test-Path -LiteralPath "$root/coop"))) { throw 'Unexpected seeded store or co-op slot.' }
+        Expect-MenuError { New-MenuRoot $side } 'Expected an unused native menu profile.'
+        $vars = (Get-MenuStartInfo $root).EnvironmentVariables
+        if ($vars['RETUBED_MENU_SWAP_ROLES'] -cne $run -or $vars['RETUBED_MENU_NATIVE_STARTER'] -cne $run -or
+            $vars.ContainsKey('RETUBED_MENU_HELD_SCANNER') -or $vars.ContainsKey('RETUBED_MENU_TRAVEL')) {
+            throw 'Incorrect native swap environment.'
+        }
+        $path = [IO.Path]::GetFullPath("$root/logs/player_20261222_010101.log")
+        $count = if ($side -eq 'Host') { 13 } else { 9 }
+        $identity = 'scene=-777 store=41 merchant=56'
+        $lines = @(
+            "[Recomp] user data folder (-recomp-userdata): $profile"
+            "[NativeStarter] original role=$side cycle=1 raw=2 visible=True boxes=$count actor=-81"
+            foreach ($cycle in 1,2) {
+                $role = if ($cycle -eq 1) { $side } elseif ($side -eq 'Host') { 'Guest' } else { 'Host' }
+                $prefix = "role=$role cycle=$cycle"
+                if ($role -eq 'Host') { '[Hub] Hosting from respawner station.' }
+                else { '[Hub] Private unicast room joined.'; '[Hub] PASS guest emerged from central respawner.' }
+                "[MenuShop] active $prefix $identity actor=-81 tills=2"
+                if ($cycle -eq 2) { "[MenuShop] PASS swapped $prefix profile=True fresh=True mask=0 stash=0 balance=0" }
+                "[NativeStarter] active $prefix raw=2 visible=$($cycle -eq 1) boxes=$count"
+                "[MenuShop] disconnect $prefix"
+                "[MenuShop] PASS retired $prefix $identity neutral=True original=True tills=2"
+                "[NativeStarter] PASS restored $prefix raw=2 visible=True boxes=$count"
+            }
+        )
+        [IO.File]::WriteAllLines($path,[string[]]$lines)
+        [IO.File]::WriteAllLines("$path.summary.txt",[string[]]@($path,'exceptions: 0 (0 distinct)','no crash'))
+        Assert-MenuLog $side $root $started
+        $nativeStarter = $false
+        Expect-MenuError { Assert-MenuLog $side $root $started } "Unexpected $side native proof."
+        $nativeStarter = $true
+        foreach ($fault in 'baseline','zero','replaced','visible','hidden','raw','count','retired','missing') {
+            $bad = switch ($fault) {
+                'baseline' { $lines -cnotlike '*original role=*' }
+                'zero' { $lines -creplace 'actor=-81','actor=0' }
+                'replaced' { $lines -creplace 'actor=-81 tills','actor=-82 tills' }
+                'visible' { $lines -creplace 'visible=False','visible=True' }
+                'hidden' { $lines -creplace 'visible=True boxes=(\d+)$','visible=False boxes=$1' }
+                'raw' { $lines -creplace 'cycle=2 raw=2','cycle=2 raw=1' }
+                'count' { $lines -creplace "boxes=$count$",'boxes=8' }
+                'retired' { $lines -creplace 'original=True','actorGone=True' }
+                'missing' { $lines -cnotlike '*PASS restored*' }
+            }
+            [IO.File]::WriteAllLines($path,[string[]]$bad)
+            Expect-MenuError { Assert-MenuLog $side $root $started } "Invalid $side "
+        }
+        [IO.File]::WriteAllLines($path,[string[]]$lines)
+        Write-JsonGzip "$profile/$nativeFile" @{Flags=@{}}
+        Expect-MenuError { Assert-MenuLog $side $root $started } 'Lost native Starter rescue.'
+    }
+}
+
 function Test-MenuSwapSlots {
     Assert-MenuSlots $menuRoots
     $swapRoles = $true
@@ -158,6 +223,189 @@ function Test-MenuSwapSlots {
         Expect-MenuError { Assert-MenuSlots $menuRoots } 'Invalid menu identity'
         [IO.File]::WriteAllBytes($id,$old)
     }
+}
+
+function Test-MenuTravelBarriers([datetime]$Started) {
+    $travel = $true
+    $barriers = [IO.Directory]::CreateDirectory("$workspace/travel").FullName
+    [IO.File]::WriteAllText("$barriers/Host.1.code",'000000112345')
+    foreach ($phase in '1.active','1.facility','2.active','2.retired') {
+        foreach ($side in 'Guest','Host') { [IO.File]::WriteAllText("$barriers/$side.$phase",$run) }
+    }
+    Assert-MenuBarriers $Started
+    $mid = "$barriers/Host.1.facility"
+    [IO.File]::SetLastWriteTimeUtc($mid,$Started.AddMilliseconds(100))
+    Expect-MenuError { Assert-MenuBarriers $Started } 'Wrong menu travel barrier order.'
+    [IO.File]::Move($mid,"$barriers/Host.1.retired")
+    Expect-MenuError { Assert-MenuBarriers $Started } 'Wrong menu travel barrier order.'
+    [IO.File]::WriteAllText("$barriers/Host.2.code",'000000112345')
+    Expect-MenuError { Assert-MenuBarriers $Started } 'Wrong menu barrier count.'
+}
+
+function Test-MenuTravelProof([string]$Side,[string]$Root,[string]$Path,[datetime]$Started,[hashtable]$Pair) {
+    $travel = $true
+    $vars = (Get-MenuStartInfo $Root).EnvironmentVariables
+    if ($vars['RETUBED_MENU_TRAVEL'] -cne $run) { throw 'Missing menu travel token.' }
+    $local = if ($Side -eq 'Host') { 2 } else { 1 }
+    $lines = @(
+        "[Recomp] user data folder (-recomp-userdata): $([IO.Path]::GetFullPath("$Root/profiles/$run"))"
+        if ($Side -eq 'Host') { '[Hub] Hosting from respawner station.' }
+        else { '[Hub] Private unicast room joined.'; '[Hub] PASS guest emerged from central respawner.' }
+        "[MenuShop] active role=$Side cycle=1 scene=-777 store=41 merchant=56 actor=-81 tills=2"
+        if ($Side -eq 'Host') {
+            '[MenuTravel] launch role=Host seed=-2000510018 free=True'
+            '[Campaign] Host started through native campaign menu.'
+        }
+        '[Campaign] Generated seed=-2000510018 level=extref://footlong.base/FLevel_Bunker1_UpperReach rooms=42 layout=BA7702FD'
+        "[MenuTravel] facility role=$Side stage=0 starter=$local eligible=False rooms=0"
+        if ($Side -eq 'Host') { '[MenuTravel] pull role=Host exit=2 available=True' }
+        '[Campaign] Party extracting to Hub.'
+        if ($Side -eq 'Host') { '[History] Saved run biome=0 stage=0 died=False score=10' }
+        '[Campaign] Leaving extraction scoreboard for Hub.'
+        '[Info   :RETUBED Co-op] Reopened co-op Hub after extraction.'
+        if ($Side -eq 'Guest') { '[Hub] PASS guest emerged from central respawner.' }
+        "[MenuShop] active role=$Side cycle=2 scene=-778 store=42 merchant=57 actor=-82 tills=2"
+        "[MenuTravel] PASS returned role=$Side fresh=True profile=True campaign=True mask=2"
+        "[MenuShop] disconnect role=$Side cycle=2"
+        "[MenuShop] PASS retired role=$Side cycle=2 scene=-778 store=42 merchant=57 neutral=True actorGone=True tills=2"
+    )
+    [IO.File]::WriteAllLines($Path,[string[]]$lines)
+    Assert-MenuLog $Side $Root $Started $Pair
+    $travel = $false
+    Expect-MenuError { Assert-MenuLog $Side $Root $Started } "Unclean $Side menu trial."
+    $travel = $true
+    $bad = @{
+        'UpperReach'='InfectedReach'; 'seed=-2000510018 level'='seed=1 level'; 'layout=BA7702FD'='layout=00000000'
+        "starter=$local"='starter=0'; 'eligible=False'='eligible=True'; 'rooms=0'='rooms=1'
+        'Party extracting'='Squad wiped'; 'after extraction'='after squad wipe'
+        'profile=True'='profile=False'; 'campaign=True'='campaign=False'; 'mask=2'='mask=0'
+    }
+    if ($Side -eq 'Host') {
+        $bad['free=True']='free=False'; $bad['exit=2']='exit=0'; $bad['died=False']='died=True'
+    }
+    foreach ($pattern in $bad.Keys) {
+        Expect-MenuError { Assert-MenuTravel $Side ($lines -creplace $pattern,$bad[$pattern]) @{} } 'Invalid '
+    }
+    foreach ($part in 'scene=-778','store=42','merchant=57','actor=-82') {
+        $old = @{'scene=-778'='scene=-777';'store=42'='store=41';'merchant=57'='merchant=56';'actor=-82'='actor=-81'}
+        Expect-MenuError { Assert-MenuTravel $Side ($lines -creplace $part,$old[$part]) @{} } 'Stale '
+    }
+    Expect-MenuError { Assert-MenuTravel $Side ($lines + $lines[-1]) @{} } 'Invalid '
+    if ($Side -eq 'Guest') {
+        $other = @{ Host=$Pair.Host }
+        Expect-MenuError { Assert-MenuTravel $Side ($lines -creplace 'BA7702FD','CA7702FD') $other } 'Mismatched menu travel pair.'
+        Expect-MenuError { Assert-MenuTravel $Side ($lines -creplace 'PASS guest emerged','Private unicast room joined') @{} } 'Missing private guest arrival.'
+    }
+}
+
+function Test-ActiveMenuQuit {
+    $activeQuit = $true
+    $run = [guid]::NewGuid().ToString('D')
+    $workspace = Join-Path $lab "menu-$run"
+    $barriers = [IO.Directory]::CreateDirectory("$workspace/barriers").FullName
+    $menuRoots = @{}
+    $started = [datetime]::UtcNow.AddSeconds(-3)
+    [IO.File]::WriteAllText("$barriers/Host.1.code",'000000112345')
+    foreach ($entry in 'Host.1.active','Guest.1.active','Host.1.quit','Guest.1.quit') {
+        [IO.File]::WriteAllText("$barriers/$entry",$run)
+    }
+    Assert-MenuBarriers $started
+    foreach ($side in 'Host','Guest') {
+        $root = New-MenuRoot $side
+        $menuRoots[$side] = $root
+        $vars = (Get-MenuStartInfo $root).EnvironmentVariables
+        if ($vars['RETUBED_MENU_ACTIVE_QUIT'] -cne $run) { throw 'Missing active quit launch token.' }
+        $profile = [IO.Path]::GetFullPath("$root/profiles/$run")
+        Write-JsonGzip "$profile/$nativeFile" @{Flags=@{}}
+        $path = [IO.Path]::GetFullPath("$root/logs/player_20261222_010102.log")
+        [IO.File]::WriteAllLines("$path.summary.txt",[string[]]@($path,'exceptions: 0 (0 distinct)','no crash'))
+        $opening = @(
+            "[Recomp] user data folder (-recomp-userdata): $profile"
+            if ($side -eq 'Host') { '[Hub] Hosting from respawner station.' }
+            else { '[Hub] Private unicast room joined.'; '[Hub] PASS guest emerged from central respawner.' }
+            "[MenuShop] active role=$side cycle=1 scene=-777 store=41 merchant=56 actor=-81 tills=2"
+        )
+        if ($side -eq 'Host') {
+            $slot = "$root/coop/slot-1"
+            $primary = "$slot/WorkOrders.json.gz"
+            [IO.File]::Copy($primary,"$primary.bak")
+            $before = (Get-FileHash -LiteralPath $primary).Hash
+            $request = '[MenuQuit] request role=Host cycle=1 connected=True'
+            $receipt = "[MenuQuit] PASS role=Host cycle=1 saves=1 teardown=0 before=$before after=$before"
+            # A real save can leave identical bytes. The callback counters prove one write.
+            Assert-MenuQuit $side $root @($request,$receipt)
+            Write-JsonGzip $primary @{CoopFlags=@{$starter=2}; ObjectiveProgress=@{trial=1}; RunningWorkOrdersRefs=@()
+                TransientWorkOrdersProcTemplate=@(); CoopReceipts=@(); CoopRolls=@()}
+            $after = (Get-FileHash -LiteralPath $primary).Hash
+            $changed = $receipt.Replace("after=$before","after=$after")
+            $proof = $opening + @($request,$changed)
+            foreach ($invalid in 'saves=0','saves=2','teardown=1') {
+                $pattern = $invalid.Split('=')[0] + '=.'
+                Expect-MenuError { Assert-MenuQuit $side $root @($request,($changed -replace $pattern,$invalid)) } 'Invalid host quit receipt.'
+            }
+            Expect-MenuError { Assert-MenuQuit $side $root @($request.Replace('True','False'),$changed) } 'Invalid host quit receipt.'
+            Expect-MenuError { Assert-MenuQuit $side $root @($request,$receipt) } 'Wrong menu quit checkpoint'
+            Expect-MenuError { Assert-MenuQuit $side $root @($request,$changed.Replace($before,$after)) } 'Wrong menu quit checkpoint'
+            [IO.File]::WriteAllText("$slot/WorkOrders.pending.json.gz",'partial')
+            Expect-MenuError { Assert-MenuQuit $side $root @($request,$changed) } 'Wrong menu quit checkpoint'
+            Remove-Item -LiteralPath "$slot/WorkOrders.pending.json.gz"
+        } else {
+            $receipt = '[MenuQuit] PASS role=Guest cycle=1 host=True'
+            $proof = $opening + $receipt
+            Expect-MenuError { Assert-MenuQuit $side $root @($receipt.Replace('True','False')) } 'Invalid guest quit receipt.'
+        }
+        [IO.File]::WriteAllLines($path,[string[]]$proof)
+        Assert-MenuLog $side $root $started
+        $activeQuit = $false
+        Expect-MenuError { Assert-MenuLog $side $root $started } "Unexpected $side quit proof."
+        $activeQuit = $true
+        foreach ($extra in $proof[-1],"[MenuShop] disconnect role=$side cycle=1") {
+            [IO.File]::WriteAllLines($path,[string[]]($proof + $extra))
+            Expect-MenuError { Assert-MenuLog $side $root $started } "Invalid $side menu shutdown."
+        }
+    }
+    Test-MenuInvocation @('protected') $false
+    [IO.File]::SetLastWriteTimeUtc("$barriers/Guest.1.quit",$started.AddMilliseconds(50))
+    Expect-MenuError { Assert-MenuBarriers $started } 'Wrong menu quit barrier order.'
+    [IO.File]::WriteAllText("$barriers/Guest.1.quit",'wrong')
+    Expect-MenuError { Assert-MenuBarriers $started } 'Foreign menu barrier.'
+    Remove-Item -LiteralPath "$barriers/Guest.1.quit"
+    Expect-MenuError { Assert-MenuBarriers $started } 'Wrong menu barrier count.'
+    Test-MenuInvocation @('protected') $false -Early
+    Write-Host 'PASS synthetic active quit, forced save count, checkpoint backup and clean guest exit.'
+}
+
+function Test-MenuFailureHints {
+    $barriers = [IO.Directory]::CreateDirectory("$workspace/privacy").FullName
+    $secret = "000000112345 $run $workspace sample-secret"
+    if ((Get-MenuBarrierHint) -cne 'none') { throw 'Unexpected empty barrier hint.' }
+    [IO.File]::WriteAllText("$barriers/Host.1.code",'000000112345')
+    [IO.File]::WriteAllText("$barriers/Host.1.active-$run",$secret)
+    [IO.File]::WriteAllText("$barriers/abort",$secret)
+    if ((Get-MenuBarrierHint) -cne 'Host.1.ready') { throw 'Unsafe menu barrier diagnostic.' }
+    $root = "$workspace/diagnostics"
+    Assert-ShopPath "$root/logs" -Create
+    if ((Get-MenuFailureHint $root) -cne 'log-unavailable') { throw 'Expected missing menu log.' }
+    $path = "$root/logs/player_$run.log"
+    $unrelated = "[Error  :Another app] $secret"
+    [IO.File]::WriteAllText($path,$unrelated)
+    if ((Get-MenuFailureHint $root) -cne 'no-companion-error') { throw 'Read unrelated error.' }
+    $prefix = '[Error  :MenuExercise72] System.InvalidOperationException:'
+    $cases = @{
+        'Campaign screen not ready: panel=False'='panel-inactive'
+        'Campaign screen never became ready'='campaign-screen'
+        'Panel approach failed'='panel-approach'
+        'Host extraction was not accepted'='extraction'
+        'Merchant fault'='shop-projection'
+        'Timed out or cancelled'='timeout-or-cancel'
+        'Unknown failure'='companion-error'
+    }
+    foreach ($reason in $cases.Keys) {
+        [IO.File]::WriteAllLines($path,[string[]]@($unrelated,"$prefix $reason $secret","$prefix Secondary $secret"))
+        if ((Get-MenuFailureHint $root) -cne $cases[$reason]) { throw 'Incorrect or unsafe menu failure category.' }
+    }
+    [IO.File]::WriteAllText("$root/logs/player_other.log",$secret)
+    if ((Get-MenuFailureHint $root) -cne 'log-unavailable') { throw 'Ambiguous menu diagnostic.' }
 }
 
 function Write-JsonGzip([string]$Path,$Data) {
@@ -205,6 +453,10 @@ try {
     $roles = 'Host','Guest'
     $heldScanner = $false
     $swapRoles = $false
+    $travel = $false
+    $nativeStarter = $false
+    $activeQuit = $false
+    $travelPair = @{}
     $source = "$lab/fixture/WorkOrders.json.gz"
     $files = @{}
     $hashes = @{}
@@ -228,6 +480,7 @@ try {
         }
     }
     Assert-MenuBarriers $started
+    Test-MenuTravelBarriers $started
     $retired = "$barriers/Guest.1.retired"
     [IO.File]::SetLastWriteTimeUtc($retired,$started.AddMinutes(-1))
     Expect-MenuError { Assert-MenuBarriers $started } 'Stale menu barrier.'
@@ -241,9 +494,9 @@ try {
             $vars['RETUBED_COOP_BIND'] -cne '127.0.0.1' -or $vars['RETUBED_COOP_TAILSCALE'] -cne '0' -or
             $vars['RETUBED_COOP_VOICE'] -cne 'Off' -or $vars['RETUBED_COOP_CAMPAIGN'] -cne '1' -or
             $vars['RETUBED_COOP_SLOT'] -cne '1' -or $vars['RETUBED_COOP_DATA'] -cne $profile -or $vars['RECOMPLAUNCHER_DATA'] -cne $root -or
-            $vars['RETUBED_COOP_MENU_SHOPS'] -cne $run -or $vars['RETUBED_MENU_EXERCISE'] -cne $run -or
+            $vars.ContainsKey('RETUBED_COOP_MENU_SHOPS') -or $vars['RETUBED_MENU_EXERCISE'] -cne $run -or
             $vars['RETUBED_COOP_SMOKE'] -cne '0' -or $vars['RETUBED_COOP_PAIR'] -cne '0' -or
-            $vars.ContainsKey('RETUBED_MENU_HELD_SCANNER') -or $vars.ContainsKey('RETUBED_MENU_SWAP_ROLES') -or
+            $vars.ContainsKey('RETUBED_MENU_HELD_SCANNER') -or $vars.ContainsKey('RETUBED_MENU_SWAP_ROLES') -or $vars.ContainsKey('RETUBED_MENU_ACTIVE_QUIT') -or $vars.ContainsKey('RETUBED_MENU_TRAVEL') -or $vars.ContainsKey('RETUBED_MENU_NATIVE_STARTER') -or
             $vars.ContainsKey('RETUBED_COOP_HOST') -or ($vars.Keys -like 'RETUBED_COOP_TRIAL_*') -or
             !$info.Arguments.Contains($profile)) { throw 'Wrong child settings.' }
         Write-JsonGzip "$profile/$nativeFile" @{ Flags=@{} }
@@ -264,28 +517,44 @@ try {
         Assert-MenuLog $side $root $started
         Test-ScannerProof $side $root $path $lines $started
         Test-MenuSwapProof $side $root $path $lines $started
+        Test-MenuTravelProof $side $root $path $started $travelPair
         [IO.File]::WriteAllLines($path,[string[]]($lines -replace 'actor=-82','actor=-81'))
         Expect-MenuError { Assert-MenuLog $side $root $started } 'Wrong '
         [IO.File]::WriteAllText("$root/BepInEx/plugins/MenuExercise72.dll",'tamper')
         Expect-MenuError { Confirm-MenuLoader $root } 'Changed menu plugin'
     }
+    if ($travelPair.Count -ne 2) { throw 'Incomplete travel pair.' }
+    Write-Host 'PASS synthetic menu travel, layout, ownership, barriers and fresh shop after extraction.'
+    Test-NativeMenuSwap
+    Write-Host 'PASS synthetic unlocked native role swap, visibility, retained sellers and box counts.'
     Test-MenuSwapSlots
     Write-Host 'PASS role swap, scanner compatibility, fresh campaign identities and native Starter isolation.'
     # Simulate the dynamic scope of Invoke-SoloGuard. Its Roots parameter is
     # unrelated to the role-to-lab dictionary used for process creation.
     function Test-MenuInvocation([string[]]$Roots,[bool]$FailGuest,[switch]$Early) {
-        if ($Early) { $barriers = [IO.Directory]::CreateDirectory("$workspace/early").FullName }
+        $expectedEarly = if ($activeQuit) { 'Guest exited without a menu quit receipt.' } else { 'Guest exited before both menu retirements.' }
+        if ($Early -and !$activeQuit) { $barriers = [IO.Directory]::CreateDirectory("$workspace/early").FullName }
         $mock = @{}
         $invocations = [Collections.Generic.List[string]]::new()
         $disposed = [Collections.Generic.List[object]]::new()
         $errorText = $null
-        try { Invoke-MenuPair -PairRoots $menuRoots -GuestDelaySeconds 0 }
+        $warnings = @()
+        try { Invoke-MenuPair -PairRoots $menuRoots -GuestDelaySeconds 0 3>&1 | ForEach-Object { $warnings += [string]$_ } }
         catch { $errorText = $_.Exception.Message }
+        if ($FailGuest -or $Early) {
+            if ($warnings.Count -ne 2 -or
+                $warnings[0] -cnotmatch '\AMenu Host launcher exit=0 latest=(none|(?:Host|Guest)\.[12]\.(?:active|retired|ready|quit)) diagnostic=no-companion-error\z' -or
+                $warnings[1] -cne ($warnings[0].Replace('Menu Host','Menu Guest').Replace('exit=0',"exit=$([int]$FailGuest)"))) {
+                throw 'Expected only bounded menu failure summaries.'
+            }
+        } elseif ($warnings.Count) { throw 'Unexpected successful menu diagnostics.' }
         if (($invocations -join ',') -cne 'Host,Guest' -or $disposed.Count -ne 2 -or
             ($FailGuest -and $errorText -cne 'Guest menu launcher or game failed.') -or (!$FailGuest -and !$Early -and $errorText) -or
-            ($Early -and $errorText -cne 'Guest exited before both menu retirements.') -or
+            ($Early -and $errorText -cne $expectedEarly) -or
             (Test-Path -LiteralPath "$barriers/abort") -ne ($FailGuest -or $Early)) { throw "Wrong menu sequence ($errorText)." }
     }
+    Test-ActiveMenuQuit
+    Test-MenuFailureHints
     Test-MenuInvocation @('protected') $false
     Test-MenuInvocation @('protected') $false -Early
     Test-MenuInvocation @('protected') $true

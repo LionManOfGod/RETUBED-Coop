@@ -4,6 +4,8 @@ using System.Linq;
 using System.Net;
 using System.Text;
 using System.Collections;
+using System.Collections.Generic;
+using Footlong.Save;
 using Footlong;
 using Footlong.AI;
 using Footlong.Content;
@@ -73,7 +75,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         try
         {
             Require(Guid.TryParseExact(token,"D",out var guid) && guid!=Guid.Empty && token==guid.ToString("D") &&
-                Setting("SESSION")==token && Setting("MENU_SHOPS")==token && RecompPaths.Redirected,"Invalid menu selection");
+                Setting("SESSION")==token && RecompPaths.Redirected,"Invalid menu selection");
             var profile=new DirectoryInfo(Setting("DATA"));
             Folder(profile);
             var lab=profile.Parent.Parent;
@@ -101,6 +103,18 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             string swapSelection=Env("RETUBED_MENU_SWAP_ROLES");
             Require(string.IsNullOrEmpty(swapSelection) || swapSelection==token,"Wrong swap selection");
             swapRoles=swapSelection==token;
+            string travelSelection=Env("RETUBED_MENU_TRAVEL");
+            Require(string.IsNullOrEmpty(travelSelection) ||
+                (travelSelection==token && !swapRoles && !exerciseScanner),"Wrong campaign travel selection");
+            travel=travelSelection==token;
+            string nativeSelection=Env("RETUBED_MENU_NATIVE_STARTER");
+            Require(string.IsNullOrEmpty(nativeSelection) ||
+                (nativeSelection==token && swapRoles && !exerciseScanner && !travel),"Wrong original Starter selection");
+            nativeStarter=nativeSelection==token;
+            string quitSelection=Env("RETUBED_MENU_ACTIVE_QUIT");
+            Require(string.IsNullOrEmpty(quitSelection) ||
+                (quitSelection==token && !nativeStarter && !travel && !swapRoles && !exerciseScanner),"Wrong active quit selection");
+            activeQuit=quitSelection==token;
             clock.Start();
             Require(Setting("MENU")=="1" && Setting("SMOKE")=="0" && Setting("PAIR")=="0" &&
                 Setting("SLOT")=="1" && Setting("CAMPAIGN")=="1" && Setting("VOICE")=="Off" &&
@@ -119,6 +133,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             Application.targetFrameRate=45;
             patch=new Harmony(Id);
             owner=this;
+            if (activeQuit && !guest) WatchQuit(lab.FullName);
             patch.Patch(AccessTools.Method(assembly.GetType("RetubedCoop.HubStation",true),"Input"),
                 new HarmonyMethod(typeof(MenuExercise72),nameof(Before)),new HarmonyMethod(typeof(MenuExercise72),nameof(After)));
         }
@@ -138,6 +153,9 @@ public sealed class MenuExercise72 : BaseUnityPlugin
     {
         if (owner!=this) return;
         RestoreTimers();
+        // Unity can destroy the companion first. Leave the observers installed
+        // through the host plugin's OnDestroy in this terminal process only.
+        if (quitRequested && !guest && !quitFinished) return;
         owner=null;
         patch?.UnpatchSelf();
     }
@@ -181,6 +199,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
     int Button(object station,bool online)
     {
         Require(!closing || !scannerHand,"Station accepted input while waiting for scanner");
+        if ((travel || activeQuit) && cycle==1 && active) return -1;
         if (!shop || closing || retired || ((SosigExtruder)Get(station,"Machine")).Extruding) return -1;
         Require(IPAddress.Loopback.Equals(Get(MainValue("privateRoom"),"Bind")),"Nonlocal station");
         if (online)
@@ -229,6 +248,73 @@ public sealed class MenuExercise72 : BaseUnityPlugin
 
     static IDictionary Tracks(object session) => (IDictionary)Get(session,"Tracks");
 
+    // An unlocked *native* shop has its own merchant and inventory. It must
+    // survive both roles, unlike the seller created only by a projection.
+    bool nativeStarter;
+    int restoredFrame=-1;
+    SosigBody originalBody;
+    List<StoreBox> inventory;
+    StoreBox[] originals;
+    int[] quantities;
+    (string Item,string Section,int Price)[] listed,saved;
+
+    static (string Item,string Section,int Price)[] CopyStock(Store.SavedState state) =>
+        state.boxes.Select(b=>(b.item.RefId,b.sectionID,b.price)).ToArray();
+
+    (string Item,string Section,int Price)[] SavedStock()
+    {
+        var location=Singleton<StoreManager>.I.SaveDataLocation;
+        if (!SaveManager.CurrentProfile.TryGetComponent<StoreManager.StoreSaveData>(
+            location.Namespace,location.Name,out var data))
+            throw new InvalidOperationException("No native store save component");
+        return data.storeStates.TryGetValue(shop.storeDef,out var state) ? CopyStock(state) : null;
+    }
+
+    void RememberOriginal()
+    {
+        actor=merchant.Sosig;
+        originalBody=actor.body;
+        lastActor=actor.GetInstanceID();
+        inventory=(List<StoreBox>)Get(shop,"boxesForSale");
+        originals=inventory.ToArray();
+        Require(registered==1 && originals.Length>0 && originals.Distinct().Count()==originals.Length &&
+            originals.All(b=>b && b.Contents && b.ContentsQuantity>0),"Expected populated native Starter store");
+        quantities=originals.Select(b=>b.ContentsQuantity).ToArray();
+        listed=CopyStock(shop.SaveState());
+        saved=SavedStock();
+        CheckOriginal(true,true);
+        Debug.Log($"[NativeStarter] original {Tag} raw=2 visible=True boxes={originals.Length} actor={lastActor}");
+    }
+
+    void CheckOriginal(bool visible,bool localStock)
+    {
+        Current();
+        // The routed getter may intentionally see a different co-op decision.
+        var location=Singleton<FlagManager>.I.SaveDataLocation;
+        const string key="extref://footlong.base/FacilityFlag/FoundMerchant_0_StarterMeat";
+        Require(SaveManager.CurrentProfile.TryGetComponent<FlagManager.FlagsSaveData>(
+            location.Namespace,location.Name,out var flags) &&
+            flags.Flags.Where(p=>p.Key.RefId==key).Select(p=>p.Value).SequenceEqual(new[]{2}),
+            "Native Starter progress changed");
+        var hubNpc=main.GetType().Assembly.GetType("RetubedCoop.HubNpc",true);
+        bool suppressed=(bool)AccessTools.Method(hubNpc,"SuppressedActor").Invoke(null,new object[]{actor});
+        Require(actor && !actor.Dead && !actor.inGrinder && originalBody && originalBody.sosig==actor &&
+            merchant.Sosig==actor && actor.body==originalBody && actor.enabled==visible && suppressed!=visible &&
+            SosigNPCSpawner.All.Count(n=>ReferenceEquals(n,merchant))==registered &&
+            shop.gameObject.activeSelf==visible && shop.isActiveAndEnabled==visible && merchant.isActiveAndEnabled==visible &&
+            (!visible || (merchant.Alive && actor.isActiveAndEnabled && !shop.DisallowCheckout())) &&
+            tills.All(t=>t.didStart && t.isActiveAndEnabled==visible),"Expected original native seller and tills");
+        Require(ReferenceEquals(Get(shop,"boxesForSale"),inventory) && inventory.SequenceEqual(originals) &&
+            originals.All(b=>b && b.store==shop && b.Contents && !b.Purchased && b.Purchasable &&
+                b.gameObject.activeSelf==localStock && b.isActiveAndEnabled==localStock) &&
+            originals.Select(b=>b.ContentsQuantity).SequenceEqual(quantities) &&
+            listed.Length==originals.Length && listed.SequenceEqual(CopyStock(shop.SaveState())),
+            "Original native boxes changed");
+        var current=SavedStock();
+        Require(saved==null ? current==null : current!=null && saved.SequenceEqual(current),
+            "Original saved inventory changed");
+    }
+
     bool Baseline()
     {
         if (MainValue("station")==null) return false;
@@ -238,13 +324,21 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         if (!found || !Runtime("Ready",found)) return false;
         var npc=(SosigNPCSpawner)Get(found,"merchant");
         var pair=found.GetComponentsInChildren<StoreCheckOut>(true);
-        Require(!found.gameObject.activeSelf && npc && !npc.Sosig && pair.Length==2 &&
+        if (nativeStarter)
+        {
+            if (!npc || !npc.Sosig || !npc.Sosig.body || !npc.Alive || !npc.Sosig.isActiveAndEnabled ||
+                !SosigNPCSpawner.All.Contains(npc) || pair.Any(t=>!t || !t.didStart || !Runtime("Idle",t))) return false;
+            Require(pair.Length==2 && pair.Count(t=>t.type==StoreCheckOut.Type.Static)==1 &&
+                pair.Count(t=>t.type==StoreCheckOut.Type.Handheld)==1,"Wrong original Starter checkouts");
+        }
+        else Require(!found.gameObject.activeSelf && npc && !npc.Sosig && pair.Length==2 &&
             pair.All(t=>t && t.store==found && !t.isActiveAndEnabled && Runtime("Idle",t)),"Expected locked native Starter");
         scene=current.handle;
         shop=found;
         merchant=npc;
         tills=pair;
         registered=SosigNPCSpawner.All.Count(n=>ReferenceEquals(n,npc));
+        if (nativeStarter) RememberOriginal();
         return true;
     }
 
@@ -295,13 +389,225 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             local!=there && peer!=here,"Changed player or reused room, campaign or stream");
     }
 
+    // This option replaces the first Disconnect and second manual join with
+    // normal campaign departure, extraction and the automatic Hub reconnect.
+    const int TravelSeed=-2000510018;
+    bool travel, launched, inFacility, pulled;
+    int firstStore, firstMerchant;
+    float enteredAt;
+    Guid returnRoom;
+    FacilityPanel panel;
+    long opened, approached;
+    Footlong.Volume panelArea;
+
+    int StarterValue()
+    {
+        const string key="extref://footlong.base/FacilityFlag/FoundMerchant_0_StarterMeat";
+        var flag=ContentLoadManager.GetAssetsOfType<FacilityFlagDef>().Single(f=>f && f.RefId.RefId==key);
+        int value=FlagManager.GetFlagValue(flag);
+        Require(value==(guest?1:2),"Changed Starter flag during menu travel");
+        return value;
+    }
+
+    void LaunchCampaign()
+    {
+        if (guest || launched || clock.ElapsedMilliseconds-observed<1000 || Receive("Guest","active")==null) return;
+        if (!panel)
+        {
+            panel=Object.FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
+            Require(panel && panel.gameObject.scene.handle==scene,"Missing campaign panel");
+            // The panel canvas is controlled by the native proximity volume.
+            // Move only the isolated desktop host and let Awake/Start run.
+            var ui=Object.FindObjectsByType<UIVolume>(FindObjectsInactive.Include,FindObjectsSortMode.None)
+                .Single(v=>Get(v,"canvas") is Canvas c && c && panel.transform.IsChildOf(c.transform));
+            panelArea=ui.GetComponent<Footlong.Volume>();
+            var player=Singleton<Player>.I;
+            var center=panelArea.transform.TransformPoint(panelArea.shape==Footlong.Volume.Shape.Box ?
+                panelArea.boxBounds.center : panelArea.shapeCenter);
+            Require(ui.isActiveAndEnabled && panelArea.ContainsPoint(center),"Missing active panel volume");
+            var target=new Vector3(center.x,player.Head.position.y,center.z);
+            if (!panelArea.ContainsPoint(target)) target=center;
+            player.Teleport(player.transform.position+target-player.Head.position,player.transform.forward);
+            approached=clock.ElapsedMilliseconds;
+            return;
+        }
+        if (opened==0)
+        {
+            Require(clock.ElapsedMilliseconds-approached<8000,
+                $"Panel approach failed: inside={panelArea.ContainsPoint(Singleton<Player>.I.Head.position)} active={panel.isActiveAndEnabled} started={panel.didStart}");
+            if (!panelArea.ContainsPoint(Singleton<Player>.I.Head.position) || !panel.isActiveAndEnabled ||
+                !panel.didStart || panel.SaveData==null) return;
+            panel.GoToCampaignScreen();
+            opened=clock.ElapsedMilliseconds;
+            return;
+        }
+        var screen=Get(panel,"_currentScreen") as FacilityCampaignScreen;
+        long elapsed=clock.ElapsedMilliseconds-opened;
+        if (elapsed>=15000)
+            throw new TimeoutException($"Campaign screen not ready: panel={panel.isActiveAndEnabled} screen={screen} active={screen && screen.isActiveAndEnabled} started={screen && screen.didStart} campaign={(screen ? Get(screen,"_campaign") : null)} loadout={(screen ? Get(screen,"_loadout") : null)}");
+        if (!screen || !screen.didStart || elapsed<500) return;
+        // A new profile may have no saved choice and the campaign list
+        // need not have been opened. Select via its normal change event.
+        if (Get(screen,"_campaign")==null)
+        {
+            var mainCampaign=ContentLoadManager.GetAssetsOfType<FacilityCampaign>()
+                .Single(c=>c && c.RefId.ToString()=="extref://footlong.base/FCampaign_Main");
+            ((CampaignList)Get(screen,"_campaignList")).SetCampaign(mainCampaign);
+            return;
+        }
+        var chosen=(FacilityLoadout)Get(screen,"_loadout");
+        if (!chosen || chosen.paid || !chosen.IsUnlocked())
+        {
+            var campaignMode=ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
+                .Single(m=>m && m.RefId.ToString()=="extref://footlong.base/FacilityGameMode/FGM_Campaign");
+            var free=campaignMode.GetLoadouts().Select(item=>item.GetAsset())
+                .First(item=>item && !item.paid && item.IsUnlocked() && item.source==FacilityLoadout.Source.Procedural);
+            ((LoadoutList)Get(screen,"_loadoutList")).SetValue(free);
+            return;
+        }
+        if (!screen.ReadyToGrind()) return;
+        var config=screen.GetConfig();
+        var loadout=config.GetLoadout();
+        var mode=config.GetMode();
+        Require(config.isMultiLevelRun && config.campaign.RefId=="extref://footlong.base/FCampaign_Main" &&
+            config.mode.RefId=="extref://footlong.base/FacilityGameMode/FGM_Campaign" &&
+            mode && loadout && !loadout.paid && loadout.IsUnlocked(),"Expected free unlocked campaign loadout");
+        config.randomizeSeed=false;
+        config.seed=TravelSeed;
+        launched=true;
+        Debug.Log($"[MenuTravel] launch role=Host seed={TravelSeed} free=True");
+        panel.GoToFacility(config,mode);
+    }
+
+    void CheckFacility(object session)
+    {
+        var level=Singleton<Facility>.I;
+        if (!level || !level.levelGen.DoneGenerating || level.State!=Facility.GameState.Playing ||
+            !(bool)Get(session,"Playing") || Tracks(session).Count!=1 || MainValue("player")==null) return;
+        var run=Facility.Run;
+        Require(run!=null && run.seed==TravelSeed && run.GetCurrentLevel().level.RefId==
+            "extref://footlong.base/FLevel_Bunker1_UpperReach" && level.gameObject.scene.handle!=scene &&
+            !(bool)Get(session,"StarterRoomEligible") && (int)Get(session,"StageNumber")==0 &&
+            !shop && !merchant && !actor && !parts.Any(p=>p) && !tills.Any(t=>t) &&
+            Runtime("IsBound",(object)null) && !Runtime("ReadyForSales") && !Runtime("Pending"),
+            "Unexpected campaign stage or leaked Hub projection");
+        if (!inFacility)
+        {
+            int count=level.levelGen.level.layout.rooms.Count(r=>r.profile &&
+                r.profile.RefId.RefId=="extref://footlong.base/Room_Bunker_NPC_StarterMeat");
+            Require(count==0,"Unexpected rescue room for saved merchant");
+            int starter=StarterValue();
+            inFacility=true;
+            enteredAt=Time.time;
+            Debug.Log($"[MenuTravel] facility role={role} stage=0 starter={starter} eligible=False rooms=0");
+        }
+        // The native starter kit runs on the game clock on both machines.
+        if (Time.time-enteredAt<12f) return;
+        if (!facilityReady)
+        {
+            Send("facility",token);
+            facilityReady=true;
+        }
+        if (guest || pulled || Receive("Guest","facility")==null) return;
+        var exits=(IEnumerable)Get(MainValue("campaign"),"exits");
+        var exit=exits.Cast<object>().FirstOrDefault(e=>Get(e,"Level")==null && (bool)Get(e,"Available"));
+        Require(exit!=null,"No unlocked return grinder on this stage");
+        var grinder=(SosigGrinder)Get(exit,"Grinder");
+        uint id=(uint)Get(exit,"Id");
+        Require(id!=0 && grinder && grinder.isActiveAndEnabled && !grinder.Locked &&
+            grinder.gameObject.scene==level.gameObject.scene,"Invalid native Hub handle");
+        pulled=true;
+        Debug.Log($"[MenuTravel] pull role=Host exit={id} available=True");
+        grinder.GrindPlayer();
+        Require((bool)Get(session,"Returning") && (bool)Get(session,"Extracted"),"Host extraction was not accepted");
+    }
+
+    bool facilityReady;
+    bool InTransit()
+    {
+        var session=MainValue("session");
+        if (session==null)
+        {
+            Require(returnRoom!=Guid.Empty && MainValue("pendingShopReturn")!=null,"Lost campaign during return");
+            return true;
+        }
+        Require(!(bool)Get(session,"Sandbox") && !(bool)Get(session,"TravelFailed"),"Campaign travel failed");
+        var key=new Guid((byte[])Get(session,"session"));
+        if (key==firstRoom)
+        {
+            if (Get(session,"CampaignSeed")==null)
+            {
+                Require(!inFacility && returnRoom==Guid.Empty,"Lost campaign seed");
+                LaunchCampaign();
+                return launched;
+            }
+            Require((guest || launched) && Equals(Get(session,"CampaignSeed"),TravelSeed),"Wrong opening seed");
+            if ((bool)Get(session,"Returning"))
+            {
+                var next=(Guid)Get(session,"ReturnSession");
+                Require(inFacility && facilityReady && (guest || pulled) && (bool)Get(session,"Extracted") &&
+                    next!=Guid.Empty && next!=firstRoom && (returnRoom==Guid.Empty || returnRoom==next),
+                    "Unexpected return or wipe");
+                returnRoom=next;
+            }
+            else CheckFacility(session);
+            return true;
+        }
+        Require(key==returnRoom && returnRoom!=Guid.Empty && (bool)MainValue("returned") &&
+            (bool)MainValue("successfulReturn") && Get(session,"CampaignSeed")==null,"Wrong return route");
+        if (MainValue("station")==null || !Runtime("Projecting",session,!guest)) return true;
+        // The new observer can bind before the station gets its first Update.
+        // Inspect the actual captured pre-projection state, never relock it here.
+        var scope=AccessTools.Field(runtime,"bound").GetValue(null);
+        var slots=(IEnumerable)AccessTools.Field(scope.GetType(),"slots").GetValue(scope);
+        var starter=slots.Cast<object>().Single(s=>(uint)Get(s,"Bit")==2u);
+        var nextShop=(Store)Get(starter,"Shop");
+        var nextMerchant=(SosigNPCSpawner)Get(starter,"Npc");
+        var current=SceneManager.GetActiveScene();
+        Require(!(bool)Get(starter,"Visible") && nextShop && nextMerchant && current.handle!=scene &&
+            nextShop.gameObject.scene==current && nextShop.GetInstanceID()!=firstStore &&
+            nextMerchant.GetInstanceID()!=firstMerchant && !shop && !merchant && !actor &&
+            !parts.Any(p=>p),"Reopened wrong Hub or leaked original seller");
+        shop=nextShop;
+        merchant=nextMerchant;
+        scene=current.handle;
+        tills=(StoreCheckOut[])Get(starter,"Tills");
+        Require(tills.Length==2,"Changed Starter checkout count");
+        registered=(bool)Get(starter,"Registered")?1:0;
+        cycle=2;
+        active=false;
+        codeSent=true;
+        return false;
+    }
+
+    void TravelIdentity(object session,ulong here,ulong there)
+    {
+        var profile=(Guid)((IDictionary)Get(session,"profiles"))[here];
+        var scope=(Guid)Get(session,"UploadScope");
+        var key=new Guid((byte[])Get(session,"session"));
+        Require(profile!=Guid.Empty && scope!=Guid.Empty && key!=Guid.Empty &&
+            (MainValue("hostFlags")==null)==guest && (MainValue("guestProjection")!=null)==guest &&
+            (bool)Get(session,"WatchingMenuBoard")==guest,"Invalid travel identity or role");
+        StarterValue();
+        if (cycle==1)
+        {
+            firstProfile=profile;
+            firstCampaign=scope;
+            firstRoom=key;
+            firstStore=shop.GetInstanceID();
+            firstMerchant=merchant.GetInstanceID();
+        }
+        else Require(profile==firstProfile && scope==firstCampaign && key==returnRoom &&
+            local!=there && peer!=here,"Campaign profile changed or stale stream");
+    }
+
     void Observe(object session)
     {
         Require(connected && (bool)MainValue("guest")==guest &&
             IPAddress.Loopback.Equals(((IPEndPoint)Get(session,"LocalEndpoint")).Address),"Unexpected menu transport");
         var host=(IPEndPoint)Get(session,"HostEndpoint");
         Require(guest ? host!=null && IPAddress.Loopback.Equals(host.Address) : host==null,"Unexpected connection");
-        if (Swapped) CheckLocked();
+        if (Swapped && !nativeStarter) CheckLocked();
         if (!guest && !codeSent)
         {
             var room=MainValue("privateRoom");
@@ -312,6 +618,9 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         }
         if (active)
         {
+            if (nativeStarter)
+                Require(actor && merchant.Sosig==actor && actor.body==originalBody && !actor.Dead &&
+                    shop.isActiveAndEnabled!=Swapped && actor.enabled!=Swapped,"Original Starter changed while connected");
             if (Swapped)
                 Require(Equals(Get(MainValue("wrist"),"ShopMask"),0u) &&
                     (!guest || Equals(Get(session,"appliedMenu"),0u)),"Changed locked menu decision");
@@ -320,7 +629,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         }
         var tracks=Tracks(session);
         uint mask=Swapped?0u:2u;
-        if (swapRoles && ((Guid)Get(session,"UploadScope")==Guid.Empty ||
+        if ((swapRoles || travel) && ((Guid)Get(session,"UploadScope")==Guid.Empty ||
             (guest ? !(bool)Get(session,"hasBalance") : (uint)Get(session,"walletSequence")==0))) return;
         if (tracks.Count!=1 || !(bool)Get(session,"HasPage") || !(bool)Get(session,"ProfilesReady") ||
             (guest && !(bool)MainValue("arrived")) || !Runtime("Projecting",session,!guest) ||
@@ -338,9 +647,11 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             !Runtime("Installed",guest) && (Swapped || SosigNPCSpawner.All.Count(n=>ReferenceEquals(n,merchant))==1),
             "Reused menu role");
         if (swapRoles) CheckIdentity(session,here,there);
+        if (travel) TravelIdentity(session,here,there);
+        if (nativeStarter) CheckOriginal(!Swapped,false);
         local=here;
         peer=there;
-        if (!Swapped)
+        if (!Swapped && !nativeStarter)
         {
             actor=merchant.Sosig;
             Require(actor.GetInstanceID()!=lastActor,"Reused retired merchant");
@@ -349,8 +660,10 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         }
         observed=clock.ElapsedMilliseconds;
         active=true;
-        Debug.Log($"[MenuShop] active {Tag} {Native} actor={(Swapped?0:lastActor)} tills=2");
+        Debug.Log($"[MenuShop] active {Tag} {Native} actor={(Swapped && !nativeStarter?0:lastActor)} tills=2");
         if (Swapped) Debug.Log($"[MenuShop] PASS swapped {Tag} profile=True fresh=True mask=0 stash=0 balance=0");
+        if (travel && cycle==2) Debug.Log($"[MenuTravel] PASS returned role={role} fresh=True profile=True campaign=True mask=2");
+        if (nativeStarter) Debug.Log($"[NativeStarter] active {Tag} raw=2 visible={!Swapped} boxes={originals.Length}");
         Send("active",token);
     }
 
@@ -455,24 +768,148 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         Debug.Log($"[Scanner] released {Tag} source=Player");
     }
 
+    // Observe actual native shutdown, never call Save or a lifecycle method.
+    bool activeQuit,quitRequested,quitEntered,quitExited,quitFinished;
+    int saveAttempts,quitWrites;
+    object quitSession,quitOrders;
+    string checkpoint,priorHash,savedHash;
+
+    void WatchQuit(string root)
+    {
+        checkpoint=Path.Combine(root,"coop","slot-1","WorkOrders.json.gz");
+        var plugin=main.GetType();
+        var orders=plugin.Assembly.GetType("RetubedCoop.CampaignOrders",true);
+        HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(MenuExercise72),name);
+        patch.Patch(AccessTools.Method(plugin,"OnApplicationQuit"),Hook(nameof(BeginQuit)),Hook(nameof(EndQuit)));
+        patch.Patch(AccessTools.Method(orders,"Save",new[]{typeof(long),typeof(bool)}),
+            Hook(nameof(CountSave)),Hook(nameof(Saved)));
+        patch.Patch(AccessTools.Method(plugin,"OnDestroy"),postfix:Hook(nameof(FinishQuit)));
+    }
+
+    string CheckpointHash(string suffix="")
+    {
+        var file=new FileInfo(checkpoint+suffix);
+        Folder(file.Directory);
+        Require(file.Exists && file.Length>0 && (file.Attributes & FileAttributes.ReparsePoint)==0,
+            "Missing or unsafe host checkpoint");
+        using var stream=file.OpenRead();
+        using var hash=System.Security.Cryptography.SHA256.Create();
+        return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-","");
+    }
+
+    void QuitConnected()
+    {
+        if (quitRequested) return;
+        var session=MainValue("session");
+        Require(session!=null && !closing && connected && cycle==1 && !retired,"Lost room before active quit");
+        Observe(session);
+        if (guest)
+        {
+            if (Receive("Host","quit")==null) return;
+            Send("quit",token);
+            Debug.Log($"[MenuQuit] PASS {Tag} host=True");
+        }
+        else
+        {
+            if (clock.ElapsedMilliseconds-observed<700 || Receive("Guest","active")==null) return;
+            Require(Tracks(session).Count==1 && Tracks(session).Contains(peer) &&
+                Runtime("ReadyForSales") && Runtime("Projecting",session,true),"Missing connected guest");
+            quitSession=session;
+            quitOrders=MainValue("orders");
+            Require(quitOrders!=null && Same((string)Get(quitOrders,"path")+".json.gz",checkpoint),
+                "Unexpected host checkpoint");
+            Debug.Log($"[MenuQuit] request {Tag} connected=True");
+        }
+        quitRequested=true;
+        running=false;
+        Application.Quit();
+    }
+
+    // Do not throw from an observer into production shutdown or save code.
+    static void InspectQuit(Action<MenuExercise72> inspect)
+    {
+        var test=owner;
+        if (ReferenceEquals(test,null) || !test.quitRequested || test.guest || test.quitFinished) return;
+        try { inspect(test); }
+        catch(Exception error)
+        {
+            test.quitFinished=true;
+            Debug.LogError("[MenuQuit] Failed shutdown observation: "+error);
+        }
+    }
+
+    static void BeginQuit(object __instance) => InspectQuit(t=>
+    {
+        Require(!t.quitEntered && ReferenceEquals(__instance,t.main) &&
+            ReferenceEquals(t.quitSession,t.MainValue("session")) &&
+            ReferenceEquals(t.quitOrders,t.MainValue("orders")) &&
+            Tracks(t.quitSession).Count==1 && Tracks(t.quitSession).Contains(t.peer),
+            "Quit did not begin in the connected room");
+        t.priorHash=t.CheckpointHash();
+        t.quitEntered=true;
+    });
+
+    static void CountSave(object __instance,bool __1) => InspectQuit(t=>
+    {
+        if (!t.quitEntered) return;
+        Require(!t.quitExited && ReferenceEquals(__instance,t.quitOrders) && __1 && ++t.saveAttempts==1,
+            "Unexpected checkpoint attempt during shutdown");
+    });
+
+    static void Saved(bool __result) => InspectQuit(t=>
+    {
+        if (t.quitEntered && __result) t.quitWrites++;
+    });
+
+    static void EndQuit() => InspectQuit(t=>
+    {
+        Require(t.quitEntered && !t.quitExited && t.saveAttempts==1 && t.quitWrites==1 &&
+            (bool)Get(t.quitOrders,"quitSaved"),"Missing successful forced quit checkpoint");
+        t.savedHash=t.CheckpointHash();
+        t.quitExited=true;
+    });
+
+    static void FinishQuit(object __instance) => InspectQuit(t=>
+    {
+        Require(ReferenceEquals(__instance,t.main) && t.quitExited && t.MainValue("session")==null &&
+            t.MainValue("orders")==null && t.MainValue("storage")==null && t.MainValue("discovery")==null &&
+            t.CheckpointHash()==t.savedHash && t.CheckpointHash(".bak")==t.priorHash,
+            "Unexpected host teardown or checkpoint rotation");
+        t.Send("quit",t.token);
+        Debug.Log($"[MenuQuit] PASS {t.Tag} saves={t.quitWrites} teardown=0 before={t.priorHash} after={t.savedHash}");
+        t.quitFinished=true;
+    });
+
     void Retire()
     {
         if (scannerHand) { WaitForScanner(); return; }
-        if (MainValue("session")!=null || Runtime("Pending") || actor || parts.Any(p=>p)) return;
+        if (MainValue("session")!=null || Runtime("Pending") || (!nativeStarter && (actor || parts.Any(p=>p)))) return;
         Current();
         Require(MainValue("discovery")==null && MainValue("stores")==null && MainValue("wrist")==null &&
             MainValue("guestProjection")==null && !Runtime("Installed",true) && !Runtime("Installed",false) &&
-            !Runtime("ReadyForSales") && Runtime("IsBound",(object)null) && !merchant.Sosig &&
-            !shop.gameObject.activeSelf && tills.All(t=>!t.isActiveAndEnabled),"Failed to restore menu");
-        if (swapRoles)
+            !Runtime("ReadyForSales") && Runtime("IsBound",(object)null),"Failed to restore menu");
+        if (nativeStarter)
         {
-            CheckLocked();
+            CheckOriginal(true,true);
+            if (restoredFrame<0) restoredFrame=Time.frameCount;
+            if (Time.frameCount==restoredFrame) return;
+        }
+        else Require(!merchant.Sosig && !shop.gameObject.activeSelf && tills.All(t=>!t.isActiveAndEnabled),
+            "Projected shop survived retirement");
+        if (swapRoles || travel)
+        {
+            if (!nativeStarter) CheckLocked();
             Require(MainValue("storage")==null && MainValue("hostFlags")==null && MainValue("orders")==null,
                 "Session-specific host state survived disconnect");
         }
         if (!retired)
         {
-            Debug.Log($"[MenuShop] PASS retired {Tag} {Native} neutral=True actorGone=True tills=2");
+            if (nativeStarter)
+            {
+                Debug.Log($"[MenuShop] PASS retired {Tag} {Native} neutral=True original=True tills=2");
+                Debug.Log($"[NativeStarter] PASS restored {Tag} raw=2 visible=True boxes={originals.Length}");
+            }
+            else Debug.Log($"[MenuShop] PASS retired {Tag} {Native} neutral=True actorGone=True tills=2");
             Send("retired",token);
             retired=true;
         }
@@ -484,6 +921,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             return;
         }
         cycle++;
+        restoredFrame=-1;
         if (swapRoles)
         {
             guest=!guest;
@@ -498,8 +936,10 @@ public sealed class MenuExercise72 : BaseUnityPlugin
         if (!running) return;
         try
         {
-            Require(clock.ElapsedMilliseconds<165000 && !File.Exists(Path.Combine(folder,"abort")),"Timed out or cancelled: "+Tag);
+            Require(clock.ElapsedMilliseconds<(travel?285000:165000) && !File.Exists(Path.Combine(folder,"abort")),"Timed out or cancelled: "+Tag);
             Require(!Runtime("Faulted"),"Merchant fault");
+            if (activeQuit && active) { QuitConnected(); return; }
+            if (travel && cycle==1 && active && InTransit()) return;
             if (ReferenceEquals(shop,null) && !Baseline()) return;
             if (closing) Retire();
             else if (MainValue("session") is object session) Observe(session);
