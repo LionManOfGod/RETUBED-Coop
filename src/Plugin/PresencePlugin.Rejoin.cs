@@ -75,6 +75,7 @@ namespace RetubedCoop
 
         private string CampaignFolder()
         {
+            if (OwnSaves.Active) return OwnSaves.CampaignFolder();
             var folder = new DirectoryInfo(profileFolder);
             if (folder.Parent?.Name != "profiles" || !Guid.TryParse(folder.Name, out var folderId) ||
                 folderId != launchId) throw new InvalidOperationException("Unexpected campaign data path.");
@@ -108,7 +109,7 @@ namespace RetubedCoop
                 message = "Return ticket unavailable";
                 return;
             }
-            if (beforeGuest == null) beforeGuest = CampaignOrders.Snapshot(Singleton<WorkOrderManager>.I);
+            if (!OwnSaves.Active && beforeGuest == null) beforeGuest = CampaignOrders.Snapshot(Singleton<WorkOrderManager>.I);
             Connect(bind,new IPEndPoint(IPAddress.Parse(ticket.Host),ticket.Port),ticket.Session,true);
             session.BeginRejoin(ticket,now);
             RememberTradePeer(ticket);

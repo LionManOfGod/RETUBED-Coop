@@ -14,7 +14,7 @@ namespace RetubedCoop
         // This flag belongs to the disposable avatar profile, even when hosting.
         private const string Cosmetics = "extref://footlong.base/FacilityFlag/DefaultCosmeticsGranted";
 
-        private static FlagManager.FlagsSaveData LiveFlags()
+        internal static FlagManager.FlagsSaveData LiveFlags()
         {
             var manager = Singleton<FlagManager>.I;
             if (!manager) throw new InvalidOperationException("Missing native campaign flag manager.");

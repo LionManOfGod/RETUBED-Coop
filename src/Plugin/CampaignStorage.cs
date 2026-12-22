@@ -37,6 +37,7 @@ namespace RetubedCoop
             journal = new RewardJournal(slot,json => JsonConvert.DeserializeObject<Payout>(json),
                 RewardAccount,RefreshReward,message => Debug.LogWarning("[Orders] " + message),rewardBuffer);
             session.ProfileJoined += Bind;
+            if (OwnSaves.Active) StartDeliveries();
         }
 
         private string Folder(ulong player) => Path.Combine(slot, player == session.LocalId ? "host" : "guests");
@@ -49,6 +50,7 @@ namespace RetubedCoop
             var account = new CampaignAccount(Folder(player), profile);
             if (player == session.LocalId)
                 hostExtraction = new HostExtraction(Folder(player), account, message => Debug.LogWarning("[Tube] " + message));
+            LinkCash(player, account);
             wallets.Bind(player, account);
             accounts.Add(player, account);
             owners.Add(player, profile);
@@ -104,6 +106,7 @@ namespace RetubedCoop
                         throw new TimeoutException("Trade interruption watcher did not run.");
                     };
                 if (!CampaignAccount.Trade(slot,wallets,seller,buyer,index,record,price,checkpoint)) return false;
+                kept.Remove(record);
                 if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1")
                 {
                     var from = new CampaignAccount(Folder(seller),owners[seller]);
@@ -258,7 +261,9 @@ namespace RetubedCoop
             var state = ObjectSerialization.SaveObjectState(held.gameObject);
             if (!Supported(state) || !Complete(held, state.Objects.Count)) return false;
             var account = accounts[id];
-            account.Save(account.Balance, JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings()));
+            var record = JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings());
+            kept.Add(record);
+            account.Save(account.Balance, record);
             shared.ConsumeAssembly(held);
             Debug.Log($"[Stash] Stored shared item. objects={state.Objects.Count}");
             return true;

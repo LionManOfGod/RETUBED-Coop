@@ -13,7 +13,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 namespace RetubedCoop
 {
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInPlugin("org.retubed.coop", "RETUBED Co-op", "0.1.0")]
+    [BepInPlugin("org.retubed.coop", "RETUBED Co-op", "0.2.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -36,6 +36,8 @@ namespace RetubedCoop
         private OrderGreetings greetings;
         private OrderRewards rewards;
         private PersonalRewards personal;
+        private OwnRewards ownRewards;
+        private int ownSlot;
         private bool rewardTriggered;
         private string StoreRestart => smoke && pair && campaign != null ? Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") : null;
         private bool ReadSecondDelivery => smoke && pair && campaign != null &&
@@ -211,11 +213,16 @@ namespace RetubedCoop
         private void Awake()
         {
             string key = Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION");
-            if (string.IsNullOrEmpty(key)) return;
             try
             {
+                // The lab scripts name a session. Normal Play uses the chosen save.
+                if (string.IsNullOrEmpty(key))
+                {
+                    key = OwnSaves.Begin();
+                    PrepareOwnTrial();
+                }
                 string expected = Environment.GetEnvironmentVariable("RETUBED_COOP_DATA");
-                if (!RecompPaths.Redirected || string.IsNullOrEmpty(expected) ||
+                if ((!RecompPaths.Redirected && !OwnSaves.Active) || string.IsNullOrEmpty(expected) ||
                     !string.Equals(Path.GetFullPath(expected), Path.GetFullPath(RecompPaths.PersistentDataPath),
                         StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Co-op requires isolated user data.");
@@ -241,6 +248,11 @@ namespace RetubedCoop
                 {
                     HubShopRuntime.ObserveMenu(launchId,profileFolder);
                     menuShops = shopObserver = true;
+                }
+                if (OwnSaves.Active)
+                {
+                    Logger.LogInfo("Co-op is ready. Use the multiplayer screen in the Hub with any save.");
+                    return;
                 }
                 if (menu)
                 {
@@ -311,13 +323,22 @@ namespace RetubedCoop
                 };
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage) { Third = third };
                 var profile = CampaignAccount.Profile(data);
+                if (OwnSaves.Active)
+                {
+                    ownSlot = SaveManager.CurrentProfileIndex;
+                    session.OwnCash = OwnSaves.Cash;
+                    session.HasDelivery = OwnSaves.Has;
+                    session.StoreDelivery = OwnSaves.Receive;
+                }
                 session.SetProfile(profile,data);
                 var transit = new CampaignTransit(guest ? data : Path.Combine(data,"slot-" + slot),
                     id, profile, storage, carried, squad, !guest && !returned &&
                     Environment.GetEnvironmentVariable("RETUBED_COOP_RESUME") == "1");
                 campaign.Transit = transit;
-                rewards = new OrderRewards(session, storage, orders);
-                personal = new PersonalRewards(data);
+                // A guest's own tasks keep paying that guest through the game.
+                if (!OwnSaves.Active || !guest) rewards = new OrderRewards(session, storage, orders);
+                if (OwnSaves.Active) ownRewards = new OwnRewards();
+                else personal = new PersonalRewards(data);
                 if (!guest) session.Departing += now =>
                 {
                     orders?.Save(now, true);
@@ -341,7 +362,8 @@ namespace RetubedCoop
                 reply = new ReturnFireTrial();
             if (combatTest && !guest)
                 trial = new ThreatTrial();
-            Logger.LogInfo("Co-op ready with isolated data. Waiting for the Hub.");
+            Logger.LogInfo(OwnSaves.Active ? $"Co-op connected with save slot {SaveManager.CurrentProfileIndex + 1}." :
+                "Co-op ready with isolated data. Waiting for the Hub.");
         }
 
         private uint RoomFingerprint()
@@ -500,6 +522,14 @@ namespace RetubedCoop
                 long now = clock.ElapsedMilliseconds;
                 if (lostHubAt != 0) { VerifyLostHub(now); return; }
                 if (returningAfterFailure) return;
+                if (OwnSaves.Active && session != null && ownSlot != SaveManager.CurrentProfileIndex)
+                {
+                    // Rewards belong to the slot that opened the room.
+                    session.DisconnectHub();
+                    StopSession();
+                    message = "Save changed. Host or join again.";
+                    return;
+                }
                 if (HandleShopReturn(now)) return;
                 // Runs before station input and its session-null early return.
                 // The hidden trial drives this same drain from its proof coroutine.
@@ -593,7 +623,7 @@ namespace RetubedCoop
                     if (campaign != null && !session.Sandbox) wrist = new CampaignWrist(guest, smoke, shopTrial, MenuShopHub ? session : null);
                     if (campaign != null && !session.Playing)
                     {
-                        if (guest && beforeGuest == null)
+                        if (guest && beforeGuest == null && !OwnSaves.Active)
                             beforeGuest = CampaignOrders.Snapshot(Singleton<WorkOrderManager>.I);
                         if (!guest)
                         {
@@ -978,6 +1008,9 @@ namespace RetubedCoop
                     if (!guest && TradePark) tradePark.Update(session,storage,shared,now);
                     bank?.Update(now);
                     personal?.Update(session);
+                    ownRewards?.Update(session);
+                    storage?.DeliverLocal(now);
+                    UpdateOwnTrial(now);
                     stores?.Update(now,stashPanel?.Verified == true);
                     if (MenuShopHub && guest)
                     {
@@ -1811,7 +1844,7 @@ namespace RetubedCoop
             if (MenuShopHub) message = "Hub session ended. Check shops and reconnect.";
             StopSession();
             handoff?.Cleanup();
-            if (smoke) Application.Quit(1);
+            if (smoke || ownTrial != null) Application.Quit(1);
         }
 
         private void OnApplicationQuit()
@@ -1853,6 +1886,7 @@ namespace RetubedCoop
         {
             var endingRewards = personal;
             personal = null;
+            ownRewards = null;
             try { endingRewards?.Dispose(); }
             catch (Exception error) { Logger.LogError(error); }
             rewards?.Dispose();

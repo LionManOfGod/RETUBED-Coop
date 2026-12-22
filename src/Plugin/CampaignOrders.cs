@@ -153,6 +153,14 @@ namespace RetubedCoop
                 Current = current;
                 BeforeGuest = beforeGuest;
                 Started = now;
+                if (OwnSaves.Active)
+                {
+                    // The player's save is the current truth. An older co-op
+                    // checkpoint must never replace solo progress. Reloading the
+                    // same data binds running tasks to the co-op payout hooks.
+                    Restore = Snapshot(Singleton<WorkOrderManager>.I);
+                    return;
+                }
                 Restore = OrderCheckpoint.Read(path, stem => LoadCheckpoint(current,stem), out bool recovered) ?? beforeGuest;
                 if (recovered) Debug.LogWarning("[Orders] Recovered host work orders from the previous checkpoint.");
                 Flags = (Restore as Checkpoint)?.CoopFlags ?? (beforeGuest as Checkpoint)?.CoopFlags;

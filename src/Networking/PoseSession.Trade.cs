@@ -38,6 +38,8 @@ namespace RetubedCoop
             internal TradeDetail[] Details;
         }
 
+        internal bool HasOffer(ulong id) => plans.TryGetValue(id,out var plan) && plan.Sale != null;
+
         private void Delist(ulong id)
         {
             if (!plans.TryGetValue(id,out var plan) || plan.Sale == null) return;

@@ -5,7 +5,9 @@ namespace RetubedCoop
 {
     public sealed partial class PoseSession
     {
-        private const int BalanceSize = 88;
+        private const int BalanceSize = 96;
+        // Everything co-op has paid this player minus everything it charged.
+        internal int? CashTotal { get; private set; }
         internal Guid UploadScope { get; set; }
         internal Guid RewardId { get; private set; }
         internal Resources3 Earned { get; private set; }
@@ -76,6 +78,7 @@ namespace RetubedCoop
                 RewardId = local.RewardId;
                 Earned = new Resources3(local.Meat, local.Metal, local.Mustard);
                 EarnedXP = local.Experience;
+                CashTotal = wallets.CashTotal(LocalId);
             }
             ++walletSequence;
             foreach (var route in routes)
@@ -90,6 +93,9 @@ namespace RetubedCoop
                 PosePacket.Write(walletPacket, 52, (uint)(account?.Experience ?? 0));
                 (account?.RewardId ?? Guid.Empty).ToByteArray().CopyTo(walletPacket, 56);
                 UploadScope.ToByteArray().CopyTo(walletPacket,72);
+                var total = wallets.CashTotal(route.Key);
+                PosePacket.Write(walletPacket,88,total.HasValue ? 1u : 0u);
+                PosePacket.Write(walletPacket,92,unchecked((uint)(total ?? 0)));
                 Send(walletPacket, route.Value, BalanceSize);
             }
         }
@@ -110,6 +116,8 @@ namespace RetubedCoop
             Array.Copy(incoming,72,bytes,0,16);
             var scope = new Guid(bytes);
             if (UploadScope != Guid.Empty && scope != UploadScope) return false;
+            if (PosePacket.Read(incoming,88) > 1) return false;
+            CashTotal = PosePacket.Read(incoming,88) == 1 ? unchecked((int)PosePacket.Read(incoming,92)) : (int?)null;
             UploadScope = scope;
             RewardId = ledger;
             Earned = new Resources3(meat, metal, mustard);

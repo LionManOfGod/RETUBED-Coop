@@ -161,7 +161,7 @@ static partial class Program
         host.SetProfile(Guid.NewGuid());
         int joins = 0;
         host.ProfileJoined += (_, _) => joins++;
-        var account = new byte[80];
+        var account = new byte[92];
         PosePacket.WriteHeader(account, room.ToByteArray(), 1, 18, 42);
         var profile = Guid.NewGuid();
         profile.ToByteArray().CopyTo(account, 32);

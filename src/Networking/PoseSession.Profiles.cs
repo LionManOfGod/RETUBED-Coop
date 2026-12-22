@@ -9,7 +9,11 @@ namespace RetubedCoop
     public sealed partial class PoseSession
     {
         // Trusted LAN only. Keep persistent identifiers out of relayed pose traffic.
-        private readonly byte[] profilePacket = new byte[80];
+        private readonly byte[] profilePacket = new byte[92];
+        // Money in this player's own save, and how much of this host's running
+        // total that save has already applied. Null keeps host-only accounts.
+        internal Func<Guid,(int Money,int Applied)> OwnCash;
+        internal (int Money,int Applied)? JoiningCash { get; private set; }
         private readonly Dictionary<ulong, Guid> profiles = new Dictionary<ulong, Guid>();
         // Hub routes expire before profile bindings. A pose alone must not move
         // someone else's account to a new endpoint during that interval.
@@ -70,16 +74,26 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Invalid campaign profile.");
             if (host != null) routeKeys.Add(LocalId, folder == null ? RandomKey(32) : HubKey(folder,profile));
             profiles.Add(LocalId, profile);
-            if (host == null) ProfileJoined?.Invoke(LocalId, profile);
+            if (host == null)
+            {
+                JoiningCash = OwnCash?.Invoke(UploadScope);
+                ProfileJoined?.Invoke(LocalId, profile);
+            }
         }
 
         private void PublishProfile(long now)
         {
             if (host == null || CampaignSeed.HasValue || now < nextProfile ||
                 !profiles.TryGetValue(LocalId, out var profile)) return;
+            // The applied total belongs to one host save. Learn which one first.
+            if (OwnCash != null && UploadScope == Guid.Empty) return;
+            var cash = OwnCash?.Invoke(UploadScope);
             PosePacket.WriteHeader(profilePacket, session, room, 18, LocalId);
             profile.ToByteArray().CopyTo(profilePacket, 32);
             routeKeys[LocalId].CopyTo(profilePacket,48);
+            PosePacket.Write(profilePacket,80,cash.HasValue ? 1u : 0u);
+            PosePacket.Write(profilePacket,84,(uint)(cash?.Money ?? 0));
+            PosePacket.Write(profilePacket,88,unchecked((uint)(cash?.Applied ?? 0)));
             Send(profilePacket, host, profilePacket.Length);
             nextProfile = now + 350;
         }
@@ -162,6 +176,9 @@ namespace RetubedCoop
                 routeKeys.Remove(previous);
                 plans.Remove(previous);
             }
+            uint own = PosePacket.Read(incoming,80), money = PosePacket.Read(incoming,84);
+            if (own > 1 || money > int.MaxValue) return false;
+            JoiningCash = own == 1 ? ((int)money,unchecked((int)PosePacket.Read(incoming,88))) : ((int,int)?)null;
             ProfileJoined?.Invoke(id, profile);
             routeKeys.Add(id,key);
             profileRoutes.Add(id,source);

@@ -21,6 +21,11 @@ namespace RetubedCoop
             balances.Add(player, account.Balance);
         }
 
+        private readonly Dictionary<ulong,int> cashBases = new Dictionary<ulong,int>();
+        internal void LinkCash(ulong player,int opened) => cashBases[player] = opened;
+        internal int? CashTotal(ulong player) => cashBases.TryGetValue(player,out int opened)
+            ? accounts[player].Balance - opened : (int?)null;
+
         internal void Refresh(ulong player) => balances[player] = accounts[player].Balance;
 
         private void Set(ulong player, int value)

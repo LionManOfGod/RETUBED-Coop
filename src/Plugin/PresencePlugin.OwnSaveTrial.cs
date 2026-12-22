@@ -1,0 +1,129 @@
+using System;
+using Math = System.Math;
+using Footlong.Content;
+using System.IO;
+using System.Linq;
+using Footlong;
+using Footlong.PortCompat;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    public sealed partial class PresencePlugin
+    {
+        // Drives two desktop games started exactly like normal Play, except
+        // that their save folders are disposable copies.
+        private string ownTrial;
+        private int ownStep, ownKey;
+        private long ownAt;
+        private bool ownPaid;
+        private int[] ownBefore;
+
+        private void PrepareOwnTrial()
+        {
+            ownTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OWNSAVE");
+            if (string.IsNullOrEmpty(ownTrial)) { ownTrial = null; return; }
+            var folder = new DirectoryInfo(RecompPaths.PersistentDataPath);
+            if (!RecompPaths.Redirected || (ownTrial != "host" && ownTrial != "guest") ||
+                folder.Parent?.Name != "OwnSaves" || folder.Parent.Parent?.Name != "lab")
+                throw new InvalidOperationException("Own-save trial requires a disposable save copy.");
+            Application.runInBackground = true;
+            Application.targetFrameRate = 45;
+        }
+
+        private static int[] OwnTotals() => new[] {
+            OwnSaves.Economy.Money, EconomyManager.CurrentMeat, EconomyManager.CurrentMetal, EconomyManager.CurrentMustard,
+            ExperienceManager.CurrentExperience, OwnSaves.Inventory.DumpQueue.Count + OwnSaves.Inventory.InventoryPages.Sum(p => p.items.Count)
+        };
+
+        private int OwnTrialPress(long now)
+        {
+            if (session != null || discovery != null || now < 2000) return ownStep == 3 && session != null ? HubStation.Disconnect : -1;
+            if (ownTrial == "host") return ownStep == 0 ? HubStation.Host : -1;
+            if (ownStep == 5) return -1;
+            if (now < ownAt) return -1;
+            ownAt = now + 150;
+            return TrialJoin[ownKey++ % TrialJoin.Length];
+        }
+
+        private void UpdateOwnTrial(long now)
+        {
+            if (ownTrial == null || session == null || !session.HasPage || !session.ProfilesReady || !session.CashTotal.HasValue) return;
+            bool peer = session.Tracks.Count == 1;
+            if (ownBefore == null)
+            {
+                if (!peer) return;
+                ownBefore = OwnTotals();
+                ownAt = now + 4000;
+                Debug.Log($"[OwnTrial] {ownTrial} step={ownStep} before={string.Join(",", ownBefore)} wallet={session.LocalBalance}");
+                if (session.LocalBalance != ownBefore[0]) throw new InvalidOperationException("Co-op did not use this save's money.");
+                return;
+            }
+            var value = OwnTotals();
+            if (ownStep == 0)
+            {
+                if (now < ownAt) return;
+                if (ownTrial == "host" && !ownPaid)
+                {
+                    ownPaid = true;
+                    storage.OwnSaveTrial(items, player.Head.position);
+                    ownAt = now + 6000;
+                    return;
+                }
+                var cap = EconomyManager.GetCurrencyCaps();
+                var expected = new[] { ownBefore[0] + (ownTrial == "host" ? 13 : 8), Math.Min(cap.Meat, ownBefore[1] + 3),
+                    Math.Min(cap.Metal, ownBefore[2] + 4), Math.Min(cap.Mustard, ownBefore[3] + 5), ownBefore[4] + 7, ownBefore[5] + 1 };
+                if (!value.SequenceEqual(expected))
+                {
+                    if (now > ownAt + 20000) throw new TimeoutException($"Own save got {string.Join(",", value)}, expected {string.Join(",", expected)}.");
+                    return;
+                }
+                Debug.Log($"[OwnTrial] PASS {ownTrial} save received every reward once: {string.Join(",", value)}");
+                ownStep = 1;
+                ownAt = now + 3000;
+                return;
+            }
+            if (ownStep == 1)
+            {
+                if (now < ownAt) return;
+                if (ownTrial == "guest") { ownStep = 3; ownBefore = value; }
+                else if (!peer) { ownStep = 2; ownBefore = value; ownAt = now + 60000; }
+                return;
+            }
+            if (ownTrial == "host")
+            {
+                // The guest rejoins with the same save, stays, then quits.
+                if (ownStep == 2 && peer) { ownStep = 4; ownAt = now + 60000; }
+                else if (ownStep == 4 && !peer) FinishOwnTrial(value);
+                else if (now > ownAt) throw new TimeoutException("The guest did not finish.");
+                return;
+            }
+            // Stay long enough for a repeated payment or item to show up.
+            if (ownStep == 4 && peer) { ownStep = 6; ownAt = now + 6000; }
+            else if (ownStep == 6 && now >= ownAt) FinishOwnTrial(value);
+        }
+
+        // Runs without a session, between the guest's two visits.
+        private void OwnTrialLeft(long now)
+        {
+            if (ownTrial != "guest" || ownStep != 3 || session != null) return;
+            ownStep = 4;
+            ownKey = 0;
+            ownAt = now + 8000; // Let the host observe the departure first.
+            var value = OwnTotals();
+            if (!value.SequenceEqual(ownBefore)) throw new InvalidOperationException("Leaving co-op changed the save.");
+            Debug.Log("[OwnTrial] PASS leaving co-op kept every reward.");
+        }
+
+        private void FinishOwnTrial(int[] value)
+        {
+            if (!value.SequenceEqual(ownBefore)) throw new InvalidOperationException(
+                $"Reconnecting changed the save from {string.Join(",", ownBefore)} to {string.Join(",", value)}.");
+            Debug.Log($"[OwnTrial] PASS {ownTrial} reconnect repeated nothing: {string.Join(",", value)}");
+            session.DisconnectHub();
+            StopSession();
+            ownStep = 5;
+            StartCoroutine(QuitAfterCleanup());
+        }
+    }
+}

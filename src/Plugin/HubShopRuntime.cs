@@ -65,7 +65,7 @@ namespace RetubedCoop
             string Env(string key) => Environment.GetEnvironmentVariable("RETUBED_COOP_" + key);
             if (launchId == Guid.Empty || Env("SESSION") != launchId.ToString("D") ||
                 Env("MENU") != "1" || Env("SMOKE") != "0" || Env("PAIR") != "0" ||
-                !string.IsNullOrEmpty(Env("HOST")) || !RecompPaths.Redirected ||
+                !string.IsNullOrEmpty(Env("HOST")) || (!RecompPaths.Redirected && !OwnSaves.Active) ||
                 string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(Env("DATA")) ||
                 !string.IsNullOrEmpty(Env("TRIAL_HUB_SHOPS")) ||
                 !string.IsNullOrEmpty(Env("TRIAL_SHOP_RESCUED")) ||
@@ -73,6 +73,12 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Expected an isolated co-op station.");
             var profile = new DirectoryInfo(folder);
             bool Same(string other) => string.Equals(profile.FullName,Path.GetFullPath(other),StringComparison.OrdinalIgnoreCase);
+            if (OwnSaves.Active)
+            {
+                if (!profile.Exists || !Same(Env("DATA")) || !Same(RecompPaths.PersistentDataPath))
+                    throw new InvalidOperationException("Unexpected save folder.");
+                return profile.FullName;
+            }
             if (profile.Name != launchId.ToString("D") || profile.Parent?.Name != "profiles" ||
                 profile.Parent.Parent?.Name != "lab" || profile.Parent.Parent.Parent?.Name != "build" ||
                 !Same(Env("DATA")) || !Same(RecompPaths.PersistentDataPath))

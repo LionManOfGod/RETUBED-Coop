@@ -315,6 +315,7 @@ namespace RetubedCoop
             RetryHazard(now);
             PublishProfile(now);
             TickStash(now);
+            TickDelivery(now);
             RetrySpawn(now);
             RetryPack(now);
             RetryResources(now);
@@ -347,6 +348,7 @@ namespace RetubedCoop
                 return ReceiveAssignment(source,length,now);
             if (host == null && length >= 4 && incoming[3] == 4) return ReceiveShot(source, length, now);
             if (length >= 4 && incoming[3] == 12) return ReceiveBalance(length);
+            if (length >= 4 && (incoming[3] == 65 || incoming[3] == 66)) return ReceiveDelivery(source,length);
             if (length >= 4 && (incoming[3] == 51 || incoming[3] == 57 || incoming[3] == 58)) return ReceivePersonal(source,length,now);
             if (length >= 4 && incoming[3] == 50) return ReceiveWear(length);
             if (length >= 4 && (incoming[3] == 48 || incoming[3] == 49)) return ReceiveRoute(source,length,now);

@@ -2,6 +2,27 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 73 own saves and loose rounds
+
+On December 22, 2026, build
+`CDCA486FD1B55EE92B4D6C2A092F21BD004F1BF95F82575D60D7FBFE960161D9`
+ran two desktop games started like the launcher's Play button, with the
+five other installed plugins and disposable save copies. Host 153700 and
+guest 153710 each received money, meat, metal, mustard, XP and one item
+once. The guest also paid a 5-unit purchase. Leaving kept every reward and
+rejoining repeated nothing. This was the third launch on the same copies,
+and the saved files matched the totals from all three. Runs 152523/152533
+and 153446/153456 used earlier builds. Their rewards passed, but the host
+trial timed out because the trial guest moved too quickly.
+
+On the final build, pair 153820 recovered one loose live round after an
+interrupted reconnect. Pairs 153952/154004 (ordinary) and 154149 (indexed
+spare with a cartridge retry) also passed. The [checklist](Work-checklist.md)
+lists loose-round cases that can still leave a duplicate.
+
+These runs were desktop only, on one PC. They did not enter a facility with
+own saves, and did not cover headsets, two PCs or internet play. Hit Feedback's
+health regeneration has no effect in a room, because the host owns health.
 ## Protocol 72 transferred cartridge retry
 
 On December 22, 2026, desktop pairs 052350/052403 (interruption)

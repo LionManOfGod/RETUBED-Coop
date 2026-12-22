@@ -40,7 +40,7 @@ namespace RetubedCoop
         }
 
         internal static bool Merchant(ExternalReference key) => CampaignTravel.RoomBit(key.RefId) is 2u or 4u or 8u or 16u;
-        internal static bool Preserve(ExternalReference key) => active?.initialized == true && Merchant(key);
+        internal static bool Preserve(ExternalReference key) => !OwnSaves.Active && active?.initialized == true && Merchant(key);
 
         // CampaignOrders.TryPrepareHub calls this with the very same pending
         // instance used by Open. No bootstrapping from current solo progress.
@@ -58,7 +58,7 @@ namespace RetubedCoop
 
         internal static Dictionary<ExternalReference,int> Capture(Dictionary<ExternalReference,int> copy)
         {
-            if (active?.initialized != true) return copy;
+            if (OwnSaves.Active || active?.initialized != true) return copy;
             foreach (var id in copy.Keys.Where(Merchant).ToArray()) copy.Remove(id);
             foreach (var pair in active.values) copy.Add(pair.Key,pair.Value);
             return copy;
@@ -104,6 +104,8 @@ namespace RetubedCoop
         internal uint Visibility()
         {
             uint mask = 0, seen = 0;
+            // On a player's own save the native flags are the only copy.
+            var values = OwnSaves.Active ? CampaignOrders.LiveFlags().Flags : this.values;
             foreach (var flag in ContentLoadManager.GetAssetsOfType<FacilityFlagDef>())
             {
                 if (!flag || !Merchant(flag.RefId)) continue;

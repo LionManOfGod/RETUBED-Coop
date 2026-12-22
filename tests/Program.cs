@@ -1277,6 +1277,8 @@ static partial class Program
         StoreScans();
         Avatars();
         Accounts();
+        OwnSaveCash();
+        OwnSaveDelivery();
         GuestTicketTests();
         GuestRejoinTests();
         DownedInteractions();

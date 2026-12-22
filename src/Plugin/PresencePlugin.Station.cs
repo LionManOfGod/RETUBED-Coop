@@ -65,6 +65,11 @@ namespace RetubedCoop
                 if (!trialGuest && trialStep++ == 0) simulate = HubStation.Host;
             }
             if (smoke && trialGuest && arrived && !trialDisconnected) simulate = HubStation.Disconnect;
+            if (ownTrial != null)
+            {
+                OwnTrialLeft(now);
+                simulate = OwnTrialPress(now);
+            }
             bool ranges = session != null && !guest && campaign != null && session.ProfilesReady &&
                 session.Tracks.Count > 0 && !session.CampaignSeed.HasValue;
             string status = storage?.RewardsUnsaved == true ? "Save failed. Keep host open. Check disk." : message;
@@ -91,7 +96,18 @@ namespace RetubedCoop
                 message = closed ? "Host disconnected" : "Disconnected";
                 return;
             }
-            var bind = privateRoom?.Bind ?? (smoke ? IPAddress.Loopback : IPAddress.Any);
+            var bind = privateRoom?.Bind ?? (smoke || ownTrial != null ? IPAddress.Loopback : IPAddress.Any);
+            if (OwnSaves.Active && session == null && discovery == null &&
+                (action == HubStation.Host || action == HubStation.Join || action == HubStation.Rejoin))
+            {
+                try { OwnSaves.Backup(); }
+                catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
+                {
+                    Logger.LogError(error);
+                    message = "Save backup failed. Check disk space.";
+                    return;
+                }
+            }
             try
             {
                 if (action == HubStation.Rejoin && canRejoin)
@@ -103,7 +119,7 @@ namespace RetubedCoop
                 {
                     var random = BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(), 0);
                     roomCode = privateRoom != null ? (smoke ? 12345u : 10000 + random % 90000) :
-                        (smoke ? 123456u : 100000 + random % 900000);
+                        (smoke || ownTrial != null ? 123456u : 100000 + random % 900000);
                     Guid key = Guid.NewGuid();
                     discovery = new HubDiscovery(bind, RoomFingerprint(), roomCode, key, privateRoom);
                     Connect(bind, null, key, true);

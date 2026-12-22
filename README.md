@@ -8,13 +8,39 @@ equipment, share supported weapons and use proximity voice and pings.
 **Experimental, unofficial mod.** Two-player co-op is the current focus.
 Local desktop tests cover joining, campaign travel and reconnects. Full
 campaign progression, all weapon combinations and internet play on two
-VR PCs still need testing. Use a separate co-op profile and keep backups.
+VR PCs still need testing. Keep backups of saves you care about.
+
+## Your own save
+
+Start RETUBED with the launcher's normal **Play** button and pick any save
+slot. Every player, host or guest, uses the save they picked. Money, meat,
+metal, mustard, XP and items earned in co-op stay in that save. Your other
+mods load as usual.
+
+- **Backups** — Before the first room of each launch, the mod zips the
+  chosen slot into `CoopBackups` beside `SaveData`. It keeps the latest five per
+  slot. If the backup fails, the room does not open.
+- **Items** — Extracted loot and item rewards move into your inventory while
+  you are connected in the Hub. If you leave first, the host keeps them
+  until you next join that host's save. Items you store on the co-op
+  panel stay there for trading during that visit.
+- **Tasks** — The host's tasks and shopkeepers drive the shared campaign.
+  Progress on them is saved in the host's slot. Each guest's own tasks
+  continue to pay that guest.
+- **Solo** — Without a room open, the game plays solo as usual. Turn the
+  mod off in the launcher's mod list to remove it completely.
+
+The lab scripts below still use separate disposable or co-op profiles.
 
 [Support LionManOfGod on Ko-fi](https://ko-fi.com/lionmanofgod) · [Test results](docs/Test-history.md) · [Known gaps](docs/Remaining-work.md)
 
 ## Quick start for two players
 
 ### 1. Install on both PCs
+
+If you have the packaged zip, add it through the launcher's mod list on
+both PCs, press **Play**, pick a save and continue at step 2. The steps
+below build the mod from source and start the separate lab profile.
 
 Each player needs a working Windows installation of RETUBED with BepInEx 5
 enabled, PowerShell 7 and the same revision of this mod. Close the game

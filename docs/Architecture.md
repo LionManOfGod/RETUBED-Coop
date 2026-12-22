@@ -6,6 +6,32 @@ compiler and managed assemblies. The launcher copies the loader core, codec and
 this plugin to an ignored lab directory. Every fresh session has a separate
 userdata path. Pair mode also separates host and guest loaders, profiles and logs.
 
+## Own saves
+
+`OwnSaves` is active when no `RETUBED_COOP_SESSION` was supplied, which is
+the launcher's normal Play. The lab scripts supply one and keep their
+separate profiles. In this mode the co-op records live at
+`SaveData/ProfileN/retubed.coop/campaign` inside the chosen slot.
+
+The host still owns one account per player. `CashLink` records a base so
+that `balance - base` is the running total co-op has paid or charged. A
+joining player sends its save's money and the total it has already applied
+(type 18). Each wallet update (type 12) returns the current total. The
+save's `SaveLedger` stores the applied total beside the money, so repeated
+or lost packets cannot pay twice. Meat, metal, mustard and XP use the same
+difference rule for each `RewardId`. Nothing is reversed at disconnect.
+
+`OwnOutbox` gives each departing stash item one persistent ID. In the Hub,
+type 65 sends its compressed record in chunks and type 66 acknowledges
+them. The guest writes the item and ID to its save before the final
+acknowledgement. The host removes its copy afterwards. A repeated ID is
+acknowledged without adding another item. The host uses the same IDs for
+its own items. An item without an inventory size stays in the stash.
+
+The host's live tasks and merchant flags are authoritative. Old order
+checkpoints are not restored over them. A guest's own tasks use the
+game's normal payout.
+
 ## Host work orders
 
 CampaignOrders copies the ten native WorkOrderSaveData collections to a
