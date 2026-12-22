@@ -11,6 +11,14 @@ namespace RetubedCoop
         internal const int InputTimeoutMs = 500;
         internal void Disarm() => armed = false;
 
+        // A scene swap preserves app state but never a release, held press or
+        // input timestamp from the outgoing microphone.
+        internal VoiceFocusGate Replacement()
+        {
+            Disarm();
+            return new VoiceFocusGate { focused = this.focused, paused = this.paused };
+        }
+
         internal void SetFocused(bool value)
         {
             focused = value;

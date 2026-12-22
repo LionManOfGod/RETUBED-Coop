@@ -8,6 +8,10 @@ namespace RetubedCoop
     {
         private readonly byte[] voiceBuffer = new byte[VoicePacket.Size];
         private uint voiceSequence;
+        // Focus and listener mutes survive audio component recreation in this room.
+        private VoiceFocusGate voiceFocus = new VoiceFocusGate();
+        internal VoiceFocusGate BeginVoice() => voiceFocus = voiceFocus.Replacement();
+
         private readonly HashSet<ulong> mutedVoices = new HashSet<ulong>();
         internal bool IsVoiceMuted(ulong id) => mutedVoices.Contains(id);
 

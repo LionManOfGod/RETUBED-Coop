@@ -58,7 +58,7 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, Speaker> speakers = new Dictionary<ulong, Speaker>();
         private readonly List<ulong> removed = new List<ulong>();
         private readonly bool trial, guest;
-        private readonly VoiceFocusGate focus = new VoiceFocusGate();
+        private readonly VoiceFocusGate focus;
         private readonly VoiceMutePrompt mute = new VoiceMutePrompt();
         private bool pushToTalk;
         private readonly float[] pcm = new float[VoicePacket.Samples];
@@ -76,6 +76,7 @@ namespace RetubedCoop
             bool pushToTalk, bool trial, bool guest)
         {
             this.session = session;
+            focus = session.BeginVoice();
             this.avatars = avatars;
             this.pushToTalk = pushToTalk;
             this.trial = trial;

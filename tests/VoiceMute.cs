@@ -40,8 +40,30 @@ static partial class Program
         host.VoiceReceived += (id, _, _, _, _) => { if (id == a.LocalId) hostA++; if (id == b.LocalId) hostB++; };
         b.VoiceReceived += (id, _, _, _, _) => { if (id == a.LocalId) guestA++; };
         var payload = new byte[VoicePacket.Payload];
+        var original = host.BeginVoice();
+        Check(!original.CanSpeak(true,true,false,60) && original.CanSpeak(true,true,true,61),
+            "initial microphone armed");
         host.ToggleVoiceMute(a.LocalId);
-        Check(host.IsVoiceMuted(a.LocalId) && !b.IsVoiceMuted(a.LocalId), "mute stays local");
+        var replacement = host.BeginVoice();
+        Check(!replacement.CanSpeak(true,true,true,62), "audio recreation forgets held PTT");
+        replacement.SetPaused(true);
+        replacement.SetFocused(false);
+        var resumed = host.BeginVoice();
+        replacement.SetFocused(true);
+        replacement.SetPaused(false);
+        Check(!resumed.CanListen(true), "callbacks to old audio instance cannot unpause replacement");
+        resumed.SetFocused(true);
+        Check(!resumed.CanListen(true) && !resumed.CanSpeak(true,true,false,63),
+            "replacement stays paused after regaining focus");
+        resumed.SetPaused(false);
+        Check(resumed.CanListen(true) && !resumed.CanSpeak(true,true,true,64) &&
+            !resumed.CanSpeak(true,true,false,65) && resumed.CanSpeak(true,true,true,66),
+            "replacement requires a fresh press after resume");
+        resumed.SetFocused(false);
+        var background = host.BeginVoice();
+        Check(!background.CanListen(true), "focus loss alone survives audio recreation");
+        background.SetFocused(true);
+        Check(host.IsVoiceMuted(a.LocalId) && !b.IsVoiceMuted(a.LocalId), "mute stays local across audio recreation");
         Check(a.SendVoice(payload, 80) && b.SendVoice(payload, 80), "two active speakers");
         Pump(80);
         Check(hostA == 0 && hostB == 1 && guestA == 1, "host mute preserves other voices and guest relay");
