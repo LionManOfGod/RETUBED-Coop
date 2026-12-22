@@ -2,6 +2,20 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 cold checkout recovery
+
+On 2026-12-22, build
+`42BFF7BAAC5247609F1C008C600FF4324D02F7C28D702E1E39125CB53248E174`
+passed a two-process restart (030527/030539). The reader cloned the
+025151/025203 sale and used its actual paid, uncollected backup as the
+new slot's primary shelf record. Both clients saw one M3 knife. The host
+could not collect with the next save locked. After unlocking, the same
+public knife was collected once. Two checks of the reopened ledger
+showed 16 unsold boxes and zero receipts. Both accounts matched the source
+byte for byte, the original files were unchanged and the solo guard
+matched 18 entries across four roots. This reconstructs a durable payment.
+A process kill during the write remains untested.
+
 ## Protocol 72 host shop progress
 
 These 2026-12-22 tests used disposable profiles. Normal Lobby shop

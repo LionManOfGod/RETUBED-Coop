@@ -5,6 +5,7 @@ param(
     [Parameter(ParameterSetName='Local')][ValidateSet('Host','Guest')][string]$RescuedRole,
     [Parameter(ParameterSetName='Slot',Mandatory)][guid]$HostCheckpoint,
     [Parameter(ParameterSetName='Slot')][switch]$Checkout,
+    [Parameter(ParameterSetName='Cold',Mandatory)][guid]$ReplayCheckout,
     [Parameter(ParameterSetName='Empty',Mandatory)][switch]$EmptyHostSlot
 )
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,12 @@ $roots = @(
     foreach ($role in 'Host','Guest') { [IO.Path]::GetFullPath("$lab/Pair$role/userdata") }
 )
 $cases = @('Host','Guest')
+$cold = $PSCmdlet.ParameterSetName -eq 'Cold'
+if ($cold) {
+    if ($ReplayCheckout -eq [guid]::Empty) { throw 'Invalid completed checkout profile.' }
+    . "$PSScriptRoot/ShopCold.ps1"
+    $cases = @('Slot')
+}
 if ($GuestOnly -and !$RescuedRole) { $RescuedRole = 'Guest' }
 if ($PSCmdlet.ParameterSetName -eq 'Slot') {
     if ($HostCheckpoint -eq [guid]::Empty) { throw 'Invalid host checkpoint profile.' }
@@ -247,8 +254,11 @@ function Assert-ShopLog([string]$Role,[string]$Profile,[string]$Owner,[hashtable
     } elseif ($guards.Count) { throw "Unexpected $Role merchant guard replay." }
     Assert-ShopBaseline $Role $visible $events[2] $lines
     if ($Checkout) { Assert-ShopSale $Role $lines }
+    if ($cold) { Assert-ColdLog $Role $lines $Profile }
 }
 
+# The guard invokes the action in a child scope. Keep the manifest on failure too.
+$archiveState = @{ Original = $null }
 $prior = @{}
 $plugin = [IO.File]::Open("$project/build/RetubedCoop.dll",'Open','Read','Read')
 try {
@@ -262,10 +272,19 @@ try {
     Invoke-SoloGuard -Roots $roots -Action {
         foreach ($selected in $cases) {
             $id = [guid]::NewGuid()
+            if ($cold) {
+                $archiveState.Original = @(Get-ColdManifest $ReplayCheckout)
+                $replay = New-ColdReplay $ReplayCheckout $id $archiveState.Original
+                $env:RETUBED_COOP_TRIAL_STORE = '0'
+                $env:RETUBED_COOP_TRIAL_PURCHASE = 'read'
+                $env:RETUBED_COOP_TRIAL_SHOP_COLD = $id.ToString('D')
+                $env:RETUBED_COOP_PURCHASE_LAB = $replay.Folder
+            }
             $profiles = @{}
             $previous = @{}
             foreach ($side in 'Host','Guest') {
-                $profiles[$side] = New-ShopProfile $id $side ($side -eq $selected -or $selected -eq 'Empty')
+                if ($cold) { $profiles[$side] = [IO.Path]::GetFullPath("$lab/Pair$side/profiles/$id") }
+                else { $profiles[$side] = New-ShopProfile $id $side ($side -eq $selected -or $selected -eq 'Empty') }
                 $folder = "$lab/Pair$side/logs"
                 Assert-ShopPath $folder -Create
                 foreach ($file in Get-ChildItem -LiteralPath $folder -Filter player_*.log -File) {
@@ -275,7 +294,7 @@ try {
             $checkpoint = Join-Path $profiles.Host 'coop/slot-1/WorkOrders.json.gz'
             if ($selected -in 'Slot','Empty') {
                 $env:RETUBED_COOP_TRIAL_HOST_STOCK = '1'
-                if ($selected -eq 'Slot') {
+                if ($selected -eq 'Slot' -and !$cold) {
                     $source = [IO.Path]::GetFullPath("$lab/PairHost/profiles/$HostCheckpoint/coop/slot-1/WorkOrders.json.gz")
                     Assert-ShopCheckpoint $source $true
                     Assert-ShopPath (Split-Path -Parent $checkpoint) -Create
@@ -294,6 +313,7 @@ try {
             $env:RETUBED_COOP_TRIAL_GIVE = 'hidden'
             $env:RETUBED_COOP_TRIAL_HUB_SHOPS = $id.ToString('D')
             $env:RETUBED_COOP_TRIAL_SHOP_RESCUED = $selected.ToLowerInvariant()
+            $started = [datetime]::UtcNow
             & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $id
             foreach ($side in 'Host','Guest') {
                 Assert-ShopLog $side $profiles[$side] $selected $previous
@@ -301,9 +321,15 @@ try {
             }
             if ($selected -in 'Slot','Empty') {
                 Assert-ShopCheckpoint $checkpoint ($selected -eq 'Slot')
+                if ($cold) {
+                    Assert-ColdResult $replay $started
+                    Assert-ColdSource $ReplayCheckout $archiveState.Original
+                    Write-Host 'PASS cold Starter pickup retry, unchanged payment and source profiles.'
+                }
                 if ($Checkout) {
                     if ($sales.Count -ne 2 -or $sales.Guest -cne $sales.Host) { throw 'Starter delivery disagreement.' }
                     Write-Host 'PASS projected Starter checkout, retry and repeated shelf checks.'
+                    Write-Host "[ShopArchive] sale=$id"
                 }
                 Write-Host "PASS Starter shop restored after disconnect in independent $selected case."
             } else {
@@ -313,8 +339,10 @@ try {
     }
 } finally {
     $plugin.Dispose()
-    foreach ($key in 'SEED','GIVE','HUB_SHOPS','SHOP_RESCUED','HOST_STOCK','STORE') {
+    foreach ($key in 'SEED','GIVE','HUB_SHOPS','SHOP_RESCUED','HOST_STOCK','STORE','PURCHASE','SHOP_COLD') {
         [Environment]::SetEnvironmentVariable("RETUBED_COOP_TRIAL_$key",[NullString]::Value)
     }
+    [Environment]::SetEnvironmentVariable("RETUBED_COOP_PURCHASE_LAB",[NullString]::Value)
     foreach ($key in $prior.Keys) { [Environment]::SetEnvironmentVariable($key,$prior[$key]) }
+    if ($cold -and $archiveState.Original) { Assert-ColdSource $ReplayCheckout $archiveState.Original }
 }

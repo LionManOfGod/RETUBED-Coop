@@ -117,6 +117,29 @@ Test-ShopReturn 1 0 $false
 Test-ShopReturn 1 missing $false
 Test-ShopReturn 1 2 $false
 
+# A cold pickup is a new shop pair. Never write to the completed sale or
+# confuse its purchase receipt folder with the two peer failure signals.
+$Session = [guid]::NewGuid()
+$id = "$Session"
+$profile = Join-Path $project "build/lab/PairHost/profiles/$id"
+$mock_SHOP_RESCUED = 'slot'
+$mock_HOST_STOCK = '1'
+$mock_STORE = '0'
+$mock_PURCHASE = 'read'
+$mock_SHOP_COLD = $id
+. $selectMode
+if ($failureMarker -or $shopHostMarker) { throw 'Accepted old sale as replay session.' }
+$mock_HUB_SHOPS = $id
+. $selectMode
+$replayKey = $variables.RETUBED_COOP_TRIAL_GUEST_NONCE
+if (!$shopTrial -or $replayKey -ceq $key -or
+    $shopHostMarker -cne (Join-Path $project "build/lab/PairGuest/profiles/$id/host-failed.$replayKey") -or
+    $failureMarker -cne (Join-Path $profile "guest-failed.$replayKey")) { throw 'Wrong cold shop signal scope.' }
+Test-ShopReturn 1 1 $true
+Test-ShopReturn 0 0 $false
+Test-ShopReturn 1 missing $false
+$mock_SHOP_COLD = $mock_PURCHASE = $mock_STORE = $mock_HOST_STOCK = ''
+
 $id = [guid]::NewGuid().ToString()
 try {
     $HostAddress = '127.0.0.1'

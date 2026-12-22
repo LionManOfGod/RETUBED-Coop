@@ -78,9 +78,86 @@ namespace RetubedCoop
             File.Move(Proof(name+".tmp"),Proof(name));
         }
 
-        // Only the two disposable desktop peers share this directory. The file
-        // rendezvous never carries any game state into the restored shop.
-        internal bool CheckRestart(Player player,string phase)
+        private const uint ColdKnife = 2439917064;
+        private uint coldParcelId;
+        private Guid coldReceipt;
+
+        private Store ColdStarterShop()
+        {
+            var shop = hostPublished.Single(s => s && Key(s) == "extref://footlong.base/Store/Store_Starter");
+            var buyer = session.Tracks.Keys.Single();
+            if (trial || !shop.isActiveAndEnabled || hostRolls.ContainsKey(shop) ||
+                Rule(shop) != CampaignStock.Restock.AfterLevel || session.LocalBalance != 0 ||
+                wallets.Account(buyer)?.Balance != 0 || wallets.Account(session.LocalId)?.Balance != 0 ||
+                wallets.Balance(buyer) != 0 || wallets.Balance(session.LocalId) != 0)
+                throw new InvalidOperationException("Expected persisted Starter stock and paid buyer.");
+            return shop;
+        }
+
+        private void CheckColdShelves(Store shop,CampaignStock disk)
+        {
+            disk.RequireClean();
+            var saved = disk.Read(Key(shop))?.ToList();
+            if (saved == null || saved.Count != 16 || !saved.SequenceEqual(records.Read(Key(shop))) ||
+                saved.Any(x => x.Offer.Product == ColdKnife))
+                throw new InvalidOperationException("Unexpected restored Starter stock.");
+            foreach (var box in stock.Where(x => x && x.store == shop))
+                if (!box.isActiveAndEnabled || box.Purchased || !shelves.TryGetValue(box,out var offer) ||
+                    !shared.Catalog.TryGetValue(offer.Offer.Product,out var productDef) || box.Contents != productDef ||
+                    box.ContentsQuantity != offer.Offer.Quantity || !saved.Remove(offer))
+                    throw new InvalidOperationException("Restored Starter box differs from shelf.");
+            if (saved.Count != 0) throw new InvalidOperationException("Missing restored Starter boxes.");
+        }
+
+        // Check the live body and durable receipt before both the locked attempt
+        // and its retry. A second knife of the same model cannot stand in for it.
+        private void CheckColdGrab(Interactable parcel,Guid receipt)
+        {
+            var shop = ColdStarterShop();
+            records.RequireClean();
+            var disk = records.Reopen();
+            CheckColdShelves(shop,disk);
+            var sale = records.Deliveries.Single();
+            var knife = shared.States().Single(x => x.Content == ColdKnife);
+            if (sale.Id != receipt || sale.Product != ColdKnife || sale.Shop != Key(shop) ||
+                !sale.Equals(disk.Deliveries.Single()) || !placed.SetEquals(new[] { receipt }) ||
+                !parcel || parcel.IsBeingHeldOrJointedBodyIsHeld || parcels[parcel] != receipt ||
+                (parcel.virtualRigidbody && shared.InUse(parcel.virtualRigidbody)) ||
+                knife.Id == 0 || knife.Owner != 0 || shared.FindBody(knife.Id) != parcel ||
+                !shared.Catalog.TryGetValue(ColdKnife,out var def) || def.RefId.ToString() != StarterProduct ||
+                (retryFrame != 0 && (knife.Id != coldParcelId || receipt != coldReceipt)))
+                throw new InvalidOperationException("Unverified restored Starter delivery.");
+            coldParcelId = knife.Id;
+            coldReceipt = receipt;
+        }
+
+        internal void CheckColdStarter()
+        {
+            if (trial || session.LocalBalance != 0 || !session.HasPage || !session.ProfilesReady ||
+                session.Tracks.Count != 1 || shared.States().Count(x => x.Content == ColdKnife) != 1)
+                throw new InvalidOperationException("Unexpected restored Starter product or balance.");
+            if (guest)
+            {
+                Debug.Log("[ShopCold] PASS guest product=2439917064 count=1 balance=0");
+                return;
+            }
+            var shop = ColdStarterShop();
+            if (retryFrame == 0 || coldParcelId == 0 || shared.States().Single(x => x.Content == ColdKnife).Id != coldParcelId)
+                throw new InvalidOperationException("Missing original Starter pickup.");
+            for (int i = 0; i < 2; i++)
+            {
+                if (!RefreshHostShops()) throw new InvalidOperationException("Lost restored shop readiness.");
+                RestoreParcels(shop);
+                var disk = records.Reopen();
+                CheckColdShelves(shop,disk);
+                if (disk.Deliveries.Count != 0 || records.Deliveries.Count != 0 || parcels.Count != 0 ||
+                    shared.States().Single(x => x.Content == ColdKnife).Id != coldParcelId)
+                    throw new InvalidOperationException("Unexpected restored Starter shelves or receipts.");
+            }
+            Debug.Log("[ShopCold] PASS host product=2439917064 count=1 remaining=16 reopens=2 receipts=0");
+        }
+
+        internal bool CheckRestart(Player player,string phase,bool coldStarter = false)
         {
             if (phase == "write") return guest && File.Exists(Proof("committed"));
             if (File.Exists(Proof("collected")))
@@ -95,6 +172,11 @@ namespace RetubedCoop
             }
             if (!session.HasPage || !session.ProfilesReady || session.Tracks.Count != 1) return false;
             var proof = File.ReadAllText(Proof("committed")).Split(' ');
+            if (coldStarter && (proof.Length != 2 || proof[1] != "2439917064" ||
+                !Guid.TryParseExact(proof[0],"N",out var receipt) || receipt == Guid.Empty ||
+                SharedAtms.HandoffTrial || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SCOOP") == "1" ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PARTIAL") == "1"))
+                throw new InvalidOperationException("Unexpected Starter replay fixture.");
             uint content = uint.Parse(proof[1]);
             if (proof[0] == "deposit")
             {
@@ -136,6 +218,7 @@ namespace RetubedCoop
             var hand = player.RightInteractionHand;
             if (hand.IsHoldingSomething) return false;
             if (Time.frameCount < retryFrame) return false;
+            if (coldStarter) CheckColdGrab(parcel,ids.Single());
             // Desktop hands lack the motion samples used by grip audio and
             // the VR collider that is normally repositioned on release.
             var collider = hand.collider;

@@ -135,6 +135,18 @@ namespace RetubedCoop
             for (var dir = new DirectoryInfo(profileFolder); dir != null; dir = dir.Parent)
                 if (!dir.Exists || (dir.Attributes & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidOperationException("Unexpected shop trial profile directory.");
+            var purchase = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE");
+            if (!string.IsNullOrEmpty(purchase))
+            {
+                var evidence = new DirectoryInfo(Path.Combine(new DirectoryInfo(profileFolder).Parent.Parent.Parent.FullName,
+                    "purchase-" + launchId.ToString("D")));
+                if (purchase != "read" || selected != "slot" ||
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STORE") != "0" ||
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SHOP_COLD") != launchId.ToString("D") ||
+                    !evidence.Exists || (evidence.Attributes & FileAttributes.ReparsePoint) != 0 ||
+                    !string.Equals(evidence.FullName,Environment.GetEnvironmentVariable("RETUBED_COOP_PURCHASE_LAB"),StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Invalid projected shop replay.");
+            }
             shopTrial = true;
             overlayTrial = independent && !shopReader;
             if (overlayTrial) HostShopLifetime.Install();
@@ -878,7 +890,17 @@ namespace RetubedCoop
                 if (hubNpc?.HiddenTest == true)
                 {
                     if (shopTrial && (!CheckShopView() || stores.Testing)) return;
-                    if (!npcReady || stashPanel?.Verified != true) return;
+                    if (!npcReady) return;
+                    if (shopTrial && StoreRestart == "read")
+                    {
+                        if (hubVerifiedAt == 0)
+                        {
+                            if (!stores.CheckRestart(player,"read",coldStarter:true)) return;
+                            stores.CheckColdStarter();
+                            Logger.LogInfo("[Store] PASS purchase restart read");
+                        }
+                    }
+                    else if (stashPanel?.Verified != true) return;
                     if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 7000 : 9500);
                     if (now < hubVerifiedAt) return;
                     if (shopTrial && !CheckShopRestoreTrial(wrist.ShopMask)) return;

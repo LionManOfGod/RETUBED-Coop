@@ -209,14 +209,19 @@ foreach ($plan in @(@{},@{Work='C2';Related=$true},@{Work='C3';Related=$true},
     $shop = @($rows | Where-Object Session -eq 'Hub shop restoration')
     $commands = $rows.Action -join ' '
     $writer = './tests/CheckStarterMeat.ps1 -RescuedRole Release -InspectHubShops'
+    $checkout = './tests/CheckShopRestore.ps1 -HostCheckpoint <starter> -Checkout'
+    $sale = '[ShopArchive] sale=<sale>'
+    $replay = './tests/CheckShopRestore.ps1 -ReplayCheckout <sale>'
     if ($shop.Count -ne 1 -or $commands.Contains('CheckHiddenNpc.ps1') -or
         [regex]::Matches($commands,'CheckStarterMeat\.ps1 -RescuedRole Release').Count -ne 1 -or
         !$commands.Contains($writer) -or $commands.IndexOf($writer) -gt $commands.IndexOf('-HostCheckpoint <starter>') -or
-        [regex]::Matches($commands,'CheckShopRestore\.ps1').Count -ne 3 -or
+        [regex]::Matches($commands,'CheckShopRestore\.ps1').Count -ne 4 -or
         !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 for both local directions') -or
-        !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 -HostCheckpoint <starter> -Checkout') -or
+        !$shop[0].Action.Contains($checkout) -or !$shop[0].Action.Contains($replay) -or
+        $shop[0].Action.IndexOf($checkout) -gt $shop[0].Action.IndexOf($sale) -or
+        $shop[0].Action.IndexOf($sale) -gt $shop[0].Action.IndexOf($replay) -or
         !$shop[0].Action.Contains('./tests/CheckShopRestore.ps1 -EmptyHostSlot')) {
-        throw 'Expected one Starter release and all four Hub shop pairs, without a second hidden pair.'
+        throw 'Expected one Starter release and five Hub shop pairs with one checkout before its cold replay.'
     }
 }
 $merchants = @($doors | Where-Object Session -eq 'Merchant rooms')
