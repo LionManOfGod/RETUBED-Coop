@@ -99,6 +99,11 @@ foreach ($case in './scripts/Start-Hub.ps1 -Pair -Campaign','GREETING=1 ASSIGNME
 }
 $room = @($doors | Where-Object Session -eq 'Warehouses rescue room')
 if ($room.Count -ne 1 -or !$room[0].Action.Contains('./tests/CheckRescueRoom.ps1')) { throw 'Missing rescue room pair.' }
+$release = './tests/GuestRestart.ps1 -RescueRelease -VerifyDrops'
+if (@($doors | Where-Object { $_.Action.Contains($release) }).Count -ne 1 -or
+    !$room[0].Action.Contains($release) -or $room[0].Action.Contains('-RescuedRole Release')) {
+    throw 'Expected only the combined rescue and late return in the full plan.'
+}
 $travel = ($doors | Where-Object Session -eq 'Shuffled recovery').Action
 foreach ($case in '-FacilityShuffle -Uploads -InterruptedPeer Guest','-DelayedArrival -InterruptedPeer Host') {
     if (!$travel -or !$travel.Contains("./tests/TravelRestart.ps1 $case")) { throw "Missing travel case $case" }

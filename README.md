@@ -1065,6 +1065,13 @@ two pairs on the same Warehouses seed. Each pair starts with conflicting
 rescue progress. Both players should see the room and its L1 lock only
 when the host still needs the rescue on this seed. Add `-RescuedRole Release`
 to test guest keycard use and host-only progress with two fresh players.
+Use `./tests/GuestRestart.ps1 -RescueRelease -VerifyDrops` to check the
+same release after a late guest restart. After the guest disconnects,
+the test makes this door's host control hand-only to prevent AI from
+opening it during the check. The guest must see the closed,
+unlocked door with the original L1 card and no duplicate equipment.
+The separate `-RescueRelease -ColdReturn -ShortSlides` case requires
+the guest to reconnect in under 30 seconds with gear retained.
 
 Use `./tests/CheckHiddenNpc.ps1` for the opposite rescue state. Only the
 isolated guest starts with Canned Meat available. Joining the locked host

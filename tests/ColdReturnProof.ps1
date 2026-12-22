@@ -1,5 +1,5 @@
 # Offline evidence only. Supply the host, original guest and restarted guest in order.
-param([Parameter(Mandatory)][ValidateCount(3,3)][System.IO.FileInfo[]]$Logs, [switch]$ShortSlides, [switch]$Interrupted)
+param([Parameter(Mandatory)][ValidateCount(3,3)][System.IO.FileInfo[]]$Logs, [switch]$ShortSlides, [switch]$Interrupted, [switch]$Late)
 $ErrorActionPreference = 'Stop'
 $profiles = @()
 $lines = @()
@@ -52,7 +52,8 @@ if ($gap.Count -ne 1 -or $gap[0] -cnotmatch ($prefix + '\[Rejoin\] fresh process
     throw 'Expected one fresh process route change.'
 }
 $ms = [long]$Matches[1]
-if ($ms -lt 3000 -or $ms -ge 30000) { throw "Cold return outside grace, gap $ms ms." }
+if ($Late -and ($ms -lt 30000 -or $Interrupted)) { throw "Invalid late return, gap $ms ms." }
+if (!$Late -and ($ms -lt 3000 -or $ms -ge 30000)) { throw "Cold return outside grace, gap $ms ms." }
 $marker = '\[Rejoin\] Shortened four startup waits for the replacement guest\.'
 if ($server -cmatch $marker -or $writer -cmatch $marker -or
     @($reader -cmatch $marker).Count -ne [int]$ShortSlides.IsPresent) {
@@ -69,10 +70,11 @@ if ($ShortSlides) {
         $previous = [array]::IndexOf($reader,$eventLines[0])
     }
 }
+$result = if ($Late) { 'eight drop receipts' } else { 'retained equipment' }
 if (@($writer -cmatch ($prefix + '\[Rejoin\] Saved guest return ticket\.$')).Count -ne 1 -or
     @($writer -cmatch ($prefix + '\[Rejoin\] PASS quitting original guest\.$')).Count -ne 1 -or
     @($reader -cmatch ($prefix + '\[Rejoin\] Restored guest position and health\.$')).Count -ne 1 -or
-    @($reader -cmatch ($prefix + '\[Rejoin\] PASS preserved guest damage and retained equipment\.$')).Count -ne 1 -or
+    @($reader -cmatch ($prefix + '\[Rejoin\] PASS preserved guest damage and ' + $result + '\.$')).Count -ne 1 -or
     @($reader -cmatch ($prefix + '\[Rejoin\] PASS live facility tracking resumed\.$')).Count -ne [int](!$Interrupted) -or
     @($server -cmatch ($prefix + '\[Rejoin\] PASS live facility tracking resumed\.$')).Count -ne [int](!$Interrupted)) {
     throw 'Incomplete ticket, shutdown or native guest recovery.'
@@ -83,6 +85,49 @@ if ($Interrupted) {
         [array]::IndexOf($reader,$pending[0]) -le [array]::IndexOf($reader,$retained[0])) {
         throw 'Out-of-order interruption evidence.'
     }
+}
+if ($Late) {
+    $drops = @($server -cmatch '^\[Disconnect\] (Restored personal|Dropped wearable)')
+    $gun = @($writer -cmatch '^\[Rejoin\] original pistol ')
+    if ($ShortSlides) {
+        if ($gun.Count -ne 1 -or $gun[0] -cnotmatch ' seed=(-?\d+) chamber=([1-9]\d*) fired=False .+ rounds=3 live=3 mount=[1-9]\d* ') {
+            throw 'Late return changed or retained transferred gear.'
+        }
+        $seed,$ammo = $Matches[1],$Matches[2]
+    } else {
+        # The regular drop fixture records the original seed and uses the
+        # base M1911A1 with Round_45ACP_FMJ_M1911 in its chamber.
+        $sent = @($writer -cmatch '^\[Disconnect\] Sent personal pistol ')
+        if ($gun.Count -or $sent.Count -ne 1 -or $sent[0] -cnotmatch '^\[Disconnect\] Sent personal pistol index=1 seed=(-?[1-9]\d*)$') {
+            throw 'Late return changed or retained transferred gear.'
+        }
+        $seed,$ammo = $Matches[1],'3029506943'
+    }
+    if ($drops.Count -ne 8 -or
+        @($drops -ceq "[Disconnect] Restored personal M1911A1 seed=$seed chamber=$ammo rounds=3 mounts=1").Count -ne 1 -or
+        @($reader -ceq '[Rejoin] Restored private gear count=0 loose=0').Count -ne 1 -or
+        $reader -cmatch '\[Rejoin\] (PASS retained pistol|Retained magazine|PASS preserved guest damage and retained equipment)') {
+        throw 'Late return changed or retained transferred gear.'
+    }
+    $seen = [Collections.Generic.HashSet[int]]::new()
+    foreach ($drop in $drops) {
+        if ($drop -cnotmatch ' seed=(-?[1-9]\d*)( |$)' -or !$seen.Add([int]$Matches[1]) -or
+            [array]::IndexOf($server,$drop) -ge [array]::IndexOf($server,$gap[0])) {
+            throw 'Missing, duplicate or delayed transfer.'
+        }
+    }
+    foreach ($shape in @(
+        'Restored personal M1911A1_7rd_Magazine seed=-?\d+ chamber= rounds=5 mounts=',
+        'Restored personal M1911A1_7rd_Magazine seed=-?\d+ chamber= rounds=2 mounts=',
+        'Restored personal MetalContainer_Small seed=-?\d+ chamber= rounds= mounts=',
+        'Dropped wearable slot=0 item=\S+ seed=-?\d+',
+        'Dropped wearable slot=2 item=\S+ seed=-?\d+',
+        'Dropped wearable slot=3 item=\S+ seed=-?\d+',
+        'Dropped wearable slot=4 item=\S+ seed=-?\d+')) {
+        if (@($drops -cmatch ('^\[Disconnect\] ' + $shape + '$')).Count -ne 1) { throw 'Unexpected late transfer.' }
+    }
+    Write-Host "PASS late return after $ms ms with eight unique transfers including the original loaded pistol."
+    return
 }
 if ($server -cmatch '^\[Disconnect\] (Restored personal|Dropped wearable)') { throw 'Host transferred retained gear.' }
 

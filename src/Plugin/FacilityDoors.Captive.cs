@@ -75,7 +75,10 @@ namespace RetubedCoop
             if (!releaseConfirmed) return null;
             var spawner = CaptiveSpawner(captive);
             if (!Freed(captive) && captive.isActiveAndEnabled && spawner && spawner.Alive)
+            {
                 FreeCaptive.Invoke(captive,null);
+                if (coldReplay && Freed(captive)) coldTransitions++;
+            }
             if (Freed(captive)) RestoreCaptiveTalk();
             return true;
         }

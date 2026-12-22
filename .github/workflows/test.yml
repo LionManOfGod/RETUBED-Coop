@@ -18,6 +18,7 @@ jobs:
       - name: Check restart evidence and cutoff timing
         run: |
           ./tests/ColdReturnEvidence.ps1
+          ./tests/ColdRescueEvidence.ps1
           ./tests/RepeatHandsEvidence.ps1
           ./tests/TradeParkEvidence.ps1
           ./tests/TradeAccountEvidence.ps1

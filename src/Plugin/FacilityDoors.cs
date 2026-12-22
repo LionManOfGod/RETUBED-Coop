@@ -219,6 +219,7 @@ namespace RetubedCoop
         private void Apply(byte[] packet, int offset, int count, bool? released)
         {
             if (count != entries.Length) return;
+            if (coldReplay) ObserveColdSnapshot(packet,offset,released);
             if (released == true) releaseConfirmed = true;
             received = true;
             for (int i = 0; i < entries.Length; i++)
@@ -247,6 +248,7 @@ namespace RetubedCoop
                 }
                 session.PublishDoors(flags, CaptureLocks(), CaptiveState());
                 PublishReaders();
+                if (coldCloseStarted != 0 && !coldClosed) ObserveColdClosure();
             }
             if (!trial || session.Tracks.Count == 0) return;
             if (done && releasePending) { CheckRelease(); return; }
@@ -363,6 +365,8 @@ namespace RetubedCoop
             session.DoorPressed -= Handle;
             session.DoorsReceived -= Apply;
             if (active == this) active = null;
+            if (parkedControl) parkedControl.handOnly = originalHandOnly;
+            if (coldReplay && releaseDoor) releaseDoor.OnStateChanged -= ObserveColdOpening;
             RestoreCaptiveTalk();
             StopRelease();
             StopReaders();

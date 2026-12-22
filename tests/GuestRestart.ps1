@@ -1,11 +1,17 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [hashtable]$TradeResult)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [hashtable]$TradeResult, [switch]$RescueRelease)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($null -ne $TradeResult -and $TradeResult.Count -ne 0) { throw 'Supply an empty trade result table for each run.' }
 if ($PSBoundParameters.ContainsKey('VerifyUntil') -and
     (!$PSBoundParameters.ContainsKey('VerifySince') -or $VerifyUntil -le $VerifySince)) {
     throw 'Use -VerifyUntil only with an earlier -VerifySince to replay an archived pair.'
+}
+if ($RescueRelease -and (!(($ColdReturn -and $ShortSlides -and !$VerifyDrops) -or
+    ($VerifyDrops -and !$ColdReturn -and !$ShortSlides)) -or $Stacks -or $HandStacks -or
+    $EarlyReturn -or $SecondFacility -or $KeepEquipment -or $PrivateGrid -or $OfflineHost -or
+    $ParkedReward -or $TradePark -or $null -ne $TradeResult)) {
+    throw 'Use -RescueRelease with either -ColdReturn -ShortSlides or -VerifyDrops and optional archive dates.'
 }
 if ($HandStacks) {
     if ($Stacks) { throw 'Use either -Stacks or -HandStacks per trial.' }
@@ -67,7 +73,12 @@ $variables = @{
     RETUBED_COOP_TRIAL_GUN_GRID = '1'
     RETUBED_COOP_TRIAL_DISCONNECT = '1'
 }
-if ($TradePark) {
+if ($RescueRelease) {
+    $variables.RETUBED_COOP_TRIAL_RESCUE_ROOM = 'release'
+    $variables.RETUBED_COOP_TRIAL_SEED = '313005738'
+    $variables.RETUBED_COOP_PURCHASE_LAB = $null
+}
+if ($TradePark -or $RescueRelease) {
     # Do not inherit another checkout, payout or campaign fixture.
     foreach ($entry in Get-ChildItem Env:RETUBED_COOP_TRIAL_*) {
         if (!$variables.ContainsKey($entry.Name)) { $variables[$entry.Name] = $null }
@@ -344,7 +355,9 @@ $previous = @{}
 try {
     foreach ($name in $variables.Keys) {
         $previous[$name] = [Environment]::GetEnvironmentVariable($name)
-        [Environment]::SetEnvironmentVariable($name, $variables[$name])
+        if ($RescueRelease -and $null -eq $variables[$name]) {
+            [Environment]::SetEnvironmentVariable($name,[NullString]::Value)
+        } else { [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
     }
     if ($PSBoundParameters.ContainsKey('VerifySince')) {
         $started = $VerifySince
@@ -353,6 +366,19 @@ try {
         $original = [guid]::NewGuid()
         if ($InterruptExtract) {
             & "$PSScriptRoot/InterruptTrade.ps1" -Profile $original
+        } elseif ($RescueRelease) {
+            . "$PSScriptRoot/SoloGuard.ps1"
+            $install = Split-Path -Parent (Split-Path -Parent $project)
+            if ($env:RETUBED_ROOT -and (Resolve-Path -LiteralPath $env:RETUBED_ROOT).Path -ne $install) {
+                throw 'Cold rescue requires the game beside ModDev.'
+            }
+            $roots = @(Get-SoloRoots -InstallRoot $install)
+            $plugin = [IO.File]::Open("$project/build/RetubedCoop.dll",'Open','Read','Read')
+            try {
+                Invoke-SoloGuard -Roots $roots -Action {
+                    & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -FacilityShuffle -Session $original
+                }
+            } finally { $plugin.Dispose() }
         } else {
             & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $original
         }
@@ -368,6 +394,12 @@ try {
     }
     if ($InterruptExtract) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides -Interrupted }
     elseif ($ColdReturn) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides:$ShortSlides }
+    elseif ($RescueRelease -and $VerifyDrops) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -Late }
+    if ($RescueRelease) {
+        $argsProof = @{ Logs = $logs; Late = $VerifyDrops.IsPresent }
+        if (!$PSBoundParameters.ContainsKey('VerifySince')) { $argsProof.Profile = $original }
+        & "$PSScriptRoot/VerifyColdRescue.ps1" @argsProof
+    }
     if ($TradePark) { Assert-ParkedTrade $logs -Late:$VerifyDrops -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation -TradeExtract:$TradeExtract -InterruptExtract:$InterruptExtract -PendingExtraction:$PendingExtraction -CheckObjectives:$CheckObjectives -ArmsOrder:$ArmsOrder -TradeResult $TradeResult }
     $required = @(
         'Reconnected to standing avatar.',

@@ -10,6 +10,7 @@ try {
     & ./tests/PlanSelection.ps1
     & ./tests/ShortcutEvidence.ps1
     & ./tests/ColdReturnEvidence.ps1
+    & ./tests/ColdRescueEvidence.ps1
     & ./tests/RepeatHandsEvidence.ps1
     & ./tests/TradeParkEvidence.ps1
     & ./tests/TradeAccountEvidence.ps1

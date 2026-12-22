@@ -2,6 +2,42 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 68 closed rescue room
+
+The first restart with shortened startup waits (003218/003230/003336,
+build `6D6E53C2289F96B20D97850C6C3D3D8F1B886CDAF5906DB533B9B59ECDDA3A54`)
+missed the 30-second grace period at 42,991 ms. The host closed door 34
+while the guest was away. A separate review of these logs verified
+eight distinct transfers, including the original loaded pistol, and the
+new guest saw the correct unlocked reader and card. Two closed snapshots
+produced one release without opening the door. The run does not count
+as early retention or a visual check of the transferred equipment.
+
+Two dedicated late runs (003609/003621 and 003859/003912) lost the
+fully closed state on the host while parked. Delaying the close did
+not solve it. The native AI can retry door controls every two seconds.
+The logs do not identify which actor moved the door. The next fixture
+temporarily restricts that one host control to hands after the guest
+leaves. The real L0 and L1 attempts, initial opening, release, unlocked
+state and closing animation still run normally. This isolates replay
+of a closed entrance from subsequent AI interactions.
+
+On 2026-12-22 build
+`E8F9E94B8B2F276F524943A0D1B3FF5C26AB278466642E08C0C5CA47E5193078`
+passed `./tests/GuestRestart.ps1 -RescueRelease -VerifyDrops` on
+004136/004148/004323 with the isolated hand-only control. This combined
+run covers the L0 rejection, downed refusal and L1 release from the
+standalone case. The host closed door 34 after the guest disconnected.
+The guest returned after 77,709 ms, with one route change and the same
+30-room layout `4B9F09C3`. Reader 4 retained card 69. Two closed,
+unlocked snapshots triggered one release and no door opening. The guest
+kept health 73 and local flag 1, while the host saved flag 2. Eight
+distinct transfers included the loaded pistol. The host removed eight
+avatar objects and verified the slots remained clear across two
+appearance passes. Both roots retained all 18 solo entries. CheckLocal
+with compatibility passed in 86 seconds, including the grace boundary,
+late transfer and missing or contradictory replay evidence.
+
 ## Protocol 68 guest rescue
 
 On 2026-12-22 build `3CC1E16C911691CDBA58C0C0DA6FBDB8F932137AC577362BE252D465BD545243`

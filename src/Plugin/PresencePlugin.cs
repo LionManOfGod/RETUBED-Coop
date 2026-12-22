@@ -463,7 +463,9 @@ namespace RetubedCoop
                             drones = new FacilityDrones(session,guest,items,null,smoke);
                             ammo = new InfiniteAmmo(player);
                             if (!guest) quadDamage = new GuestQuadDamage(targets);
-                            campaign.Doors.Start(session, guest, smoke && RejoinTrial == null && session.StageNumber == 0, targets, shared);
+                            campaign.Doors.Start(session, guest, smoke && session.StageNumber == 0 &&
+                                (RejoinTrial == null || ColdRescueTrial && RejoinTrial == "write"), targets, shared);
+                            if (guest && ColdRescueTrial && RejoinTrial == "read") campaign.Doors.StartColdReplay(now);
                             campaign.Loot.Bind(shared, guest);
                             if (smoke) campaign.SpawnTrialCrowd();
                             if (smoke && session.StageNumber == 0 &&
@@ -637,6 +639,8 @@ namespace RetubedCoop
                         else if (guest && session.Playing && TradeExtract)
                             frame = ReleasedPurchase == 0 ? DrawPurchase(frame,now) : recycler.ExtractorTrial.Reach(frame);
                         else if (guest && session.Playing && RejoinTrial == "read") frame = appearance.Mounts(frame);
+                        else if (guest && session.Playing && ColdRescueTrial && RejoinTrial == "write" && !campaign.Doors.Verified)
+                            frame = campaign.Doors.Reach(frame);
                         if (guest && GridRestartTrial && session.Playing && !gridStored)
                             frame = recycler.ExtractorTrial.Reach(frame);
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0 && RejoinTrial == null)
@@ -905,9 +909,20 @@ namespace RetubedCoop
                         if (!guest && session.Tracks.Count > 0) campaign.AdvanceRestartTrial();
                         return;
                     }
+                    if (ColdRescueTrial && RejoinTrial == "write")
+                    {
+                        if (!campaign.Doors.Verified) return;
+                        if (!guest && sawDisconnect && !campaign.Doors.ColdHostReady(now)) return;
+                    }
                     if (!guest && !injuredGuest && targets.Count == 1)
                     {
-                        foreach (var remote in targets.Values) remote.Member.Damage(27);
+                        foreach (var remote in targets.Values)
+                        {
+                            var member = remote.Member;
+                            if (ColdRescueTrial && (!member.Connected || member.Phase != Life.Standing || member.Health != member.Maximum))
+                                throw new InvalidOperationException("Expected a healthy guest after the rescue.");
+                            member.Damage(27);
+                        }
                         injuredGuest = true;
                     }
                     if (GridRestartTrial && !gridStored)
@@ -942,9 +957,11 @@ namespace RetubedCoop
                     if (guest && TradeExtract && ReleasedPurchase != 0 && InterruptedPurchase()) return;
                     if (RejoinTrial == "read" || (!guest && sawDisconnect))
                     {
+                        if (guest && ColdRescueTrial) campaign.Doors.CheckReplayDeadline(now);
                         if (session.Tracks.Count == 0 || (guest ? !session.LocalHealth.HasValue :
                             session.RouteChanges < (RepeatHandsTrial ? 2 : 1) || session.Accepted < resumedPackets + 20)) return;
                         if (guest && (now < 1000 + rejoinedAt || !TradePeerReady)) return;
+                        if (guest && ColdRescueTrial && !campaign.Doors.ColdReplayReady()) return;
                         if (TradeExtract && !ExtractPurchase(now)) return;
                         if (ParkedRewardTrial && guest)
                         {
@@ -1360,7 +1377,7 @@ namespace RetubedCoop
                             targets[id].CheckParking(false);
                         }
                         if (EarlyReturnTrial && !earlyResumed) CheckEarlyHost(id);
-                        else if (ColdReturnTrial || TradePark) MeasureColdReturn(id);
+                        else if (ColdReturnTrial || ColdRescueTrial || TradePark) MeasureColdReturn(id);
                         Logger.LogInfo("Reconnected to standing avatar.");
                         if (DisconnectTrial && session.RouteChanges > 0)
                             Logger.LogInfo("PASS verified new guest endpoint on reconnect.");
@@ -1376,7 +1393,7 @@ namespace RetubedCoop
                         session.VerifyLooseTrial(id);
                         Logger.LogInfo("[Rejoin] PASS four loose pickups confirmed after restart.");
                     }
-                    if (TradePark || ColdReturnTrial || EarlyReturnTrial && !earlyResumed) earlyLastPose = session.ParkedTrialTime(id);
+                    if (TradePark || ColdReturnTrial || ColdRescueTrial || EarlyReturnTrial && !earlyResumed) earlyLastPose = session.ParkedTrialTime(id);
                     if (DisconnectTrial && RejoinTrial != null) targets[id].CheckParking(true);
                     squad.Leave(id);
                     targets[id].SetConnected(false);
