@@ -1268,6 +1268,8 @@ static partial class Program
         CheckoutProcessLoss();
         PaymentOverlap();
         HostLoss();
+        SecondDrop();
+        UnseenOutfit();
         RestartHand();
         TradeRecovery();
         TradeNetwork();

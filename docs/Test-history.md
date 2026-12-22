@@ -2,6 +2,30 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 repeated disconnection and observer repair
+
+Loopback tests first reproduced stale equipment returning after a second
+loss and a delayed page accepted at the exact restart timestamp. A host
+notice now records the newest outfit sequence and accumulates removals
+for that sequence. A pose cancels permission to repair an inactive player
+but keeps the sequence until a complete newer outfit arrives. Hand updates
+retain their own counters.
+
+Three-peer checks covered two 30-second deadlines, an older synthetic
+notice paired with a genuine delayed layout, replay of a smaller original
+notice, a completely missed first outfit and reversed page order across
+sequence wrap. At 29,999 ms the original owner retained the weapon.
+At 30,000 and 30,001 ms the weapon released once. Delayed full-trigger
+grips failed before and after a second guest took ownership.
+
+On December 22, 2026, desktop logs 044616 and 044629 used build
+`87C4E247E71C575516E29FDF4D8132CF905FB2D165532F324936A722431F606E`.
+The host missed outfits 147 and 148 and recovered the hand pair at 153.
+The guest recovered a pistol and magazine after three missing records.
+The host dropped the belt at 30 seconds and accepted a new endpoint.
+All 18 solo entries matched. This was a two-player desktop run. The
+observer-specific cases above still need a third live game client.
+
 ## Protocol 72 protected campaign recovery
 
 On December 22, host interruption logs 042904, 042917, 043028 and

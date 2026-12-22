@@ -93,25 +93,27 @@ namespace RetubedCoop
         private bool ReceiveWear(int length)
         {
             if (host == null || !Playing || !PosePacket.ReadHeader(incoming,length,session,room,50,40,out var id) ||
-                !Parked(id) || !looks.TryGetValue(id,out var look) || !look.Seen[0] ||
-                unchecked((int)(PosePacket.Read(incoming,32)-look.Sequence[0])) < 0) return false;
+                !Parked(id)) return false;
             uint mask = PosePacket.Read(incoming,36);
             if (mask == 0) return false;
             uint sequence = PosePacket.Read(incoming,32);
-            if (sequence != look.Sequence[0])
-            {
-                var parked = inactive[id];
-                if (parked.MissingOutfit.HasValue && unchecked((int)(sequence-parked.MissingOutfit.Value)) < 0)
-                    return false;
-                parked.MissingOutfit = sequence;
-                parked.MissingMask = mask;
-            }
+            var parked = inactive[id];
+            if (parked.LastWearNotice.HasValue && unchecked((int)(sequence-parked.LastWearNotice.Value)) < 0)
+                return false;
+            // The observer may have missed every outfit, including the first.
+            // A host notice authorizes only this sequence, never a route renewal.
+            if (!looks.TryGetValue(id,out var look)) looks.Add(id,look = new Appearance());
+            if (look.Seen[0] && unchecked((int)(sequence-look.Sequence[0])) < 0) return false;
+            bool current = look.Seen[0] && sequence == look.Sequence[0];
+            parked.MissingMask = parked.LastWearNotice == sequence ? parked.MissingMask | mask : mask;
+            parked.LastWearNotice = sequence;
+            if (!current) parked.MissingOutfit = sequence;
             // The last outfit may have been lost even though the hand pose
             // arrived. Hands and worn slots keep their indexes across outfits,
             // but packed pocket and stack indexes can describe different items.
             const uint fixedSlots = ((1u << Appearance.PhysicalSlots) - 1) |
                 (3u << (Appearance.PhysicalSlots + Appearance.Capacity));
-            ApplyDropMask(look,sequence == look.Sequence[0] ? mask : mask & fixedSlots);
+            ApplyDropMask(look,current ? parked.MissingMask : parked.MissingMask & fixedSlots);
             return true;
         }
 

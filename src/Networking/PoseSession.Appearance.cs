@@ -113,10 +113,17 @@ namespace RetubedCoop
             // snapshots arrive together, retain the newest valid sequence
             // so later drop masks refer to the correct pocket layout.
             bool relayed = host != null && Playing && id != leader;
-            if (incoming[3] == Appearance.First || incoming[3] == Appearance.Last)
+            bool page = incoming[3] == Appearance.First || incoming[3] == Appearance.Last;
+            // The final pre-drop page can share the restart pose timestamp.
+            // A relayed outfit must supersede the host's last removal notice.
+            // Hand packets have their own independent sequence counters.
+            if (relayed && (page || incoming[3] == 27) && track.LastWearNotice is uint notice &&
+                unchecked((int)(PosePacket.Read(incoming,32)-notice)) <= 0) return false;
+            if (page)
             {
                 if (!look.ReceivePage(incoming, length, now, out int complete, relayed)) return false;
                 if (host == null) track.ObserveOutfit(PosePacket.Read(incoming,32));
+                if (relayed && complete != 0) track.LastWearNotice = null;
                 if (host == null && complete != 0)
                 {
                     AcceptHostOutfit(id,track,look,look.Pending,complete);
@@ -126,6 +133,7 @@ namespace RetubedCoop
                 return true;
             }
             if (!look.Accept(incoming, length, incoming[3] - 27, now, relayed)) return false;
+            if (relayed && incoming[3] == 27) track.LastWearNotice = null;
             if (host == null)
             {
                 if (incoming[3] == 27)

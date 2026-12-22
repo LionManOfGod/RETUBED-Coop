@@ -235,6 +235,9 @@ namespace RetubedCoop
         internal bool HasCurrentOutfit(Appearance look) => look.Seen[0] &&
             LatestOutfitSequence == look.Sequence[0] && EquipmentTime-look.Received[0] <= 1000;
 
+        // A live pose cancels permission to repair an outfit. Keep the receipt
+        // high-water mark if the owner parks again without publishing a look.
+        internal uint? LastWearNotice;
         internal uint? MissingOutfit;
         internal uint MissingMask;
         internal void OutfitReceived(byte[] data,int length)
