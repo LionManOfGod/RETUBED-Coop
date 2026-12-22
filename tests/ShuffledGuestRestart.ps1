@@ -2,16 +2,22 @@
 param(
     [Parameter(Mandatory,ParameterSetName='Run')][guid]$CompletedProfile,
     [Parameter(Mandatory,ParameterSetName='Replay')][datetime]$VerifySince,
-    [switch]$SecondFacility
+    [Parameter(ParameterSetName='Replay')][datetime]$VerifyUntil,
+    [switch]$SecondFacility,
+    [ValidateSet('Guest','Host')][string]$InfectedStarter
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
+if ($InfectedStarter) {
+    . "$PSScriptRoot/InfectedStarter.ps1"
+}
 if ($PSCmdlet.ParameterSetName -eq 'Run') {
     # Only the host has finished a campaign. The guest has no local history
     # and would choose Upper Reach for this seed. Rejoin skips the usual
     # stash withdrawal, so start both players with empty disposable accounts.
     $source = "$lab/PairHost/profiles/$CompletedProfile/coop/slot-1"
+    if ($InfectedStarter) { Assert-InfectedSource $source }
     $history = @(Get-Content -LiteralPath "$source/run-history.json" -Raw | ConvertFrom-Json)
     if ($history.Count -ne 1 -or $history[0].died -or $history[0].depthLevel -ne 5) {
         throw 'Supply a host profile with one completed six-facility campaign.'
@@ -33,28 +39,45 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
         'REPEAT','NEXT','CHAIN','FULL','SANDBOX','TRANSIT','ALTERNATE','WIPE','HUB_EXIT') {
         $variables["RETUBED_COOP_TRIAL_$flag"] = $null
     }
+    if ($InfectedStarter) { Set-InfectedSettings $variables $InfectedStarter }
     $previous = @{}
     try {
         foreach ($key in $variables.Keys) {
             $previous[$key] = [Environment]::GetEnvironmentVariable($key)
-            [Environment]::SetEnvironmentVariable($key,$variables[$key])
+            if ($InfectedStarter -and $null -eq $variables[$key]) {
+                [Environment]::SetEnvironmentVariable($key,[NullString]::Value)
+            } else { [Environment]::SetEnvironmentVariable($key,$variables[$key]) }
         }
         $VerifySince = Get-Date
         Write-Host "Shuffled restart profile $session started $($VerifySince.ToString('o'))"
-        & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -FacilityShuffle -Session $session
+        if ($InfectedStarter) { Invoke-InfectedPair $session }
+        else { & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -FacilityShuffle -Session $session }
     } finally {
-        foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key,$previous[$key]) }
+        foreach ($key in $previous.Keys) {
+            if ($null -eq $previous[$key]) { [Environment]::SetEnvironmentVariable($key,[NullString]::Value) }
+            else { [Environment]::SetEnvironmentVariable($key,$previous[$key]) }
+        }
     }
 }
 
 # Keep the full native restart proof, including eight distinct drops,
 # restored damage, ticket replacement and enemy targeting after reconnect.
-& "$PSScriptRoot/GuestRestart.ps1" -VerifySince $VerifySince -SecondFacility:$SecondFacility
+$window = @{ VerifySince=$VerifySince }
+if ($PSBoundParameters.ContainsKey('VerifyUntil')) {
+    if ($VerifyUntil -le $VerifySince) { throw 'Invalid shuffled restart replay window.' }
+    $window.VerifyUntil = $VerifyUntil
+}
+& "$PSScriptRoot/GuestRestart.ps1" @window -SecondFacility:$SecondFacility
 $logs = @(foreach ($role in 'Host','Guest') {
-    Get-ChildItem "$lab/Pair$role/logs/player_*.log" |
-        Where-Object { $_.CreationTime -ge $VerifySince } | Sort-Object CreationTime
+    $runs = @(Get-ChildItem -LiteralPath "$lab/Pair$role/logs" -Filter 'player_*.log' -File |
+        Where-Object { $_.CreationTime -ge $VerifySince -and (!$VerifyUntil -or $_.CreationTime -lt $VerifyUntil) } |
+        Sort-Object CreationTimeUtc)
+    if ($runs.Count -ne $(if ($role -eq 'Host') { 1 } else { 2 })) { throw "Unexpected shuffled $role process count." }
+    $runs
 })
-if ($logs.Count -ne 3) { throw 'Expected one host, one original guest and one restarted guest.' }
+if ($logs[0].CreationTimeUtc -ge $logs[1].CreationTimeUtc -or $logs[0].LastWriteTimeUtc -le $logs[2].CreationTimeUtc) {
+    throw 'Expected one continuous shuffled host through guest replacement.'
+}
 $maps = @('FLevel_Bunker1_InfectedReach','FLevel_Bunker4_Habs')
 $seeds = @(1662047190,386793928)
 $last = [int]$SecondFacility.IsPresent
@@ -63,11 +86,48 @@ for ($i=0; $i -lt 3; $i++) {
     $lines = Get-Content -LiteralPath $logs[$i].FullName
     $failures = @($lines -match '^(?:\[(?:Error|Fatal)\s*:[^\]]+\]\s*)?[\w.]*Exception:|^\[(Error|Fatal)\s*:\s*Facility Shuffle\]')
     if ($failures.Count) { throw "Unexpected error in $($logs[$i].Name) $($failures[0])" }
-    $profile = @($lines -match '^\[Recomp\] user data folder ')
-    if ($profile.Count -ne 1 -or $profile[0] -notmatch '[\\/]profiles[\\/]([a-f0-9-]{36})$') { throw 'Missing profile ID.' }
-    $id = [guid]$Matches[1]
+    $role = if ($i) { 'Guest' } else { 'Host' }
+    $profile = @($lines -cmatch '^\[Recomp\] user data folder ')
+    $parent = [IO.Path]::GetFullPath("$lab/Pair$role/profiles")
+    if ($profile.Count -ne 1 -or $profile[0] -cnotmatch '^\[Recomp\] user data folder \(-recomp-userdata\): .+[\\/]profiles[\\/]([a-fA-F0-9-]{36})$') {
+        throw "Invalid shuffled $role profile."
+    }
+    $id = [guid]::ParseExact($Matches[1],'D')
+    $folder = Join-Path $parent $id
+    if ($id -eq [guid]::Empty -or $profile[0] -ne "[Recomp] user data folder (-recomp-userdata): $folder") {
+        throw "Invalid shuffled $role profile."
+    }
     if (!$i -and $PSCmdlet.ParameterSetName -eq 'Replay') { $session = $id }
     if (($id -eq $session) -ne ($i -lt 2)) { throw 'Expected the restarted guest in a fresh profile.' }
+    $summary = Get-Item -LiteralPath "$($logs[$i].FullName).summary.txt"
+    $report = @(Get-Content -LiteralPath $summary.FullName -TotalCount 3)
+    if ($report.Count -ne 3 -or [IO.Path]::GetFullPath($report[0]) -ne $logs[$i].FullName -or
+        $report[1] -cne 'exceptions: 0 (0 distinct)' -or $report[2] -cne 'no crash' -or
+        $logs[$i].LastWriteTimeUtc -gt $summary.LastWriteTimeUtc -or
+        @($lines -cmatch '^\[PortTest\] gap coverage final: ').Count -ne 1 -or
+        $lines -match '^\[(?:Error|Fatal)\s*:\s*RETUBED Co-op\]|^\[Rejoin\] (?:FAIL|ERROR)') {
+        throw "Unclean shuffled $role shutdown."
+    }
+    if ($i -eq 1 -and $summary.LastWriteTimeUtc -ge $logs[2].CreationTimeUtc) {
+        throw 'Overlapping shuffled guest lifetimes.'
+    }
+    if ($i) {
+        # Start-Hub copies only coop/ to each fresh profile. Match its persistent
+        # player identity without inspecting or logging guest ticket credentials.
+        $file = "$folder/coop/player.id"
+        if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-Item -LiteralPath $file).Length -ne 16) {
+            throw 'Missing shuffled guest identity.'
+        }
+        $identity = [guid]::new([IO.File]::ReadAllBytes($file))
+        if ($identity -eq [guid]::Empty -or ($i -eq 2 -and $identity -ne $writerId)) {
+            throw 'Changed shuffled guest identity.'
+        }
+        if ($i -eq 1) { $writerId = $identity }
+        $tickets = @($lines -cmatch '^(?:\[Info\s+:RETUBED Co-op\] )?\[Rejoin\] Saved guest return ticket\.$')
+        if ($tickets.Count -ne $(if ($i -eq 1 -and $SecondFacility) { 2 } else { 1 })) {
+            throw 'Unexpected shuffled guest ticket count.'
+        }
+    }
     if (!$i) {
         foreach ($marker in '[Orders] Restored host work orders.','[Stash] Loaded host=True items=0','[Stash] Loaded host=False items=0') {
             if ($marker -cnotin $lines) { throw "Missing $marker" }
@@ -83,6 +143,13 @@ for ($i=0; $i -lt 3; $i++) {
     if (@($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$').Count -ne 1 -or
         !$route.Count -or (Compare-Object $route $proof -SyncWindow 0 -CaseSensitive)) {
         throw "Incorrect Shuffle selection in $($logs[$i].Name)."
+    }
+    if ($InfectedStarter) {
+        $placement = Read-InfectedStarter $lines $i $InfectedStarter $SecondFacility.IsPresent
+        if (!$i) { $hostPlacement = $placement }
+        elseif (!($SecondFacility -and $i -eq 2) -and $placement -cne $hostPlacement) {
+            throw 'Invalid Infected Starter placement agreement.'
+        }
     }
     $first = if ($i -eq 2) { $last } else { 0 }
     $records = @($lines -cmatch '^\[Facility\] Beginning level generation |^\[Campaign\] (Doors=|Generated seed=)')
@@ -106,3 +173,4 @@ for ($i=0; $i -lt 3; $i++) {
     }
 }
 Write-Host "PASS fresh guest applied the completed host's shuffled route at stage $last. $($expected[$last][2])"
+if ($InfectedStarter) { Write-Host "PASS Infected Starter rescued=$InfectedStarter $hostPlacement" }

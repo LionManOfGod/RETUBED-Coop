@@ -113,6 +113,7 @@ namespace RetubedCoop
             session.BeginRejoin(ticket,now);
             RememberTradePeer(ticket);
             campaign.Rejoining = ticket;
+            if (RejoinTrial == "read") campaign.PrepareInfectedStarterReader();
             if (ColdRescueTrial) campaign.PrepareColdRescueReader();
             arrived = true;
             Logger.LogInfo("[Rejoin] Checking parked guest.");

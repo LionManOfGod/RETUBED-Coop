@@ -2,6 +2,32 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 70 Infected Reach restarts
+
+On 2026-12-22 build
+`F24245DFE5B53E8F325265159E782A06050A6429046BCE3DA58800C0FA8E8BDA`
+passed the six-stage default campaign with late draw and automatic
+extraction (012410/012423). It reopened at depth 5, score 4505 with one
+victory. The restart tests copied only the completed host's orders and
+history from this profile. Each guest had no prior victory.
+
+With Facility Shuffle 1.12.0 and seed -2000510018, the host still needed
+Starter Meat while the original guest and two fresh processes started
+with that merchant rescued (012811/012823/012903/012930). All four
+generated Infected Reach, 18 rooms and layout `1C39998C`, with one
+locked room at `0,13,0,2`. The loaded pistol and four loose coins survived
+returns after 25,546 and 24,970 ms. Both the default and repeated-hand
+trials left 18 solo entries unchanged. The fixture sets the guest flag
+in each new process. It tests the host's layout decision and does not
+establish independent persistence of that guest flag.
+
+With the host ahead (013003/013015/013205) both players omitted
+Starter Meat, with 18 Infected Reach rooms and layout `349CACD7`.
+The fresh guest rejoined in Habs after eight drops with the same
+32 rooms and layout `6AFF596A`. The solo guard reported all 18 entries
+unchanged. Bounded replay matched both guest profile identities,
+separate process lifetimes and clean shutdown reports.
+
 ## Protocol 70 shuffled victory and vending stock
 
 On 2026-12-22 build

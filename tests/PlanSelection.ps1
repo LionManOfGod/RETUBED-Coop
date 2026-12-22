@@ -66,6 +66,12 @@ foreach ($plan in @(@{Work='C1','E1'},@{Tier='P0','P1'},@{})) {
         !$combinedRun[0].Evidence.Contains('physical removal') -or
         'E1' -notin $combinedRun[0].First.Split(' ')) { throw 'Missing shared vending proof.' }
 }
+$restartPlan = @(& "$PSScriptRoot/PlanChecks.ps1" -Work N1 -Related 6>$null)
+foreach ($option in '-CompletedProfile <guid> -InfectedStarter Guest','-CompletedProfile <guid> -SecondFacility -InfectedStarter Host') {
+    if (@($restartPlan | Where-Object { $_.Action.Contains($option) }).Count -ne 1) {
+        throw "Expected one shuffled restart for $option"
+    }
+}
 $source = 'Campaign continuity'
 $shuffle = 'Shuffled campaign'
 foreach ($consumer in 'Repeated hand recovery','Keycard shortcut','Repeat rewards','Shuffled recovery') {

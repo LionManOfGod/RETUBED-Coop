@@ -6,13 +6,15 @@ $info = '[Info   :RETUBED Co-op] [Rejoin]'
 $pistol = 'pistol token=8 content=213773794 seed=-381 chamber=3029506943 fired=False magazine=20441765 magSeed=29 rounds=3 live=3 mount=13114382 mountSeed=76'
 $retired = '[Rejoin] PASS same-frame pickup retired one loose coin.'
 
-function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle) {
-    $archive = Join-Path $root $case
+function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle,[string]$Infected) {
+    $archive = Join-Path $root "$case-$Infected"
     $scripts = New-Item -ItemType Directory -Path "$archive/tests" -Force
     $verify = Join-Path $scripts.FullName 'RepeatHands.ps1'
     Copy-Item -LiteralPath "$PSScriptRoot/RepeatHands.ps1" -Destination $verify
+    if ($Infected) { Copy-Item -LiteralPath "$PSScriptRoot/InfectedStarter.ps1" -Destination $scripts.FullName }
     $profiles = @([guid]::NewGuid(), [guid]::NewGuid(), [guid]::NewGuid())
     $options = @{}
+    if ($Infected) { $options.InfectedStarter = $Infected }
     if ($Shuffle) {
         $options.CompletedProfile = [guid]::NewGuid()
         $route = '[Campaign] Applying host route 1073741827'
@@ -47,6 +49,11 @@ function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle) {
         $profile = $profiles[[Math]::Max(0,$i-1)]
         if ($case -eq 'mixed' -and $i -eq 1) { $profile = [guid]::NewGuid() }
         if ($case -eq 'reused' -and $i -eq 3) { $profile = $profiles[1] }
+        $phase = if ($i -ge 2) { 'Rejoin' } else { 'Hub' }
+        $flag = if ($role -eq $Infected) { 2 } else { 1 }
+        $eligible = $Infected -eq 'Guest'
+        $effective = if ($eligible) { 1 } else { 2 }
+        if ($case -eq 'sameLocal' -and $i -eq 2) { $flag = 1 }
         $lines = @(
             "[Recomp] user data folder (-recomp-userdata): $archive/build/lab/Pair$role/profiles/$profile"
             if ($Shuffle) {
@@ -62,6 +69,7 @@ function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle) {
             }
             if ($Shuffle) {
                 if (!$i -and $case -ne 'noOrders') { '[Orders] Restored host work orders.' }
+                if ($Infected -and !($i -eq 3 -and $case -eq 'noReader')) { "[Starter] $phase role=$role local=$flag" }
                 if (!$i -and $case -eq 'hostRoute') { $route }
                 if ($i -eq 1 -and $case -eq 'wrongRoute') { '[Campaign] Applying host route 3' }
                 elseif ($i -gt 0 -and !($i -eq 3 -and $case -eq 'lateRoute')) { $route }
@@ -71,6 +79,17 @@ function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle) {
                 if ($i -eq 3 -and $case -eq 'lateRoute') { $route }
             }
             if ($Shuffle -and $case -ne 'vanilla') {
+                if ($Infected) {
+                    '[Facility] Beginning level generation of extref://footlong.base/FacilityLevel/FLevel_Bunker1_InfectedReach and seed 1662047190. Weather is extref:///'
+                    "[Starter] Layout role=$role local=$flag eligible=$eligible effective=$effective"
+                    $placement = 'rooms=0 locks=0 position=none'
+                    if ($eligible) {
+                        if ($case -ne 'noNative' -or $i -ne 1) { 'Room profile: extref://footlong.base/Room_Bunker_NPC_StarterMeat' }
+                        $position = if ($case -eq 'wrongPlacement' -and $i -eq 2) { '1,2,3,1' } else { '-2,5,0,0' }
+                        $placement = "rooms=1 locks=1 position=$position"
+                    }
+                    "[Starter] Generated role=$role local=$flag $placement"
+                }
                 $layout = if ($case -eq 'diverged' -and $i -eq 3) { 'ABCDEF12' } else { '1C39998C' }
                 "[Campaign] Generated seed=-2000510018 level=extref://footlong.base/FacilityLevel/FLevel_Bunker1_InfectedReach rooms=18 layout=$layout"
             } else {
@@ -126,6 +145,7 @@ function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle) {
         return
     }
     if ($failure) { throw "Verifier accepted invalid archive $case." }
+    if ($Infected -and "$result" -notmatch "PASS Infected Starter rescued=$Infected ") { throw 'Missing Infected Starter proof.' }
     if ("$result" -notmatch 'PASS four loose coins and loaded pistol survived two fresh guests after 25432 and 26940 ms') {
         throw 'Missing success proof from the synthetic archive.'
     }
@@ -153,7 +173,14 @@ try {
         Test-HandsArchive $case 'Unverified host Shuffle route' -Shuffle
     }
     Test-HandsArchive diverged 'Restart changed the facility layout.' -Shuffle
-    Write-Host 'PASS two synthetic hand restart archives and rejection of 31 invalid archives, including Shuffle.'
+    Test-HandsArchive infectedGuest -Shuffle -Infected Guest
+    Test-HandsArchive infectedHost -Shuffle -Infected Host
+    foreach ($case in 'sameLocal','noReader','noNative','wrongPlacement') {
+        Test-HandsArchive $case 'Invalid Infected Starter' -Shuffle -Infected Guest
+    }
+    Test-HandsArchive expired 'Return 2 outside grace' -Shuffle -Infected Guest
+    Test-HandsArchive changed 'Hand pickup duplicated or changed identity.' -Shuffle -Infected Guest
+    Write-Host 'PASS hand restart archives, Shuffle, opposite Starter Meat flags and failure cases.'
 } finally {
     $resolved = (Resolve-Path -LiteralPath $root).ProviderPath
     if ($resolved -ne [IO.Path]::GetFullPath($root) -or

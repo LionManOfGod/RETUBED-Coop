@@ -1,10 +1,15 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [datetime]$VerifyUntil, [guid]$CompletedProfile)
+param([datetime]$VerifySince, [datetime]$VerifyUntil, [guid]$CompletedProfile,
+      [ValidateSet('Guest','Host')][string]$InfectedStarter)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $replay = $PSBoundParameters.ContainsKey('VerifySince')
 $shuffle = $PSBoundParameters.ContainsKey('CompletedProfile')
 $lab = "$project/build/lab"
+if ($InfectedStarter) {
+    if (!$shuffle) { throw 'Use -InfectedStarter with -CompletedProfile.' }
+    . "$PSScriptRoot/InfectedStarter.ps1"
+}
 if ($PSBoundParameters.ContainsKey('VerifyUntil') -and (!$replay -or $VerifyUntil -le $VerifySince)) {
     throw 'Use -VerifyUntil with an earlier -VerifySince.'
 }
@@ -25,15 +30,19 @@ if (!$replay) {
     foreach ($entry in Get-ChildItem Env:RETUBED_COOP_TRIAL_*) {
         if (!$settings.ContainsKey($entry.Name)) { $settings[$entry.Name] = $null }
     }
+    if ($InfectedStarter) { Set-InfectedSettings $settings $InfectedStarter }
     $previous = @{}
     try {
         foreach ($name in $settings.Keys) {
             $previous[$name] = [Environment]::GetEnvironmentVariable($name)
-            [Environment]::SetEnvironmentVariable($name,$settings[$name])
+            if ($InfectedStarter -and $null -eq $settings[$name]) {
+                [Environment]::SetEnvironmentVariable($name,[NullString]::Value)
+            } else { [Environment]::SetEnvironmentVariable($name,$settings[$name]) }
         }
         $original = [guid]::NewGuid()
         if ($shuffle) {
             $source = "$lab/PairHost/profiles/$CompletedProfile/coop/slot-1"
+            if ($InfectedStarter) { Assert-InfectedSource $source }
             $history = @(Get-Content -LiteralPath "$source/run-history.json" -Raw | ConvertFrom-Json)
             if ($history.Count -ne 1 -or $history[0].died -or $history[0].depthLevel -ne 5) {
                 throw 'Supply a host profile with one completed six-facility campaign.'
@@ -44,9 +53,13 @@ if (!$replay) {
             }
         }
         $VerifySince = Get-Date
-        & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $original -FacilityShuffle:$shuffle
+        if ($InfectedStarter) { Invoke-InfectedPair $original }
+        else { & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $original -FacilityShuffle:$shuffle }
     } finally {
-        foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name,$previous[$name]) }
+        foreach ($name in $previous.Keys) {
+            if ($null -eq $previous[$name]) { [Environment]::SetEnvironmentVariable($name,[NullString]::Value) }
+            else { [Environment]::SetEnvironmentVariable($name,$previous[$name]) }
+        }
     }
 }
 
@@ -117,6 +130,13 @@ for ($i=0; $i -lt $logs.Count; $i++) {
             @($text -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$').Count -ne 1 -or
             $text -cmatch '^\[(Error|Fatal)\s*:\s*Facility Shuffle\]') {
             throw "Unverified host Shuffle route in $($log.Name)."
+        }
+    }
+    if ($InfectedStarter) {
+        $placement = Read-InfectedStarter $text $i $InfectedStarter
+        if (!$i) { $hostPlacement = $placement }
+        elseif ($placement -cne $hostPlacement) {
+            throw 'Invalid Infected Starter placement agreement.'
         }
     }
     if (!$i) { $hostLayout = $layout[0] }
@@ -198,3 +218,4 @@ foreach ($reader in $first,$second) {
     if ($seen.Count -ne 4) { throw 'Missing restored hand pickups.' }
 }
 Write-Host "PASS four loose coins and loaded pistol survived two fresh guests after $($gaps -join ' and ') ms. Logs $($logs.Name -join ', ')"
+if ($InfectedStarter) { Write-Host "PASS Infected Starter rescued=$InfectedStarter $hostPlacement" }
