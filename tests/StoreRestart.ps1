@@ -1,6 +1,12 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial,[switch]$Handoff,[switch]$SplitPurchase,[switch]$Scoop,[switch]$MovedOutlet,[hashtable]$BundleResult)
+param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial,[switch]$Handoff,[switch]$BlockedHandoff,[switch]$SplitPurchase,[switch]$Scoop,[switch]$MovedOutlet,[hashtable]$BundleResult)
 $checkBundle = $Scoop -or $Partial -or $Handoff
+if ($BlockedHandoff) {
+    if (!$Handoff -or !$ResumeFixture -or $ResumeFixture -eq [guid]::Empty -or
+        !$PSBoundParameters.ContainsKey('BundleResult') -or $Scoop -or $Partial -or $Deposit -or $BeforeCredit -or
+        $MovedOutlet -or $Trade -or $SplitPurchase) { throw 'Blocked ATM requires an isolated bundle reader.' }
+    . "$PSScriptRoot/BlockedLog.ps1"
+}
 if ($PSBoundParameters.ContainsKey('BundleResult') -and (!$checkBundle -or $null -eq $BundleResult -or $BundleResult.Count)) {
     throw 'Provide an empty -BundleResult only with -Scoop, -Partial or -Handoff.'
 }
@@ -28,6 +34,7 @@ $fixture = if ($ResumeFixture) { $ResumeFixture } else { [guid]::NewGuid() }
 $proof = "$lab/purchase-$fixture"
 $vars = @{
     RETUBED_COOP_TRIAL_PURCHASE = 'write'
+    RETUBED_COOP_TRIAL_BLOCKED_HANDOFF = ''
     RETUBED_COOP_TRIAL_SPLIT_PURCHASE = [int]$SplitPurchase.IsPresent
     RETUBED_COOP_TRIAL_MOVED_ATM = [int]$MovedOutlet.IsPresent
     RETUBED_COOP_TRIAL_SCOOP = [int]$Scoop.IsPresent
@@ -197,8 +204,18 @@ try {
     $env:RETUBED_COOP_PURCHASE_LAB = $dir.FullName
     $env:RETUBED_COOP_TRIAL_PURCHASE = 'read'
     $env:RETUBED_COOP_TRIAL_STORE = '0'
+    if ($BlockedHandoff) {
+        $priorLogs = @{}
+        foreach ($side in 'Host','Guest') {
+            foreach ($logFile in Get-ChildItem -LiteralPath "$lab/Pair$side/logs" -File -Filter 'player_*.log') {
+                $priorLogs[$logFile.FullName] = $true
+            }
+        }
+        $env:RETUBED_COOP_TRIAL_BLOCKED_HANDOFF = $fresh.ToString('D')
+    }
     & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh
-    if ((Get-StoreHeader) -ne 'STK1' -or !(Test-Path -LiteralPath "$dir/collected")) {
+    $outcome = if ($BlockedHandoff) { 'blocked' } else { 'collected' }
+    if ((Get-StoreHeader) -ne 'STK1' -or !(Test-Path -LiteralPath "$dir/$outcome" -PathType Leaf)) {
         throw 'Unexpected receipt after pickup.'
     }
     if ($MovedOutlet) {
@@ -210,7 +227,22 @@ try {
             throw 'Missing unique ATM recovery.'
         }
     }
+    if ($BlockedHandoff) {
+        $blocked = Get-Item -LiteralPath "$dir/blocked" -Force
+        if (($blocked.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $blocked.Length -gt 21 -or
+            [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($blocked.FullName)) -cnotmatch "\A([1-9]\d{0,9}) $product\z") {
+            throw 'Invalid blocked handoff identity.'
+        }
+        $heldCoin = [uint32]$Matches[1]
+        Assert-BlockedPair $fresh $priorLogs $pickupStart $heldCoin $product
+    }
     foreach ($file in $hashes.Keys) {
+        if ($BlockedHandoff -and (Split-Path (Split-Path $file) -Leaf) -eq 'guests') {
+            if ((Get-FileHash -LiteralPath $file).Hash -cne $hashes[$file]) {
+                throw 'Blocked contact changed the guest account.'
+            }
+            continue
+        }
         if ($Handoff) {
             if ([BitConverter]::ToInt32([IO.File]::ReadAllBytes($file),20) -ne 50 -or
                 [BitConverter]::ToInt32([IO.File]::ReadAllBytes("$file.bak"),20) -ne 0 -or
@@ -228,7 +260,8 @@ try {
     if ($checkBundle) {
         $expected = [ordered]@{ observed="$product" }
         if ($Scoop) { $expected.scooped = "$product" }
-        $expected.collected = "$product"
+        if ($BlockedHandoff) { $expected.blocked = "$heldCoin $product" }
+        else { $expected.collected = "$product" }
         $expected.finished = 'seen'
         $until = [datetime]::UtcNow
         foreach ($step in $expected.Keys) {
@@ -252,6 +285,7 @@ try {
             $BundleResult.Recovered = $fresh
         }
     }
+    if ($BlockedHandoff) { Write-Host 'PASS host credited once and guest retained the blocked coin.'; return }
     if ($Handoff) { Write-Host 'PASS two slot contacts, host and guest each received 50 once.'; return }
     if ($Partial) { Write-Host 'PASS bundle paid 50 then 100 to holder only through locked retry.'; return }
     if ($SplitPurchase) { Write-Host "PASS guest collected $taken before interruption, host recovered only $($record[0]) with unchanged payment."; return }

@@ -256,10 +256,29 @@ $travel = ($doors | Where-Object Session -eq 'Shuffled recovery').Action
 foreach ($case in '-FacilityShuffle -Uploads -InterruptedPeer Guest','-DelayedArrival -InterruptedPeer Host') {
     if (!$travel -or !$travel.Contains("./tests/TravelRestart.ps1 $case")) { throw "Missing travel case $case" }
 }
-$store = (& "$PSScriptRoot/PlanChecks.ps1" -Work E1 -Related 6>$null | Where-Object Session -eq 'Store recovery').Action
-if (!$store.Contains('./tests/CheckBundleRecovery.ps1')) { throw 'Missing combined bundle recovery.' }
-foreach ($case in '-Scoop','-Partial -ResumeFixture <original>','-Handoff -ResumeFixture <original>') {
-    if (!$store -or !$store.Contains("./tests/StoreRestart.ps1 $case")) { throw "Missing shared store case $case" }
+# The interrupted writer belongs to the three ordinary branches. The blocked
+# reader must reuse that writer and remain in the same related session.
+foreach ($selection in @(@{},@{Work='E1';Related=$true},@{Work='C4';Related=$true},
+                         @{Group='Transactions';Work='C4','E1';Related=$true})) {
+    $rows = @(& "$PSScriptRoot/PlanChecks.ps1" @selection 6>$null)
+    $recovery = @($rows | Where-Object Session -eq 'Store recovery')
+    $commands = $rows.Action -join ' '
+    $writer = './tests/CheckBundleRecovery.ps1'
+    $marker = 'Disposable store fixture <original>'
+    $blocked = './tests/CheckBlockedHandoff.ps1 -ResumeFixture <original>'
+    if ($recovery.Count -ne 1 -or [regex]::Matches($commands,'CheckBundleRecovery\.ps1').Count -ne 1 -or
+        [regex]::Matches($commands,'CheckBlockedHandoff\.ps1').Count -ne 1) {
+        throw 'Expected one bundle recovery and one blocked reader.'
+    }
+    $store = $recovery[0].Action
+    if (!$store.Contains($writer) -or $store.IndexOf($marker) -le $store.IndexOf($writer) -or
+        $store.IndexOf($blocked) -le $store.IndexOf($marker)) { throw 'Missing ATM writer ID before blocked reader.' }
+    foreach ($case in '-Scoop','-Partial -ResumeFixture <original>','-Handoff -ResumeFixture <original>') {
+        if (!$store.Contains("./tests/StoreRestart.ps1 $case")) { throw "Missing shared store case $case" }
+    }
+}
+if ((& "$PSScriptRoot/PlanChecks.ps1" -Group Transactions 6>$null).Action -match 'CheckBlockedHandoff\.ps1') {
+    throw 'The blocked handoff is a related check.'
 }
 if ('Parked trade' -in $objectives -or 'Parked trade' -in (Get-SelectedPlanNames -Work C2,G1) -or
     'Parked trade' -in (Get-SelectedPlanNames -Work C2,C4)) {

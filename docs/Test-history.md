@@ -2,6 +2,22 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 blocked ATM handoff
+
+On December 22, 2026, two isolated desktop pairs cloned the same two-coin
+withdrawal on build `F861BB12CFEB403AEDA01765D3C4018C095454D19C2E9F45E1BAC5946454AA9F`.
+At 032022/032034 the host deposited 50. The fixture set the guest account
+to the blocked state reproduced separately by the failed refund test.
+Two contacts left coin 2 in the guest's right hand and the guest balance
+at zero. At 032118/032130 ordinary accounts received 50 each, once.
+Source and solo guards passed. Local checks with compatibility passed in
+164 seconds. See `blockedAtm72a.log`, `positiveAtm72a.log` and `blockedLocal72.log`.
+
+The earlier role-neutral observer build `AD175B4E9C6DA39160EAC6AE0A65F88A2EC5FA38ABED6A0E372887D7AC7129E7`
+passed a cold Starter checkout replay at 031910/031922. Item 17 survived
+retry, right-hand pickup and release at epoch 2 (`roleSale72a.log`).
+This exercised the disposable fixture only.
+
 ## Protocol 72 interrupted debit and public pickup
 
 On 2026-12-22 four disposable test processes exited inside the paid

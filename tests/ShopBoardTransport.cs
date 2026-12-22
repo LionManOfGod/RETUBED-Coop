@@ -83,6 +83,35 @@ static partial class Program
             Expect(guest.OrderBoard,0,"known-zero shop mask on a board over 64 KiB");
             Send(3,unknown);
             Expect(guest.OrderBoard,null,"an unspecified board clears the last known shop mask");
+
+            // Use the guest wrist's decision rule on real reassembled data.
+            bool Read(HubShopBoard projection)
+            {
+                var rows = OrderCard.Unpack(guest.OrderBoard,out _,out _,out _,out var shops);
+                return projection.Accept(rows,shops);
+            }
+            var scope = new HubShopBoard();
+            Check(Read(scope) && scope.Mask == null,"initial shop preparation must be allowed");
+            Send(4,visible);
+            Check(Read(scope) && scope.Mask == 2,"guest failed to admit the first complete shop decision");
+            var stable = guest.OrderBoard;
+            var broken = hidden[..^1]; // valid visibility, then a truncated procedural count
+            Send(5,broken,63*Page);
+            Check(ReferenceEquals(guest.OrderBoard,stable) && Read(scope) && scope.Mask == 2,
+                "a partial malformed board must not change the existing view");
+            for (int page=0;page<63;page++) Send(5,broken,page*Page);
+            Check(broken.SequenceEqual(guest.OrderBoard) && !Read(scope) && !scope.Mask.HasValue,
+                "complete malformed revision kept a stale visible shop");
+            Send(6,empty);
+            Check(!Read(scope) && !scope.Mask.HasValue,"failed projection reopened before retirement");
+            var fresh = new HubShopBoard();
+            Check(Read(fresh) && fresh.Mask == 0,"new projection must admit confirmed empty stock");
+            var other = new HubShopBoard();
+            Check(Read(other) && other.Mask == 0,"second guest missed the same decision");
+            Send(7,visible);
+            Check(!Read(fresh) && fresh.Mask == null,"a changed shop decision replaced a confirmed empty Hub");
+            Send(8,unknown);
+            Check(!Read(other) && other.Mask == null,"withdrawn shop decision kept the prior confirmed mask");
         }
 
         // A new guest has no cached board, even when the leader retains the

@@ -29,6 +29,7 @@ namespace RetubedCoop
         private readonly Harmony hooks;
         private long next;
         private byte[] shown;
+        private readonly HubShopBoard projectedShops;
         // Host sets this before Tick. Guests consume it only after a complete board.
         internal uint? ShopMask { get; set; }
         internal bool? CannedMeatVisible { get; set; }
@@ -37,10 +38,11 @@ namespace RetubedCoop
         private static readonly System.Reflection.FieldInfo ModalData = AccessTools.Field(typeof(WorkOrderModal), "_data");
         private static readonly System.Reflection.FieldInfo ListData = AccessTools.Field(typeof(WorkOrderDataSource), "_dataList");
 
-        public CampaignWrist(bool guest, bool trial)
+        public CampaignWrist(bool guest, bool trial, bool shopTrial)
         {
             this.trial = trial;
             if (!guest) return;
+            if (trial && shopTrial) projectedShops = new HubShopBoard();
             hooks = new Harmony("org.retubed.coop.wrist");
             current = this;
             void Hook(Type type, string name, string prefix)
@@ -193,6 +195,17 @@ namespace RetubedCoop
             if (session.OrderBoard == null || session.OrderBoard == shown) return;
             shown = session.OrderBoard;
             var incoming = OrderCard.Unpack(shown,out var offers,out var procedural,out var visibleOnHost,out var shopsOnHost);
+            if (projectedShops != null && !projectedShops.Accept(incoming,shopsOnHost))
+            {
+                // A complete corrupt revision must not leave the previous
+                // sellers or offers usable until the next publication.
+                ShopMask = null;
+                CannedMeatVisible = null;
+                greetings?.ShowStories(null);
+                greetings?.ShowGenerated(new Dictionary<string,ProceduralOffer>(StringComparer.Ordinal));
+                rows.Clear();
+                throw new InvalidOperationException("Invalid or changed shop board in the disposable Hub.");
+            }
             if (incoming == null) return;
             CannedMeatVisible = session.Playing ? null : visibleOnHost;
             ShopMask = session.Playing ? null : shopsOnHost;

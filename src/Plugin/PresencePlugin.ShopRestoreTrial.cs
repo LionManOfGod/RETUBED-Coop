@@ -102,7 +102,7 @@ namespace RetubedCoop
             {
                 if (!guest) return hostRetired?.Invoke() ?? true;
                 if (GuestShopLifetime.Faulted) throw new InvalidOperationException("Guest shop cleanup failed.");
-                return GuestShopLifetime.Retire() && !GuestShopLifetime.Pending;
+                return HubShopRuntime.DrainStopped();
             }
 
             internal ShopRestoreTrial(int scene,bool guest,bool initial,bool show,bool trackStock,Func<bool> hostReady,Func<bool> hostRetired)

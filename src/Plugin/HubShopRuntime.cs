@@ -11,7 +11,8 @@ using UnityEngine.SceneManagement;
 
 namespace RetubedCoop
 {
-    // Install once during disposable pair Awake, before the initial Hub.
+    // Observe before the initial Hub. Bind later to the session chosen by
+    // the station. All suppressions are inert when there is no projection.
     // This is separate from the shorter SharedStores checkout patch lifetime.
     internal static class HubShopRuntime
     {
@@ -23,7 +24,9 @@ namespace RetubedCoop
         private static readonly AccessTools.FieldRef<StoreCheckOut,int> Display =
             AccessTools.FieldRefAccess<StoreCheckOut,int>("_prevMoneyDisplay");
         private static HubNpc.ShopProjection bound;
-        private static bool retiring, commerceReady, host;
+        private static bool retiring, commerceReady;
+        private static HubShopRole role = new();
+        private static bool host => role.IsHost;
         internal static uint? NativeVisibility(HubManager hub) => HubNpc.ShopProjection.NativeVisibility(hub);
         internal static bool IsBound(HubNpc.ShopProjection scope) => ReferenceEquals(scope,bound);
         internal static void VerifyGuards(Store shop)
@@ -31,29 +34,37 @@ namespace RetubedCoop
             if (bound == null || retiring || Faulted) throw new InvalidOperationException("Missing shop projection.");
             bound.VerifyGuards(shop);
         }
-        internal static bool Installed(bool role) => patch != null && host == role;
+        internal static bool Installed(bool isHost) => patch != null && role.Matches(isHost);
         internal static bool AllowsCheckout(Store shop) => !host || bound?.Owns(shop) != true ||
             (ReadyForSales && bound.CanSell(shop));
-        internal static bool ReadyForSales => host && bound != null && commerceReady && !retiring && !Faulted;
+        internal static bool ReadyForSales => host && bound != null && commerceReady && !retiring && !role.Closing && !Faulted;
         internal static void AdmitSales()
         {
-            if (!host || bound == null || retiring || Faulted) throw new InvalidOperationException("Cannot admit an inactive host store.");
+            if (!host || bound == null || retiring || role.Closing || Faulted) throw new InvalidOperationException("Cannot admit an inactive host store.");
             commerceReady = true;
         }
-        internal static bool Pending => retiring;
+        internal static bool Pending => retiring || role.Closing;
         internal static bool Faulted { get; private set; }
         internal static void MerchantLost() { Faulted = true; commerceReady = false; }
         private static int scene;
         private static Harmony patch;
 
-        internal static void Install(bool isHost)
+        // No ordinary Lobby authorization yet. The trial wrapper still has
+        // to validate the selected role, isolated roots and launch arguments.
+        internal static void ObserveTrial(bool expectedHost)
         {
-            if (patch != null || !FieldVendos.TrialProfile(isHost ? "Host" : "Guest") ||
-                (isHost && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOST_STOCK") != "1") ||
-                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_SHOPS") !=
-                Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION")) return;
-            host = isHost;
-            patch = new Harmony(host ? "org.retubed.coop.trial.hostshops" : "org.retubed.coop.trial.guestshops");
+            string token = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_SHOPS");
+            if (patch != null || !Guid.TryParseExact(token,"D",out var id) || id == Guid.Empty ||
+                token != Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION") ||
+                !FieldVendos.TrialProfile(expectedHost ? "Host" : "Guest") ||
+                expectedHost && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOST_STOCK") != "1")
+                throw new InvalidOperationException("Invalid disposable shop observer.");
+            Observe();
+        }
+
+        private static void Observe()
+        {
+            patch = new Harmony("org.retubed.coop.trial.hubshopobserver");
             try
             {
                 HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(HubShopRuntime),name);
@@ -71,6 +82,44 @@ namespace RetubedCoop
                 SceneManager.sceneUnloaded += Unloaded;
             }
             catch { Dispose(); throw; }
+        }
+
+        internal static void ClaimTrial(PoseSession session)
+        {
+            if (session == null || !session.CampaignEnabled || session.Playing ||
+                session.Sandbox || session.CampaignSeed.HasValue)
+                throw new InvalidOperationException("Expected a campaign Hub session.");
+            bool isHost = session.HostEndpoint == null;
+            if (!FieldVendos.TrialProfile(isHost ? "Host" : "Guest") ||
+                isHost && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOST_STOCK") != "1")
+                throw new InvalidOperationException("Unexpected trial role.");
+            Claim(session);
+        }
+
+        private static void Claim(PoseSession session)
+        {
+            if (patch == null || bound != null || Pending || Faulted ||
+                !role.Claim(session,session.HostEndpoint == null))
+                throw new InvalidOperationException("Hub shop observer cannot accept this session.");
+        }
+
+        internal static void Close(PoseSession session)
+        {
+            if (!role.Close(session)) return;
+            commerceReady = false;
+            // Keep suppression in place even if setup failed before the
+            // normal scene retirement path was reached.
+            if (bound != null) retiring = true;
+            else DrainStopped(); // A clean ReopenHub can Connect again this frame.
+        }
+
+        internal static bool DrainStopped()
+        {
+            if (role.Neutral) return bound == null && !retiring && !Faulted;
+            if (!role.Closing) return false; // Never retire an active session here.
+            bool restored = Retire();
+            bool drained = !host || HostShopRoll.Drain();
+            return role.Finish(restored,drained,Faulted);
         }
 
         private static void Started(Store __instance) => started.Add(__instance);
@@ -120,7 +169,7 @@ namespace RetubedCoop
 
         internal static bool Bind(HubNpc.ShopProjection slots,int handle)
         {
-            if (slots == null || !Installed(slots.Host) || bound != null || retiring || Faulted) return false;
+            if (slots == null || !Installed(slots.Host) || bound != null || Pending || Faulted) return false;
             commerceReady = false;
             bound = slots;
             scene = handle;
@@ -178,7 +227,8 @@ namespace RetubedCoop
             ReleaseBinding();
             patch?.UnpatchSelf();
             patch = null;
-            host = Faulted = false;
+            role = new HubShopRole();
+            Faulted = false;
             started.Clear();
             failed.Clear();
             busy.Clear();

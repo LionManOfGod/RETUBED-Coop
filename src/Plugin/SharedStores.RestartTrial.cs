@@ -161,6 +161,7 @@ namespace RetubedCoop
             if (phase == "write") return guest && File.Exists(Proof("committed"));
             if (coldStarter && coldStep != ColdStep.Waiting && (guest || coldStep != ColdStep.Ready))
                 return AdvanceColdGrip(player);
+            if (SharedAtms.BlockedHandoff && File.Exists(Proof("blocked"))) return FinishBlockedHandoff();
             if (!coldStarter && File.Exists(Proof("collected")))
             {
                 if (guest && SharedAtms.HandoffTrial && (session.LocalBalance != 50 ||
@@ -211,7 +212,8 @@ namespace RetubedCoop
             if (SharedAtms.HandoffTrial && SharedAtms.CheckHandoff(content))
             {
                 if (records.Reopen().Deliveries.Count != 0) throw new InvalidOperationException("Outstanding cash after handoff.");
-                Signal("collected",content.ToString());
+                if (SharedAtms.BlockedHandoff) Signal("blocked",SharedAtms.RefusedCoin + " " + content);
+                else Signal("collected",content.ToString());
                 return false;
             }
             if (!File.Exists(Proof("observed")) || parcels.Count == 0) return false;

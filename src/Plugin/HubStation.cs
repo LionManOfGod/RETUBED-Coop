@@ -98,6 +98,13 @@ namespace RetubedCoop
             }
         }
 
+        internal void ShowShopWait(string text)
+        {
+            pressed = true; // Require a release before accepting a post-drain click.
+            status.text = text;
+            foreach (var button in buttons) if (button) button.gameObject.SetActive(false);
+        }
+
         public int Input(Player player, bool online, string message, int simulate = -1, bool ranges = false,
             bool canRejoin = false)
         {

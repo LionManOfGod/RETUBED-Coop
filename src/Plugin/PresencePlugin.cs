@@ -106,7 +106,7 @@ namespace RetubedCoop
 
         private SceneCleanup cleanup;
 
-        private bool shopTrial, shopReader;
+        private bool shopTrial, shopReader, shopObserver;
         private HubManager shopHub;
         private uint? nativeShopMask;
         private HubNpc.GuestShops guestProjection;
@@ -149,8 +149,11 @@ namespace RetubedCoop
             }
             shopTrial = true;
             overlayTrial = independent && !shopReader;
-            if (overlayTrial) HostShopLifetime.Install();
-            if (shopReader) GuestShopLifetime.Install();
+            if (overlayTrial || shopReader)
+            {
+                HubShopRuntime.ObserveTrial(overlayTrial);
+                shopObserver = true;
+            }
         }
 
         private bool PrepareShopTrial()
@@ -182,9 +185,7 @@ namespace RetubedCoop
         private static bool RetireHostShopTrial()
         {
             if (HostShopLifetime.Faulted) throw new InvalidOperationException("Host shop lifetime fault.");
-            bool retired = HostShopLifetime.Retire();
-            bool drained = HostShopRoll.Drain();
-            return retired && drained && !HostShopLifetime.Pending;
+            return HubShopRuntime.DrainStopped();
         }
 
         private bool CheckShopView()
@@ -254,6 +255,7 @@ namespace RetubedCoop
             if (depart)
             {
                 session.CampaignEnabled = true;
+                if (shopObserver) HubShopRuntime.ClaimTrial(session);
                 string data = CampaignFolder();
                 if (!int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT"), out int slot) ||
                     slot < 1 || slot > 99) throw new InvalidOperationException("Invalid co-op slot.");
@@ -408,6 +410,15 @@ namespace RetubedCoop
                 long now = clock.ElapsedMilliseconds;
                 if (lostHubAt != 0) { VerifyLostHub(now); return; }
                 if (returningAfterFailure) return;
+                // Runs before station input and its session-null early return.
+                // The hidden trial drives this same drain from its proof coroutine.
+                if (menu && shopObserver && session == null && !HubShopRuntime.DrainStopped())
+                {
+                    if (station != null && station.Visible)
+                        station.ShowShopWait(HubShopRuntime.Faulted ? "Shop changed. Reload the Hub." :
+                            "Release the scanner and close any shop dialogue.");
+                    return;
+                }
                 if (menu && campaign?.Rejoining != null && !session.RejoinConfirmed)
                 {
                     var actor = Singleton<Player>.I;
@@ -487,7 +498,7 @@ namespace RetubedCoop
                     }
                     player = candidate;
                     sceneHandle = SceneManager.GetActiveScene().handle;
-                    if (campaign != null && !session.Sandbox) wrist = new CampaignWrist(guest, smoke);
+                    if (campaign != null && !session.Sandbox) wrist = new CampaignWrist(guest, smoke, shopTrial);
                     if (campaign != null && !session.Playing)
                     {
                         if (guest && beforeGuest == null)
@@ -1714,6 +1725,7 @@ namespace RetubedCoop
             simulated = null;
             difficulty?.Dispose();
             difficulty = null;
+            if (shopObserver) HubShopRuntime.Close(session);
             session?.Dispose();
             session = null;
             carried.Clear();
@@ -1832,11 +1844,14 @@ namespace RetubedCoop
             {
                 try
                 {
-                    if (shopTrial && shopReader) GuestShopLifetime.Dispose();
-                    if (overlayTrial)
+                    if (shopObserver)
                     {
-                        HostShopRoll.Drain();
-                        HostShopLifetime.Dispose();
+                        try { HubShopRuntime.DrainStopped(); }
+                        finally
+                        {
+                            HubShopRuntime.Dispose();
+                            shopObserver = false;
+                        }
                     }
                 }
                 finally { LostHostGuard.End(); }

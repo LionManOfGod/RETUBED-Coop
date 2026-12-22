@@ -1296,6 +1296,7 @@ static partial class Program
         OrderTests();
         HubOrderVisibility();
         ShopBoardTransport();
+        ShopRoles();
         RescueRoom();
         LootSelection();
         DatagramRecovery();

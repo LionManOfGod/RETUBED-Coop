@@ -28,7 +28,7 @@ namespace RetubedCoop
         }
     }
 
-    internal sealed class SharedAtms : IDisposable
+    internal sealed partial class SharedAtms : IDisposable
     {
         private sealed class Machine
         {
@@ -76,6 +76,7 @@ namespace RetubedCoop
             this.player = player;
             this.guest = guest;
             this.trial = trial;
+            blockedHandoff = handoff && ValidateBlockedHandoff();
             foreach (var ui in Object.FindObjectsByType<ATM>(FindObjectsSortMode.None))
             {
                 var outlet = (Transform)AccessTools.Field(typeof(ATM), "withdrawTransform").GetValue(ui);
@@ -246,6 +247,7 @@ namespace RetubedCoop
                 Debug.Log("[ATM] PASS first contact paid host, released second coin.");
                 return false;
             }
+            if (bank.blockedHandoff) return bank.VerifyRefusedHandoff(content,guest);
             if (b == 0) return false;
             if (a != 50 || b != 50 || bank.contacts != 2 || bank.remainder ||
                 bank.shared.States().Any(s => s.Content == content)) return false;
@@ -277,6 +279,8 @@ namespace RetubedCoop
             if (!item || !item.isActiveAndEnabled) return false;
             var money = SerializableObjectRoot.GetItemDefProperty<ItemMoneyDef>(item.gameObject);
             if (money == null || bank.hub?.AwaitingPickup(item) == true) return false;
+            bool probe = bank.blockedHandoff && holder != bank.session.LocalId;
+            if (probe) bank.BeforeRefusal(machine,holder,item,money.Denomination);
             bool lockTrial = bank.DepositTrial && !bank.blockedTrial;
             try
             {
@@ -285,7 +289,11 @@ namespace RetubedCoop
                 if (bank.DepositTrial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PRE_CREDIT") == "1")
                     staged = () => bank.hub.InterruptDeposit(holder,bank.trialCoin,true);
                 if (!bank.wallets.Deposit(holder, unchecked((uint)item.GetInstanceID()), money.Denomination,staged))
+                {
+                    if (probe) bank.AfterRefusal(machine,holder,item);
                     return false;
+                }
+                if (probe) throw new InvalidOperationException("Blocked handoff credited the guest.");
             }
             catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
             {
@@ -304,6 +312,7 @@ namespace RetubedCoop
             bank.sendAt = 0;
             if (bundle)
                 DownedFireGate.WithHandCollider(handItem.MainHoldingHand, () => bundle.RemoveChild(bundle.children[0]));
+            if (bank.blockedHandoff) bank.firstSlot = machine;
             if (bank.handoff) bank.contacts++;
             bank.shared.Consume(item);
             if (bank.trial)
