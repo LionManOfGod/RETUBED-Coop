@@ -9,7 +9,7 @@ namespace RetubedCoop
 {
     internal sealed partial class CampaignTravel
     {
-        private const string TrialStarterFlagId = "extref://footlong.base/FacilityFlag/FoundMerchant_0_StarterMeat";
+        internal const string TrialStarterFlagId = "extref://footlong.base/FacilityFlag/FoundMerchant_0_StarterMeat";
         private string starterTrialRole;
         private int trialStarterFlag, starterTrialReads;
         private bool starterTrialChecked;
@@ -22,7 +22,7 @@ namespace RetubedCoop
             var role = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STARTER_ROOM");
             if (string.IsNullOrEmpty(role)) return;
             string local = client ? "Guest" : "Host";
-            if (!smoke || !FieldVendos.TrialProfile(local) || role is not ("guest" or "host") ||
+            if (!smoke || !FieldVendos.TrialProfile(local) || role is not ("guest" or "host" or "release") ||
                 Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT") != "1" ||
                 !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RESCUE_ROOM")) ||
                 network.Sandbox || ShuffleAssembly == null || Transit.Requested || starterTrialRole != null ||
@@ -33,7 +33,11 @@ namespace RetubedCoop
             if (FlagManager.GetFlagValue(flag) != 1)
                 throw new InvalidOperationException("Starter Meat was already rescued in the trial profile.");
             starterTrialRole = role;
-            bool rescued = client == (role == "guest");
+            if (role == "release" && (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SEED") != "-2000510018" ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN")) ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CARD") == "1"))
+                throw new InvalidOperationException("Starter release requires its own fresh seeded pair.");
+            bool rescued = role != "release" && client == (role == "guest");
             if (rescued) FlagManager.SetFlagValue(flag,2);
             trialStarterFlag = FlagManager.GetFlagValue(flag);
             if (trialStarterFlag != (rescued ? 2 : 1))
@@ -48,7 +52,7 @@ namespace RetubedCoop
             int local = FlagManager.GetFlagValue(flag);
             bool eligible = network.StarterRoomEligible;
             if (flag.RefId.RefId != TrialStarterFlagId || ++starterTrialReads != 1 || currentStage != 0 ||
-                local != trialStarterFlag || eligible != (starterTrialRole == "guest") || effective != (eligible ? 1 : 2))
+                local != trialStarterFlag || eligible != (starterTrialRole is "guest" or "release") || effective != (eligible ? 1 : 2))
                 throw new InvalidOperationException("Incorrect host decision during Starter Meat generation.");
             Debug.Log($"[Starter] Layout role={(client ? "Guest" : "Host")} local={local} eligible={eligible} effective={effective}");
         }
@@ -63,13 +67,13 @@ namespace RetubedCoop
             var run = Facility.Run;
             var level = run.GetCurrentLevel();
             var facility = Singleton<Facility>.I;
-            bool eligible = starterTrialRole == "guest";
+            bool eligible = starterTrialRole is "guest" or "release";
             if (!smoke || !FieldVendos.TrialProfile(role) || starterTrialChecked ||
                 starterTrialReads != 1 || FlagManager.GetFlagValue(TrialStarterFlag()) != trialStarterFlag ||
                 network.Sandbox || network.StageNumber != 0 || currentStage != 0 || !facility ||
                 run.seed != -2000510018 || network.CampaignSeed != run.seed || level == null ||
                 level.seed != 1662047190 || level.level.RefId != reach || network.StarterRoomEligible != eligible ||
-                trialStarterFlag != (client == eligible ? 2 : 1))
+                trialStarterFlag != (starterTrialRole != "release" && client == eligible ? 2 : 1))
                 throw new InvalidOperationException($"Unexpected Starter Meat trial context role={role} seed={run.seed} level={level?.seed}.");
 
             var rooms = facility.levelGen.level.layout.rooms
@@ -100,6 +104,11 @@ namespace RetubedCoop
                     locks++;
                 }
                 if (locks == 0) throw new InvalidOperationException("Starter Meat room has no entrance door.");
+                if (starterTrialRole == "release")
+                {
+                    trappedForRelease = trapped[0];
+                    releaseEntrances = room.entranceDoors;
+                }
                 position = FormattableString.Invariant($"{room.position.x},{room.position.y},{room.verticalPosition},{room.rotation}");
             }
             starterTrialChecked = true;

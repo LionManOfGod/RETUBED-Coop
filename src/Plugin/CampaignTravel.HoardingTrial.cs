@@ -22,7 +22,7 @@ namespace RetubedCoop
             var role = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOARDING_ROOM");
             if (string.IsNullOrEmpty(role)) return;
             string local = client ? "Guest" : "Host";
-            if (!smoke || !FieldVendos.TrialProfile(local) || role is not ("guest" or "host") ||
+            if (!smoke || !FieldVendos.TrialProfile(local) || role is not ("guest" or "host" or "release") ||
                 Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT") != "1" ||
                 !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RESCUE_ROOM")) ||
                 !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STARTER_ROOM")) ||
@@ -34,7 +34,13 @@ namespace RetubedCoop
             if (FlagManager.GetFlagValue(flag) != 1)
                 throw new InvalidOperationException("Hoarding Meat was already rescued in the trial profile.");
             hoardingTrialRole = role;
-            bool rescued = client == (role == "guest");
+            if (role == "release" && (Rejoining != null ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SEED") is not ("313011249" or "313013883") ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OFFICE_ROOM")) ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN")) ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CARD") == "1"))
+                throw new InvalidOperationException("Hoarding release requires its own fresh seeded pair.");
+            bool rescued = role != "release" && client == (role == "guest");
             if (rescued) FlagManager.SetFlagValue(flag,2);
             trialHoardingFlag = FlagManager.GetFlagValue(flag);
             if (trialHoardingFlag != (rescued ? 2 : 1))
@@ -49,7 +55,7 @@ namespace RetubedCoop
             int local = FlagManager.GetFlagValue(flag);
             bool eligible = (network.RoomEligibility & 16u) != 0;
             if (flag.RefId.RefId != TrialHoardingFlagId || ++hoardingTrialReads != 1 || currentStage != 0 ||
-                local != trialHoardingFlag || eligible != (hoardingTrialRole == "guest") || effective != (eligible ? 1 : 2))
+                local != trialHoardingFlag || eligible != (hoardingTrialRole is "guest" or "release") || effective != (eligible ? 1 : 2))
                 throw new InvalidOperationException("Incorrect host decision during Hoarding Meat generation.");
             Debug.Log($"[Hoarding] Layout role={(client ? "Guest" : "Host")} local={local} eligible={eligible} effective={effective}");
         }
@@ -64,7 +70,7 @@ namespace RetubedCoop
             var run = Facility.Run;
             var level = run.GetCurrentLevel();
             var facility = Singleton<Facility>.I;
-            bool eligible = hoardingTrialRole == "guest";
+            bool eligible = hoardingTrialRole is "guest" or "release";
             if (!smoke || !FieldVendos.TrialProfile(role) || hoardingTrialChecked ||
                 hoardingTrialReads != 1 || FlagManager.GetFlagValue(TrialHoardingFlag()) != trialHoardingFlag ||
                 network.Sandbox || network.StageNumber != 0 || currentStage != 0 || !facility ||
@@ -72,7 +78,7 @@ namespace RetubedCoop
                 !((run.seed == 313011249 && level.seed == 1694457695) ||
                   (run.seed == 313013883 && level.seed == 1403771586)) ||
                 level.level.RefId != stilts || ((network.RoomEligibility & 16u) != 0) != eligible ||
-                trialHoardingFlag != (client == eligible ? 2 : 1))
+                trialHoardingFlag != (hoardingTrialRole != "release" && client == eligible ? 2 : 1))
                 throw new InvalidOperationException($"Unexpected Hoarding Meat trial context role={role} seed={run.seed} level={level?.seed}.");
 
             var rooms = facility.levelGen.level.layout.rooms
@@ -103,6 +109,11 @@ namespace RetubedCoop
                     locks++;
                 }
                 if (locks == 0) throw new InvalidOperationException("Hoarding Meat room has no entrance door.");
+                if (hoardingTrialRole == "release")
+                {
+                    trappedForRelease = trapped[0];
+                    releaseEntrances = room.entranceDoors;
+                }
                 position = FormattableString.Invariant($"{room.position.x},{room.position.y},{room.verticalPosition},{room.rotation}");
             }
             hoardingTrialChecked = true;

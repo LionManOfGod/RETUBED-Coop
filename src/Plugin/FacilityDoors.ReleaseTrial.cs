@@ -23,12 +23,31 @@ namespace RetubedCoop
         private uint releaseCard;
         private ulong releaseHolder;
 
+        private uint releaseBit, releaseValidCardId;
+        private bool releaseL0 => releaseBit is 2u or 4u or 8u;
+        private bool HoardingRelease => releaseBit == 16u;
+        private bool VerifyReleaseGrip => releaseL0 || HoardingRelease;
+        private string ReleaseLevel => releaseL0 ? "L0" : HoardingRelease ? "L3" : "L1";
+        private bool ReleaseEligible => (session.RoomEligibility & releaseBit) != 0;
+        private bool ReleaseObserved => ConfirmedRelease(releaseBit);
+
         internal void ArmRelease(TrappedNPC npc, Door[] entrances, FacilityFlagDef flag)
         {
-            if (releasePending || !npc || !flag || flag.RefId.RefId != "extref://footlong.base/FacilityFlag/CannedMeat" ||
-                entrances == null || entrances.Length == 0 || FlagManager.GetFlagValue(flag) != 1 ||
-                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RESCUE_ROOM") != "release")
+            if (releasePending || !npc || !flag || entrances == null || entrances.Length == 0 ||
+                FlagManager.GetFlagValue(flag) != 1)
                 throw new InvalidOperationException("Invalid release fixture.");
+            releaseBit = CampaignTravel.RoomBit(flag.RefId.RefId);
+            bool valid = releaseBit switch
+            {
+                1u => Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RESCUE_ROOM") == "release",
+                2u => Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STARTER_ROOM") == "release",
+                4u or 8u => Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OFFICE_ROOM") == "both" &&
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OFFICE_RELEASE") == OfficeName(releaseBit).ToLowerInvariant(),
+                16u => Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOARDING_ROOM") == "release",
+                _ => false
+            };
+            if (!valid || CaptiveFlag(npc).RefId != flag.RefId.RefId)
+                throw new InvalidOperationException("Incorrect release fixture flag.");
             releaseNpc = npc;
             releaseFlag = flag;
             releaseEntrances = entrances;
@@ -41,7 +60,7 @@ namespace RetubedCoop
         private void BeginRelease()
         {
             if (!trial || !FieldVendos.TrialProfile(guest ? "Guest" : "Host") ||
-                !session.Playing || session.Sandbox || !session.RescueRoomEligible || session.StageNumber != 0 ||
+                !session.Playing || session.Sandbox || !ReleaseEligible || session.StageNumber != 0 ||
                 !releaseNpc || !releaseNpc.isActiveAndEnabled || WasReleased() ||
                 FlagManager.GetFlagValue(releaseFlag) != 1 || testPayment || testCards || secondButton || TrialExitReaders)
                 throw new InvalidOperationException("Rescue fixture requires its own live, trapped pair.");
@@ -52,13 +71,15 @@ namespace RetubedCoop
                 !door.IsLocked || !door.IsFullyClosed)
                 throw new InvalidOperationException("Rescue fixture lost its locked entrance.");
             releaseDoor = door;
+            if (OfficeRelease && !BeginOfficeControl()) return;
             TrialExitReaders = (SecLockGroup)AccessTools.Field(typeof(Door),"secLocks").GetValue(door);
             if (!TrialExitReaders || TrialExitReaders.Unlocked || !TrialExitReaders.locks.Any(r => r && r.isActiveAndEnabled))
                 throw new InvalidOperationException("No active rescue reader.");
+            if (OfficeRelease) ReportOfficeControl("Ready");
             PrepareCards();
             if (!(lockAsset.GetValue(readers[readerIndex]) is SecLockDef security) ||
-                security.RefId.RefId != "extref://footlong.base/SecLock_L1" ||
-                !readers[readerIndex].isActiveAndEnabled || high.name != "SecCard_L1")
+                security.RefId.RefId != "extref://footlong.base/SecLock_" + ReleaseLevel ||
+                !readers[readerIndex].isActiveAndEnabled || high.name != "SecCard_" + ReleaseLevel)
                 throw new InvalidOperationException("Incorrect rescue reader or card.");
             releaseDoor.OnStateChanged += ObserveReleaseDoor;
             releasePrepared = testCards = true;
@@ -71,12 +92,21 @@ namespace RetubedCoop
         {
             if (!releasePending || !releasePrepared || index != readerIndex) return;
             if (guest || !testCards || !right || item != right || holder == 0 || holder == session.LocalId ||
-                !targets.TryGetValue(holder,out var peer) || !peer.Active || rejectedAt == 0 ||
-                !checkedCard || !releaseDoor.IsLocked || WasReleased() || FlagManager.GetFlagValue(releaseFlag) != 1)
+                !targets.TryGetValue(holder,out var peer) || !peer.Active || (releaseL0 ? rejectedAt != 0 : rejectedAt == 0) ||
+                !checkedCard || (VerifyReleaseGrip && releaseHolder != 0) ||
+                !releaseDoor.IsLocked || WasReleased() || FlagManager.GetFlagValue(releaseFlag) != 1)
                 throw new InvalidOperationException("Invalid rescue card ownership or timing.");
             releaseHolder = holder;
             releaseCard = shared.LooseId(item);
             if (releaseCard == 0) throw new InvalidOperationException("Rescue card has no shared identity.");
+            if (VerifyReleaseGrip)
+            {
+                if (releaseCard != releaseValidCardId || peer.Member.Phase != Life.Standing ||
+                    !releaseDoor.IsFullyClosed || releaseOpened != 0 || ReleaseObserved ||
+                    shared.CurrentHolder(item,now) != holder)
+                    throw new InvalidOperationException("Lost valid card grip or changed rescue state during refusal.");
+                Debug.Log($"[Release] Downed door={releaseIndex} reader={readerIndex} card={releaseCard} locked=True local=1");
+            }
         }
 
         private void ObserveReleaseDoor(bool open)
@@ -115,16 +145,17 @@ namespace RetubedCoop
         {
             if (releaseStarted == 0) releaseStarted = now;
             if (now-releaseStarted > 30000)
-                throw new TimeoutException($"Rescue timeout door={releaseIndex} card={releaseCard} presses={releaseCalls} opens={releaseOpened} fullyOpen={releaseFullyOpened} confirmed={releaseConfirmed}.");
+                throw new TimeoutException($"Rescue timeout door={releaseIndex} card={releaseCard} presses={releaseCalls} opens={releaseOpened} fullyOpen={releaseFullyOpened} confirmed={ReleaseObserved}.");
             if (!releasePrepared) { BeginRelease(); return; }
-            if (!releaseDoor || !releaseNpc || !session.RescueRoomEligible)
+            if (OfficeRelease) CheckOfficeControl();
+            if (!releaseDoor || !releaseNpc || !ReleaseEligible)
                 throw new InvalidOperationException("Lost live rescue encounter.");
             // Reader, door motion and host release arrive independently.
             // Keep the full opening even if the next snapshot auto-closes
             // the door before the card visual or release confirmation arrives.
             if (releaseOpened == 1 && releaseDoor.IsFullyOpen && !releaseDoor.IsLocked &&
                 (flags[releaseIndex] & 3) == 1) releaseFullyOpened = true;
-            if (guest && (FlagManager.GetFlagValue(releaseFlag) != 1 || (!releaseConfirmed && WasReleased())))
+            if (guest && (FlagManager.GetFlagValue(releaseFlag) != 1 || (!ReleaseObserved && WasReleased())))
                 throw new InvalidOperationException("Guest changed rescue progress or released before host confirmation.");
             if (testCards) CheckCards();
             if (testCards) return;
@@ -156,7 +187,8 @@ namespace RetubedCoop
                     releaseCalls++;
                 }
             }
-            if (!releaseFullyOpened || (guest && (!releaseConfirmed || !WasReleased()))) return;
+            if (!releaseFullyOpened || (guest && (!ReleaseObserved || !WasReleased())) ||
+                (VerifyReleaseGrip && !ReleaseObserved)) return;
             if (releaseDoor.IsLocked || !WasReleased() || accepts != (guest ? 0 : 1) ||
                 FlagManager.GetFlagValue(releaseFlag) != (guest ? 1 : 2))
                 throw new InvalidOperationException("Incorrect release event or guest progress write.");
@@ -164,12 +196,14 @@ namespace RetubedCoop
             // press unless both peers confirm it in the external verifier.
             int control = releaseCalls == 0 ? -1 : releaseOrdinal;
             Debug.Log($"[Release] PASS door={releaseIndex} reader={readerIndex} card={releaseCard} control={control} opens={releaseOpened} local={(guest ? 1 : 2)}");
+            if (OfficeRelease) ReportOfficeControl("PASS");
             releasePending = false;
             StopRelease();
         }
 
         private void StopRelease()
         {
+            if (officeControlDoor) officeControlDoor.OnStateChanged -= OfficeControlChanged;
             if (releaseDoor) releaseDoor.OnStateChanged -= ObserveReleaseDoor;
             if (releasePrepared && testCards && readers[readerIndex]) readers[readerIndex].onAcceptCard.RemoveListener(OnAccept);
         }

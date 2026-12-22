@@ -25,12 +25,16 @@ namespace RetubedCoop
             var member = targets[holder].Member;
             // Isolate the phase check while the tracked hand and its grip are still live.
             var before = member.Phase;
+            if (VerifyReleaseGrip && (before != Life.Standing || releaseValidCardId == 0 ||
+                releaseValidCardId != shared.LooseId(right) || !releaseDoor.IsLocked || WasReleased()))
+                throw new InvalidOperationException("Unexpected release card before downed refusal.");
             checkingCard = true;
             try
             {
                 member.Phase = Life.Down;
-                if (shared.CurrentHolder(right,now) != holder || InsertCard(reader,contact) ||
-                    reader.Unlocked || accepts != 0 || cardIds[readerIndex] != 0)
+                if (shared.CurrentHolder(right,now) != holder || (VerifyReleaseGrip && session.CanInteract(holder)) ||
+                    InsertCard(reader,contact) || reader.Unlocked || accepts != 0 || cardIds[readerIndex] != 0 ||
+                    (VerifyReleaseGrip && (!releaseDoor.IsLocked || WasReleased() || shared.CurrentHolder(right,now) != holder)))
                     throw new InvalidOperationException("Downed card contact changed the reader.");
             }
             finally { member.Phase = before; checkingCard = false; }
@@ -54,7 +58,7 @@ namespace RetubedCoop
             discard = pickup + Vector3.up * .35f;
             var defs = ContentLoadManager.GetAssetsOfType<ItemDef>();
             low = defs.First(d => d.name == "SecCard_L0");
-            high = releasePending ? defs.First(d => d.name == "SecCard_L1") : TrialExitReaders ? defs.First(d =>
+            high = releaseL0 ? low : releasePending ? defs.First(d => d.name == "SecCard_" + ReleaseLevel) : TrialExitReaders ? defs.First(d =>
             {
                 if (!d.name.StartsWith("SecCard_", StringComparison.Ordinal)) return false;
                 var handle = d.Prefab.GetHandle();
@@ -65,7 +69,8 @@ namespace RetubedCoop
                 }
                 finally { handle.Release(); }
             }) : defs.First(d => d.name == "SecCard_L2");
-            Debug.Log($"[CardTrial] Trying {low.name} then {high.name} on {lockAsset.GetValue(reader)}");
+            if (releaseL0) Debug.Log("[CardTrial] Trying SecCard_L0 on SecLock_L0");
+            else Debug.Log($"[CardTrial] Trying {low.name} then {high.name} on {lockAsset.GetValue(reader)}");
             if (!shared.Catalog.TryGetId(low,out lowId) || !shared.Catalog.TryGetId(high,out highId))
                 throw new InvalidOperationException("Missing keycard assets.");
             Debug.Log($"[CardTrial] reader={readerIndex} target={target} pickup={pickup} min={min.position} max={max.position}");
@@ -89,23 +94,46 @@ namespace RetubedCoop
             if (now - cardStarted > 18000)
                 throw new TimeoutException($"Keycard trial held={heldId} rejected={rejectedAt} accepts={accepts}.");
             var reader = readers[readerIndex];
-            if (!guest && !wrong && rejectedAt == 0) wrong = SpawnCard(low);
-            if (rejectedAt == 0 && ((GameObject)rejectLight.GetValue(reader)).activeSelf)
+            // L0 is already the lowest valid card. Exercise phase refusal on
+            // that same live card, without inventing a lower security level.
+            if (releaseL0)
+            {
+                if (wrong || rejectedAt != 0 || ((GameObject)rejectLight.GetValue(reader)).activeSelf)
+                    throw new InvalidOperationException("L0 reader rejected the valid L0 card.");
+                if (!guest && releaseValidCardId == 0)
+                {
+                    right = SpawnCard(high);
+                    releaseValidCardId = shared.LooseId(right);
+                }
+            }
+            else if (!guest && !wrong && rejectedAt == 0) wrong = SpawnCard(low);
+            if (!releaseL0 && rejectedAt == 0 && ((GameObject)rejectLight.GetValue(reader)).activeSelf)
             {
                 if (reader.Unlocked || accepts != 0 ||
                     !shared.States().Any(s => s.Content == lowId && s.Owner != 0 && (s.Owner == session.LocalId) == guest))
                     throw new InvalidOperationException("Rejected keycard left the guest hand.");
                 rejectedAt = now;
                 Debug.Log("[CardTrial] Rejected L0 and retained grip");
+                if (HoardingRelease)
+                {
+                    uint refused = guest ? heldId : shared.LooseId(wrong);
+                    if (refused == 0 || !releaseDoor.IsLocked || WasReleased() || ReleaseObserved ||
+                        FlagManager.GetFlagValue(releaseFlag) != 1 ||
+                        !shared.States().Any(s => s.Id == refused && s.Content == lowId && s.Owner != 0 &&
+                            (s.Owner == session.LocalId) == guest))
+                        throw new InvalidOperationException("Hoarding room changed during low-card refusal.");
+                    Debug.Log($"[Release] Rejected door={releaseIndex} reader={readerIndex} card={refused} locked=True local=1");
+                }
             }
             if (!guest && rejectedAt != 0 && now - rejectedAt > 1400 && !right)
             {
                 if (shared.CurrentHolder(wrong,now) != 0) return;
                 shared.Consume(wrong);
                 right = SpawnCard(high);
+                if (HoardingRelease) releaseValidCardId = shared.LooseId(right);
             }
             if (!reader.Unlocked) return;
-            if (rejectedAt == 0 || accepts != (guest ? 0 : 1) || !((GameObject)acceptLight.GetValue(reader)).activeSelf)
+            if ((!releaseL0 && rejectedAt == 0) || accepts != (guest ? 0 : 1) || !((GameObject)acceptLight.GetValue(reader)).activeSelf)
                 throw new InvalidOperationException("Unexpected card unlock.");
             if (guest && (!visuals[readerIndex] || !visuals[readerIndex].GetComponentInChildren<MeshRenderer>() ||
                 cards[readerIndex].LooseId != heldId || shared.States().Any(s => s.Id == heldId))) return;
@@ -113,7 +141,8 @@ namespace RetubedCoop
             if (!guest && !checkedCard) throw new InvalidOperationException("Missing downed card check.");
             reader.onAcceptCard.RemoveListener(OnAccept);
             testCards = false;
-            Debug.Log("[CardTrial] PASS guest keycard rejected then accepted once");
+            Debug.Log(releaseL0 ? "[CardTrial] PASS guest L0 keycard accepted once" :
+                "[CardTrial] PASS guest keycard rejected then accepted once");
         }
 
         private PoseFrame CardPose(PoseFrame frame)
@@ -125,7 +154,7 @@ namespace RetubedCoop
             {
                 uint content = rejectedAt == 0 ? lowId : highId;
                 foreach (var s in shared.States())
-                    if (s.Content == content && s.Owner == session.LocalId && s.Id != heldId)
+                    if (s.Content == content && s.Owner == session.LocalId && s.Id != heldId && (!releaseL0 || heldId == 0))
                     {
                         heldId = s.Id;
                         acquired = now;

@@ -1,6 +1,7 @@
 # Validate the plan against the live checklist. This script never starts a game.
 [CmdletBinding()]
-param([string[]]$Work,[switch]$Related,[string[]]$Group,[guid]$CompletedProfile)
+param([string[]]$Work,[switch]$Related,[string[]]$Group,[guid]$CompletedProfile,
+      [ValidateSet('P0','P1','P2')][string[]]$Tier)
 $ErrorActionPreference = 'Stop'
 if ($PSBoundParameters.ContainsKey('CompletedProfile') -and $CompletedProfile -eq [guid]::Empty) {
     throw 'Supply a nonempty completed profile GUID.'
@@ -17,18 +18,18 @@ $gates = [ordered]@{
     Load='Four-player load'
     Distribution='Distribution'
 }
-$tier = ''
+$headingTier = ''
 $priorities = @{}
 $release = @()
 foreach ($line in $checklist) {
     if ($line.StartsWith('## ')) {
-        $tier = if ($line -cmatch '^## (P[012])\b') { $Matches[1] } else { '' }
+        $headingTier = if ($line -cmatch '^## (P[012])\b') { $Matches[1] } else { '' }
     } elseif ($line -cmatch '^\| ([A-Z]\d+) \|') {
         $id = $Matches[1]
         if ($priorities.ContainsKey($id)) { throw "Repeated checklist ID $id" }
-        if ($id -cnotin $expected[$tier]) { throw "Unexpected priority for checklist ID $id under '$tier'" }
-        $priorities[$id] = $tier
-    } elseif ($tier -eq 'P2' -and $line -cmatch '^- \[[ xX]\] ') {
+        if ($id -cnotin $expected[$headingTier]) { throw "Unexpected priority for checklist ID $id under '$headingTier'" }
+        $priorities[$id] = $headingTier
+    } elseif ($headingTier -eq 'P2' -and $line -cmatch '^- \[[ xX]\] ') {
         if ($line -cnotmatch '^- \[[ xX]\] \*\*([^*]+)\.\*\*' -or $Matches[1] -cnotin $gates.Values) {
             throw "Unknown P2 release check $line"
         }
@@ -88,9 +89,13 @@ foreach ($line in Get-Content -LiteralPath "$docs/Test-plan.md") {
 }
 if (!$streams.Count -or $groups.Count -ne $streams.Count) { throw 'Incomplete workstream assignment.' }
 foreach ($id in $all) { if (!$covered[$id] -or !$primary[$id]) { throw "Missing targeted session for $id" } }
-# Union group and explicit selections. The Campaign group contains C1/C2/C3/C5,
+# Union tiers, groups and explicit selections. The Campaign group contains C1/C2/C3/C5,
 # while -Work Campaign selects the separate release requirement.
 $selected = @($Work | Where-Object { $_ })
+foreach ($priority in $Tier) {
+    if ($priority -eq 'P2') { $selected += @($gates.Keys) }
+    else { $selected += @($streams | Where-Object { $priorities[$_] -eq $priority }) }
+}
 foreach ($name in $Group) {
     if (!$groupIds.ContainsKey($name)) { throw "Unknown implementation group $name. Select from $($groupIds.Keys | Sort-Object)" }
     $selected += $groupIds[$name]

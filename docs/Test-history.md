@@ -2,6 +2,53 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 70 merchant releases
+
+On 2026-12-22, build
+`7C5688CE31FA667BE565AAE90E0EE2C040115A60922EF297AF54D7EBB0C4BFB1`
+passed the paired Starter Meat L0 rescue with Facility Shuffle 1.12.0
+(010712/010724). Both peers generated 14 rooms, layout `A494C8EC`,
+18 actors and one Starter Meat entrance at `-2,5,0,0`. The host refused
+the downed guest's held card 31 and accepted it once after recovery.
+Door 3 opened once. The host saved 2 and the guest retained 1. Both
+solo roots retained all 18 entries.
+
+The same build passed the combined Warehouses L1 release and late
+return (010842/010855/011030). All three processes agreed on layout
+`4B9F09C3`, 30 rooms and the rescue room at `9,-4,-2,0`. Door 34,
+reader 4 and card 69 matched after the host closed the entrance.
+The guest returned after 78,378 ms. Eight distinct transfers included
+the original loaded pistol. All 18 solo entries were unchanged.
+
+The optional Hub inspection on this pair found four inactive gated
+stores and one active Festive Meat store before the trial began.
+The Festive store had four boxes on the host and three on the guest.
+This observation does not establish matching stock or post-rescue
+Hub visibility.
+
+Build `ABD5425B8605C775B4EEB8721EFC8A0F67AFCD6FD7B7F591A3B271F5CF5E2A7E`
+passed both selective Offices releases on seed 313008731. Both pairs
+generated 24 rooms, layout `1E36539E` and 48 actors. Fashion opened
+door 32 through reader 5 (011137/011149). Pocket opened door 31
+through reader 4 (011307/011319). In each case card 54 was refused
+while down and accepted once standing. The other merchant remained
+trapped with the entrance locked. Only the selected host flag changed.
+All 18 solo entries were unchanged after each pair.
+
+Build `825244ECE57625EECA450508EB4AAD2AAFB7123062FEB80359D4677407E86294`
+passed the Stilts L3 trial (011446/011458). Seed 313011249 placed
+Hoarding Meat at `48,33,-10,0` on both peers with 31 rooms, layout
+`F3684208` and 26 actors. Reader 10 rejected L0 card 64 and blocked
+L3 card 65 while down. It accepted 65 once standing. Door 22 opened
+once. The host saved 2, the guest kept 1 and all 18 solo entries matched.
+
+The final Stilts build passed `./tests/CheckLocal.ps1 -Compatibility`
+in 130 seconds. The planner selected 12, 9 and 6 first-pass sessions
+for P0, P1 and P2 individually, 20 together and 28 with related checks.
+These counts describe session selection, not the number of game launches.
+The native trials above used different builds and one desktop.
+Repeat on a single candidate before release.
+
 ## Protocol 69 merchant rooms
 
 On 2026-12-22, build

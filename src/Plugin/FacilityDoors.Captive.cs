@@ -19,68 +19,111 @@ namespace RetubedCoop
             AccessTools.FieldRefAccess<TrappedNPC,SosigNPCSpawner>("npcSpawner");
         private static readonly System.Reflection.MethodInfo FreeCaptive = AccessTools.Method(typeof(TrappedNPC),"SetFree");
 
-        // Per facility, independent of any particular guest connection.
-        private TrappedNPC captive;
-        private SosigNPCConversationRuntime captiveTalk;
-        private bool captiveBound, releaseConfirmed, restoreTalk;
+        // Each captive has an independent slot. Offices may place two of them.
+        private sealed class Captive
+        {
+            public uint Bit;
+            public TrappedNPC Actor;
+            public Door[] Entrances;
+            public SosigNPCConversationRuntime Talk;
+            public bool Bound, Restore;
+            public void RestoreInteraction()
+            {
+                if (Restore && Talk) Talk.canInteract = true;
+                Restore = false;
+            }
+        }
+
+        private readonly System.Collections.Generic.List<Captive> captives = new();
+        private uint confirmed;
+        private TrappedNPC captive => captives.FirstOrDefault(c => c.Bit == 1u)?.Actor;
+        private bool releaseConfirmed => ConfirmedRelease(1u);
+        private bool ConfirmedRelease(uint bit) => (confirmed & bit) != 0;
 
         internal static bool PermitRelease(TrappedNPC __instance)
         {
             if (!CampaignTravel.GuestRescueStage(CaptiveFlag(__instance).GetAsset())) return true;
-            return active != null && active.guest && active.captive == __instance &&
-                active.captiveBound && active.releaseConfirmed;
+            if (active == null || !active.guest) return false;
+            foreach (var entry in active.captives)
+                if (entry.Actor == __instance && entry.Bound)
+                {
+                    var spawner = CaptiveSpawner(__instance);
+                    return active.ConfirmedRelease(entry.Bit) && spawner && spawner.Alive;
+                }
+            return false;
         }
+
+        private static uint ProfileBit(string id) => id switch
+        {
+            "extref://footlong.base/Room_Bunker_CannedMeat" => 1u,
+            "extref://footlong.base/Room_Bunker_NPC_StarterMeat" => 2u,
+            "extref://footlong.base/Room_Bunker_NPC_PocketMeat" => 4u,
+            "extref://footlong.base/Room_Bunker_NPC_FashionMeat" => 8u,
+            "extref://footlong.base/Room_Bunker_NPC_HoardingMeat" => 16u,
+            _ => 0u
+        };
 
         private void FindCaptive()
         {
-            if (session.Sandbox || !session.RescueRoomEligible ||
-                Facility.Run.GetCurrentLevel().level.RefId != "extref://footlong.base/FLevel_Bunker3_Warehouses") return;
-            var rooms = Singleton<Facility>.I.levelGen.level.layout.rooms
-                .Where(r => r.profile && r.profile.RefId.RefId == "extref://footlong.base/Room_Bunker_CannedMeat").ToArray();
-            if (rooms.Length != 1 || !rooms[0].instance) return;
-            var matches = rooms[0].instance.GetComponentsInChildren<TrappedNPC>(true)
-                .Where(n => CaptiveFlag(n).RefId == CampaignTravel.RescueFlagId).ToArray();
-            if (matches.Length != 1) return;
-            captive = matches[0];
-            if (!guest) return;
-            captiveTalk = AccessTools.FieldRefAccess<TrappedNPC,SosigNPCConversationRuntime>("conversation")(captive);
-            if (captiveTalk && captiveTalk.canInteract)
+            if (session.Sandbox || session.RoomEligibility == 0) return;
+            var rooms = Singleton<Facility>.I.levelGen.level.layout.rooms;
+            var talk = AccessTools.FieldRefAccess<TrappedNPC,SosigNPCConversationRuntime>("conversation");
+            foreach (var room in rooms)
             {
-                restoreTalk = true;
-                captiveTalk.canInteract = false;
+                uint bit = room.profile ? ProfileBit(room.profile.RefId.RefId) : 0u;
+                if ((bit & session.RoomEligibility) == 0 || !room.instance || room.entranceDoors == null) continue;
+                var matches = room.instance.GetComponentsInChildren<TrappedNPC>(true)
+                    .Where(n => CampaignTravel.RoomBit(CaptiveFlag(n).RefId) == bit).ToArray();
+                if (matches.Length != 1 || captives.Any(c => c.Bit == bit))
+                    throw new InvalidOperationException("Ambiguous captive in " + room.profile.RefId.RefId);
+                var actor = matches[0];
+                captives.Add(new Captive { Bit=bit, Actor=actor, Entrances=room.entranceDoors, Talk=talk(actor) });
             }
+            if (!guest) return;
+            foreach (var c in captives)
+                if (c.Talk && c.Talk.canInteract)
+                {
+                    c.Restore = true;
+                    c.Talk.canInteract = false;
+                }
         }
 
         private void RestoreCaptiveTalk()
         {
-            if (restoreTalk && captiveTalk) captiveTalk.canInteract = true;
-            restoreTalk = false;
+            foreach (var c in captives) c.RestoreInteraction();
         }
 
-        private bool? CaptiveState()
+        private CaptiveSnapshot CaptiveState()
         {
-            if (!guest && releaseConfirmed) return true;
-            if (!captive) return null;
-            if (!captiveBound)
+            // Retain the host decision even after the native actor leaves.
+            uint known = confirmed;
+            foreach (var c in captives)
             {
-                var door = CaptiveDoor(captive);
-                if (!door || !entries.Any(e => e.Door == door)) return null;
-                captiveBound = true;
+                var actor = c.Actor;
+                if (!actor) continue;
+                if (!c.Bound)
+                {
+                    var door = CaptiveDoor(actor);
+                    if (!door || !c.Entrances.Contains(door) || !entries.Any(e => e.Door == door)) continue;
+                    c.Bound = true;
+                }
+                known |= c.Bit;
+                if (!guest)
+                {
+                    if (Freed(actor)) confirmed |= c.Bit;
+                    continue;
+                }
+                if (!ConfirmedRelease(c.Bit)) continue;
+                if (!Freed(actor) && actor.isActiveAndEnabled)
+                {
+                    var spawner = CaptiveSpawner(actor);
+                    if (!spawner || !spawner.Alive) continue;
+                    FreeCaptive.Invoke(actor,null);
+                    if (coldReplay && c.Bit == 1u && Freed(actor)) coldTransitions++;
+                }
+                if (Freed(actor)) c.RestoreInteraction();
             }
-            if (!guest)
-            {
-                releaseConfirmed = Freed(captive);
-                return releaseConfirmed;
-            }
-            if (!releaseConfirmed) return null;
-            var spawner = CaptiveSpawner(captive);
-            if (!Freed(captive) && captive.isActiveAndEnabled && spawner && spawner.Alive)
-            {
-                FreeCaptive.Invoke(captive,null);
-                if (coldReplay && Freed(captive)) coldTransitions++;
-            }
-            if (Freed(captive)) RestoreCaptiveTalk();
-            return true;
+            return new CaptiveSnapshot(known,confirmed);
         }
     }
 }

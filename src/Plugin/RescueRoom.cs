@@ -54,7 +54,7 @@ namespace RetubedCoop
             else network.CaptureRoomEligibility = CaptureStageEligibility;
         }
 
-        private static uint RoomBit(string id) => id switch
+        internal static uint RoomBit(string id) => id switch
         {
             RescueFlagId => 1u,
             "extref://footlong.base/FacilityFlag/FoundMerchant_0_StarterMeat" => 2u,
@@ -99,8 +99,8 @@ namespace RetubedCoop
             flag && flag.RefId.RefId == RescueFlagId;
 
         internal static bool GuestRescueStage(FacilityFlagDef flag) =>
-            InRescueStage(flag) && active.client && active.network.RescueRoomEligible &&
-            Facility.Run?.GetCurrentLevel()?.level.RefId == "extref://footlong.base/FLevel_Bunker3_Warehouses";
+            active != null && active.client && active.network.CampaignSeed.HasValue &&
+            !active.network.Sandbox && flag && (active.network.RoomEligibility & RoomBit(flag.RefId.RefId)) != 0;
 
         private static int ReadRescueFlag(FacilityFlagDef flag)
         {

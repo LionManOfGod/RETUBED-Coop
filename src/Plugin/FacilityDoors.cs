@@ -216,11 +216,12 @@ namespace RetubedCoop
             finally { remoteButton = null; }
         }
 
-        private void Apply(byte[] packet, int offset, int count, bool? released)
+        private void Apply(byte[] packet, int offset, int count, CaptiveSnapshot snapshot)
         {
             if (count != entries.Length) return;
-            if (coldReplay) ObserveColdSnapshot(packet,offset,released);
-            if (released == true) releaseConfirmed = true;
+            if (coldReplay) ObserveColdSnapshot(packet,offset,snapshot.Canned);
+            if (OfficeRelease) ObserveOfficeSnapshot(snapshot);
+            confirmed |= snapshot.Freed;
             received = true;
             for (int i = 0; i < entries.Length; i++)
             {
@@ -237,7 +238,7 @@ namespace RetubedCoop
         {
             now = time;
             if (session == null) return;
-            if (guest && releaseConfirmed) CaptiveState();
+            if (guest && confirmed != 0) CaptiveState();
             if (!guest && now >= nextSend)
             {
                 nextSend = now + 100;

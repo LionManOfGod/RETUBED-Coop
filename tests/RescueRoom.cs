@@ -59,26 +59,30 @@ static partial class Program
             WaitFor(host,now+40,()=>host.Tracks.ContainsKey(guest.LocalId),"guest entered rescued stage");
         }
         int reports = 0;
-        bool? last = null;
-        void Observe(byte[] bytes,int offset,int count,bool? freed)
+        CaptiveSnapshot last = default;
+        uint lastWord = 0, lastDoorSequence = 0;
+        void Observe(byte[] bytes,int offset,int count,CaptiveSnapshot captives)
         {
             Check(count==1 && bytes[offset]==0,"closed door independent of NPC state");
-            last = freed;
+            lastWord = PosePacket.Read(bytes,36);
+            lastDoorSequence = PosePacket.Read(bytes,32);
+            last = captives;
             reports++;
         }
-        void Snapshot(PoseSession peer,long at,bool? freed)
+        void Snapshot(PoseSession peer,long at,uint known,uint freed,bool? canned,uint bits)
         {
             int before = reports;
-            host.PublishDoors(new byte[1],rescueFreed:freed);
+            host.PublishDoors(new byte[1],captives:new CaptiveSnapshot(known,freed));
             WaitFor(peer,at,()=>reports>before,"received door snapshot");
-            Check(reports==before+1 && last==freed,"exact nullable NPC state");
+            Check(reports==before+1 && last.Known==known && last.Freed==freed && last.Canned==canned &&
+                lastWord==(bits | 1u),"exact captive masks and nullable Canned state");
         }
         guest.DoorsReceived += Observe;
         Enter(300,97);
-        Snapshot(guest,350,null);
-        Snapshot(guest,360,false);
-        Snapshot(guest,370,true);
-        Snapshot(guest,380,true);
+        Snapshot(guest,350,0,0,null,0);
+        Snapshot(guest,360,1,0,false,0x100);
+        Snapshot(guest,370,1,1,true,0x300);
+        Snapshot(guest,380,1,1,true,0x300);
         host.PullExit(400,handle:7);
         host.Pump(400);
         WaitFor(guest,410,()=>guest.StageNumber==3,"next stage loaded");
@@ -86,7 +90,15 @@ static partial class Program
             guest.StarterRoomEligible && guest.RoomEligibility==0x0a && host.RoomEligibility==0x0a &&
             guest.CampaignOptions==options,"next stage can disable rescue without a route change");
         Enter(450,98);
-        Snapshot(guest,500,null);
+        Snapshot(guest,500,0,0,null,0);
+        uint priorSequence = lastDoorSequence;
+        host.PublishDoors(new byte[1],captives:new CaptiveSnapshot(1,1)); // Canned ineligible
+        host.PublishDoors(new byte[1],captives:new CaptiveSnapshot(4,0)); // Pocket ineligible
+        host.PublishDoors(new byte[1],captives:new CaptiveSnapshot(2,8)); // different known actor
+        host.PublishDoors(new byte[1],captives:new CaptiveSnapshot(0x20,0)); // out of range
+        host.PublishDoors(new byte[1],captives:new CaptiveSnapshot(0x0a,0x80000000));
+        Snapshot(guest,510,0x0a,8,null,0x45000000);
+        Check(lastDoorSequence==priorSequence+1,"invalid producer masks never consume a sequence");
         next = 0x1f;
         host.PullExit(550,handle:8);
         host.Pump(550);
@@ -95,8 +107,8 @@ static partial class Program
             host.RoomEligibility==0x1f && guest.RoomEligibility==0x1f && guest.StarterRoomEligible,
             "later stage can enable rescue");
         Enter(600,99);
-        Snapshot(guest,650,false);
-        Snapshot(guest,660,true);
+        Snapshot(guest,650,0x0d,0,false,0x06000100);
+        Snapshot(guest,660,0x0d,5,true,0x26000300); // Canned and Pocket freed, Fashion trapped
         var anchor = host.Tracks[guest.LocalId];
         var pose = anchor.Latest;
         next = 0; // NPC freed after generation. A fresh process must still rebuild the same room.
@@ -128,13 +140,40 @@ static partial class Program
         Track(4300);
         WaitFor(host,4310,()=>host.Tracks.ContainsKey(ticket.Player),"guest active after rejoin");
         long rejected = returning.Rejected;
-        host.PublishDoors(new byte[1],rescueFreed:true);
+        host.PublishDoors(new byte[1],captives:new CaptiveSnapshot(0x0d,5));
         WaitFor(returning,4315,()=>returning.Rejected>rejected,"pre-confirmation snapshot rejected");
         Check(!returning.Playing && reports==beforeReturn,"rejoin still waiting for health");
         Check(host.PublishHealth(ticket.Player,new HealthSnapshot(1,90)),"confirm rejoining guest");
         WaitFor(returning,4320,()=>returning.Playing,"rejoin complete");
         Check(reports==beforeReturn,"door snapshot cannot activate a rejoining guest");
-        Snapshot(returning,4400,true); // The first confirmed update still reports release behind a closed door.
+        // The first accepted snapshot must distinguish a released merchant behind a closed
+        // door from the other trapped merchant, even though Canned is already free.
+        Snapshot(returning,4400,0x0d,5,true,0x26000300);
+        Snapshot(returning,4410,0x0d,5,true,0x26000300);
+        Snapshot(returning,4420,0x0d,0x0d,true,0x66000300);
+        returning.DoorsReceived -= Observe;
+        int boundaryReports = 0, boundaryLocks = 0;
+        returning.DoorsReceived += (bytes,offset,count,captives) =>
+        {
+            Check(PosePacket.Read(bytes,36)==0xffc803c8u && count==200 && offset==40 &&
+                bytes[offset+199]==3 && captives.Known==31 && captives.Freed==31 && captives.Canned==true,
+                "all five actor pairs fit with the last native door");
+            boundaryReports++;
+        };
+        returning.CoinLocksReceived += (bytes,offset,count) =>
+        {
+            Check(offset==240 && count==200 && PosePacket.Read(bytes,offset)==25 &&
+                PosePacket.Read(bytes,offset+4*199)==0x80000032u,"last native coin lock is intact");
+            boundaryLocks++;
+        };
+        var doorFlags = new byte[PoseSession.MaxDoors];
+        doorFlags[199] = 3;
+        var payments = new uint[PoseSession.MaxCoinLocks];
+        payments[0] = 25;
+        payments[199] = 0x80000032u;
+        host.PublishDoors(doorFlags,payments,new CaptiveSnapshot(31,31));
+        WaitFor(returning,4430,()=>boundaryReports>0,"maximum type 10 received");
+        Check(boundaryReports==1 && boundaryLocks==1,"maximum snapshot delivered once");
 
         using var sender = new UdpClient(local);
         using var client = new PoseSession(session,hub,local,(IPEndPoint)sender.Client.LocalEndPoint) { CampaignEnabled=true };
@@ -170,7 +209,7 @@ static partial class Program
         Check(client.RoomEligibility==0x1f && client.RescueRoomEligible && client.StarterRoomEligible &&
             !client.TravelFailed,"invalid controls preserve the frozen decision");
         // Raw frames exercise replay and validation independently of the producer.
-        void VerifyDoorWire(PoseSession receiver,bool eligible)
+        void VerifyDoorWire(PoseSession receiver,uint eligible)
         {
             const uint room = hub ^ 0x43414D50u;
             receiver.ConfirmLayout(88);
@@ -183,7 +222,7 @@ static partial class Program
             sender.Send(play,play.Length,receiver.LocalEndpoint);
             WaitFor(receiver,20,()=>receiver.Playing,"test door route ready");
             int doors = 0, coins = 0;
-            bool? state = null;
+            CaptiveSnapshot state = default;
             receiver.DoorsReceived += (bytes,offset,count,value) =>
             {
                 Check(count==PoseSession.MaxDoors && bytes[offset+count-1]==3,"last door intact");
@@ -212,39 +251,62 @@ static partial class Program
                     doors==callbacks+(accept ? 1 : 0) && coins==doors,"no callbacks on rejected door frames");
             }
             Frame10(1,0,true);
-            Check(state==null,"room roll unknown");
-            Frame10(2,0x100,eligible);
-            if (!eligible)
+            Check(state.Known==0 && state.Freed==0 && state.Canned==null,"room roll unknown");
+            Frame10(2,0x100,(eligible & 1)!=0);
+            if ((eligible & 1)==0)
             {
                 Frame10(3,0x300,false);
-                Check(state==null,"ineligible scene rejects rescue state");
+                Frame10(3,0x01000000,false); // Starter ineligible
+                Frame10(3,0x88000000,false); // Hoarding ineligible
+                Check(state.Known==0 && state.Freed==0 && state.Canned==null,"ineligible identities rejected");
+                if (eligible==0)
+                {
+                    Frame10(3,0x66000000,false);
+                    Frame10(3,0,true);
+                    return;
+                }
+                Frame10(3,0x06000000,true);
+                Check(state.Known==12 && state.Freed==0 && state.Canned==null,"both Offices actors trapped");
+                Frame10(4,0x24000000,false); // Fashion known cannot release Pocket
+                Frame10(4,0x46000000,true);
+                Check(state.Known==12 && state.Freed==8 && state.Canned==null,"Fashion released first");
+                Frame10(4,0x26000000,false);
+                Frame10(2,0x06000000,false);
+                Check(state.Freed==8,"stale and duplicate masks do not replace Fashion");
+                Frame10(5,0x66000000,true);
+                Check(state.Known==12 && state.Freed==12 && state.Canned==null,"both Offices actors released");
                 return;
             }
-            Check(state==false,"confirmed trapped actor");
+            Check(state.Canned==false,"confirmed trapped actor");
             Frame10(5,0x200,false);
-            Frame10(5,0x400,false);
+            for (int bit=10;bit<16;bit++) Frame10(5,1u<<bit,false);
+            Frame10(5,0x80000000,false); // Hoarding freed without known
+            Frame10(5,0x10000200,false); // neither Canned nor Starter known
             Frame10(5,0x301,false); // 201 doors
+            Frame10(5,0x10300,false); // 201 coin locks
             Frame10(5,0x300,false,address:hub);
             Frame10(5,0x300,false,end:4);
             Frame10(5,0x300,false,trim:4);
-            Check(state==false,"malformed release does not replace trapped actor");
+            Check(state.Canned==false,"malformed release does not replace trapped actor");
             Frame10(5,0x300,true); // skipped first release, same sequence as rejected datagrams
             Frame10(4,0x100,false);
             Frame10(5,0,false);
-            Check(state==true,"delayed trapped state cannot revert release");
+            Check(state.Canned==true,"delayed trapped state cannot revert release");
+            Frame10(6,0xff000300,true);
+            Check(state.Known==31 && state.Freed==31 && state.Canned==true,"maximum raw type 10 masks");
         }
-        VerifyDoorWire(client,true);
-        foreach (uint route in new[]{options,0x80000000u})
+        VerifyDoorWire(client,0x1f);
+        foreach (var (route,mask) in new[]{(options,0u),(0x80000000u,0u),(options,0x0cu)})
         {
             using var other = new PoseSession(session,hub,local,(IPEndPoint)sender.Client.LocalEndPoint) { CampaignEnabled=true };
             var load = new byte[48];
             PosePacket.WriteHeader(load,session.ToByteArray(),hub,9,10);
-            PosePacket.Write(load,32,1);
+            PosePacket.Write(load,32,1u | (mask<<8));
             PosePacket.Write(load,36,777);
             PosePacket.Write(load,44,route);
             sender.Send(load,load.Length,other.LocalEndpoint);
             WaitFor(other,10,()=>other.CampaignSeed.HasValue,"ineligible load");
-            VerifyDoorWire(other,false);
+            VerifyDoorWire(other,mask);
         }
         // A synthetic host answers the real guest nonce with its own registered test key.
         // A valid proof must not allow a reserved room bit to reach generation.
@@ -295,6 +357,7 @@ static partial class Program
         Reply(0x12,true);
         Check(reader.StarterRoomEligible && !reader.RescueRoomEligible,"merchant-only cold reply");
         Console.WriteLine("PASS stage eligibility across five trapped NPCs, retries and signed cold replies");
+        Console.WriteLine("PASS independent merchant releases, Canned state and maximum type 10 cold return");
         Console.WriteLine("PASS rescue door state, malformed frames, locked-room capacity and cold return");
         Console.WriteLine("PASS rescue room stage capture, travel retries, advance, recovery and fresh guest generation");
     }

@@ -18,7 +18,7 @@ namespace RetubedCoop
             internal readonly bool Eligible;
             internal readonly int Local;
 
-            internal OfficeMerchant(string name, int number, bool eligible, bool guest)
+            internal OfficeMerchant(string name, int number, bool eligible, bool guest, bool release)
             {
                 Name = name;
                 FlagId = $"extref://footlong.base/FacilityFlag/FoundMerchant_{number}_{name}Meat";
@@ -27,19 +27,29 @@ namespace RetubedCoop
                 Flag = ContentLoadManager.GetAssetsOfType<FacilityFlagDef>()
                     .Single(f => f && f.RefId.RefId == FlagId);
                 Eligible = eligible;
-                Local = guest == eligible ? 2 : 1;
+                Local = !release && guest == eligible ? 2 : 1;
             }
         }
 
         private OfficeMerchant[] officeMerchants;
         private int officeReads, officeSeed;
         private bool officeChecked;
+        private uint officeReleaseBit;
+        private FacilityFlagDef officeReleaseFlag;
         private string OfficeRole => client ? "Guest" : "Host";
 
         internal void PrepareOfficeTrial()
         {
             string mode = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OFFICE_ROOM");
-            if (string.IsNullOrEmpty(mode)) return;
+            string target = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OFFICE_RELEASE");
+            bool release = !string.IsNullOrEmpty(target);
+            if (string.IsNullOrEmpty(mode) && !release) return;
+            if (release && (mode != "both" || target is not ("fashion" or "pocket") ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN")) ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HOARDING_ROOM")) ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CARD") == "1"))
+                throw new InvalidOperationException("Expected a dedicated dual Offices release trial.");
+            officeReleaseBit = release ? (target == "fashion" ? 8u : 4u) : 0u;
             if (!smoke || !FieldVendos.TrialProfile(OfficeRole) || officeMerchants != null ||
                 mode is not ("both" or "fashion" or "pocket" or "none") ||
                 Environment.GetEnvironmentVariable("RETUBED_COOP_SLOT") != "1" ||
@@ -52,8 +62,8 @@ namespace RetubedCoop
 
             // Offices modifier order is Fashion then Pocket. Merchant numbers are reversed.
             officeMerchants = new[] {
-                new OfficeMerchant("Fashion",2,mode is "both" or "fashion",client),
-                new OfficeMerchant("Pocket",1,mode is "both" or "pocket",client)
+                new OfficeMerchant("Fashion",2,mode is "both" or "fashion",client,release),
+                new OfficeMerchant("Pocket",1,mode is "both" or "pocket",client,release)
             };
             if (officeMerchants.Any(m => FlagManager.GetFlagValue(m.Flag) != 1))
                 throw new InvalidOperationException("A trial merchant was already rescued.");
@@ -131,6 +141,12 @@ namespace RetubedCoop
                         locks++;
                     }
                     if (locks == 0) throw new InvalidOperationException($"No live {m.Name} entrance.");
+                    if (officeReleaseBit == m.Bit)
+                    {
+                        officeReleaseFlag = m.Flag;
+                        trappedForRelease = matches[0];
+                        releaseEntrances = room.entranceDoors;
+                    }
                     position = FormattableString.Invariant($"{room.position.x},{room.position.y},{room.verticalPosition},{room.rotation}");
                 }
                 Debug.Log($"[Office] Generated role={OfficeRole} merchant={m.Name} local={local} rooms={rooms.Length} locks={locks} position={position}");

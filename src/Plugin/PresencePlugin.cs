@@ -402,6 +402,7 @@ namespace RetubedCoop
                         }
                         if (smoke && pair && !returned)
                         {
+                            InspectHubShops();
                             campaign.PrepareRescueTrial();
                             campaign.PrepareStarterTrial();
                             campaign.PrepareOfficeTrial();

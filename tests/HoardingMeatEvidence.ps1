@@ -12,7 +12,7 @@ $seen = [Collections.Generic.HashSet[guid]]::new()
 function Write-HoardingFixture([guid]$Fresh,[string]$Direction) {
     if (!$seen.Add($Fresh) -or $Fresh -eq [guid]::Empty) { throw 'Reused Hoarding Meat profile.' }
     $steps.Add($Direction)
-    $enabled = $Direction -ceq 'guest'
+    $enabled = $Direction -cin 'guest','release'
     $effective = if ($enabled) { 1 } else { 2 }
     $placement = if ($enabled) { 'rooms=1 locks=2 position=-4,3,0,2' } else { 'rooms=0 locks=0 position=none' }
     $level = 'extref://footlong.base/FacilityLevel/FLevel_Bunker5_Stilts'
@@ -32,9 +32,86 @@ function Write-HoardingFixture([guid]$Fresh,[string]$Direction) {
             '[Campaign] Facility Shuffle order=4,3,1,0,2,5'
             "[Facility] Beginning level generation of $level and seed ${expectedLevel}. Weather is extref:///"
             "[Hoarding] Layout role=$side local=$flag eligible=$enabled effective=$effective"
+            if ($Direction -eq 'release' -and $problem -ne 'missingNative') { 'Room profile: extref://footlong.base/Room_Bunker_NPC_HoardingMeat' }
             "[Hoarding] Generated role=$side local=$flag $placement"
             "[Campaign] Generated seed=$expectedSeed level=$level rooms=14 layout=$hash"
         )
+        if ($Direction -ceq 'release') {
+            $release = @(
+                '[Campaign] PASS locked press rejected and unlocked door=7'
+                '[CardTrial] Trying SecCard_L0 then SecCard_L3 on SecLock_L3 (Footlong.Content.SecLockDef)'
+                '[CardTrial] reader=2 target=(1, 2, 3) pickup=(2, 3, 4) min=(3, 4, 5) max=(4, 5, 6)'
+                '[Release] Ready door=12 reader=2 local=1'
+            )
+            if ($side -ceq 'Guest') { $release += '[CardTrial] Holding 38' }
+            $release += '[CardTrial] Rejected L0 and retained grip'
+            $release += '[Release] Rejected door=12 reader=2 card=38 locked=True local=1'
+            if ($problem -eq 'wrongLow') { $release[-1] = $release[-1].Replace('card=38','card=37') }
+            if ($problem -eq 'openedLow') { $release[-1] = $release[-1].Replace('locked=True','locked=False') }
+            if ($side -ceq 'Host') {
+                $release += '[CardTrial] PASS downed guest blocked with valid held card'
+                $release += '[Release] Downed door=12 reader=2 card=39 locked=True local=1'
+                if ($problem -eq 'unlocked') { $release[-1] = $release[-1].Replace('locked=True','locked=False') }
+                if ($problem -eq 'downedId') { $release[-1] = $release[-1].Replace('card=39','card=38') }
+                $final = 2
+                $key = 'extref://footlong.base/FacilityFlag/FoundMerchant_3_HoardingMeat'
+                $progress = 2
+                if ($problem -eq 'wrongFlag') { $progress = 1 }
+                if ($problem -eq 'stringFlag') { $progress = '2' }
+                if ($problem -eq 'otherFlag') { $key += '-other' }
+                if ($problem -ne 'noCheckpoint') {
+                    $slot = [IO.Directory]::CreateDirectory("$folder/coop/slot-1").FullName
+                    $gzip = [IO.Compression.GZipStream]::new([IO.File]::Create("$slot/WorkOrders.json.gz"),[IO.Compression.CompressionMode]::Compress)
+                    $writer = [IO.StreamWriter]::new($gzip)
+                    try { $writer.Write((@{Data=@{CoopFlags=@{$key=$progress}}} | ConvertTo-Json -Depth 5 -Compress)) }
+                    finally { $writer.Dispose() }
+                }
+            } else {
+                $release += '[CardTrial] Holding 39'
+                if ($problem -eq 'heldId') { $release[-1] = '[CardTrial] Holding 40' }
+                $final = 1
+            }
+            $control = 0
+            $release += @(
+                '[CardTrial] PASS guest keycard rejected then accepted once'
+                '[Release] Accepted door=12 reader=2 card=39'
+                "[Release] PASS door=12 reader=2 card=39 control=$control opens=1 local=$final"
+            )
+            switch ($problem) {
+                'sameCard' { $release = $release -creplace '38','39' }
+                'zeroLow' { $release = $release -creplace '38','0' }
+                'overflowLow' { $release = $release -creplace '38','4294967296' }
+                'wrongLevel' { $release[1] = $release[1].Replace('SecCard_L3','SecCard_L1') }
+                'sameDoor' { $release = $release -creplace 'door=12','door=7' }
+                'doorRange' { $release = $release -creplace 'door=12','door=200' }
+                'readerRange' { $release = $release -creplace 'reader=2','reader=128' }
+                'zeroCard' { $release = $release -creplace 'card=39','card=0' }
+                'overflowCard' { $release = $release -creplace 'card=39','card=4294967296' }
+                'controlRange' { $release = $release -creplace 'control=0','control=256' }
+                'earlyRelease' { $release += $lines[-1]; $lines = $lines[0..($lines.Count-2)] }
+            }
+            if ($side -ceq 'Guest') {
+                switch ($problem) {
+                    'peerLow' { $release = $release -creplace '38','37' }
+                    'peerDoor' { $release = $release -creplace 'door=12','door=13' }
+                    'peerReader' { $release = $release -creplace 'reader=2','reader=3' }
+                    'peerControl' { $release = $release -creplace 'control=0','control=-1' }
+                    'peerCard' { $release = $release -creplace '39','40' }
+                    'writeGuest' { $release[-1] = $release[-1].Replace('local=1','local=2') }
+                    'twoOpens' { $release[-1] = $release[-1].Replace('opens=1','opens=2') }
+                    'changedCard' { $release[-1] = $release[-1].Replace('card=39','card=40') }
+                    'wrongOrder' { $release[-3],$release[-2] = $release[-2],$release[-3] }
+                    'wrongAsset' { $release[1] = $release[1].Replace('SecLock_L3','SecLock_L1') }
+                    'wrongReader' { $release[2] = $release[2].Replace('reader=2','reader=1') }
+                    'extra' { $release += '[Release] unexpected' }
+                }
+            } elseif ($problem -eq 'unchangedHost') { $release[-1] = $release[-1].Replace('local=2','local=1') }
+            if ($problem -cmatch "^(omit|repeat)$side([0-9]+)$") {
+                $mark = $release[[int]$Matches[2]]
+                if ($Matches[1] -ceq 'omit') { $release = $release -cne $mark } else { $release += $mark }
+            }
+            $lines += $release
+        } elseif ($problem -eq 'misplaced') { $lines += '[Release] Ready door=12 reader=2 local=1' }
         $report = @($path,'exceptions: 0 (0 distinct)','no crash')
         if ($problem -eq 'crossWeather' -and !$enabled) { $lines = $lines -creplace 'Weather is .*','Weather is other' }
         if ($side -eq $faultRole) {
@@ -100,8 +177,9 @@ function Test-HoardingWrapper([string]$problem,[string]$Only,[string]$faultRole=
     [IO.File]::Open($dummy,'Open','ReadWrite','None').Dispose()
     if (!$problem) {
         $wanted = @()
-        if ($Only -ne 'Host') { $wanted += "PASS Hoarding Meat Guest seed=$expectedSeed layout=A494C8EC" }
-        if ($Only -ne 'Guest') { $wanted += "PASS Hoarding Meat Host seed=$expectedSeed layout=705BC31F" }
+        if ($Only -eq 'Release') { $wanted += "PASS Hoarding Meat Release seed=$expectedSeed layout=A494C8EC" }
+        if (!$Only -or $Only -eq 'Guest') { $wanted += "PASS Hoarding Meat Guest seed=$expectedSeed layout=A494C8EC" }
+        if (!$Only -or $Only -eq 'Host') { $wanted += "PASS Hoarding Meat Host seed=$expectedSeed layout=705BC31F" }
         if (!$Only) { $wanted += 'PASS Hoarding Meat eligibility changed the Stilts layout.' }
         if ((($output -cmatch '^PASS Hoarding Meat ') -join '|') -cne ($wanted -join '|')) { throw 'Wrong Hoarding Meat proof.' }
     }
@@ -136,7 +214,7 @@ function Invoke-SoloGuard([string[]]$Roots,[scriptblock]$Action) {
 [CmdletBinding()]
 param([switch]$Pair,[switch]$Campaign,[switch]$FacilityShuffle,[guid]$Session)
 if (!$Pair -or !$Campaign -or !$FacilityShuffle -or $env:RETUBED_COOP_TRIAL_SEED -cne [string]$expectedSeed -or
-    $env:RETUBED_COOP_TRIAL_HOARDING_ROOM -cnotin 'guest','host' -or
+    $env:RETUBED_COOP_TRIAL_HOARDING_ROOM -cnotin 'guest','host','release' -or
     @(Get-ChildItem Env:RETUBED_COOP_TRIAL_*).Count -ne 2 -or
     (Test-Path Env:RETUBED_COOP_TRADE_INTERRUPT) -or (Test-Path Env:RETUBED_COOP_PURCHASE_LAB)) {
     throw 'Wrong Hoarding Meat launcher settings.'
@@ -148,6 +226,21 @@ Write-HoardingFixture $Session $env:RETUBED_COOP_TRIAL_HOARDING_ROOM
     Test-HoardingWrapper seed Guest -Alternate
     Test-HoardingWrapper -Only Guest
     Test-HoardingWrapper -Only Host
+    Test-HoardingWrapper -Only Release
+    Test-HoardingWrapper -Only Release -Alternate
+    Test-HoardingWrapper misplaced Guest
+    foreach ($fault in 'missingNative','wrongAsset','wrongLevel','wrongReader','unlocked','downedId','heldId','wrongFlag',
+        'stringFlag','otherFlag','noCheckpoint','sameDoor','doorRange','readerRange','zeroCard','overflowCard','sameCard',
+        'wrongLow','openedLow','zeroLow','overflowLow','controlRange','earlyRelease','peerDoor','peerReader','peerControl',
+        'peerCard','peerLow','writeGuest','twoOpens','changedCard','wrongOrder','extra','unchangedHost') {
+        Test-HoardingWrapper $fault Release
+    }
+    foreach ($side in 'Host','Guest') {
+        foreach ($index in 0..10) {
+            Test-HoardingWrapper "omit$side$index" Release
+            Test-HoardingWrapper "repeat$side$index" Release
+        }
+    }
     Test-HoardingWrapper guard
     Test-HoardingWrapper identical
     Test-HoardingWrapper crossWeather
@@ -163,7 +256,7 @@ Write-HoardingFixture $Session $env:RETUBED_COOP_TRIAL_HOARDING_ROOM
         'wrongShuffle','wrongRun','wrongModifier','lock','position','weather','hash','count','foreign','summary','exception','crash','noLog','noSummary') {
         Test-HoardingWrapper $fault Guest
     }
-    Write-Host 'PASS isolated Hoarding Meat trials, paired generation, rejection cases and guard cleanup.'
+    Write-Host 'PASS isolated Hoarding Meat trials, paired generation, L3 release, rejection cases and guard cleanup.'
 } finally {
     foreach ($key in $keep.Keys) {
         if ($null -eq $keep[$key]) { [Environment]::SetEnvironmentVariable($key,[NullString]::Value) }

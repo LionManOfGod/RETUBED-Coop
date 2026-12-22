@@ -1,7 +1,7 @@
 # Exercise plan selection without running any of the listed commands.
 $ErrorActionPreference = 'Stop'
 function Get-SelectedPlanNames {
-    param([string[]]$Work, [string[]]$Group, [switch]$Related)
+    param([string[]]$Work, [string[]]$Group, [switch]$Related, [string[]]$Tier)
     $rows = @(& "$PSScriptRoot/PlanChecks.ps1" @PSBoundParameters 6>$null)
     if ('Local checks' -notin $rows.Session) { throw 'Missing common local checks' }
     if ($rows.Count -ne @($rows.Session | Sort-Object -Unique).Count) { throw 'Duplicate session names' }
@@ -23,6 +23,39 @@ foreach ($consumer in 'Repeat rewards','LAN headsets') {
 }
 if ($combined.IndexOf('Campaign continuity') -gt $combined.IndexOf('Repeat rewards')) { throw 'Campaign fixture selected too late' }
 $full = Get-SelectedPlanNames
+# Check tiers against the public work IDs, preserving session order and setup.
+$byTier = @{
+    P0 = 'C1','C2','C3','C4','C5','G1','G2','G3','G4','N1'
+    P1 = 'N2','N3','N4','V1','S1','E1','A1'
+    P2 = 'VR','Campaign','Load','Distribution'
+}
+foreach ($expanded in $false,$true) {
+    foreach ($priority in $byTier.Keys) {
+        $actual = Get-SelectedPlanNames -Tier $priority -Related:$expanded
+        $expected = Get-SelectedPlanNames -Work $byTier[$priority] -Related:$expanded
+        if (Compare-Object $expected $actual -SyncWindow 0) { throw "Wrong $priority selection with Related=$expanded" }
+    }
+    $mixed = Get-SelectedPlanNames -Tier p1,P2,P1 -Group Transactions -Work E1,G1 -Related:$expanded
+    $explicitIds = $byTier.P1 + $byTier.P2 + @('C4','G1')
+    if (Compare-Object (Get-SelectedPlanNames -Work $explicitIds -Related:$expanded) $mixed -SyncWindow 0) {
+        throw 'Wrong union of tiers, groups and work IDs.'
+    }
+}
+$allTiers = Get-SelectedPlanNames -Tier P0,P1,P2
+if ('Parked trade' -notin $allTiers -or 'Store recovery' -in $allTiers -or
+    'Campaign continuity' -in (Get-SelectedPlanNames -Tier P2)) {
+    throw 'Focused tiers lost first-check or release-gate semantics.'
+}
+if (Compare-Object $full (Get-SelectedPlanNames -Tier P0,P1,P2 -Related) -SyncWindow 0) {
+    throw 'All tiers with related checks must match the full plan in order.'
+}
+$invalidTierRejected = $false
+try { $null = Get-SelectedPlanNames -Tier P0,P3 }
+catch {
+    if ($_.FullyQualifiedErrorId -notlike 'ParameterArgumentValidationError*') { throw }
+    $invalidTierRejected = $true
+}
+if (!$invalidTierRejected) { throw 'Accepted an unknown tier.' }
 $source = 'Campaign continuity'
 $shuffle = 'Shuffled campaign'
 foreach ($consumer in 'Repeated hand recovery','Keycard shortcut','Repeat rewards','Shuffled recovery') {
@@ -101,7 +134,7 @@ $merchants = @($doors | Where-Object Session -eq 'Merchant rooms')
 if ($merchants.Count -ne 1 -or !$merchants[0].Action.Contains('./tests/CheckStarterMeat.ps1')) {
     throw 'Expected the shuffled merchant room matrix.'
 }
-foreach ($case in './tests/CheckOfficeRooms.ps1','./tests/CheckHoardingMeat.ps1') {
+foreach ($case in './tests/CheckStarterMeat.ps1 -RescuedRole Release','./tests/CheckOfficeRooms.ps1 -Release Fashion','./tests/CheckOfficeRooms.ps1 -Release Pocket','./tests/CheckHoardingMeat.ps1 -RescuedRole Release') {
     if (!$merchants[0].Action.Contains($case)) { throw "Missing merchant check $case" }
 }
 $room = @($doors | Where-Object Session -eq 'Warehouses rescue room')

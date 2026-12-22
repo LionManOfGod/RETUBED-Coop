@@ -627,9 +627,10 @@ static partial class Program
             Check(id == guest.LocalId && index == (7 | 1 << 8) && pose.Sequence == 2, "wrong door caller");
             presses++;
         };
-        guest.DoorsReceived += (buffer, offset, count, freed) =>
+        guest.DoorsReceived += (buffer, offset, count, captives) =>
         {
-            Check(!freed.HasValue && count == 8 && buffer[offset + 7] == 3, "door open and locked flags");
+            Check(captives.Known == 0 && captives.Freed == 0 && !captives.Canned.HasValue &&
+                count == 8 && buffer[offset + 7] == 3, "door open and locked flags");
             states++;
         };
         Check(!host.PressDoor(7, 5900) && !guest.PressDoor(200, 5900) &&
