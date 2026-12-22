@@ -1,13 +1,75 @@
 # RETUBED Co-op
 
-An experimental, unofficial two-player VR co-op mod for [RETUBED](https://github.com/TimBuckrue/RETUBED).
+Play [RETUBED](https://github.com/TimBuckrue/RETUBED) in VR with a friend.
+Meet in the Hub, gear up together and follow the host into a facility.
+Each player has a personal stash and wallet. You can see each other's
+equipment, share supported weapons and use proximity voice and pings.
 
-**Experimental co-op.** The isolated lab supports Hub combat and synchronized
-campaign travel, individual stashes and wallets. Full campaign progression,
-compound gear support and built-in internet matchmaking are pending.
-Private Tailscale rooms are experimental and still need a real WAN test.
+**Experimental, unofficial mod.** Two-player co-op is the current focus.
+Local desktop tests cover joining, campaign travel and reconnects. Full
+campaign progression, all weapon combinations and internet play on two
+VR PCs still need testing. Use a separate co-op profile and keep backups.
 
-See the [prioritized work list](docs/Remaining-work.md) for remaining implementation and release tests.
+[Support LionManOfGod on Ko-fi](https://ko-fi.com/lionmanofgod) · [Test results](docs/Test-history.md) · [Known gaps](docs/Remaining-work.md)
+
+## Quick start for two players
+
+### 1. Install on both PCs
+
+Each player needs a working Windows installation of RETUBED with BepInEx 5
+enabled, PowerShell 7 and the same revision of this mod. Close the game
+before building or launching. This repository contains source code.
+The game and its assets are separate.
+
+Choose **Code → Download ZIP** on GitHub. Extract the folder containing
+this README, `scripts` and `src` into your game's `ModDev` folder and name
+it `RETUBED-Coop`. If you already use Git, you can clone the repository
+into that location instead. Keep your existing `build/lab` folder when updating.
+
+Open PowerShell 7. Adjust the path if you installed RETUBED elsewhere.
+
+```powershell
+Set-Location 'C:\RETUBED\ModDev\RETUBED-Coop'
+.\scripts\Build.ps1
+.\scripts\Start-Hub.ps1
+```
+
+The build downloads and verifies the voice codec on first use. Rebuild
+on both PCs after updating. For later sessions, run just the first and
+last commands. Keep the PowerShell window open while playing.
+
+### 2. Choose a connection
+
+At the multiplayer screen beside the central respawner, point with the
+right controller tip and squeeze the trigger. Release between selections.
+
+- **Same trusted LAN** — Leave both stations in LAN mode. The room code is six digits.
+- **Different networks** — On both PCs select **Network → Install Tailscale**
+  or **Open Tailscale**. Sign in to your own accounts in Windows. If you
+  have separate personal networks, use [Tailscale machine sharing](https://tailscale.com/docs/features/sharing)
+  to share each gaming PC with the other player and accept both invitations.
+  Once the PCs can see each other, select **Network → Use Tailscale** on
+  both stations. Check for **TAILSCALE** and a 12-digit room code when hosting.
+  [Private room setup](#private-internet-rooms-with-tailscale) covers access and refresh.
+
+Only play with people you trust. Machine sharing can allow access to
+other services on the shared PC. Keep invites and codes private. Do
+not forward game ports on your router.
+
+### 3. Host and join
+
+1. **Host** — Select **Host** and send your friend the code privately.
+2. **Guest** — Select **Join**, enter every digit including leading zeros
+   and select **Join** again.
+3. **Together** — Wait for the guest to emerge from the respawner. The
+   host can then start the campaign. If the host disconnects, the room closes.
+
+**Troubleshooting.** If no Tailscale peers appear, check both invitations
+and both Windows tray icons, then choose **Use Tailscale** again. For a
+version mismatch, compare game versions, rebuild the same mod revision
+and match the [Facility Shuffle](#facility-shuffle) setting on both PCs.
+
+[Voice settings](#proximity-voice) · [Campaign accounts](#campaign-accounts) · [Two-PC test checklist](#two-pc-headset-check)
 
 ## Host difficulty
 
