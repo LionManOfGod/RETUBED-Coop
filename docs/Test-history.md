@@ -2,6 +2,21 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 65 parked trade
+
+On 2026-12-21 a disposable desktop pair used Upper Reach, seed -2000510018, layout 6B28D79E. The guest reviewed the host's loaded M1911A1, bought it for 10 and attempted withdrawal while the buyer's account was locked. The failed attempt left both accounts and shared objects unchanged. The retry debited the purchased record once. The host compared the root, magazine and suppressor seeds with the sale record. A fingerprint over the captured assembly, including its live chamber and three live magazine rounds, followed the gun across travel. Each trial also carried a separate private M1911A1.
+
+- `./tests/GuestRestart.ps1 -TradePark -VerifyDrops` passed with host 220701, guest 220714 and replacement 220840. The host tracked purchased seed 717734182 from Hub ID 5 to facility ID 36. Holstering advanced the epoch to 2. At 30 seconds the host released it once at epoch 3. It remained available with the same fingerprint after the guest returned at 64,864 ms. The eight distinct private drops included the other pistol, seed 137331913. The guest recovered health 73 and zero retained private items.
+- `./tests/GuestRestart.ps1 -TradePark -ColdReturn -ShortSlides` passed with host 220927, guest 220940 and replacement 221025. Purchased seed -1392486610 moved from Hub ID 6 to facility ID 36. After a 26,777 ms absence, eight advancing poses reported a usable first belt pocket. The owner, epoch 2 and fingerprint matched. Private pistol -136447510 and both spare magazines returned with no drops. Only the replacement guest's four startup presentation timers were shortened.
+
+The same build passed `./tests/RepeatHands.ps1 -CompletedProfile <completed>` with Facility Shuffle on host 221217 and guests 221229, 221311 and 221338. Infected Reach had 18 rooms and layout 1C39998C. Both replacements used shortened presentation waits. The host measured 26,429 and 26,327 ms. Four loose coins and the private loaded pistol survived both restarts.
+
+The initial trial expected a fallback hip but the actual belt accepted the gun in its first pocket. That exposed a production bug where the replacement's bare anchor pose could release a shared item before its native pocket list arrived. Two shortened startup attempts took 34,997 and 33,680 ms and correctly missed the early deadline. Startup time remains machine dependent.
+
+The offline verifier checks both active accounts, seller balance 10 and empty stash, buyer balance 20 and one small metal container, the facility and tutorial XP receipts and absence of unsettled trades. A live host remained throughout. Another player taking the pistol, extraction after reconnect, menu departure and live headset testing remain open.
+
+Plugin SHA256 `CD05EFF898F13E41D97B5C0AAD8ED48F3B5D93823CFE225329C2EC1EB8AA822D`.
+
 ## Protocol 65 shared hip deadline
 
 The controlled loopback test in `tests/SharedGrace.cs` used an empty private inventory and a teleport acknowledgment before expiry. The returning guest drew the original hip item at 29,999 ms. At 30,000 and 30,001 ms the old grip failed and a fresh pickup succeeded. An earlier release by the scene did not advance the epoch twice.

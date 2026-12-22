@@ -7,7 +7,8 @@ param(
     [guid]$BeforeProfile,
     [ValidateRange(1,99)][int]$Slot=1,
     [switch]$GuardPistol,
-    [switch]$SplitPurchase
+    [switch]$SplitPurchase,
+    [switch]$TradePark
 )
 $ErrorActionPreference = 'Stop'
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
@@ -16,6 +17,7 @@ if ($Profile -eq [guid]::Empty -or ($compare -and ($BeforeProfile -eq [guid]::Em
     throw 'Supply distinct nonempty lab profile IDs.'
 }
 if ($SplitPurchase -and (!$compare -or $GuardPistol)) { throw 'Use -SplitPurchase with -BeforeProfile and without -GuardPistol.' }
+if ($TradePark -and ($SplitPurchase -or $GuardPistol)) { throw 'Use -TradePark separately from other fixtures.' }
 $utf8 = [Text.UTF8Encoding]::new($false,$true)
 
 function Read-Identity([string]$Path) {
@@ -53,19 +55,27 @@ function Read-Account([IO.FileInfo]$File,[guid]$Owner) {
             $item
         })
         $paid = 0
+        $totals = [int[]]::new(4)
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         if ($magic -eq 0x32434352) {
             if ($r.ReadInt32() -ne 0x3152574F -or [guid]::new($r.ReadBytes(16)) -eq [guid]::Empty) { throw 'Invalid ledger.' }
-            foreach ($n in 1..4) { if ($r.ReadInt32() -lt 0) { throw 'Invalid reward total.' } }
+            for ($n=0; $n -lt $totals.Length; $n++) {
+                $totals[$n] = $r.ReadInt32()
+                if ($totals[$n] -lt 0) { throw 'Invalid reward total.' }
+            }
             $paid = $r.ReadInt32()
             if ($paid -lt 0 -or $paid -gt 100000) { throw 'Invalid receipt count.' }
-            $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
             for ($i=0; $i -lt $paid; $i++) {
                 if (!$seen.Add((Read-Record $r 4096))) { throw 'Repeated reward receipt.' }
             }
         }
         if ($r.BaseStream.Position -ne $r.BaseStream.Length) { throw 'Trailing account data.' }
         $r.BaseStream.Position = 0
-        [pscustomobject]@{ Items=$records; Paid=$paid; Balance=$balance; Hash=(Get-FileHash -InputStream $r.BaseStream -Algorithm SHA256).Hash }
+        [pscustomobject]@{
+            Items=$records; Paid=$paid; Balance=$balance; Receipts=$seen
+            Meat=$totals[0]; Metal=$totals[1]; Mustard=$totals[2]; XP=$totals[3]
+            Hash=(Get-FileHash -InputStream $r.BaseStream -Algorithm SHA256).Hash
+        }
     } finally { $r.Dispose() }
 }
 
@@ -190,6 +200,31 @@ try {
         if ($before.Scope -ne $after.Scope -or $before.host.Hash -ne $after.host.Hash -or
             $before.guests.Hash -ne $after.guests.Hash) { throw 'Account or scope changed.' }
     }
+    if ($TradePark) {
+        $phase = 'trade payment and withdrawn weapon'
+        if ($after.host.Balance -ne 10 -or $after.guests.Balance -ne 20 -or
+            $after.host.Items.Count -ne 0 -or $after.guests.Items.Count -ne 1 -or
+            $after.guests.Items[0].Objects.Count -ne 1 -or
+            $after.guests.Items[0].Objects[0].ItemDef -cne 'extref://footlong.base/MetalContainer_Small') {
+            throw 'Unexpected trade settlement or remaining inventory.'
+        }
+        $phase = 'trade work order receipts'
+        if (Get-ChildItem -LiteralPath $after.Folder -File -Force -Filter 'work-order.pending*') {
+            throw 'Unsettled work order.'
+        }
+        # The timed tutorial can finish before the buyer joins. Facility entry pays both players.
+        $tutorial = 'extref://footlong.base/wo_001_confirmdigitcount'
+        $entry = 'extref://footlong.base/wo_014_enterthefacility'
+        foreach ($role in 'host','guests') {
+            $account = $after[$role]
+            $hasTutorial = $account.Receipts.Contains($tutorial)
+            if (!$account.Receipts.Contains($entry) -or ($role -eq 'host' -and !$hasTutorial) -or
+                $account.Paid -ne (1 + [int]$hasTutorial) -or $account.XP -ne (25 * $account.Paid) -or
+                $account.Meat -ne 0 -or $account.Metal -ne 0 -or $account.Mustard -ne 0) {
+                throw 'Unexpected work order rewards.'
+            }
+        }
+    }
     if ($GuardPistol) { $phase = 'guarded pistol and host stash'; Assert-GuardPistol $after }
     if ($SplitPurchase) { $phase = 'split purchase evidence'; Assert-SplitPurchase $before $after }
 } catch {
@@ -197,6 +232,7 @@ try {
     throw "Offline check failed during $phase."
 }
 Write-Host "PASS isolated owners, host stash=$($after.host.Items.Count) guest stash=$($after.guests.Items.Count) reward receipts=$($after.host.Paid+$after.guests.Paid)"
+if ($TradePark) { Write-Host 'PASS seller balance 10, buyer balance 20, only the buyer container remains in storage.' }
 if ($compare) { Write-Host 'PASS same campaign and byte-identical host and guest accounts after restart.' }
 if ($GuardPistol) { Write-Host 'PASS only the guest has the three-part pistol with a live chamber and three magazine rounds.' }
 if ($SplitPurchase) { Write-Host 'PASS two paid units, one surviving receipt and no outstanding delivery after pickup.' }

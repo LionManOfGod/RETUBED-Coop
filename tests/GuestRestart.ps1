@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($PSBoundParameters.ContainsKey('VerifyUntil') -and
@@ -16,7 +16,14 @@ if ($ShortSlides -and !$ColdReturn) { throw 'Use -ShortSlides only with -ColdRet
 if ($ColdReturn -and ($KeepEquipment -or $VerifyDrops -or $EarlyReturn -or $SecondFacility)) {
     throw 'Cold return requires first-facility normal drops and a single interruption.'
 }
+if ($TradePark -and ((!$VerifyDrops -and !($ColdReturn -and $ShortSlides)) -or
+    $EarlyReturn -or $SecondFacility -or $Stacks -or $PrivateGrid -or $OfflineHost -or $ParkedReward)) {
+    throw 'Use -TradePark with either -ColdReturn -ShortSlides or -VerifyDrops and no other trial switches.'
+}
 $variables = @{
+    RETUBED_COOP_TRIAL_TRADE = [int]$TradePark.IsPresent
+    RETUBED_COOP_TRIAL_TRADE_PARK = [int]$TradePark.IsPresent
+    RETUBED_COOP_TRIAL_TRADE_LATE = [int]($TradePark -and $VerifyDrops)
     RETUBED_COOP_TRIAL_REPEAT_HANDS = 0
     RETUBED_COOP_TRIAL_SHORT_SLIDES = [int]$ShortSlides.IsPresent
     RETUBED_COOP_TRIAL_COLD_RETURN = [int]$ColdReturn.IsPresent
@@ -34,6 +41,130 @@ $variables = @{
     RETUBED_COOP_TRIAL_GUN_GRID = '1'
     RETUBED_COOP_TRIAL_DISCONNECT = '1'
 }
+if ($TradePark) {
+    # Do not inherit another checkout, payout or campaign fixture.
+    foreach ($entry in Get-ChildItem Env:RETUBED_COOP_TRIAL_*) {
+        if (!$variables.ContainsKey($entry.Name)) { $variables[$entry.Name] = $null }
+    }
+}
+
+function Assert-ParkedTrade($logs, [switch]$Late) {
+    $server = @(Get-Content -LiteralPath $logs[0].FullName)
+    $writer = @(Get-Content -LiteralPath $logs[1].FullName)
+    $reader = @(Get-Content -LiteralPath $logs[2].FullName)
+    if ($reader -cmatch '\[Trade(?:Park)?\]') {
+        throw 'Replacement guest repeated the trade fixture.'
+    }
+    $stages = @($server -cmatch '^\[TradePark\] PASS \w+ owner=')
+    $names = 'hub','restored','holstered','parked'
+    if ($Late) { $names += 'released' }
+    $names += 'returned'
+    if ($stages.Count -ne $names.Count) { throw 'Missing or repeated traded weapon stage.' }
+    for ($i=0; $i -lt $names.Count; $i++) {
+        $released = $Late -and $names[$i] -in 'released','returned'
+        $ownerPattern = if ($released) { '0' } else { '[1-9]\d*' }
+        $pattern = '^\[TradePark\] PASS ' + $names[$i] +
+            " owner=($ownerPattern)" + ' seed=(-?[1-9]\d*) id=([1-9]\d*) epoch=([1-9]\d*) fingerprint=([A-F0-9]{64})$'
+        if ($stages[$i] -cnotmatch $pattern) { throw "Invalid traded weapon evidence for $($names[$i])." }
+        $owner,$seed,$item,$epoch,$fingerprint = $Matches[1..5]
+        if (!$i) {
+            $buyer,$originalSeed,$hubId,$hubEpoch,$originalHash = $owner,$seed,$item,$epoch,$fingerprint
+        } elseif ((!$released -and $owner -ne $buyer) -or $seed -ne $originalSeed -or $fingerprint -cne $originalHash) {
+            throw 'Traded pistol changed owner, seed or serialized state.'
+        } elseif ($i -eq 1) {
+            # Native travel can allocate a new shared ID. Holstering advances its epoch once.
+            $facilityId = $item
+            $storedEpoch = [uint64]$epoch + 1
+        } elseif ($item -ne $facilityId -or [uint64]$epoch -ne ($storedEpoch + [int]$released)) {
+            throw 'Traded pistol lost its original holster lease.'
+        }
+    }
+    $serverProof = @(
+        '[Trade] PASS reopened both accounts and matched all three weapon parts'
+        '[TradePark] PASS locked withdrawal preserved both accounts and all shared roots.'
+        "[TradePark] PASS withdrawal retry id=$hubId seed=$originalSeed"
+        "[TradePark] PASS host right grip id=$hubId epoch=$hubEpoch"
+        $stages
+    )
+    $writerProof = @(
+        '[Trade] PASS loaded magazine, live chamber and suppressor preview'
+        "[TradePark] PASS guest right grip id=$hubId epoch=$hubEpoch"
+        "[TradePark] PASS holstered shared pistol id=$facilityId epoch=$storedEpoch"
+    )
+    foreach ($peer in 0,1) {
+        $text = if ($peer) { $writer } else { $server }
+        $proof = if ($peer) { $writerProof } else { $serverProof }
+        $events = @($text -cmatch '\[Trade(?:Park)?\] PASS ' -creplace '^\[Info\s+:RETUBED Co-op\] ','')
+        if (!$events.Count -or (Compare-Object $proof $events -CaseSensitive -SyncWindow 0)) {
+            throw "Invalid sale, lock, withdrawal or grip sequence in $($logs[$peer].Name)."
+        }
+        $generation = @($text -cmatch '^\[Campaign\] Generated seed=-2000510018 ')
+        if ($generation.Count -ne 1) { throw 'Missing unique trade facility.' }
+        $at = [array]::IndexOf($text,$generation[0])
+        if ($peer) {
+            if ($text[0..$at] -cmatch '\[TradePark\] PASS holstered shared pistol' -or
+                $text[$at..($text.Count-1)] -cmatch '\[TradePark\] PASS guest right grip') {
+                throw 'Guest did not carry the traded pistol across travel.'
+            }
+        } elseif ([array]::IndexOf($text,$stages[0]) -ge $at -or [array]::IndexOf($text,$stages[1]) -le $at) {
+            throw 'Host did not restore the traded pistol after travel.'
+        }
+    }
+    $profiles = @($server -cmatch '^\[Recomp\] user data folder ')
+    if ($profiles.Count -ne 1 -or $profiles[0] -cnotmatch '[\\/]PairHost[\\/]profiles[\\/]([a-fA-F0-9-]{36})$') {
+        throw 'Missing original host profile for parked trade.'
+    }
+    $profileId = [guid]::ParseExact($Matches[1],'D')
+    if ($Late) {
+        $gap = @($server -cmatch '\[Rejoin\] fresh process ')
+        if ($gap.Count -ne 1 -or $gap[0] -cnotmatch '^\[Info\s+:RETUBED Co-op\] \[Rejoin\] fresh process gapMs=(\d+) routes=1$' -or
+            [long]$Matches[1] -lt 30000 -or [array]::IndexOf($server,$stages[4]) -ge [array]::IndexOf($server,$gap[0])) {
+            throw 'Missing late route change after shared pistol release.'
+        }
+        if ($reader -cmatch '\[Rejoin\] Shortened four startup waits' -or
+            @($reader -cmatch '^\[Rejoin\] Restored private gear count=').Count -ne 1 -or
+            '[Rejoin] Restored private gear count=0 loose=0' -cnotin $reader -or
+            $server -cmatch "^\[Disconnect\] Restored personal .* seed=$originalSeed( |$)") {
+            throw 'Late trade requires normal startup and no duplicate private gear.'
+        }
+        # The personal loadout contains a second M1911A1, separate from the traded lease.
+        $sent = @($writer -cmatch '^\[Disconnect\] Sent personal pistol ')
+        $personal = @($server -cmatch '^\[Disconnect\] Restored personal M1911A1 ')
+        if ($sent.Count -ne 1 -or $sent[0] -cnotmatch '^\[Disconnect\] Sent personal pistol index=\d+ seed=(-?\d+)$' -or
+            $Matches[1] -eq $originalSeed -or $personal.Count -ne 1 -or
+            $personal[0] -cnotmatch "^\[Disconnect\] Restored personal M1911A1 seed=$($Matches[1]) chamber=[1-9]\d* rounds=3 mounts=1$") {
+            throw 'Expected one loaded private pistol drop matching the original guest seed.'
+        }
+        $samples = $server,$writer,$reader
+        foreach ($peer in 0..2) {
+            $log = $logs[$peer]
+            $text = $samples[$peer]
+            $role = if ($peer) { 'Guest' } else { 'Host' }
+            $profile = @($text -cmatch '^\[Recomp\] user data folder ')
+            if ($profile.Count -ne 1 -or $profile[0] -cnotmatch "^\[Recomp\] user data folder \(-recomp-userdata\): .+[\\/]Pair$role[\\/]profiles[\\/]([a-fA-F0-9-]{36})$" -or
+                [guid]$Matches[1] -eq [guid]::Empty -or ([guid]$Matches[1] -eq $profileId) -ne ($peer -lt 2)) {
+                throw 'Late trade requires the original guest and a fresh replacement profile.'
+            }
+            $summary = Get-Item -LiteralPath "$($log.FullName).summary.txt"
+            $report = @(Get-Content -LiteralPath $summary.FullName -TotalCount 3)
+            if ($report.Count -ne 3 -or (Split-Path -Leaf $report[0]) -cne $log.Name -or
+                $report[1] -cne 'exceptions: 0 (0 distinct)' -or $report[2] -cne 'no crash' -or
+                @($text -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[RETUBED Co-op 0\.1\.0\]$').Count -ne 1 -or
+                @($text -cmatch '^\[PortTest\] gap coverage final: ').Count -ne 1 -or
+                $text -match '^\[(?:Error|Fatal)\s*:RETUBED Co-op\]|^\[(?:Rejoin|TradePark)\] (?:FAIL|ERROR)|^\w[\w.]*Exception:') {
+                throw "Unclean late trade log or missing plugin in $($log.Name)."
+            }
+            if ($peer -eq 1) { $closed = $summary.LastWriteTimeUtc }
+        }
+        if ($logs[0].CreationTimeUtc -gt $logs[1].CreationTimeUtc -or $logs[0].LastWriteTimeUtc -le $logs[2].CreationTimeUtc -or
+            $logs[1].LastWriteTimeUtc -gt $closed -or $closed -ge $logs[2].CreationTimeUtc) {
+            throw 'Late trade requires one live host and two non-overlapping guests.'
+        }
+    }
+    & "$PSScriptRoot/VerifyRestartAccounts.ps1" -Profile $profileId -TradePark
+    Write-Host "PASS traded pistol seed=$originalSeed survived locked withdrawal, travel, parking and fresh return."
+}
+
 $previous = @{}
 try {
     foreach ($name in $variables.Keys) {
@@ -57,6 +188,7 @@ try {
         $logs += $sessions
     }
     if ($ColdReturn) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides:$ShortSlides }
+    if ($TradePark) { Assert-ParkedTrade $logs -Late:$VerifyDrops }
     $required = @(
         'Reconnected to standing avatar.',
         '[Rejoin] PASS quitting original guest.',
@@ -243,6 +375,8 @@ try {
     Write-Host 'PASS live host, original guest, restarted guest, identical facility and eight distinct host drops.'
 } finally {
     foreach ($name in $previous.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $previous[$name])
+        # Passing $null through a string parameter can leave an empty variable in PowerShell 7.
+        if ($null -eq $previous[$name]) { [Environment]::SetEnvironmentVariable($name, [NullString]::Value) }
+        else { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
     }
 }

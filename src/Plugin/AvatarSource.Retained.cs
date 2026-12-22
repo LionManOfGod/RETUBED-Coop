@@ -84,6 +84,8 @@ namespace RetubedCoop
                     loose++;
                 }
             }
+            // The first live pose precedes Publish, so refresh its native slots now.
+            Gear();
             gearAt = 0;
             Debug.Log($"[Rejoin] Restored private gear count={seen.Count} loose={loose}");
         }

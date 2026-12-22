@@ -60,6 +60,15 @@ namespace RetubedCoop
 
         private bool RepeatTrial => trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPEAT") == "1";
 
+        internal static bool TradeParkEnabled => Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1" &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE_PARK") == "1";
+        internal ulong TradeParkOwner { get; private set; }
+        internal int TradeParkSeed { get; private set; }
+        internal uint TradeParkHubId { get; private set; }
+        internal ExtractedItem TradeParkSnapshot { get; private set; }
+        private string tradeContainer, tradePistol;
+        private bool tradeLockVerified;
+
         internal static int PriorTrialItems => CampaignTravel.FullTrial &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPEAT") == "1" ? 1 : 0;
 
@@ -93,6 +102,16 @@ namespace RetubedCoop
                         to.Balance != 20 || to.Stash[1] != record || Load(record).Objects.Count != 3)
                         throw new InvalidOperationException("Trade saved the wrong item or balance.");
                     Debug.Log("[Trade] PASS reopened both accounts and matched all three weapon parts");
+                    if (TradeParkEnabled)
+                    {
+                        if (seller != session.LocalId || buyer == seller || TradeParkOwner != 0 ||
+                            Load(to.Stash[0]).Objects[0].ItemDef.GetAsset() != items.TrialItem("extref://footlong.base/MetalContainer_Small"))
+                            throw new InvalidOperationException("Unexpected trade park participants or buyer loadout.");
+                        TradeParkOwner = buyer;
+                        tradeContainer = to.Stash[0];
+                        tradePistol = record;
+                        TradeParkSeed = Load(record).Objects[0].InstanceSeed;
+                    }
                 }
                 session.PublishBalances(wallets);
                 return true;
@@ -117,6 +136,25 @@ namespace RetubedCoop
                 }
                 if (trial) point = player.Head.position + Vector3.up * .35f +
                     Vector3.right * (id == session.LocalId ? -.45f : .45f);
+                if (trial && TradeParkOwner != 0 && id == TradeParkOwner && index == 1 && !tradeLockVerified)
+                {
+                    var before = shared.TrialStashRoots();
+                    using (accounts[id].LockDepositTrial())
+                    {
+                        try
+                        {
+                            Draw(id,index,shared,point);
+                            throw new InvalidOperationException("Buyer withdrawal missed the account lock.");
+                        }
+                        catch (IOException) { }
+                    }
+                    VerifyTradeAccounts(false);
+                    if (shared.Count != before.Length || before.Except(shared.TrialStashRoots()).Any())
+                        throw new InvalidOperationException("Failed withdrawal changed shared roots.");
+                    tradeLockVerified = true;
+                    Debug.Log("[TradePark] PASS locked withdrawal preserved both accounts and all shared roots.");
+                    return false;
+                }
                 return Draw(id, index, shared, point);
             };
             session.ReadStash = id =>
@@ -193,6 +231,37 @@ namespace RetubedCoop
             return true;
         }
 
+        private void VerifyTradeAccounts(bool drawn)
+        {
+            var seller = session.LocalId;
+            var from = new CampaignAccount(Folder(seller),owners[seller]);
+            var to = new CampaignAccount(Folder(TradeParkOwner),owners[TradeParkOwner]);
+            var buyer = accounts[TradeParkOwner];
+            if (from.Stash.Count != 0 || from.Balance != 10 || accounts[seller].Stash.Count != 0 ||
+                accounts[seller].Balance != 10 || buyer.Balance != 20 || to.Balance != 20 ||
+                !to.Stash.SequenceEqual(buyer.Stash) || to.Stash.Count != (drawn ? 1 : 2) ||
+                to.Stash[0] != tradeContainer || (!drawn && to.Stash[1] != tradePistol) ||
+                File.Exists(Path.Combine(slot,"trade.pending")))
+                throw new InvalidDataException("Trade park account mismatch.");
+        }
+
+        internal void ConfirmTradeGrip(SharedItems shared)
+        {
+            var root = shared.FindBody(TradeParkHubId);
+            var snapshot = root ? PrivateExtraction.Capture(root.gameObject,shared.Catalog) : null;
+            var saved = Load(tradePistol).Objects;
+            if (snapshot?.Gun == null || snapshot.Seed != TradeParkSeed || snapshot.Gun.Mounts.Length != 1 ||
+                snapshot.Gun.Chamber == 0 || snapshot.Gun.Fired || snapshot.Rounds?.Length != 3 ||
+                snapshot.Rounds.Any(r => r.Fired) ||
+                root.GetComponent<SerializableObjectRoot>().ItemDef.GetAsset() != saved[0].ItemDef.GetAsset() ||
+                !saved.Skip(1).Any(o => o.InstanceSeed == snapshot.Gun.MagazineSeed &&
+                    o.ItemDef.GetAsset() == shared.Catalog[snapshot.Gun.Magazine]) ||
+                !saved.Skip(1).Any(o => o.InstanceSeed == snapshot.Gun.Mounts[0].Seed &&
+                    o.ItemDef.GetAsset() == shared.Catalog[snapshot.Gun.Mounts[0].Item]))
+                throw new InvalidDataException("Traded pistol changed before departure.");
+            TradeParkSnapshot = snapshot;
+        }
+
         private bool Draw(ulong id, int index, SharedItems shared, Vector3 point)
         {
             var account = accounts[id];
@@ -211,7 +280,16 @@ namespace RetubedCoop
             }
             try { account.Remove(index); }
             catch { shared.ConsumeAssembly(item); throw; }
-            if (trial && new CampaignAccount(Folder(id), owners[id]).Stash.Count != PriorTrialItems)
+            if (trial && TradeParkOwner != 0 && id == TradeParkOwner && index == 1)
+            {
+                VerifyTradeAccounts(true);
+                if (!tradeLockVerified || TradeParkHubId != 0 || shared.LooseId(item) == 0 ||
+                    item.GetComponent<SerializableObjectRoot>().InstanceSeed != TradeParkSeed)
+                    throw new InvalidOperationException("Unexpected buyer withdrawal.");
+                TradeParkHubId = shared.LooseId(item);
+                Debug.Log($"[TradePark] PASS withdrawal retry id={TradeParkHubId} seed={TradeParkSeed}");
+            }
+            else if (trial && new CampaignAccount(Folder(id), owners[id]).Stash.Count != PriorTrialItems)
                 throw new InvalidOperationException("Missing stash debit.");
             Debug.Log("[Stash] Public Hub withdrawal host=" + (id == session.LocalId));
             return true;

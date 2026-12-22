@@ -43,19 +43,71 @@ namespace RetubedCoop
         private readonly Color normal = new Color(.09f, .16f, .22f);
         private readonly Color active = new Color(.02f, .42f, .35f);
         private readonly SharedItems shared;
+        private readonly CampaignStorage storage;
+        private bool tradeSettled;
+        private int tradeDraws;
         private bool pressed, trialDrawn, trialLogged;
         private long depositSince;
         private Grip depositing;
         private long trialAt, reportGripAt;
         private int hover = -1;
 
-        public StashPanel(PoseSession session, CombatItems catalog, SharedItems shared, bool trial, bool guest)
+        public StashPanel(PoseSession session, CombatItems catalog, SharedItems shared, bool trial, bool guest,
+            CampaignStorage storage = null)
         {
             this.session = session;
             this.catalog = catalog;
             this.shared = shared;
             this.trial = trial;
             this.guest = guest;
+            this.storage = storage;
+        }
+
+        private void TrialTradePark(Player player, long now)
+        {
+            if (Verified) return;
+            if (!tradeSettled)
+            {
+                TrialTrade(player,now);
+                if (!Verified) return;
+                // A withdrawal clears Bought, even when the host rolls it back.
+                tradeSettled = true;
+                Verified = false;
+            }
+            if (session.Choosing || now < trialAt) return;
+            if (guest && tradeDraws < 2)
+            {
+                if (session.StashCount != 2 || session.Visible[1] != review.Product || session.LocalBalance != 20)
+                    throw new InvalidOperationException("Missing purchased pistol before retry.");
+                if (session.Choose(1,now))
+                {
+                    tradeDraws++;
+                    trialAt = now + 200;
+                }
+                return;
+            }
+            if (guest)
+            {
+                if (session.StashCount != 1 || session.LocalBalance != 20)
+                    throw new InvalidOperationException("Buyer withdrawal did not debit exactly one record.");
+                if (trialItem == 0)
+                    trialItem = shared.States().SingleOrDefault(s => s.Id != 0 && s.Content == review.Product &&
+                        HandoffTrial.Equipped(s)).Id;
+            }
+            else trialItem = storage.TradeParkHubId;
+            if (trialItem == 0) return;
+            var gun = shared.States().FirstOrDefault(s => s.Id == trialItem);
+            if (gun.Id == 0 || gun.Owner != (guest ? session.LocalId : storage.TradeParkOwner) ||
+                gun.Hand != Side.Right || !HandoffTrial.Equipped(gun)) return;
+            if (!guest)
+            {
+                if (!session.Tracks.TryGetValue(gun.Owner,out var track) || now - track.ReceivedAt > 150 ||
+                    track.Latest.RightGrip.Id != gun.Id || track.Latest.RightGrip.Epoch != gun.Epoch) return;
+                storage.ConfirmTradeGrip(shared);
+            }
+            Redrawn = gun.Id;
+            Verified = true;
+            Debug.Log($"[TradePark] PASS {(guest ? "guest" : "host")} right grip id={gun.Id} epoch={gun.Epoch}");
         }
 
         private void Label(int i, float x, float y, float width, string text)
@@ -182,7 +234,8 @@ namespace RetubedCoop
             }
             if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1")
             {
-                TrialTrade(player,now);
+                if (CampaignStorage.TradeParkEnabled) TrialTradePark(player,now);
+                else TrialTrade(player,now);
             }
             else if (trial)
             {

@@ -78,6 +78,7 @@ namespace RetubedCoop
             if (incapacitated)
             {
                 scoreCount = 0;
+                pendingPockets = 0;
                 ClearGreeting();
             }
         }
@@ -95,6 +96,32 @@ namespace RetubedCoop
         internal byte[] RestartReceipt;
         internal uint AcceptedRestartPose;
         internal long RestartUntil;
+
+        // Anchor packets have no pocket list. Freeze only already stored
+        // equipment until its own native mount is observed, even if occupied.
+        private long pocketDeadline;
+        private uint pendingPockets;
+        internal bool HoldRestartPocket(Side slot, long now) =>
+            !incapacitated && slot >= Side.FirstPocket && slot <= Side.LastPocket &&
+            now < pocketDeadline && (pendingPockets & (1u << (int)(slot - Side.FirstPocket))) != 0;
+
+        private void UpdateRestartPockets(PoseFrame frame,long now)
+        {
+            if (RestartingGuest && Initialized)
+            {
+                pendingPockets = 0;
+                pocketDeadline = now + 1500;
+                for (int i=0; i<Holster.Count; i++)
+                {
+                    byte capacity = EquipmentFrame.Slot(Side.FirstPocket + (uint)i).Capacity;
+                    if (capacity != 0 && capacity != Holster.Occupied) pendingPockets |= 1u << i;
+                }
+            }
+            if (now >= pocketDeadline || incapacitated) pendingPockets = 0;
+            if (pendingPockets == 0 || frame.Pockets == null) return;
+            for (int i=0; i<Holster.Count; i++)
+                if (frame.Pockets[i].Capacity != 0) pendingPockets &= ~(1u << i);
+        }
 
         // TrackRejoin sends only head and hands while awaiting confirmation.
         // Keep the last real sample for equipment validation if the new
@@ -173,6 +200,7 @@ namespace RetubedCoop
                 if (!LastGreeting.HasValue || unchecked((int)(cutoff-LastGreeting.Value)) > 0)
                     LastGreeting = cutoff;
             }
+            UpdateRestartPockets(frame,now);
             if (RestartingGuest && Initialized) restartEquipment ??= (Latest,ReceivedAt);
             if (restartEquipment.HasValue && ((!RestartingGuest && now >= RestartUntil) ||
                 frame.Movement != 0 || frame.Patient != 0 || frame.LeftGrip.Id != 0 || frame.RightGrip.Id != 0 ||

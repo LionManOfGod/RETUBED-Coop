@@ -530,7 +530,9 @@ namespace RetubedCoop
             }
             if (lease.Owner == session.LocalId) lease.Release();
             if (!body.Driven && (!interaction.grabAllowed || !item.grabAllowed || item.Rigidbody.isKinematic)) return;
-            if (body.Driven && lease.Owner != 0 && session.HoldEquipment(lease.Owner,now))
+            if (body.Driven && lease.Owner != 0 && (session.HoldEquipment(lease.Owner,now) ||
+                lease.Hand >= Side.FirstPocket && session.Tracks.TryGetValue(lease.Owner,out var returning) &&
+                returning.HoldRestartPocket(lease.Hand,now) && Allowed(lease.Owner)))
             {
                 body.Velocity = Vector3.zero;
                 if (body.Control != null)

@@ -1284,6 +1284,7 @@ static partial class Program
         ExtractorRestart();
         EarlyGridReturn();
         SharedGrace();
+        RestartPocket();
         CashPayout();
         OutletMigration();
         OrderTests();

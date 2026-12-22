@@ -312,6 +312,7 @@ namespace RetubedCoop
                 else if (menu && session?.CampaignSeed == null) UpdateStation(now);
                 else CloseStation();
                 if (session == null && (!smoke || !menu)) return;
+                CheckTrialGuestFailure(now);
                 if (smoke && now > (CampaignTravel.FullTrial ? 1200000 : RejoinTrial != null || CampaignTravel.ChainTrial || RewardTrial ? 480000 : campaign != null && (session.StageNumber > 0 || sandboxReturn || session.Sandbox) ? 300000 : pair ? 180000 : 90000))
                     throw new TimeoutException("Hub smoke test timed out.");
                 if (session == null) return;
@@ -454,8 +455,8 @@ namespace RetubedCoop
                         }
                         else if (campaign != null && !session.Playing)
                         {
-                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested || RejoinTrial != null || PayoutRestart != null || StoreRestart == "read" || CashRestart);
-                            stashPanel = new StashPanel(session, items, shared, smoke && !CashRestart && StoreRestart != "read" && PayoutRestart == null && RejoinTrial == null && !returned && !CampaignTravel.RestartTrial, guest);
+                            storage?.OpenHub(items, player, shared, returned || campaign.Transit.Requested || (RejoinTrial != null && !TradePark) || PayoutRestart != null || StoreRestart == "read" || CashRestart);
+                            stashPanel = new StashPanel(session, items, shared, smoke && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
                         }
                         if (campaign != null && !session.Sandbox) stores = new SharedStores(session,squad,wallets,shared,guest,smoke && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
@@ -533,7 +534,8 @@ namespace RetubedCoop
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
                 if (smoke && stashPanel?.Verified == true) deliveries?.Test(now,stashPanel.Redrawn,storage,orders);
                 if (smoke && !returned && stashPanel != null)
-                    campaign.TrialStashDone = deliveries?.Ready != false && difficulty.Ready && (guest || greetings?.Ready != false) && !TradeTrial && StoreRestart == null && PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
+                    campaign.TrialStashDone = deliveries?.Ready != false && difficulty.Ready && (guest || greetings?.Ready != false) && StoreRestart == null && PayoutRestart == null &&
+                        (TradeTrial ? TradePark && stashPanel.Verified && tradePark.HubReady : RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
                         shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
                             s.Hand == Side.Right && HandoffTrial.Equipped(s) &&
                             session.Tracks.TryGetValue(s.Owner, out var peer) && now - peer.ReceivedAt <= 150 &&
@@ -602,6 +604,8 @@ namespace RetubedCoop
                                     active && helpingHand != Side.Right && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh));
                             }
                         }
+                        if (guest && session.Playing && TradePark) frame = HolsterPurchase(frame,now);
+                        else if (guest && session.Playing && RejoinTrial == "read") frame = appearance.Mounts(frame);
                         if (guest && GridRestartTrial && session.Playing && !gridStored)
                             frame = recycler.ExtractorTrial.Reach(frame);
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber == 0 && RejoinTrial == null)
@@ -696,6 +700,7 @@ namespace RetubedCoop
                     if (!guest && session.Playing && carried.Count > 0) shared.Unpack(carried, now, storage);
                     sandboxItems?.Update(now);
                     shared.Update(now, smoke);
+                    if (!guest && TradePark) tradePark.Update(session,storage,shared,now);
                     bank?.Update(now);
                     personal?.Update(session);
                     stores?.Update(now,stashPanel?.Verified == true);
@@ -744,7 +749,7 @@ namespace RetubedCoop
                     StartCoroutine(QuitAfterCleanup());
                     return;
                 }
-                if (TradeTrial)
+                if (TradeTrial && !TradePark)
                 {
                     if (stashPanel?.Verified != true) return;
                     if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 1000 : 4200);
@@ -840,6 +845,7 @@ namespace RetubedCoop
                         if (!recycler.ExtractorTrial.ParkTrial(now)) return;
                         gridStored = true;
                     }
+                    if (guest && TradePark && !purchaseStored) return;
                     if (guest && RejoinTrial == "write" && pauseAt == 0 && player.CurrentHealth == player.MaxHealth - 27)
                     {
                         pauseAt = now + 3500;
@@ -895,6 +901,7 @@ namespace RetubedCoop
                             else if (trialDrops.Count != 8) throw new InvalidOperationException("Expected eight confirmed guest drops, got " + trialDrops.Count);
                             else Logger.LogInfo("[Rejoin] PASS preserved guest damage and eight drop receipts.");
                         }
+                        if (!guest && TradePark && !tradePark.Verified) return;
                         if (!guest && GridRestartTrial) recycler.ExtractorTrial.VerifyTrialReturn();
                         Logger.LogInfo("[Rejoin] PASS live facility tracking resumed.");
                         StopSession();
@@ -1280,7 +1287,7 @@ namespace RetubedCoop
                             targets[id].CheckParking(false);
                         }
                         if (EarlyReturnTrial && !earlyResumed) CheckEarlyHost(id);
-                        else if (ColdReturnTrial) MeasureColdReturn(id);
+                        else if (ColdReturnTrial || TradePark) MeasureColdReturn(id);
                         Logger.LogInfo("Reconnected to standing avatar.");
                         if (DisconnectTrial && session.RouteChanges > 0)
                             Logger.LogInfo("PASS verified new guest endpoint on reconnect.");
@@ -1296,7 +1303,7 @@ namespace RetubedCoop
                         session.VerifyLooseTrial(id);
                         Logger.LogInfo("[Rejoin] PASS four loose pickups confirmed after restart.");
                     }
-                    if (ColdReturnTrial || EarlyReturnTrial && !earlyResumed) earlyLastPose = session.ParkedTrialTime(id);
+                    if (TradePark || ColdReturnTrial || EarlyReturnTrial && !earlyResumed) earlyLastPose = session.ParkedTrialTime(id);
                     if (DisconnectTrial && RejoinTrial != null) targets[id].CheckParking(true);
                     squad.Leave(id);
                     targets[id].SetConnected(false);

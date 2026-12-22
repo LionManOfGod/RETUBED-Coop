@@ -1410,6 +1410,16 @@ that guest's leases on acceptance. The scene restores physics and publishes
 the new epoch even for sleeping objects. An early teleport acknowledgment
 alone cannot extend the lease.
 
+During an authenticated fresh restart, anchor packets omit native pockets
+until the new process restores its wearables. The host freezes existing
+shared leases on previously available numbered pockets for up to 1.5 seconds
+from the first accepted return pose. A report for that pocket ends the
+wait even if the pocket is occupied. The old sample cannot issue a grip,
+move the item or operate a trigger. Hands and fallback hips do not receive
+this allowance. Guests rebuild the native pocket list before publishing
+their first live pose. The original 30-second cutoff still revokes the
+lease before this logic runs.
+
 After three seconds the route expires. Each peer retains the last avatar
 in the level. The host disables its hitboxes, AI targeting and participation
 in revives and wipe checks. Health is retained. For simple noncosmetic wearables, the host checks

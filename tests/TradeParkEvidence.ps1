@@ -1,0 +1,170 @@
+# Only exercise the log verifier. Never import the launcher's top-level code.
+$ErrorActionPreference = 'Stop'
+$errors = $null
+$tree = [System.Management.Automation.Language.Parser]::ParseFile(
+    "$PSScriptRoot/GuestRestart.ps1", [ref]$null, [ref]$errors)
+if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
+$definitions = @($tree.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Assert-ParkedTrade'
+}, $true))
+if ($definitions.Count -ne 1) { throw 'Expected one parked trade proof function.' }
+
+$folder = Join-Path ([IO.Path]::GetTempPath()) ('RetubedTrade-' + [guid]::NewGuid().ToString('N'))
+$proof = Join-Path $folder 'Proof.ps1'
+$profileId = [guid]::NewGuid()
+$generate = '[Campaign] Generated seed=-2000510018 level=UpperReach rooms=24 layout=6B28D79E'
+$hash = '0123456789ABCDEF' * 4
+$info = '[Info   :RETUBED Co-op]'
+$hostLines = @(
+    "[Recomp] user data folder (-recomp-userdata): $folder/PairHost/profiles/$profileId"
+    '[Trade] PASS reopened both accounts and matched all three weapon parts'
+    '[TradePark] PASS locked withdrawal preserved both accounts and all shared roots.'
+    '[TradePark] PASS withdrawal retry id=7 seed=-42'
+    '[TradePark] PASS host right grip id=7 epoch=2'
+    "[TradePark] PASS hub owner=100 seed=-42 id=7 epoch=2 fingerprint=$hash"
+    $generate
+    "[TradePark] PASS restored owner=100 seed=-42 id=36 epoch=1 fingerprint=$hash"
+    "[TradePark] PASS holstered owner=100 seed=-42 id=36 epoch=2 fingerprint=$hash"
+    "[TradePark] PASS parked owner=100 seed=-42 id=36 epoch=2 fingerprint=$hash"
+    "$info [Rejoin] fresh process gapMs=25000 routes=1"
+    "[TradePark] PASS returned owner=100 seed=-42 id=36 epoch=2 fingerprint=$hash"
+)
+$guestLines = @(
+    '[Trade] PASS loaded magazine, live chamber and suppressor preview'
+    '[TradePark] PASS guest right grip id=7 epoch=2'
+    $generate
+    "$info [TradePark] PASS holstered shared pistol id=36 epoch=2"
+)
+$lateHost = @(
+    $hostLines[0..9]
+    "[TradePark] PASS released owner=0 seed=-42 id=36 epoch=3 fingerprint=$hash"
+    "$info [Rejoin] fresh process gapMs=30000 routes=1"
+    "[TradePark] PASS returned owner=0 seed=-42 id=36 epoch=3 fingerprint=$hash"
+)
+$profilePrefix = "[Recomp] user data folder (-recomp-userdata): $folder/PairGuest/profiles"
+$privateDrop = '[Disconnect] Restored personal M1911A1 seed=771 chamber=3029506943 rounds=3 mounts=1'
+$lateWriter = @("$profilePrefix/$profileId") + $guestLines + '[Disconnect] Sent personal pistol index=3 seed=771'
+$lateReader = @(
+    "$profilePrefix/$([guid]::NewGuid())"
+    '[Rejoin] Restored private gear count=0 loose=0'
+    "$info [Rejoin] PASS preserved guest damage and eight drop receipts."
+    "$info [Rejoin] PASS live facility tracking resumed."
+)
+
+function Test-ParkedEvidence {
+    param([string]$Reject, [string[]]$Server=$hostLines, [string[]]$Writer=$guestLines,
+        [string[]]$Reader=@("$info [Rejoin] PASS live facility tracking resumed."), [switch]$Late,
+        [string]$Private=$privateDrop, [int]$OmitPlugin=-1, [int]$BadSummary=-1,
+        [switch]$Crash, [switch]$WrongLog, [switch]$Overlap, [switch]$ExpiredHost, [switch]$StaleSummary)
+    if ($Late) {
+        if (!$PSBoundParameters.ContainsKey('Server')) { $Server = $lateHost }
+        if (!$PSBoundParameters.ContainsKey('Writer')) { $Writer = $lateWriter }
+        if (!$PSBoundParameters.ContainsKey('Reader')) { $Reader = $lateReader }
+    }
+    $samples = $Server,$Writer,$Reader
+    $paths = foreach ($i in 0..2) {
+        $file = Join-Path $folder "player_$i.log"
+        $lines = @(
+            if ($i -ne $OmitPlugin) { '[Info   :   BepInEx] Loading [RETUBED Co-op 0.1.0]' }
+            $samples[$i]
+            if (!$i -and $Late -and $Private) { $Private }
+            '[PortTest] gap coverage final: fixture'
+        )
+        Set-Content -LiteralPath $file -Value $lines
+        $report = @($file,'exceptions: 0 (0 distinct)','no crash')
+        if ($i -eq $BadSummary) { $report[1] = 'exceptions: 1 (1 distinct)' }
+        if ($i -eq 2 -and $Crash) { $report[2] = 'crash' }
+        if ($i -eq 1 -and $WrongLog) { $report[0] = 'another.log' }
+        Set-Content -LiteralPath "$file.summary.txt" -Value $report
+        $file
+    }
+    $start = [IO.File]::GetCreationTimeUtc($paths[2])
+    $hostEnd = if ($ExpiredHost) { $start } else { $start.AddSeconds(5) }
+    $closed = if ($Overlap) { $start } elseif ($StaleSummary) { $start.AddSeconds(-5) } else { $start.AddSeconds(-2) }
+    [IO.File]::SetLastWriteTimeUtc($paths[0],$hostEnd)
+    [IO.File]::SetLastWriteTimeUtc($paths[1],$start.AddSeconds(-4))
+    [IO.File]::SetLastWriteTimeUtc("$($paths[1]).summary.txt",$closed)
+    $logs = foreach ($file in $paths) { Get-Item -LiteralPath $file }
+    try { $result = @(& $proof -Logs $logs -Late:$Late 6>&1) }
+    catch {
+        if (!$Reject -or !$_.Exception.Message.StartsWith($Reject)) { throw }
+        return
+    }
+    if ($Reject) { throw "Accepted corrupt evidence, expected $Reject" }
+    if (@($result -ceq "Checked $profileId").Count -ne 1 -or
+        @($result -cmatch '^PASS traded pistol seed=-42 ').Count -ne 1) {
+        throw 'Missing successful proof or incorrect original account profile.'
+    }
+}
+
+$null = New-Item -ItemType Directory -Path $folder
+try {
+    Set-Content -LiteralPath $proof -Value @('param($Logs,[switch]$Late)', $definitions[0].Extent.Text, 'Assert-ParkedTrade $Logs -Late:$Late')
+    # Account contents are covered separately. Check dispatch without reading any real profile.
+    Set-Content -LiteralPath "$folder/VerifyRestartAccounts.ps1" -Value @'
+param([guid]$Profile,[switch]$TradePark)
+if (!$TradePark) { throw 'Wrong account verifier mode.' }
+"Checked $Profile"
+'@
+    Test-ParkedEvidence
+    $sale = 'Invalid sale, lock, withdrawal or grip sequence'
+    Test-ParkedEvidence $sale -Server ($hostLines -notmatch 'locked withdrawal')
+    Test-ParkedEvidence $sale -Server ($hostLines -replace 'retry id=7','retry id=8')
+    Test-ParkedEvidence $sale -Writer ($guestLines -notmatch 'preview')
+    Test-ParkedEvidence $sale -Writer ($guestLines -replace 'grip id=7','grip id=9')
+    Test-ParkedEvidence $sale -Writer ($guestLines -replace 'id=36 epoch=2','id=36 epoch=1')
+    Test-ParkedEvidence 'Missing or repeated' -Server ($hostLines -notmatch 'PASS parked ')
+    Test-ParkedEvidence 'Missing or repeated' -Server ($hostLines + $hostLines[-1])
+    Test-ParkedEvidence 'Invalid traded weapon evidence' -Server ($hostLines -replace 'PASS parked ','PASS returned ')
+    Test-ParkedEvidence 'Traded pistol changed' -Server ($hostLines -replace 'parked owner=100','parked owner=101')
+    Test-ParkedEvidence 'Traded pistol changed' -Server ($hostLines -replace 'returned owner=100 seed=-42','returned owner=100 seed=-43')
+    Test-ParkedEvidence 'Traded pistol changed' -Server ($hostLines[0..10] + $hostLines[-1].Replace($hash,('F' * 64)))
+    Test-ParkedEvidence 'Traded pistol lost' -Server ($hostLines -replace 'id=36 epoch=2','id=37 epoch=2')
+    Test-ParkedEvidence 'Traded pistol lost' -Server ($hostLines -replace 'id=36 epoch=2','id=36 epoch=1')
+    Test-ParkedEvidence 'Guest did not carry' -Writer $guestLines[0,2,1,3]
+    Test-ParkedEvidence 'Host did not restore' -Server ($hostLines[0..4] + $hostLines[6,5] + $hostLines[7..11])
+    Test-ParkedEvidence 'Replacement guest repeated' -Reader $guestLines
+    Test-ParkedEvidence 'Missing original host profile' -Server ($hostLines -notmatch 'user data folder')
+    Test-ParkedEvidence -Late
+    Test-ParkedEvidence 'Missing or repeated' -Server $lateHost
+    Test-ParkedEvidence 'Missing or repeated' -Late -Server $hostLines
+    Test-ParkedEvidence 'Missing or repeated' -Late -Server ($lateHost + $lateHost[10])
+    Test-ParkedEvidence 'Invalid traded weapon evidence' -Late -Server ($lateHost -replace 'released owner=0','released owner=100')
+    Test-ParkedEvidence 'Invalid traded weapon evidence' -Late -Server ($lateHost -replace 'returned owner=0','returned owner=100')
+    Test-ParkedEvidence 'Traded pistol lost' -Late -Server ($lateHost -replace 'epoch=3','epoch=2')
+    Test-ParkedEvidence 'Traded pistol lost' -Late -Server ($lateHost[0..11] + $lateHost[-1].Replace('epoch=3','epoch=4'))
+    Test-ParkedEvidence 'Traded pistol lost' -Late -Server ($lateHost -replace 'id=36 epoch=3','id=17 epoch=3')
+    Test-ParkedEvidence 'Traded pistol changed' -Late -Server ($lateHost[0..11] + $lateHost[-1].Replace($hash,('F' * 64)))
+    Test-ParkedEvidence 'Missing late route' -Late -Server ($lateHost -replace '30000','29999')
+    Test-ParkedEvidence 'Missing late route' -Late -Server ($lateHost -replace 'routes=1','routes=2')
+    Test-ParkedEvidence 'Missing late route' -Late -Server ($lateHost[0..9] + $lateHost[11,10,12])
+    Test-ParkedEvidence 'Late trade requires normal' -Late -Reader ($lateReader -replace 'count=0','count=1')
+    Test-ParkedEvidence 'Late trade requires normal' -Late -Server ($lateHost + '[Disconnect] Restored personal M1911A1 seed=-42 chamber=13')
+    Test-ParkedEvidence 'Late trade requires normal' -Late -Reader ($lateReader + "$info [Rejoin] Shortened four startup waits for the replacement guest.")
+    Test-ParkedEvidence 'Late trade requires the original' -Late -Reader (@($lateWriter[0]) + $lateReader[1..3])
+    $pistol = 'Expected one loaded private pistol'
+    Test-ParkedEvidence $pistol -Late -Private ''
+    Test-ParkedEvidence $pistol -Late -Private ($privateDrop -replace 'seed=771','seed=772')
+    Test-ParkedEvidence $pistol -Late -Private ($privateDrop -replace 'rounds=3','rounds=2')
+    Test-ParkedEvidence $pistol -Late -Server ($lateHost + $privateDrop)
+    Test-ParkedEvidence $pistol -Late -Writer ($lateWriter -notmatch 'Sent personal pistol')
+    $invalid = 'Unclean late trade log'
+    foreach ($peer in 0..2) {
+        Test-ParkedEvidence $invalid -Late -OmitPlugin $peer
+        Test-ParkedEvidence $invalid -Late -BadSummary $peer
+    }
+    Test-ParkedEvidence $invalid -Late -Crash
+    Test-ParkedEvidence $invalid -Late -WrongLog
+    Test-ParkedEvidence $invalid -Late -Reader ($lateReader + '[Error  :RETUBED Co-op] failed')
+    Test-ParkedEvidence 'Late trade requires one live host' -Late -Overlap
+    Test-ParkedEvidence 'Late trade requires one live host' -Late -ExpiredHost
+    Test-ParkedEvidence 'Late trade requires one live host' -Late -StaleSummary
+    Write-Host 'PASS early and late parked trade evidence and rejection of 50 invalid archives.'
+} finally {
+    $resolved = (Resolve-Path -LiteralPath $folder).ProviderPath
+    if ($resolved -ne [IO.Path]::GetFullPath($folder) -or (Split-Path -Leaf $resolved) -notmatch '^RetubedTrade-[0-9a-f]{32}$') {
+        throw 'Unexpected temporary trade archive path.'
+    }
+    Remove-Item -LiteralPath $resolved -Recurse -Force
+}

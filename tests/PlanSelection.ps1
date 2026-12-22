@@ -27,6 +27,11 @@ $weapons = Get-SelectedPlanNames -Work G2
 if ('Rescue' -notin $rescue -or 'Weapons' -in $rescue -or 'Weapons' -notin $weapons -or 'Rescue' -in $weapons -or
     'Weapons' -notin (Get-SelectedPlanNames -Work G4 -Related)) { throw 'Incorrect rescue or weapon scope' }
 
+if ('Parked trade' -in (Get-SelectedPlanNames -Work C4) -or
+    'Parked trade' -notin (Get-SelectedPlanNames -Group Recovery,Transactions -Related)) {
+    throw 'Incorrect parked trade coverage'
+}
+
 $repeat = Get-SelectedPlanNames -Work C5
 if ('Repeat rewards' -notin $repeat -or 'Store recovery' -in $repeat -or
     'Store recovery' -in (Get-SelectedPlanNames -Work C5 -Related)) { throw 'Unexpected C5 recovery selection' }

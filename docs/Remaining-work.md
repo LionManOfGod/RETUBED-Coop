@@ -71,7 +71,7 @@ One integration owner handles packet numbers, startup, scene teardown and test r
 
 ### Combined restart scenario
 
-[The combined desktop trial](Test-history.md#protocol-64-combined-restart) passed an 8.089-second tracking interruption, a second loss with a late process restart, stack transfers, a pending extraction, reward recovery and an offline host. [Protocol 65](Test-history.md#protocol-65-shared-hip-deadline) checks the shared hip deadline separately. Keep the integrated checks open for a traded weapon, early process restart, live third observer and interrupted save.
+[The combined desktop trial](Test-history.md#protocol-64-combined-restart) passed an 8.089-second tracking interruption, a second loss with a late process restart, stack transfers, a pending extraction, reward recovery and an offline host. [Protocol 65](Test-history.md#protocol-65-shared-hip-deadline) checks the shared hip deadline separately. [Parked trade](Test-history.md#protocol-65-parked-trade) passed a blocked withdrawal and retry, travel, then separate early and late process returns. The shared pistol kept its belt slot on the early return with shortened startup waits and stayed in the world after late return. Keep the integrated checks open for normal startup before expiry, a competing pickup, a live third observer, menu departure and interrupted extraction of that same traded weapon.
 
 - [ ] Use a fresh co-op slot and record solo save state. Agree on a unique ID for each test item and log every change of owner. Keep a copy of the starting slot.
 - [ ] Record the host and guest balances, stash entries, gear IDs, stage, position and health. Trade a loaded weapon, withdraw it and place it on the guest.

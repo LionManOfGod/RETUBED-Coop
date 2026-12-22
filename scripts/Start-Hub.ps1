@@ -153,6 +153,15 @@ $variables = @{
     RECOMPLAUNCHER_DATA = $lab
 }
 $guest = $null
+$failureMarker = $null
+if ($Smoke -and $Pair -and $Campaign -and !$HostAddress -and
+    $env:RETUBED_COOP_TRIAL_TRADE_PARK -eq '1' -and $env:RETUBED_COOP_TRIAL_TRADE -eq '1' -and
+    $env:RETUBED_COOP_TRIAL_REJOIN -eq 'write') {
+    # Bind the failure signal to this launch even when reusing a disposable profile.
+    $nonce = [guid]::NewGuid().ToString('N')
+    $variables.RETUBED_COOP_TRIAL_GUEST_NONCE = $nonce
+    $failureMarker = Join-Path $profile "guest-failed.$nonce"
+}
 $previous = @{}
 $flags = @('--hub')
 if ($Smoke) {
@@ -173,26 +182,39 @@ try {
     $started = Get-Date
     if ($Pair -and !$HostAddress) {
         $guest = Start-Job -ScriptBlock {
-            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign, $withBank, $withRifle, $withShuffle)
-            # Stagger both Unity asset loads to limit peak disk and memory pressure.
-            Start-Sleep -Seconds 12
-            & $script -Pair -FacilityShuffle:$withShuffle -Rifle:$withRifle -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Bank:$withBank -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
-            if ($withCampaign -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'write') {
-                $profiles = Join-Path (Split-Path -Parent (Split-Path -Parent $script)) 'build/lab/PairGuest/profiles'
-                $readers = if ($env:RETUBED_COOP_TRIAL_REPEAT_HANDS -eq '1') { 2 } else { 1 }
-                for ($reader=0; $reader -lt $readers; $reader++) {
-                    $fresh = [guid]::NewGuid()
-                    $dest = New-Item -ItemType Directory -Path "$profiles/$fresh" -ErrorAction Stop
-                    Copy-Item -LiteralPath "$profiles/$id/coop" -Destination $dest.FullName -Recurse -ErrorAction Stop
-                    if ($reader -eq 1) { $env:RETUBED_COOP_TRIAL_REPEAT_HANDS = '2' }
-                    $env:RETUBED_COOP_TRIAL_REJOIN = 'read'
-                    $env:RETUBED_COOP_TRIAL_MENU = '1'
-                    if ($env:RETUBED_COOP_TRIAL_COLD_RETURN -ne '1') { Start-Sleep -Seconds 30 }
-                    & $script -Pair -FacilityShuffle:$withShuffle -Campaign -HostAddress '127.0.0.1' -Session $fresh -Root $install
-                    $id = $fresh
+            param($script, $id, $install, $withThreat, $withReply, $withRevive, $withCombat, $withHandoff, $withPistol, $withMagazine, $withCampaign, $withBank, $withRifle, $withShuffle, $failureMarker)
+            if ($failureMarker) { $ErrorActionPreference = 'Stop' }
+            try {
+                # Stagger both Unity asset loads to limit peak disk and memory pressure.
+                Start-Sleep -Seconds 12
+                & $script -Pair -FacilityShuffle:$withShuffle -Rifle:$withRifle -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Bank:$withBank -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
+                if ($withCampaign -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'write') {
+                    $profiles = Join-Path (Split-Path -Parent (Split-Path -Parent $script)) 'build/lab/PairGuest/profiles'
+                    $readers = if ($env:RETUBED_COOP_TRIAL_REPEAT_HANDS -eq '1') { 2 } else { 1 }
+                    for ($reader=0; $reader -lt $readers; $reader++) {
+                        $fresh = [guid]::NewGuid()
+                        $dest = New-Item -ItemType Directory -Path "$profiles/$fresh" -ErrorAction Stop
+                        Copy-Item -LiteralPath "$profiles/$id/coop" -Destination $dest.FullName -Recurse -ErrorAction Stop
+                        if ($reader -eq 1) { $env:RETUBED_COOP_TRIAL_REPEAT_HANDS = '2' }
+                        if ($env:RETUBED_COOP_TRIAL_TRADE_PARK -eq '1') {
+                            # The fresh process must recover the purchase without repeating the Hub sale.
+                            $env:RETUBED_COOP_TRIAL_TRADE = '0'
+                            $env:RETUBED_COOP_TRIAL_TRADE_PARK = '0'
+                            $env:RETUBED_COOP_TRIAL_TRADE_LATE = '0'
+                        }
+                        $env:RETUBED_COOP_TRIAL_REJOIN = 'read'
+                        $env:RETUBED_COOP_TRIAL_MENU = '1'
+                        if ($env:RETUBED_COOP_TRIAL_COLD_RETURN -ne '1') { Start-Sleep -Seconds 30 }
+                        & $script -Pair -FacilityShuffle:$withShuffle -Campaign -HostAddress '127.0.0.1' -Session $fresh -Root $install
+                        $id = $fresh
+                    }
                 }
+            } catch {
+                # Signal only a failed guest job, never a planned shutdown between processes.
+                if ($failureMarker) { Set-Content -LiteralPath $failureMarker -Value 'failed' -ErrorAction SilentlyContinue }
+                throw
             }
-        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent, $Rifle.IsPresent, $FacilityShuffle.IsPresent
+        } -ArgumentList $PSCommandPath, "$Session", $Root, $Threat.IsPresent, $ReturnFire.IsPresent, $Revive.IsPresent, $Combat.IsPresent, $Handoff.IsPresent, $Pistol.IsPresent, $Magazine.IsPresent, $Campaign.IsPresent, $Bank.IsPresent, $Rifle.IsPresent, $FacilityShuffle.IsPresent, $failureMarker
     }
     & $python "$game\launch.py" @flags
     $gameExitCode = $LASTEXITCODE
@@ -251,7 +273,8 @@ try {
             Write-Host "PASS delivery payout $($log.Name)"
             return
         }
-        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_TRADE -eq '1') {
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_TRADE -eq '1' -and
+            $env:RETUBED_COOP_TRIAL_TRADE_PARK -ne '1') {
             if (!$log -or $log.LastWriteTime -lt $started -or
                 ($HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Trade] PASS loaded magazine, live chamber and suppressor preview' -Quiet)) -or
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Trade] PASS private stash sale' -Quiet) -or
@@ -1258,6 +1281,8 @@ try {
     }
 } finally {
     foreach ($name in $previous.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $previous[$name])
+        # Passing $null through a string parameter can leave an empty variable in PowerShell 7.
+        if ($null -eq $previous[$name]) { [Environment]::SetEnvironmentVariable($name, [NullString]::Value) }
+        else { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
     }
 }
