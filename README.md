@@ -32,14 +32,14 @@ mods load as usual.
 
 The lab scripts below still use separate disposable or co-op profiles.
 
-[Support LionManOfGod on Ko-fi](https://ko-fi.com/lionmanofgod) · [Test results](docs/Test-history.md) · [Known gaps](docs/Remaining-work.md)
+[Support LionManOfGod on Ko-fi](https://ko-fi.com/lionmanofgod) · [Test results](docs/Test-history.md) · [Known gaps](docs/Remaining-work.md) · [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle)
 
 ## Quick start for two players
 
 ### 1. Install on both PCs
 
-If you have the packaged zip, add it through the launcher's mod list on
-both PCs, press **Play**, pick a save and continue at step 2. The steps
+Download the zip from [Releases](https://github.com/LionManOfGod/RETUBED-Coop/releases)
+and add it through the launcher's mod list on both PCs, press **Play**, pick a save and continue at step 2. The steps
 below build the mod from source and start the separate lab profile.
 
 Each player needs a working Windows installation of RETUBED with BepInEx 5
@@ -196,8 +196,16 @@ See the [work and test plan](docs/Test-plan.md) for grouped checks and the [rema
 
 ### Facility Shuffle
 
-For a shuffled campaign, install the same Facility Shuffle 1.12.0 build at
-`ModDev/FacilityShuffle/FacilityShuffle.dll` under the game root on **each PC**.
+[Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) changes
+the facility order each run and adds tiered loot. It is a separate download.
+
+With the normal **Play** button, add the same [1.12.0 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.12.0)
+through the launcher's mod list on **each PC**. Turn it on for everyone or off
+for everyone. A copy compiled from source has a different build ID and
+cannot join the release build.
+
+For the lab scripts, put that release's DLL at
+`ModDev/FacilityShuffle/FacilityShuffle.dll` under the game root on each PC.
 Start each player with `./scripts/Start-Hub.ps1 -FacilityShuffle`. The host
 uses the normal campaign controls. Each PC uses the host's seed and stage
 choices to generate the same shuffled route. Keep the switch on when
