@@ -377,8 +377,9 @@ namespace RetubedCoop
 
         public void Publish(PoseSession session, long now, SharedItems shared, LevelRecycler recycler)
         {
-            if (primerTrial && ForeignTrial)
+            if (primerTrial && (ForeignTrial || LooseReconnectTrial))
             {
+                if (LooseReconnectTrial) looseTrialShared = shared;
                 foreignProbe = session.CanRemoveWearable;
                 if (RetryCartridgeTrial) retryCartridgeSession = session;
             }

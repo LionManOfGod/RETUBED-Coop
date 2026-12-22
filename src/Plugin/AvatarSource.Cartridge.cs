@@ -39,15 +39,21 @@ namespace RetubedCoop
 
             internal bool Covers(uint seq) => !Used && unchecked(seq-First) <= unchecked(Last-First);
 
+            internal bool MissingTop(Magazine original)
+            {
+                if (Used || !original || !ReferenceEquals(original,Original) ||
+                    original.RoundCount() != Saved.Length-1) return false;
+                for (int i=1; i<Saved.Length; i++)
+                    if (!Saved[i].Matches(original.RoundHolder.GetRound(i-1))) return false;
+                return true;
+            }
+
             internal bool MatchesMove(Magazine original,Magazine replacement)
             {
-                if (Used || !ReferenceEquals(original,Original) || !original || !replacement ||
-                    original == replacement || original.RoundCount() != Saved.Length-1 ||
+                if (!replacement || original == replacement || !MissingTop(original) ||
                     replacement.RoundCount() < 1 || replacement.RoundCount() > CartridgeLimit ||
                     !Saved[0].MatchesLive(replacement.RoundHolder.GetRound(0)))
                     return false;
-                for (int i=1; i<Saved.Length; i++)
-                    if (!Saved[i].Matches(original.RoundHolder.GetRound(i-1))) return false;
                 for (int i=1; i<replacement.RoundCount(); i++)
                 {
                     var round = replacement.RoundHolder.GetRound(i);

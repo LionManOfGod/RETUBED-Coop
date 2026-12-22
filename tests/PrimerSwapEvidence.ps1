@@ -17,7 +17,7 @@ $badHost = 'Invalid Host primer evidence.'
 $accepted = 0
 $rejected = 0
 
-function Test-PrimerReplay([string]$Fault,[string]$Expected,[switch]$Foreign,[switch]$Retry,[switch]$Loose) {
+function Test-PrimerReplay([string]$Fault,[string]$Expected,[switch]$Foreign,[switch]$Retry,[switch]$Loose,[switch]$Physical) {
     foreach ($role in 'Host','Guest') {
         $isGuest = $role -eq 'Guest'
         $root = [IO.Path]::GetFullPath("$fixture/build/lab/Pair$role")
@@ -141,6 +141,26 @@ function Test-PrimerReplay([string]$Fault,[string]$Expected,[switch]$Foreign,[sw
                 }
             } elseif ($Fault -eq 'hostRetry') { $event += $pending }
         }
+        if ($Physical -or $Fault -eq 'unexpectedPhysical') {
+            $probe = "[LooseReconnect] PASS preflight $identity original=LS wrappers=2 replacement=SLL"
+            $commit = "[LooseReconnect] PASS consumed $identity moved=1 twin=untouched replacement=SLL"
+            $applied = '[Gear] Cartridge applied seq=10 first=7 last=12'
+            if ($isGuest) {
+                $event = @($event[0..5]) + $probe + $event[6] + $applied + $commit + @($event[7..9])
+                switch ($Fault) {
+                    'noPhysical' { $event[6] = 'omitted' }
+                    'wrongPhysical' { $event[9] = $commit.Replace('-771','-772') }
+                    'noTwin' { $event[6] = $probe.Replace('wrappers=2','wrappers=1') }
+                    'lostTwin' { $event[9] = $commit.Replace('untouched','lost') }
+                    'wrongTail' { $event[6] = $probe.Replace('original=LS','original=SL') }
+                    'changedSpare' { $event[9] = $commit.Replace('SLL','LLS') }
+                    'duplicatePhysical' { $event += $commit }
+                    'earlyPhysical' { $event[6],$event[7] = $event[7],$event[6] }
+                    'stalePhysical' { $event[8] = $applied.Replace('seq=10','seq=6') }
+                    'latePhysical' { $event[8],$event[9] = $event[9],$event[8] }
+                }
+            } elseif ($Fault -eq 'hostPhysical') { $event += $commit }
+        }
         if ($Loose) {
             $spent = "[Spent] PASS roundtrip $identity chamber=spent order=LLS shots=0 original=live"
             $transfer = "[Loose] PASS copy $identity spent=ejected live=mag-breech-chamber-loose tail=LS wrappers=2 active=0 shots=0"
@@ -166,7 +186,7 @@ function Test-PrimerReplay([string]$Fault,[string]$Expected,[switch]$Foreign,[sw
         Set-Content -LiteralPath "$path.summary.txt" -Value $summary
     }
     try {
-        $output = @(& "$fixture/tests/CheckPrimerSwap.ps1" -ReplayLogs $files -ForeignMagazine:$Foreign -RetryCartridge:$Retry -RequireLoose:$Loose 6>&1 | ForEach-Object { "$_" })
+        $output = @(& "$fixture/tests/CheckPrimerSwap.ps1" -ReplayLogs $files -ForeignMagazine:$Foreign -RetryCartridge:$Retry -RequireLoose:$Loose -LooseReconnect:$Physical 6>&1 | ForEach-Object { "$_" })
     } catch {
         if (!$Expected -or $_.Exception.Message -cne $Expected) { throw }
         $script:rejected++
@@ -184,6 +204,9 @@ function Test-PrimerReplay([string]$Fault,[string]$Expected,[switch]$Foreign,[sw
     }
     if (@($output -ceq "PASS disposable M1911 chamber and loose cartridge identity, $identity profile=$pairId").Count -ne [int]$Loose.IsPresent) {
         throw 'Missing or unexpected disposable cartridge proof.'
+    }
+    if (@($output -ceq "PASS loose original removed and identical control retained, $identity profile=$pairId").Count -ne [int]$Physical.IsPresent) {
+        throw 'Missing or unexpected loose reconnect proof.'
     }
     $script:accepted++
 }
@@ -238,6 +261,17 @@ try {
     foreach ($fault in 'noSpent','noLoose','twoLoose','earlyLoose','lateLoose','wrongLooseGun',
         'wrongLooseMag','badLooseTail','noBreech','oneLoose','leakLoose','shotLoose','hostLoose') {
         Test-PrimerReplay $fault 'Invalid loose cartridge proof.' -Loose
+    }
+    Test-PrimerReplay -Physical -Loose
+    Test-PrimerReplay 'noCopy' 'Invalid loose cartridge proof.' -Physical
+    Test-PrimerReplay 'unexpectedPhysical' 'Unexpected loose reconnect evidence.' -Loose
+    Test-PrimerReplay 'hostPhysical' 'Unexpected loose reconnect evidence.' -Physical -Loose
+    foreach ($fault in 'noPhysical','wrongPhysical','noTwin','lostTwin','wrongTail','changedSpare',
+        'duplicatePhysical','earlyPhysical') {
+        Test-PrimerReplay $fault 'Invalid loose reconnect evidence.' -Physical -Loose
+    }
+    foreach ($fault in 'stalePhysical','latePhysical') {
+        Test-PrimerReplay $fault 'Invalid cartridge receipt sequence.' -Physical -Loose
     }
     Write-Host "PASS primer replay valid=$accepted rejected=$rejected"
 } finally {

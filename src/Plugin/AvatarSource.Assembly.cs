@@ -176,6 +176,17 @@ namespace RetubedCoop
             }
             if (original && original != current)
             {
+                // The replacement is already separate. Only an authenticated
+                // commit may retire a standalone live top from this exact gun.
+                if (!expected.HasValue && history[index].Parts.CanSeparate &&
+                    FindLooseTop(token,sequence.Value,gun,original,current,shared,out var movedLoose,out var wrapper))
+                {
+                    expected = ReadMountedParts(item,null,shared);
+                    ConsumeLooseTop(movedLoose,sequence.Value,wrapper,shared);
+                    CheckCartridgeAssembly();
+                    if (!PrivateMagazine(original,shared,true))
+                        throw new NativeGearPendingException("Transferred magazine changed during loose round removal.");
+                }
                 var body = original.GetComponent<Interactable>();
                 if (!body || shared.RegisteredItem(body))
                     throw new NativeGearPendingException("Missing private magazine for transferred gun.");

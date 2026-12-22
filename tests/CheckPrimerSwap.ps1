@@ -3,10 +3,12 @@ param(
     [switch]$ForeignMagazine,
     [switch]$RetryCartridge,
     [ValidateCount(2,2)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs,
-    [switch]$RequireLoose
+    [switch]$RequireLoose,
+    [switch]$LooseReconnect
 )
 $ErrorActionPreference = 'Stop'
 if ($RetryCartridge -and !$ForeignMagazine) { throw 'Cartridge retry requires -ForeignMagazine.' }
+if ($LooseReconnect -and $ForeignMagazine) { throw 'Choose either the loose round or the foreign magazine.' }
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
 . "$PSScriptRoot/SoloGuard.ps1"
@@ -33,6 +35,7 @@ if (!$PSBoundParameters.ContainsKey('ReplayLogs')) {
         RETUBED_COOP_TRIAL_DRAW_TETHER = '1'
         RETUBED_COOP_TRIAL_PRIMER_SWAP = '1'
     }
+    if ($LooseReconnect) { $settings.RETUBED_COOP_TRIAL_LOOSE_RECONNECT = '1' }
     if ($ForeignMagazine) { $settings.RETUBED_COOP_TRIAL_FOREIGN_MAGAZINE = '1' }
     if ($RetryCartridge) { $settings.RETUBED_COOP_TRIAL_RETRY_CARTRIDGE = '1' }
     try {
@@ -103,7 +106,7 @@ if (@($proof.Host -match '^\[Spent\]').Count -or
 }
 $loose = @($proof.Guest -match '^\[Loose\]')
 if (@($proof.Host -match '^\[Loose\]').Count -or
-    ((!$ReplayLogs -or $RequireLoose -or $loose.Count) -and
+    ((!$ReplayLogs -or $LooseReconnect -or $RequireLoose -or $loose.Count) -and
         ($spent.Count -ne 1 -or $loose.Count -ne 1 -or
          $loose[0] -cne "[Loose] PASS copy $identity spent=ejected live=mag-breech-chamber-loose tail=LS wrappers=2 active=0 shots=0" -or
          [Array]::IndexOf($proof.Guest,$loose[0]) -le [Array]::IndexOf($proof.Guest,$spent[0]) -or
@@ -136,23 +139,34 @@ $moves = @($proof.Guest -match '^\[Cartridge\]')
 if (@($proof.Host -match '^\[Cartridge\]').Count -or (!$ForeignMagazine -and $moves.Count)) {
     throw 'Unexpected cartridge evidence.'
 }
+$physical = @($proof.Guest -match '^\[LooseReconnect\]')
+if (@($proof.Host -match '^\[LooseReconnect\]').Count -or (!$LooseReconnect -and $physical.Count)) {
+    throw 'Unexpected loose reconnect evidence.'
+}
 $applied = @($proof.Guest -match '^\[Gear\] Cartridge applied')
-if (@($proof.Host -match '^\[Gear\] Cartridge applied').Count -or (!$ForeignMagazine -and $applied.Count)) {
+if (@($proof.Host -match '^\[Gear\] Cartridge applied').Count -or (!$ForeignMagazine -and !$LooseReconnect -and $applied.Count)) {
     throw 'Unexpected cartridge evidence.'
 }
 $retries = @($proof.Guest -match '^\[CartridgeRetry\]')
 if (@($proof.Host -match '^\[CartridgeRetry\]').Count -or (!$RetryCartridge -and $retries.Count)) {
     throw 'Unexpected cartridge retry evidence.'
 }
-if ($ForeignMagazine) {
+if ($ForeignMagazine -or $LooseReconnect) {
+    $probe = "[Cartridge] PASS preflight $identity original=LS replacement=LSLL controls=ok"
+    $done = "[Cartridge] PASS consumed $identity moved=1 replacement=SLL retry=unchanged"
+    if ($LooseReconnect) {
+        $moves = $physical
+        $probe = "[LooseReconnect] PASS preflight $identity original=LS wrappers=2 replacement=SLL"
+        $done = "[LooseReconnect] PASS consumed $identity moved=1 twin=untouched replacement=SLL"
+    }
     $clear = [Array]::IndexOf($proof.Guest,'[Disconnect] PASS removed guest pistol assembly.')
     if ($moves.Count -ne 2 -or
-        $moves[0] -cne "[Cartridge] PASS preflight $identity original=LS replacement=LSLL controls=ok" -or
-        $moves[1] -cne "[Cartridge] PASS consumed $identity moved=1 replacement=SLL retry=unchanged" -or
+        $moves[0] -cne $probe -or $moves[1] -cne $done -or
         [Array]::IndexOf($proof.Guest,$moves[0]) -le [Array]::IndexOf($proof.Guest,$sent[1]) -or
         [Array]::IndexOf($proof.Guest,$moves[0]) -ge $clear -or
         [Array]::IndexOf($proof.Guest,$moves[1]) -le $clear -or
         [Array]::IndexOf($proof.Guest,$moves[1]) -ge [Array]::IndexOf($proof.Guest,$sent[2])) {
+        if ($LooseReconnect) { throw 'Invalid loose reconnect evidence.' }
         throw 'Invalid foreign cartridge evidence.'
     }
     if ($applied.Count -ne 1 -or
@@ -189,6 +203,7 @@ if ($ForeignMagazine) {
         }
         Write-Host "PASS same-anchor cartridge retry anchor=$anchor seq=$seq token=$token"
     }
+    if ($LooseReconnect) { Write-Host "PASS loose original removed and identical control retained, $identity profile=$sessionId" }
     Write-Host "PASS transferred live cartridge removed once, $identity profile=$sessionId"
 }
 if ($loose.Count) { Write-Host "PASS disposable M1911 chamber and loose cartridge identity, $identity profile=$sessionId" }

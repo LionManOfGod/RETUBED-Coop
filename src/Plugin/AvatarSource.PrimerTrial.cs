@@ -184,7 +184,13 @@ namespace RetubedCoop
             if (!breech.ChamberRound() || breech.HasRound || !chamber.Loaded() ||
                 !top.MatchesLive(chamber.LoadedRound()) || !SameCartridges(magazine,rest,0))
                 throw new InvalidOperationException("Chamber failed to receive the live breech round.");
+            // The disposable copy is a second firearm in the guest scene.
+            // Query the same scene-wide guard used during actual reconciliation.
+            if (HasLoadedAlias(top.Data) != true)
+                throw new InvalidOperationException("Scene ownership missed the copied chamber round.");
             var live = Eject(top.Data,false);
+            if (HasLoadedAlias(top.Data) != false)
+                throw new InvalidOperationException("Cannot prove the ejected cartridge left all native holders.");
             var well = copy.GetMagazineWell(0);
             if (!casing || !casing.gameObject.activeInHierarchy || casing.hasBeenLoaded ||
                 casing.gameObject == live.gameObject || !ReferenceEquals(casing.roundData,spent) ||

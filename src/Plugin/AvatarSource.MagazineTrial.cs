@@ -24,6 +24,7 @@ namespace RetubedCoop
                     replacementTrialMagazine.currentMagazineWell || replacementTrialMagazine.RoundCount() != (primerTrial ? 3 : 1) ||
                     replacementTrialMagazine.GetComponent<SerializableObjectRoot>().InstanceSeed != swapSeed)
                     throw new InvalidOperationException("Reconciliation left the wrong magazine after the offline swap.");
+                if (LooseReconnectTrial) VerifyLooseReceipt();
                 if (ForeignTrial) VerifyForeignReceipt();
                 if (primerTrial) VerifyTrialPrimers(true);
                 else Debug.Log("[Disconnect] PASS removed original three-round magazine and kept same-seed one-round replacement.");
@@ -64,7 +65,12 @@ namespace RetubedCoop
                      !(bool)HarmonyLib.AccessTools.Method(typeof(MagazineWell),"LockMagazine").Invoke(well,new object[] { true })))
                     throw new InvalidOperationException("Failed to lock the offline replacement magazine.");
                 swappedTrialMagazine = true;
-                if (ForeignTrial) CheckForeignContents();
+                if (LooseReconnectTrial)
+                {
+                    VerifyTrialPrimers(false);
+                    BeginLooseReceipt();
+                }
+                else if (ForeignTrial) CheckForeignContents();
                 else if (primerTrial) VerifyTrialPrimers(false);
                 else Debug.Log($"[Disconnect] Offline magazine swap seed={swapSeed} original=3 replacement=1");
             }
