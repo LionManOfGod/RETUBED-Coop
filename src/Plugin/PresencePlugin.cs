@@ -398,8 +398,8 @@ namespace RetubedCoop
                             if (handoff != null) handoff.ShotTrial = new OrderCreditTrial();
                         }
                         if (campaign != null && !session.Sandbox)
-                            deliveries = new OrderDeliveries(shared,session,clock,smoke && pair && !session.Playing && !returned &&
-                                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") == "1");
+                            deliveries = new OrderDeliveries(shared,session,clock,smoke && pair && !session.Playing && !returned ?
+                                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GIVE") : null);
                         if (campaign != null && !session.Sandbox)
                             greetings = new OrderGreetings(session,clock,targets,smoke && !session.Playing && !returned &&
                                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GREETING") == "1");
@@ -507,7 +507,7 @@ namespace RetubedCoop
 
                 wrist?.Tick(session, now, greetings);
                 if (!menu || !guest || arrived) stashPanel?.Update(player, now, station?.Panel);
-                if (smoke && stashPanel?.Verified == true) deliveries?.Test(now,stashPanel.Redrawn);
+                if (smoke && stashPanel?.Verified == true) deliveries?.Test(now,stashPanel.Redrawn,storage,orders);
                 if (smoke && !returned && stashPanel != null)
                     campaign.TrialStashDone = deliveries?.Ready != false && difficulty.Ready && (guest || greetings?.Ready != false) && !TradeTrial && StoreRestart == null && PayoutRestart == null && (RejoinTrial != null || stores?.Testing != true && stashPanel.Verified && (guest || !HandoffTrial.TravelTrial ||
                         shared.States().Any(s => s.Owner != 0 && s.Owner != session.LocalId &&
@@ -677,6 +677,18 @@ namespace RetubedCoop
                         voice.Dispose();
                         voice = null;
                     }
+                }
+                if (deliveries?.RewardTrial == true)
+                {
+                    if (!deliveries.Paid || !session.HasPage || session.LocalBalance != 26 || session.StashCount != 2 ||
+                        session.Earned.Meat != 6 || session.Earned.Metal != 8 || session.Earned.Mustard != 10 ||
+                        session.EarnedXP < 14) return;
+                    if (hubVerifiedAt == 0) hubVerifiedAt = now + (guest ? 1800 : 4200);
+                    if (now < hubVerifiedAt) return;
+                    Logger.LogInfo("[Delivery] PASS personal reward page after native handoff");
+                    StopSession();
+                    StartCoroutine(QuitAfterCleanup());
+                    return;
                 }
                 if (TradeTrial && StoreRestart is "write" or "read")
                 {

@@ -6,6 +6,12 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 60 delivery payouts
+
+- **Desktop pair.** Host `player_20261221_180501.log` and guest `player_20261221_180513.log` ran the paired campaign Hub with `RETUBED_COOP_TRIAL_GIVE=reward` and seed −2000510018. The guest offered shared containers 6 and 4 to Foremeat in succession. The game scheduled each pickup, registered one Give event per assignment and completed the corresponding task. Both logs were free of exceptions.
+- **Persistence and replay.** The trial reopened both accounts before and after replaying the script and running-list callbacks. For each delivery each account gained 13 cash, 7 XP, 3 meat, 4 metal, 5 mustard and one identical serialized item. Both personal pages reflected the two payouts. The second assignment reused the template with a fresh receipt. Replaying the first assignment while the second was active preserved the new task and receipt.
+- **Limits.** This uses a generated task with a controlled delivery objective and reward, staged items and scripted poses. An unmodified campaign assignment, simultaneous donors, headset input and a disconnect during delivery remain unverified.
+
 ## Protocol 60 guest item handoff
 
 - **Desktop pair.** Run `./scripts/Start-Hub.ps1 -Pair -Campaign` with `RETUBED_COOP_TRIAL_GIVE=1` and `RETUBED_COOP_TRIAL_SEED=-2000510018`. Clear both afterward. The host stages the loose redrawn container beside Foremeat. The guest grips it, keeps it close, then extends it. A disposable generic Give objective uses the native item chooser, priority probe and take tick on Foremeat's brain.

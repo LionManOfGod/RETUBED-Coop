@@ -211,6 +211,29 @@ try {
     if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_GIVE -eq 'reward') {
+            if (!$log -or $log.LastWriteTime -lt $started -or
+                !(Select-String -LiteralPath "$($log.FullName).summary.txt" -Pattern '^exceptions: 0 ' -Quiet) -or
+                !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Delivery] PASS personal reward page after native handoff' -Quiet)) {
+                throw "Missing clean delivery payment in $log"
+            }
+            if (!$HostAddress) {
+                $peer = Get-ChildItem "$project\build\lab\PairGuest\logs" -Filter 'player_*.log' |
+                    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                $given = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Delivery\] PASS native delivery paid both accounts once for shared offer (\d+)$')
+                $retired = @(Select-String -LiteralPath $peer.FullName -Pattern '^\[Delivery\] PASS guest retired shared offer (\d+)$')
+                if ($given.Count -ne 2 -or $retired.Count -ne 2 -or
+                    $given[0].Matches[0].Groups[1].Value -eq $given[1].Matches[0].Groups[1].Value -or
+                    $given[0].Matches[0].Groups[1].Value -ne $retired[0].Matches[0].Groups[1].Value -or
+                    $given[1].Matches[0].Groups[1].Value -ne $retired[1].Matches[0].Groups[1].Value -or
+                    !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Delivery] PASS prior completion preserved the next assignment.' -Quiet) -or
+                    @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] Full payout players=2 items=1 money=13 XP=7').Count -ne 2) {
+                    throw 'Expected two distinct NPC takes with one shared payout each.'
+                }
+            }
+            Write-Host "PASS delivery payout $($log.Name)"
+            return
+        }
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_TRADE -eq '1') {
             if (!$log -or $log.LastWriteTime -lt $started -or
                 ($HostAddress -and !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Trade] PASS loaded magazine, live chamber and suppressor preview' -Quiet)) -or

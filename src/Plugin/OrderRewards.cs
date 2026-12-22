@@ -19,6 +19,44 @@ namespace RetubedCoop
         private readonly CampaignOrders orders;
         private readonly Dictionary<Data,string> instances = new Dictionary<Data,string>();
 
+        // CreateWorkOrder starts the NPC script on the source and puts a
+        // separate copy on the running list. Either can finish first.
+        private sealed class Pair
+        {
+            internal Data Script, Listed;
+            internal bool Closing;
+            internal string Receipt;
+        }
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Data,Pair> pairs = new();
+
+        private static void Created(Data __0,Data __result)
+        {
+            var owner = current;
+            if (owner?.storage == null || owner.session.Sandbox || __result == null ||
+                !__0.isProcGen || ReferenceEquals(__0,__result)) return;
+            var pair = new Pair { Script=__0, Listed=__result };
+            owner.pairs.Remove(__0);
+            owner.pairs.Add(__0,pair);
+            owner.pairs.Add(__result,pair);
+        }
+
+        private static bool Begin(Data __0,ref Pair __state)
+        {
+            if (current == null || !current.pairs.TryGetValue(__0,out var pair)) return true;
+            if (pair.Closing) return false;
+            pair.Closing = true;
+            __state = pair;
+            return true;
+        }
+
+        private static void End(Data __0,Pair __state,Exception __exception)
+        {
+            if (__state == null) return;
+            if (__exception != null) { __state.Closing = false; return; }
+            var other = ReferenceEquals(__0,__state.Script) ? __state.Listed : __state.Script;
+            if (!other.isCompleted) other.FinishWorkOrder();
+        }
+
         internal OrderRewards(PoseSession session, CampaignStorage storage, CampaignOrders orders)
         {
             this.session = session;
@@ -27,7 +65,11 @@ namespace RetubedCoop
             current = this;
             try
             {
+                hooks.Patch(AccessTools.Method(typeof(WorkOrderManager),"CreateWorkOrder",new[] { typeof(Data) }),
+                    postfix:new HarmonyMethod(typeof(OrderRewards),nameof(Created)));
                 hooks.Patch(AccessTools.Method(typeof(WorkOrderManager), "CompleteWorkOrder", new[] { typeof(Data) }),
+                    prefix:new HarmonyMethod(typeof(OrderRewards),nameof(Begin)),
+                    finalizer:new HarmonyMethod(typeof(OrderRewards),nameof(End)),
                     transpiler: new HarmonyMethod(typeof(OrderRewards), nameof(Route)));
             }
             catch { Dispose(); throw; }
@@ -64,7 +106,9 @@ namespace RetubedCoop
             string receipt = order.woRef.RefId;
             if (order.isProcGen || string.IsNullOrEmpty(receipt))
             {
-                if (!owner.instances.TryGetValue(order, out receipt))
+                if (owner.pairs.TryGetValue(order,out var pair))
+                    receipt = pair.Receipt ??= owner.orders.PreparePayout(order);
+                else if (!owner.instances.TryGetValue(order, out receipt))
                     owner.instances.Add(order, receipt = owner.orders.PreparePayout(order));
             }
             owner.storage.Award(receipt, order.reward, loot);

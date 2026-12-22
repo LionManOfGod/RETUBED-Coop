@@ -171,6 +171,15 @@ tries the write immediately. Another procedural assignment cannot commit
 until its own receipt is durable. The buffer cannot survive process exit
 during a complete storage outage.
 
+The native generator starts a script with the original task and puts a
+copy on the running list. The host links these two objects at creation.
+The first completion closes both and uses one payout receipt. A duplicate
+callback is skipped before native loot generation, task removal or unlocks,
+even when another assignment now uses the same template. An exception
+during completion permits a retry with the same receipt. The link lasts
+only as long as the in-memory task objects. Checkpoint receipts cover
+fresh objects created after a restart.
+
 Named story receipts use the work order reference. Generated orders use
 one receipt per saved assignment. The co-op checkpoint stores a parallel
 array of receipt IDs in native template list order. The host validates its

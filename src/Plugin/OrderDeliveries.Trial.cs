@@ -13,17 +13,25 @@ namespace RetubedCoop
         private readonly bool testing;
         private bool done, taken, tucked, rejected;
         private long holdAt;
-        private uint redrawn;
+        private uint redrawn, secondItem;
+        private bool releaseGrip;
         private uint testId;
         private long began, handoff;
         private SosigNPCConversationRuntime target;
         private OrderCreditTrial objective;
         private Take behavior;
         private Interactable testItem;
-        internal bool Ready => !testing || done;
+        internal bool RewardTrial { get; }
+        internal bool Paid => RewardTrial && done;
+        internal bool Ready => !testing || (!RewardTrial && done);
 
         internal PoseFrame Reach(PoseFrame frame)
         {
+            if (releaseGrip)
+            {
+                releaseGrip = false;
+                return shared.Request(frame,false,false);
+            }
             if (!testing || !target || done || redrawn == 0) return frame;
             var state = shared.States().FirstOrDefault(s => s.Id == redrawn);
             if (state.Id == 0) return frame;
@@ -39,12 +47,19 @@ namespace RetubedCoop
             return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,head,hand),false,true);
         }
 
-        internal void Test(long now,uint itemId)
+        internal void Test(long now,uint itemId,CampaignStorage storage,CampaignOrders orders)
         {
             if (!testing || done) return;
+            if (RewardTrial)
+            {
+                if (secondItem == 0)
+                    secondItem = shared.States().FirstOrDefault(s => s.Id != 0 && s.Id != itemId &&
+                        shared.Catalog[s.Content].name == "MetalContainer_Small").Id;
+                if (round == 1) itemId = secondItem;
+            }
             redrawn = itemId;
             if (began == 0) began = now;
-            if (now-began > 18000) throw new InvalidOperationException($"NPC handoff timed out item={testId} taken={taken}.");
+            if (now-began > (RewardTrial ? 55000 : 18000)) throw new InvalidOperationException($"NPC handoff timed out item={testId} taken={taken}.");
             if (!target)
             {
                 target = Object.FindObjectsByType<SosigNPCConversationRuntime>(FindObjectsSortMode.None)
@@ -55,11 +70,19 @@ namespace RetubedCoop
             {
                 if (testId != 0 && shared.Retired(testId) && !shared.States().Any(s => s.Id == testId))
                 {
-                    done = true;
                     Debug.Log($"[Delivery] PASS guest retired shared offer {testId}");
+                    if (RewardTrial && round == 0)
+                    {
+                        if (secondItem == 0 || secondItem == testId) throw new InvalidOperationException("Missing second delivery fixture.");
+                        round++;
+                        testId = 0;
+                        releaseGrip = true;
+                    }
+                    else done = true;
                 }
                 return;
             }
+            if (RewardTrial && listed != null) { VerifyPayout(storage,orders,now); return; }
             if (!behavior)
             {
                 var s = shared.States().FirstOrDefault(o => o.Id == itemId);
@@ -76,6 +99,11 @@ namespace RetubedCoop
                 }
                 if (s.Owner == session.LocalId || s.Hand != Side.Right) return;
                 testId = s.Id;
+                if (RewardTrial)
+                {
+                    if (now-began >= 5000) StartPayout(storage,orders);
+                    return;
+                }
                 objective = new OrderCreditTrial();
                 behavior = ScriptableObject.CreateInstance<Take>();
                 behavior.brain = target.npc.Sosig.brain;
@@ -120,6 +148,7 @@ namespace RetubedCoop
 
         private void EndTrial()
         {
+            if (RewardTrial && Singleton<EventTracker>.I) Singleton<EventTracker>.I.OnEventTracked.RemoveListener(ObserveGive);
             objective?.Dispose();
             if (behavior) Object.Destroy(behavior);
         }

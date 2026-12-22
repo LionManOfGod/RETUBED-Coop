@@ -24,12 +24,13 @@ namespace RetubedCoop
         private bool dispatching;
         private (Take Npc, Interactable Body, ItemDef Item, ulong Owner) offer;
 
-        internal OrderDeliveries(SharedItems shared,PoseSession session,System.Diagnostics.Stopwatch clock,bool trial)
+        internal OrderDeliveries(SharedItems shared,PoseSession session,System.Diagnostics.Stopwatch clock,string trial)
         {
             this.shared = shared;
             this.session = session;
             this.clock = clock;
-            testing = trial;
+            RewardTrial = trial == "reward";
+            testing = RewardTrial || trial == "1";
             try
             {
                 foreach (var method in new[] {nameof(Take.PriorityTick),nameof(Take.Tick)})

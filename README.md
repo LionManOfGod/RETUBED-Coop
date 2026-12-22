@@ -480,6 +480,13 @@ temporarily hides tutorial rows on the host only. The guest keeps the
 fresh tutorial profile and must still see the host’s story.
 Clear the trial variables afterward.
 
+To test NPC deliveries, set `RETUBED_COOP_TRIAL_SEED=-2000510018` and
+`RETUBED_COOP_TRIAL_GIVE=reward` before running
+`./scripts/Start-Hub.ps1 -Pair -Campaign`. This Hub trial runs two
+assignments with the same template, checks a guest handoff for each and
+reopens both accounts to verify the rewards. Use `1` instead of `reward`
+for the separate rejection and travel trial. Clear both variables afterward.
+
 For the desktop attribution test, set `RETUBED_COOP_TRIAL_ACTOR=1`,
 `RETUBED_COOP_TRIAL_HEAL=1` and `RETUBED_COOP_TRIAL_SEED=-2000510018`
 before running `./scripts/Start-Hub.ps1 -Pair -Campaign`. Clear these
