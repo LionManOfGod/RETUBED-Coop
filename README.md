@@ -123,11 +123,12 @@ exclude it from backups, shared logs and support bundles. Delete it
 while the game is closed to forget the previous level.
 
 With the game closed, run these commands from the co-op project directory.
-Choose a new filename for each export.
+Save each export in a private folder outside the checkout. The examples use your home folder and a unique name for each run.
 
 ```powershell
-./scripts/Export-Coop.ps1 -Mode Backup -Destination ./private-backup.zip
-./scripts/Export-Coop.ps1 -Mode Support -Destination ./support.zip
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+./scripts/Export-Coop.ps1 -Mode Backup -Destination (Join-Path $HOME "private-backup-$stamp.zip")
+./scripts/Export-Coop.ps1 -Mode Support -Destination (Join-Path $HOME "support-$stamp.zip")
 ```
 
 Keep the backup private. It includes accounts and campaign saves. The support

@@ -3,6 +3,20 @@ $ErrorActionPreference = 'Stop'
 $export = Join-Path $PSScriptRoot '../scripts/Export-Coop.ps1'
 $lab = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ("coop-export-" + [guid]::NewGuid()))).FullName
 try {
+    # Check the repository's rules in isolation, independent of local excludes.
+    $fixture = [IO.Directory]::CreateDirectory("$lab/checkout").FullName
+    git -C $fixture init --quiet
+    if ($LASTEXITCODE) { throw 'Cannot create disposable Git checkout.' }
+    Copy-Item -LiteralPath "$PSScriptRoot/../.gitignore" -Destination $fixture
+    foreach ($name in 'private-backup.zip','support.ZIP','backups/slot.zip.123.tmp',
+        'guest.ticket','coop/guest.ticket.new','coop/guest.ticket.bak','coop/GUEST.TICKET.bak','coop/player.id',
+        'coop/slot-1/host/test.account','coop/slot-1/host/test.account.deposit') {
+        $rule = git -C $fixture -c core.ignoreCase=false check-ignore -v --no-index -- $name
+        if ($LASTEXITCODE -ne 0 -or $rule -notmatch '^\.gitignore:') {
+            throw "Private file could be staged by default: $name"
+        }
+    }
+    Write-Host 'PASS repository excludes exports, partial archives, player accounts and return tickets.'
     [IO.Directory]::CreateDirectory("$lab/coop/slot-1/host") | Out-Null
     [IO.Directory]::CreateDirectory("$lab/logs") | Out-Null
     [IO.File]::WriteAllText("$lab/coop/player.id",'private profile')
