@@ -21,6 +21,7 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, RemoteTarget> targets;
         private readonly Stopwatch clock;
         private readonly bool orderTrial;
+        private readonly Func<ShotRequest,ExtractedItem.Mount,bool?> directMuzzle;
         internal readonly Func<FirearmBase,uint> GunToken;
         private readonly List<(RemoteTrack Track, ShotRequest Shot, long Deadline, uint Generation, bool Devices)> awaitingPose = new();
         private struct Volley
@@ -44,6 +45,7 @@ namespace RetubedCoop
             this.targets = targets;
             this.clock = clock;
             this.orderTrial = orderTrial;
+            directMuzzle = IsDirectMuzzle;
             GunToken = gunToken;
             if (guest)
             {
@@ -135,7 +137,7 @@ namespace RetubedCoop
         {
             var track = session.Tracks[shot.Player];
             bool held = session.OwnsShot(shot);
-            if (held && !session.AwaitingShotDevices(shot,false)) Spawn(shot);
+            if (held && !session.AwaitingShotDevices(shot,false,directMuzzle)) Spawn(shot);
             else if (awaitingPose.Count < 64 && (held || session.AwaitingDraw(shot,track)))
                 awaitingPose.Add((track, shot, clock.ElapsedMilliseconds + 250, RangeScores.ShotGeneration, held));
         }
@@ -218,7 +220,7 @@ namespace RetubedCoop
                     if (!session.AwaitingDraw(shot,track)) awaitingPose.RemoveAt(i);
                     continue;
                 }
-                if (session.AwaitingShotDevices(shot,entry.Devices))
+                if (session.AwaitingShotDevices(shot,entry.Devices,directMuzzle))
                 {
                     entry.Devices = true;
                     awaitingPose[i] = entry;

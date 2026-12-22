@@ -21,9 +21,11 @@ namespace RetubedCoop
         // A device can be fitted after the last sample, or detached before a
         // delayed shot arrives. Only a fresh pre-shot contradiction starts a
         // wait. Once waiting, require actual evidence before the shot expires.
-        internal bool AwaitingShotDevices(ShotRequest shot, bool waiting)
+        internal bool AwaitingShotDevices(ShotRequest shot, bool waiting,
+            System.Func<ShotRequest,ExtractedItem.Mount,bool?> directMuzzle = null)
         {
-            if (shot.Modifiers[0] == 0) return false;
+            bool bare = shot.Modifiers[0] == 0;
+            if (bare && directMuzzle == null) return waiting;
             if (!tracks.TryGetValue(shot.Player,out var track) ||
                 !looks.TryGetValue(shot.Player,out var look) || !track.HasCurrentOutfit(look) ||
                 !personalGear.TryGetValue(shot.Player,out var slots)) return waiting;
@@ -43,7 +45,17 @@ namespace RetubedCoop
                 item = candidate;
             }
             if (item.Content != shot.Weapon || item.Snapshot?.Gun == null) return waiting;
-            return !ContainsDeviceChain(item.Snapshot.Gun.Mounts,shot.Modifiers);
+            var mounts = item.Snapshot.Gun.Mounts;
+            if (!bare) return !ContainsDeviceChain(mounts,shot.Modifiers);
+            // A bare claim contradicts a known device on this barrel. A
+            // missing catalog entry cannot prove a detach once we are waiting.
+            foreach (var part in mounts)
+            {
+                if (part.Parent != 0) continue;
+                bool? device = directMuzzle(shot,part);
+                if (device ?? waiting) return true;
+            }
+            return false;
         }
     }
 }

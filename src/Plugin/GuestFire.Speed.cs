@@ -8,6 +8,13 @@ using UnityEngine;
 
 namespace RetubedCoop
 {
+    internal sealed partial class PrivateExtraction
+    {
+        // Use exactly the same socket ordering as the private weapon snapshot.
+        internal static int MuzzleSocketIndex(GameObject root,AttachmentMount mount) =>
+            Array.IndexOf(Sockets(root),mount);
+    }
+
     internal sealed partial class GuestFire
     {
         private readonly uint[] devices = new uint[ShotModifiers.MaxDevices];
@@ -28,6 +35,7 @@ namespace RetubedCoop
         private sealed class Profile
         {
             internal float Length;
+            internal int MuzzleSocket = -1;
             internal readonly HashSet<RoundTypeDef> Rounds = new HashSet<RoundTypeDef>();
             internal MuzzleDeviceProperties Properties;
             internal readonly HashSet<MountTypeDef> Accepts = new HashSet<MountTypeDef>();
@@ -64,6 +72,9 @@ namespace RetubedCoop
                         if (type.TryGetAsset(out var asset) && asset) profile.Rounds.Add(asset);
                     profile.Length = barrel.Length();
                     profile.AddMount(barrel.muzzleAttachmentMount);
+                    if (barrels.Length == 1 && barrel.muzzleAttachmentMount &&
+                        handle.Object.TryGetComponent<SelfLoadingFirearm>(out _))
+                        profile.MuzzleSocket = PrivateExtraction.MuzzleSocketIndex(handle.Object,barrel.muzzleAttachmentMount);
                     if (barrel.hasDefaultMuzzle) profile.Properties = barrel.defaultMuzzle;
                 }
                 else
@@ -84,6 +95,18 @@ namespace RetubedCoop
                 return cache[key] = null;
             }
             finally { handle?.Release(); }
+        }
+
+        private bool? IsDirectMuzzle(ShotRequest shot,ExtractedItem.Mount part)
+        {
+            var barrel = Resolve(shot.Weapon,true,shot.Barrel);
+            if (barrel == null || barrel.MuzzleSocket < 0) return null;
+            if (part.Socket != barrel.MuzzleSocket) return false;
+            // Resolve only recognizes an Attachment with a native MuzzleDevice.
+            // A sight or support on a different socket never enters this path.
+            var device = Resolve(part.Item,false);
+            if (device == null) return null;
+            return barrel.Accepts.Overlaps(device.Fits);
         }
 
         private float Speed(ShotRequest shot, ItemRoundDef round)

@@ -139,7 +139,8 @@ namespace RetubedCoop
         public HandoffTrial(bool pistol, bool reload) { this.pistol = pistol; this.reload = reload; }
         private bool sawLive, sawShot;
         private Interactable item;
-        private long started, granted, recovered;
+        private long started, granted, recovered, floorWait;
+        private bool waitingForFloor;
         private TrackedPose initial;
         private uint id, epoch;
         private bool moved, released, offered;
@@ -181,7 +182,11 @@ namespace RetubedCoop
             var point = eye + new Vector3(-.65f, 1, -1.1f);
             if (!Physics.Raycast(point, Vector3.down, out var floor, 3f,
                 Singleton<AIManager>.I.environmentLayerMask & ~(1 << 11), QueryTriggerInteraction.Ignore))
-                throw new InvalidOperationException("No handoff surface.");
+            {
+                waitingForFloor = true;
+                return null;
+            }
+            waitingForFloor = false;
             if (tube != null) return tube.Spawn(floor.point + Vector3.up*.3f);
             if (rifle)
                 return Items.SpawnItem(new CombatItems().TrialItem("extref://footlong.base/M4A1"),
@@ -451,7 +456,19 @@ namespace RetubedCoop
                     if (guest) { pinSession = session; session.BlastReceived += SawBlast; }
                     else Footlong.PortCompat.PortGameEvents.Explosion += NativeBlast;
                 }
-                if (!guest) item = Spawn(player.Head.position);
+                if (!guest) { floorWait = now; waitingForFloor = true; }
+            }
+            if (!guest && waitingForFloor)
+            {
+                // The guest may connect before the Hub colliders are active.
+                // Never spawn in midair or register the trial callbacks twice.
+                item = Spawn(player.Head.position);
+                if (waitingForFloor)
+                {
+                    if (now - floorWait < 3000) return false;
+                    throw new InvalidOperationException($"No handoff surface after 3 s at eye={player.Head.position} mask={Singleton<AIManager>.I.environmentLayerMask}.");
+                }
+                started = now;
             }
             if (now - started > (rifle ? 20000 : 15000))
                 throw new TimeoutException($"Handoff failed. Count={shared.Count}, grenade={shared.Last.Grenade}, cap={shared.Last.CapProgress}, blast={blastSeen}, granted={granted}, moved={moved}, released={released}");
