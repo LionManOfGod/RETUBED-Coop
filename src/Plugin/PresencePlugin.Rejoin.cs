@@ -111,6 +111,7 @@ namespace RetubedCoop
             if (beforeGuest == null) beforeGuest = CampaignOrders.Snapshot(Singleton<WorkOrderManager>.I);
             Connect(bind,new IPEndPoint(IPAddress.Parse(ticket.Host),ticket.Port),ticket.Session,true);
             session.BeginRejoin(ticket,now);
+            RememberTradePeer(ticket);
             campaign.Rejoining = ticket;
             arrived = true;
             Logger.LogInfo("[Rejoin] Checking parked guest.");

@@ -2,6 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 65 host pickup
+
+`./tests/GuestRestart.ps1 -TradePark -VerifyDrops -HostPickup` on 2026-12-21 used a disposable desktop pair with normal startup. After the buyer quit, the host waited for the shared pistol to become a free physical item. A scripted native right-hand grab took the pistol before the replacement guest joined. The trigger was blocked on that instance. The host checked the original fingerprint, ownership and zero shots. The replacement used its own ticket and two advancing shared item states to check the host's hand, live chamber, magazine, three rounds and suppressor. It received no private copy. The host retained the complete serialized proof, including seeds that are absent from guest item packets.
+
+- Host 221631, buyer 221643 and replacement 221800 passed with a 62,663 ms gap. Purchased seed 1406050756 moved from Hub ID 5 to facility ID 36. Pocket epoch 2 became epoch 3 at release. The host held ID 36 at epoch 3 across the return. The eight private drops included the buyer's other loaded pistol, seed -1474775774.
+- A repeat with host 221847, buyer 221859 and replacement 222014 passed at 62,112 ms. Purchased seed -1715210638 moved from Hub ID 6 to facility ID 36. Both peers confirmed the host's right-hand lease at epoch 3, with no shots or second copy.
+
+In an earlier attempt (221450 and 221502) the host lost the restored item reference before the guest could holster it. No takeover ran in that attempt. The revised trial starts the hand in front of the player and logs driven items lost during scene updates. The cause remains unconfirmed. This is a scripted two-player pickup. Natural headset reach, a third peer, live fire after pickup and persistence after host shutdown remain unverified.
+
+Plugin SHA256 `EB0224B75A92CA2838A0A19306EDBB752CFB088E51B3462D9265A06815F6CFEF`.
+
 ## Protocol 65 parked trade
 
 On 2026-12-21 a disposable desktop pair used Upper Reach, seed -2000510018, layout 6B28D79E. The guest reviewed the host's loaded M1911A1, bought it for 10 and attempted withdrawal while the buyer's account was locked. The failed attempt left both accounts and shared objects unchanged. The retry debited the purchased record once. The host compared the root, magazine and suppressor seeds with the sale record. A fingerprint over the captured assembly, including its live chamber and three live magazine rounds, followed the gun across travel. Each trial also carried a separate private M1911A1.

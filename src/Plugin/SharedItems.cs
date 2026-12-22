@@ -768,6 +768,9 @@ namespace RetubedCoop
                 if (!item || !item.gameObject.activeInHierarchy || !item.Rigidbody || item.IsCompoundBody ||
                     (item.Root.throwable && item.Root.throwable.Storable && item.Root.throwable.Storable.IsInStorage))
                 {
+                    if (scripted && body.Driven && body.Lease.Owner != 0)
+                        Debug.LogWarning($"[Carry] Lost driven item id={body.Lease.Id} hand={body.Lease.Hand} " +
+                            (item ? $"active={item.gameObject.activeInHierarchy} physics={(bool)item.Rigidbody} compound={item.IsCompoundBody}" : "destroyed"));
                     if (!item && body.Grenade != null) NotifyConsumed(body.Lease.Id);
                     body.Thrower = null;
                     Restore(item, body, false);

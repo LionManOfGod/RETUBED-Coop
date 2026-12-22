@@ -700,6 +700,7 @@ namespace RetubedCoop
                     if (!guest && session.Playing && carried.Count > 0) shared.Unpack(carried, now, storage);
                     sandboxItems?.Update(now);
                     shared.Update(now, smoke);
+                    if (guest && !TradePeerReady) ObserveTradePeer(now);
                     if (!guest && TradePark) tradePark.Update(session,storage,shared,now);
                     bank?.Update(now);
                     personal?.Update(session);
@@ -873,7 +874,7 @@ namespace RetubedCoop
                     {
                         if (session.Tracks.Count == 0 || (guest ? !session.LocalHealth.HasValue :
                             session.RouteChanges < (RepeatHandsTrial ? 2 : 1) || session.Accepted < resumedPackets + 20)) return;
-                        if (guest && now < 1000 + rejoinedAt) return;
+                        if (guest && (now < 1000 + rejoinedAt || !TradePeerReady)) return;
                         if (ParkedRewardTrial && guest)
                         {
                             if (session.RewardId == Guid.Empty || session.LocalBalance < 5 || session.EarnedXP < 2 ||
@@ -1533,6 +1534,7 @@ namespace RetubedCoop
             bank = null;
             sandboxItems?.Dispose();
             sandboxItems = null;
+            tradePark.CleanupPickup();
             shared?.Dispose();
             shared = null;
             fire?.Dispose();

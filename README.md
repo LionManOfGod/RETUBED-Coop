@@ -1033,6 +1033,16 @@ startup can miss the deadline and trigger ordinary world drops.
 Use `-EarlyReturn` with the standard late restart to test a brief tracking
 outage in the original process before it quits.
 
+Use `./tests/GuestRestart.ps1 -TradePark -ColdReturn -ShortSlides` to
+buy a loaded pistol, retry a blocked withdrawal, travel with it and
+recover the shared belt pocket before expiry. Run
+`./tests/GuestRestart.ps1 -TradePark -VerifyDrops` separately for a
+late return. Add `-HostPickup` to the late case to have the host take
+the released pistol while the guest is absent. The host uses a scripted
+native grab with the trigger blocked. The replacement guest must observe
+that same weapon ID and ownership change. The verifier reads both accounts
+afterward. These tests require an idle disposable desktop lab.
+
 Run `./tests/GuestRestart.ps1 -HandStacks` to carry two coins in each hand
 on both players through the first level change. This trial checks the
 remote models and each hand's coin identities before the guest restarts.

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($PSBoundParameters.ContainsKey('VerifyUntil') -and
@@ -20,7 +20,11 @@ if ($TradePark -and ((!$VerifyDrops -and !($ColdReturn -and $ShortSlides)) -or
     $EarlyReturn -or $SecondFacility -or $Stacks -or $PrivateGrid -or $OfflineHost -or $ParkedReward)) {
     throw 'Use -TradePark with either -ColdReturn -ShortSlides or -VerifyDrops and no other trial switches.'
 }
+if ($HostPickup -and !($TradePark -and $VerifyDrops)) {
+    throw 'Use -HostPickup only with -TradePark -VerifyDrops.'
+}
 $variables = @{
+    RETUBED_COOP_TRIAL_TRADE_PICKUP = [int]$HostPickup.IsPresent
     RETUBED_COOP_TRIAL_TRADE = [int]$TradePark.IsPresent
     RETUBED_COOP_TRIAL_TRADE_PARK = [int]$TradePark.IsPresent
     RETUBED_COOP_TRIAL_TRADE_LATE = [int]($TradePark -and $VerifyDrops)
@@ -48,7 +52,7 @@ if ($TradePark) {
     }
 }
 
-function Assert-ParkedTrade($logs, [switch]$Late) {
+function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup) {
     $server = @(Get-Content -LiteralPath $logs[0].FullName)
     $writer = @(Get-Content -LiteralPath $logs[1].FullName)
     $reader = @(Get-Content -LiteralPath $logs[2].FullName)
@@ -58,11 +62,16 @@ function Assert-ParkedTrade($logs, [switch]$Late) {
     $stages = @($server -cmatch '^\[TradePark\] PASS \w+ owner=')
     $names = 'hub','restored','holstered','parked'
     if ($Late) { $names += 'released' }
+    if ($HostPickup) {
+        if (!$Late) { throw 'Host pickup requires late release.' }
+        $names += 'taken'
+    }
     $names += 'returned'
     if ($stages.Count -ne $names.Count) { throw 'Missing or repeated traded weapon stage.' }
     for ($i=0; $i -lt $names.Count; $i++) {
-        $released = $Late -and $names[$i] -in 'released','returned'
-        $ownerPattern = if ($released) { '0' } else { '[1-9]\d*' }
+        $released = $Late -and $names[$i] -in 'released','taken','returned'
+        $taken = $HostPickup -and $names[$i] -in 'taken','returned'
+        $ownerPattern = if ($released -and !$taken) { '0' } else { '[1-9]\d*' }
         $pattern = '^\[TradePark\] PASS ' + $names[$i] +
             " owner=($ownerPattern)" + ' seed=(-?[1-9]\d*) id=([1-9]\d*) epoch=([1-9]\d*) fingerprint=([A-F0-9]{64})$'
         if ($stages[$i] -cnotmatch $pattern) { throw "Invalid traded weapon evidence for $($names[$i])." }
@@ -78,6 +87,12 @@ function Assert-ParkedTrade($logs, [switch]$Late) {
         } elseif ($item -ne $facilityId -or [uint64]$epoch -ne ($storedEpoch + [int]$released)) {
             throw 'Traded pistol lost its original holster lease.'
         }
+        if ($taken) {
+            if ($names[$i] -eq 'taken') { $hostOwner = $owner }
+            if ($owner -eq $buyer -or $owner -ne $hostOwner) {
+                throw 'Host pickup changed owner or reverted to the original buyer.'
+            }
+        }
     }
     $serverProof = @(
         '[Trade] PASS reopened both accounts and matched all three weapon parts'
@@ -85,6 +100,10 @@ function Assert-ParkedTrade($logs, [switch]$Late) {
         "[TradePark] PASS withdrawal retry id=$hubId seed=$originalSeed"
         "[TradePark] PASS host right grip id=$hubId epoch=$hubEpoch"
         $stages
+        if ($HostPickup) {
+            $pickupEpoch = $storedEpoch + 1
+            "[TradePark] PASS native host right grip id=$facilityId epoch=$pickupEpoch shots=0"
+        }
     )
     $writerProof = @(
         '[Trade] PASS loaded magazine, live chamber and suppressor preview'
@@ -126,6 +145,25 @@ function Assert-ParkedTrade($logs, [switch]$Late) {
             '[Rejoin] Restored private gear count=0 loose=0' -cnotin $reader -or
             $server -cmatch "^\[Disconnect\] Restored personal .* seed=$originalSeed( |$)") {
             throw 'Late trade requires normal startup and no duplicate private gear.'
+        }
+        $observed = @($reader -cmatch '^\[Rejoin\] PASS host pickup ')
+        if ($observed.Count -ne [int]$HostPickup.IsPresent) {
+            throw 'Unexpected, missing or repeated guest observation of host pickup.'
+        }
+        if ($HostPickup) {
+            $gapAt = [array]::IndexOf($server,$gap[0])
+            if ([array]::IndexOf($server,$stages[5]) -ge $gapAt -or [array]::IndexOf($server,$stages[6]) -le $gapAt) {
+                throw 'Expected host pickup while parked and continued possession after return.'
+            }
+            # CombatItems IDs for M1911A1, M1911A1_7rd_Magazine and Suppressor_Magma45.
+            $expected = "[Rejoin] PASS host pickup owner=$hostOwner id=$facilityId epoch=$pickupEpoch content=213773794 magazine=20441765 part=13114382"
+            $observedAt = [array]::IndexOf($reader,$observed[0])
+            $receipts = @($reader -cmatch '^\[Info\s+:RETUBED Co-op\] \[Rejoin\] PASS preserved guest damage and eight drop receipts\.$')
+            if ($observed[0] -cne $expected -or $receipts.Count -ne 1 -or
+                $observedAt -le [array]::IndexOf($reader,'[Rejoin] Restored private gear count=0 loose=0') -or
+                $observedAt -ge [array]::IndexOf($reader,$receipts[0])) {
+                throw 'Guest did not confirm the held host pistol and both parts during recovery.'
+            }
         }
         # The personal loadout contains a second M1911A1, separate from the traded lease.
         $sent = @($writer -cmatch '^\[Disconnect\] Sent personal pistol ')
@@ -188,7 +226,7 @@ try {
         $logs += $sessions
     }
     if ($ColdReturn) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides:$ShortSlides }
-    if ($TradePark) { Assert-ParkedTrade $logs -Late:$VerifyDrops }
+    if ($TradePark) { Assert-ParkedTrade $logs -Late:$VerifyDrops -HostPickup:$HostPickup }
     $required = @(
         'Reconnected to standing avatar.',
         '[Rejoin] PASS quitting original guest.',

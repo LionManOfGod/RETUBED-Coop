@@ -12,7 +12,7 @@ namespace RetubedCoop
         {
             if (!bodies.TryGetValue(item,out var body) || body.Suspended ||
                 body.Lease.Owner != owner || body.Lease.Hand != slot || body.Lease.Epoch != epoch ||
-                body.Driven != (owner != 0) || body.OnBelt != (slot >= Side.LeftHip) ||
+                body.Driven != (owner != 0 && owner != session.LocalId) || body.OnBelt != (slot >= Side.LeftHip) ||
                 (owner == 0 && (body.Locked || !item.grabAllowed || item.IsBeingHeld)))
                 throw new InvalidOperationException($"Unexpected traded pistol lease, expected owner={owner} hand={slot} epoch={epoch}");
         }
@@ -44,7 +44,7 @@ namespace RetubedCoop
 
     // One instance survives the scene transition. IDs are local to a SharedItems
     // instance, so identify the restored gun by its native seed and full payload.
-    internal sealed class TradeParkTrial
+    internal sealed partial class TradeParkTrial
     {
         internal bool HubReady => fingerprint != null;
         internal bool Restored => id != 0;
@@ -156,7 +156,11 @@ namespace RetubedCoop
             }
             // Sleeping loose bodies need not send a new snapshot every frame.
             // Check the live lease continuously and fingerprint again after the new poses.
-            if (released) shared.CheckTradeParkLease(body,0,Side.None,epoch);
+            if (released && HostPickup)
+            {
+                if (!MaintainPickup(session,shared,now)) return;
+            }
+            else if (released) shared.CheckTradeParkLease(body,0,Side.None,epoch);
             if (session.Parked(owner) || !session.Tracks.TryGetValue(owner,out var track)) return;
             if (!resumedAt.HasValue)
             {
@@ -181,7 +185,8 @@ namespace RetubedCoop
             if (unchecked((int)(frame.Sequence - lastSequence)) <= 0) return;
             lastSequence = frame.Sequence;
             if (++freshPoses < 8) return;
-            Check(shared,"returned",id,late ? Side.None : Side.FirstPocket,epoch);
+            if (HostPickup) VerifyPickup(session,shared,now);
+            else Check(shared,"returned",id,late ? Side.None : Side.FirstPocket,epoch);
             Verified = true;
         }
     }

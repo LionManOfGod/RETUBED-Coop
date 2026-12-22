@@ -52,12 +52,29 @@ $lateReader = @(
     "$info [Rejoin] PASS live facility tracking resumed."
 )
 
+$pickupHost = @(
+    $lateHost[0..10]
+    "[TradePark] PASS taken owner=200 seed=-42 id=36 epoch=3 fingerprint=$hash"
+    $lateHost[11]
+    "[TradePark] PASS returned owner=200 seed=-42 id=36 epoch=3 fingerprint=$hash"
+    '[TradePark] PASS native host right grip id=36 epoch=3 shots=0'
+)
+$pickupReader = @(
+    $lateReader[0..1]
+    '[Rejoin] PASS host pickup owner=200 id=36 epoch=3 content=213773794 magazine=20441765 part=13114382'
+    $lateReader[2..3]
+)
+
 function Test-ParkedEvidence {
     param([string]$Reject, [string[]]$Server=$hostLines, [string[]]$Writer=$guestLines,
-        [string[]]$Reader=@("$info [Rejoin] PASS live facility tracking resumed."), [switch]$Late,
+        [string[]]$Reader=@("$info [Rejoin] PASS live facility tracking resumed."), [switch]$Late, [switch]$HostPickup,
         [string]$Private=$privateDrop, [int]$OmitPlugin=-1, [int]$BadSummary=-1,
         [switch]$Crash, [switch]$WrongLog, [switch]$Overlap, [switch]$ExpiredHost, [switch]$StaleSummary)
-    if ($Late) {
+    if ($HostPickup) {
+        if (!$PSBoundParameters.ContainsKey('Server')) { $Server = $pickupHost }
+        if (!$PSBoundParameters.ContainsKey('Reader')) { $Reader = $pickupReader }
+        if (!$PSBoundParameters.ContainsKey('Writer')) { $Writer = $lateWriter }
+    } elseif ($Late) {
         if (!$PSBoundParameters.ContainsKey('Server')) { $Server = $lateHost }
         if (!$PSBoundParameters.ContainsKey('Writer')) { $Writer = $lateWriter }
         if (!$PSBoundParameters.ContainsKey('Reader')) { $Reader = $lateReader }
@@ -86,7 +103,7 @@ function Test-ParkedEvidence {
     [IO.File]::SetLastWriteTimeUtc($paths[1],$start.AddSeconds(-4))
     [IO.File]::SetLastWriteTimeUtc("$($paths[1]).summary.txt",$closed)
     $logs = foreach ($file in $paths) { Get-Item -LiteralPath $file }
-    try { $result = @(& $proof -Logs $logs -Late:$Late 6>&1) }
+    try { $result = @(& $proof -Logs $logs -Late:$Late -HostPickup:$HostPickup 6>&1) }
     catch {
         if (!$Reject -or !$_.Exception.Message.StartsWith($Reject)) { throw }
         return
@@ -100,7 +117,7 @@ function Test-ParkedEvidence {
 
 $null = New-Item -ItemType Directory -Path $folder
 try {
-    Set-Content -LiteralPath $proof -Value @('param($Logs,[switch]$Late)', $definitions[0].Extent.Text, 'Assert-ParkedTrade $Logs -Late:$Late')
+    Set-Content -LiteralPath $proof -Value @('param($Logs,[switch]$Late,[switch]$HostPickup)', $definitions[0].Extent.Text, 'Assert-ParkedTrade $Logs -Late:$Late -HostPickup:$HostPickup')
     # Account contents are covered separately. Check dispatch without reading any real profile.
     Set-Content -LiteralPath "$folder/VerifyRestartAccounts.ps1" -Value @'
 param([guid]$Profile,[switch]$TradePark)
@@ -160,7 +177,27 @@ if (!$TradePark) { throw 'Wrong account verifier mode.' }
     Test-ParkedEvidence 'Late trade requires one live host' -Late -Overlap
     Test-ParkedEvidence 'Late trade requires one live host' -Late -ExpiredHost
     Test-ParkedEvidence 'Late trade requires one live host' -Late -StaleSummary
-    Write-Host 'PASS early and late parked trade evidence and rejection of 50 invalid archives.'
+    Test-ParkedEvidence -Late -HostPickup
+    Test-ParkedEvidence 'Host pickup requires late' -HostPickup
+    Test-ParkedEvidence 'Missing or repeated' -Late -HostPickup -Server $lateHost
+    Test-ParkedEvidence 'Missing or repeated' -Late -Server $pickupHost
+    Test-ParkedEvidence 'Host pickup changed owner' -Late -HostPickup -Server ($pickupHost -replace 'taken owner=200','taken owner=100')
+    Test-ParkedEvidence 'Host pickup changed owner' -Late -HostPickup -Server ($pickupHost -replace 'returned owner=200','returned owner=300')
+    Test-ParkedEvidence 'Invalid traded weapon' -Late -HostPickup -Server ($pickupHost -replace 'taken owner=200','taken owner=0')
+    Test-ParkedEvidence 'Traded pistol lost' -Late -HostPickup -Server ($pickupHost -replace 'taken owner=200 seed=-42 id=36 epoch=3','taken owner=200 seed=-42 id=36 epoch=4')
+    Test-ParkedEvidence 'Expected host pickup' -Late -HostPickup -Server ($pickupHost[0..10] + $pickupHost[12,11,13,14])
+    Test-ParkedEvidence $sale -Late -HostPickup -Server ($pickupHost -replace 'shots=0','shots=1')
+    Test-ParkedEvidence $sale -Late -HostPickup -Server ($pickupHost -replace 'native host right','native host left')
+    Test-ParkedEvidence $sale -Late -HostPickup -Server $pickupHost[0..13]
+    Test-ParkedEvidence 'Unexpected, missing' -Late -Reader $pickupReader
+    Test-ParkedEvidence 'Unexpected, missing' -Late -HostPickup -Reader $lateReader
+    Test-ParkedEvidence 'Unexpected, missing' -Late -HostPickup -Reader ($pickupReader + $pickupReader[2])
+    $unobserved = 'Guest did not confirm'
+    Test-ParkedEvidence $unobserved -Late -HostPickup -Reader $pickupReader[0,2,1,3,4]
+    foreach ($field in 'owner','id','epoch','content','magazine','part') {
+        Test-ParkedEvidence $unobserved -Late -HostPickup -Reader ($pickupReader -replace "$field=\d+","$field=9")
+    }
+    Write-Host 'PASS early, late and host pickup evidence and rejection of 71 invalid archives.'
 } finally {
     $resolved = (Resolve-Path -LiteralPath $folder).ProviderPath
     if ($resolved -ne [IO.Path]::GetFullPath($folder) -or (Split-Path -Leaf $resolved) -notmatch '^RetubedTrade-[0-9a-f]{32}$') {
