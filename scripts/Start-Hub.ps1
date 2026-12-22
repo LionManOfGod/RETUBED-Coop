@@ -565,6 +565,12 @@ try {
                 }
                 if ($env:RETUBED_COOP_TRIAL_SHARED_RANGE -eq '1') {
                     $proofs = @('[Sandbox] PASS shared guest score shots=2 outside=1')
+                    if ($env:RETUBED_COOP_TRIAL_DUO -ceq "$Session") {
+                        $proofs = @('[Duo] PASS result id=','[Duo] PASS idle id=')
+                        if (!$HostAddress) {
+                            & "$project/tests/VerifyRangeDuo.ps1" -Profile $Session -HostLog $log.FullName -GuestLog $peer.FullName
+                        }
+                    }
                     if (!$HostAddress) { $proofs += '[Sandbox] PASS shared guest inside and dry fire unchanged' }
                     foreach ($proof in $proofs) {
                         if (@(Select-String -LiteralPath $log.FullName -SimpleMatch $proof).Count -ne 1) {

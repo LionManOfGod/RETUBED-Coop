@@ -21,6 +21,25 @@ For a read-only replay, use the original switches and add `-ReplayLogs <host-log
 
 Run these from the project root in a fresh PowerShell window with the game closed. Build once. Each launch runs a host and guest over loopback with separate disposable profiles. Wait for both to exit before starting another trial or rebuilding. Leave `RETUBED_COOP_RANGE` unset so the large range loads.
 
+### Combined large range checks
+
+Run both directions once per build. Each command starts a fresh pair, holds the DLL open and checks solo saves around the run.
+
+```powershell
+./tests/CheckRangeDuo.ps1
+./tests/CheckRangeDuo.ps1 -Reverse
+```
+
+The first pair leaves the host equipped through the same-course restart. The reverse pair leaves the guest equipped. Both include kit snapshot loss, all 15 layouts, the no-shoot and boundary trial, and a shared practical score. Use the individual trials below to isolate failures. The original two-shot shared pistol trial remains available separately.
+
+1. The guest lifts the equipped pistol. The host drives native fire on that pistol and a separate host pistol. Check shots and outside shots after each event. Guest inside gives 1/0, dry fire stays at 1/0, host outside gives 2/1, moving the boundary stays at 2/1, guest outside gives 3/2 and host inside gives 4/2.
+2. Both cards must show the same result. Guest dismissal survives at least two repeated updates and 950 ms. The host keeps its card for at least 2.5 seconds. A fresh setup starts at 0/0 and both peers reach the next idle revision with the same guest pistol, owner and epoch.
+3. Both return to the Hub with unchanged accounts. This checks attribution to a shared score. Individual leaderboards, physical trigger input and real network loss are outside this trial.
+
+Run `./tests/RangeDuoEvidence.ps1` to check the verifier using synthetic data. For a read-only replay use `./tests/VerifyRangeDuo.ps1 -Profile <guid> -HostLog <host-path> -GuestLog <guest-path>`. Replay covers the shared result, dismissal, reset and return. The launcher checks kits, penalties and layouts separately.
+
+The following manual recipes use the original guest-only scoring trial.
+
 ## Restart with one player equipped
 
 ```powershell
@@ -123,3 +142,14 @@ On 2026-12-21, protocol 62 passed the combined desktop trial on host `player_202
 On 2026-12-21, protocol 62 passed the reverse trial on host `player_20261221_191902.log` and guest `player_20261221_191914.log`. The host skipped kit 1, then received kit 2 with `dropped=2+2`. The guest retained kit 1. Both preserved eight items through 16 grants across 15 layouts.
 
 Both logs confirmed 100 bullseye points, spinner reset, `no-shoot=1 outside=1 penalties=60 score=-55` and shared pistol 5 with `shots=2 outside=1`. The host verified dry fire left the counters unchanged. The guest requested the wrist return and both accounts were unchanged in the Hub.
+
+## Recorded interleaved runs
+
+Both protocol 72 desktop pairs passed on 2026-12-22 with plugin SHA-256 `80994E3946CD4579ACD04ACECB4CE349D9581DEBF84455A5551F3534F4D8AB92`.
+
+| Host / guest log times | Retained kit 1 | Received kit 2 | Dropped snapshots | Guest card stayed dismissed |
+| --- | --- | --- | --- | --- |
+| `025559` / `025611` | Host | Guest | `9+2` | 955 ms across two updates |
+| `025757` / `025809` | Guest | Host | `2+2` | 954 ms across two updates |
+
+Each pair completed 15 layouts. Revision 46 counted four shots across both pistols, two outside. The host kept the card open for 2,511 ms. A fresh setup cleared both counters and revision 47 returned to idle with pistol 5 still assigned to the guest at epoch 1. Both pairs returned to the Hub with unchanged accounts. All four processes exited cleanly with zero logged exceptions. Each solo comparison covered two roots and 18 saved entries.

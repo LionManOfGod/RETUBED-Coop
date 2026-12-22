@@ -56,10 +56,13 @@ catch {
     $invalidTierRejected = $true
 }
 if (!$invalidTierRejected) { throw 'Accepted an unknown tier.' }
-foreach ($selection in @(@{Work='S1'},@{Work='G2','N3','S1';Related=$true})) {
+foreach ($selection in @(@{},@{Work='S1'},@{Work='G2';Related=$true},@{Work='N3';Related=$true})) {
     $range = @(& "$PSScriptRoot/PlanChecks.ps1" @selection 6>$null | Where-Object Session -eq 'Range checks')
-    if ($range.Count -ne 1 -or !$range[0].Action.Contains('./tests/SmallRange.ps1 -Moving -ResetScore -Handback')) {
-        throw 'Expected one combined small range pair.'
+    $runs = @([regex]::Matches(($range.Action -join ' '),'\./tests/(?:SmallRange|CheckRangeDuo)\.ps1(?: -\w+)*') |
+        ForEach-Object Value)
+    $expected = './tests/SmallRange.ps1 -Moving -ResetScore -Handback','./tests/CheckRangeDuo.ps1','./tests/CheckRangeDuo.ps1 -Reverse'
+    if ($range.Count -ne 1 -or ($runs -join '|') -cne ($expected -join '|')) {
+        throw 'Expected one combined small range pair and both large range kit directions.'
     }
 }
 $stock = Get-SelectedPlanNames -Work E1

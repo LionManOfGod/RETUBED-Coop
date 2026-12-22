@@ -23,6 +23,11 @@ namespace RetubedCoop
                 Debug.Log("[Sandbox] Skipped large-range shared shot trial on the small range.");
                 return true;
             }
+            if (duoTrial)
+            {
+                CheckDuoGrip(items,id);
+                if (guest || duoResultAt != 0) return CheckDuoResult(id,now);
+            }
             if (guest)
             {
                 if (state.Phase != RangePhase.Practical) return false;
@@ -54,6 +59,7 @@ namespace RetubedCoop
                     if (sharedBox) Object.Destroy(sharedBox.gameObject);
                 });
                 field.SetValue(c, new[] { sharedBox });
+                if (duoTrial) PrepareDuoGun();
                 sharedAt = now;
                 return false;
             }
@@ -63,6 +69,7 @@ namespace RetubedCoop
             object Field(string name) => AccessTools.Field(typeof(PracticalShootingChallenge), name).GetValue(course);
             if (sharedBox.IsInside(eye) == firstSharedShot || (bool)Field("playerOOB") == firstSharedShot)
                 throw new System.Exception("Expected opposite host and guest boundary states");
+            if (duoTrial && firstSharedShot) DuoCounts("moved",2,1);
             var barrel = gun.GetBarrel(0);
             var chamber = barrel.chamber;
             if (firstSharedShot)
@@ -81,18 +88,22 @@ namespace RetubedCoop
                     (int)Field("shotsOOB") != (firstSharedShot ? 1 : 0))
                     throw new System.Exception($"Shared shot count={Field("shotsFired")} outside={Field("shotsOOB")}");
             }
-            CheckCount();
+            if (duoTrial) DuoCounts(firstSharedShot ? "guest outside" : "guest inside",firstSharedShot ? 3 : 1,firstSharedShot ? 2 : 0);
+            else CheckCount();
             if (!firstSharedShot)
             {
                 gun.Fire(chamber, barrel);
                 CheckCount();
                 Debug.Log("[Sandbox] PASS shared guest inside and dry fire unchanged");
+                if (duoTrial) FireDuoHost(gun,true);
                 sharedBox.transform.position = Singleton<Player>.I.Head.position;
                 firstSharedShot = true;
                 sharedAt = now;
                 return false;
             }
+            if (duoTrial) FireDuoHost(gun,false);
             course.EndChallenge();
+            if (duoTrial) return CheckDuoResult(id,now);
             if (state.Shots != 2 || state.Outside != 1 || state.Time <= 0)
                 throw new System.Exception("Shared native score missing");
             Debug.Log("[Sandbox] PASS shared guest score shots=2 outside=1");
