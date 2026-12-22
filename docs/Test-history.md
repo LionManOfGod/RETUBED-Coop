@@ -2,6 +2,34 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 protected campaign recovery
+
+On December 22, host interruption logs 042904, 042917, 043028 and
+043040 used `53D077E06649E5C7C66160127C6B3795FEC924A8DDB1871CCC34E0DF35E5D1CB`.
+While recovery was pending the host rejected withdrawal, listing and sale
+from the guest stash. Both peers restored Offices (22 rooms, 5925E381),
+three pieces of carried gear and scores of 1705 and 1550. The host
+respawned at 30 percent health.
+
+Guest interruption logs 043147, 043200, 043307 and 043319 used
+`C02FEC58C9089B721B1E70723C1A4C842B099C8F29C128A46F1524E9494EFBD9`.
+Facility Shuffle chose route 0,3,4,2,1,5. Both peers recovered Habs
+(32 rooms, 7618A7FB) and their individual uploads. The guest rejected
+a conflicting merchant mask before accepting its unchanged staged file.
+Both streams changed, all three guest items rebound and each player's saved
+health applied once after approval. Both trials preserved 18 solo entries.
+
+Logs 043550, 043602, 043736 and 043749 used
+`1C769B7F4A94C2AA9C911E0215DF684CEA7A4059AB166C6906A1680FF0C25191`.
+The delayed guest retired its old checkpoint on the next Load. The host
+rejected preparation before the guest joined, preserving the exact staged
+file, health and revision. This called the recovery method below the
+station controls. The original guest joined on a fresh stream. The pair
+recovered Warehouses (28 rooms, CE2D2C0A), scores of 2255 and 2050
+and all three carried items. Each health revision advanced once. After
+extraction the host reopened a score of 2805. All 18 solo entries matched.
+Repeat in VR with a different guest trying to replace the original one.
+
 ## Protocol 72 spent chamber
 
 On December 22, 2026 host 042625 and guest 042637 used build

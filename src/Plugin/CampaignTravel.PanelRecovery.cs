@@ -80,7 +80,8 @@ namespace RetubedCoop
                 !ReferenceEquals(__instance,c.panelGrinder)) return true;
             var previous = c.pull;
             c.pull = null;
-            if (previous.Party.Dispatch(c.reservedLoadout ? c.wallets : null)) return true;
+            if (previous.Party.Dispatch(c.reservedLoadout ? c.wallets : null) &&
+                c.Transit.PreparedHealthValid()) return true;
 
             c.panelGrinder = null;
             c.returningToStation = previous;

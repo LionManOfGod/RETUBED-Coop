@@ -89,13 +89,52 @@ namespace RetubedCoop
             return member.Health;
         }
 
-        internal void RestoreTravelHealth(ulong id,float value)
+        // A prepared panel can be cancelled before the native grinder finishes.
+        // Validate all health values now, but leave the live Hub squad alone.
+        internal sealed class TravelHealthBatch
         {
-            var member = members[id];
-            if (!(value > 0 && value <= member.Maximum) || member.Phase != Life.Standing)
-                throw new InvalidOperationException("Invalid travel health.");
-            member.Health = value;
-            member.State = new HealthSnapshot(++member.Revision,value);
+            private readonly (Member Player, uint Interaction, float Health)[] entries;
+            private bool applied;
+
+            internal TravelHealthBatch(Squad squad, ulong[] players, float[] health)
+            {
+                if (players == null || health == null || players.Length == 0 || players.Length != health.Length)
+                    throw new InvalidOperationException("Missing travel health.");
+                entries = new (Member,uint,float)[players.Length];
+                var seen = new HashSet<ulong>();
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    if (!seen.Add(players[i]) || !squad.members.TryGetValue(players[i],out var member) ||
+                        !(health[i] > 0 && health[i] <= member.Maximum))
+                        throw new InvalidOperationException("Invalid travel health.");
+                    entries[i] = (member,member.InteractionRevision,health[i]);
+                }
+                if (!Valid) throw new InvalidOperationException("Unavailable travel member.");
+            }
+
+            internal bool Valid
+            {
+                get
+                {
+                    if (applied) return false;
+                    foreach (var entry in entries)
+                        if (!entry.Player.Connected || entry.Player.Phase != Life.Standing ||
+                            entry.Player.InteractionRevision != entry.Interaction) return false;
+                    return true;
+                }
+            }
+
+            internal void Apply()
+            {
+                if (!Valid) throw new InvalidOperationException("Stale travel health.");
+                applied = true;
+                foreach (var entry in entries)
+                {
+                    var member = entry.Player;
+                    member.Health = entry.Health;
+                    member.State = new HealthSnapshot(++member.Revision,entry.Health);
+                }
+            }
         }
 
         public Member Join(ulong id, float maximum)

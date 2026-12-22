@@ -73,7 +73,7 @@ namespace RetubedCoop
             if (reservedLoadout || !mode || mode != config.GetMode()) return false;
             if (Transit.Requested)
             {
-                Transit.Prepare(Transit.Recovery,0,0);
+                if (!Transit.TryPrepareHost()) return false;
                 var saved = Transit.Config;
                 config.campaign = saved.campaign;
                 config.randomizeSeed = false;

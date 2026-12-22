@@ -39,7 +39,14 @@ $key = [guid]::NewGuid()
 foreach ($side in 'Host','Guest') {
     $base = "$fixture/build/lab/Pair$side"
     $logs = [IO.Directory]::CreateDirectory("$base/logs").FullName
+    $pathId = if ($Fault -eq 'staleHost' -and $side -eq 'Host') { [guid]::NewGuid() } else { $Session }
+    $streamKey = if ($Fault -eq 'staleKey') { [guid]::NewGuid() } else { $key }
     [IO.File]::WriteAllLines("$logs/player_test.log",[string[]]@(
+        "[Recomp] user data folder (-recomp-userdata): $base/profiles/$pathId"
+        "Other line includes $Session"
+        if ($side -eq 'Host') {
+            "[Transit] Trial streams step=1 key=$($streamKey.ToString('N')) host=$('A'*32) guest=$('B'*32) leases=3 applied=$($Fault -eq 'wrongApplied')"
+        }
         '[Carry] Saved rig instance=1','[Carry] Saved belt instance=2','[Carry] Saved weapon instance=3',
         '[Transit] Saved scores levels=1 total=0'))
     $sub = if ($side -eq 'Host') { 'slot-1/transit' } else { 'transit' }
@@ -100,6 +107,69 @@ throw 'Reached simulated restore.'
             Test-TransitDecision $fault $peer 'Host and guest disagree on the transition or room eligibility mask.'
         }
     }
+    foreach ($fault in 'staleHost','staleKey','wrongApplied') {
+        Test-TransitDecision $fault Host 'Missing unique trial stream evidence.'
+    }
+    # Extract the reader assertion only. Never execute the real pair launcher.
+    $errors = $null
+    $tree = [Management.Automation.Language.Parser]::ParseFile("$tests/TravelRestart.ps1",[ref]$null,[ref]$errors)
+    if ($errors) { throw $errors[0] }
+    $reader = $tree.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq 'Assert-TravelReader'},$false)
+    . ([scriptblock]::Create($reader.Extent.Text))
+    foreach ($role in 'Host','Guest') {
+        $readerKey = [guid]::NewGuid()
+        $readerId = [guid]::NewGuid()
+        $profile = "$fixture/build/lab/Pair$role/profiles/$readerId"
+        $snapshot = @{ Seed=-2000510018; Level='extref://footlong.base/level'; LevelSeed=123; Leases=@() }
+        if ($role -eq 'Host') { $snapshot.Leases = @(1,2,3) }
+        $count = $snapshot.Leases.Length
+        foreach ($staged in $true,$false) {
+            $guard = '[Transit] PASS refused withdrawal, listing and sale before recovery.'
+            $promotion = "[Transit] Recovered verified staged checkpoint step=2 host=$($role -eq 'Host')"
+            $trace = @(
+                "[Recomp] user data folder (-recomp-userdata): $profile"
+                if ($role -eq 'Host') { $guard }
+                if ($staged) { $promotion }
+                "[Transit] Resuming $($readerKey.ToString('N')) step=2 seed=-2000510018 destination=extref://footlong.base/level levelSeed=123 leases=$count"
+                '[Transit] Retired checkpoint after layout agreement.'
+            )
+            $arguments = @{ Role=$role; Key=$readerKey; Stage=2; ProfilePath=$profile; Snapshot=$snapshot; Staged=$staged }
+            Assert-TravelReader @arguments -Lines $trace
+            $windows = $trace.Clone()
+            $windows[0] = $windows[0].Replace('/','\')
+            Assert-TravelReader @arguments -Lines $windows
+            foreach ($fault in 'key','step','seed','level','levelSeed','leases','stale','role','path','late',
+                              'duplicate','missing','wrongGuard','wrongPromotion','extraResume','extraRetirement') {
+                $bad = $trace.Clone()
+                switch ($fault) {
+                    'key' { $bad[-2] = $bad[-2].Replace($readerKey.ToString('N'),[guid]::NewGuid().ToString('N')) }
+                    'step' { $bad[-2] = $bad[-2].Replace('step=2','step=21') }
+                    'seed' { $bad[-2] = $bad[-2].Replace('-2000510018','98765') }
+                    'level' { $bad[-2] = $bad[-2].Replace('/level','/old') }
+                    'levelSeed' { $bad[-2] = $bad[-2].Replace('123 leases','124 leases') }
+                    'leases' { $bad[-2] += '0' }
+                    'stale' { $bad[0] += '-old'; $bad += "Other log contains $readerId" }
+                    'role' { $bad[0] = $bad[0].Replace("Pair$role",'PairOther') }
+                    'path' { $bad[0] = $bad[0].Replace('/build/','/another/') }
+                    'late' { $bad[-2],$bad[-1] = $bad[-1],$bad[-2] }
+                    'duplicate' { $bad += $bad[0] }
+                    'missing' { $bad[0] = "Other log contains $readerId" }
+                    'wrongGuard' { if ($role -eq 'Host') { $bad[1] = 'missing' } else { $bad += $guard } }
+                    'wrongPromotion' { if ($staged) { $bad[-3] = 'missing' } else { $bad += $promotion } }
+                    'extraResume' { $bad += $bad[-2] }
+                    'extraRetirement' { $bad += $bad[-1] }
+                }
+                try { Assert-TravelReader @arguments -Lines $bad }
+                catch {
+                    if ($_.Exception.Message -notlike "Invalid $role travel reader *") { throw }
+                    continue
+                }
+                throw "Accepted $role reader fault $fault with staged=$staged."
+            }
+        }
+    }
+    Write-Host 'PASS exact transit reader profiles, checkpoints, guards, promotion and retirement.'
     $probe = @{
         Key=[guid]::NewGuid(); Hash=('A' * 64); Mask=31; Stage=2; Profile=[guid]::NewGuid()
     }

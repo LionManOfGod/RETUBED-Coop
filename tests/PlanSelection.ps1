@@ -281,7 +281,7 @@ if ('Warehouses rescue room' -in (Get-SelectedPlanNames -Work C1,C2,C3,N1)) {
     throw 'The rescue comparison is a related check.'
 }
 $travel = ($doors | Where-Object Session -eq 'Shuffled recovery').Action
-foreach ($case in '-FacilityShuffle -Uploads -InterruptedPeer Guest','-DelayedArrival -InterruptedPeer Host') {
+foreach ($case in '-FacilityShuffle -Uploads -InterruptedPeer Guest','-DelayedArrival -InterruptedPeer Host -MissingGuest') {
     if (!$travel -or !$travel.Contains("./tests/TravelRestart.ps1 $case")) { throw "Missing travel case $case" }
 }
 # The interrupted writer belongs to the three ordinary branches. The blocked

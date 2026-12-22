@@ -491,15 +491,52 @@ static partial class Program
         Check(host.Playing && guest.Playing && host.StageNumber==3,"both peers ready at saved stage");
         var team = new Squad();
         var player = team.Join(8,100);
-        team.RestoreTravelHealth(8,30);
-        Check(team.TravelHealth(8)==30 && player.State.Health==30 && player.State.Revision==1,"restore host health");
-        foreach (float health in new[]{float.NaN,0f,101f})
+        var first = team.Join(9,80);
+        foreach (float health in new[]{float.NaN,0f,81f,float.PositiveInfinity})
         {
             bool refused = false;
-            try { team.RestoreTravelHealth(8,health); }
+            try { _ = new Squad.TravelHealthBatch(team,new ulong[]{8,9},new[]{30f,health}); }
             catch (InvalidOperationException) { refused=true; }
-            Check(refused && team.TravelHealth(8)==30,"invalid travel health");
+            Check(refused && player.Health==100 && first.Health==80 && player.State.Revision==0,
+                "bad secondary travel health leaves host untouched");
         }
+        foreach (var invalid in new[]{new ulong[]{8,8},new ulong[]{8,999},new ulong[]{8}})
+        {
+            bool refused = false;
+            try { _ = new Squad.TravelHealthBatch(team,invalid,new[]{30f,45f}); }
+            catch (InvalidOperationException) { refused=true; }
+            Check(refused && player.State.Revision==0,"reject duplicate, missing or mismatched travel members");
+        }
+        var interrupted = new Squad.TravelHealthBatch(team,new ulong[]{8,9},new[]{30f,45f});
+        Check(interrupted.Valid && player.State.Health==100 && first.Health==80,"panel preparation does not heal or damage");
+        team.Leave(9);
+        var replacement = team.Join(10,80);
+        void Refuse(Squad.TravelHealthBatch batch)
+        {
+            bool refused = false;
+            try { batch.Apply(); }
+            catch (InvalidOperationException) { refused=true; }
+            Check(refused && !batch.Valid,"reject stale or repeated travel health");
+        }
+        Refuse(interrupted);
+        team.Join(9,80);
+        Refuse(interrupted); // A transient return cannot revive the old pull.
+        team.Leave(9);
+        Check(player.Health==100 && player.State.Revision==0 && replacement.Health==80,
+            "cancelled pull cannot partially restore health");
+        var healths = new[]{30f,45f};
+        var retry = new Squad.TravelHealthBatch(team,new ulong[]{8,10},healths);
+        healths[0]=99;
+        Check(retry.Valid,"replacement prepared");
+        retry.Apply();
+        Refuse(retry);
+        Check(team.TravelHealth(8)==30 && player.State.Health==30 && player.State.Revision==1 &&
+            team.TravelHealth(10)==45 && replacement.State.Health==45 && replacement.State.Revision==1 &&
+            first.Health==80 && first.State.Revision==0,"apply captured health once to current streams only");
+        var downed = new Squad.TravelHealthBatch(team,new ulong[]{8,10},new[]{90f,35f});
+        replacement.Damage(45);
+        Refuse(downed);
+        Check(player.Health==30 && player.State.Revision==1,"fall before decision invalidates entire batch");
         Console.WriteLine("PASS recovery destination retries, stage agreement and party health");
     }
 

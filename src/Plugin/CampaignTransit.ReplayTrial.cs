@@ -11,6 +11,43 @@ namespace RetubedCoop
 {
     internal sealed partial class CampaignTransit
     {
+        // The host has joined its squad, but the first Hub Pump has not run.
+        // Use the actual empty roster and the unmodified recovery file.
+        internal void ProbeMissingGuest(PoseSession pair)
+        {
+            if (!TrialPair || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_MISSING_GUEST") != session.ToString("D"))
+                return;
+            var host = squad.StandingMember(pair.LocalId);
+            if (host == null || !Requested || pair.Tracks.Count != 0 || storage.TravelParty().Length != 0 ||
+                Recovery == Guid.Empty || resume != null || pending != null || preparedHealth != null ||
+                trialHealth != null || carried.Count != 0 || !PreparedPartyMatches())
+                throw new InvalidOperationException("Expected an unprepared solo host before the first Hub pump.");
+
+            var file = TransitCheckpoint.Find(directory);
+            string source = file.Staged ? Directory.GetFiles(directory).Single(path =>
+                path.EndsWith(".json.new",StringComparison.OrdinalIgnoreCase)) : file.Final;
+            using var guard = File.Open(source,FileMode.Open,FileAccess.Read,FileShare.Read);
+            byte[] before = file.Read();
+            var json = new UTF8Encoding(false,true).GetString(before).TrimStart('\uFEFF');
+            var original = JsonConvert.DeserializeObject<Snapshot>(json,SaveManager.GetJsonSettings());
+            if (original == null || !original.Host || original.Owner != profile || original.Version != 4 ||
+                original.Transition != file.Key || file.Key != Recovery || !ValidParty(original) ||
+                original.Guests.Length != 1 || original.Guests[0] == Guid.Empty || original.Guests[0] == profile)
+                throw new InvalidDataException("Expected one missing guest in the host checkpoint.");
+
+            float health = host.Health;
+            uint revision = host.State.Revision;
+            if (TryPrepareHost() || resume != null || pending != null || preparedHealth != null ||
+                trialHealth != null || carried.Count != 0 || Recovery != file.Key ||
+                host.Health != health || host.State.Revision != revision ||
+                !File.Exists(source) || TransitCheckpoint.Find(directory).Staged != file.Staged ||
+                !before.SequenceEqual(file.Read()))
+                throw new InvalidOperationException("Missing guest prepared or changed host recovery.");
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            string digest = BitConverter.ToString(hash.ComputeHash(before)).Replace("-","");
+            Debug.Log($"[Transit] PASS missing guest refused step={original.Stage} staged={file.Staged} sha256={digest}");
+        }
+
         // Exercise the native reader with a different Load argument, never edit
         // the staged bytes or the session decision. The real Load follows.
         internal void ProbeStagedGuest(Guid key,int stage,int seed,uint rooms)

@@ -705,7 +705,7 @@ namespace RetubedCoop
                     joined = now;
                     Debug.Log("[Campaign] Hub trial prerequisites met.");
                 }
-                if (now - joined < 3000) return false;
+                if (now - joined < 3000 || !Transit.PreparedPartyMatches()) return false;
                 launched = true;
                 if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SANDBOX") == "1")
                 {

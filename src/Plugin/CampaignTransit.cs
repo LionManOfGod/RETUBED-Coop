@@ -116,6 +116,9 @@ namespace RetubedCoop
         private string pending;
         private readonly Squad squad;
         private Snapshot resume;
+        private Squad.TravelHealthBatch preparedHealth;
+        internal bool PreparedHealthValid() =>
+            storage == null || !Requested || preparedHealth?.Valid == true;
         internal Guid Recovery { get; private set; }
         internal int ResumeStage => resume?.Stage ?? 0;
         internal uint? SavedRoute => resume?.Route;
@@ -125,7 +128,8 @@ namespace RetubedCoop
         // A cancelled pull may retry only with the original checkpoint owners.
         // Prepare will rebind any changed stream IDs from the saved leases.
         internal bool PreparedPartyMatches() =>
-            !Requested || resume == null || resume.Guests.SequenceEqual(storage.TravelParty());
+            !Requested || (storage.RecoveryMembersReady(squad) &&
+                (resume == null || resume.Guests.SequenceEqual(storage.TravelParty())));
         internal FacilityRun.Config Config => resume.Config;
 
         internal CampaignTransit(string folder,Guid session,Guid profile,CampaignStorage storage,List<SharedItems.Carry> carried,Squad squad,bool request)
@@ -147,6 +151,37 @@ namespace RetubedCoop
             using var digest = System.Security.Cryptography.SHA256.Create();
             var bytes = digest.ComputeHash(Encoding.UTF8.GetBytes("travel/" + session.ToString("N") + "/" + stage));
             return BitConverter.ToString(bytes,0,16).Replace("-","");
+        }
+
+        // The two desktop processes are restarted from copies with the same
+        // account owners. Compare stream tags only within this transition.
+        private (Squad.Member Player,float Health,uint Revision)[] trialHealth;
+        private bool TrialPair => storage != null && FieldVendos.TrialProfile("Host") &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRAVEL_HEALTH") ==
+            Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION");
+
+        private void VerifyTrialStreams(Snapshot snapshot, bool restore)
+        {
+            var members = storage.TrialTravelMembers(snapshot.Guests);
+            if (members.Length != 2 || members[0] == members[1] || carried.Count < 3 ||
+                carried.Any(entry => entry.Owner != members[1]))
+                throw new InvalidOperationException("Missing trial pair or guest lease.");
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            string Tag(ulong id) => BitConverter.ToString(hash.ComputeHash(
+                snapshot.Transition.Value.ToByteArray().Concat(BitConverter.GetBytes(id)).ToArray()),0,16).Replace("-","");
+            if (restore)
+            {
+                for (int i = 0; i < members.Length; i++)
+                {
+                    var member = squad.StandingMember(members[i]);
+                    if (member == null || member != trialHealth[i].Player || member.Health != snapshot.Health[i] ||
+                        member.State.Health != snapshot.Health[i] || member.State.Revision != unchecked(trialHealth[i].Revision + 1u))
+                        throw new InvalidOperationException("Expected exactly one travel health update.");
+                }
+                if (trialHealth[0].Health == snapshot.Health[0])
+                    throw new InvalidOperationException("Expected a distinct Hub and saved host health.");
+            }
+            Debug.Log($"[Transit] Trial streams step={snapshot.Stage} key={snapshot.Transition.Value:N} host={Tag(members[0])} guest={Tag(members[1])} leases={carried.Count} applied={restore}");
         }
 
         internal void Stage(FacilityRun.Level next,int stage,uint roomEligibility)
@@ -188,12 +223,23 @@ namespace RetubedCoop
                 carried.Clear();
                 carried.AddRange(rebound);
             }
+            if (TrialPair &&
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == "write")
+                VerifyTrialStreams(restored,false);
             FLSceneManager.PlayerStateBetweenScenes = restored.Player;
             Debug.Log($"[Transit] Saved scores levels={save.Completed.Length} total={save.TotalScore}");
             Debug.Log($"[Transit] Saved {key} step={stage} seed={run.seed} destination={save.Level} levelSeed={next.seed} native={player!=null} leases={carried.Count}");
         }
 
         internal void Prepare(Guid key,int stage,int seed,uint? hostEligibility = null)
+        {
+            if (!TryPrepare(key,stage,seed,hostEligibility))
+                throw new InvalidDataException("Recovery requires the original campaign, host and party.");
+        }
+
+        internal bool TryPrepareHost() => Requested && storage != null && TryPrepare(Recovery,0,0,null);
+
+        private bool TryPrepare(Guid key,int stage,int seed,uint? hostEligibility)
         {
             var file = TransitCheckpoint.Find(directory,storage == null ? key : (Guid?)null);
             if (file.Key != key) throw new InvalidDataException("Campaign transition changed.");
@@ -206,9 +252,15 @@ namespace RetubedCoop
                 ((file.Staged || saved.Version >= 3) && (saved.Version < 2 || saved.Transition != key || !saved.Route.HasValue ||
                     (file.Staged && saved.Player == null))) ||
                 saved.Config == null || !saved.Config.isMultiLevelRun || saved.Stage < 1 || saved.Stage > 65535 ||
-                (storage == null && (saved.Stage != stage || saved.Seed != seed)) ||
-                (storage != null && !saved.Guests.SequenceEqual(storage.TravelParty())))
+                (storage == null && (saved.Stage != stage || saved.Seed != seed)))
                 throw new InvalidDataException("Recovery requires the original campaign, host and party.");
+            // The first pull has no prepared snapshot yet. Missing or different
+            // guests are a retryable Hub condition, even on that first pull.
+            if (storage != null && !saved.Guests.SequenceEqual(storage.TravelParty()))
+            {
+                Debug.LogWarning("[Transit] Waiting for the original party before recovery.");
+                return false;
+            }
             saved.Config.randomizeSeed = false;
             saved.Config.seed = saved.Seed;
             var run = CampaignTravel.PreviewCheckpoint(saved.Config,saved.Route);
@@ -220,7 +272,10 @@ namespace RetubedCoop
             if (storage != null)
             {
                 var leases = storage.BindTravel(saved.Leases);
-                storage.RestoreTravelHealth(squad,saved.Guests,saved.Health);
+                if (CampaignTravel.RestartTrial && TrialPair)
+                    trialHealth = storage.TrialTravelMembers(saved.Guests).Select(squad.StandingMember)
+                        .Select(member => (member,member.Health,member.State.Revision)).ToArray();
+                preparedHealth = storage.PrepareTravelHealth(squad,saved.Guests,saved.Health);
                 carried.Clear();
                 carried.AddRange(leases);
             }
@@ -232,6 +287,7 @@ namespace RetubedCoop
             resume = saved;
             Recovery = key;
             pending = file.Final;
+            return true;
         }
 
         internal void RestoreRun()
@@ -242,6 +298,21 @@ namespace RetubedCoop
                 run.GetCurrentLevel().level.RefId != resume.Level)
                 throw new InvalidDataException("Wrong campaign recovery destination.");
             RestoreScores(run,resume);
+            // Only an accepted host pull reaches this point. The guest supplies
+            // its own native state and receives health from the host as usual.
+            if (storage != null)
+            {
+                if (preparedHealth == null) throw new InvalidOperationException("Missing prepared travel health.");
+                if (trialHealth != null && trialHealth.Any(entry => entry.Player.Health != entry.Health ||
+                    entry.Player.State.Revision != entry.Revision))
+                    throw new InvalidOperationException("Hub health changed before accepted launch.");
+                preparedHealth.Apply();
+                if (trialHealth != null)
+                {
+                    VerifyTrialStreams(resume,true);
+                    trialHealth = null;
+                }
+            }
             FLSceneManager.BeforeSceneExit += SupplyPlayer;
             Debug.Log($"[Transit] Resuming {Recovery:N} step={resume.Stage} seed={run.seed} destination={resume.Level} levelSeed={resume.LevelSeed} leases={carried.Count}");
         }
@@ -300,6 +371,7 @@ namespace RetubedCoop
             }
             pending = null;
             resume = null;
+            preparedHealth = null;
             Recovery = Guid.Empty;
             Debug.Log("[Transit] Retired checkpoint after layout agreement.");
         }
@@ -307,6 +379,12 @@ namespace RetubedCoop
 
     internal sealed partial class CampaignStorage
     {
+        // Pump can accept a new profile and track before Render creates
+        // the corresponding squad member later in the same Hub tick.
+        internal bool RecoveryMembersReady(Squad squad) =>
+            squad.StandingMember(session.LocalId) != null &&
+            session.RewardGuests().All(id => squad.StandingMember(id) != null);
+
         internal Guid[] TravelParty() => session.RewardGuests().Select(id => owners[id]).OrderBy(id => id).ToArray();
 
         private IEnumerable<ulong> TravelMembers(Guid[] guests)
@@ -316,15 +394,13 @@ namespace RetubedCoop
             foreach (var guest in guests) yield return ids[guest];
         }
 
+        internal ulong[] TrialTravelMembers(Guid[] guests) => TravelMembers(guests).ToArray();
+
         internal float[] TravelHealth(Squad squad,Guid[] guests) =>
             TravelMembers(guests).Select(squad.TravelHealth).ToArray();
 
-        internal void RestoreTravelHealth(Squad squad,Guid[] guests,float[] health)
-        {
-            if (health == null || health.Length != guests.Length+1) throw new InvalidDataException("Missing party health.");
-            int i = 0;
-            foreach (var id in TravelMembers(guests)) squad.RestoreTravelHealth(id,health[i++]);
-        }
+        internal Squad.TravelHealthBatch PrepareTravelHealth(Squad squad,Guid[] guests,float[] health) =>
+            new Squad.TravelHealthBatch(squad,TravelMembers(guests).ToArray(),health);
 
         internal CampaignTransit.Lease[] TravelLeases(List<SharedItems.Carry> entries) =>
             entries.Select(e => new CampaignTransit.Lease {

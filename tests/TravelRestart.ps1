@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param([switch]$ThirdFacility,[switch]$DelayedArrival,[ValidateSet('Host','Guest')][string]$InterruptedPeer,
-    [switch]$FacilityShuffle,[switch]$Uploads)
+    [switch]$FacilityShuffle,[switch]$Uploads,[switch]$MissingGuest)
 if ($DelayedArrival) { $ThirdFacility = [switch]$true }
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -9,10 +9,35 @@ $delay = $env:RETUBED_COOP_TRIAL_DELAY_ARRIVAL
 $steps = if ($ThirdFacility) { 2 } else { 1 }
 $old = $env:RETUBED_COOP_TRIAL_TRANSIT
 $oldUploads = $env:RETUBED_COOP_TRIAL_UPLOAD
+$oldMissingGuest = $env:RETUBED_COOP_TRIAL_MISSING_GUEST
+$oldHealth = $env:RETUBED_COOP_TRIAL_TRAVEL_HEALTH
 $seed = $env:RETUBED_COOP_TRIAL_SEED
 $next = $env:RETUBED_COOP_TRIAL_NEXT
 $write = [guid]::NewGuid()
 $read = [guid]::NewGuid()
+
+# Bind the ordered reader events to this exact pair and to the writer's
+# original checkpoint, even after one file has been renamed for interruption.
+function Assert-TravelReader([string]$Role,[string[]]$Lines,[string]$ProfilePath,
+                             [guid]$Key,[int]$Stage,$Snapshot,[bool]$Staged,[string]$RefusalHash = $null) {
+    $events = @($Lines -cmatch '^\[Recomp\] user data folder |^\[Transit\] (PASS missing guest|PASS refused withdrawal|Recovered verified staged|Resuming|Retired checkpoint)')
+    $expected = @(
+        if ($Role -eq 'Host' -and $RefusalHash) {
+            "[Transit] PASS missing guest refused step=$Stage staged=$Staged sha256=$RefusalHash"
+        }
+        if ($Role -eq 'Host') { '[Transit] PASS refused withdrawal, listing and sale before recovery.' }
+        if ($Staged) { "[Transit] Recovered verified staged checkpoint step=$Stage host=$($Role -eq 'Host')" }
+        "[Transit] Resuming $($Key.ToString('N')) step=$Stage seed=$($Snapshot.Seed) destination=$($Snapshot.Level) levelSeed=$($Snapshot.LevelSeed) leases=$($Snapshot.Leases.Length)"
+        '[Transit] Retired checkpoint after layout agreement.'
+    )
+    $profile = "[Recomp] user data folder (-recomp-userdata): $ProfilePath"
+    if ($events.Count -ne $expected.Count+1 -or $events[0].Replace('\','/') -cne $profile.Replace('\','/')) {
+        throw "Invalid $Role travel reader profile or event count."
+    }
+    for ($i = 0; $i -lt $expected.Count; $i++) {
+        if ($events[$i+1] -cne $expected[$i]) { throw "Invalid $Role travel reader event $i." }
+    }
+}
 
 function Get-ShuffledTransition([guid]$Session,[string]$Action) {
     # This trial always launches with seed -2000510018. Shuffle 1.12 moves
@@ -67,6 +92,7 @@ try {
     $env:RETUBED_COOP_TRIAL_DELAY_ARRIVAL = [int]$DelayedArrival.IsPresent
     $env:RETUBED_COOP_TRIAL_TRANSIT = 'write'
     if ($Uploads) { $env:RETUBED_COOP_TRIAL_UPLOAD = 'write' }
+    $env:RETUBED_COOP_TRIAL_TRAVEL_HEALTH = $write.ToString('D')
     Write-Host "Capture profile $write"
     & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $write -FacilityShuffle:$FacilityShuffle
     if ($FacilityShuffle) { $transition = Get-ShuffledTransition $write 'Saved' }
@@ -96,6 +122,7 @@ try {
     }
     $scoresBefore = @{}
     $checkpoints = @{}
+    $snapshots = @{}
     $saved = @(Get-TravelGear 'Saved')
     foreach ($role in @('Host','Guest')) {
         $scoresBefore[$role] = Get-TravelScore $role 'Saved'
@@ -117,15 +144,31 @@ try {
             throw "Unexpected $role checkpoint stage, role or transition key."
         }
         $checkpoints[$role] = $files[0]
+        $snapshots[$role] = $data
         if ($role -eq 'Host') { $hostMask = $mask }
         elseif ($mask -ne $hostMask -or $files[0].BaseName -ne $checkpoints.Host.BaseName) {
             throw 'Host and guest disagree on the transition or room eligibility mask.'
         }
     }
+    function Get-TravelStreams([guid]$Profile,[bool]$Applied) {
+        $log = Get-ChildItem "$project/build/lab/PairHost/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $lines = @(Get-Content -LiteralPath $log.FullName)
+        $events = @($lines -cmatch "^\[Transit\] Trial streams step=$steps ")
+        $key = ([guid]$checkpoints.Host.BaseName).ToString('N')
+        $paths = @($lines -cmatch '^\[Recomp\] user data folder ')
+        $expected = "[Recomp] user data folder (-recomp-userdata): $project/build/lab/PairHost/profiles/$Profile"
+        if ($paths.Count -ne 1 -or $paths[0].Replace('\','/') -cne $expected.Replace('\','/') -or $events.Count -ne 1 -or
+            $events[0] -cnotmatch "^\[Transit\] Trial streams step=$steps key=$key host=([0-9A-F]{32}) guest=([0-9A-F]{32}) leases=([1-9]\d*) applied=$Applied$") {
+            throw 'Missing unique trial stream evidence.'
+        }
+        return @{ Local=$Matches[1]; Remote=$Matches[2]; Leases=[int]$Matches[3] }
+    }
+    $priorStreams = Get-TravelStreams $write $false
     Write-Host "PASS both v4 checkpoints agree on room eligibility mask=$hostMask."
     if ($DelayedArrival) {
         Write-Host 'PASS next Load retired the delayed guest checkpoint before staging the third facility.'
     }
+    $originalHash = if ($MissingGuest) { (Get-FileHash -LiteralPath $checkpoints.Host.FullName -Algorithm SHA256).Hash }
     if ($InterruptedPeer) {
         # Only the write fixture created above is changed. Back up the
         # staged state so the restore must preserve its exact name and bytes.
@@ -146,6 +189,8 @@ try {
     $env:RETUBED_COOP_TRIAL_TRANSIT = 'read'
     if ($Uploads) { $env:RETUBED_COOP_TRIAL_UPLOAD = 'read' }
     $env:RETUBED_COOP_TRIAL_SEED = '98765'
+    $env:RETUBED_COOP_TRIAL_TRAVEL_HEALTH = $read.ToString('D')
+    $env:RETUBED_COOP_TRIAL_MISSING_GUEST = if ($MissingGuest) { $read.ToString('D') } else { $null }
     Write-Host "Recovery profile $read"
     & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -ResumeCampaign -Session $read -FacilityShuffle:$FacilityShuffle
     if ($FacilityShuffle) {
@@ -155,14 +200,13 @@ try {
         Write-Host "PASS both peers recovered the original shuffled destination at step $steps."
     }
     foreach ($role in @('Host','Guest')) {
-        if ($InterruptedPeer) {
-            $log = Get-ChildItem "$project/build/lab/Pair$role/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-            $proof = @(Select-String -LiteralPath $log.FullName -SimpleMatch "[Transit] Recovered verified staged checkpoint step=$steps host=$($role -eq 'Host')")
-            if ($proof.Count -ne [int]($InterruptedPeer -eq $role)) { throw "Unexpected $role staged recovery count." }
-            if ($InterruptedPeer -eq 'Guest' -and $role -eq 'Guest') {
-                & "$PSScriptRoot/VerifyTransitReplay.ps1" -Lines (Get-Content -LiteralPath $log.FullName) `
-                    -Key ([guid]$checkpoints.Guest.BaseName) -Hash $hash -Mask $hostMask -Stage $steps -Profile $read
-            }
+        $log = Get-ChildItem "$project/build/lab/Pair$role/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $lines = Get-Content -LiteralPath $log.FullName
+        $key = [guid]::ParseExact($checkpoints[$role].BaseName,'N')
+        $profile = "$project/build/lab/Pair$role/profiles/$read"
+        Assert-TravelReader $role $lines $profile $key $steps $snapshots[$role] ($InterruptedPeer -eq $role) $originalHash
+        if ($InterruptedPeer -eq 'Guest' -and $role -eq 'Guest') {
+            & "$PSScriptRoot/VerifyTransitReplay.ps1" -Lines $lines -Key $key -Hash $hash -Mask $hostMask -Stage $steps -Profile $read
         }
         if ((Get-TravelScore $role 'Restored') -ne $scoresBefore[$role]) {
             throw "Changed $role campaign score after restart."
@@ -173,6 +217,14 @@ try {
             throw 'Recovered checkpoint remained active.'
         }
     }
+    if ($MissingGuest) { Write-Host 'PASS empty Hub roster refused before recovery with the original guest.' }
+    $currentStreams = Get-TravelStreams $read $true
+    $streams = @($priorStreams.Local,$priorStreams.Remote,$currentStreams.Local,$currentStreams.Remote)
+    if (@($streams | Sort-Object -Unique).Count -ne 4 -or
+        $priorStreams.Leases -lt 3 -or $currentStreams.Leases -ne $priorStreams.Leases) {
+        throw 'Expected two fresh streams and all original guest leases.'
+    }
+    Write-Host 'PASS both streams changed and deferred health applied once to each player.'
     $restored = @(Get-TravelGear 'Restored')
     if (Compare-Object $saved $restored) { throw 'Shared gear changed across restart.' }
     if ($ThirdFacility) {
@@ -183,6 +235,8 @@ try {
     Write-Host 'PASS inter-facility restart from isolated campaign data.'
 } finally {
     $env:RETUBED_COOP_TRIAL_UPLOAD = $oldUploads
+    $env:RETUBED_COOP_TRIAL_MISSING_GUEST = $oldMissingGuest
+    $env:RETUBED_COOP_TRIAL_TRAVEL_HEALTH = $oldHealth
     $env:RETUBED_COOP_TRIAL_TRANSIT = $old
     $env:RETUBED_COOP_TRIAL_SEED = $seed
     $env:RETUBED_COOP_TRIAL_NEXT = $next

@@ -73,14 +73,23 @@ namespace RetubedCoop
         internal static int PriorTrialItems => CampaignTravel.FullTrial &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPEAT") == "1" ? 1 : 0;
 
-        public void OpenHub(CombatItems items, Player player, SharedItems shared, bool returning)
+        public void OpenHub(CombatItems items, Player player, SharedItems shared, CampaignTransit transit, bool returning)
         {
+            // Recovery leases name stash indices, including duplicates. Protect them
+            // before Prepare and between retries until Arrived retires the checkpoint.
+            // A deposit only appends and does not invalidate existing indices.
+            bool Recovering() => transit.Requested && transit.Recovery != Guid.Empty;
+            if (trial && Recovering() && CampaignTravel.RestartTrial)
+                transit.ProbeMissingGuest(session);
+            bool probing = false, probed = false;
             var initialized = new HashSet<Guid>();
             session.DescribeTrade = record => Describe(record,items);
-            session.TradeRecord = (id,index) => accounts.TryGetValue(id,out var account) &&
+            session.TradeRecord = (id,index) => !Recovering() && accounts.TryGetValue(id,out var account) &&
                 index >= 0 && index < account.Stash.Count ? account.Stash[index] : null;
             session.SettleTrade = (seller,buyer,index,record,price) =>
             {
+                if (Recovering()) return false;
+                if (probing) throw new InvalidOperationException("Open mutation path during recovery.");
                 Action<int> checkpoint = null;
                 if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1" &&
                     Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") == "write")
@@ -125,6 +134,8 @@ namespace RetubedCoop
                     if (!held || shared.CurrentHolder(held, now) != id || !shared.Matches(held, epoch)) return false;
                     return Put(id, held, shared);
                 }
+                if (Recovering()) return false;
+                if (probing) throw new InvalidOperationException("Open mutation path during recovery.");
                 Vector3 point;
                 if (id == session.LocalId)
                     point = player.RightInteractionHand.ControllerRefTransform().position;
@@ -197,6 +208,23 @@ namespace RetubedCoop
                     var state = Load(account.Stash[i]);
                     if (Supported(state) &&
                         state.Objects[0].ItemDef.GetAsset() is ItemDef def) items.TryGetId(def, out ids[i]);
+                }
+                // Real callbacks, with a second stop before any side effect if the
+                // guard regresses. Probe a nonempty guest stash on the reader only.
+                if (!probed && trial && transit.Requested && CampaignTravel.RestartTrial && id != session.LocalId &&
+                    ids.Length > 0 && FieldVendos.TrialProfile("Host"))
+                {
+                    probing = true;
+                    try
+                    {
+                        if (!Recovering() || session.TradeRecord(id,0) != null ||
+                            session.MoveStashItem(id,0,0,0,0) ||
+                            session.SettleTrade(id,session.LocalId,0,account.Stash[0],0))
+                            throw new InvalidOperationException("Unexpected open recovery stash.");
+                    }
+                    finally { probing = false; }
+                    probed = true;
+                    Debug.Log("[Transit] PASS refused withdrawal, listing and sale before recovery.");
                 }
                 return ids;
             };

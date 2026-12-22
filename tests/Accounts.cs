@@ -356,14 +356,24 @@ static partial class Program
                 catch (InvalidDataException) { refused = true; }
                 Check(refused,"invalid travel reference accepted");
             }
+            // Hub deposits may append while a recovery waits for its original party.
+            // Rebinding identical records must still address the original positions.
+            reopenedTravel.Save(reopenedTravel.Balance,"later","same");
+            var retryTravel = new CampaignAccount(bridge,profile);
+            foreach (var record in links)
+            {
+                int index = reopenedTravel.TravelIndex(record);
+                var retry = retryTravel.BindTravel(profile,index,record.Json);
+                Check(retryTravel.TravelIndex(retry) == index,"append shifted a recovery lease");
+            }
             reopenedTravel.FinishTravel(links[0]);
             reopenedTravel.FinishTravel(links[2]);
             bool staleTicket = false;
             try { reopenedTravel.FinishTravel(links[2]); } catch (InvalidOperationException) { staleTicket = true; }
-            Check(staleTicket && reopenedTravel.Stash.SequenceEqual(new[]{"same","mag"}),"debit by record identity after index shift");
+            Check(staleTicket && reopenedTravel.Stash.SequenceEqual(new[]{"same","mag","later","same"}),"debit by record identity after index shift");
             reopenedTravel.FinishTravel(links[1]);
             var verified = new CampaignAccount(bridge,profile);
-            Check(verified.Balance==17 && verified.Stash.SequenceEqual(new[]{"same"}),"rebind preserves preexisting duplicate gear");
+            Check(verified.Balance==17 && verified.Stash.SequenceEqual(new[]{"same","later","same"}),"rebind preserves preexisting duplicate gear");
             Console.WriteLine("PASS travel lease rebind, wrong owner, changed inventory and duplicate items");
             var travelSlot = Path.Combine(path.FullName, "travel");
             var travel = new CampaignAccount(travelSlot, profile);
