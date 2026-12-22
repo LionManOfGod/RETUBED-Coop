@@ -20,6 +20,10 @@ Two isolated desktop clients on loopback ran the personal weapon changes in 932f
 
 The [sandbox restart trial](Sandbox-trials.md) passed on the same machine. Host `player_20261221_184709.log` and guest `player_20261221_184722.log` completed the same-course restart after simulated snapshot loss and returned with unchanged accounts. This run used normal scoring.
 
+## Protocol 62 accessory and stack swaps
+
+The [magazine trial](#protocol-62-offline-magazine-swap) also ran with `RETUBED_COOP_TRIAL_MAG_SWAP` unset and `RETUBED_COOP_TRIAL_ATTACHMENT_SWAP` and `RETUBED_COOP_TRIAL_STACK_REMAINDER` set to 1. Guest `player_20261221_190331.log` detached a suppressor, mounted a replacement with the same seed and added two coins to a two-coin stack while disconnected. Host `player_20261221_190318.log` recovered the loaded pistol with one attachment and exactly the two original coin seeds. The guest kept the replacement suppressor and both offline coins together. This covers one detachable accessory. Changed nested mounts, semi-permanent mounts and loose rounds remain open.
+
 ## Protocol 62 offline magazine swap
 
 Run the disconnect trial with seed `-2000510018` and `RETUBED_COOP_TRIAL_DISCONNECT`, `RETUBED_COOP_TRIAL_GUN_GRID`, `RETUBED_COOP_TRIAL_HARNESS`, `RETUBED_COOP_TRIAL_DRAW_TETHER` and `RETUBED_COOP_TRIAL_MAG_SWAP` set to 1. Use `./scripts/Start-Hub.ps1 -Pair -Campaign`.

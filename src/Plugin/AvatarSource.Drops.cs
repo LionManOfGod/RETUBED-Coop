@@ -271,8 +271,51 @@ namespace RetubedCoop
         private Pocket trialStackPocket;
         private static bool HandStackTrial => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HAND_STACK") == "1";
         private static bool PocketStackTrial => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_POCKET_STACK") == "1";
+        private static bool StackRemainderTrial => System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STACK_REMAINDER") == "1";
         private Throwable firstCoin, secondCoin, offlineCoin;
+        private Throwable secondOfflineCoin;
+        private int firstOfflineSeed, secondOfflineSeed;
         private ItemDef trialCoinDef;
+
+        private static int CoinSeed(Throwable coin) => coin.GetComponent<SerializableObjectRoot>().InstanceSeed;
+
+        private void AddTrialRemainder()
+        {
+            secondOfflineCoin = AddTrialCoin(true);
+            var stack = firstCoin.parentMultiGrab;
+            var coins = new[]{firstCoin,secondCoin,offlineCoin,secondOfflineCoin};
+            if (!stack || stack.children.Count != 4 || coins.Distinct().Count() != 4 ||
+                coins.Any(coin =>
+                    !coin || !coin.IsMultiGrabChild || coin.parentMultiGrab != stack || !stack.children.Contains(coin)))
+                throw new System.InvalidOperationException("Expected four distinct coins in one offline stack.");
+            firstOfflineSeed = CoinSeed(offlineCoin);
+            secondOfflineSeed = CoinSeed(secondOfflineCoin);
+            Debug.Log($"[Stack] Confirmed seeds={CoinSeed(firstCoin)},{CoinSeed(secondCoin)} offline seeds={firstOfflineSeed},{secondOfflineSeed}");
+        }
+
+        private void CheckTrialRemainder()
+        {
+            if (firstCoin || secondCoin || !offlineCoin || !secondOfflineCoin ||
+                CoinSeed(offlineCoin) != firstOfflineSeed || CoinSeed(secondOfflineCoin) != secondOfflineSeed)
+                throw new System.InvalidOperationException("The wrong coin instances survived the transfer.");
+            var stack = offlineCoin.parentMultiGrab;
+            if (!stack || !stack.gameObject.activeInHierarchy || stack.children.Count != 2 ||
+                !stack.compoundBody || !stack.compoundBody.storable || stack.compoundBody.storable.IsInStorage ||
+                new[]{offlineCoin,secondOfflineCoin}.Any(coin => !coin.gameObject.activeInHierarchy ||
+                    !coin.IsMultiGrabChild || coin.parentMultiGrab != stack || !stack.children.Contains(coin) ||
+                    coin.Storable.IsInStorage || coin.interactable.Root != stack.compoundBody.storable.interactable))
+                throw new System.InvalidOperationException("Offline pair lost its shared body or remained in storage.");
+            if (HandStackTrial)
+            {
+                if (HeldStack(player.RightInteractionHand) != stack)
+                    throw new System.InvalidOperationException("Offline pair lost the original grip.");
+                DownedFireGate.Release(player.RightInteractionHand);
+            }
+            else if (stack.compoundBody.storable.interactable.IsBeingHeld ||
+                (PocketStackTrial && (slots[2].Occupied || slots[3].Occupied)))
+                throw new System.InvalidOperationException("The offline pair or its old pocket remained occupied.");
+            Debug.Log($"[Stack] PASS retained only the two offline coins in one stack seeds={firstOfflineSeed},{secondOfflineSeed}");
+        }
 
         private Throwable AddTrialCoin(bool offline,bool gridOnly=false)
         {
@@ -305,6 +348,7 @@ namespace RetubedCoop
         {
             if (checkedOffline) return;
             MagazineSwapTrial(reconnected);
+            AttachmentSwapTrial(reconnected);
             string mode = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRAW_TETHER");
             bool offlinePickup = HarnessTrial && mode is "Left" or "Swap";
             if (!reconnected)
@@ -324,6 +368,7 @@ namespace RetubedCoop
                     if (!offlineCoin.IsMultiGrabChild || offlineCoin.parentMultiGrab != firstCoin.parentMultiGrab ||
                         offlineCoin.parentMultiGrab.children.Count != 3)
                         throw new System.InvalidOperationException("Offline coin failed to join the original pair.");
+                    if (StackRemainderTrial) AddTrialRemainder();
                 }
                 if (offlinePickup)
                 {
@@ -374,7 +419,8 @@ namespace RetubedCoop
                 Debug.Log("[Disconnect] PASS right hand kept offline pickup after left pistol removal.");
                 DownedFireGate.Release(hand);
             }
-            if (trialCoinDef)
+            if (StackRemainderTrial) CheckTrialRemainder();
+            else if (trialCoinDef)
             {
                 if (firstCoin || secondCoin || !offlineCoin || !offlineCoin.gameObject.activeInHierarchy ||
                     offlineCoin.IsMultiGrabChild || offlineCoin.Storable.IsInStorage)
@@ -424,7 +470,8 @@ namespace RetubedCoop
             Debug.Log($"[Disconnect] Pack loot {defLoot.name} seed={serial.InstanceSeed} components={serial.Components.Length} simple={SimpleLoot(loot,defLoot)}");
             if (!grids.Any(grid => grid.DumpStore(loot.GetComponent<Storable>(),false)))
                 throw new System.InvalidOperationException("No backpack grid for trial loot.");
-            if (RestartStacks || PocketStackTrial || System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STACK") == "1")
+            if (RestartStacks || PocketStackTrial || (StackRemainderTrial && !HandStackTrial) ||
+                System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_STACK") == "1")
             {
                 trialCoinDef = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d =>
                     d && d.TryGetProperty<ItemMoneyDef>(out var money) && money.Denomination == 1);

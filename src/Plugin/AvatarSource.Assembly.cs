@@ -7,19 +7,25 @@ namespace RetubedCoop
     internal sealed partial class AvatarSource
     {
         // The host may have missed several outfits before contact was lost.
-        // Keep changes until that gun is retired. Two equal seeds can describe
-        // different magazines, so retain the actual local component.
-        private readonly Dictionary<uint,List<(uint First, Magazine Magazine)>> assemblies = new();
+        // Keep changes until that gun is retired. Equal seeds can describe
+        // different items, so retain the actual local components.
+        private readonly Dictionary<uint,List<(uint First, Magazine Magazine, MountedParts Parts)>> assemblies = new();
 
-        private void RememberAssembly(uint token,uint sequence,Interactable item,ExtractedItem snapshot)
+        private bool RememberAssembly(uint token,uint sequence,Interactable item,ExtractedItem snapshot)
         {
-            if (snapshot.Gun == null) return;
-            var well = item.GetComponent<SelfLoadingFirearm>().GetMagazineWell(0);
+            if (snapshot.Gun == null) return true;
+            if (!item || !item.TryGetComponent<SelfLoadingFirearm>(out var gun)) return false;
+            var well = gun.GetMagazineWell(0);
             Magazine magazine = well ? well.CurrentMagazine : null;
+            if (!TryReadMountedParts(item,magazine,null,out var parts) ||
+                parts.Members.Length != snapshot.Gun.Mounts.Length ||
+                (snapshot.Gun.Magazine != 0) != (magazine != null)) return false;
             if (!assemblies.TryGetValue(token,out var history))
                 assemblies.Add(token,history = new());
-            if (history.Count == 0 || !ReferenceEquals(history[history.Count-1].Magazine,magazine))
-                history.Add((sequence,magazine));
+            if (history.Count == 0 || !ReferenceEquals(history[history.Count-1].Magazine,magazine) ||
+                !parts.SameAs(history[history.Count-1].Parts))
+                history.Add((sequence,magazine,parts));
+            return true;
         }
 
         // A loose magazine can have been inserted into another player's
@@ -45,6 +51,7 @@ namespace RetubedCoop
             var original = history[index].Magazine;
             var well = item ? item.GetComponent<SelfLoadingFirearm>().GetMagazineWell(0) : null;
             var current = well ? well.CurrentMagazine : null;
+            ReconcileAttachments(item,current,history[index].Parts,shared);
             if (current && current != original)
             {
                 // The replacement stays local. Release it before consuming the

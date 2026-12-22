@@ -102,8 +102,7 @@ namespace RetubedCoop
             uint token = ItemToken(item);
             if (token == 0) return;
             var snapshot = PrivateExtraction.Capture(item.gameObject,catalog);
-            if (snapshot == null) return;
-            RememberAssembly(token,look.Sequence[0],item,snapshot);
+            if (snapshot == null || !RememberAssembly(token,look.Sequence[0],item,snapshot)) return;
             string trial = trialWeapon == item || trialPackMag == item ?
                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPAIR") : null;
             bool omit = trial == "3" || trial == "2" || (trialWeapon == item && trial == "1");
