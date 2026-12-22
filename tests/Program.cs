@@ -1252,6 +1252,7 @@ static partial class Program
         VoiceMute();
         VoiceReconnect();
         TradeCapacity();
+        TransitCheckpoints();
         OrderCheckpointTests();
         RangeKitPackets();
         RangeKitRestart();

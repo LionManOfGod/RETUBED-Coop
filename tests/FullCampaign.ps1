@@ -19,12 +19,22 @@ try {
     }
     $first = 0
     if ($ResumeFixture) {
-        foreach ($role in @('Host','Guest')) {
-            $profiles = "$lab/Pair$role/profiles"
-            $dest = New-Item -ItemType Directory -Path "$profiles/$session"
-            Copy-Item -LiteralPath "$profiles/$ResumeFixture/coop" -Destination $dest.FullName -Recurse
+        & "$PSScriptRoot/RestorePair.ps1" -SourceProfile $ResumeFixture -NewProfile $session
+        $folder = "$lab/PairHost/profiles/$session/coop/slot-1/transit"
+        $files = @(Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Name -match '\.json(\.new)?$' })
+        if ($files.Count -ne 1 -or !$files[0].Length -or
+            $files[0].Name -notmatch '^([a-f0-9]{32})(?:\.([a-f0-9]{64})\.json\.new|\.json)$') {
+            throw 'Expected a single complete host travel checkpoint.'
         }
-        $saved = Get-ChildItem "$lab/PairHost/profiles/$session/coop/slot-1/transit/*.json" | Get-Content -Raw | ConvertFrom-Json
+        $key = [guid]::ParseExact($Matches[1],'N')
+        $digest = $Matches[2]
+        if ($digest -and (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash -ne $digest) {
+            throw 'Incomplete staged host travel checkpoint.'
+        }
+        $saved = Get-Content -LiteralPath $files[0].FullName -Raw | ConvertFrom-Json
+        if (!$saved.Host -or $key -eq [guid]::Empty -or (($digest -or $saved.Transition) -and [guid]$saved.Transition -ne $key)) {
+            throw 'Host travel checkpoint does not match the transition.'
+        }
         $first = $saved.Stage
         if ($first -lt 1) { throw 'Missing travel checkpoint.' }
     }

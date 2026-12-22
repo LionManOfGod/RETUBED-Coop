@@ -428,7 +428,9 @@ campaign retires the old host checkpoint. Once the new map is agreed,
 the transition checkpoint is removed. This does not recover a game closed
 mid-fight. Run `./tests/TravelRestart.ps1` after building to test the
 scoreboard restart with two disposable desktop pairs. Add `-ThirdFacility`
-to restart after two completed levels and extract to the Hub.
+to restart after two completed levels and extract to the Hub. Use
+`-InterruptedPeer Guest` or `-InterruptedPeer Host` to test recovery when
+one PC finished writing the checkpoint but did not finish renaming it.
 
 Run `./tests/FullCampaign.ps1` to follow the default exits from a fresh
 Hub to the last facility. Add `-ResumeFixture <profile-guid>` to copy a

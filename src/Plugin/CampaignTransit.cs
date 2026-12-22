@@ -29,6 +29,7 @@ namespace RetubedCoop
         private sealed class Snapshot
         {
             public int Version, Stage, Seed, Biome, Floor, LevelSeed;
+            public Guid? Transition;
             public Guid Owner;
             public bool Host;
             public string Level;
@@ -64,12 +65,7 @@ namespace RetubedCoop
             this.carried = carried;
             this.squad = squad;
             Requested = request;
-            if (request)
-            {
-                var files = Directory.GetFiles(directory,"*.json");
-                if (files.Length != 1) throw new InvalidOperationException("Expected one pending campaign transition.");
-                Recovery = Guid.ParseExact(Path.GetFileNameWithoutExtension(files[0]),"N");
-            }
+            if (request) Recovery = TransitCheckpoint.Find(directory).Key;
         }
 
         // A stage-specific name lets both peers locate the same transition
@@ -87,8 +83,9 @@ namespace RetubedCoop
             var player = FLSceneManager.PlayerStateBetweenScenes;
             if (pending != null || stage <= 0 || next == null || run == null)
                 throw new InvalidOperationException("Missing or overlapping campaign transition.");
+            string key = Key(stage);
             var save = new Snapshot {
-                Version=2, Route=CampaignTravel.RouteOptions(run), Completed=Scores(run), TotalScore=run.GetTotalScore(),
+                Transition=Guid.ParseExact(key,"N"), Version=2, Route=CampaignTravel.RouteOptions(run), Completed=Scores(run), TotalScore=run.GetTotalScore(),
                 Stage=stage, Seed=run.seed, Biome=next.pointer.biome, Floor=next.pointer.stage,
                 LevelSeed=next.seed, Level=next.level.RefId, Config=run.config, Owner=profile,
                 Host=storage != null, Player=player,
@@ -97,18 +94,10 @@ namespace RetubedCoop
             };
             save.Health = storage?.TravelHealth(squad,save.Guests);
             var settings = SaveManager.GetJsonSettings();
-            var bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(save,settings));
-            string key = Key(stage);
-            Directory.CreateDirectory(directory);
-            string path = Path.Combine(directory,key+".json");
-            string temp = path+".new";
-            using (var stream = new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None))
-            {
-                stream.Write(bytes,0,bytes.Length);
-                stream.Flush(true);
-            }
-            var restored = JsonConvert.DeserializeObject<Snapshot>(File.ReadAllText(temp),settings);
-            if (restored == null || restored.Version != 2 || restored.Stage != stage || restored.Seed != run.seed ||
+            // Only bytes that passed the complete native round trip can be staged.
+            string json = JsonConvert.SerializeObject(save,settings);
+            var restored = JsonConvert.DeserializeObject<Snapshot>(json,settings);
+            if (restored == null || restored.Transition != save.Transition || restored.Version != 2 || restored.Stage != stage || restored.Seed != run.seed ||
                 restored.Biome != next.pointer.biome || restored.Floor != next.pointer.stage || restored.LevelSeed != next.seed ||
                 restored.Route != save.Route || restored.Level != next.level.RefId || restored.Owner != profile || restored.Host != save.Host ||
                 restored.Config?.campaign.RefId != run.config.campaign.RefId ||
@@ -117,8 +106,9 @@ namespace RetubedCoop
                 throw new InvalidDataException("Lost campaign state while saving travel.");
             VerifyScores(run,restored);
             var rebound = storage?.BindTravel(restored.Leases);
-            File.Move(temp,path);
-            pending = path;
+            var file = TransitCheckpoint.Stage(directory,save.Transition.Value,Encoding.UTF8.GetBytes(json));
+            file.Promote();
+            pending = file.Final;
             if (rebound != null)
             {
                 carried.Clear();
@@ -131,9 +121,15 @@ namespace RetubedCoop
 
         internal void Prepare(Guid key,int stage,int seed)
         {
-            string path = Path.Combine(directory,key.ToString("N").ToUpperInvariant()+".json");
-            var saved = JsonConvert.DeserializeObject<Snapshot>(File.ReadAllText(path),SaveManager.GetJsonSettings());
+            var file = TransitCheckpoint.Find(directory,storage == null ? key : (Guid?)null);
+            if (file.Key != key) throw new InvalidDataException("Campaign transition changed.");
+            var json = new UTF8Encoding(false,true).GetString(file.Read()).TrimStart('\uFEFF');
+            var saved = JsonConvert.DeserializeObject<Snapshot>(json,SaveManager.GetJsonSettings());
             if (saved == null || (saved.Version != 1 && saved.Version != 2) || saved.Owner != profile || saved.Host != (storage != null) ||
+                (saved.Transition.HasValue && saved.Transition != key) ||
+                (file.Staged && (saved.Version != 2 || saved.Transition != key || !saved.Route.HasValue ||
+                    saved.Player == null || saved.Guests == null || saved.Leases == null ||
+                    (storage == null && (saved.Guests.Length != 0 || saved.Health != null)))) ||
                 saved.Config == null || !saved.Config.isMultiLevelRun || saved.Stage < 1 || saved.Stage > 65535 ||
                 (storage == null && (saved.Stage != stage || saved.Seed != seed || saved.Leases.Length != 0)) ||
                 (storage != null && !saved.Guests.SequenceEqual(storage.TravelParty())))
@@ -153,9 +149,14 @@ namespace RetubedCoop
                 carried.Clear();
                 carried.AddRange(leases);
             }
+            if (file.Staged)
+            {
+                file.Promote();
+                Debug.Log($"[Transit] Recovered verified staged checkpoint step={saved.Stage} host={saved.Host}");
+            }
             resume = saved;
             Recovery = key;
-            pending = path;
+            pending = file.Final;
         }
 
         internal void RestoreRun()
@@ -182,9 +183,7 @@ namespace RetubedCoop
         internal void AbandonPrevious()
         {
             if (storage == null || Requested || !Directory.Exists(directory)) return;
-            foreach (string path in Directory.GetFiles(directory,"*.json"))
-                if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(path),"N",out _))
-                    File.Move(path,path+".abandoned");
+            TransitCheckpoint.Abandon(directory);
         }
 
         internal void VerifyTrialWear(Player player)

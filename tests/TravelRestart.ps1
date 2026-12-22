@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$ThirdFacility,[switch]$DelayedArrival)
+param([switch]$ThirdFacility,[switch]$DelayedArrival,[ValidateSet('Host','Guest')][string]$InterruptedPeer)
 if ($DelayedArrival) { $ThirdFacility = [switch]$true }
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -52,15 +52,43 @@ try {
     $saved = @(Get-TravelGear 'Saved')
     foreach ($role in @('Host','Guest')) {
         $scoresBefore[$role] = Get-TravelScore $role 'Saved'
-        $profiles = "$project/build/lab/Pair$role/profiles"
-        $newProfile = New-Item -ItemType Directory -Path "$profiles/$read"
-        Copy-Item -LiteralPath "$profiles/$write/coop" -Destination $newProfile.FullName -Recurse
+    }
+    if ($InterruptedPeer) {
+        # Only the write fixture created above is changed. Back up the
+        # staged state so the restore must preserve its exact name and bytes.
+        $profile = "$project/build/lab/Pair$InterruptedPeer/profiles/$write/coop"
+        $folder = if ($InterruptedPeer -eq 'Host') { "$profile/slot-1/transit" } else { "$profile/transit" }
+        $files = @(Get-ChildItem -LiteralPath $folder -File -Filter '*.json')
+        if ($files.Count -ne 1 -or $files[0].BaseName -notmatch '^[a-fA-F0-9]{32}$') {
+            throw 'Expected one completed checkpoint for interruption.'
+        }
+        $data = Get-Content -LiteralPath $files[0].FullName -Raw | ConvertFrom-Json
+        if ($data.Stage -ne $steps -or $data.Host -ne ($InterruptedPeer -eq 'Host') -or
+            [guid]$data.Transition -ne [guid]::ParseExact($files[0].BaseName,'N')) {
+            throw 'Unexpected checkpoint stage, role or transition key.'
+        }
+        $hash = (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash
+        $stagedName = "$($files[0].BaseName).$hash.json.new"
+        Rename-Item -LiteralPath $files[0].FullName -NewName $stagedName
+    }
+    & "$PSScriptRoot/RestorePair.ps1" -SourceProfile $write -NewProfile $read
+    if ($InterruptedPeer) {
+        $restoredFolder = $folder.Replace($write.ToString(),$read.ToString())
+        if ((Get-FileHash -LiteralPath "$restoredFolder/$stagedName" -Algorithm SHA256).Hash -ne $hash) {
+            throw "The $InterruptedPeer staged checkpoint changed during backup and restore."
+        }
+        Write-Host "PASS $InterruptedPeer staged checkpoint survived backup and restore."
     }
     $env:RETUBED_COOP_TRIAL_TRANSIT = 'read'
     $env:RETUBED_COOP_TRIAL_SEED = '98765'
     Write-Host "Recovery profile $read"
     & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -ResumeCampaign -Session $read
     foreach ($role in @('Host','Guest')) {
+        if ($InterruptedPeer) {
+            $log = Get-ChildItem "$project/build/lab/Pair$role/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            $proof = @(Select-String -LiteralPath $log.FullName -SimpleMatch "[Transit] Recovered verified staged checkpoint step=$steps host=$($role -eq 'Host')")
+            if ($proof.Count -ne [int]($InterruptedPeer -eq $role)) { throw "Unexpected $role staged recovery count." }
+        }
         if ((Get-TravelScore $role 'Restored') -ne $scoresBefore[$role]) {
             throw "Changed $role campaign score after restart."
         }
