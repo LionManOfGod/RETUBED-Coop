@@ -78,7 +78,13 @@ namespace RetubedCoop
                 var round = new RoundData(def);
                 if (!chamber.CanLoadRound(round)) return false;
                 round.fired = weapon.Fired;
-                chamber.LoadRound(round,true);
+                // Normal insertion rejects spent rounds outside native deserialization.
+                // The empty chamber and type were checked above. Restore the casing
+                // through its holder so observers see the spent primer immediately.
+                if (weapon.Fired) chamber.roundHolder.LoadRound(round);
+                else chamber.LoadRound(round,true);
+                if (!chamber.Loaded() || !ReferenceEquals(chamber.LoadedRound(),round) ||
+                    round.fired != weapon.Fired) return false;
             }
             var parents = new List<GameObject> { root };
             foreach (var m in weapon.Mounts)

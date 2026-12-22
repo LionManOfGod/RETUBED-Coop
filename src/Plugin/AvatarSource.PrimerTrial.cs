@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Footlong;
 using Footlong.Content;
+using Footlong.PortCompat;
 using Footlong.Serialization;
 using UnityEngine;
 
@@ -76,7 +78,72 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Missing original primer trial pistol.");
             SetPrimerOrder(original,catalog.TrialItem(PrimerAmmo),false);
             CheckPrimerOrder(original,catalog,primerMagazineSeed,false);
+            CheckSpentRoundtrip(original);
             Debug.Log($"[Primers] original gun={primerGunSeed} mag={primerMagazineSeed} order=LLS");
+        }
+
+        // Synchronous guest fixture before holstering or publishing the real
+        // trial pistol. Change only a detached snapshot, never the live primer.
+        private void CheckSpentRoundtrip(Magazine original)
+        {
+            var source = trialWeapon.GetComponent<SelfLoadingFirearm>();
+            var live = source.GetBarrel(0).chamber.LoadedRound();
+            var snapshot = PrivateExtraction.Capture(trialWeapon.gameObject,catalog);
+            if (ObjectSerialization.IsDeserializing || live == null || live.fired ||
+                live.def != catalog.TrialItem(PrimerAmmo) || snapshot?.Gun == null ||
+                snapshot.Gun.Fired || snapshot.Gun.Chamber == 0 || snapshot.Gun.Mounts.Length != 1 ||
+                snapshot.Seed != primerGunSeed || snapshot.Gun.MagazineSeed != primerMagazineSeed)
+                throw new InvalidOperationException("Expected a private live primer fixture before the spent check.");
+
+            snapshot.Gun.Fired = true;
+            var wire = new byte[ExtractedItem.Maximum];
+            int size = snapshot.Write(wire);
+            var saved = ExtractedItem.Read(wire,size);
+            if (saved?.Gun == null || !saved.Gun.Fired)
+                throw new InvalidOperationException("Spent chamber bit lost in the private snapshot.");
+
+            var spawned = new List<GameObject>();
+            int shots = 0;
+            void Observe(Vector3 position,UnityEngine.Object emitter) => shots++;
+            PortGameEvents.Shot += Observe;
+            try
+            {
+                var root = Items.SpawnItem(catalog.TrialItem("extref://footlong.base/M1911A1"),
+                    player.Head.position + Vector3.up * 2f,Quaternion.identity);
+                if (!root || root == trialWeapon.gameObject)
+                    throw new InvalidOperationException("Missing isolated spent-chamber pistol.");
+                spawned.Add(root);
+                if (!PrivateExtraction.RestoreWeapon(root,saved,spawned,catalog) || spawned.Count != 3)
+                    throw new InvalidOperationException("Spent pistol reconstruction failed.");
+                root.GetComponent<SerializableObjectRoot>().InstanceSeed = saved.Seed;
+                var copy = root.GetComponent<SelfLoadingFirearm>();
+                var spent = copy.GetBarrel(0).chamber.LoadedRound();
+                var well = copy.GetMagazineWell(0);
+                if (spent == null || !spent.fired || spent.def != live.def || ReferenceEquals(spent,live) ||
+                    !well.HasLockedMagazine || !well.CurrentMagazine || well.CurrentMagazine == original)
+                    throw new InvalidOperationException("Restored casing or locked magazine changed.");
+                CheckPrimerOrder(well.CurrentMagazine,catalog,primerMagazineSeed,false);
+                var actual = PrivateExtraction.Capture(root,catalog);
+                var check = new byte[ExtractedItem.Maximum];
+                if (actual == null || actual.Write(check) != size || !wire.SequenceEqual(check))
+                    throw new InvalidOperationException("Spent pistol changed on recapture.");
+            }
+            finally
+            {
+                try
+                {
+                    foreach (var obj in spawned)
+                        if (obj) { obj.SetActive(false); UnityEngine.Object.Destroy(obj); }
+                }
+                finally { PortGameEvents.Shot -= Observe; }
+            }
+            if (shots != 0 || spawned.Any(obj => obj && obj.activeInHierarchy) || live.fired ||
+                !ReferenceEquals(source.GetBarrel(0).chamber.LoadedRound(),live) ||
+                source.GetMagazineWell(0).CurrentMagazine != original)
+                throw new InvalidOperationException("Spent probe discharged, leaked or changed the original.");
+            CheckLocalCartridges(original,originalCartridges);
+            CheckPrimerOrder(original,catalog,primerMagazineSeed,false);
+            Debug.Log($"[Spent] PASS roundtrip gun={primerGunSeed} mag={primerMagazineSeed} chamber=spent order=LLS shots=0 original=live");
         }
 
         private void VerifyTrialPrimers(bool complete)

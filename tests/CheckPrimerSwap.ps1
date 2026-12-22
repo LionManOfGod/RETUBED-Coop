@@ -87,6 +87,14 @@ if ($sent.Count -ne 3 -or $drop.Count -ne 1 -or
 $gunSeed = [int]$Matches[1]
 $magSeed = [int]$Matches[2]
 $identity = "gun=$gunSeed mag=$magSeed"
+$spent = @($proof.Guest -match '^\[Spent\]')
+if (@($proof.Host -match '^\[Spent\]').Count -or
+    ((!$ReplayLogs -or $spent.Count) -and
+        ($spent.Count -ne 1 -or
+         $spent[0] -cne "[Spent] PASS roundtrip $identity chamber=spent order=LLS shots=0 original=live" -or
+         [Array]::IndexOf($proof.Guest,$spent[0]) -ge [Array]::IndexOf($proof.Guest,$sent[0])))) {
+    throw 'Invalid spent chamber roundtrip.'
+}
 $spawn = @($proof.Host -cmatch '^\[Disconnect\] Restored personal M1911A1 seed=')
 $publish = @($proof.Guest -cmatch '^\[Disconnect\] Sent personal pistol index=')
 $draw = '[Disconnect] PASS drawn tether mode=1 index=25'

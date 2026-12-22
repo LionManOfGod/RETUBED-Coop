@@ -2,6 +2,18 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 72 spent chamber
+
+On December 22, 2026 host 042625 and guest 042637 used build
+`CD96EE7FF7362531781D4BFA311C5CC20ADC60F3101EA2C1ACD9DE243D09D73D`.
+The guest restored a temporary private M1911A1 from a serialized copy
+with a spent chamber. Recapture matched every byte including the locked
+magazine, mount and primer order. No shot occurred during restoration
+or cleanup. The original chamber stayed live. At 30 seconds the host
+dropped the original with live/live/spent magazine order and the guest
+retained the spent/live/live replacement. All 18 solo entries survived.
+The trial did not actuate a trigger or eject the casing.
+
 ## Protocol 72 paid interruption and held item
 
 On December 22, logs 042356 and 042408 used the same co-op build as
