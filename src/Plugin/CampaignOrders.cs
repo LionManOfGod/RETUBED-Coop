@@ -112,6 +112,15 @@ namespace RetubedCoop
             manager.SaveAllWorkorders();
             var snapshot = new Checkpoint { CoopFlags = CaptureFlags() };
             Copy(manager.SaveData, snapshot);
+            // Native Save adds flags but never removes them on a repeat of
+            // the same template. Only persist flags for this assignment.
+            foreach (var order in manager.runningWorkOrders.Where(o => o.isProcGen && o.procGenTemplate))
+                foreach (var goal in order.objectives)
+                {
+                    string key = order + "_" + goal.id;
+                    if (!goal.isCompleted) snapshot.CompletedObjectives.Remove(key);
+                    if (!goal.isUnlocked) snapshot.UnlockedObjectives.Remove(key);
+                }
             return snapshot;
         }
 

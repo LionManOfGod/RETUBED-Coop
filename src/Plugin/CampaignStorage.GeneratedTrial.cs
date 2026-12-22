@@ -11,7 +11,7 @@ namespace RetubedCoop
 {
     internal sealed partial class CampaignStorage
     {
-        private static Data StartTrialAssignment()
+        private static Data StartTrialAssignment(Action<WorkOrderProcTemplate> configure = null)
         {
             var manager = Singleton<WorkOrderManager>.I;
             var generator = Singleton<ProcGenWorkOrderManager>.I;
@@ -25,6 +25,7 @@ namespace RetubedCoop
                                 !manager.runningWorkOrders.Any(o => o.procGenTemplate == t)
                              orderby t.objectives.Sum(g => (g.constraintGroups?.Count ?? 0) + (g.resetConditionGroups?.Count ?? 0)) descending
                              select new { npc = entry.identity, template = t }).First();
+            configure?.Invoke(candidate.template);
             return generator.CreateRandomWorkOrderForNPC(candidate.npc, 10000, true, candidate.template)
                 ?? throw new InvalidOperationException("Generated assignment failed to start.");
         }
@@ -197,7 +198,9 @@ namespace RetubedCoop
                 }
             }
 
-            var first = StartTrialAssignment();
+            using var sequence = new SequenceTrial();
+            var first = StartTrialAssignment(sequence.Configure);
+            sequence.Exercise(first,false);
             Complete(first, 5);
             // PreparePayout saved the still-active assignment just before paying.
             // Simulate losing the subsequent removal while retaining both balances.
@@ -212,8 +215,10 @@ namespace RetubedCoop
             int groups = first.procGenTemplate.objectives.Sum(g => (g.constraintGroups?.Count ?? 0) + (g.resetConditionGroups?.Count ?? 0));
             if (groups == 0) throw new InvalidOperationException("No procedural filters exercised.");
             Debug.Log($"[Orders] PASS restored procedural ID, counts and filters across {groups} candidate groups.");
+            sequence.Exercise(replay,true);
             Complete(replay, 5);
             var repeat = Singleton<ProcGenWorkOrderManager>.I.CreateRandomWorkOrderForNPC(first.assignedNPC,10000,true,first.procGenTemplate);
+            sequence.Exercise(repeat,false);
             Complete(repeat, 10);
             Complete(repeat, 10);
             orders.Save(0, true);

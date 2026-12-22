@@ -34,6 +34,10 @@ namespace RetubedCoop
             var owner = current;
             if (owner?.storage == null || owner.session.Sandbox || __result == null ||
                 !__0.isProcGen || ReferenceEquals(__0,__result)) return;
+            // Native generated goals can lack a parent, which makes their
+            // save keys collide across different templates.
+            foreach (var goal in __0.objectives) goal.assosciatedWorkOrderData = __0;
+            foreach (var goal in __result.objectives) goal.assosciatedWorkOrderData = __0;
             CampaignOrders.Remember(__0);
             var pair = new Pair { Script=__0, Listed=__result };
             owner.pairs.Remove(__0);
@@ -50,12 +54,42 @@ namespace RetubedCoop
             var source = pair.Script.objectives;
             var listed = pair.Listed.objectives;
             if (source.Count != listed.Count) return;
+            bool unlocked = true;
             for (int i=0;i<source.Count;i++)
             {
+                if (pair.Script.isSequential)
+                {
+                    source[i].isUnlocked = unlocked;
+                    unlocked &= source[i].isCompleted;
+                }
                 listed[i].progress = source[i].progress;
                 listed[i].isCompleted = source[i].isCompleted;
                 listed[i].isUnlocked = source[i].isUnlocked;
             }
+        }
+
+        // The native loop skips completed goals but tests locked goals too.
+        // Unlock the next step only after the entire event has been processed.
+        private static bool SkipStep(WorkOrderDefinition.WorkOrderObjective step,ProcGenWorkOrderScript script)
+        {
+            if (step.isCompleted) return true;
+            var source = script.workOrderData;
+            return source.isSequential && !step.isUnlocked && current != null &&
+                current.pairs.TryGetValue(source,out _);
+        }
+
+        private static IEnumerable<CodeInstruction> GateSteps(IEnumerable<CodeInstruction> code)
+        {
+            var flag = AccessTools.Field(typeof(WorkOrderDefinition.WorkOrderObjective),"isCompleted");
+            int matches = 0;
+            foreach (var op in code)
+            {
+                if (!op.LoadsField(flag)) { yield return op; continue; }
+                matches++;
+                yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(op);
+                yield return CodeInstruction.Call(typeof(OrderRewards),nameof(SkipStep));
+            }
+            if (matches != 1) throw new InvalidOperationException("Unknown procedural objective loop.");
         }
 
         private static void AfterEvent(ProcGenWorkOrderScript __instance)
@@ -93,7 +127,8 @@ namespace RetubedCoop
                 if (orders != null)
                 {
                     hooks.Patch(AccessTools.Method(typeof(ProcGenWorkOrderScript),"OnEventTracked"),
-                        postfix:new HarmonyMethod(typeof(OrderRewards),nameof(AfterEvent)));
+                        postfix:new HarmonyMethod(typeof(OrderRewards),nameof(AfterEvent)),
+                        transpiler:new HarmonyMethod(typeof(OrderRewards),nameof(GateSteps)));
                     hooks.Patch(AccessTools.Method(typeof(ProcGenWorkOrderManager),"CreateRandomWorkOrderForNPC"),
                         prefix:new HarmonyMethod(typeof(CampaignOrders),nameof(CampaignOrders.Generate)));
                 }

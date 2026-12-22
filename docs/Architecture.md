@@ -217,6 +217,11 @@ from the native save tables before the script starts. The host copies
 those fields to the running list at creation and after procedural events.
 This includes resets that occur after the game's counter update. The
 guest wrist and the next host checkpoint both read the running list.
+For sequential procedural tasks the host skips locked steps throughout
+the native event loop. Only after the event finishes does it unlock the
+next incomplete step. A single action cannot count toward both steps.
+The host removes stale completion and unlock flags from the checkpoint
+when a new assignment reuses the same template.
 When the game asks to regenerate a saved assignment, the host creates
 the script and running copy from those choices. Removing the assignment
 also removes it from the next checkpoint. Older saves and custom jobs
