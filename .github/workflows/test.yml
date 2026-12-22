@@ -11,5 +11,6 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: ./tests/ExportCoop.ps1
+      - run: ./tests/RestoreCoop.ps1
       - run: ./scripts/Get-Codec.ps1
       - run: dotnet run --project tests -c Release

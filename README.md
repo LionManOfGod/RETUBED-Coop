@@ -127,13 +127,45 @@ Save each export in a private folder outside the checkout. The examples use your
 
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-./scripts/Export-Coop.ps1 -Mode Backup -Destination (Join-Path $HOME "private-backup-$stamp.zip")
+$backup = Join-Path $HOME "private-backup-$stamp.zip"
+./scripts/Export-Coop.ps1 -Mode Backup -Destination $backup
+(Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash
 ./scripts/Export-Coop.ps1 -Mode Support -Destination (Join-Path $HOME "support-$stamp.zip")
 ```
 
 Keep the backup private. It includes accounts and campaign saves. The support
 archive contains event counts from up to three recent logs. Both skip return
 tickets. Configure any separate backup service to exclude `guest.ticket*`.
+
+### Upgrade and rollback
+
+Close the game on both PCs. Each player should export their own backup,
+record its SHA-256 and keep their current checkout intact. Note which
+build and campaign slot you used. A backup includes your private player
+identity. Giving it to another player would copy that identity.
+
+Build the new version in a fresh checkout on each PC. Before launching,
+run this from the new checkout with the path and hash saved above.
+
+```powershell
+$backup = Read-Host 'Path to your private backup ZIP'
+$hash = Read-Host 'SHA-256 recorded at export'
+./scripts/Restore-Coop.ps1 -Backup $backup -ExpectedSha256 $hash
+```
+
+Use only your own trusted exports. The script stages up to 100,000 files
+and 2 GiB of uncompressed data. It requires a nonempty 16-byte player ID
+and refuses an existing `build/lab/coop` directory, even an empty one.
+It restores all slots together. It excludes live rejoin access. Start a
+new room with both PCs on the same build and verify your balances, gear,
+stash and campaign progress before retiring the previous checkout.
+
+To roll back, close both games and return to the previous checkouts
+together. If those are unavailable, build the original revision in
+fresh folders and restore the corresponding pre-upgrade backups.
+This returns progress to the backup date. Keep newer saves separately.
+The restore script does not convert save formats or validate individual
+game records. To play solo, close the lab and use the normal game launcher.
 
 ## Private internet rooms with Tailscale
 
