@@ -69,7 +69,8 @@ namespace RetubedCoop
             void Held(InteractionHand hand, uint side)
             {
                 var gun = HeldGunView.Held(hand);
-                if (gun && gun.itemDef && catalog.TryGetId(gun.itemDef, out var id))
+                if (gun && gun.itemDef && !LevelRecycler.IsActivePreview(gun.GetComponent<Interactable>()) &&
+                    catalog.TryGetId(gun.itemDef, out var id))
                     fittings.Append(catalog, look, gun.transform, gun.transform.position, gun.transform.rotation, Appearance.Capacity+side, id);
             }
             Held(player.LeftInteractionHand, 0);
@@ -84,7 +85,8 @@ namespace RetubedCoop
             {
                 var worn = slots[i] ? slots[i].Worn : null;
                 look.Worn[i] = 0;
-                if (!worn || !worn.Def || !worn.Def.Item) continue;
+                if (!worn || !worn.Def || !worn.Def.Item ||
+                    LevelRecycler.IsActivePreview(slots[i].Storage.storable.interactable)) continue;
                 catalog.TryGetId(worn.Def.Item, out look.Worn[i]);
                 var gear = (GameObject)WornPrefab.GetValue(slots[i]);
                 if (!gear) gear = slots[i].Storage.storableRoot;
@@ -128,6 +130,7 @@ namespace RetubedCoop
                 // Native storage can hold a compound wrapper without a catalog
                 // entry. Its primary child owns the actual definition and mounts.
                 var primary = SharedItems.Primary(stored.interactable);
+                if (LevelRecycler.IsActivePreview(primary)) continue;
                 if (primary && primary != stored.interactable && primary.TryGetComponent<Storable>(out var child))
                     stored = child;
                 if (!stored.Def || !stored.Def.Item) continue;
@@ -166,6 +169,7 @@ namespace RetubedCoop
             look.HeldItems[side] = 0;
             var held = SharedItems.Primary(hand.HoldingInteractable);
             if (held && hand.IsHoldingSomething && !HeldStack(hand) && shared?.Registered(hand) != true &&
+                !LevelRecycler.IsActivePreview(held) &&
                 (side == 0 || held != SharedItems.Primary(player.LeftInteractionHand.HoldingInteractable)) &&
                 held.TryGetComponent<Storable>(out var stored) && stored.Def && stored.Def.Item &&
                 !stored.Def.Item.HasProperty<ItemFirearmDef>() && catalog.TryGetId(stored.Def.Item, out var id))

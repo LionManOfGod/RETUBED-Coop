@@ -82,7 +82,8 @@ namespace RetubedCoop
 
         private bool AppendStoredItem(Interactable item, ref int next, ref uint mask)
         {
-            if (!item || next >= Appearance.Capacity || System.Array.IndexOf(pocketRoots,item,0,next) >= 0 ||
+            if (!item || next >= Appearance.Capacity || LevelRecycler.IsActivePreview(item) ||
+                System.Array.IndexOf(pocketRoots,item,0,next) >= 0 ||
                 !item.TryGetComponent<SerializableObjectRoot>(out var root) ||
                 !catalog.TryGetId(root.ItemDef.GetAsset(),out look.Items[next]) ||
                 (!item.GetComponent<Magazine>() && !item.GetComponent<SelfLoadingFirearm>() &&
@@ -144,7 +145,7 @@ namespace RetubedCoop
                     if (!tether || !tether.IsHarnessed || !tether.HarnessedTo.IsStorage(source) ||
                         tether.IsInStorage || slot < 2 || slot > 4) return false;
                     var drawn = SharedItems.Primary(tether.interactable);
-                    if (!drawn) return false;
+                    if (!drawn || LevelRecycler.IsActivePreview(drawn)) return false;
                     int hand = PersonalHand(player.LeftInteractionHand) == drawn ? 0 :
                         PersonalHand(player.RightInteractionHand) == drawn ? 1 : -1;
                     if (hand < 0) return false;
@@ -184,7 +185,7 @@ namespace RetubedCoop
             var slot = slots[index];
             if (!slot || look.Worn[index] == 0) return;
             var stored = slot.GetMainStored();
-            if (!stored || !OwnTether(slot) ||
+            if (!stored || LevelRecycler.IsActivePreview(stored.interactable) || !OwnTether(slot) ||
                 !TryPocketMask(stored,index,out uint mask)) return;
             if (index == 4 && (nextToken >= 1024 && !tokens.ContainsKey(stored) || !AppendPack(stored,ref mask))) return;
             if (!tokens.TryGetValue(stored,out uint token))

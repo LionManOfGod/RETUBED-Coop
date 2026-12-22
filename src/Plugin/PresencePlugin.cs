@@ -563,6 +563,10 @@ namespace RetubedCoop
                         {
                             var a = HeldGunView.Held(player.LeftInteractionHand);
                             var b = HeldGunView.Held(player.RightInteractionHand);
+                            // A guest can already be holding a drawn preview
+                            // on the frame before the extractor returns it.
+                            if (a && recycler?.IsPreview(a.GetComponent<Interactable>()) == true) a = null;
+                            if (b && recycler?.IsPreview(b.GetComponent<Interactable>()) == true) b = null;
                             var leftGun = shared.Registered(player.LeftInteractionHand) ? default :
                                 HeldGunView.Capture(items, a, frame.Head, appearance.GunToken(a,recycler));
                             var rightGun = reply != null && guest ? reply.TrialGun :

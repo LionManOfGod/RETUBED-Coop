@@ -44,8 +44,14 @@ function Get-AutoGridProof([string]$Role,[string[]]$Lines) {
         $left[0]
     )
     if ($Role -eq 'Host') { $expected += "[Tube] PASS exit committed stored guest item=$item." }
+    elseif (!$ReplayLogs -or ($Lines -cmatch '^\[Tube\] PASS purged guest preview')) {
+        if ($env:RETUBED_COOP_TRIAL_GRID_LATE_DRAW -eq '1' -or ($ReplayLogs -and ($Lines -cmatch '^\[Tube\] PASS drew guest preview'))) {
+            $expected += "[Tube] PASS drew guest preview item=$item during departure."
+        }
+        $expected += "[Tube] PASS purged guest preview item=$item before native travel."
+    }
     # A direct send and a second commitment must both fail this proof.
-    $events = @($Lines -cmatch '^\[Tube\] (Shared pack \d+ stored=True|Stored guest pack |PASS (full grid returned|shared grid withdrawal|left private item|exit committed|private extraction))')
+    $events = @($Lines -cmatch '^\[Tube\] (Shared pack \d+ stored=True|Stored guest pack |PASS (full grid returned|shared grid withdrawal|left private item|drew guest preview|purged guest preview|exit committed|private extraction))')
     $start = @($Lines -cmatch "^\[Tube\] Testing pack $item at ")
     $exit = @($Lines -cmatch '^\[Transit\] Saved scores levels=1 ')
     if ($start.Count -ne 1 -or $exit.Count -ne 1 -or

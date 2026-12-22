@@ -30,6 +30,8 @@ namespace RetubedCoop
         private readonly FieldStock fieldStock;
         internal PrivateExtraction ExtractorTrial => extraction;
         internal bool IsPreview(Interactable item) => extraction.IsPreview(item);
+        internal static bool IsActivePreview(Interactable item) => item && active != null && active.guest &&
+            (active.IsPreview(item) || active.IsPreview(SharedItems.Primary(item)));
         private bool lifted;
         private static LevelRecycler active;
         private readonly Harmony patch = new Harmony("org.retubed.coop.recycler");
@@ -48,6 +50,39 @@ namespace RetubedCoop
         private uint pack, firstPack;
         private readonly CombatItems items;
         public bool Verified { get; private set; }
+
+        // Freeze the local grid copy after assembly, until its host-owned
+        // counterpart returns to play. A preview must never take personal gear
+        // with it into teardown or become part of a native saved weapon.
+        private static bool Preview(Component part) => active != null && active.guest && part &&
+            active.IsPreview(part.GetComponentInParent<Interactable>(true));
+
+        private static bool CanAttach(Attachment __instance,AttachmentMount __0) =>
+            !Preview(__instance) && !Preview(__0 ? __0.virtualRigidbody : null);
+
+        private static bool CanInsertMagazine(MagazineWell __instance,Magazine __0) =>
+            !Preview(__0) && !Preview(__instance.Firearm);
+
+        private static bool CanFirePreview(FirearmBase __instance) => !Preview(__instance);
+
+        private static bool CanInsertChip(CHIPSocket __instance,CHIP __0) =>
+            !Preview(__0) && !Preview(__instance);
+
+        private static bool CanInsertClip(StripperClipSocket __instance,StripperClip __0) =>
+            !Preview(__0) && !Preview(__instance.VirtualRigidbody);
+
+        private static bool CanPalm(MagazinePalming __instance,MagazinePalming __2) =>
+            !Preview(__instance.OwnMagazine) && !Preview(__2 ? __2.OwnMagazine : null);
+
+        private static bool CanLoad(RoundLoadTrigger __instance,Round __0) =>
+            !Preview(__instance) && !Preview(__0);
+
+        private static bool BlockLoading(Magazine __instance,ref bool __result)
+        {
+            if (!Preview(__instance)) return true;
+            __result = true;
+            return false;
+        }
 
         private static Resources3 Read(Currencies c) => new Resources3(c.Meat, c.Metal, c.Mustard);
         private static Currencies Convert(Resources3 r) => new Currencies
@@ -86,13 +121,31 @@ namespace RetubedCoop
             Debug.Log($"[Recycler] Terminals={stations.Count} pack types={modules.Count}");
             extraction = new PrivateExtraction(session, shared, items, modules, guest, storage);
             fieldStock = new FieldStock(session,items,shared,guest,stations.ToDictionary(p => p.Key,p => p.Value.Machine));
-            if (stations.Count == 0) return;
-            fixture = stations.OrderBy(pair => pair.Key).First().Value;
+            if (stations.Count == 0 && !guest) return;
+            if (stations.Count != 0) fixture = stations.OrderBy(pair => pair.Key).First().Value;
             try
             {
                 active = this;
                 if (guest)
                 {
+                    patch.Patch(AccessTools.Method(typeof(FirearmBase),nameof(FirearmBase.Fire)),
+                        prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(CanFirePreview)));
+                    patch.Patch(AccessTools.Method(typeof(CHIPSocket),nameof(CHIPSocket.InsertChip)),
+                        prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(CanInsertChip)));
+                    patch.Patch(AccessTools.Method(typeof(StripperClipSocket),nameof(StripperClipSocket.TryInsertClip)),
+                        prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(CanInsertClip)));
+                    patch.Patch(AccessTools.Method(typeof(MagazinePalming),nameof(MagazinePalming.InitiateMagPalm)),
+                        prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(CanPalm)));
+                    patch.Patch(AccessTools.Method(typeof(RoundLoadTrigger),"TryLoad"),
+                        prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(CanLoad)));
+                    patch.Patch(AccessTools.Method(typeof(Magazine),"BlockedFromLoading"),
+                        prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(BlockLoading)));
+                    foreach (var method in new[] { nameof(Attachment.TryAttach), nameof(Attachment.DirectAttach) })
+                        patch.Patch(AccessTools.Method(typeof(Attachment),method),
+                            prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(CanAttach)));
+                    patch.Patch(AccessTools.Method(typeof(MagazineWell),nameof(MagazineWell.TryInsertMagazine)),
+                        prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(CanInsertMagazine)));
+                    if (stations.Count == 0) return;
                     session.MachineStatus += Apply;
                     patch.Patch(AccessTools.Method(typeof(RecyclR), "Update"),
                         postfix: new HarmonyMethod(typeof(LevelRecycler), nameof(Panel)));

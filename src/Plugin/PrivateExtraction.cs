@@ -30,6 +30,7 @@ namespace RetubedCoop
             public PneumaticContainer Container;
             public Storable Item;
             public Interactable Primary;
+            public List<GameObject> Spawned;
         }
         private readonly List<Entry> local = new List<Entry>();
         private readonly Queue<(Entry Item, Side Hand, bool Sent)> leaving = new Queue<(Entry, Side, bool)>();
@@ -204,6 +205,12 @@ namespace RetubedCoop
                 {
                     root.GetComponent<SerializableObjectRoot>().InstanceSeed = snapshot.Seed;
                     storable = primary.Root.GetComponent<Storable>();
+                    // A preview is never a native stack member. DumpStore
+                    // otherwise merges compatible items before checking space
+                    // and can strand a real item in a temporary wrapper.
+                    foreach (var obj in spawned)
+                        if (obj && obj.TryGetComponent<Throwable>(out var throwable))
+                            throwable.multiGrabProfile = null;
                     foreach (var grid in destination.GetComponentsInChildren<GridStorage>())
                     {
                         if (trialGun != 0) Debug.Log($"[Tube] Pistol {storable.GetGridSize()} grid={grid.GridSize} fits={grid.FitsInEmptyGrid(storable)}");
@@ -216,7 +223,7 @@ namespace RetubedCoop
             {
                 completed = id;
                 local.Add(new Entry { Id = id, Epoch = pendingEpoch, Content = content,
-                    Container = destination, Item = storable, Primary = primary });
+                    Container = destination, Item = storable, Primary = primary, Spawned = spawned });
                 Debug.Log("[Tube] Stored guest pack " + id);
                 return true;
             }
@@ -237,8 +244,7 @@ namespace RetubedCoop
             {
                 var entry = local[i];
                 if (!Matches(entry)) continue;
-                if (entry.Item && entry.Item.inStorage is GridStorage grid) grid.Remove(entry.Item);
-                if (entry.Primary) shared.TakeLocalCopy(entry.Primary);
+                RemovePreview(entry);
                 local.RemoveAt(i);
                 if (completed == id) completed = 0;
                 withdrawn.Add(id);
@@ -264,7 +270,7 @@ namespace RetubedCoop
         internal bool IsPreview(Interactable item)
         {
             foreach (var entry in local)
-                if (entry.Primary == item) return true;
+                if (item && entry.Spawned.Contains(item.gameObject)) return true;
             return false;
         }
 
@@ -278,10 +284,9 @@ namespace RetubedCoop
                 var entry = local[i];
                 bool extracted = !entry.Container || !entry.Item;
                 if (!extracted && entry.Item.IsInStorage && entry.Container.GetStored().Contains(entry.Item)) continue;
-                Side hand = Side.None;
+                Side hand = extracted ? Side.None : RemovePreview(entry);
                 if (!extracted)
                 {
-                    hand = shared.TakeLocalCopy(entry.Primary);
                     withdrawn.Add(entry.Id);
                     completed = 0;
                     drew = true;
@@ -344,6 +349,7 @@ namespace RetubedCoop
             session.ExtractionRejected = null;
             session.ReservePack = null;
             session.FinishPack = null;
+            if (guest) PurgePreviews();
         }
 
         private long started;
@@ -603,6 +609,7 @@ namespace RetubedCoop
                     var check = Capture(copy.gameObject);
                     if (check?.Gun == null || check.Gun.Chamber == 0 || check.Gun.Mounts.Length != 1 || check.Rounds?.Length != 3)
                         throw new InvalidOperationException("Incomplete private weapon.");
+                    CheckGuardTrial(id,check);
                 }
                 if (!drew)
                 {

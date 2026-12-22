@@ -813,6 +813,19 @@ try {
             if ($env:RETUBED_COOP_TRIAL_GUN_GRID -eq '1') {
                 $saved = Select-String -LiteralPath $peer.FullName -Pattern 'PASS saved pistol (id=\d+) parts=3' | Select-Object -Last 1
                 if (!$saved) { throw 'Missing saved pistol confirmation.' }
+                if ($env:RETUBED_COOP_TRIAL_GRID_GUARD -eq '1') {
+                    $key = $saved.Matches[0].Groups[1].Value
+                    $proof = @(
+                        "[Tube] PASS guarded pistol $key blocked fire with live chamber and zero Shoot events."
+                        "[Tube] PASS guarded pistol $key refused magazine and attachment swaps both ways."
+                        "[Tube] PASS shared grid withdrawal $key"
+                        "[Tube] PASS recovered guarded pistol $key unchanged after withdrawal."
+                    )
+                    $events = @(Get-Content -LiteralPath $peer.FullName | Where-Object { $_ -cin $proof })
+                    if ($events.Count -ne 4 -or (Compare-Object $proof $events -CaseSensitive -SyncWindow 0)) {
+                        throw 'Missing guest preview isolation and unchanged withdrawal proof.'
+                    }
+                }
                 $packId = $saved.Matches[0].Groups[1].Value
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "PASS reopened guest pistol $packId parts=3" -Quiet)) {
                     throw 'Guest account pistol did not survive reload.'
@@ -1132,6 +1145,13 @@ try {
             if (!$HostAddress -and $env:RETUBED_COOP_BUCKSHOT -ne '1' -and $env:RETUBED_COOP_SUPPRESSED -ne '1' -and
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS unmounted suppressor expired without a projectile or credit.' -Quiet)) {
                 throw 'Missing bare pistol suppressor rejection.'
+            }
+            if ($env:RETUBED_COOP_SUPPRESSED -eq '1' -and $env:RETUBED_COOP_BUCKSHOT -ne '1') {
+                $omission = if ($HostAddress) { '[CoopTrial] PASS omitted device and genuine suppressed shot acknowledged.' }
+                    else { '[Orders] PASS omitted suppressor expired without a projectile or credit.' }
+                if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $omission -Quiet)) {
+                    throw "Missing mounted suppressor check $omission"
+                }
             }
             $replyProof = if ($HostAddress) { 'PASS native guest firearm' } else { 'PASS guest projectile damaged host guard' }
             if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $replyProof -Quiet)) {
