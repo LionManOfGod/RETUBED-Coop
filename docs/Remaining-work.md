@@ -8,7 +8,10 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 Use the [six implementation groups and shared test sessions](Test-plan.md)
 to select work. Run `./tests/PlanChecks.ps1 -Work G1,N1,C4` to see the
-overlapping sessions once. The four P2 checks are named VR, Campaign,
+overlapping sessions once. Use `-Group Recovery,Transactions` to combine
+work groups and `-Related` for broader regression coverage. The planner
+checks ten P0 workstreams, seven P1 workstreams and four P2 checks.
+The four P2 checks are named VR, Campaign,
 Load and Distribution in the plan.
 
 The first usable milestone is a two-PC trial on disposable profiles. Budget
@@ -20,7 +23,7 @@ lost payment or solo-save change blocks wider testing.
 
 | Order | Work and tests | Evidence required to move on |
 | --- | --- | --- |
-| 1. Local checks | Run `./tests/CheckLocal.ps1 -Compatibility` from an idle lab after restoring dependencies. Run `../Test-CoopReleaseFiles.ps1` after committing on the development PC. | Matching builds across paths, all automated groups passing, private exports and restores intact, clean source inventory |
+| 1. Local checks | Run `./tests/CheckLocal.ps1` from an idle lab after restoring dependencies. Add `-Compatibility` after build or dependency changes and for release. Run `../Test-CoopReleaseFiles.ps1` after committing on the development PC. | Matching builds across paths, all automated groups passing, private exports and restores intact, clean source inventory |
 | 2. Save safety | Use the combined restart scenario below. Add a save lock and repeat a real withdrawal. Compare snapshots before pickup and on two reopens. Verify isolated install, backup, rollback and solo launch. | No duplicate gun, lost extraction, extra debit, replayed payment or change to solo progress |
 | 3. Two-PC playtest | On LAN, combine hand tracking, gun handoff, voice, revival and a disconnect in one play session. Keep natural quest progression, alternate exits, vending and unsupported equipment fixes running in parallel. | Paired logs, retained position and health, audible mute checks, correct ownership and objective credit |
 | 4. Network and campaign | Repeat the critical interactions over direct and relayed Tailscale. Finish a campaign, wipe and repeat with the same accounts. Complete both ranges under latency. | Route measurements, matching rewards and inventories, successful rejoin and unchanged solo progress |
@@ -52,7 +55,7 @@ Protocol 64 • [Current test evidence](Test-history.md). Keep each workstream o
 | Owner | Immediate work | Next in-game check |
 | --- | --- | --- |
 | Network helper • N1b–e, G1 | Check item-instance ownership and ammunition for fresh shots and extraction after a second disconnect. | Disconnect twice, delay receipts and try pickups just before, at and after 30 seconds with a live third player. Verify one owner and no duplicate after restart. |
-| Storage helper • C4, E1 | Desktop slot contact and transfer passed. Check two controllers in VR. | Race two holders under packet loss. Interrupt a committed deposit and verify that only its holder gets paid once. |
+| Storage helper • C4, E1 | [Locked shotgun withdrawal](Test-history.md#protocol-64-locked-withdrawal) passed on desktop. Repeat on a guest purchase and check two controllers in VR. | Race two holders under packet loss. Interrupt a committed deposit and verify that only its holder gets paid once. |
 | Voice helper • V1 | Test voice replacement during pause, focus loss and local mute. | Reconnect with push-to-talk held and confirm the microphone stays silent until the user releases and presses again. |
 | Campaign • C1–3, C5 | Verify shared shot attribution on headsets. Exercise a new shared reward on a later campaign and verify NPC progression. | Give host and guest opposite task conditions. Fire each weapon once and verify the guest advances the host’s task exactly once. Repeat with a rejected shot and expect no progress. |
 | Integration • C4, G2 | Run the combined suite and coordinate the restart scenario below. | Check extended trade reviews, spent and mixed ammunition, a guest seller and competing buyers. Compare the exact weapon assembly on both sides. |
@@ -68,7 +71,7 @@ One integration owner handles packet numbers, startup, scene teardown and test r
 
 ### Combined restart scenario
 
-[The combined desktop trial](Test-history.md#protocol-64-combined-restart) passed late guest return, stack transfers, a pending extraction, reward recovery and an offline host. The checks below require the same tracked items across the whole scenario, including the earlier return, third observer and interrupted save.
+[The combined desktop trial](Test-history.md#protocol-64-combined-restart) passed an 8.089-second tracking interruption, a second loss with a late process restart, stack transfers, a pending extraction, reward recovery and an offline host. Keep the integrated checks open for a traded weapon, early process restart, live third observer and interrupted save.
 
 - [ ] Use a fresh co-op slot and record solo save state. Agree on a unique ID for each test item and log every change of owner. Keep a copy of the starting slot.
 - [ ] Record the host and guest balances, stash entries, gear IDs, stage, position and health. Trade a loaded weapon, withdraw it and place it on the guest.
@@ -90,7 +93,7 @@ The host stays online. A lost connection with the guest process still running al
 
 - [ ] **N1a • Verify ticket lifecycle.** The station checks profile, build, expiry, network mode and private peer membership. Confirm removal during travel and on return to the Hub in a headset session. The project exports exclude the unencrypted ticket. Check third-party backups separately.
 - [ ] **N1b • Prove identity and reject old traffic.** The host verifies a parked player and matching room, stage and layout before and after loading. The guest answers the route challenge, resumes host counters and waits for signed confirmation of the post-teleport pose and drop receipts. Reject replay, wrong profile, changed host, occupied seat and previous stage without moving the original player. Separate old and new pose, shot, appearance, voice and transaction sequences on every peer.
-- [ ] **N1c • Reconcile possessions before accepting actions.** The host returns supported items by token, filters confirmed world transfers and supersedes earlier snapshots with newer drop receipts. A restarted guest now relinquishes unfinished grid operations once its new pose is accepted. [Delayed hand updates](Test-history.md#protocol-54-delayed-hand-updates) now confirm held items within 500 ms in loopback. [Equipment repair](Test-history.md#protocol-56-equipment-repair) covers up to two missing personal records per outfit. [Outfit backup](Test-history.md#protocol-56-outfit-backup) covers a missing primary outfit. [Native loss and recovery](Test-history.md#protocol-64-native-outfit-loss) passed after two missed copies and a three-record burst followed by a recoverable outfit. Reconcile loss of both copies, larger packet losses and interrupted payment records. Before 30 seconds restore retained gear. From 30 seconds onward leave confirmed drops in the world or with whoever picked them up. Preserve unconfirmed contents and prevent a second starter kit.
+- [ ] **N1c • Reconcile possessions before accepting actions.** The host returns supported items by token, filters confirmed world transfers and supersedes earlier snapshots with newer drop receipts. A restarted guest now relinquishes unfinished grid operations once its new pose is accepted. [Delayed hand updates](Test-history.md#protocol-54-delayed-hand-updates) now confirm held items within 500 ms in loopback. [Equipment repair](Test-history.md#protocol-56-equipment-repair) covers up to two missing personal records per outfit. [Outfit backup](Test-history.md#protocol-56-outfit-backup) covers a missing primary outfit. [Native loss and recovery](Test-history.md#protocol-64-native-outfit-loss) passed after two missed copies and a three-record burst followed by a recoverable outfit. Reconcile loss of both copies, larger packet losses and interrupted payment records. Before 30 seconds restore retained gear. From 30 seconds onward leave confirmed drops in the world or with whoever picked them up. Preserve unconfirmed contents and prevent a second starter kit. Test a second crash after a fresh outfit but before the player picks up loose restored hand items. Track their ownership without reviving consumed or transferred items.
 - [ ] **N1d • Restore the exact facility.** Rebuild the saved campaign stage, level and seed, including later stages. Check layout before enabling input. Restore position, health and downed state, then apply host enemies, items and objectives. Return safely to the Hub on timeout, level change or host shutdown.
 - [ ] **N1e • Prove it with a fresh guest process.** Leave the host running. Quit and relaunch the guest on both sides of the 30-second cutoff. Repeat with a third observer, a picked-up weapon, an outstanding extraction, a repeated disconnect and a level change. Compare gear IDs and balances, check the standing avatar disappears at travel and retain both logs.
 

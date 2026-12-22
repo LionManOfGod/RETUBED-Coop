@@ -117,6 +117,7 @@ $profile = Join-Path $lab "profiles\$Session"
 $logs = Join-Path $lab 'logs'
 if (!(Test-Path -LiteralPath "$game\winhttp.dll")) { throw 'Enable the local BepInEx loader first.' }
 if (!(Test-Path -LiteralPath "$project\build\RetubedCoop.dll")) { throw 'Run Build.ps1 first.' }
+if ($Smoke) { & "$project/tests/CheckLabBuild.ps1" -Project $project }
 New-Item -ItemType Directory -Force -Path "$loader\core","$loader\plugins",$logs,$profile | Out-Null
 Copy-Item "$Root\recompdata\mods\BepInEx\core\*.dll" "$loader\core" -Force
 Copy-Item "$project\build\RetubedCoop.dll" "$loader\plugins" -Force

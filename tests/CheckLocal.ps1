@@ -11,7 +11,7 @@ try {
         $null = [System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$null,[ref]$errors)
         if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
     }
-    $null = & ./tests/PlanChecks.ps1
+    & ./tests/PlanSelection.ps1
     git diff --check
     if ($LASTEXITCODE) { throw 'Working tree whitespace check failed.' }
     git diff --cached --check

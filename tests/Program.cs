@@ -1276,9 +1276,11 @@ static partial class Program
         DelayedControls();
         RetainedDeadline();
         RestartTransfer();
+        EarlyReturn();
         RestartAppearance();
         SharedGunControls();
         ExtractorRestart();
+        EarlyGridReturn();
         CashPayout();
         OutletMigration();
         OrderTests();

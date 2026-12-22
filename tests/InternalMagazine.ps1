@@ -99,6 +99,11 @@ foreach ($role in 'Host','Guest') {
             $expected += "^\[Tube\] offered seed=(-?[1-9]\d*) $shells$"
             $expected += '^\[Stash\] PASS reload host=True items=1$'
             $expected += '^\[Tube\] Model37 extracted seed=(-?[1-9]\d*) records=1$'
+            # Pre-lock archived logs still prove the original round trip only.
+            $locked = [bool]($events -cmatch 'Model37 locked withdrawal')
+            if (!$ReplayLogs -or $locked) {
+                $expected += '^\[Tube\] PASS Model37 locked withdrawal preserved stash and left no shared copy\.$'
+            }
             $expected += '^\[Stash\] Public Hub withdrawal host=True$'
             $expected += '^\[Tube\] PASS Model37 stash seed=(-?[1-9]\d*) spent chamber, live buck, spent slug, one durable withdrawal\.$'
             $expected += '^\[Stash\] PASS reload host=True items=1$'
@@ -158,5 +163,5 @@ foreach ($role in 'Host','Guest') {
         $seeds[2] -ne $seeds[3] -or $seeds[2] -ne $seeds[4])) { throw 'Model37 seed changed across restore or handoff.' }
     $proof[$role] = $log.Name
 }
-$trial = if ($Stash) { 'host extraction and stash withdrawal' } else { 'native travel and handoff' }
+$trial = if ($Stash -and $locked) { 'locked withdrawal, rollback and retry' } elseif ($Stash) { 'host extraction and stash withdrawal' } else { 'native travel and handoff' }
 Write-Host "PASS Model37 $trial $session $($proof.Host) $($proof.Guest)"

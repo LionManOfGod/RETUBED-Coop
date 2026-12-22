@@ -2,9 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 64 locked withdrawal
+
+On 2026-12-21 `./tests/InternalMagazine.ps1 -Stash` passed on desktop build `4DF387AC72DF0C64052AFF82B326E0B07379F0AC74A7767F3EC33FA507AA166C`. Host 211808 and guest 211821 agreed on 14 actors and private grid item 37. An exclusive lock on the host account staging file forced the Model37 debit to fail. The original stash, balance and set of shared roots survived. The retry produced one new root with seed 150735874, a spent chamber, live buckshot and spent slug in order. A duplicate draw failed. Two separate account reads confirmed the debit. This exercise used the host's extracted shotgun and two in-process reads. The combined guest trade and two full process restarts remain open.
+
 ## Protocol 64 combined restart
 
-The combined command in [the session plan](Test-plan.md) passed on 2026-12-21. Host 210451 and guest 210504 parked a loaded private grid pistol. Fresh guest 210617 recovered the same Upper Reach layout, health and twelve unique drop receipts including four coins. The grid pistol returned without extraction. The host and guest both reported five cash, 27 XP, three meat, four metal and one mustard. With the host closed, guest 210650 stayed in the Hub with retry available. All four processes exited cleanly. This run did not cover early return, a second concurrent guest, payment interruption or travel while parked.
+On 2026-12-21 the [ownership restart command](Test-plan.md) with `-EarlyReturn` passed on desktop build `55AD0B9722D8577A5E8790AA3A6A4232C6B281FC3DF6F9EFC2949A827B4D3F47`. Host 211503 measured 8,089 ms between tracked poses. Guest 211515 restored the anchor, retained 73 health and kept the same native holstered pistol (token 8, seed 444638211), magazine, chamber, three live rounds and suppressor. The host excluded the parked avatar from threat memory twice and required fresh sightings. The second absence produced twelve distinct drops including that pistol once. Fresh guest 211639 returned to Upper Reach layout 6B28D79E with twelve receipts, no restored copies and the matching reward. Private pistol 36 returned separately. Guest 211714 verified the offline fallback. The initial interruption paused tracking in a running process. Only the late return used a new process.
+
+Loopback tests separately covered a live return at 29,999 ms, authenticated restart before expiry, a third peer taking the loaded weapon one millisecond after the deadline, and rejection of stale ownership. Private grid draws succeeded at 29,999 ms and expired at 30,000 and 30,001 ms. These timings used a controlled clock.
+
+An earlier run without `-EarlyReturn` passed on 2026-12-21. Host 210451 and guest 210504 parked a loaded private grid pistol. Fresh guest 210617 recovered the same Upper Reach layout, health and twelve unique drop receipts including four coins. The grid pistol returned without extraction. The host and guest both reported five cash, 27 XP, three meat, four metal and one mustard. With the host closed, guest 210650 stayed in the Hub with retry available. All four processes exited cleanly. This run did not cover early return, a second concurrent guest, payment interruption or travel while parked.
 
 ## Protocol 64 shuffled trade
 

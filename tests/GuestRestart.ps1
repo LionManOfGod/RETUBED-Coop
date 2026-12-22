@@ -1,13 +1,19 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
+if ($PSBoundParameters.ContainsKey('VerifyUntil') -and
+    (!$PSBoundParameters.ContainsKey('VerifySince') -or $VerifyUntil -le $VerifySince)) {
+    throw 'Use -VerifyUntil only with an earlier -VerifySince to replay an archived pair.'
+}
 if ($HandStacks) {
     if ($Stacks) { throw 'Use either -Stacks or -HandStacks per trial.' }
     $SecondFacility = $true
 }
 if ($VerifyDrops -and $KeepEquipment) { throw 'Drop verification requires a transfer.' }
+if ($EarlyReturn -and $KeepEquipment) { throw 'Early return requires normal equipment drops.' }
 $variables = @{
+    RETUBED_COOP_TRIAL_EARLY_RETURN = [int]$EarlyReturn.IsPresent
     RETUBED_COOP_TRIAL_VERIFY_DROPS = [int]$VerifyDrops.IsPresent
     RETUBED_COOP_TRIAL_TRAVEL_HANDS = [int]$HandStacks.IsPresent
     RETUBED_COOP_TRIAL_REJOIN_STACKS = [int]$Stacks.IsPresent
@@ -37,7 +43,7 @@ try {
     $logs = @()
     foreach ($role in @('Host','Guest')) {
         $sessions = @(Get-ChildItem "$project/build/lab/Pair$role/logs/player_*.log" |
-            Where-Object { $_.CreationTime -ge $started } | Sort-Object CreationTime)
+            Where-Object { $_.CreationTime -ge $started -and (!$VerifyUntil -or $_.CreationTime -lt $VerifyUntil) } | Sort-Object CreationTime)
         if ($sessions.Count -ne $(if ($role -eq 'Host') { 1 } else { 2 })) {
             throw "Unexpected $role process count."
         }
@@ -143,6 +149,35 @@ try {
     }
     if (@($layouts | Sort-Object -Unique).Count -ne 1) { throw 'Restart generated a different level.' }
     $drops = @(Select-String -LiteralPath $logs[0].FullName -Pattern '^\[Disconnect\] (Restored personal|Dropped wearable).* seed=(-?\d+)')
+    if ($EarlyReturn) {
+        $gap = @(Select-String -LiteralPath $logs[0].FullName -Pattern 'PASS early same-route return gapMs=(\d+)')
+        $parks = @(Select-String -LiteralPath $logs[0].FullName -SimpleMatch 'Keeping disconnected avatar in level.')
+        $anchor = @(Select-String -LiteralPath $logs[1].FullName -SimpleMatch 'PASS early anchor restored with damage and no drops.')
+        if ($gap.Count -ne 1 -or $anchor.Count -ne 1 -or $parks.Count -ne 2 -or
+            $parks[0].LineNumber -ge $gap[0].LineNumber -or $gap[0].LineNumber -ge $parks[1].LineNumber -or
+            !$drops.Count -or $drops[0].LineNumber -le $parks[1].LineNumber) {
+            throw 'Expected two outages with transfers only after the second parking.'
+        }
+        foreach ($proof in 'PASS parked guest excluded from threat memory.', 'PASS only a fresh sighting targets the reconnected guest.') {
+            if (@(Select-String -LiteralPath $logs[0].FullName -SimpleMatch $proof).Count -ne 2) {
+                throw "Expected both outages to pass $proof"
+            }
+        }
+        $identity = 'token=(\d+) seed=(-?\d+) hands=(\d+) health=([\d.,]+)'
+        $before = @(Select-String -LiteralPath $logs[1].FullName -Pattern ("^\[EarlyReturn\] before " + $identity + '$'))
+        $after = @(Select-String -LiteralPath $logs[1].FullName -Pattern ("^\[EarlyReturn\] PASS retained " + $identity + ' rounds=3 mounts=1$'))
+        if ($before.Count -ne 1 -or $after.Count -ne 1 -or $before[0].LineNumber -ge $after[0].LineNumber -or
+            ($before[0].Matches[0].Groups[1..4].Value -join '/') -ne ($after[0].Matches[0].Groups[1..4].Value -join '/')) {
+            throw 'Early return changed the native guest pistol or its holder.'
+        }
+        $seed = $before[0].Matches[0].Groups[2].Value
+        if (@($drops.Line -match "Restored personal M1911A1 seed=$seed chamber=[1-9]\d* rounds=3 mounts=1$").Count -ne 1) {
+            throw "Expected exactly one late drop of the original loaded pistol $seed."
+        }
+        $ms = [long]$gap[0].Matches[0].Groups[1].Value
+        if ($ms -lt 7500 -or $ms -ge 30000) { throw "Unexpected host gap of $ms ms." }
+        Write-Host "PASS early return after $ms ms before full restart and equipment drops."
+    }
     if ($OfflineHost -and !$PSBoundParameters.ContainsKey('VerifySince')) {
         $profiles = "$project/build/lab/PairGuest/profiles"
         $fresh = [guid]::NewGuid()

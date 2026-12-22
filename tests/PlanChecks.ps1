@@ -1,26 +1,48 @@
 # Validate the plan against the live checklist. This script never starts a game.
 [CmdletBinding()]
-param([string[]]$Work,[switch]$Related)
+param([string[]]$Work,[switch]$Related,[string[]]$Group)
 $ErrorActionPreference = 'Stop'
 $docs = Join-Path (Split-Path -Parent $PSScriptRoot) 'docs'
 $checklist = Get-Content -LiteralPath "$docs/Remaining-work.md"
-$streams = @(foreach ($line in $checklist) {
-    if ($line -cmatch '^\| ([A-Z]\d+) \|') { $Matches[1] }
-})
+$expected = @{
+    P0 = 'C1','C2','C3','C4','C5','G1','G2','G3','G4','N1'
+    P1 = 'N2','N3','N4','V1','S1','E1','A1'
+}
 $gates = [ordered]@{
     VR='Two-PC VR'
     Campaign='Full campaign and sandbox'
     Load='Four-player load'
     Distribution='Distribution'
 }
-foreach ($label in $gates.Values) {
-    if (!($checklist -match ('^- \[[ xX]\] \*\*'+[regex]::Escape($label)+'\.\*\*'))) {
-        throw "Missing release check $label"
+$tier = ''
+$priorities = @{}
+$release = @()
+foreach ($line in $checklist) {
+    if ($line.StartsWith('## ')) {
+        $tier = if ($line -cmatch '^## (P[012])\b') { $Matches[1] } else { '' }
+    } elseif ($line -cmatch '^\| ([A-Z]\d+) \|') {
+        $id = $Matches[1]
+        if ($priorities.ContainsKey($id)) { throw "Repeated checklist ID $id" }
+        if ($id -cnotin $expected[$tier]) { throw "Unexpected priority for checklist ID $id under '$tier'" }
+        $priorities[$id] = $tier
+    } elseif ($tier -eq 'P2' -and $line -cmatch '^- \[[ xX]\] ') {
+        if ($line -cnotmatch '^- \[[ xX]\] \*\*([^*]+)\.\*\*' -or $Matches[1] -cnotin $gates.Values) {
+            throw "Unknown P2 release check $line"
+        }
+        $release += $Matches[1]
     }
 }
+foreach ($id in ($expected.P0 + $expected.P1)) {
+    if (!$priorities.ContainsKey($id)) { throw "Missing checklist ID $id" }
+}
+foreach ($label in $gates.Values) {
+    if (@($release -ceq $label).Count -ne 1) { throw "Expected one P2 release check for $label" }
+}
+$streams = @($priorities.Keys)
 $all = $streams + @($gates.Keys)
 foreach ($id in $Work) { if ($id -notin $all) { throw "Unknown work ID $id. Select from $all" } }
 $groups = @{}
+$groupIds = @{}
 $sessions = [ordered]@{}
 $covered = @{}
 $primary = @{}
@@ -33,6 +55,8 @@ foreach ($line in Get-Content -LiteralPath "$docs/Test-plan.md") {
     $name,$codes,$action,$proof = $fields
     $ids = $codes -split ' +'
     if ($section -eq 'Implementation groups') {
+        if ($groupIds.ContainsKey($name)) { throw "Repeated implementation group $name" }
+        $groupIds[$name] = $ids
         foreach ($id in $ids) {
             if ($id -notin $streams -or $groups.ContainsKey($id)) { throw "Unknown or repeated assignment $id" }
             $groups[$id] = $name
@@ -61,7 +85,17 @@ foreach ($line in Get-Content -LiteralPath "$docs/Test-plan.md") {
 }
 if (!$streams.Count -or $groups.Count -ne $streams.Count) { throw 'Incomplete workstream assignment.' }
 foreach ($id in $all) { if (!$covered[$id] -or !$primary[$id]) { throw "Missing targeted session for $id" } }
+# Union group and explicit selections. The Campaign group contains C1/C2/C3/C5,
+# while -Work Campaign selects the separate release requirement.
+$selected = @($Work | Where-Object { $_ })
+foreach ($name in $Group) {
+    if (!$groupIds.ContainsKey($name)) { throw "Unknown implementation group $name. Select from $($groupIds.Keys | Sort-Object)" }
+    $selected += $groupIds[$name]
+}
+$core = @($priorities.Values -eq 'P0').Count
+$multiplayer = @($priorities.Values -eq 'P1').Count
+Write-Host "Checklist totals  P0 core $core  |  P1 multiplayer $multiplayer  |  P2 release checks $($release.Count)"
 foreach ($session in $sessions.Values) {
     $ids = if ($Related) { $session.Covers.Split(' ') } else { $session.First.Split(' ') }
-    if (!$Work -or 'All' -in $ids -or @($ids | Where-Object { $_ -in $Work }).Count) { $session }
+    if (!$selected -or 'All' -in $ids -or @($ids | Where-Object { $_ -in $selected }).Count) { $session }
 }

@@ -170,6 +170,7 @@ namespace RetubedCoop
                     var facing = Quaternion.Euler(0,new Quaternion(head.Qx,head.Qy,head.Qz,head.Qw).eulerAngles.y,0);
                     var actor = player ? player : Singleton<Player>.I;
                     actor.Teleport(feet,facing * Vector3.forward);
+                    if (EarlyReturnTrial && resumeAt != 0) earlyAnchorAt = clock.ElapsedMilliseconds;
                     Logger.LogInfo("Returned to last tracked position.");
                 };
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage);
@@ -839,15 +840,23 @@ namespace RetubedCoop
                         gridStored = true;
                     }
                     if (guest && RejoinTrial == "write" && pauseAt == 0 && player.CurrentHealth == player.MaxHealth - 27)
+                    {
                         pauseAt = now + 3500;
+                        if (EarlyReturnTrial) resumeAt = pauseAt + 8000;
+                    }
                     if (guest && RejoinTrial == "write" && pauseAt != 0 && now >= pauseAt)
                     {
+                        if (EarlyReturnTrial && !earlyResumed)
+                        {
+                            CheckEarlyGuest(now);
+                            return;
+                        }
                         Logger.LogInfo("[Rejoin] PASS quitting original guest.");
                         StopSession();
                         StartCoroutine(QuitAfterCleanup());
                         return;
                     }
-                    if (ParkedRewardTrial && !guest && sawDisconnect && !parkedRewardPaid &&
+                    if (ParkedRewardTrial && !guest && sawDisconnect && !parkedRewardPaid && (!EarlyReturnTrial || earlyResumed) &&
                         session.RewardGuests().Any(session.Parked))
                     {
                         storage.PayParkedAssignment(items);
@@ -1267,6 +1276,7 @@ namespace RetubedCoop
                             targets[id].VerifyFilter(player.AIEntity, local.Phase == Life.Standing);
                             targets[id].CheckParking(false);
                         }
+                        if (EarlyReturnTrial && !earlyResumed) CheckEarlyHost(id);
                         Logger.LogInfo("Reconnected to standing avatar.");
                         if (DisconnectTrial && session.RouteChanges > 0)
                             Logger.LogInfo("PASS verified new guest endpoint on reconnect.");
@@ -1277,6 +1287,7 @@ namespace RetubedCoop
                     view.SyncParkedWear(frozen,combat ? guns[id] : null);
                 if (!guest && targets[id].Member.Connected)
                 {
+                    if (EarlyReturnTrial && !earlyResumed) earlyLastPose = session.ParkedTrialTime(id);
                     if (DisconnectTrial && RejoinTrial != null) targets[id].CheckParking(true);
                     squad.Leave(id);
                     targets[id].SetConnected(false);

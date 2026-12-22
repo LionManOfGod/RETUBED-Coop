@@ -65,6 +65,24 @@ namespace RetubedCoop
 
                 var before = shared.TrialStashRoots();
                 var point = position+Vector3.up*2f+Vector3.right;
+                // Draw deploys before debiting. Force the real account write to fail
+                // and check the rollback before another draw can hide a leaked root.
+                using (account.LockDepositTrial())
+                {
+                    try
+                    {
+                        Draw(id,0,shared,point);
+                        throw new InvalidOperationException("Model37 withdrawal never hit the locked account write.");
+                    }
+                    catch (System.IO.IOException) { }
+                }
+                var unchanged = Reopen();
+                if (!saved.Stash.SequenceEqual(account.Stash) || !saved.Stash.SequenceEqual(unchanged.Stash) ||
+                    account.Balance != saved.Balance || unchanged.Balance != saved.Balance ||
+                    shared.Count != before.Length || before.Except(shared.TrialStashRoots()).Any())
+                    throw new InvalidOperationException("Locked Model37 withdrawal changed the stash or shared roots.");
+                Debug.Log("[Tube] PASS Model37 locked withdrawal preserved stash and left no shared copy.");
+
                 if (!Draw(id,0,shared,point))
                     throw new InvalidOperationException("Model37 stash withdrawal failed.");
                 var additions = shared.TrialStashRoots().Except(before).ToArray();
@@ -92,9 +110,12 @@ namespace RetubedCoop
 
                 if (Draw(id,0,shared,point) || shared.Count != before.Length+1 || account.Stash.Count != 0)
                     throw new InvalidOperationException("Model37 remained available after withdrawal.");
-                var debited = Reopen();
-                if (debited.Stash.Count != 0 || debited.Balance != 0 || account.Balance != 0)
-                    throw new InvalidOperationException("Model37 withdrawal did not persist exactly one debit.");
+                for (int pass = 1; pass <= 2; pass++)
+                {
+                    var debited = Reopen();
+                    if (debited.Stash.Count != 0 || debited.Balance != 0 || account.Balance != 0)
+                        throw new InvalidOperationException($"Model37 withdrawal did not persist exactly one debit on reopen {pass}.");
+                }
                 shared.ConsumeAssembly(withdrawn);
                 withdrawn = null;
                 if (shared.Count != before.Length || before.Except(shared.TrialStashRoots()).Any())
