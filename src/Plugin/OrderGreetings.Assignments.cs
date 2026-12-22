@@ -26,20 +26,24 @@ namespace RetubedCoop
         private bool assignmentTrial, created, requested, acknowledged, displayed;
         private string trialOwner, trialStory;
         private bool storyTrial;
+        private OrderCard trialPreview;
 
         private void BindAssignments()
         {
             var mode = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ASSIGNMENT");
             storyTrial = trial && mode == "story";
             assignmentTrial = storyTrial || (trial && mode == "1");
+            hooks = new Harmony("org.retubed.coop.assignments");
+            hooks.Patch(AccessTools.Method(typeof(Node),nameof(Node.Evaluate)),
+                prefix:new HarmonyMethod(typeof(OrderGreetings),nameof(Choose)));
+            hooks.Patch(AccessTools.Method(typeof(Conversation),"TryGetNextAvailableWorkOrder"),
+                prefix:new HarmonyMethod(typeof(OrderGreetings),nameof(Preview)));
+            room = this;
             if (session.HostEndpoint == null)
             {
                 session.GuestAssignment = Assign;
                 return;
             }
-            hooks = new Harmony("org.retubed.coop.assignments");
-            hooks.Patch(AccessTools.Method(typeof(Node),nameof(Node.Evaluate)),
-                prefix:new HarmonyMethod(typeof(OrderGreetings),nameof(Choose)));
             hooks.Patch(AccessTools.Method(typeof(Conversation),"TryGetNextAvailableStoryWorkOrder"),
                 prefix:new HarmonyMethod(typeof(OrderGreetings),nameof(GuestStory)));
             guestRelay = this;
@@ -50,8 +54,17 @@ namespace RetubedCoop
         // Resume the dialogue only when the host confirms the choice.
         private static bool Choose(Node __instance,Conversation __1,ref Awaitable<string> __result)
         {
-            var relay = guestRelay;
+            var relay = room;
             if (relay == null) return true;
+            if (relay.session.HostEndpoint == null)
+            {
+                if (__instance.source != Node.Source.Data || __instance.data?.isProcGen != true) return true;
+                var resultHost = new AwaitableCompletionSource<string>();
+                __result = resultHost.Awaitable;
+                var started = relay.StartGenerated(__1,relay.Token(__instance.data));
+                resultHost.SetResult(started == null ? string.Empty : __instance.nextNodeID);
+                return false;
+            }
             var result = new AwaitableCompletionSource<string>();
             __result = result.Awaitable;
             var data = __instance.source == Node.Source.Asset ?
@@ -61,7 +74,7 @@ namespace RetubedCoop
                 result.SetResult(__instance.nextNodeID);
                 return false;
             }
-            string reference = data.isProcGen && data.procGenTemplate ? Utils.RefId(data.procGenTemplate).RefId :
+            string reference = data.isProcGen ? relay.Token(data) :
                 __instance.source == Node.Source.Asset ? __instance.definition.RefId : data.woRef.RefId;
             if (relay.deciding != null || !Available(__1) || relay.contact != __1 ||
                 !relay.session.AcceptAssignment(reference,data.isProcGen,relay.clock.ElapsedMilliseconds))
@@ -148,10 +161,20 @@ namespace RetubedCoop
             Data started;
             if (generated)
             {
-                var template = Templates(c).FirstOrDefault(t => Utils.RefId(t).RefId == reference);
-                if (!template) return false;
-                started = Singleton<ProcGenWorkOrderManager>.I.CreateRandomWorkOrderForNPC(
-                    c.npc.identity.GetAsset(),Level,true,template);
+                if (assignmentTrial)
+                {
+                    object[] args = { null };
+                    if (!(bool)AccessTools.Method(typeof(Conversation),"TryGetNextAvailableWorkOrder").Invoke(c,args) ||
+                        Token((Data)args[0]) != reference || StartGenerated(c,Guid.NewGuid().ToString("N")) != null)
+                        throw new InvalidOperationException("Host and guest procedural offers disagree.");
+                }
+                started = StartGenerated(c,reference);
+                if (assignmentTrial && started != null)
+                {
+                    if (StartGenerated(c,reference) != null) throw new InvalidOperationException("Offer reused.");
+                    Debug.Log("[Orders] PASS host preview matched, unknown and consumed offers refused.");
+                }
+                if (started != null) reference = Utils.RefId(started.procGenTemplate).RefId;
             }
             else
             {
@@ -195,18 +218,15 @@ namespace RetubedCoop
             if (!requested && now-began >= 1200)
             {
                 requested = true;
-                var generator = Singleton<ProcGenWorkOrderManager>.I;
                 var identity = selected.npc.identity.GetAsset();
-                var offer = storyTrial ? NextStory(selected) :
-                    generator.CreateRandomWorkOrderForNPC(identity,Level,false,Templates(selected).First());
-                if (offer == null) throw new InvalidOperationException("No guest offer.");
-                trialStory = storyTrial ? offer.woRef.RefId : null;
+                trialStory = storyTrial ? NextStory(selected)?.woRef.RefId : null;
+                var node = AccessTools.FieldRefAccess<Conversation,List<SosigNPCConversation>>("runtimeConversations")(selected)
+                    .SelectMany(dialog => dialog.nodes).OfType<Node>()
+                    .First(n => n.source == Node.Source.Data && n.data != null &&
+                        (storyTrial ? n.data.woRef.RefId == trialStory : Token(n.data) != null));
+                var offer = node.data;
                 trialOwner = storyTrial ? offer.workOrderName : identity.Name;
-                var node = storyTrial ?
-                    AccessTools.FieldRefAccess<Conversation,List<SosigNPCConversation>>("runtimeConversations")(selected)
-                        .SelectMany(dialog => dialog.nodes).OfType<Node>()
-                        .First(n => n.source == Node.Source.Data && n.data != null && n.data.woRef.RefId == trialStory) :
-                    new Node { source=Node.Source.Data, data=offer, nextNodeID="accepted" };
+                if (!storyTrial) trialPreview = CampaignWrist.Capture(offer);
                 if (storyTrial)
                 {
                     var local = AccessTools.FieldRefAccess<Conversation,List<ExternalReference<WorkOrderDefinition>>>("workOrders")(selected);
@@ -222,6 +242,16 @@ namespace RetubedCoop
             {
                 if (storyTrial && NextStory(selected)?.woRef.RefId == trialStory)
                     throw new InvalidOperationException("Guest still offered the accepted story.");
+                if (!storyTrial)
+                {
+                    var accepted = OrderCard.Unpack(session.OrderBoard).Single(o => o.Procedural && o.Owner == trialOwner);
+                    trialPreview.Unlocked = true;
+                    var expected = OrderCard.Unpack(OrderCard.Pack(new[]{trialPreview}))[0];
+                    if (generatedOffers.ContainsKey(selected.npc.identity.RefId) ||
+                        !OrderCard.Pack(new[]{expected}).SequenceEqual(OrderCard.Pack(new[]{accepted})))
+                        throw new InvalidOperationException("Guest preview differed from accepted assignment.");
+                    Debug.Log("[Orders] PASS procedural dialogue preview matched the shared task and reward.");
+                }
                 displayed = true;
                 if (Singleton<WorkOrderManager>.I.runningWorkOrders.Any(o => storyTrial ? o.woRef.RefId == trialStory : o.isProcGen && o.assignedNPC == selected.npc.identity.GetAsset()))
                     throw new InvalidOperationException("Unexpected local guest assignment.");

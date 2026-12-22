@@ -48,6 +48,25 @@ of strict UTF-8 with no control characters. Duplicate NPCs, malformed
 references or trailing bytes invalidate the entire revision. If offers
 cannot fit, the host sends the cards with zero offers.
 
+Protocol 61 appends a second unsigned 16-bit count and up to 64 procedural
+offers in ordinal NPC order. Each record carries the NPC, template and
+a unique 32-character lowercase GUID token using the same reference
+encoding. A 16-bit native ID (1–9999) and an 8-bit objective count
+(1–128) follow. Each objective has a signed 32-bit target and two
+unsigned 16-bit indexes for constraint and reset groups. Index 65535
+means no group. Guests validate the template against the NPC's local
+catalog and check target ranges and group indexes before building the
+dialogue. A board over budget drops procedural offers first.
+
+The host makes weighted choices using the game's incidence values and
+a separate random stream. Each NPC keeps its offer until it becomes
+ineligible, the template is accepted or the scene changes. Both peers
+build the same task from those choices and local template assets.
+Previewing leaves the native objective target table untouched. Only
+acceptance stores the counts and starts the work order. The host drops
+other offers using that same template. The token belongs to the actual
+dialogue node data, so an older open menu cannot accept a replacement.
+
 The host scans each NPC's story matrix column for the first unfinished
 group and skips active tasks within it. Negative groups block offers.
 The guest resolves the host reference only within the matching NPC's
@@ -113,8 +132,8 @@ response, accept an assignment or grant a reward directly.
 Protocol 58 binds one assignment decision to each guest's last confirmed
 greeting for up to 90 seconds. Type 60 carries the greeting pose stamp at
 byte 32, current pose stamp at 36, life revision at 40 and procedural flag
-in bit 0 at 44. Bytes 45 onward contain a strict UTF-8 story or template
-reference (1–192 bytes). Type 61 echoes the request with approval in bit 1.
+in bit 0 at 44. Bytes 45 onward contain a strict UTF-8 story
+reference (1–192 bytes) or, since protocol 61, the procedural offer token. Type 61 echoes the request with approval in bit 1.
 The guest retries every 100 ms for up to 1.5 seconds. The host caches
 both approvals and denials so a retry cannot create another task.
 
@@ -126,7 +145,7 @@ checks whether the game already started it and starts it only if needed.
 Approval requires a matching running entry. This avoids creating a second
 copy when unlocking a story starts it automatically. Procedural templates must belong to
 that NPC, meet the host's level limits and pass active order checks.
-The host rolls objectives and rewards. Approval resumes the next dialogue
+The host uses the offered objectives and template reward. Approval resumes the next dialogue
 node. Denial or timeout ends that branch. A lost approval can leave an
 accepted task on the shared board even after a timeout.
 
@@ -257,7 +276,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 60 |
+| 2 | Version 61 |
 | 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |

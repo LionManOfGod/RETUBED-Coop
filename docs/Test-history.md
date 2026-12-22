@@ -6,6 +6,14 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 
 `DelayedControls` queues an exit pull, door press, ATM withdrawal, handheld scan and recycle request on loopback. The host announces down and revival before reading the first copies. The guest processes both health updates in one pump. No old input executes. A new pose and fresh presses invoke each handler once and advance the party. The test also covers a guest clock rollover. The first run exposed cooldowns starting at time zero on denied requests. The corrected build passed all 99 automated groups. Packets stamped ahead of the last pose observed at revival still require separate network testing.
 
+## Protocol 61 procedural previews
+
+- **Desktop pairs.** Run `./scripts/Start-Hub.ps1 -Pair -Campaign` with `RETUBED_COOP_TRIAL_SEED=-2000510018`, `RETUBED_COOP_TRIAL_GREETING=1` and `RETUBED_COOP_TRIAL_ASSIGNMENT=1`. Clear the variables afterward. The trial simulates host level 10000 for eligibility and scripts the poses and dialogue selection.
+- **Foremeat.** Host/guest log pairs `player_20261221_180932.log` / `player_20261221_180944.log` and `player_20261221_181128.log` / `player_20261221_181140.log` offered Doin’ Inventory: Junk. The guest’s native dialogue preview matched the shared assignment and reward. Both wrist lists had two tasks after travel. The second pair also checked that the host preview matched and that unknown and already used tokens failed.
+- **Story regression.** With assignment set to `story`, host `player_20261221_181255.log` and guest `player_20261221_181308.log` passed assignment acceptance and facility travel without exceptions. All 113 automated test groups passed. Physical VR interaction, simultaneous choices by multiple guests and retention of randomized conditions after reload still need testing.
+
+- **Host difficulty regression.** Host `player_20261221_181423.log` and guest `player_20261221_181435.log` passed live changes, three rejected guest edits, facility travel and restoration of solo preferences with no exceptions. Build compatibility passed.
+
 ## Protocol 60 delivery payouts
 
 - **Desktop pair.** Host `player_20261221_180501.log` and guest `player_20261221_180513.log` ran the paired campaign Hub with `RETUBED_COOP_TRIAL_GIVE=reward` and seed −2000510018. The guest offered shared containers 6 and 4 to Foremeat in succession. The game scheduled each pickup, registered one Give event per assignment and completed the corresponding task. Both logs were free of exceptions.

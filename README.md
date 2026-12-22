@@ -323,7 +323,7 @@ Dispensed packs appear on the shared shelf for anyone to take.
 Each player controls their own pneumatic extraction grids and handles.
 As a guest, hold a shared resource pack, standalone magazine, supported
 self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 60. Magazines preserve up to
+seconds. All players need protocol version 61. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -463,9 +463,10 @@ The host checks that the same NPC is available, close to the guest and
 visible in front of them. Guests can accept eligible NPC assignments for
 the party. Guests see the host's next available story when they open an
 NPC conversation. An empty host list hides local story offers. The host
-rechecks story progression at acceptance and generates procedural
-objectives and rewards. These can differ from the guest's preview. Check
-the shared wrist list for the final task, especially after a timeout.
+rechecks story progression at acceptance. The party sees the same
+procedural offer for each NPC, including its objective targets and reward
+description. The first acceptance starts the shared task. If a choice
+expires or someone else accepts first, check the shared wrist list.
 For item delivery tasks, face the NPC and extend a hand holding the
 requested shared item. The host runs the NPC pickup and credits the
 contributing guest. Full bags and personal-only gear are excluded.

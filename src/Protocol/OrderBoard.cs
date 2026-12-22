@@ -5,6 +5,18 @@ using System.Text;
 
 namespace RetubedCoop
 {
+    internal sealed class ProceduralOffer
+    {
+        internal string Template, Token;
+        internal int Id;
+        internal Step[] Steps;
+
+        internal struct Step
+        {
+            internal int Count, Constraint, Reset;
+        }
+    }
+
     internal sealed class OrderCard
     {
         internal string Id, Title, Description, Reward, Owner;
@@ -50,7 +62,77 @@ namespace RetubedCoop
             return ValidReference(value) ? value : null;
         }
 
-        internal static byte[] Pack(OrderCard[] cards, Dictionary<string,string> offers = null)
+        private static bool ValidToken(string token) =>
+            token != null && token.Length == 32 && Guid.TryParseExact(token,"N",out var guid) &&
+            guid != Guid.Empty && guid.ToString("N") == token;
+
+        private static bool WriteProcedural(BinaryWriter writer, Dictionary<string,ProceduralOffer> offers)
+        {
+            if (offers != null && offers.Count > MaxOffers) return false;
+            writer.Write((ushort)(offers?.Count ?? 0));
+            if (offers == null || offers.Count == 0) return true;
+            var tokens = new HashSet<string>(StringComparer.Ordinal);
+            var names = new List<string>(offers.Keys);
+            names.Sort(StringComparer.Ordinal);
+            foreach (string npc in names)
+            {
+                var offer = offers[npc];
+                if (offer == null || offer.Id < 1 || offer.Id > 9999 ||
+                    offer.Steps == null || offer.Steps.Length < 1 || offer.Steps.Length > 128 ||
+                    !ValidToken(offer.Token) || !tokens.Add(offer.Token) ||
+                    !WriteReference(writer,npc) || !WriteReference(writer,offer.Template) ||
+                    !WriteReference(writer,offer.Token)) return false;
+                writer.Write((ushort)offer.Id);
+                writer.Write((byte)offer.Steps.Length);
+                foreach (var step in offer.Steps)
+                {
+                    // 65535 is reserved for an absent constraint or reset group.
+                    if (step.Count < -1 || step.Constraint < -1 || step.Constraint >= ushort.MaxValue ||
+                        step.Reset < -1 || step.Reset >= ushort.MaxValue) return false;
+                    writer.Write(step.Count);
+                    writer.Write(unchecked((ushort)step.Constraint));
+                    writer.Write(unchecked((ushort)step.Reset));
+                }
+            }
+            return true;
+        }
+
+        private static Dictionary<string,ProceduralOffer> ReadProcedural(BinaryReader reader)
+        {
+            int Group()
+            {
+                int index = reader.ReadUInt16();
+                return index == ushort.MaxValue ? -1 : index;
+            }
+            int count = reader.ReadUInt16();
+            if (count > MaxOffers) return null;
+            var decoded = new Dictionary<string,ProceduralOffer>(count,StringComparer.Ordinal);
+            var tokens = new HashSet<string>(StringComparer.Ordinal);
+            for (int i=0;i<count;i++)
+            {
+                string npc = ReadReference(reader), template = ReadReference(reader), token = ReadReference(reader);
+                if (npc == null || template == null || decoded.ContainsKey(npc) ||
+                    !ValidToken(token) || !tokens.Add(token)) return null;
+                int id = reader.ReadUInt16(), steps = reader.ReadByte();
+                if (id < 1 || id > 9999 || steps < 1 || steps > 128) return null;
+                var offer = new ProceduralOffer {
+                    Template=template, Token=token, Id=id, Steps=new ProceduralOffer.Step[steps]
+                };
+                for (int j=0;j<steps;j++)
+                {
+                    int amount = reader.ReadInt32();
+                    if (amount < -1) return null;
+                    offer.Steps[j] = new ProceduralOffer.Step {
+                        Count=amount, Constraint=Group(), Reset=Group()
+                    };
+                }
+                decoded.Add(npc,offer);
+            }
+            return decoded;
+        }
+
+        internal static byte[] Pack(OrderCard[] cards, Dictionary<string,string> offers = null,
+            Dictionary<string,ProceduralOffer> procedural = null)
         {
             if (offers != null && offers.Count > MaxOffers) return null;
             using (var stream = new MemoryStream())
@@ -88,15 +170,20 @@ namespace RetubedCoop
                     foreach (string npc in names)
                         if (!WriteReference(writer,npc) || !WriteReference(writer,offers[npc])) return null;
                 }
-                return stream.ToArray();
+                return WriteProcedural(writer,procedural) ? stream.ToArray() : null;
             }
         }
 
         internal static OrderCard[] Unpack(byte[] bytes) => Unpack(bytes,out _);
 
-        internal static OrderCard[] Unpack(byte[] bytes,out Dictionary<string,string> offers)
+        internal static OrderCard[] Unpack(byte[] bytes,out Dictionary<string,string> offers) =>
+            Unpack(bytes,out offers,out _);
+
+        internal static OrderCard[] Unpack(byte[] bytes,out Dictionary<string,string> offers,
+            out Dictionary<string,ProceduralOffer> procedural)
         {
             offers = null;
+            procedural = null;
             if (bytes == null || bytes.Length > PoseSession.MaxOrderBytes) return null;
             try
             {
@@ -131,8 +218,10 @@ namespace RetubedCoop
                         if (npc == null || story == null || decoded.ContainsKey(npc)) return null;
                         decoded.Add(npc,story);
                     }
-                    if (stream.Position != stream.Length) return null;
+                    var generated = ReadProcedural(reader);
+                    if (generated == null || stream.Position != stream.Length) return null;
                     offers = decoded;
+                    procedural = generated;
                     return cards;
                 }
             }

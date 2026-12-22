@@ -88,7 +88,7 @@ namespace RetubedCoop
             if (__0 is Row) ____abandonButton.SetActive(false);
         }
 
-        private static OrderCard Capture(Data data)
+        internal static OrderCard Capture(Data data)
         {
             var card = new OrderCard {
                 Id = data.ToString() + "/" + data.procGenID, Title = data.workOrderName,
@@ -162,7 +162,10 @@ namespace RetubedCoop
                 try
                 {
                     cards = manager.runningWorkOrders.Distinct().Select(Capture).ToArray();
-                    var encoded = OrderCard.Pack(cards,greetings?.CaptureStories(manager));
+                    var stories = greetings?.CaptureStories(manager);
+                    var encoded = OrderCard.Pack(cards,stories,greetings?.CaptureGenerated());
+                    if (encoded == null || encoded.Length > PoseSession.MaxOrderBytes)
+                        encoded = OrderCard.Pack(cards,stories);
                     if (encoded == null || encoded.Length > PoseSession.MaxOrderBytes)
                         encoded = OrderCard.Pack(cards);
                     if (encoded.Length > PoseSession.MaxOrderBytes)
@@ -184,9 +187,10 @@ namespace RetubedCoop
             }
             if (session.OrderBoard == null || session.OrderBoard == shown) return;
             shown = session.OrderBoard;
-            var incoming = OrderCard.Unpack(shown,out var offers);
+            var incoming = OrderCard.Unpack(shown,out var offers,out var procedural);
             if (incoming == null) return;
             greetings?.ShowStories(offers);
+            greetings?.ShowGenerated(procedural);
             rows.Clear();
             foreach (var card in incoming)
             {

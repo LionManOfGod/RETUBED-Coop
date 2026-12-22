@@ -105,7 +105,7 @@ namespace RetubedCoop
                 selected = Object.FindObjectsByType<Conversation>(FindObjectsSortMode.None)
                     .Where(c => Available(c) && (!assignmentTrial || (storyTrial ?
                         c.npc.identity.GetAsset().Name == "Fore Meat" && Offers(c) && NextStory(c) != null :
-                        Templates(c).Any())))
+                        generatedOffers.ContainsKey(c.npc.identity.RefId))))
                     .OrderBy(c => c.npc.identity.RefId,StringComparer.Ordinal).FirstOrDefault();
                 if (!selected)
                 {
@@ -139,6 +139,7 @@ namespace RetubedCoop
             session.GuestAssignment = null;
             session.AssignmentResult = null;
             if (guestRelay == this) guestRelay = null;
+            if (room == this) room = null;
             hooks?.UnpatchSelf();
             Decision(false);
         }

@@ -454,6 +454,9 @@ try {
                         $later.Count -ne 1 -or $saved.RunningWorkOrdersRefs -contains $later[0].Matches[0].Groups[1].Value) {
                         throw 'Expected only the available story assignment to be added.'
                     }
+                } elseif (!(Select-String -LiteralPath $log.FullName -SimpleMatch '[Orders] PASS host preview matched, unknown and consumed offers refused.' -Quiet) -or
+                    !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Orders] PASS procedural dialogue preview matched the shared task and reward.' -Quiet)) {
+                    throw 'Missing comparison of the procedural preview against the accepted work order.'
                 } elseif (@($saved.TransientWorkOrdersProcTemplate | Where-Object {
                     $_.template -ceq $created[0].Matches[0].Groups[1].Value -and
                     $_.identity -ceq $credited[0].Matches[0].Groups[1].Value

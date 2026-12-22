@@ -65,9 +65,23 @@ static partial class Program
         string limit = new string('商',64); // 192 UTF-8 bytes.
         var offers = new Dictionary<string,string> { [limit]=limit, ["NPC/Élodie"]="story/<start>" };
         for (int i=0;i<62;i++) offers.Add("npc-"+i,"story-"+i);
-        var snapshot = OrderCard.Pack(new[]{card},offers);
+        var generated = new Dictionary<string,ProceduralOffer> {
+            ["NPC/Élodie"]=new ProceduralOffer {
+                Template=limit,Token="0123456789abcdef0123456789abcdef",Id=9999,
+                Steps=Enumerable.Range(0,128).Select(i=>new ProceduralOffer.Step {
+                    Count=i==127 ? int.MaxValue : i-1, Constraint=i==0 ? -1 : 65534, Reset=i==0 ? 65534 : -1
+                }).ToArray()
+            }
+        };
+        ProceduralOffer Offer(int id) => new ProceduralOffer {
+            Template="t",Token=id.ToString("x32"),Id=id,
+            Steps=new[] {new ProceduralOffer.Step {Count=1,Constraint=0,Reset=-1}}
+        };
+        for (int i=1;i<64;i++) generated.Add("npc-"+i,Offer(i));
+        var snapshot = OrderCard.Pack(new[]{card},offers,generated);
         var reverse = offers.Reverse().ToDictionary(pair=>pair.Key,pair=>pair.Value);
-        Check(snapshot.SequenceEqual(OrderCard.Pack(new[]{card},reverse)) && snapshot.Length>2312,
+        var reverseGenerated = generated.Reverse().ToDictionary(pair=>pair.Key,pair=>pair.Value);
+        Check(snapshot.SequenceEqual(OrderCard.Pack(new[]{card},reverse,reverseGenerated)) && snapshot.Length>2312,
             "64 offers in stable ordinal order across multiple pages");
         var prior = guest.OrderBoard;
         for (int offset=(snapshot.Length-1)/1156*1156;offset>0;offset-=1156)
@@ -78,10 +92,15 @@ static partial class Program
         Page(4,0,snapshot,host);
         Thread.Sleep(20);
         guest.Pump(140);
-        var cards = OrderCard.Unpack(guest.OrderBoard,out var received);
+        var cards = OrderCard.Unpack(guest.OrderBoard,out var received,out var tasks);
         Check(cards.Length==1 && cards[0].Steps[0].Completed && received.Count==64 &&
             offers.All(pair=>received[pair.Key]==pair.Value) && OrderCard.Unpack(guest.OrderBoard).Length==1,
             "paged story references remain exact alongside display text");
+        Check(tasks.Count==64 && generated.All(pair=>tasks[pair.Key].Token==pair.Value.Token &&
+            tasks[pair.Key].Template==pair.Value.Template && tasks[pair.Key].Id==pair.Value.Id &&
+            tasks[pair.Key].Steps.SequenceEqual(pair.Value.Steps)) &&
+            OrderCard.Unpack(guest.OrderBoard,out var legacy).Length==1 && legacy.Count==64,
+            "paged procedural offers preserve all steps, group sentinels and assignment IDs");
 
         var none = Array.Empty<OrderCard>();
         offers.Add("extra","story");
@@ -92,8 +111,8 @@ static partial class Program
                 "invalid offer references rejected on send");
         void Reject(byte[] bytes)
         {
-            Check(OrderCard.Unpack(bytes,out var invalid)==null && invalid==null,
-                "malformed offer rejects both cards and dictionary");
+            Check(OrderCard.Unpack(bytes,out var invalid,out var invalidTasks)==null &&
+                invalid==null && invalidTasks==null,"malformed offer rejects the entire board");
         }
         Reject(snapshot[..^1]);
         Reject(snapshot.Append((byte)0).ToArray());
@@ -104,6 +123,54 @@ static partial class Program
         Reject(new byte[] {0,0,1,0,1,0xff,1,65});
         Reject(new byte[] {0,0,1,0,1,65,1,0xc3});
         Reject(new byte[] {0,0,1,0,1,65,193}.Concat(Enumerable.Repeat((byte)66,193)).ToArray());
+
+        generated.Add("overflow",Offer(65));
+        Check(OrderCard.Pack(none,null,generated)==null,"65 procedural offers rejected");
+        var one = new Dictionary<string,ProceduralOffer> { ["a"]=Offer(1) };
+        var single = OrderCard.Pack(none,null,one);
+        foreach (Action<ProceduralOffer> change in new Action<ProceduralOffer>[] {
+            o=>o.Template="",o=>o.Template=limit+"x",o=>o.Template="bad\tid",
+            o=>o.Token=null,o=>o.Token=new string('0',32),o=>o.Token=new string('A',32),
+            o=>o.Token=new string('x',32),o=>o.Token=Guid.NewGuid().ToString(),
+            o=>o.Id=0,o=>o.Id=10000,o=>o.Steps=null,o=>o.Steps=Array.Empty<ProceduralOffer.Step>(),
+            o=>o.Steps=new ProceduralOffer.Step[129],o=>o.Steps[0].Count=-2,
+            o=>o.Steps[0].Constraint=-2,o=>o.Steps[0].Constraint=65535,
+            o=>o.Steps[0].Reset=-2,o=>o.Steps[0].Reset=65535 })
+        {
+            one["a"]=Offer(1);
+            change(one["a"]);
+            Check(OrderCard.Pack(none,null,one)==null,"invalid procedural offer refused on send");
+        }
+        one["a"]=Offer(1);
+        one.Add("b",Offer(1));
+        Check(OrderCard.Pack(none,null,one)==null,"reused procedural token refused on send");
+        Check(OrderCard.Pack(none,null,new Dictionary<string,ProceduralOffer> { ["bad\nid"]=Offer(2) })==null,
+            "procedural NPC must be a valid reference");
+        // Empty cards and stories, one single-byte NPC and template, one step.
+        // Mutate a known good packet so malformed tests do not depend on Pack accepting bad data.
+        for (int length=0;length<single.Length;length++) Reject(single[..length]);
+        void Corrupt(int offset,byte value)
+        {
+            var copy = single.ToArray();
+            copy[offset]=value;
+            Reject(copy);
+        }
+        Corrupt(4,65);  // offer count
+        Corrupt(7,10);  // NPC control character
+        Corrupt(9,255); // invalid UTF-8 template
+        Corrupt(11,(byte)'A');
+        Corrupt(42,(byte)'0'); // empty GUID
+        Corrupt(43,0); Corrupt(44,40); // zero and oversized ID
+        Corrupt(45,0); Corrupt(45,129); // step count
+        Corrupt(49,128); // signed count below -1
+        var twice = single.Concat(single.Skip(6)).ToArray();
+        twice[4]=2;
+        twice[single.Length+1]=(byte)'b';
+        Reject(twice); // different NPC, same token
+        twice[single.Length+1]=(byte)'a';
+        twice[single.Length+36]=(byte)'2';
+        Reject(twice); // same NPC, different token
+        Console.WriteLine("PASS procedural offer ordering, paged steps, token uniqueness and malformed records");
         Console.WriteLine("PASS paged story offers, deterministic references, strict UTF-8 and atomic rejection");
         Console.WriteLine("PASS host wrist orders, partial pages, stale packets, updates and removal");
     }
