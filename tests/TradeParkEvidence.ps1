@@ -88,16 +88,20 @@ $extractReader = @(
 )
 $interruptHost = $extractHost[0..17] + '[Tube] PASS committed before acknowledgement id=36 seed=-42'
 $interruptReader = $extractReader[0..3] + '[Tube] PASS interrupted before acknowledgement id=36'
+$journal = '[Tube] PASS journaled extraction before replacement id=36 seed=-42'
+$pendingHost = $extractHost[0..14] + $journal + $interruptHost[-1]
 $script:rejected = 0
 function Test-ParkedEvidence {
     param([string]$Reject, [string[]]$Server=$hostLines, [string[]]$Writer=$guestLines,
         [string[]]$Reader=@("$info [Rejoin] PASS live facility tracking resumed."), [switch]$Late, [switch]$HostPickup,
-        [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [string]$InvalidMarker,
+        [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [string]$InvalidMarker,
         [string]$Private=$privateDrop, [int]$OmitPlugin=-1, [int]$BadSummary=-1,
         [switch]$Crash, [switch]$WrongLog, [switch]$Overlap, [switch]$ExpiredHost, [switch]$StaleSummary)
     if ($TradeExtract) {
         if ($InterruptExtract) {
-            if (!$PSBoundParameters.ContainsKey('Server')) { $Server = $interruptHost }
+            if (!$PSBoundParameters.ContainsKey('Server')) {
+                $Server = if ($PendingExtraction) { $pendingHost } else { $interruptHost }
+            }
             if (!$PSBoundParameters.ContainsKey('Reader')) { $Reader = $interruptReader }
         }
         elseif (!$PSBoundParameters.ContainsKey('Server')) { $Server = $extractHost }
@@ -152,7 +156,7 @@ function Test-ParkedEvidence {
     }
     $logs = foreach ($file in $paths) { Get-Item -LiteralPath $file }
     $handoff = @{}
-    try { $result = @(& $proof -Logs $logs -Late:$Late -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation -TradeExtract:$TradeExtract -InterruptExtract:$InterruptExtract -TradeResult $handoff 6>&1) }
+    try { $result = @(& $proof -Logs $logs -Late:$Late -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation -TradeExtract:$TradeExtract -InterruptExtract:$InterruptExtract -PendingExtraction:$PendingExtraction -TradeResult $handoff 6>&1) }
     catch {
         if (!$Reject -or !$_.Exception.Message.StartsWith($Reject)) { throw }
         if ($handoff.Count) { throw 'Rejected evidence supplied a reopen profile.' }
@@ -161,12 +165,15 @@ function Test-ParkedEvidence {
     }
     if ($Reject) { throw "Accepted corrupt evidence, expected $Reject" }
     if ($TradeExtract) {
-        if ($handoff.Count -ne 2 -or $handoff.Profile -isnot [guid] -or $handoff.Profile -ne $profileId -or
+        if ($handoff.Count -ne (2 + [int]$PendingExtraction.IsPresent) -or
+            $handoff.ContainsKey('PendingExtraction') -ne $PendingExtraction.IsPresent -or
+            ($PendingExtraction -and ($handoff.PendingExtraction -isnot [bool] -or !$handoff.PendingExtraction)) -or
+            $handoff.Profile -isnot [guid] -or $handoff.Profile -ne $profileId -or
             $handoff.TradeSeed -isnot [int] -or $handoff.TradeSeed -ne -42) {
             throw 'Wrong profile or signed purchase seed for ReopenTrade.'
         }
     } elseif ($handoff.Count) { throw 'Unexpected reopen profile without extraction.' }
-    if (@($result -ceq "Checked $profileId extract=$($TradeExtract.IsPresent)").Count -ne 1 -or
+    if (@($result -ceq "Checked $profileId extract=$($TradeExtract.IsPresent) pending=$($PendingExtraction.IsPresent)").Count -ne 1 -or
         @($result -cmatch '^PASS traded pistol seed=-42 ').Count -ne 1) {
         throw 'Missing successful proof or incorrect original account profile.'
     }
@@ -174,15 +181,15 @@ function Test-ParkedEvidence {
 
 $null = New-Item -ItemType Directory -Path $folder
 try {
-    Set-Content -LiteralPath $proof -Value @('param($Logs,[switch]$Late,[switch]$HostPickup,[switch]$DelayConfirmation,[switch]$TradeExtract,[switch]$InterruptExtract,[hashtable]$TradeResult)',
+    Set-Content -LiteralPath $proof -Value @('param($Logs,[switch]$Late,[switch]$HostPickup,[switch]$DelayConfirmation,[switch]$TradeExtract,[switch]$InterruptExtract,[switch]$PendingExtraction,[hashtable]$TradeResult)',
         '$project = $PSScriptRoot', $definitions[0].Extent.Text, 'Assert-ParkedTrade @PSBoundParameters')
     # Account contents are covered separately. Check dispatch without reading any real profile.
     Set-Content -LiteralPath "$folder/VerifyRestartAccounts.ps1" -Value @'
-param([guid]$Profile,[switch]$TradePark,[switch]$TradeExtract,[int]$TradeSeed)
+param([guid]$Profile,[switch]$TradePark,[switch]$TradeExtract,[int]$TradeSeed,[switch]$PendingExtraction)
 if (!$TradePark) { throw 'Wrong account verifier mode.' }
 if ($TradeExtract -and $TradeSeed -ne -42) { throw 'Wrong purchase seed.' }
 if (!$TradeExtract -and $PSBoundParameters.ContainsKey('TradeSeed')) { throw 'Unexpected purchase seed.' }
-"Checked $Profile extract=$($TradeExtract.IsPresent)"
+"Checked $Profile extract=$($TradeExtract.IsPresent) pending=$($PendingExtraction.IsPresent)"
 '@
     Test-ParkedEvidence
     $wait = '[Rejoin] PASS native pocket waiting ms=1600'
@@ -338,7 +345,30 @@ if (!$TradeExtract -and $PSBoundParameters.ContainsKey('TradeSeed')) { throw 'Un
     foreach ($fault in 'committed','stopped','stale','reversed','late') {
         Test-ParkedEvidence 'Stale or mismatched interruption' @cut -InvalidMarker $fault
     }
-    Write-Host "PASS early, delayed, late, host pickup, extraction and interrupted extraction evidence and rejection of $script:rejected invalid archives."
+    $pending = @{ TradeExtract=$true; InterruptExtract=$true; PendingExtraction=$true }
+    Test-ParkedEvidence @pending
+    Test-ParkedEvidence @pending -Server ($pendingHost[0..15] + '[PortTest] unrelated line' + $pendingHost[-1])
+    $badFlags = 'Pending extraction requires interruption.'
+    Test-ParkedEvidence $badFlags -PendingExtraction
+    Test-ParkedEvidence $badFlags -PendingExtraction -TradeExtract
+    Test-ParkedEvidence $badFlags -PendingExtraction -InterruptExtract
+    Test-ParkedEvidence $unexpected -Server ($hostLines + $journal)
+    Test-ParkedEvidence $unexpected @pending -Writer ($guestLines + $journal)
+    Test-ParkedEvidence $invalidPurchase -TradeExtract -Server ($extractHost + $journal)
+    Test-ParkedEvidence $invalidPurchase @cut -Server $pendingHost
+    Test-ParkedEvidence $invalidPurchase @pending -Server $interruptHost
+    Test-ParkedEvidence $invalidPurchase @pending -Server ($pendingHost[0..14] + $pendingHost[16,15])
+    Test-ParkedEvidence $invalidPurchase @pending -Server ($pendingHost -replace 'replacement id=36','replacement id=7')
+    Test-ParkedEvidence $invalidPurchase @pending -Server ($pendingHost -replace 'replacement id=36 seed=-42','replacement id=36 seed=42')
+    Test-ParkedEvidence $invalidPurchase @pending -Server ($pendingHost -cne $journal)
+    Test-ParkedEvidence $invalidPurchase @pending -Server $pendingHost[0..15]
+    Test-ParkedEvidence $invalidPurchase @pending -Reader ($interruptReader + $journal)
+    Test-ParkedEvidence $invalidPurchase @pending -Reader $extractReader
+    foreach ($extra in $pendingHost[15..16] + $extractHost[15..20]) {
+        Test-ParkedEvidence $invalidPurchase @pending -Server ($pendingHost + $extra)
+    }
+    Test-ParkedEvidence 'Stale or mismatched interruption' @pending -InvalidMarker 'stopped'
+    Write-Host "PASS early, delayed, late, host pickup, extraction, interrupted and pending extraction evidence and rejection of $script:rejected invalid archives."
 } finally {
     $resolved = (Resolve-Path -LiteralPath $folder).ProviderPath
     if ($resolved -ne [IO.Path]::GetFullPath($folder) -or (Split-Path -Leaf $resolved) -notmatch '^RetubedTrade-[0-9a-f]{32}$') {

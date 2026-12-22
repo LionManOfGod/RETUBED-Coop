@@ -31,8 +31,9 @@ function Write-TradeRecord([IO.BinaryWriter]$Writer,[string]$Record) {
 }
 
 function Write-TradeAccount {
-    param([string]$Role,[guid]$Owner,[int]$Cash,[string[]]$Items,[string[]]$Receipts,[int]$BonusXP)
+    param([string]$Role,[guid]$Owner,[int]$Cash,[string[]]$Items,[string[]]$Receipts,[int]$BonusXP,[switch]$Staged)
     $file = Join-Path "$slot/$Role" "$($Owner.ToString('N')).account"
+    if ($Staged) { $file += '.extract' }
     $w = [IO.BinaryWriter]::new([IO.File]::Create($file))
     try {
         $w.Write(0x32434352) # RCC2
@@ -47,6 +48,18 @@ function Write-TradeAccount {
         $w.Write($Receipts.Count)
         foreach ($receipt in $Receipts) { Write-TradeRecord $w $receipt }
     } finally { $w.Dispose() }
+}
+
+function New-ExtractionDecision([string]$Account,[guid]$Owner) {
+    $w = [IO.BinaryWriter]::new([IO.File]::Create("$Account.deposit"))
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $w.Write(0x32504544)
+        $w.Write($Owner.ToByteArray())
+        foreach ($path in $Account,"$Account.extract") {
+            $w.Write($sha.ComputeHash([IO.File]::ReadAllBytes($path)))
+        }
+    } finally { $sha.Dispose(); $w.Dispose() }
 }
 
 function Assert-TradeEvidence {
@@ -102,11 +115,111 @@ try {
         if (!$Accept) { throw 'Unexpected extracted purchase acceptance.' }
     }
     Assert-ExtractEvidence $gun $true
+
+    # A published DEP2 decision promises exactly one new stash record. Neither
+    # primary nor staged files may be changed by the offline verifier.
+    function Assert-PendingEvidence([string]$Reject,[int]$Seed=-37) {
+        try {
+            $result = @(& $verifier -Profile $run -TradePark -TradeExtract -TradeSeed $Seed -PendingExtraction 6>$null)
+        } catch {
+            if (!$Reject -or $_.Exception.Message -cne "Offline check failed during $Reject.") { throw }
+            return
+        }
+        if ($Reject -or $result.Count) { throw 'Unexpected pending verification result.' }
+    }
+    $invalid = 'current account validation'
+    $badItem = 'extracted purchase'
+    Write-TradeAccount guests $buyer 20 @($container) @($entry) 0
+    Assert-PendingEvidence $invalid
+    Write-TradeAccount guests $buyer 20 @($container,$gun) @($entry) 0 -Staged
+    Assert-PendingEvidence $invalid
+    New-ExtractionDecision $file $buyer
+    $manifest = @($file,"$file.extract","$file.deposit")
+    $beforeHashes = @((Get-FileHash -LiteralPath $manifest).Hash)
+    Assert-PendingEvidence
+    foreach ($options in @(
+        @{}
+        @{ TradePark=$true; TradeSeed=-37 }
+        @{ TradeExtract=$true; TradeSeed=-37 }
+        @{ TradePark=$true; TradeExtract=$true }
+        @{ TradePark=$true; TradeExtract=$true; TradeSeed=0 }
+        @{ TradePark=$true; TradeExtract=$true; TradeSeed=-37; BeforeProfile=[guid]::NewGuid() }
+    )) {
+        try { & $verifier -Profile $run -PendingExtraction @options 6>$null }
+        catch {
+            if ($_.Exception.Message -cnotlike 'Use -PendingExtraction only*') { throw }
+            continue
+        }
+        throw 'Invalid pending extraction options were accepted.'
+    }
+    Assert-PendingEvidence $badItem -Seed 37
+    Assert-TradeEvidence $invalid
+    if (Compare-Object $beforeHashes @((Get-FileHash -LiteralPath $manifest).Hash) -SyncWindow 0) {
+        throw 'Verification rewrote an extraction decision or account.'
+    }
+    foreach ($other in "$file.deposit.new","$file.new","$file.extract.new",
+        "$slot/host/$($seller.ToString('N')).account.deposit","$slot/guests/other.account.extract","$visitor/.deposit") {
+        [IO.File]::WriteAllBytes($other,[byte[]]@(1))
+        try { Assert-PendingEvidence $invalid }
+        finally { Remove-Item -LiteralPath $other -Force }
+    }
+    $good = [IO.File]::ReadAllBytes("$file.deposit")
+    foreach ($offset in 3,4,20,52,83) {
+        $damaged = $good.Clone()
+        $damaged[$offset] = $damaged[$offset] -bxor 1
+        [IO.File]::WriteAllBytes("$file.deposit",$damaged)
+        Assert-PendingEvidence $invalid
+    }
+    [IO.File]::WriteAllBytes("$file.deposit",$good[0..82])
+    Assert-PendingEvidence $invalid
+    [IO.File]::WriteAllBytes("$file.deposit",($good + 0))
+    Assert-PendingEvidence $invalid
+    [IO.File]::WriteAllBytes("$file.deposit",$good)
+    [IO.File]::Delete("$file.extract")
+    Assert-PendingEvidence $invalid
+    foreach ($items in @(@($container,$pistol),@($container,$gun,$gun),@($container.Replace('11','12'),$gun))) {
+        Write-TradeAccount guests $buyer 20 $items @($entry) 0 -Staged
+        New-ExtractionDecision $file $buyer
+        Assert-PendingEvidence $badItem
+    }
+    Write-TradeAccount guests $buyer 20 @($container,$gun) @($entry,$tutorial) 0 -Staged
+    New-ExtractionDecision $file $buyer
+    Assert-PendingEvidence $badItem
+    Write-TradeAccount guests $buyer 19 @($container,$gun) @($entry) 0 -Staged
+    New-ExtractionDecision $file $buyer
+    Assert-PendingEvidence $badItem
+    Write-TradeAccount guests $buyer 20 @($container,$gun) @($entry) 0 -Staged
+    New-ExtractionDecision $file $buyer
+    Write-TradeAccount host $seller 11 @() @($tutorial,$entry) 0
+    Assert-PendingEvidence $payment
+    Write-TradeAccount host $seller 10 @() @($tutorial,$entry) 0
+    Assert-PendingEvidence
+    [IO.File]::Delete("$file.deposit")
+    [IO.File]::Delete("$file.extract")
     Assert-ExtractEvidence $gun $false -Seed 37
     Assert-ExtractEvidence $gun $false -First ($container.Replace('11','12'))
     Assert-ExtractEvidence ($gun.Replace('"Fired":false','"Fired":true')) $false
     Assert-ExtractEvidence ($gun.Replace('Suppressor_Magma45','Broken')) $false
     Assert-ExtractEvidence $pistol $false
+
+    # Isolate every sidecar. A valid account and backup cannot prove that a
+    # pending deposit is settled, even if its other staging file is absent.
+    foreach ($prefix in "$slot/guests/$($buyer.ToString('N'))","$slot/host/$($seller.ToString('N'))","$visitor/$($buyer.ToString('N'))") {
+        foreach ($suffix in '.account.new','.account.extract','.account.extract.new','.account.deposit',
+            '.account.deposit.new','.account.deposit.tmp','.deposit','.deposit.new','.extract') {
+            $stage = $prefix + $suffix
+            [IO.File]::WriteAllBytes($stage,[byte[]]@(1))
+            try { Assert-TradeEvidence 'current account validation' }
+            finally { Remove-Item -LiteralPath $stage -Force }
+        }
+    }
+    foreach ($suffix in '.extract','.deposit','.deposit.new') {
+        $blocked = $file + $suffix
+        [void][IO.Directory]::CreateDirectory($blocked)
+        try { Assert-TradeEvidence 'current account validation' }
+        finally { [IO.Directory]::Delete($blocked) }
+    }
+    Assert-ExtractEvidence $gun $true
 
     Assert-TradeEvidence 'current account validation' -BuyerReceipts @($entry,$entry)
     Assert-TradeEvidence $rewards -SellerReceipts @($entry)
@@ -134,7 +247,7 @@ try {
         }
     }
     Assert-TradeEvidence
-    Write-Host 'PASS synthetic trade balances, retained inventory and work order payouts'
+    Write-Host 'PASS synthetic trade balances, retained inventory, pending extraction decisions and work order payouts'
 } finally {
     $target = Get-Item -LiteralPath $fixture.FullName
     if ($target.Parent.FullName -ne $root.FullName -or $target.Name -ne $name -or

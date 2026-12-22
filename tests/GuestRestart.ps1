@@ -1,7 +1,8 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [hashtable]$TradeResult)
+param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [hashtable]$TradeResult)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
+if ($null -ne $TradeResult -and $TradeResult.Count -ne 0) { throw 'Supply an empty trade result table for each run.' }
 if ($PSBoundParameters.ContainsKey('VerifyUntil') -and
     (!$PSBoundParameters.ContainsKey('VerifySince') -or $VerifyUntil -le $VerifySince)) {
     throw 'Use -VerifyUntil only with an earlier -VerifySince to replay an archived pair.'
@@ -30,7 +31,9 @@ if ($TradeExtract -and (!($TradePark -and $ColdReturn -and $ShortSlides) -or $De
     throw 'Use -TradeExtract only with -TradePark -ColdReturn -ShortSlides and no confirmation delay.'
 }
 if ($InterruptExtract -and !$TradeExtract) { throw 'Use -InterruptExtract only with -TradeExtract.' }
+if ($PendingExtraction -and !$InterruptExtract) { throw 'Use -PendingExtraction only with -InterruptExtract.' }
 $variables = @{
+    RETUBED_COOP_TRIAL_PENDING_EXTRACTION = [int]$PendingExtraction.IsPresent
     RETUBED_COOP_TRADE_INTERRUPT = $null
     RETUBED_COOP_TRIAL_TRADE_EXTRACT = [int]$TradeExtract.IsPresent
     RETUBED_COOP_TRIAL_SAVE_RETRY = [int]$TradeExtract.IsPresent
@@ -63,7 +66,8 @@ if ($TradePark) {
     }
 }
 
-function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [hashtable]$TradeResult) {
+function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [hashtable]$TradeResult) {
+    if ($PendingExtraction -and !($TradeExtract -and $InterruptExtract)) { throw 'Pending extraction requires interruption.' }
     $server = @(Get-Content -LiteralPath $logs[0].FullName)
     $writer = @(Get-Content -LiteralPath $logs[1].FullName)
     $reader = @(Get-Content -LiteralPath $logs[2].FullName)
@@ -226,7 +230,7 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
         }
     }
     $extraction = '\[BuyerDraw\] PASS |\[Orders\] PASS guest tube and extraction|' +
-        '\[Tube\] (?:Shared pack |Stored guest pack |PASS (?:locked guest stash|guest stash saved|reopened guest pistol|extracted purchase|saved pistol|private extraction|committed before|interrupted before))'
+        '\[Tube\] (?:Shared pack |Stored guest pack |PASS (?:journaled extraction|locked guest stash|guest stash saved|reopened guest pistol|extracted purchase|saved pistol|private extraction|committed before|interrupted before))'
     if ($writer -cmatch $extraction -or (!$TradeExtract -and ($server -cmatch $extraction -or $reader -cmatch $extraction))) {
         throw 'Unexpected trade extraction evidence.'
     }
@@ -244,9 +248,13 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
             "[BuyerDraw] PASS drawn owner=$buyer seed=$originalSeed id=$facilityId epoch=$storedEpoch fingerprint=$originalHash"
             "[BuyerDraw] PASS released owner=0 seed=$originalSeed id=$facilityId epoch=$releasedEpoch fingerprint=$originalHash"
             "[Tube] Shared pack $facilityId stored=True"
-            '[Tube] PASS locked guest stash left extraction uncommitted.'
-            '[Tube] PASS guest stash saved after retry.'
-            '[Orders] PASS guest tube and extraction objectives parts=3'
+            if ($PendingExtraction) {
+                "[Tube] PASS journaled extraction before replacement id=$facilityId seed=$originalSeed"
+            } else {
+                '[Tube] PASS locked guest stash left extraction uncommitted.'
+                '[Tube] PASS guest stash saved after retry.'
+                '[Orders] PASS guest tube and extraction objectives parts=3'
+            }
             if ($InterruptExtract) {
                 "[Tube] PASS committed before acknowledgement id=$facilityId seed=$originalSeed"
             } else {
@@ -292,12 +300,14 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
                 $after = $file.LastWriteTimeUtc
             }
         }
-        & "$PSScriptRoot/VerifyRestartAccounts.ps1" -Profile $profileId -TradePark -TradeExtract -TradeSeed ([int]$originalSeed)
+        & "$PSScriptRoot/VerifyRestartAccounts.ps1" -Profile $profileId -TradePark -TradeExtract -TradeSeed ([int]$originalSeed) -PendingExtraction:$PendingExtraction
         if ($null -ne $TradeResult) {
             $TradeResult.Profile = $profileId
             $TradeResult.TradeSeed = [int]$originalSeed
+            if ($PendingExtraction) { $TradeResult.PendingExtraction = $true }
         }
-        Write-Host "Reopen twice with ./tests/ReopenTrade.ps1 -Profile $profileId -TradeSeed $originalSeed"
+        $suffix = if ($PendingExtraction) { ' -PendingExtraction' } else { '' }
+        Write-Host "Reopen twice with ./tests/ReopenTrade.ps1 -Profile $profileId -TradeSeed $originalSeed$suffix"
     } else {
         & "$PSScriptRoot/VerifyRestartAccounts.ps1" -Profile $profileId -TradePark
     }
@@ -332,7 +342,7 @@ try {
     }
     if ($InterruptExtract) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides -Interrupted }
     elseif ($ColdReturn) { & "$PSScriptRoot/ColdReturnProof.ps1" -Logs $logs -ShortSlides:$ShortSlides }
-    if ($TradePark) { Assert-ParkedTrade $logs -Late:$VerifyDrops -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation -TradeExtract:$TradeExtract -InterruptExtract:$InterruptExtract -TradeResult $TradeResult }
+    if ($TradePark) { Assert-ParkedTrade $logs -Late:$VerifyDrops -HostPickup:$HostPickup -DelayConfirmation:$DelayConfirmation -TradeExtract:$TradeExtract -InterruptExtract:$InterruptExtract -PendingExtraction:$PendingExtraction -TradeResult $TradeResult }
     $required = @(
         'Reconnected to standing avatar.',
         '[Rejoin] PASS quitting original guest.',

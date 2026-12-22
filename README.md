@@ -186,6 +186,11 @@ To roll back, close both games and return to the previous checkouts
 together. If those are unavailable, build the original revision in
 fresh folders and restore the corresponding pre-upgrade backups.
 This returns progress to the backup date. Keep newer saves separately.
+Keep any `.account.deposit` and `.account.extract` files with their slot.
+They can hold an unfinished guest extraction. Preserve `.account.new`
+for pending cash deposits too. Back up the complete slot with both games
+closed. Reopen it with the same build and reconnect affected guests to
+finish recovery before moving progress. Older builds cannot read a pending DEP2 decision.
 The restore script does not convert save formats or validate individual
 game records. To play solo, close the lab and use the normal game launcher.
 
@@ -398,7 +403,7 @@ during a guest disconnect.
 
 Add `RETUBED_COOP_TRIAL_RECALL=1` to test recovery before the final draw.
 Use `RETUBED_COOP_TRIAL_SAVE_RETRY=1` with the weapon test to lock the
-guest's temporary account file for the first save attempt.
+guest's ordinary and alternate staging files for the first save attempt.
 
 To test an exit during withdrawal, set
 `RETUBED_COOP_TRIAL_GRID_LATE_DRAW=1` for a disposable
@@ -406,9 +411,11 @@ To test an exit during withdrawal, set
 as the party leaves. The test checks that the preview is gone before
 native travel and that the host credits the original only once.
 
-The host confirms a guest extraction after saving it. A failed write
-gets up to two retries while the player can still interact. If the player
-loses that right or all three writes fail, the original returns
+The host confirms a guest extraction after saving it. If an I/O error
+blocks the normal write, the host tries a separate recovery file. If
+neither write commits, the host retries up to twice while the player
+can still interact. If the player loses that right or all three attempts
+fail, the original returns
 to the shared level near the extractor. The guest log records the rejection.
 
 The host keeps unextracted gear private for 30 seconds after the last
@@ -1035,7 +1042,10 @@ outage in the original process before it quits.
 
 For the complete desktop recovery check, close the solo game and run
 `./tests/CheckTradeRecovery.ps1`. Repeat with `-InterruptExtract` for
-the host interruption case. Each run includes two successive restored
+the host interruption after the account was installed. Use
+`./tests/CheckTradeRecovery.ps1 -PendingExtraction` to lock the ordinary
+`.account.new` stage and interrupt the host after it publishes the recovery decision
+but before it installs the replacement. Each run includes two successive restored
 pairs. It compares names, timestamps, lengths and file hashes under solo
 `SaveData` and `Vault` directories before and after the run. It reports
 aggregate counts only. It leaves settings and Unity logs out of the
@@ -1061,6 +1071,10 @@ the buyer gets confirmation. Expect that host to exit with a nonzero
 code. Both guest processes must exit cleanly. Keep the two marker files
 under `build/lab/interrupt-<guid>` with the logs for offline verification.
 Run the printed reopen command on the original pair after this test too.
+For the pending case, also pass `-PendingExtraction` to the interrupting
+`GuestRestart.ps1` command and keep the same switch on `ReopenTrade.ps1`.
+The first restored buyer account must match the staged bytes and the
+second must contain the same item exactly once.
 
 Run
 `./tests/GuestRestart.ps1 -TradePark -VerifyDrops` separately for a

@@ -907,8 +907,9 @@ item ID, content ID and grip epoch. On withdrawal the guest retires the
 local copy. The host checks that receipt and resumes the same item with
 a fresh grip epoch through normal shared snapshots. On final extraction
 the host saves the guest account before discarding the dormant body and
-acknowledging success. A failed guest account write keeps the private receipt
-and the same transfer sequence. Retries arrive on the ordinary 150 ms
+acknowledging success. Publishing the fallback decision counts as a save.
+If neither path commits, the host keeps the private receipt and the same
+transfer sequence. Retries arrive on the ordinary 150 ms
 schedule but disk writes are spaced at least 500 ms apart. While a save
 is pending, a different request cannot supersede it. Loss of interaction
 rights cancels a pending save and returns the original. After the third
@@ -1040,10 +1041,27 @@ Limits are 10,000 items and 32 MiB per account. Invalid accounts stop
 loading. Backups require manual restoration. Hub withdrawals use the store journal
 to restore uncollected payouts. Facility cash has no Hub delivery receipt.
 
-Host extractions append the game's new facility loot records. Guest
-extractions serialize the dormant host body only after final confirmation.
-Grid withdrawals never append to the stash. Each run still starts with
-a fresh facility.
+Host extractions append the game's new facility loot records. On a guest
+send the host serializes its own reserved body and checks the account
+against the live balance, stash and reward ledger. Grid withdrawals never
+append to the stash. Each run starts with a fresh facility.
+
+If the ordinary guest save fails with an I/O or access error and the
+account still matches, the host writes and flushes a full replacement to
+`.account.extract`. It publishes a DEP2 decision by renaming the flushed
+`.account.deposit.new` file to `.account.deposit`. The 84 bytes contain
+the four-byte format, owner GUID and SHA-256 hashes of the previous and
+replacement files. An absent previous account uses 32 zero bytes.
+Cash deposits use DEP1 with the ordinary `.account.new`
+stage. Neither path accepts an unmarked stage as a completed deposit.
+
+After publication the deposit belongs to the guest even if file replacement
+has to wait. The next open or save checks the owner and both revisions,
+installs the matching stage once or clears the marker if the new primary
+already exists. Conflicting trade or account data stops recovery. There is
+no extra payment or XP receipt. A crash before publication can still lose
+unsaved loot if both writes fail. Recovery installs account contents only
+and does not replay native objective events or restore the old room.
 
 ## Scene cleanup
 

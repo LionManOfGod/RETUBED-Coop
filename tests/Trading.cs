@@ -47,6 +47,36 @@ static partial class Program
                 bool refused = false;
                 try { destination.Save(123); } catch (IOException) { refused = true; }
                 Check(stopped && refused,"pending decision blocks stale account saves");
+
+                // Overlay a competing decision from a separate copy at the same revision.
+                // Even a conflict on the second participant must block the first replacement.
+                string marker = Path.Combine(slot,"trade.pending");
+                var decision = File.ReadAllBytes(marker);
+                var priorSeller = File.ReadAllBytes(a);
+                var priorBuyer = File.ReadAllBytes(b);
+                string fork = Directory.CreateDirectory(Path.Combine(slot,"fork")).FullName;
+                foreach (var (account,id) in new[] { (a,seller), (b,buyer) })
+                {
+                    string copy = FileOf(fork,id);
+                    File.Copy(account,copy);
+                    var other = new CampaignAccount(fork,id);
+                    using (other.LockExtractionTrial(false))
+                    {
+                        try { other.SaveExtraction("competing",() => throw new OperationCanceledException()); }
+                        catch (OperationCanceledException) { }
+                    }
+                    File.Copy(copy+".extract",account+".extract");
+                    File.Copy(copy+".deposit",account+".deposit");
+                    refused = false;
+                    try { CampaignAccount.RecoverTrade(slot); } catch (InvalidDataException) { refused = true; }
+                    Check(refused && priorSeller.SequenceEqual(File.ReadAllBytes(a)) &&
+                        priorBuyer.SequenceEqual(File.ReadAllBytes(b)) && decision.SequenceEqual(File.ReadAllBytes(marker)) &&
+                        File.ReadAllBytes(copy+".deposit").SequenceEqual(File.ReadAllBytes(account+".deposit")) &&
+                        File.ReadAllBytes(copy+".extract").SequenceEqual(File.ReadAllBytes(account+".extract")),
+                        "overlapping trade and deposit must preserve both decisions and both primaries");
+                    File.Delete(account+".deposit");
+                    File.Delete(account+".extract");
+                }
                 if (step == 0)
                 {
                     var bytes = File.ReadAllBytes(b+".trade");

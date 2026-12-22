@@ -63,6 +63,8 @@ namespace RetubedCoop
                         throw new InvalidDataException("Invalid trade participants.");
                     first = owner;
                     string target = targets[i] = Path.Combine(slot,role == 1 ? "host" : "guests",owner.ToString("N")+".account");
+                    if (File.Exists(target + ".deposit"))
+                        throw new InvalidDataException("Conflicting trade and deposit decisions.");
                     var before = reader.ReadBytes(32);
                     var after = reader.ReadBytes(32);
                     var current = Fingerprint(target);

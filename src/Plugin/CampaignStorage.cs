@@ -349,7 +349,7 @@ namespace RetubedCoop
         }
 
         private bool blockedTrialWrite;
-        public bool TryExtractGuest(ulong player, Interactable item, bool traded = false)
+        public bool TryExtractGuest(ulong player, Interactable item, bool traded = false, Action staged = null)
         {
             // Save the original host object, never a serialized graph supplied by a peer.
             var state = ObjectSerialization.SaveObjectState(item.gameObject, !item.GetComponent<SelfLoadingFirearm>());
@@ -357,21 +357,34 @@ namespace RetubedCoop
                 throw new InvalidDataException("Invalid guest extraction.");
             var account = accounts[player];
             int before = account.Stash.Count;
+            Stock.RequireClean();
             bool lockedPurchase = false;
             try
             {
-                using var locked = trial && !blockedTrialWrite && (traded ||
-                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SAVE_RETRY") == "1")
-                    ? account.LockDepositTrial() : null;
+                bool block = trial && !blockedTrialWrite && (traded ||
+                    Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SAVE_RETRY") == "1");
+                using var locked = block ? account.LockExtractionTrial(false) : null;
+                using var alternate = block && staged == null ? account.LockExtractionTrial(true) : null;
                 lockedPurchase = traded && locked != null;
-                Append(player, new List<CompoundObjectState> { state });
+                Action checkpoint = null;
+                if (staged != null)
+                {
+                    if (!lockedPurchase) throw new InvalidOperationException("Expected a blocked primary stage.");
+                    checkpoint = () =>
+                    {
+                        locked.Dispose();
+                        staged();
+                    };
+                }
+                Append(player, new List<CompoundObjectState> { state },checkpoint);
+                if (staged != null) throw new InvalidOperationException("Missed extraction interruption.");
             }
             catch (Exception error) when (account.Stash.Count == before &&
                 (error is IOException || error is UnauthorizedAccessException || error is InvalidDataException))
             {
                 if (traded)
                 {
-                    if (!lockedPurchase || !(error is IOException) || player != TradeParkOwner) throw;
+                    if (staged != null || !lockedPurchase || !(error is IOException) || player != TradeParkOwner) throw;
                     VerifyTradeAccounts(true);
                 }
                 if (trial && !blockedTrialWrite && (lockedPurchase || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SAVE_RETRY") == "1"))
@@ -426,14 +439,18 @@ namespace RetubedCoop
             Debug.Log("[Carry] PASS durable travel debit");
         }
 
-        private void Append(ulong player, List<CompoundObjectState> added)
+        private void Append(ulong player, List<CompoundObjectState> added, Action staged = null)
         {
             var account = accounts[player];
             var records = new string[added.Count];
             for (int i = 0; i < records.Length; i++)
                 records[i] = JsonConvert.SerializeObject(added[i], SaveManager.GetJsonSettings());
             int before = account.Stash.Count;
-            try { account.Save(account.Balance, records); }
+            try
+            {
+                if (player == session.LocalId) account.Save(account.Balance,records);
+                else account.SaveExtraction(records.Single(),staged);
+            }
             catch (Exception error) when (player == session.LocalId && account.Stash.Count == before && HostExtraction.SaveError(error))
             {
                 hostExtraction.Defer(records);

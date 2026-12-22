@@ -2,6 +2,16 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 65 recovery before account replacement
+
+On 2026-12-21 `./tests/CheckTradeRecovery.ps1 -PendingExtraction` passed on DLL SHA256 `9FBAB69634000871D21720874BF44AB136EB6F14C7882094F2C987AF4829E990`. Host 230418 sold a loaded pistol to guest 230430. Replacement 230515 returned after 25,918 ms. The host kept the normal account stage locked, wrote the alternate stage and published DEP2 for pistol 36, seed -735964965. The watcher stopped that host before primary replacement or the success response. The reader still awaited that exact transfer. The original buyer file held just the container. The staged file held the container and the loaded pistol.
+
+The first restored pair 230547/230559 installed the exact staged bytes, retained the original primary as backup and cleared both recovery files. The second restored pair 230626/230639 reopened the same account without replay. Balances remained 10 and 20 and both account ledgers matched. The original pending profile remained untouched. Both solo locations matched across 18 entries. The test covers an interrupted process after the alternate decision is on disk. It does not establish safety under power loss, complete disk failure or shutdown before either write can commit. Native extraction objectives have not fired at this cutoff.
+
+On the same build `./tests/CheckTradeRecovery.ps1` blocked both staging files on the first attempt. Logs 230725, 230737 and 230822 recorded a 25,804 ms return and pistol seed -232090250. The first save left the original uncommitted. The retry saved it, fired the tube and extraction objectives and delivered the reply. Restored pairs 230855/230907 and 230934/230947 retained one purchase and identical accounts. All 18 solo entries matched.
+
+For backward compatibility the read-only `Invoke-SoloGuard` wrapper ran `./tests/StoreRestart.ps1 -BeforeCredit -ResumeFixture c51fbf88-c7f2-4ac4-bb76-e7a2f32ddff7` to reopen an archived DEP1 cash decision in a fresh pair, 231025/231037. The holder alone received 50. The installed account matched the original stage hash, the marker cleared and all 18 solo entries matched.
+
 ## Protocol 65 host loss after extraction save
 
 On 2026-12-21 `./tests/GuestRestart.ps1 -TradePark -ColdReturn -ShortSlides -TradeExtract -InterruptExtract` ran with DLL SHA256 `45DF5F2F021793480BBBE2DDF90BBCD85463AD81719139BF2A508C97D6A77342`. Original guest 225243 shut down and replacement 225330 returned in 26,740 ms. Host 225231 reopened the committed deposit for pistol 36, seed 898513341, after the first save was blocked. The host stopped inside the release callback, before consumption or a success reply. The watcher checked the newly launched host executable, creation time and original profile before stopping it. The buyer still had that exact extraction request pending after host exit. Both guest processes closed cleanly. The first script caller also inherited the expected negative process exit code despite the verifier passing. The wrapper now returns success only after confirming the watcher and expected shutdown.

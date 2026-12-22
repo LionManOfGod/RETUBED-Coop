@@ -10,7 +10,7 @@ namespace RetubedCoop
     {
         // The disposable watcher stops the host after the durable deposit, before
         // the shared body is consumed or the transfer can acknowledge success.
-        private void InterruptPurchase(uint id)
+        private void InterruptPurchase(uint id, bool pending = false)
         {
             string key = Environment.GetEnvironmentVariable("RETUBED_COOP_TRADE_INTERRUPT");
             if (string.IsNullOrEmpty(key)) return;
@@ -25,23 +25,28 @@ namespace RetubedCoop
             if (lab.Parent?.Name != "build" || !proof.Exists || (proof.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidOperationException("Missing isolated trade interruption directory.");
 
-            var saved = storage.ReopenTrialWithdrawal(storage.TradeParkOwner,true);
-            var roots = ObjectSerialization.RestoreObjects(saved,point,Quaternion.identity);
-            try
+            if (pending)
+                Debug.Log($"[Tube] PASS journaled extraction before replacement id={id} seed={storage.TradeParkSeed}");
+            else
             {
-                var restored = roots?.Length == 3 && roots[0] ? Capture(roots[0]) : null;
-                if (restored?.Gun == null || !SameWeapon(restored,storage.TradeParkSnapshot))
-                    throw new InvalidOperationException("Committed purchase changed before acknowledgement.");
-            }
-            finally
-            {
-                if (roots != null)
-                    foreach (var root in roots)
-                        if (root)
-                        {
-                            root.SetActive(false);
-                            UnityEngine.Object.Destroy(root);
-                        }
+                var saved = storage.ReopenTrialWithdrawal(storage.TradeParkOwner,true);
+                var roots = ObjectSerialization.RestoreObjects(saved,point,Quaternion.identity);
+                try
+                {
+                    var restored = roots?.Length == 3 && roots[0] ? Capture(roots[0]) : null;
+                    if (restored?.Gun == null || !SameWeapon(restored,storage.TradeParkSnapshot))
+                        throw new InvalidOperationException("Committed purchase changed before acknowledgement.");
+                }
+                finally
+                {
+                    if (roots != null)
+                        foreach (var root in roots)
+                            if (root)
+                            {
+                                root.SetActive(false);
+                                UnityEngine.Object.Destroy(root);
+                            }
+                }
             }
 
             string marker = Path.Combine(proof.FullName,"committed");

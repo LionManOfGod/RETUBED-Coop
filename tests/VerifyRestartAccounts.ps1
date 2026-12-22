@@ -10,11 +10,15 @@ param(
     [switch]$SplitPurchase,
     [switch]$TradePark,
     [switch]$TradeExtract,
-    [int]$TradeSeed
+    [int]$TradeSeed,
+    [switch]$PendingExtraction
 )
 $ErrorActionPreference = 'Stop'
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
 $compare = $PSBoundParameters.ContainsKey('BeforeProfile')
+if ($PendingExtraction -and (!$TradePark -or !$TradeExtract -or !$TradeSeed -or $compare)) {
+    throw 'Use -PendingExtraction only with -TradePark -TradeExtract -TradeSeed and no -BeforeProfile.'
+}
 if ($Profile -eq [guid]::Empty -or ($compare -and ($BeforeProfile -eq [guid]::Empty -or $BeforeProfile -eq $Profile))) {
     throw 'Supply distinct nonempty lab profile IDs.'
 }
@@ -42,8 +46,10 @@ function Read-Record([IO.BinaryReader]$Reader,[int]$Limit) {
 
 # CampaignAccount RCC1/RCC2. Opening the real account class could commit a
 # staged deposit. Decode the original snapshot directly, including the OWR1 tail.
-function Read-Account([IO.FileInfo]$File,[guid]$Owner) {
-    if ($File.Length -lt 28 -or $File.Length -gt 32MB -or $File.BaseName -cne $Owner.ToString('N')) {
+function Read-Account([IO.FileInfo]$File,[guid]$Owner,[switch]$Staged) {
+    $filename = $Owner.ToString('N') + '.account'
+    if ($Staged) { $filename += '.extract' }
+    if ($File.Length -lt 28 -or $File.Length -gt 32MB -or $File.Name -cne $filename) {
         throw 'Invalid account filename or length.'
     }
     $r = [IO.BinaryReader]::new($File.OpenRead(),$utf8)
@@ -89,17 +95,49 @@ function Read-Pair([guid]$Id) {
     $guest = "$lab/PairGuest/profiles/$Id/coop"
     $folder = "$authority/slot-$Slot"
     $pair = @{ Folder=$folder; Scope=(Read-Identity "$folder/campaign.id") }
-    if (Get-ChildItem -LiteralPath $guest -File -Recurse -Force -Filter '*.account*') { throw 'Guest wrote an account replica.' }
-    if (Get-ChildItem -LiteralPath $folder -File -Recurse -Force | Where-Object {
-        $_.Name -match '\.account\.(?!bak$)|^trade\.pending|^stores\.bin\.new$' -or
-            ($_.Directory.Name -like '*.extractions' -and $_.Name -like '*.account')
-    }) { throw 'Unsettled account operation.' }
     $owners = @{host=(Read-Identity "$authority/player.id"); guests=(Read-Identity "$guest/player.id")}
     if ($owners.host -eq $owners.guests) { throw 'Shared player identity.' }
+    # Only the buyer's exact DEP2 decision and staged account may remain in pending mode.
+    $allowed = @()
+    if ($PendingExtraction) {
+        $path = [IO.Path]::GetFullPath("$folder/guests/$($owners.guests.ToString('N')).account")
+        $allowed = @("$path.deposit","$path.extract")
+    }
+    # A directory blocking a stage is unsafe too. Only a regular .account.bak is a backup.
+    $depositStage = '\.(?:deposit|extract)(?:\.|$)'
+    if (Get-ChildItem -LiteralPath $guest -Recurse -Force | Where-Object {
+        $_.Name -like '*.account*' -or $_.Name -match $depositStage
+    }) { throw 'Guest wrote an account replica.' }
+    if (Get-ChildItem -LiteralPath $folder -Recurse -Force | Where-Object {
+        if ($_.FullName -cin $allowed) {
+            $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+        } else {
+            $_.Name -match '\.account\.(?!bak$)|^trade\.pending|^stores\.bin\.new$' -or
+            $_.Name -match $depositStage -or ($_.PSIsContainer -and $_.Name -like '*.account*') -or
+            (!$_.PSIsContainer -and $_.Directory.Name -like '*.extractions' -and $_.Name -like '*.account')
+        }
+    }) { throw 'Unsettled account operation.' }
     foreach ($role in 'host','guests') {
         $files = @(Get-ChildItem -LiteralPath "$folder/$role" -File -Force -Filter '*.account')
         if ($files.Count -ne 1) { throw 'Expected one account for each player.' }
         $pair[$role] = Read-Account $files[0] $owners[$role]
+    }
+    if ($PendingExtraction) {
+        $decision = Get-Item -LiteralPath "$path.deposit" -Force
+        if ($decision.Length -ne 84) { throw 'Invalid decision length.' }
+        $r = [IO.BinaryReader]::new($decision.OpenRead())
+        try {
+            if ($r.ReadUInt32() -ne 0x32504544 -or [guid]::new($r.ReadBytes(16)) -ne $owners.guests) {
+                throw 'Invalid extraction decision.'
+            }
+            $priorHash = [BitConverter]::ToString($r.ReadBytes(32)).Replace('-','')
+            $nextHash = [BitConverter]::ToString($r.ReadBytes(32)).Replace('-','')
+        } finally { $r.Dispose() }
+        $staged = Read-Account (Get-Item -LiteralPath "$path.extract" -Force) $owners.guests -Staged
+        if ($pair.guests.Items.Count -ne 1 -or $pair.guests.Hash -cne $priorHash -or $staged.Hash -cne $nextHash) {
+            throw 'Extraction decision does not match the buyer accounts.'
+        }
+        $pair.Staged = $staged
     }
     $pair
 }
@@ -215,21 +253,30 @@ try {
     if ($TradePark) {
         $phase = 'trade payment and withdrawn weapon'
         if ($after.host.Balance -ne 10 -or $after.guests.Balance -ne 20 -or
-            $after.host.Items.Count -ne 0 -or $after.guests.Items.Count -ne (1 + [int]$TradeExtract.IsPresent) -or
+            $after.host.Items.Count -ne 0 -or $after.guests.Items.Count -ne (1 + [int]($TradeExtract -and !$PendingExtraction)) -or
             $after.guests.Items[0].Objects.Count -ne 1 -or
             $after.guests.Items[0].Objects[0].ItemDef -cne 'extref://footlong.base/MetalContainer_Small') {
             throw 'Unexpected trade settlement or remaining inventory.'
         }
         if ($TradeExtract) {
             $phase = 'extracted purchase'
-            $parts = $after.guests.Items[1].Objects
+            $buyer = Get-ChildItem -LiteralPath "$($after.Folder)/guests" -File -Filter '*.account'
+            if ($PendingExtraction) {
+                if ($after.Staged.Items.Count -ne 2) { throw 'Expected one staged item.' }
+                $parts = $after.Staged.Items[1].Objects
+                $purchasePath = "$($buyer.FullName).extract"
+                $previousHash = $after.guests.Hash
+            } else {
+                $parts = $after.guests.Items[1].Objects
+                $purchasePath = $buyer.FullName
+                $previousHash = (Get-FileHash -LiteralPath "$purchasePath.bak").Hash
+            }
             Assert-LoadedPurchase $parts
             if ($parts[0].InstanceSeed -ne $TradeSeed) { throw 'Wrong sold weapon.' }
 
             # Undo the single appended RCC2 record in memory. The previous file
             # must match exactly, including the original container and XP ledger.
-            $buyer = Get-ChildItem -LiteralPath "$($after.Folder)/guests" -File -Filter '*.account'
-            $bytes = [IO.File]::ReadAllBytes($buyer.FullName)
+            $bytes = [IO.File]::ReadAllBytes($purchasePath)
             $offset = 32 + [BitConverter]::ToInt32($bytes,28)
             $end = $offset + 4 + [BitConverter]::ToInt32($bytes,$offset)
             $before = [byte[]]::new($bytes.Length - ($end - $offset))
@@ -238,7 +285,7 @@ try {
             [Array]::Copy($bytes,$end,$before,$offset,$bytes.Length-$end)
             $source = [IO.MemoryStream]::new($before,$false)
             try {
-                if ((Get-FileHash -InputStream $source).Hash -cne (Get-FileHash -LiteralPath "$($buyer.FullName).bak").Hash) {
+                if ((Get-FileHash -InputStream $source).Hash -cne $previousHash) {
                     throw 'Expected exactly one appended record.'
                 }
             } finally { $source.Dispose() }
@@ -272,7 +319,8 @@ try {
     throw "Offline check failed during $phase."
 }
 Write-Host "PASS isolated owners, host stash=$($after.host.Items.Count) guest stash=$($after.guests.Items.Count) reward receipts=$($after.host.Paid+$after.guests.Paid)"
-if ($TradeExtract) { Write-Host 'PASS seller 10, buyer 20, one original loaded purchase appended with container and receipts unchanged.' }
+if ($PendingExtraction) { Write-Host 'PASS seller 10, buyer 20, one pending loaded purchase with matching decision, container and receipts.' }
+elseif ($TradeExtract) { Write-Host 'PASS seller 10, buyer 20, one original loaded purchase appended with container and receipts unchanged.' }
 elseif ($TradePark) { Write-Host 'PASS seller balance 10, buyer balance 20, only the buyer container remains in storage.' }
 if ($compare) { Write-Host 'PASS same campaign and byte-identical host and guest accounts after restart.' }
 if ($GuardPistol) { Write-Host 'PASS only the guest has the three-part pistol with a live chamber and three magazine rounds.' }

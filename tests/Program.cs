@@ -1286,6 +1286,7 @@ static partial class Program
         SharedGrace();
         RestartPocket();
         CashPayout();
+        GuestDeposit();
         OutletMigration();
         OrderTests();
         DatagramRecovery();

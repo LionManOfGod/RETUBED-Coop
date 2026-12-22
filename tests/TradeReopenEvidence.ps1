@@ -1,10 +1,10 @@
-# Import only the two proof readers. No live profiles, backup jobs or game processes.
+# Import only the proof readers. No live profiles, backup jobs or game processes.
 $ErrorActionPreference = 'Stop'
 $errors = $null
 $tree = [System.Management.Automation.Language.Parser]::ParseFile(
     "$PSScriptRoot/ReopenTrade.ps1", [ref]$null, [ref]$errors)
 if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
-foreach ($name in 'Read-ExpectedAudit','Assert-AuditLog') {
+foreach ($name in 'Read-ExpectedAudit','Assert-AuditLog','Get-TradeRecoveryProof','Assert-TradeRecovery') {
     $definitions = @($tree.FindAll({
         param($node)
         $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
@@ -111,7 +111,63 @@ try {
         [IO.File]::Copy($log,(Join-Path $logs 'player_extra.log'))
         Test-AuditCase $ok "Expected one new $role process."
     }
-    Write-Host 'PASS synthetic seller and buyer ledger, profile, shutdown and ordered reopen evidence.'
+    # Model the file mapping only. TradeAccountEvidence validates the DEP2 bytes.
+    $pending = [guid]::NewGuid()
+    $installed = [guid]::NewGuid()
+    $seller = [guid]::NewGuid()
+    $buyer = [guid]::NewGuid()
+    $scope = [guid]::NewGuid()
+    $sellerLedger = [guid]::NewGuid()
+    $buyerLedger = [guid]::NewGuid()
+    foreach ($profile in $pending,$installed) {
+        $authority = "$lab/PairHost/profiles/$profile/coop"
+        $guest = "$lab/PairGuest/profiles/$profile/coop"
+        $slot = "$authority/slot-1"
+        foreach ($dir in "$slot/host","$slot/guests",$guest) { [void][IO.Directory]::CreateDirectory($dir) }
+        [IO.File]::WriteAllBytes("$authority/player.id",$seller.ToByteArray())
+        [IO.File]::WriteAllBytes("$guest/player.id",$buyer.ToByteArray())
+        [IO.File]::WriteAllBytes("$slot/campaign.id",$scope.ToByteArray())
+        $sellerPath = "$slot/host/$($seller.ToString('N')).account"
+        $buyerPath = "$slot/guests/$($buyer.ToString('N')).account"
+        Write-AuditAccount $sellerPath $seller $sellerLedger 10 0 50
+        if ($profile -eq $pending) {
+            Write-AuditAccount $buyerPath $buyer $buyerLedger 20 1 25
+            Write-AuditAccount "$buyerPath.extract" $buyer $buyerLedger 20 2 25
+            [IO.File]::WriteAllText("$buyerPath.deposit",'decision')
+            $audit = Read-ExpectedAudit "$slot/guests" -Staged
+            if ($audit -cne "[Orders] Reopened ledger=$($buyerLedger.ToString('N')) cash=20 stash=2 xp=25") {
+                throw 'Staged audit used the old buyer account.'
+            }
+            $fingerprints = @(Get-TradeRecoveryProof $pending -Staged)
+        } else {
+            Write-AuditAccount "$buyerPath.bak" $buyer $buyerLedger 20 1 25
+            Write-AuditAccount $buyerPath $buyer $buyerLedger 20 2 25
+        }
+    }
+    Assert-TradeRecovery $installed $fingerprints
+    foreach ($file in "$authority/player.id","$guest/player.id","$slot/campaign.id",$sellerPath,$buyerPath,"$buyerPath.bak") {
+        $bytes = [IO.File]::ReadAllBytes($file)
+        [IO.File]::AppendAllText($file,'x')
+        try {
+            Assert-TradeRecovery $installed $fingerprints
+            throw 'Accepted changed recovery bytes.'
+        } catch {
+            if ($_.Exception.Message -cne 'Trade recovery changed identity, scope, seller, buyer or pre-extraction backup.') { throw }
+        } finally { [IO.File]::WriteAllBytes($file,$bytes) }
+    }
+    foreach ($suffix in 'deposit','extract') {
+        $file = "$buyerPath.$suffix"
+        [IO.File]::WriteAllText($file,'leftover')
+        try {
+            Assert-TradeRecovery $installed $fingerprints
+            throw 'Accepted leftover recovery state.'
+        } catch {
+            if ($_.Exception.Message -cne 'Extraction decision was not cleared.') { throw }
+        } finally { Remove-Item -LiteralPath $file -Force }
+    }
+    Assert-TradeRecovery $pending $fingerprints -Staged
+    Assert-TradeRecovery $installed $fingerprints
+    Write-Host 'PASS synthetic seller and buyer ledger, profile, shutdown, staged promotion and ordered reopen evidence.'
 } finally {
     $target = Get-Item -LiteralPath $lab
     if ($target.Parent.FullName -ne $build.FullName -or $target.Name -ne $fixture -or

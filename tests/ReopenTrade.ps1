@@ -1,17 +1,19 @@
 # Reopen the extracted purchase in two consecutive fresh pairs, never in the source profile.
 [CmdletBinding()]
-param([Parameter(Mandatory)][guid]$Profile, [Parameter(Mandatory)][int]$TradeSeed)
+param([Parameter(Mandatory)][guid]$Profile, [Parameter(Mandatory)][int]$TradeSeed, [switch]$PendingExtraction)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $lab = Join-Path $project 'build/lab'
 $checks = @{ TradePark=$true; TradeExtract=$true; TradeSeed=$TradeSeed }
 $verifier = Join-Path $PSScriptRoot 'VerifyRestartAccounts.ps1'
-& $verifier -Profile $Profile @checks
+if ($PendingExtraction) { & $verifier -Profile $Profile @checks -PendingExtraction }
+else { & $verifier -Profile $Profile @checks }
 
 # Read the expected log messages from the already validated source RCC2 accounts.
 # Each process must report its own ledger, including the buyer's actual tutorial XP.
-function Read-ExpectedAudit([string]$Folder) {
+function Read-ExpectedAudit([string]$Folder,[switch]$Staged) {
     $account = Get-ChildItem -LiteralPath $Folder -File -Filter '*.account' -Force
+    if ($Staged) { $account = Get-Item -LiteralPath "$($account.FullName).extract" -Force }
     $reader = [IO.BinaryReader]::new($account.OpenRead())
     try {
         $reader.BaseStream.Position = 20
@@ -27,6 +29,34 @@ function Read-ExpectedAudit([string]$Folder) {
         $xp = $reader.ReadInt32()
         "[Orders] Reopened ledger=$ledger cash=$cash stash=$count xp=$xp"
     } finally { $reader.Dispose() }
+}
+
+# Compare the expected primary and backup bytes across promotion. The ordinary
+# verifier separately checks owner headers, ledger, item details and staging.
+function Get-TradeRecoveryProof([guid]$Id,[switch]$Staged) {
+    $authority = "$lab/PairHost/profiles/$Id/coop"
+    $slotPath = "$authority/slot-1"
+    $seller = Get-ChildItem -LiteralPath "$slotPath/host" -File -Filter '*.account' -Force
+    $buyer = Get-ChildItem -LiteralPath "$slotPath/guests" -File -Filter '*.account' -Force
+    $primary = $buyer.FullName
+    $backup = "$primary.bak"
+    if ($Staged) {
+        $backup = $primary
+        $primary = "$primary.extract"
+    } elseif ((Test-Path -LiteralPath "$primary.deposit") -or (Test-Path -LiteralPath "$primary.extract")) {
+        throw 'Extraction decision was not cleared.'
+    }
+    foreach ($file in "$authority/player.id","$lab/PairGuest/profiles/$Id/coop/player.id",
+            "$slotPath/campaign.id",$seller.FullName,$primary,$backup) {
+        (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    }
+}
+
+function Assert-TradeRecovery([guid]$Id,[string[]]$Proof,[switch]$Staged) {
+    $actual = @(Get-TradeRecoveryProof $Id -Staged:$Staged)
+    if (Compare-Object $Proof $actual -CaseSensitive -SyncWindow 0) {
+        throw 'Trade recovery changed identity, scope, seller, buyer or pre-extraction backup.'
+    }
 }
 
 function Assert-AuditLog([string]$Role,[guid]$Session,[datetime]$Since,[string]$Expected) {
@@ -55,8 +85,9 @@ function Assert-AuditLog([string]$Role,[guid]$Session,[datetime]$Since,[string]$
 }
 
 $slot = "$lab/PairHost/profiles/$Profile/coop/slot-1"
-$expected = @{ Host=(Read-ExpectedAudit "$slot/host"); Guest=(Read-ExpectedAudit "$slot/guests") }
-$settings = @{ RETUBED_COOP_TRIAL_PAYOUT='audit'; RETUBED_COOP_TRIAL_TRADE_AUDIT='1' }
+$expected = @{ Host=(Read-ExpectedAudit "$slot/host"); Guest=(Read-ExpectedAudit "$slot/guests" -Staged:$PendingExtraction) }
+if ($PendingExtraction) { $proof = @(Get-TradeRecoveryProof $Profile -Staged) }
+$settings = @{ RETUBED_COOP_TRADE_INTERRUPT=$null; RETUBED_COOP_TRIAL_PAYOUT='audit'; RETUBED_COOP_TRIAL_TRADE_AUDIT='1' }
 foreach ($entry in Get-ChildItem Env:RETUBED_COOP_TRIAL_*) {
     if (!$settings.ContainsKey($entry.Name)) { $settings[$entry.Name] = $null }
 }
@@ -71,14 +102,34 @@ try {
         $fresh = [guid]::NewGuid()
         # RestorePair checks both manifests, including .account.bak, excluding room tickets.
         & "$PSScriptRoot/RestorePair.ps1" -SourceProfile $source -NewProfile $fresh
-        & $verifier -BeforeProfile $Profile -Profile $fresh @checks
+        $recover = $PendingExtraction -and $pass -eq 1
+        if ($recover) {
+            & $verifier -Profile $fresh @checks -PendingExtraction
+            Assert-TradeRecovery $fresh $proof -Staged
+        } else {
+            $baseline = if ($PendingExtraction) { $source } else { $Profile }
+            & $verifier -BeforeProfile $baseline -Profile $fresh @checks
+        }
         $start = [datetime]::UtcNow
         & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh
         foreach ($role in 'Host','Guest') { Assert-AuditLog $role $fresh $start $expected[$role] }
-        & $verifier -BeforeProfile $Profile -Profile $fresh @checks
-        Write-Host "PASS reopen $pass with both original ledgers, one extracted purchase and unchanged accounts."
+        if ($recover) {
+            & $verifier -Profile $fresh @checks
+            Assert-TradeRecovery $fresh $proof
+            Write-Host 'PASS recovered the exact staged buyer account and preserved the pre-extraction backup.'
+        } else {
+            & $verifier -BeforeProfile $baseline -Profile $fresh @checks
+            Write-Host "PASS reopen $pass with both original ledgers, one extracted purchase and unchanged accounts."
+        }
         $source = $fresh
     }
+    if ($PendingExtraction) {
+        & $verifier -Profile $Profile @checks -PendingExtraction
+        Assert-TradeRecovery $Profile $proof -Staged
+    }
 } finally {
-    foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key,$previous[$key]) }
+    foreach ($key in $previous.Keys) {
+        if ($null -eq $previous[$key]) { [Environment]::SetEnvironmentVariable($key,[NullString]::Value) }
+        else { [Environment]::SetEnvironmentVariable($key,$previous[$key]) }
+    }
 }
