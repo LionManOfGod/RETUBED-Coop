@@ -4,11 +4,7 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
 $fresh = [guid]::NewGuid()
-foreach ($role in 'Host','Guest') {
-    $profiles = "$lab/Pair$role/profiles"
-    $dest = New-Item -ItemType Directory -Path "$profiles/$fresh"
-    Copy-Item -LiteralPath "$profiles/$PaidProfile/coop" -Destination $dest.FullName -Recurse
-}
+& "$PSScriptRoot/RestorePair.ps1" -SourceProfile $PaidProfile -NewProfile $fresh
 $slot = "$lab/PairHost/profiles/$fresh/coop/slot-1"
 function Read-OrderProgress {
     $stream = [IO.Compression.GZipStream]::new([IO.File]::OpenRead("$slot/WorkOrders.json.gz"),[IO.Compression.CompressionMode]::Decompress)

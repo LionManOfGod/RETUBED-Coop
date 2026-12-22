@@ -22,11 +22,7 @@ try {
         if (!(Test-Path -LiteralPath "$slot/$file" -PathType Leaf)) { throw "Missing $file in $slot" }
     }
     $fresh = [guid]::NewGuid()
-    foreach ($role in @('Host','Guest')) {
-        $profiles = "$project/build/lab/Pair$role/profiles"
-        $dest = New-Item -ItemType Directory -Path "$profiles/$fresh"
-        Copy-Item -LiteralPath "$profiles/$ResumeFixture/coop" -Destination $dest.FullName -Recurse
-    }
+    & "$PSScriptRoot/RestorePair.ps1" -SourceProfile $ResumeFixture -NewProfile $fresh
     Write-Host "Recovering payout profile $fresh"
     $env:RETUBED_COOP_TRIAL_PAYOUT = 'read'
     & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh

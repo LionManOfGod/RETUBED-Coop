@@ -54,6 +54,20 @@ try {
     Confirm-Rejection "$lab/empty.zip" 'Empty co-op identity'
     [IO.File]::WriteAllBytes("$source/coop/player.id",$id.ToByteArray())
     Confirm-RoundTrip
+    $originalPair = [guid]::NewGuid()
+    $newPair = [guid]::NewGuid()
+    $hostFolder = [IO.Directory]::CreateDirectory("$lab/PairHost/profiles/$originalPair")
+    Copy-Item -LiteralPath "$source/coop" -Destination $hostFolder.FullName -Recurse
+    $guestFolder = [IO.Directory]::CreateDirectory("$lab/PairGuest/profiles/$originalPair/coop")
+    $guestId = [guid]::NewGuid()
+    [IO.File]::WriteAllBytes("$($guestFolder.FullName)/player.id",$guestId.ToByteArray())
+    [IO.File]::WriteAllText("$($guestFolder.FullName)/guest.ticket.new",'private')
+    & "$PSScriptRoot/RestorePair.ps1" -Lab $lab -SourceProfile $originalPair -NewProfile $newPair
+    $guestCopy = "$lab/PairGuest/profiles/$newPair/coop"
+    if ([guid]::new([IO.File]::ReadAllBytes("$guestCopy/player.id")) -ne $guestId -or
+        @(Get-ChildItem -LiteralPath $guestCopy -Force).Count -ne 1) { throw 'Guest identity or isolation failure.' }
+    $clean = "$lab/PairHost/profiles/$newPair"
+    Confirm-RoundTrip
     Write-Host 'PASS isolated campaign restore, byte fidelity, private ticket exclusion, overwrite refusal and rejected backup cleanup.'
 } finally {
     if ((Split-Path -Parent $lab) -ne [IO.Path]::GetTempPath().TrimEnd('\','/') -or
