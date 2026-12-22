@@ -109,6 +109,7 @@ namespace RetubedCoop
             active = this;
             trial = smoke && session.StageNumber == 0 &&
                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRONE") == "1";
+            fireTrial = trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DRONE_FIRE") == "1";
             if (trial) nextId = 1;
             if (guest) session.DroneReceived += Receive;
             // Catch actors which finished generation before the host accepted
@@ -223,6 +224,7 @@ namespace RetubedCoop
             foreach (var view in views.Values) view.Dispose();
             views.Clear();
             sources.Clear();
+            ReleasePistol();
             if (trialUnit) RetireNative(trialUnit);
         }
     }

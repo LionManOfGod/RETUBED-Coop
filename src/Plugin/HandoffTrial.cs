@@ -19,6 +19,7 @@ namespace RetubedCoop
         private bool safetyOut;
         private PoseSession pinSession;
         private bool ringOut, leverOut, blastSeen;
+        private InternalMagazineTrial.Handoff tube;
         private readonly bool pistol;
         private readonly bool reload;
         private Magazine magazine, spare;
@@ -181,6 +182,7 @@ namespace RetubedCoop
             if (!Physics.Raycast(point, Vector3.down, out var floor, 3f,
                 Singleton<AIManager>.I.environmentLayerMask & ~(1 << 11), QueryTriggerInteraction.Ignore))
                 throw new InvalidOperationException("No handoff surface.");
+            if (tube != null) return tube.Spawn(floor.point + Vector3.up*.3f);
             if (rifle)
                 return Items.SpawnItem(new CombatItems().TrialItem("extref://footlong.base/M4A1"),
                     floor.point + Vector3.up * .3f, Quaternion.identity).GetComponent<Interactable>();
@@ -438,6 +440,12 @@ namespace RetubedCoop
             if (started == 0)
             {
                 started = now;
+                if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TUBE_HANDOFF") == "1")
+                {
+                    if (pistol || reload || rifle || pinTrial || session.CampaignEnabled || session.Sandbox)
+                        throw new InvalidOperationException("Run the Model37 trial with standalone Hub -Pair -Handoff.");
+                    tube = new InternalMagazineTrial.Handoff();
+                }
                 if (pinTrial)
                 {
                     if (guest) { pinSession = session; session.BlastReceived += SawBlast; }
@@ -644,6 +652,7 @@ namespace RetubedCoop
                 if (TestBelt && stowed != 0 && drawn == 0 && s.Hand == Side.Right) drawn = now;
                 if (TestBelt && rigStored != 0 && rigDrawn == 0 && s.Hand == Side.Left) rigDrawn = now;
                 if (s.Pose.Y - initial.Y > .35f) moved = true;
+                if (moved) tube?.Check(shared,s,guest,false);
                 if (reload && s.PartCount == 1 && (!guest || shared.HasAttachmentView(id)))
                 {
                     sawMounted = true;
@@ -731,6 +740,7 @@ namespace RetubedCoop
             }
             if (!released || s.Owner == 0 || (s.Owner == session.LocalId) == guest) return false;
             if (!guest && (!item.Root.IsBeingHeld || now - recovered < 1200)) return false;
+            tube?.Check(shared,s,guest,true);
             if (rifle)
             {
                 if (!heldPart || !droppedPart || !recoveredPart)

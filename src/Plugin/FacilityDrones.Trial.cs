@@ -38,7 +38,7 @@ namespace RetubedCoop
                 return;
             }
             long elapsed = now-trialStart;
-            if (elapsed > 10000)
+            if (elapsed > (fireTrial ? 30000 : 10000))
                 throw new TimeoutException($"Drone trial guest={guest} native={trialUnit} moved={moved} retired={trialRetired}");
             if (guest)
             {
@@ -60,6 +60,7 @@ namespace RetubedCoop
                 }
                 else if (moved && !trialRetired && !trialView) expiredView = true;
                 if (!trialRetired || trialView || trialUnit) return;
+                if (fireTrial && !GuestReceipt(now)) return;
                 if (!moved || !returnedView)
                     throw new InvalidOperationException("Guest missed movement, expiry or reactivation of drone 1.");
                 verified = true;
@@ -95,6 +96,7 @@ namespace RetubedCoop
                     return;
                 }
                 if (now-reenabledAt < 1200) return;
+                if (fireTrial && !damageVerified) return;
                 RetireNative(trialUnit);
                 trialRetired = true;
                 return;

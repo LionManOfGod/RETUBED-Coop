@@ -402,6 +402,7 @@ namespace RetubedCoop
                         if (!guest) PortGameEvents.Explosion += OnExplosion;
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
+                        if (smoke && pair && !guest && handoff != null) InternalMagazineTrial.Run(items,player);
                         shared = new SharedItems(session, items, player, guest, targets);
                         if (!guest && ((campaign != null && !session.Sandbox) || reply != null || handoff?.TestBelt == true))
                         {
@@ -445,6 +446,7 @@ namespace RetubedCoop
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EFFECTS") == "1")
                                 effectTrial = new EffectTrial(session,shared,guest,player);
                             storage?.BeginFacility();
+                            if (smoke) FieldVendos.Census(session,items,guest);
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && session.StageNumber == 0, storage);
                         }
                         else if (campaign != null && !session.Playing)
@@ -601,6 +603,7 @@ namespace RetubedCoop
                             else if (campaign.TrialExit) frame = campaign.CarryPose(shared, appearance.Mounts(frame));
                             else if (campaign.Loot.Verified) frame = recycler.Reach(frame);
                             else if (!campaign.Doors.Verified) frame = campaign.Doors.Reach(frame);
+                            else if (drones?.FireTrialActive == true) frame = drones.FirePose(frame,fire,now);
                             else if (healingTrial != null) frame = healingTrial.Reach(frame, now);
                             else if (effectTrial != null) frame = effectTrial.Reach(frame,now);
                             else frame = campaign.Loot.Reach(shared, frame, now);
@@ -668,6 +671,7 @@ namespace RetubedCoop
                 {
                     if (session.Playing && !session.Sandbox) campaign.Doors.Update(now);
                     enemies.Update(now);
+                    if (drones?.FireTrialActive == true && campaign.Doors.Verified) drones.PrepareFire(fire,targets,now);
                     drones?.Update(now);
                     if (guest && combatTest && !captured)
                     {
@@ -1004,7 +1008,11 @@ namespace RetubedCoop
                         Logger.LogInfo("PASS native AI writer and opposing-team threat filter for both targets");
                     }
                     if (session.Playing && !guest && !campaign.TrialExit) storage.CreditTest?.VerifyKills(player, probe, shared, targets);
-                    if (session.Playing && !campaign.TrialExit && !guest) storage.VerifyHost(items, player.Head.position);
+                    if (session.Playing && !campaign.TrialExit && !guest)
+                    {
+                        storage.VerifyInternalMagazineStash(items,player.Head.position,shared);
+                        storage.VerifyHost(items,player.Head.position);
+                    }
                     if (session.Playing) Logger.LogInfo("PASS campaign layout agreement and facility tracking");
                     if (session.Playing && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_EXIT") == "1")
                     {
