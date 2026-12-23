@@ -743,7 +743,7 @@ namespace RetubedCoop
                         {
                             storage?.OpenHub(items, player, shared, campaign.Transit, returned || RepeatShopRejoining || ReadSecondDelivery || campaign.Transit.Requested || (RejoinTrial != null && !TradePark) || PayoutRestart != null || StoreRestart == "read" || CashRestart);
                             hubInventory = OwnSaves.Active && guest ? new HubInventory(session, shared) : null;
-                            hubLoans = OwnSaves.Active ? new HubLoans(session, shared, player, guest) : null;
+                            hubLoans = OwnSaves.Active ? new HubLoans(session, shared, player, guest, storage == null ? null : storage.SaveFor) : null;
                             campaign.HoldTravel = hubLoans == null ? null : hubLoans.HoldTravel;
                             // Normal play has no co-op stash screen. Rewards go to the player's own inventory.
                             if (!OwnSaves.Active) stashPanel = new StashPanel(session, items, shared, smoke && !PassiveObserver && !RepeatShopRejoining && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);

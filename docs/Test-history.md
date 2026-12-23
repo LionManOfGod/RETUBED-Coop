@@ -2,6 +2,46 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 75 sync gaps
+
+On December 23, 2026, build
+`25FACFAF59372544B7ED205F9549C970B243156E19150A5B43D06223E6B82A97`
+passed every trial below with two desktop games on one PC. Scripted hands
+stood in for headsets. Nothing here was checked on two PCs, over the
+internet or by a person playing, so the checklist tasks stay open.
+
+- **Facility hardware (A1.03, A1.06, A1.07, C3.04, C3.05)** — With
+  `RETUBED_COOP_TRIAL_WORLD=1`, host 021614 and guest 021626 agreed on a
+  pulled fuse, a broken prop, 15 pieces of nanite growth, an alarm, disabled
+  lasers, a disabled turret, the turret's heading and shots, and both storm
+  types. They also opened 11 lids and broke 2 wall machines. The trial places
+  one real turret because the seed's first level has none. It did not cover
+  shots at a guest, an infected turret, a rejoin or three full bursts.
+- **Manual guns (G3.03, G3.08)** — With `RETUBED_COOP_TRIAL_GUNS=1`, host
+  021740 and guest 021752 used nine models: a revolver, two bolt-actions, a
+  double-barrel shotgun and five other breech-loaders. The guest took, fired,
+  opened, loaded, closed and fired each one, and the host counted every round.
+  A broken can showed its pieces to the guest.
+- **Packs and containers (G1.07)** — With `RETUBED_COOP_TRIAL_GUNS=packs`,
+  pair 021954/022006 shared a dropped pack. The guest emptied it once.
+- **Hub items (G1.06)** — `CheckOwnSaves.ps1 -Inventory` moved a guest's item
+  to the host, back to the guest and home unused, one copy each time.
+  `-Travel` started a run with one item on the floor and one in hand.
+  `-LentGuns` lent two loaded pistols and a magazine. The host swapped
+  magazines and the run began. The untouched pistol went home at once. The
+  changed one and its first magazine were saved for the guest.
+  `-LentGunsLeave` had the guest quit instead. The guest kept all three as
+  they were and the host kept its own magazine. The last delivery to the
+  guest's inventory after such a run was not repeated here. It uses the same
+  path as extracted loot.
+- **Fixes from these trials** — Loading a lent magazine into a lent gun used to
+  cost the guest that magazine. A fired gun used to come back full. The
+  effects trial stalled at the hammer because the scripted guest never opened
+  its hand after using a capsule. Only that trial changed.
+- **Regression** — The default campaign, ATM and effects trials passed, as did
+  `CheckOwnSaves.ps1` plain and with `-Rooms`, `-Solo`, `-Boxes` and
+  `-GuestLeaves`. `CheckLocal.ps1` and all 173 network and storage checks passed.
+
 ## Protocol 73 own saves and loose rounds
 
 On December 22, 2026, build

@@ -33,7 +33,7 @@ for each one. The tasks stay open until two PCs with headsets confirm them.
 | 4 | Revolvers, bolt-action and break-action guns | A guest can take, open, load, close and fire them. Every chamber is saved for reconnects and extraction. Airguns are not included. | Reload by feel, and handing one back | G3.03, G3.08 |
 | 5 | Breakable objects | Props, wall machines and nanite growth break once for everyone. Fuel cells, jerry cans and similar cans are shared items that shatter for both players. | Damage from each explosion | C3.04 |
 | 6 | Bags and containers | Items in cases and crates have one host copy, and lids open for both players. Packs, weapons and hats dropped by enemies are shared. A guest empties a held pack with the trigger. | Guests cannot store a pack or put items into one | G1.07 |
-| 7 | Guest items in the Hub | An item a guest puts down becomes one shared item. It returns to the guest unless somebody keeps it. | The item is not shown to others while still in the guest's hand | G1.06 |
+| 7 | Guest items in the Hub | An item a guest puts down becomes one shared item. It returns to the guest as it is now unless somebody keeps it. | The item is not shown to others while still in the guest's hand | G1.06 |
 | 8 | Gravity and time storms | Guests follow the host's strength and speed. | Three full bursts of each type | C3.05 |
 
 Checked and covered: poses, voice, pings, enemies, hostile drones, generated

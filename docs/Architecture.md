@@ -2109,6 +2109,14 @@ returns it through the game's own storing.
 | 3 Returned | The copy is gone and the item is the guest's again |
 | 4 Settled | Somebody stored, used or carried the copy away |
 
+When a run starts, an unchanged item gets Returned. One that was fired,
+loaded or taken apart gets Settled, and the host saves what is left of it in
+that guest's account. Normal delivery brings it to the guest's inventory in
+the Hub. A magazine seated in a lent gun follows that gun. If somebody keeps
+only one part, the other parts still belong to the guest. After a lost
+connection the guest keeps the originals, and a magazine from the host's own
+gear is taken out of the copy first.
+
 Only Settled removes the guest's item, and the guest saves at once. The host
 remembers each final answer. A guest that hears nothing for three seconds
 asks, and gets the same answer again. When a run starts, the guest waits up

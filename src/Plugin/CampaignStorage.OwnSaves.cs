@@ -130,6 +130,9 @@ namespace RetubedCoop
             }, p => JsonConvert.SerializeObject(p));
         }
 
+        internal int[][] TrialSaved(ulong player) =>
+            accounts[player].Stash.Select(r => Load(r).Objects.Select(o => o.InstanceSeed).ToArray()).ToArray();
+
         internal void OwnSaveTrial(CombatItems items, Vector3 position)
         {
             var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/" +

@@ -35,11 +35,16 @@ namespace RetubedCoop
         {
             internal Interactable Item;
             internal GameObject[] Members;
+            internal ulong Owner;
+            internal string State;
         }
         private readonly Dictionary<Interactable, long> loose = new Dictionary<Interactable, long>();
         private readonly HashSet<Interactable> declined = new HashSet<Interactable>();
         private readonly Dictionary<Interactable, Lent> lent = new Dictionary<Interactable, Lent>();
         private readonly Dictionary<Guid, Copy> copies = new Dictionary<Guid, Copy>();
+        // Loose parts of an item somebody kept in part, and the guest they belong to.
+        private readonly Dictionary<Interactable, ulong> owed = new Dictionary<Interactable, ulong>();
+        private readonly Func<ulong, Interactable, SharedItems, bool> save;
         private VendoObjectSensor[] sensors;
         private long travelSince;
 
@@ -47,16 +52,20 @@ namespace RetubedCoop
         internal int Copies => copies.Count;
         internal int Placed { get; private set; }
         internal Interactable LastCopy { get; private set; }
+        internal Interactable[] TrialCopies => copies.Values.Select(c => c.Item).ToArray();
+        internal void TrialOffer(Interactable item) => Touch(item);
         internal uint SharedId(Interactable item) =>
             item && lent.TryGetValue(item, out var loan) && session.Lent(loan.Id, out uint id) == LoanState.Placed ? id : 0;
         internal void AskBack(Interactable item) { if (lent.TryGetValue(item, out var loan)) session.AskBack(loan.Id); }
 
-        internal HubLoans(PoseSession session, SharedItems shared, Player player, bool guest)
+        internal HubLoans(PoseSession session, SharedItems shared, Player player, bool guest,
+            Func<ulong, Interactable, SharedItems, bool> save)
         {
             this.session = session;
             this.shared = shared;
             this.player = player;
             this.guest = guest;
+            this.save = save;
         }
 
         internal void Update(long now)
@@ -72,10 +81,13 @@ namespace RetubedCoop
             while (session.NextLoan(out var id, out ulong owner, out var data)) Place(id, owner, data);
             foreach (var id in copies.Keys.ToArray())
             {
-                var copy = copies[id];
+                if (!copies.TryGetValue(id, out var copy)) continue;
                 if (Kept(copy)) Settle(id, copy);
-                else if (session.WantsBack(id)) Return(id, copy);
+                // The owner is gone or never used it. Their own item is still there.
+                else if (session.WantsBack(id)) Return(Together(copy.Item));
             }
+            foreach (var part in owed.Keys.ToArray())
+                if (!part || Stored(part.gameObject) || !OnLoan(Whole(part))) Forget(part);
         }
 
         // Only things this player has held are offered. Hub furniture never is.
@@ -251,7 +263,7 @@ namespace RetubedCoop
                                 DoNotAutoStore.AddTo(member);
                                 member.GetComponent<DoNotAutoStore>().DeleteOnGrab = false;
                             }
-                            copies.Add(id, new Copy { Item = item, Members = objects });
+                            copies.Add(id, new Copy { Item = item, Members = objects, Owner = owner, State = Fingerprint(item) });
                             LastCopy = item;
                             Placed++;
                             session.AnswerLoan(id, LoanState.Placed, shared.LooseId(item));
@@ -267,29 +279,90 @@ namespace RetubedCoop
             session.AnswerLoan(id, LoanState.Refused);
         }
 
-        private bool Kept(Copy copy)
+        private static bool Stored(GameObject part) => part.TryGetComponent<Storable>(out var place) && place.IsInStorage;
+
+        // Everything about an item except where it lies.
+        private static string Fingerprint(Interactable item)
         {
-            if (!copy.Item || !shared.RegisteredItem(copy.Item)) return true;
-            foreach (var member in copy.Members)
-                if (!member || member.TryGetComponent<Storable>(out var stored) && stored.IsInStorage) return true;
-            return false;
+            var state = ObjectSerialization.SaveObjectState(item.gameObject);
+            if (state == null) return null;
+            foreach (var part in state.Objects) part.Transform = default;
+            return JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings());
         }
 
+        // The gun a part is fixed to, or the item itself.
+        private static Interactable Whole(Interactable item)
+        {
+            var group = item && item.virtualRigidbody ? item.virtualRigidbody.parent : null;
+            return group && group.root && group.root.TryGetComponent<Interactable>(out var root) ? root : item;
+        }
+
+        // A lent magazine inside a lent gun is still lent. Inside the host's own gun it is used.
+        private bool OnLoan(Interactable root) => root && (owed.ContainsKey(root) ||
+            copies.Values.Any(c => c.Item == root || c.Members.Contains(root.gameObject)));
+
+        private bool Kept(Copy copy) => !copy.Item || copy.Members.Any(m => !m || Stored(m)) || !OnLoan(Whole(copy.Item)) ||
+            Whole(copy.Item) == copy.Item && !shared.RegisteredItem(copy.Item);
+
+        private Guid[] Together(Interactable item)
+        {
+            var root = Whole(item);
+            return copies.Where(c => c.Value.Item && Whole(c.Value.Item) == root).Select(c => c.Key).ToArray();
+        }
+
+        private static void Unmark(GameObject member)
+        {
+            if (member && member.TryGetComponent<DoNotAutoStore>(out var mark)) Object.Destroy(mark);
+        }
+
+        private void Forget(Interactable part)
+        {
+            owed.Remove(part);
+            if (part) Unmark(part.gameObject);
+        }
+
+        // The original goes. Parts that nobody kept still belong to the guest.
         private void Settle(Guid id, Copy copy)
         {
             copies.Remove(id);
             foreach (var member in copy.Members)
-                if (member && member.TryGetComponent<DoNotAutoStore>(out var mark)) Object.Destroy(mark);
+            {
+                if (!member) continue;
+                if (!Stored(member) && member.activeInHierarchy && member.TryGetComponent<Interactable>(out var part)) owed[part] = copy.Owner;
+                else Unmark(member);
+            }
             session.AnswerLoan(id, LoanState.Settled);
-            Debug.Log("[Loan] A guest's item was kept or used here.");
+            Debug.Log($"[Loan] A guest's {(copy.Item ? copy.Item.name : "item")} was kept or used here. parts={string.Join(",", copy.Members.Select(m => !m ? "gone" : Stored(m) ? "stored" : "loose"))}");
         }
 
-        private void Return(Guid id, Copy copy)
+        // The copies go, and each guest's own item is theirs again.
+        private void Return(Guid[] ids)
         {
-            copies.Remove(id);
-            shared.ConsumeAssembly(copy.Item);
-            Remove(copy.Members);
-            session.AnswerLoan(id, LoanState.Returned);
+            var gone = ids.Select(id => copies[id]).ToArray();
+            foreach (var id in ids) copies.Remove(id);
+            foreach (var copy in gone)
+                foreach (var member in copy.Members)
+                    if (member && member.TryGetComponent<Magazine>(out var magazine)) Detach(magazine);
+            foreach (var copy in gone)
+            {
+                if (copy.Item && copy.Item.TryGetComponent<FirearmBase>(out var gun))
+                    foreach (var well in gun.GetMagazineWells()) if (well && well.CurrentMagazine) Detach(well.CurrentMagazine);
+                if (copy.Item) shared.ConsumeAssembly(copy.Item);
+                foreach (var member in copy.Members)
+                    if (member && member.activeSelf && member.TryGetComponent<Interactable>(out var part) && shared.RegisteredItem(part)) shared.ConsumeAssembly(part);
+                Remove(copy.Members);
+            }
+            foreach (var id in ids) session.AnswerLoan(id, LoanState.Returned);
+            Debug.Log($"[Loan] {ids.Length} of a guest's items went back unchanged.");
+        }
+
+        // A magazine and its gun can belong to different players.
+        private void Detach(Magazine magazine)
+        {
+            var root = Whole(magazine.GetComponent<Interactable>());
+            if (!root || !root.TryGetComponent<FirearmBase>(out var gun)) return;
+            foreach (var well in gun.GetMagazineWells())
+                if (well && well.CurrentMagazine == magazine && well.RemoveMagazine()) shared.Register(magazine.GetComponent<Interactable>(), true);
         }
 
         private static void Remove(GameObject[] objects)
@@ -303,20 +376,30 @@ namespace RetubedCoop
         {
             foreach (var id in copies.Keys.ToArray())
             {
-                var copy = copies[id];
-                bool along = !Kept(copy) && (shared.Travelling(copy.Item) || !session.Sandbox && shared.CurrentHolder(copy.Item, now) == session.LocalId);
-                if (Kept(copy) || along) SettleTravel(id, copy);
-                else Return(id, copy);
+                if (!copies.TryGetValue(id, out var copy)) continue;
+                if (Kept(copy)) { Settle(id, copy); continue; }
+                var root = Whole(copy.Item);
+                var ids = Together(root);
+                if (!Along(root, now) && ids.All(i => Fingerprint(copies[i].Item) == copies[i].State)) { Return(ids); continue; }
+                // It was fired, loaded or taken apart. What is left goes home as it is now.
+                foreach (var i in ids) Settle(i, copies[i]);
+            }
+            foreach (var part in owed.Keys.ToArray())
+            {
+                if (!part || !owed.TryGetValue(part, out ulong owner)) continue;
+                // Already gone with the gun it was in.
+                if (!part.gameObject.activeInHierarchy) { owed.Remove(part); continue; }
+                var root = Whole(part);
+                if (root != part && owed.ContainsKey(root)) { owed.Remove(part); continue; } // It leaves with its gun.
+                if (shared.Travelling(root)) Remove(Members(root)); // A saved record carries this one.
+                else if (root == part && !Along(root, now) && save(owner, root, shared)) Debug.Log("[Loan] Sent a changed item home.");
+                else foreach (var member in Members(root)) Unmark(member);
+                owed.Remove(part);
             }
         }
 
-        private void SettleTravel(Guid id, Copy copy)
-        {
-            bool guestHas = copy.Item && shared.Travelling(copy.Item);
-            Settle(id, copy);
-            // A guest carries this one from a saved record, so the original must not be stored too.
-            if (guestHas) Remove(copy.Members);
-        }
+        private bool Along(Interactable root, long now) =>
+            shared.Travelling(root) || !session.Sandbox && shared.CurrentHolder(root, now) == session.LocalId;
 
         // Guest, on the way out: wait until the host has decided about every item.
         internal bool HoldTravel(long now)
@@ -332,9 +415,15 @@ namespace RetubedCoop
         public void Dispose()
         {
             foreach (var entry in lent.ToArray()) Resolve(entry.Key, entry.Value, false, false);
-            foreach (var entry in copies.ToArray())
-                if (Kept(entry.Value)) Settle(entry.Key, entry.Value);
-                else Return(entry.Key, entry.Value);
+            foreach (var id in copies.Keys.ToArray())
+            {
+                if (!copies.TryGetValue(id, out var copy)) continue;
+                if (Kept(copy)) Settle(id, copy);
+                else Return(Together(copy.Item));
+            }
+            foreach (var part in owed.ToArray())
+                if (part.Key && part.Key.gameObject.activeInHierarchy && Whole(part.Key) == part.Key && !shared.Travelling(part.Key)) save(part.Value, part.Key, shared);
+            owed.Clear();
         }
     }
 }

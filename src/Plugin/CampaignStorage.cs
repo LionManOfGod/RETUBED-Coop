@@ -257,6 +257,13 @@ namespace RetubedCoop
                 group.childBodies.All(b => b && (b == barrel || b == group.root || b.GetComponent<Magazine>() || b.GetComponent<Attachment>()));
         }
 
+        // Waits in that player's account until their game takes it in the Hub.
+        internal bool SaveFor(ulong id, Interactable item, SharedItems shared)
+        {
+            try { return accounts.ContainsKey(id) && Put(id, item, shared); }
+            catch (IOException error) { Debug.LogWarning("[Stash] Could not save an item. " + error.Message); return false; }
+        }
+
         private bool Put(ulong id, Interactable held, SharedItems shared)
         {
             if (held.IsCompoundBody || !shared.CanStoreAssembly(held) || !held.TryGetComponent<Storable>(out _) ||
