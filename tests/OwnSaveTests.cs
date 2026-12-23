@@ -97,6 +97,11 @@ static partial class Program
 
         guard = new SaveGuard();
         for (int i = 0; i < SaveGuard.ItemLimit; i++) { Check(guard.RoomForItem, "item allowance"); guard.StoredItem(); }
+        guard.AskItem();
+        Check(guard.RoomForItem && !guard.Asking, "an item the player stored needs no approval");
+        guard.StoredItem();
+        guard.AskItem();
+        guard.CancelItem();
         Check(!guard.RoomForItem && guard.Asking, "an item flood asks first");
         guard.Accept();
         Check(guard.RoomForItem && !guard.Holding, "accepted items");

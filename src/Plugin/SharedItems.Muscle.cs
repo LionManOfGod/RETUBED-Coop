@@ -25,6 +25,8 @@ namespace RetubedCoop
                     postfix:new HarmonyMethod(typeof(SharedItems),nameof(Used)));
                 muscleHooks.Patch(AccessTools.Method(typeof(MeleeWeapon),nameof(MeleeWeapon.GetDamageSource)),
                     postfix:new HarmonyMethod(typeof(SharedItems),nameof(CreditMelee)));
+                muscleHooks.Patch(AccessTools.Method(typeof(InVentO),"ThrowTriggerEnter"),
+                    prefix:new HarmonyMethod(typeof(SharedItems),nameof(KeepGuestItem)));
                 muscleHooks.Patch(AccessTools.Method(typeof(Throwable),"Grabbed"),
                     postfix:new HarmonyMethod(typeof(SharedItems),nameof(EndFlight)));
                 muscleHost = this;
@@ -103,5 +105,14 @@ namespace RetubedCoop
 
         internal static Vector3 ReleaseVelocity(Vector3 measured, float muscle) =>
             Vector3.ClampMagnitude(measured,8f) * Mathf.Sqrt(Mathf.Max(1f,muscle));
+
+        // The Hub inventory swallows anything that enters it unheld. A guest's
+        // grip is not a native one, so the host would take the item from them.
+        private static bool KeepGuestItem(Collider __0)
+        {
+            if (muscleHost == null || !__0.attachedRigidbody || !__0.attachedRigidbody.TryGetComponent<Interactable>(out var item) ||
+                !muscleHost.bodies.TryGetValue(item, out var body)) return true;
+            return body.Thrower == null && (body.Lease.Owner == 0 || body.Lease.Owner == muscleHost.session.LocalId);
+        }
     }
 }

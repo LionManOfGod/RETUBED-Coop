@@ -75,6 +75,8 @@ namespace RetubedCoop
                     prefix:new HarmonyMethod(typeof(SharedStores),nameof(Static)));
                 patch.Patch(AccessTools.Method(typeof(StoreCheckOut),"Update"),
                     postfix:new HarmonyMethod(typeof(SharedStores),nameof(Balance)));
+                if (!guest) patch.Patch(AccessTools.Method(typeof(StoreBox),nameof(StoreBox.Open)),
+                    prefix:new HarmonyMethod(typeof(SharedStores),nameof(OpenShared)));
                 patch.Patch(AccessTools.Method(typeof(Store),"SaveCurrentStock"),
                     prefix:new HarmonyMethod(typeof(SharedStores),nameof(Save)));
             }
@@ -147,7 +149,7 @@ namespace RetubedCoop
         {
             foreach (var s in shared.States())
             {
-                if (s.Stock.Product == 0 || s.Owner != session.LocalId) continue;
+                if (!s.Stock.ForSale || s.Owner != session.LocalId) continue;
                 var box = new Vector3(s.Pose.X,s.Pose.Y,s.Pose.Z);
                 foreach (var till in tills)
                     if (till && till.isActiveAndEnabled && till.type == StoreCheckOut.Type.Static &&
@@ -190,7 +192,10 @@ namespace RetubedCoop
                     shared.CurrentHolder(item,now) != buyer || !session.ProfilesReady) yield break;
                 if (trial && funded) CheckDelayedScan(member,buyer,price,box);
                 if (member.InteractionRevision != revision || (hostMerchants != null && !HostShopLifetime.AllowsCheckout(box.store))) yield break;
-                bool paid = price <= wallets.Balance(buyer) && !box.store.DisallowCheckout() && Deliver(box,buyer,price);
+                // In normal play the buyer keeps the sold box and opens it, as in solo.
+                bool sealedBox = OwnSaves.Active;
+                bool paid = price <= wallets.Balance(buyer) && !box.store.DisallowCheckout() &&
+                    (sealedBox ? PaySealed(box,buyer,price) : Deliver(box,buyer,price));
                 if (!paid)
                 {
                     Play(till,"errorSound");
@@ -207,7 +212,12 @@ namespace RetubedCoop
                     box.Purchase();
                     box.store.Purchased(box);
                 }
-                finally { saving = null; shared.Consume(item); }
+                finally
+                {
+                    saving = null;
+                    if (sealedBox) shared.Sell(item);
+                    else shared.Consume(item);
+                }
                 session.PublishBalances(wallets);
                 Play(till,"purchaseSound");
                 if (trial) Bought(buyer,price);

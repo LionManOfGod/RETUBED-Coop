@@ -75,6 +75,7 @@ namespace RetubedCoop
         private SharedAtms bank;
         private SharedStores stores;
         private SandboxItems sandboxItems;
+        private HubInventory hubInventory;
         private LevelRecycler recycler;
         private bool bankingTrial;
         private bool TradeTrial => smoke && pair && campaign != null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1";
@@ -519,6 +520,7 @@ namespace RetubedCoop
 
         private void LateUpdate()
         {
+            MoveTrialHand();
             try
             {
                 SceneCleanup.Drain();
@@ -734,6 +736,7 @@ namespace RetubedCoop
                         else if (campaign != null && !session.Playing)
                         {
                             storage?.OpenHub(items, player, shared, campaign.Transit, returned || RepeatShopRejoining || ReadSecondDelivery || campaign.Transit.Requested || (RejoinTrial != null && !TradePark) || PayoutRestart != null || StoreRestart == "read" || CashRestart);
+                            hubInventory = OwnSaves.Active && guest ? new HubInventory(session, shared) : null;
                             // Normal play has no co-op stash screen. Rewards go to the player's own inventory.
                             if (!OwnSaves.Active) stashPanel = new StashPanel(session, items, shared, smoke && !PassiveObserver && !RepeatShopRejoining && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
                         }
@@ -903,8 +906,18 @@ namespace RetubedCoop
                                 var lh = player.LeftInteractionHand;
                                 var rh = player.RightInteractionHand;
                                 bool active = appliedPhase == Life.Standing;
-                                frame = shared.RequestLive(appearance.Mounts(frame), active && helpingHand != Side.Left && lh.GripInput && !lh.IsHoldingSomething,
-                                    active && helpingHand != Side.Right && rh.GripInput && !rh.IsHoldingSomething, Pressure(lh), Pressure(rh), active, helpingHand, now);
+                                bool gripLeft = active && helpingHand != Side.Left && lh.GripInput && !lh.IsHoldingSomething;
+                                bool gripRight = active && helpingHand != Side.Right && rh.GripInput && !rh.IsHoldingSomething;
+                                if (inventoryTrial && inventoryShared != 0) { frame = InventoryPose(frame); gripRight = inventoryPressed; gripLeft = boxPull; }
+                                if (OwnSaves.Active && !session.Sandbox)
+                                    shared.Unbox(frame, ref gripLeft, ref gripRight, active && lh.TriggerInputRaw && !lh.IsHoldingSomething,
+                                        active && rh.TriggerInputRaw && !rh.IsHoldingSomething, now);
+                                if (hubInventory != null && !session.Playing && !session.Sandbox)
+                                {
+                                    gripLeft = hubInventory.Hold(Side.Left, gripLeft, frame.LeftHand, now);
+                                    gripRight = hubInventory.Hold(Side.Right, gripRight, frame.RightHand, now);
+                                }
+                                frame = shared.RequestLive(appearance.Mounts(frame), gripLeft, gripRight, Pressure(lh), Pressure(rh), active, helpingHand, now);
                             }
                         }
                         if (guest && session.Playing && handTrade) frame = HandTradePose(frame,now);
@@ -1997,6 +2010,7 @@ namespace RetubedCoop
             bank = null;
             sandboxItems?.Dispose();
             sandboxItems = null;
+            hubInventory = null;
             tradePark.CleanupPickup();
             shared?.Dispose();
             shared = null;

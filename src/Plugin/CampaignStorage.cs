@@ -262,7 +262,7 @@ namespace RetubedCoop
             if (!Supported(state) || !Complete(held, state.Objects.Count)) return false;
             var account = accounts[id];
             var record = JsonConvert.SerializeObject(state, SaveManager.GetJsonSettings());
-            kept.Add(record);
+            if (!OwnSaves.Active) kept.Add(record); // Normal play moves it into the owner's inventory.
             account.Save(account.Balance, record);
             shared.ConsumeAssembly(held);
             Debug.Log($"[Stash] Stored shared item. objects={state.Objects.Count}");

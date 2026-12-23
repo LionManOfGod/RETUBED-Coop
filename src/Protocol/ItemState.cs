@@ -55,7 +55,9 @@ namespace RetubedCoop
         {
             public readonly uint Product;
             public readonly int Quantity, Price;
-            public Offer(uint product,int quantity,int price) { Product=product; Quantity=quantity; Price=price; }
+            public readonly bool Sold; // Paid for, still in its box.
+            public Offer(uint product,int quantity,int price,bool sold = false) { Product=product; Quantity=quantity; Price=price; Sold=sold; }
+            public bool ForSale => Product != 0 && !Sold;
             public bool Valid => Product != 0 && Quantity > 0 && Quantity <= 100 && Price >= 0;
         }
         public readonly Offer Stock;
@@ -103,7 +105,7 @@ namespace RetubedCoop
 
         public bool Valid => Id != 0 && Content != 0 && Epoch != 0 && Pose.IsValid && ValidParts() && ValidDisplays() &&
             (Stock.Product == 0 ? Stock.Quantity == 0 && Stock.Price == 0 :
-                Stock.Valid && Chamber == ChamberState.None && PartCount == 0 && Hand <= Side.Right) &&
+                Stock.Valid && Chamber == ChamberState.None && PartCount == 0 && (Stock.Sold || Hand <= Side.Right)) &&
             (Grenade == 0 || (Chamber == ChamberState.None && Stock.Product == 0 && PartCount == 0 && DisplayCount == 0)) &&
             (Grenade switch {
                 0 or 1 or 2 or 3 or 6 or 7 => CapProgress == 0,
@@ -140,7 +142,7 @@ namespace RetubedCoop
             {
                 PosePacket.Write(buffer,84,1u << 16);
                 PosePacket.Write(buffer,Size,Stock.Product);
-                PosePacket.Write(buffer,Size+4,(uint)Stock.Quantity);
+                PosePacket.Write(buffer,Size+4,(uint)Stock.Quantity | (Stock.Sold ? 1u << 31 : 0));
                 PosePacket.Write(buffer,Size+8,(uint)Stock.Price);
                 return Size+12;
             }
@@ -182,8 +184,8 @@ namespace RetubedCoop
                 displays[i] = new Cartridge(PosePacket.Read(bytes,offset), PosePacket.ReadPose(bytes,offset+4),
                     (bits & 1) != 0, (bits & 2) != 0);
             }
-            var stock = offer ? new Offer(PosePacket.Read(bytes,Size),(int)PosePacket.Read(bytes,Size+4),
-                (int)PosePacket.Read(bytes,Size+8)) : default;
+            var stock = offer ? new Offer(PosePacket.Read(bytes,Size),(int)(PosePacket.Read(bytes,Size+4) & int.MaxValue),
+                (int)PosePacket.Read(bytes,Size+8),PosePacket.Read(bytes,Size+4) >> 31 != 0) : default;
             if (offer && !stock.Valid) return false;
             var parts = count == 0 ? null : new Part[count];
             for (int i=0; i<count; i++)

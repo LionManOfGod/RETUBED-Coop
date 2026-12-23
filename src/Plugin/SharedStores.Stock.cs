@@ -92,7 +92,7 @@ namespace RetubedCoop
             }
         }
 
-        private bool PersistSale(StoreBox sold,ulong buyer,int price,List<GameObject> made)
+        private bool PersistSale(StoreBox sold,ulong buyer,int price,List<GameObject> made = null)
         {
             if (session.Playing) return price == 0 || wallets.Withdraw(buyer,price,() => true);
             var shop = sold.store;
@@ -101,6 +101,7 @@ namespace RetubedCoop
             var rule = Rule(shop);
             if (!shared.Catalog.TryGetId(sold.Contents,out uint product)) return false;
             string key = Key(shop);
+            if (made == null) return records.Purchase(wallets,buyer,buyer == session.LocalId,price,key,rule,remaining);
             var batch = new CampaignStock.Delivery[made.Count];
             for (int i=0;i<batch.Length;i++)
             {

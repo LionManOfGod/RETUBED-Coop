@@ -547,3 +547,15 @@ stations facing the other way. It now pulls the way the station faces. Seed
 Normal play no longer creates the stash panel beside the station, which also held
 manual storage and trading. Rewards and extracted loot still go to each player's
 own inventory. The lab scripts keep the panel for their trials.
+
+Without the panel a guest had no way to keep a shared item, because it only sees
+copies of them. HubInventory now asks the host for the item when a guest lets go
+over the open Hub inventory. The first native trial lost the item instead: the
+inventory's throw-in zone on the host took it as the guest's hand came close. The
+zone now ignores items a guest holds or has just thrown.
+
+The co-op checkout used to spawn the contents and remove the box, so the zipper never
+appeared. In normal play the box now stays closed. Item states carry a sold
+flag, the guest draws its own tag and tear strip, and a full tear asks the host to
+open the box. Protocol 74. Two desktop games bought, tore open and stored items on both
+sides. `CheckOwnSaves.ps1 -Inventory` and `-Boxes` repeat that.

@@ -31,9 +31,12 @@ mods load as usual.
   slot. If the backup fails, the room does not open.
 - **Items** — Extracted loot and item rewards move into your inventory while
   you are connected in the Hub. If you leave first, the host keeps them
-  until you next join that host's save. There is no co-op stash or trading screen.
-  Hand items to each other directly. A guest cannot store items bought in the
-  Hub, so carry them into the level.
+  until you next join that host's save.
+- **Hub inventory** — Use it as you do solo. A guest can also store a shared item,
+  such as a purchase or something the host dropped: hold it to the open inventory
+  and let go. There is no co-op stash or trading screen. A guest's own items
+  are not shared in the Hub, so only the host can hand something over there.
+  Loose shared items go to the host's inventory when the host leaves the Hub.
 - **Tasks** — The host's tasks and shopkeepers drive the shared campaign.
   Progress on them is saved in the host's slot. Each guest's own tasks
   continue to pay that guest.
@@ -864,10 +867,12 @@ release before accepting another connection.
 In campaign co-op, the host supplies the stock and discounted prices.
 Hold a box with its barcode facing the counter scanner, or scan it with
 the handheld reader in your other hand. Keep holding it until checkout
-finishes. Only the holder pays. The contents appear unboxed in the
-shared world. Other players can pick them up. If a sale fails, move
-the box away from the counter and try again. Unpaid boxes cannot enter
-a co-op stash or travel to another level.
+finishes. Only the holder pays. The box stays closed after the sale. Pull
+its orange tag with your other hand to open it, as in solo. The contents
+stay in the hand that held the box and other players can pick them up
+once you let go. If a sale fails, move the box away from the counter and
+try again. Unpaid boxes cannot be stored or travel to another level. Lab
+profiles still unbox at the counter.
 
 Hub purchases save remaining stock in the host's co-op slot. Each shop
 follows its native restock rule. Some refresh every visit, some after a
@@ -877,7 +882,7 @@ has no stock record for a rescued merchant, the host generates that
 shop's co-op inventory separately from the original shelves.
 Disconnecting reveals the original solo boxes. If the host closes during
 a Hub payment, reopening the slot refunds an unfinished debit. Completed
-purchases stay charged. Uncollected Hub items return at their shop when
+purchases stay charged. In lab profiles, uncollected Hub items return at their shop when
 the slot reopens. Anyone can pick them up. Once picked up, stash them
 before leaving to keep them across sessions. Collect outstanding items
 before downgrading to a build without purchase recovery.

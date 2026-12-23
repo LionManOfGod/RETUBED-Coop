@@ -8,6 +8,8 @@ namespace RetubedCoop
         private readonly byte[] scanPacket = new byte[84];
         private uint scanSequence;
         private long scanUntil, scanRetry;
+        internal const int OpenBox = -1; // Sent in place of a price.
+        private bool opening;
         public event Action<ulong,uint,uint,int,TrackedPose> Scanned;
 
         private static bool InReach(PoseFrame frame,uint box,uint epoch,TrackedPose scanner)
@@ -28,6 +30,23 @@ namespace RetubedCoop
         {
             if (host == null || !CampaignEnabled || Sandbox || !CanInteract(LocalId) || price < 0 || now < scanUntil ||
                 !CanSubmitScan(now) || !InReach(localFrame,box,epoch,scanner)) return false;
+            AskToBuy(box,price,now);
+            SubmitScan(box,epoch,price,scanner,now);
+            return true;
+        }
+
+        // The other hand tore the strip off a box this player holds.
+        internal bool OpenSold(uint box,uint epoch,TrackedPose hand,long now)
+        {
+            if (host == null || !CampaignEnabled || Sandbox || !CanInteract(LocalId) || now < scanUntil ||
+                !InReach(localFrame,box,epoch,hand)) return false;
+            SubmitScan(box,epoch,OpenBox,hand,now);
+            return true;
+        }
+
+        private void SubmitScan(uint box,uint epoch,int price,TrackedPose scanner,long now)
+        {
+            opening = price == OpenBox;
             PosePacket.WriteHeader(scanPacket,session,room,40,LocalId);
             PosePacket.Write(scanPacket,32,++scanSequence);
             PosePacket.Write(scanPacket,36,localFrame.TimeMilliseconds);
@@ -36,17 +55,15 @@ namespace RetubedCoop
             PosePacket.Write(scanPacket,48,(uint)price);
             PosePacket.WritePose(scanPacket,52,scanner);
             PosePacket.Write(scanPacket, 80, LocalHealth?.Revision ?? 0);
-            AskToBuy(box,price,now);
             scanUntil = now+300;
             scanRetry = now;
             RetryScan(now);
-            return true;
         }
 
         private void RetryScan(long now)
         {
             if (now >= scanUntil) return;
-            if (!CanInteract(LocalId) || !CanSubmitScan(now)) { scanUntil = 0; return; }
+            if (!CanInteract(LocalId) || !opening && !CanSubmitScan(now)) { scanUntil = 0; return; }
             if (now < scanRetry) return;
             Send(scanPacket,host,scanPacket.Length);
             scanRetry = now+90;
@@ -64,12 +81,12 @@ namespace RetubedCoop
             uint box = PosePacket.Read(incoming,40), epoch = PosePacket.Read(incoming,44);
             uint price = PosePacket.Read(incoming,48);
             var scanner = PosePacket.ReadPose(incoming,52);
-            if (age < -100 || age > 350 || price > int.MaxValue ||
+            if (age < -100 || age > 350 || price > int.MaxValue && (int)price != OpenBox ||
                 (track.LastScan.HasValue && (unchecked((int)(sequence-track.LastScan.Value)) <= 0 ||
                 now-track.ScanAt < 250)) || !InReach(track.Latest,box,epoch,scanner)) return false;
             track.LastScan = sequence;
             if (!track.AllowsInput(stamp, PosePacket.Read(incoming, 80)) || !CanInteract(sender) ||
-                !AcceptsMenuScan(now)) return false;
+                (int)price != OpenBox && !AcceptsMenuScan(now)) return false;
             track.ScanAt = now;
             Scanned?.Invoke(sender,box,epoch,(int)price,scanner);
             return true;

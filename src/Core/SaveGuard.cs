@@ -42,7 +42,7 @@ namespace RetubedCoop
         // reward, and its unused approval should not linger.
         internal const long PaymentMs = 15000;
         private readonly Meter money = new(MoneyLimit), material = new(MaterialLimit), experience = new(ExperienceLimit);
-        private int items;
+        private int items, wanted;
         private bool heldItem;
 
         internal bool Refused { get; private set; }
@@ -51,8 +51,11 @@ namespace RetubedCoop
         internal bool Earn(long amount) => money.Take(amount, Refused);
         internal bool Materials(long amount) => material.Take(amount, Refused);
         internal bool Experience(long amount) => experience.Take(amount, Refused);
-        internal bool RoomForItem => !(heldItem = items >= ItemLimit);
-        internal void StoredItem() => items++;
+        internal bool RoomForItem => !(heldItem = wanted == 0 && items >= ItemLimit);
+        internal void StoredItem() { if (wanted > 0) wanted--; else items++; }
+        // An item this player put in their inventory needs no other approval.
+        internal void AskItem() => wanted++;
+        internal void CancelItem() { if (wanted > 0) wanted--; }
 
         internal void Accept()
         {

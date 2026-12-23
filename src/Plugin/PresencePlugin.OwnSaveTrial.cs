@@ -96,6 +96,7 @@ namespace RetubedCoop
                 if (session.LocalBalance != ownBefore[0]) throw new InvalidOperationException("Co-op did not use this save's money.");
                 return;
             }
+            if (ownStep >= 20) { UpdateInventoryTrial(now); return; }
             var value = OwnTotals();
             if (ownStep == 0)
             {
@@ -117,6 +118,8 @@ namespace RetubedCoop
                 }
                 Debug.Log($"[OwnTrial] PASS {ownTrial} save received every reward once: {string.Join(",", value)}");
                 ownBefore = value;
+                ownKey = 0;
+                if (inventoryTrial) { ownStep = 20; ownAt = now + 1000; return; }
                 ownStep = 1;
                 // Let the guest's own approved payment expire before cheating.
                 ownAt = now + (ownTrial == "host" ? SaveGuard.PaymentMs + 2000 : 3000);

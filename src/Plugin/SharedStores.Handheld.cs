@@ -24,7 +24,7 @@ namespace RetubedCoop
         {
             foreach (var s in shared.States())
             {
-                if (s.Stock.Product == 0 || s.Owner != session.LocalId ||
+                if (!s.Stock.ForSale || s.Owner != session.LocalId ||
                     !Inside(scanner,shared.DisplayedBox(s.Id),pose)) continue;
                 return session.ScanOffer(s.Id,s.Epoch,s.Stock.Price,pose,now);
             }
@@ -61,8 +61,14 @@ namespace RetubedCoop
             // checkout step. Subsequent Update calls still advance the clock.
             if (!session.Tracks.TryGetValue(buyer,out var track)) return;
             now = track.ScanAt;
-            if (!BuyerAdmitted(buyer)) return;
             var item = shared.FindBody(id);
+            if (amount == PoseSession.OpenBox)
+            {
+                if (item && shared.Matches(item,epoch) && shared.CurrentHolder(item,now) == buyer &&
+                    item.TryGetComponent<StoreBox>(out var bought)) Unbox(bought);
+                return;
+            }
+            if (!BuyerAdmitted(buyer)) return;
             if (!item || !shared.Matches(item,epoch) || !item.TryGetComponent<StoreBox>(out var box) ||
                 !stock.Contains(box) || (hostMerchants != null && !HostShopLifetime.AllowsCheckout(box.store)) || amount != box.PriceWithDiscount) return;
             var scanner = tills.FirstOrDefault(t => t && t.isActiveAndEnabled && t.store == box.store &&

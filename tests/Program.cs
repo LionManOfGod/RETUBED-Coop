@@ -947,6 +947,10 @@ static partial class Program
         Check(stock.Valid && ItemState.Decode(offer,offerSize,room.ToByteArray(),1,out var shelf) &&
             shelf.Stock.Product == 77 && shelf.Stock.Price == 1000 && shelf.Stock.Quantity == 2 &&
             !ItemState.Decode(offer,offerSize-1,room.ToByteArray(),1,out _), "store offer round trip");
+        var sold = new ItemState(8, 22, 4, 9, guest.LocalId, Side.RightHip, point,stock:new ItemState.Offer(77,2,0,true));
+        offerSize = sold.Encode(offer,room.ToByteArray(),1);
+        Check(sold.Valid && ItemState.Decode(offer,offerSize,room.ToByteArray(),1,out shelf) && shelf.Stock.Sold &&
+            !shelf.Stock.ForSale && shelf.Stock.Product == 77 && shelf.Stock.Quantity == 2, "sold box round trip");
         foreach (int at in new[] { ItemState.Size, ItemState.Size+4, ItemState.Size+8 })
         {
             stock.Encode(offer,room.ToByteArray(),1);
@@ -1216,9 +1220,10 @@ static partial class Program
         var hand = new TrackedPose(0,1,0,0,0,0,1);
         var box = new TrackedPose(.6f,1,0,0,0,0,1);
         var grip = new Grip(7,2);
-        int scans = 0, retired = 0;
+        int scans = 0, retired = 0, opened = 0;
         host.Scanned += (buyer,id,epoch,price,scanner) =>
         {
+            if (price == PoseSession.OpenBox) { opened++; return; }
             Check(buyer == guest.LocalId && id == 7 && epoch == 2 && price == 250 && scanner.X == 0,"reader data");
             scans++;
         };
@@ -1259,6 +1264,14 @@ static partial class Program
         Thread.Sleep(20);
         host.Pump(1050);
         Check(scans == 2,"standing guest can scan while host is down");
+        guest.Publish(new PoseFrame(4,1400,hand,hand,box,rightGrip:grip));
+        Check(!guest.OpenSold(7,1,hand,1410) && !guest.OpenSold(7,2,box,1410) && guest.OpenSold(7,2,hand,1410),"box opening hand and epoch");
+        Thread.Sleep(20);
+        host.Pump(1420);
+        guest.Pump(1510);
+        Thread.Sleep(20);
+        host.Pump(1530);
+        Check(opened == 1 && scans == 2,"box opened once without another charge");
         Console.WriteLine("PASS checkout scanner hand, price, freshness, downed retry and Hub retirement");
     }
 

@@ -12,6 +12,10 @@ param(
     [switch]$Alongside,
     # Join from the open room list, over the Tailscale path on loopback.
     [switch]$Rooms,
+    # Take items out of the Hub inventory and store them by hand, both players.
+    [switch]$Inventory,
+    # Buy a box with the hand scanner and tear it open, both players.
+    [switch]$Boxes,
     # A host with no guest: start, next level, wipe and return.
     [switch]$Solo,
     # A guest whose game dies on the loading screen. The host carries on alone.
@@ -65,6 +69,8 @@ $runs = foreach ($role in $roles) {
         '-screen-fullscreen','0','-screen-width','960','-screen-height','540') { $info.ArgumentList.Add($value) }
     foreach ($key in @($info.Environment.Keys)) { if ($key -like 'RETUBED_COOP_*') { [void]$info.Environment.Remove($key) } }
     $info.Environment['RETUBED_COOP_TRIAL_OWNSAVE'] = $role
+    if ($Inventory) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = '1' }
+    if ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
     if ($Rooms) { $info.Environment['RETUBED_COOP_TRIAL_PRIVATE'] = '1' }
     $info.Environment['RETUBED_COOP_VOICE'] = 'Off'
     $info.Environment['RETUBED_LOGS'] = $logs
@@ -112,6 +118,19 @@ foreach ($run in $runs) {
     if ($run.Role -eq 'leaver-host') { $wanted += 'PASS leaver-host started again alone','Continuing without a guest who stopped responding' }
     if ($run.Role -eq 'leaver-guest') { $wanted = @('PASS leaver-guest quit while loading') }
     if ($run.Role -eq 'guest') { $wanted += 'PASS leaving co-op kept every reward','PASS guest was asked: Large reward from the host: $50,000','PASS guest kept its money after a false charge and a refused reward','PASS guest accepted the held reward','Refused a charge of 3' }
+    if ($Inventory -or $Boxes) {
+        $wanted = @("PASS $($run.Role) save received every reward once","PASS $($run.Role) took an item out and put it back by hand","PASS $($run.Role) finished with stored=")
+        $wanted += if ($run.Role -eq 'guest') { 'PASS guest stored a shared item by letting go over the inventory' } else { 'PASS host item moved to the guest' }
+        if ($Boxes) { $wanted = @("PASS $($run.Role) bought a box that stayed closed, with its zipper","PASS $($run.Role) pulled the zipper and holds the","PASS $($run.Role) finished with stored=") }
+        # The save on disk has to agree with what the player saw.
+        $said = [regex]::Match(($lines -join "`n"), 'finished with stored=(\d+)').Groups[1].Value
+        $zip = [IO.Compression.GZipStream]::new([IO.File]::OpenRead((Join-Path $lab "OwnSaves\$($run.Role)\SaveData\Profile1\footlong.base\Inventory.json.gz")),[IO.Compression.CompressionMode]::Decompress)
+        $reader = [IO.StreamReader]::new($zip)
+        try { $data = ($reader.ReadToEnd() | ConvertFrom-Json -Depth 100).Data } finally { $reader.Dispose() }
+        $count = ($data.InventoryPages | ForEach-Object { @($_.items).Count } | Measure-Object -Sum).Sum + @($data.DumpQueue).Count
+        "$($run.Role): $count items in the save file"
+        if ("$count" -ne $said) { $failed += "$($run.Role): save file has $count items, game had '$said'" }
+    }
     if ($Rooms -and $run.Role -eq 'guest') { $wanted += 'PASS guest sees an open room' }
     foreach ($text in $wanted) { if (!($lines -match [regex]::Escape($text))) { $failed += "$($run.Role): missing '$text'" } }
     $native = 0

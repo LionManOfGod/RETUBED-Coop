@@ -36,6 +36,13 @@ namespace RetubedCoop
             return true;
         }
 
+        internal void Sell(Interactable item)
+        {
+            if (!bodies.TryGetValue(item,out var body)) return;
+            body.Parcel = body.Stock;
+            body.Stock = null;
+        }
+
         internal StoreBox.BoxShape DisplayedBox(uint id) => views.TryGetValue(id,out var view) ? view.Box?.shape : null;
 
         // Configure the native box under an inactive parent. Only the selected
@@ -45,6 +52,8 @@ namespace RetubedCoop
             internal readonly StoreBox.BoxShape shape;
             private readonly ObjectHandle<Texture2D> decal;
             private readonly Material material;
+            internal readonly PullStrip Strip;
+            private bool sold;
 
             public BoxDisplay(Transform root,GameObject prefab,ItemDef product,ItemState.Offer stock)
             {
@@ -59,13 +68,22 @@ namespace RetubedCoop
                     shape = box.Shape;
                     foreach (var collider in shape.gameObject.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
                     material = shape.gameObject.GetComponent<MeshRenderer>().sharedMaterial;
+                    Strip = new PullStrip(root,box);
                     shape.gameObject.transform.SetParent(root,false);
                 }
                 finally { Object.Destroy(hidden); }
             }
             public void SetPrice(int price) => shape.SetPrice(price);
+            public void Sell()
+            {
+                if (sold) return;
+                sold = true;
+                shape.SetPriceSold();
+            }
+            public bool Sold => sold;
             public void Dispose()
             {
+                Strip.Dispose();
                 if (material && decal != null && decal.Object) Object.Destroy(material);
                 decal?.Release();
             }

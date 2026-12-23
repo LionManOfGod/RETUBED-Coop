@@ -93,6 +93,10 @@ namespace RetubedCoop
             if (!Singleton<InventoryManager>.I || item == null || item.Objects.Count == 0 || item.GridSize == Vector2Int.zero) return false;
             var inventory = Inventory;
             var ledger = Ledger;
+            // A new save has an unsized first page until its inventory is opened.
+            // The game would file the item on an overflow page behind it.
+            foreach (var page in inventory.InventoryPages)
+                if (page.gridSize == Vector2Int.zero && page.items.Count == 0) page.gridSize = InventoryManager.InventoryGridSize;
             inventory.DumpQueue.Add(item);
             ledger.Delivered.Add(delivery.ToString("N"));
             if (ledger.Delivered.Count > 4000) ledger.Delivered.RemoveRange(0, 1000);

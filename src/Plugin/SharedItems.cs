@@ -147,7 +147,7 @@ namespace RetubedCoop
             public uint Content, Sequence, Shots, InsertedId;
             public Magazine Inserted;
             public ReloadLatch Reload;
-            public StoreBox Stock;
+            public StoreBox Stock, Parcel; // Unpaid, then paid but unopened.
             public GrenadeGrip Grenade;
             public PowerupCapsule Capsule;
             public TriggerLatch Crush;
@@ -261,6 +261,8 @@ namespace RetubedCoop
             var grenade = GrenadeGrip.For(item.gameObject);
             var capsule = item.GetComponent<PowerupCapsule>();
             var gun = item.GetComponent<SelfLoadingFirearm>();
+            var parcel = item.GetComponent<StoreBox>();
+            if (parcel && !(parcel.Purchased && parcel.Contents && items.TryGetId(parcel.Contents,out _))) parcel = null;
             if (gun && gun.GetBarrels().Length == 1 && gun.GetBarrel(0).MuzzleTransform &&
                 gun.GetBarrel(0).chamber != null && gun.FireControlGroup != null)
             {
@@ -269,10 +271,10 @@ namespace RetubedCoop
             else
             {
                 gun = null;
-                if (!loot && grenade == null && !capsule && !item.GetComponent<SecCard>() && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
+                if (!loot && !parcel && grenade == null && !capsule && !item.GetComponent<SecCard>() && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
                     !(item.TryGetComponent<Attachment>(out var part) && !part.Attached && AccessoryGrip(item.gameObject))) return;
             }
-            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Capsule = capsule, Grenade = grenade,
+            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Parcel = parcel, Capsule = capsule, Grenade = grenade,
                 Mounted = gun ? new Attachment[ItemState.MaxParts] : null,
                 Fore = gun ? Foregrips(gun.gameObject,gun.mainGrip) : null,
                 Support = gun ? SupportPoint(gun.gameObject, gun.mainGrip) : null, Generated = loot });
@@ -769,9 +771,10 @@ namespace RetubedCoop
                 if (!item || !item.gameObject.activeInHierarchy || !item.Rigidbody || item.IsCompoundBody ||
                     (item.Root.throwable && item.Root.throwable.Storable && item.Root.throwable.Storable.IsInStorage))
                 {
-                    if (scripted && body.Driven && body.Lease.Owner != 0)
+                    if (body.Lease.Owner != 0 && body.Lease.Owner != session.LocalId)
                         Debug.LogWarning($"[Carry] Lost driven item id={body.Lease.Id} hand={body.Lease.Hand} " +
-                            (item ? $"active={item.gameObject.activeInHierarchy} physics={(bool)item.Rigidbody} compound={item.IsCompoundBody}" : "destroyed"));
+                            (item ? $"active={item.gameObject.activeInHierarchy} physics={(bool)item.Rigidbody} compound={item.IsCompoundBody} parent={(item.transform.parent ? item.transform.parent.name : "none")} " +
+                                $"stored={(item.Root.throwable && item.Root.throwable.Storable && item.Root.throwable.Storable.IsInStorage)}" : "destroyed"));
                     if (!item && body.Grenade != null) NotifyConsumed(body.Lease.Id);
                     body.Thrower = null;
                     Restore(item, body, false);
@@ -838,10 +841,11 @@ namespace RetubedCoop
                         barrel.chamber.LoadedRound().fired ? ChamberState.Spent : ChamberState.Live;
                 }
                 var stock = default(ItemState.Offer);
-                if (body.Stock)
+                var carton = body.Stock ? body.Stock : body.Parcel;
+                if (carton)
                 {
-                    if (!body.Stock.Contents || !items.TryGetId(body.Stock.Contents,out uint product)) continue;
-                    stock = new ItemState.Offer(product,body.Stock.ContentsQuantity,body.Stock.PriceWithDiscount);
+                    if (!carton.Contents || !items.TryGetId(carton.Contents,out uint product)) continue;
+                    stock = new ItemState.Offer(product,carton.ContentsQuantity,body.Stock ? carton.PriceWithDiscount : 0,!body.Stock);
                 }
                 var parts = body.Gun ? fittings.Snapshot(items, item.transform, body.Snapshot.Parts, body.Mounted, body.Installed) : null;
                 var displays = CaptureDisplays(item.transform, body.Gun, visibleMagazine, parts?.Length ?? 0);
@@ -896,8 +900,9 @@ namespace RetubedCoop
         private void RetireLoose(uint id)
         {
             if (id == 0 || !insertedIds.Add(id)) return;
-            if (left.Id == id) waitLeft = true;
-            if (right.Id == id) waitRight = true;
+            // The hand that held an opened box closes on what was inside.
+            if (left.Id == id && !Opened(id)) waitLeft = true;
+            if (right.Id == id && !Opened(id)) waitRight = true;
             if (!views.TryGetValue(id,out var loose)) return;
             loose.Dispose();
             views.Remove(id);
@@ -992,7 +997,8 @@ namespace RetubedCoop
             else if (view.State.Content != state.Content || view.State.Stock.Product != state.Stock.Product ||
                 view.State.Stock.Quantity != state.Stock.Quantity || unchecked((int)(state.Sequence - view.State.Sequence)) <= 0)
                 return;
-            if (view.Box != null && state.Stock.Price != view.State.Stock.Price) view.Box.SetPrice(state.Stock.Price);
+            if (view.Box != null && state.Stock.Sold) view.Box.Sell();
+            else if (view.Box != null && state.Stock.Price != view.State.Stock.Price) view.Box.SetPrice(state.Stock.Price);
             if (view.Slide) view.Slide.localPosition = Vector3.back * (view.Stroke * state.Bolt / 255f);
             view.Grenade?.Show(state.Grenade,state.CapProgress);
             RenderAttachments(view, state);
@@ -1048,7 +1054,7 @@ namespace RetubedCoop
             if (current.Id != 0)
             {
                 if (views.TryGetValue(current.Id, out var existing) && existing.State.Epoch == current.Epoch &&
-                    (allowStock || existing.State.Stock.Product == 0) &&
+                    (allowStock || !existing.State.Stock.ForSale) &&
                     (existing.State.Owner == 0 || existing.State.Owner == session.LocalId)) return current;
                 return default;
             }
@@ -1057,7 +1063,7 @@ namespace RetubedCoop
             foreach (var view in views.Values)
             {
                 var state = view.State;
-                if (!allowStock && state.Stock.Product != 0) continue;
+                if (!allowStock && state.Stock.ForSale || Unwrapping(state.Content)) continue;
                 bool stored = state.Owner == session.LocalId && state.Hand >= Side.LeftHip;
                 if ((state.Owner != 0 && !stored) || state.Id == other.Id) continue;
                 var target = stored && frame.Slot(state.Hand).Capacity != 0 ? frame.Hip(state.Hand) : state.Pose;

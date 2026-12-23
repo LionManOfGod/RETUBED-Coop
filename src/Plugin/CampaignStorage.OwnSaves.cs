@@ -122,9 +122,18 @@ namespace RetubedCoop
             session.PublishBalances(wallets);
         }
 
+        internal void OwnSaveFunds(int money)
+        {
+            journal.Submit(new Payout {
+                Receipt = "own-funds/" + Guid.NewGuid().ToString("N"), Host = owners[session.LocalId],
+                Guests = session.RewardGuests().Select(id => owners[id]).ToArray(), Money = money, Items = Array.Empty<string>()
+            }, p => JsonConvert.SerializeObject(p));
+        }
+
         internal void OwnSaveTrial(CombatItems items, Vector3 position)
         {
-            var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"), position, Quaternion.identity);
+            var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/" +
+                (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") == "1" ? "M3TrenchKnife" : "MetalContainer_Small")), position, Quaternion.identity);
             string record;
             try { record = JsonConvert.SerializeObject(ObjectSerialization.SaveObjectState(fixture), SaveManager.GetJsonSettings()); }
             finally { UnityEngine.Object.Destroy(fixture); }
