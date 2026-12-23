@@ -24,8 +24,12 @@ namespace RetubedCoop
             public long Deadline;
         }
 
+        private readonly HashSet<Interactable> travelling = new HashSet<Interactable>();
+        internal bool Travelling(Interactable item) => item && travelling.Contains(item);
+
         internal void Pack(List<Carry> carried, long now, CampaignStorage storage)
         {
+            travelling.Clear();
             int first = carried.Count;
             foreach (var pair in bodies)
             {
@@ -49,6 +53,9 @@ namespace RetubedCoop
                     HasGripPose = body.HasGripPose, GripRotation = body.Rotation, GripOffset = body.Offset,
                     Offset = lease.Stored ? Vector3.zero : body.Offset
                 });
+                travelling.Add(item);
+                // The guest takes it along. The game must not also store it for the host.
+                DoNotAutoStore.AddTo(item.gameObject);
                 Debug.Log($"[Carry] Saved {lease.Hand} content={body.Content} parts={saved.Objects.Count} instance={saved.Objects[0].InstanceSeed}");
             }
             storage.StageTravel(carried, first);

@@ -622,6 +622,9 @@ namespace RetubedCoop
         private int droppedLoaders;
         private uint fingerprint = 2166136261;
 
+        // A guest leaves once the host has answered for each item it lent.
+        internal Func<long,bool> HoldTravel;
+
         public bool Wait(PoseSession session, bool guest, long now, Action leave)
         {
             time = now;
@@ -730,6 +733,7 @@ namespace RetubedCoop
             }
             if (!loading)
             {
+                if (HoldTravel?.Invoke(now) == true) return true;
                 loading = true;
                 leave();
                 if (guest) Load(session.CampaignSeed.Value, true, session.CampaignOptions);

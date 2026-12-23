@@ -18,6 +18,8 @@ namespace RetubedCoop
         private Interactable inventoryItem;
         private uint inventoryShared;
         private bool inventoryPressed, inventoryAgain;
+        private int lendRound;
+        private bool lendSeen;
         private Vector3? inventoryHand;
         private Vector3 handHome;
 
@@ -88,6 +90,16 @@ namespace RetubedCoop
                         InventoryStep(26, now, 0, "left an item for the guest");
                         break;
                     }
+                    if (lendRound > 0)
+                    {
+                        // Put it down where the other player can reach it.
+                        hand.doNotDrop.Reset();
+                        hand.ForceDrop();
+                        inventoryItem.Root.transform.position = player.Head.position + player.Head.forward * .4f;
+                        ownBefore[5]--;
+                        InventoryStep(32, now, 0, "put an item down, round " + lendRound);
+                        break;
+                    }
                     // Hold it to the grid like a player, then let go.
                     handHome = hand.HoverPosition;
                     inventoryHand = grid.transform.position;
@@ -112,7 +124,7 @@ namespace RetubedCoop
                     NeedStored(ownBefore[5]);
                     if (inventoryItem && inventoryItem.isActiveAndEnabled) throw new InvalidOperationException("The stored item is still in the room.");
                     Debug.Log($"[OwnTrial] PASS {ownTrial} took an item out and put it back by hand.");
-                    if (ownTrial == "guest" && inventoryAgain) { InventoryStep(29, now, 0, "finished"); break; }
+                    if (ownTrial == "guest" && inventoryAgain) { lendRound = 1; InventoryStep(21, now, 1500, "will lend an item"); break; }
                     inventoryAgain = true;
                     InventoryStep(ownTrial == "host" ? 21 : 25, now, 1500, "ready");
                     break;
@@ -132,6 +144,61 @@ namespace RetubedCoop
                     ownBefore[5]--;
                     NeedStored(ownBefore[5]);
                     Debug.Log("[OwnTrial] PASS host item moved to the guest.");
+                    InventoryStep(35, now, 0, "waiting for a lent item");
+                    break;
+                case 32: // Guest: the host has it and everybody sees one item.
+                    inventoryShared = hubLoans.SharedId(inventoryItem);
+                    if (inventoryShared == 0 || hubLoans.Hidden != 1 || !shared.States().Any(s => s.Id == inventoryShared && s.Owner == 0)) return;
+                    if (inventoryItem.GetComponentsInChildren<Renderer>().Any(r => r.enabled)) throw new InvalidOperationException("The guest sees two items.");
+                    Debug.Log($"[OwnTrial] PASS guest item is shared as {inventoryShared}.");
+                    if (lendRound == 1) { ownKey = 0; InventoryStep(25, now, 1500, "takes it back by hand"); }
+                    else InventoryStep(lendRound == 2 ? 33 : 34, now, lendRound == 2 ? 0 : 1500, "leaves it");
+                    break;
+                case 33: // Guest: the host stores it.
+                    if (inventoryItem) return;
+                    NeedStored(ownBefore[5]);
+                    Debug.Log("[OwnTrial] PASS guest item moved to the host.");
+                    inventoryShared = 0;
+                    lendRound = 3;
+                    InventoryStep(21, now, 1000, "lends another");
+                    break;
+                case 34: // Guest: nobody took it, so it is theirs again.
+                    hubLoans.AskBack(inventoryItem);
+                    if (!inventoryItem) throw new InvalidOperationException("The returned item is gone.");
+                    if (hubLoans.Hidden != 0) return;
+                    if (shared.States().Any(s => s.Id == inventoryShared) || !inventoryItem.GetComponentsInChildren<Renderer>().Any(r => r.enabled)) return;
+                    if (!ready) return;
+                    grid.Store(inventoryItem.throwable.Storable, easeIn: true, ignoreTransform: false, isPlayerInput: true);
+                    ownBefore[5]++;
+                    NeedStored(ownBefore[5]);
+                    Debug.Log("[OwnTrial] PASS guest got an unused item back.");
+                    InventoryStep(29, now, 1000, "finished");
+                    break;
+                case 35: // Host: leave the first one alone and keep the second.
+                    if (hubLoans.Placed < 2) { ownAt = Math.Max(ownAt, now - 1000); if (++ownKey > 6000) throw new TimeoutException("The guest never lent an item."); return; }
+                    if (!lendSeen) { lendSeen = true; ownAt = now + 3000; return; } // The guest looks at it first.
+                    inventoryItem = hubLoans.LastCopy;
+                    if (!inventoryItem) throw new InvalidOperationException("The lent item is missing.");
+                    hand.doNotDrop.Set(60);
+                    hand.DistanceGrab(inventoryItem.throwable, InteractionHand.GrabInput.Grip);
+                    ownKey = 0;
+                    InventoryStep(36, now, 1500, "picked up the guest's item");
+                    break;
+                case 36:
+                    if (hand.HoldingInteractable != inventoryItem.Root) throw new InvalidOperationException("The host lost the guest's item.");
+                    if (!ready) return;
+                    hand.doNotDrop.Reset();
+                    hand.ForceDrop();
+                    inventoryItem.Root.transform.position = grid.transform.position;
+                    grid.Store(inventoryItem.throwable.Storable, easeIn: true, ignoreTransform: false, isPlayerInput: true);
+                    ownBefore[5]++;
+                    NeedStored(ownBefore[5]);
+                    Debug.Log("[OwnTrial] PASS host kept the guest's item.");
+                    InventoryStep(37, now, 0, "waiting for the last one");
+                    break;
+                case 37:
+                    if (hubLoans.Placed < 3 || hubLoans.Copies != 0) { ownAt = Math.Max(ownAt, now - 1000); if (++ownKey > 6000) throw new TimeoutException("The last item was not returned."); return; }
+                    NeedStored(ownBefore[5]);
                     InventoryStep(30, now, 0, "waiting for the guest");
                     break;
                 case 27:
@@ -152,7 +219,13 @@ namespace RetubedCoop
                     if (shared.States().Any(s => s.Id == inventoryShared)) throw new InvalidOperationException("The host still shows the stored item.");
                     if (grid.StoredCount != ownBefore[5] || hubInventory.Refused != 0) throw new InvalidOperationException($"The grid shows {grid.StoredCount} of {ownBefore[5]}.");
                     Debug.Log("[OwnTrial] PASS guest stored a shared item by letting go over the inventory.");
-                    StashPanel.Capture(player.Head.position, grid.transform, "inventory.png");
+                    if (lendRound == 1)
+                    {
+                        if (hubLoans.Hidden != 0 || inventoryItem) throw new InvalidOperationException("The hidden original is still here.");
+                        Debug.Log("[OwnTrial] PASS guest put an item down and stored it again, one copy.");
+                        lendRound = 2;
+                    }
+                    else StashPanel.Capture(player.Head.position, grid.transform, "inventory.png");
                     InventoryStep(21, now, 500, "checks the item is real");
                     break;
                 case 29:

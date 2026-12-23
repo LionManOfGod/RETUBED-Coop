@@ -123,6 +123,7 @@ namespace RetubedCoop
             if (network.Playing) return false;
             if (!loading)
             {
+                if (HoldTravel?.Invoke(now) == true) return true;
                 loading = true;
                 if (client) sandboxMap = SandboxMaps().Single(s => MapKey(s) == network.CampaignSeed);
                 Debug.Log("[Sandbox] Loading " + sandboxMap.RefId);

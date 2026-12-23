@@ -76,6 +76,7 @@ namespace RetubedCoop
         private SharedStores stores;
         private SandboxItems sandboxItems;
         private HubInventory hubInventory;
+        private HubLoans hubLoans;
         private LevelRecycler recycler;
         private bool bankingTrial;
         private bool TradeTrial => smoke && pair && campaign != null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1";
@@ -347,8 +348,9 @@ namespace RetubedCoop
                 if (!guest) session.Departing += now =>
                 {
                     orders?.Save(now, true);
-                    if (session.Sandbox) return;
+                    if (session.Sandbox) { hubLoans?.Depart(now); return; }
                     if (transit.Recovery == Guid.Empty) shared?.Pack(carried, now, storage);
+                    hubLoans?.Depart(now);
                     squad.AdvanceStage(session.StageNumber);
                 };
             }
@@ -741,6 +743,8 @@ namespace RetubedCoop
                         {
                             storage?.OpenHub(items, player, shared, campaign.Transit, returned || RepeatShopRejoining || ReadSecondDelivery || campaign.Transit.Requested || (RejoinTrial != null && !TradePark) || PayoutRestart != null || StoreRestart == "read" || CashRestart);
                             hubInventory = OwnSaves.Active && guest ? new HubInventory(session, shared) : null;
+                            hubLoans = OwnSaves.Active ? new HubLoans(session, shared, player, guest) : null;
+                            campaign.HoldTravel = hubLoans == null ? null : hubLoans.HoldTravel;
                             // Normal play has no co-op stash screen. Rewards go to the player's own inventory.
                             if (!OwnSaves.Active) stashPanel = new StashPanel(session, items, shared, smoke && !PassiveObserver && !RepeatShopRejoining && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
                         }
@@ -1036,6 +1040,7 @@ namespace RetubedCoop
                     bank?.Update(now);
                     personal?.Update(session);
                     ownRewards?.Update(session, now);
+                    if (!session.Playing) hubLoans?.Update(now);
                     storage?.DeliverLocal(now);
                     UpdateOwnTrial(now);
                     if (session == null) return; // The trial closed its room.
@@ -2028,6 +2033,9 @@ namespace RetubedCoop
             sandboxItems?.Dispose();
             sandboxItems = null;
             hubInventory = null;
+            if (campaign != null) campaign.HoldTravel = null;
+            hubLoans?.Dispose();
+            hubLoans = null;
             tradePark.CleanupPickup();
             shared?.Dispose();
             shared = null;

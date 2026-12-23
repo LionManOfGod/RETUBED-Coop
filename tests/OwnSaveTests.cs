@@ -107,6 +107,114 @@ static partial class Program
         Check(guard.RoomForItem && !guard.Holding, "accepted items");
     }
 
+    // A guest's item in the Hub ends up in exactly one place, whatever is lost.
+    static void HubLoanTest()
+    {
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        var room = Guid.NewGuid();
+        using var host = new PoseSession(room, 1, bind);
+        using var guest = new PoseSession(room, 1, bind, host.LocalEndpoint);
+        host.CampaignEnabled = guest.CampaignEnabled = true;
+        host.SetProfile(Guid.NewGuid());
+        guest.SetProfile(Guid.NewGuid());
+        uint sequence = 0;
+        long now = 0;
+        bool hostReads = true;
+        void Step()
+        {
+            now += 50;
+            guest.Publish(Frame(++sequence, (uint)now));
+            guest.Pump(now);
+            Thread.Sleep(2);
+            if (!hostReads) return;
+            host.Publish(Frame(sequence, (uint)now));
+            host.Pump(now);
+            Thread.Sleep(2);
+            guest.Pump(now);
+        }
+        void Until(Func<bool> done, string what)
+        {
+            for (int i = 0; i < 200; i++) { if (done()) return; Step(); }
+            Check(false, what);
+        }
+        for (int i = 0; i < 20; i++) Step();
+        var random = new Random(9);
+        (Guid Id, byte[] Data) Offer(int size)
+        {
+            var data = new byte[size];
+            random.NextBytes(data);
+            var id = Guid.NewGuid();
+            Check(guest.Lend(id, data), "offer accepted locally");
+            Check(!guest.Lend(id, data), "an item is offered once");
+            return (id, data);
+        }
+        Guid got = default;
+        byte[] body = null;
+        ulong owner = 0;
+        bool Arrive() => host.NextLoan(out got, out owner, out body);
+        LoanState? State(Guid id) => guest.Lent(id, out _);
+
+        foreach (int size in new[] { 1, 1000, 1001, 90000 })
+        {
+            var item = Offer(size);
+            Until(Arrive, "offer arrives");
+            Check(got == item.Id && owner == guest.LocalId && body.SequenceEqual(item.Data), "offer bytes and owner");
+            Check(!Arrive(), "offer is placed once");
+            got = item.Id;
+            host.AnswerLoan(got, LoanState.Placed, 7);
+            Until(() => State(got) == LoanState.Placed, "placed");
+            Check(guest.Lent(got, out uint shown) != null && shown == 7, "guest knows the shared item");
+            for (int i = 0; i < 100; i++) Step();
+            Check(State(got) == LoanState.Placed && !host.WantsBack(got), "a quiet loan stays placed");
+            host.AnswerLoan(got, LoanState.Settled);
+            Until(() => State(got) == LoanState.Settled, "settled");
+            guest.CloseLoan(got);
+        }
+
+        // The final answer is lost while the guest cannot be heard.
+        var lost = Offer(500);
+        Until(Arrive, "second offer");
+        host.AnswerLoan(got, LoanState.Placed, 8);
+        Until(() => State(lost.Id) == LoanState.Placed, "placed again");
+        host.AnswerLoan(got, LoanState.Settled);
+        Drain(guest);
+        Check(State(lost.Id) == LoanState.Placed, "answer was lost");
+        Until(() => State(lost.Id) == LoanState.Settled, "guest asks and learns the item was kept");
+        guest.CloseLoan(lost.Id);
+
+        // Asking back an item somebody kept cannot bring a second copy.
+        var back = Offer(500);
+        Until(Arrive, "third offer");
+        host.AnswerLoan(got, LoanState.Placed, 9);
+        Until(() => State(back.Id) == LoanState.Placed, "third placed");
+        guest.AskBack(back.Id);
+        Until(() => host.WantsBack(back.Id), "host hears the request");
+        Check(State(back.Id) == LoanState.Placed, "the guest waits for the answer");
+        host.AnswerLoan(back.Id, LoanState.Returned);
+        Until(() => State(back.Id) == LoanState.Returned, "returned");
+        guest.CloseLoan(back.Id);
+
+        // Withdrawn before the host used it.
+        hostReads = false;
+        var early = Offer(300);
+        guest.AskBack(early.Id);
+        for (int i = 0; i < 3; i++) Step();
+        hostReads = true;
+        Until(() => State(early.Id) == LoanState.Returned, "early withdrawal");
+        Check(!Arrive(), "withdrawn offer is never placed");
+        guest.CloseLoan(early.Id);
+        Check(!guest.Lend(Guid.NewGuid(), new byte[PoseSession.MaxLoan+1]) && !host.Lend(Guid.NewGuid(), new byte[4]), "offer limits");
+    }
+
+    // Reads and throws away what is waiting, as a lost packet would be.
+    static void Drain(PoseSession session)
+    {
+        var socket = (System.Net.Sockets.Socket)typeof(PoseSession).GetField("socket", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(session);
+        Thread.Sleep(5);
+        var bytes = new byte[2048];
+        while (socket.Poll(0, System.Net.Sockets.SelectMode.SelectRead)) { EndPoint from = new IPEndPoint(IPAddress.Loopback, 0); socket.ReceiveFrom(bytes, ref from); }
+    }
+
     static void OwnSaveDelivery()
     {
         var bind = new IPEndPoint(IPAddress.Loopback, 0);

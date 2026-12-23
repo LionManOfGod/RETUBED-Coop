@@ -141,6 +141,22 @@ namespace RetubedCoop
             return output.ToArray();
         }
 
+        internal static CompoundObjectState Unpack(byte[] data)
+        {
+            using var zip = new GZipStream(new MemoryStream(data), CompressionMode.Decompress);
+            using var output = new MemoryStream();
+            var buffer = new byte[16384];
+            for (int n; (n = zip.Read(buffer, 0, buffer.Length)) > 0;)
+            {
+                output.Write(buffer, 0, n);
+                if (output.Length > 8 * 1024 * 1024) throw new InvalidDataException("Oversized item.");
+            }
+            var item = JsonConvert.DeserializeObject<CompoundObjectState>(
+                Encoding.UTF8.GetString(output.ToArray()), SaveManager.GetJsonSettings());
+            if (!Sound(item)) throw new InvalidDataException("Damaged item.");
+            return item;
+        }
+
         internal static bool Receive(Guid delivery, byte[] data, SaveGuard guard)
         {
             if (!guard.RoomForItem) return false;
@@ -151,21 +167,7 @@ namespace RetubedCoop
 
         private static bool Receive(Guid delivery, byte[] data)
         {
-            try
-            {
-                using var zip = new GZipStream(new MemoryStream(data), CompressionMode.Decompress);
-                using var output = new MemoryStream();
-                var buffer = new byte[16384];
-                for (int n; (n = zip.Read(buffer, 0, buffer.Length)) > 0;)
-                {
-                    output.Write(buffer, 0, n);
-                    if (output.Length > 8 * 1024 * 1024) throw new InvalidDataException("Oversized item.");
-                }
-                var item = JsonConvert.DeserializeObject<CompoundObjectState>(
-                    Encoding.UTF8.GetString(output.ToArray()), SaveManager.GetJsonSettings());
-                if (!Sound(item)) throw new InvalidDataException("Damaged item.");
-                return Store(delivery, item);
-            }
+            try { return Store(delivery, Unpack(data)); }
             catch (Exception error)
             {
                 Debug.LogWarning("[OwnSave] The host is still holding an item. " + error.Message);

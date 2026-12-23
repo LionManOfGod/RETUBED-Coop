@@ -165,6 +165,7 @@ namespace RetubedCoop
             }
         }
 
+        internal static bool LiveGrenade(Interactable item) => GrenadeGrip.For(item.gameObject) is { State: not 0 };
         internal bool TrialCapVisible(uint id) => views[id].Grenade.Cap.TrialVisible;
 
         internal Vector3 TrialCapAxis(uint id) => views[id].Grenade.Cap.TrialAxis(views[id].Root);
