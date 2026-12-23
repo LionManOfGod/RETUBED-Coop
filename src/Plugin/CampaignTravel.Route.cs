@@ -51,6 +51,42 @@ namespace RetubedCoop
             return session.LevelSize == 0 ? 100 : session.LevelSize;
         }
 
+        // Facility Shuffle 1.15 can turn its features off. Bit 0 is the map order,
+        // which the route carries. The other bits travel with the level size.
+        private static Type ToggleType => ShuffleAssembly?.GetType("Toggles");
+        private static System.Reflection.FieldInfo SharedToggles => ToggleType?
+            .GetField("Shared",System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+
+        private static int HostLevelOptions()
+        {
+            var method = ToggleType?.GetMethod("Local",System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            return method == null ? 0 : (int)method.Invoke(null,null) >> 1;
+        }
+
+        // Negative lets Facility Shuffle use the local settings. A saved run
+        // keeps its map order even when the host has changed the setting since.
+        private static int SharedLevelToggles()
+        {
+            var c = active;
+            var session = c?.network;
+            if (session == null || session.Sandbox) return -1;
+            if (session.CampaignSeed.HasValue)
+                return session.LevelOptions << 1 | RouteToggle(session.CampaignOptions);
+            if (c.client || c.Transit?.SavedRoute is not uint saved) return -1;
+            return HostLevelOptions() << 1 | RouteToggle(saved);
+        }
+
+        private static int RouteToggle(uint route) => (route & CampaignRoute.Shuffled) == 0 ? 1 : 0;
+
+        // Every stage of an unshuffled run still holds one of its own maps.
+        private static bool NativeOrder(FacilityRun run)
+        {
+            var stages = Stages(run.config.GetCampaign());
+            var levels = run.bakedCampaign.SelectMany(b => b.levels).ToArray();
+            return levels.Length == stages.Length && !levels.Where((level,i) =>
+                !stages[i].GetLevels().Any(x => x.RefId == level.level.RefId)).Any();
+        }
+
         private FacilityBiome.Stage[] routeStages;
         private FacilityLevel[] routeLevels;
         private int routeCursor;
@@ -65,7 +101,7 @@ namespace RetubedCoop
             var stages = Stages(campaign);
             var levels = run.bakedCampaign.SelectMany(b => b.levels).ToArray();
             if (levels.Length != stages.Length) throw new InvalidOperationException("Incomplete host campaign.");
-            var order = ShuffleOrder(run);
+            var order = NativeOrder(run) ? null : ShuffleOrder(run);
             if (order != null)
             {
                 var native = new FacilityRun.Level[levels.Length];
@@ -102,7 +138,7 @@ namespace RetubedCoop
                 var run = new FacilityRun(config);
                 // The preview constructor bypasses Facility.StartRun and its
                 // postfix. Replay the reference swap only on this private run.
-                var order = ShuffleOrder(run);
+                var order = (route.Value & CampaignRoute.Shuffled) == 0 ? null : ShuffleOrder(run);
                 if (order != null)
                 {
                     var slots = run.bakedCampaign[0].levels;
@@ -122,8 +158,10 @@ namespace RetubedCoop
             if (catalog[CampaignRoute.Index(route,catalog.Length)] != campaign)
                 throw new InvalidOperationException("Campaign changed since departure.");
             var stages = Stages(campaign);
-            if (((route & CampaignRoute.Shuffled) != 0) !=
-                (ShuffleAssembly != null && campaign.biomes.Length == 1 && stages.Length == 6))
+            // Before its options existed, an installed Shuffle always reordered.
+            bool shuffled = (route & CampaignRoute.Shuffled) != 0;
+            bool available = ShuffleAssembly != null && campaign.biomes.Length == 1 && stages.Length == 6;
+            if (shuffled ? !available : available && ToggleType == null)
                 throw new InvalidOperationException("Use the original Facility Shuffle setting for this campaign.");
             var choices = stages.Select(s => s.GetLevels().ToArray()).ToArray();
             var indices = CampaignRoute.Unpack(route,catalog.Length,choices.Select(row => row.Length).ToArray());

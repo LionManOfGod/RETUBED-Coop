@@ -131,7 +131,7 @@ for ($i=0; $i -lt $logs.Count; $i++) {
             ($i -gt 0 -and ($routeAt -lt 0 -or $routeAt -ge $orderAt -or
                 (Test-Path -LiteralPath "$lab/PairGuest/profiles/$($profiles[$i])/coop/slot-1/run-history.json"))) -or
             $layout[0] -cnotmatch 'FLevel_Bunker1_InfectedReach rooms=' -or
-            @($text -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.13\.0\]$').Count -ne 1 -or
+            @($text -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.15\.0\]$').Count -ne 1 -or
             $text -cmatch '^\[(Error|Fatal)\s*:\s*Facility Shuffle\]') {
             throw "Unverified host Shuffle route in $($log.Name)."
         }

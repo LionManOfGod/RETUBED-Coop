@@ -35,7 +35,7 @@ function Write-RescueFixture([guid]$Fresh,[string]$Direction) {
         $path = Join-Path $logs ('player_' + $stamp.ToString('yyyyMMdd_HHmmss',[cultureinfo]::InvariantCulture) + '.log')
         $flag = if ($side -eq $Direction -or ($Direction -eq 'mixed' -and $side -eq 'Guest')) { 2 } else { 1 }
         $lines = @(
-            '[Info   :   BepInEx] Loading [Facility Shuffle 1.13.0]'
+            '[Info   :   BepInEx] Loading [Facility Shuffle 1.15.0]'
             '[Info   :Facility Shuffle] Facility Shuffle ready.'
             "[Recomp] user data folder (-recomp-userdata): $folder"
             "[Rescue] Hub role=$side local=$flag"
@@ -146,7 +146,7 @@ function Write-RescueFixture([guid]$Fresh,[string]$Direction) {
         $exceptions = 0
         if ($side -eq 'Guest') {
             switch ($problem) {
-                'version' { $lines[0] = $lines[0].Replace('1.13.0','1.11.0') }
+                'version' { $lines[0] = $lines[0].Replace('1.15.0','1.11.0') }
                 'plugin' { $lines += '[Error  : Facility Shuffle] failure' }
                 'noReady' { $lines = $lines -cne $lines[1] }
                 'wrongRoute' { $lines[4] = '[Campaign] Applying host route 1073741827' }

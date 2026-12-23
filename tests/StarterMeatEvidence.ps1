@@ -79,7 +79,7 @@ function Write-StarterFixture([guid]$Fresh,[string]$Direction) {
         $flag = if ($side -eq $Direction) { 2 } else { 1 }
         $lines = @(
             "[Recomp] user data folder (-recomp-userdata): $folder"
-            '[Info   :   BepInEx] Loading [Facility Shuffle 1.13.0]'
+            '[Info   :   BepInEx] Loading [Facility Shuffle 1.15.0]'
             '[Info   :Facility Shuffle] Facility Shuffle ready.'
             if (($shops -or $problem -eq 'probeDisabled') -and $problem -ne 'probeLate') { New-ShopInventory $Fresh $side }
             "[Starter] Hub role=$side local=$flag"
@@ -176,7 +176,7 @@ function Write-StarterFixture([guid]$Fresh,[string]$Direction) {
                 '^repeat(\d+)$' { $lines += $lines[[int]$Matches[1]] }
                 '^profile$' { $lines[0] += '-stale' }
                 '^plugin$' { $lines += '[Error  :Facility Shuffle] bad permutation' }
-                '^version$' { $lines[1] = $lines[1].Replace('1.13.0','1.11.0') }
+                '^version$' { $lines[1] = $lines[1].Replace('1.15.0','1.11.0') }
                 '^role$' { $lines = $lines -creplace 'role=Guest','role=Host' }
                 '^raw$' { $lines[-2] = $lines[-2].Replace('local=2','local=1') }
                 '^route$' { $lines = $lines -creplace '1073741825','1073741827' }

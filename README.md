@@ -256,7 +256,7 @@ See the [work and test plan](docs/Test-plan.md) for grouped checks and the [rema
 [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) changes
 the facility order each run and adds tiered loot. It is a separate download.
 
-With the normal **Play** button, add the same [1.14.1 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.14.1)
+With the normal **Play** button, add the same [1.15.0 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.15.0)
 through the launcher's mod list on **each PC**. Turn it on for everyone or off
 for everyone. A copy compiled from source has a different build ID and
 cannot join the release build.
@@ -268,6 +268,10 @@ uses the normal campaign controls. Each PC uses the host's seed and stage
 choices to generate the same shuffled route. Keep the switch on when
 rejoining or resuming. The launcher uses a separate plugin folder so a
 normal launch leaves Shuffle off. The co-op download excludes Shuffle.
+
+The host's Facility Shuffle options, level sizes and enemy settings apply to
+everyone. A resumed run keeps its map order even if the host has since changed
+that option.
 
 The host also supplies the starting blueprints on matching field vending
 chips. A station with different occupied sockets, apps or player-installed
@@ -1193,7 +1197,7 @@ Actual microphone capture, audible output and button conflicts need live tests.
    `RETUBED_Data/Managed/Footlong.dll`. Record the revision and host slot.
 3. In fresh shells both players run `./scripts/Start-Hub.ps1 -Voice PushToTalk`.
    For Facility Shuffle, both add `-FacilityShuffle` and use the same
-   1.14.1 DLL. Use the respawner station and six-digit code. Once the
+   1.15.0 DLL. Use the respawner station and six-digit code. Once the
    guest emerges, start a free campaign and check voice in both directions.
 4. Keep the host in the same level. Relaunch the guest with the same
    options and select **Rejoin level**. Record the gap since last tracking,

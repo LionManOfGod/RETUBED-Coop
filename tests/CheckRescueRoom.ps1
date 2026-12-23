@@ -121,7 +121,7 @@ function Read-RescueProof([string]$Role,[string]$Rescued,[string]$Profile,[hasht
     $effective = if ($eligible) { 1 } else { 2 }
     $shuffle = @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle |^\[Info\s*:\s*Facility Shuffle\] (Facility Shuffle ready|Seed )|^\[Campaign\] Applying host route ')
     if ($shuffle.Count -ne (3 + [int]($Role -eq 'Guest')) -or
-        $shuffle[0] -cnotmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.13\.0\]$' -or
+        $shuffle[0] -cnotmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.15\.0\]$' -or
         $shuffle[1] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Facility Shuffle ready\.$' -or
         ($Role -eq 'Guest' -and $shuffle[2] -cne '[Campaign] Applying host route 1073741825') -or
         $shuffle[-1] -cnotmatch ('^\[Info\s*:\s*Facility Shuffle\] Seed ' + $Seed + ': ' + $names + '$')) {

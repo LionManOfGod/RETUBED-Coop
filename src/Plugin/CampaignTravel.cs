@@ -35,6 +35,7 @@ namespace RetubedCoop
             smoke = trial;
             active = this;
             SharedSize?.SetValue(null,(Func<int>)SharedLevelSize);
+            SharedToggles?.SetValue(null,(Func<int>)SharedLevelToggles);
             this.wallets = wallets;
             stock = storage?.Stock;
             FacilityDrones.Install(patch,session,guest);
@@ -489,7 +490,7 @@ namespace RetubedCoop
             if (c == null || !__0.isMultiLevelRun) return;
             if (c.routeStages != null && c.routeCursor != c.routeStages.Length)
                 throw new InvalidOperationException("Native campaign skipped a host stage.");
-            var order = ShuffleOrder(Facility.Run);
+            var order = NativeOrder(Facility.Run) ? null : ShuffleOrder(Facility.Run);
             if (order != null) Debug.Log("[Campaign] Facility Shuffle order=" + string.Join(",",order));
             if (c.client || c.network.CampaignSeed.HasValue) return;
             if (c.Transit.Requested) c.Transit.RestoreRun();

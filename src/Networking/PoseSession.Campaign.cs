@@ -21,13 +21,21 @@ namespace RetubedCoop
         // Zero means the host has no size setting.
         private const int LevelSizeShift = 5;
         public int LevelSize => LevelSizeOf(RoomEligibility);
-        internal static int LevelSizeOf(uint stage) => (int)(stage >> LevelSizeShift) * 10;
+        internal static int LevelSizeOf(uint stage) => (int)(stage >> LevelSizeShift & 31u) * 10;
         internal static uint WithLevelSize(uint rooms,int percent) => rooms | (uint)(percent / 10) << LevelSizeShift;
         internal static bool ValidStageValue(uint stage)
         {
-            uint size = stage >> LevelSizeShift;
-            return size == 0 || (size >= 5 && size <= 20);
+            uint size = stage >> LevelSizeShift & 31u;
+            return stage >> LevelOptionsShift <= LevelOptionsMask && (size == 0 || (size >= 5 && size <= 20));
         }
+
+        // Then six bits for the Facility Shuffle options the host turned off.
+        // The route's Shuffle flag already says whether the map order changed.
+        private const int LevelOptionsShift = 10;
+        internal const uint LevelOptionsMask = 0x3fu;
+        public int LevelOptions => LevelOptionsOf(RoomEligibility);
+        internal static int LevelOptionsOf(uint stage) => (int)(stage >> LevelOptionsShift & LevelOptionsMask);
+        internal static uint WithLevelOptions(uint stage,int off) => stage | ((uint)off & LevelOptionsMask) << LevelOptionsShift;
         public bool RescueRoomEligible => (RoomEligibility & 1u) != 0;
         public bool StarterRoomEligible => (RoomEligibility & 2u) != 0;
         private readonly byte[] travel = new byte[TravelSize+20];

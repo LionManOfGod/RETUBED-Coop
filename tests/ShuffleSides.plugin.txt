@@ -1,0 +1,41 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using BepInEx;
+using BepInEx.Configuration;
+using Footlong;
+using HarmonyLib;
+
+// Lab only. Gives each player different Facility Shuffle options, then reports
+// what every level actually used. SHUFFLE_SIDES is "host,guest,resumed host".
+[BepInPlugin("local.retubed.shufflesides", "Shuffle Sides", "1.0.0")]
+[BepInDependency("local.retubed.facilityshuffle")]
+public sealed class ShuffleSides : BaseUnityPlugin
+{
+    static readonly string[] options = { "Shuffle map order", "Difficulty follows progress", "Tiered loot", "Gun rooms",
+        "Only new blueprints", "Keep taking blueprints", "Blueprint alarm" };
+    Facility last;
+    BaseUnityPlugin mod;
+
+    void Awake()
+    {
+        mod = BepInEx.Bootstrap.Chainloader.PluginInfos["local.retubed.facilityshuffle"].Instance;
+        var sides = (Environment.GetEnvironmentVariable("SHUFFLE_SIDES") ?? "0,0,0").Split(',').Select(int.Parse).ToArray();
+        bool guest = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_HOST"));
+        int off = sides[guest ? 1 : Environment.GetEnvironmentVariable("RETUBED_COOP_RESUME") == "1" ? 2 : 0];
+        for (int i = 0; i < options.Length; ++i) mod.Config[new ConfigDefinition("Options", options[i])].BoxedValue = (off & 1 << i) == 0;
+        Logger.LogInfo($"SIDES {(guest ? "guest" : "host")} chose off={off}");
+    }
+
+    void Update()
+    {
+        var facility = Singleton<Facility>.I;
+        if (!facility || facility == last || facility.State != Facility.GameState.Playing || !facility.levelGen.DoneGenerating) return;
+        last = facility;
+        var layouts = (Type[])AccessTools.Field(mod.GetType(), "layouts").GetValue(null);
+        var order = Facility.Run.bakedCampaign[0].levels.Select(l => Array.IndexOf(layouts, l.GetLevel().layout.GetType()));
+        var rooms = facility.levelGen.level.layout.rooms;
+        int sum = rooms.Aggregate(17, (h, r) => unchecked(h * 31 + r.position.x * 7 + r.position.y * 13 + r.profile.name.Sum(c => c)));
+        Logger.LogInfo($"SIDES level={Facility.Run.currentStage.stage} off={AccessTools.Field(mod.GetType(), "off").GetValue(null)} order={string.Concat(order)} rooms={rooms.Count} layout={sum:X8}");
+    }
+}

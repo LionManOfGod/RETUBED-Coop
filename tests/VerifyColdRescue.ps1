@@ -22,7 +22,7 @@ for ($i=0; $i -lt 3; $i++) {
     if ($id -eq [guid]::Empty -or ($id -eq $Profile) -ne ($i -lt 2) -or
         $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $expected" -or
         $text -match '^\[(?:Error|Fatal)\s*:\s*Facility Shuffle\]' -or
-        @($text -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.13\.0\]$').Count -ne 1) {
+        @($text -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.15\.0\]$').Count -ne 1) {
         throw "Invalid cold rescue installation or profile $i."
     }
     $lines = @($text -creplace '^\[Info\s*:\s*LionMan Coop\] ','')

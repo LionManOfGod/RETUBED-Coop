@@ -176,7 +176,7 @@ function Read-StarterProof([string]$Role,[string]$Rescued,[string]$Profile,[hash
     $level = 'extref://footlong.base/FLevel_Bunker1_UpperReach'
     $route = @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle |^\[Info\s*:\s*Facility Shuffle\] (Facility Shuffle ready|Seed )|^\[Campaign\] Applying host route ')
     if ($route.Count -ne (3 + [int]($Role -eq 'Guest')) -or
-        $route[0] -cnotmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.13\.0\]$' -or
+        $route[0] -cnotmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.15\.0\]$' -or
         $route[1] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Facility Shuffle ready\.$' -or
         ($Role -eq 'Guest' -and $route[2] -cne '[Campaign] Applying host route 1073741825') -or
         $route[-1] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Seed -2000510018: Upper Reach -> Habs -> Stilts -> Warehouses -> Offices -> Bridge$') {

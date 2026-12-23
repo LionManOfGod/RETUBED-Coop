@@ -98,7 +98,7 @@ function Read-HoardingProof([string]$Role,[string]$Rescued,[string]$Profile,[has
     $level = 'extref://footlong.base/FacilityLevel/FLevel_Bunker5_Stilts'
     $route = @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle |^\[Info\s*:\s*Facility Shuffle\] (Facility Shuffle ready|Seed )|^\[Campaign\] Applying host route ')
     if ($route.Count -ne (3 + [int]($Role -eq 'Guest')) -or
-        $route[0] -cnotmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.13\.0\]$' -or
+        $route[0] -cnotmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.15\.0\]$' -or
         $route[1] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Facility Shuffle ready\.$' -or
         ($Role -eq 'Guest' -and $route[2] -cne '[Campaign] Applying host route 1073741825') -or
         $route[-1] -cnotmatch ('^\[Info\s*:\s*Facility Shuffle\] Seed ' + $Seed + ': Stilts -> Habs -> Offices -> Upper Reach -> Warehouses -> Bridge$')) {

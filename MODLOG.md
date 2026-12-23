@@ -596,3 +596,12 @@ fired gun came back full. Both are fixed. Trials used two desktop games on one P
 
 The manifest names the GitHub repository, so the launcher can offer new releases.
 Nothing in the game changed. It does not connect to 0.7.0, because rooms compare builds.
+
+## Host Shuffle options (0.7.2, protocol 77)
+
+Facility Shuffle 1.15.0 can turn seven features off, and most of them change the
+level each PC builds. Six travel in bits 10 to 15 of the stage word beside the
+level size. The seventh, map order, is the route's existing Shuffled flag: clear
+now means the run kept the game's order, not that Shuffle is missing. A resumed
+run takes the order from its saved route. CheckShuffleOptions.ps1 gives host and
+guest opposite options and compares every level.
