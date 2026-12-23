@@ -559,3 +559,15 @@ appeared. In normal play the box now stays closed. Item states carry a sold
 flag, the guest draws its own tag and tear strip, and a full tear asks the host to
 open the box. Protocol 74. Two desktop games bought, tore open and stored items on both
 sides. `CheckOwnSaves.ps1 -Inventory` and `-Boxes` repeat that.
+
+## Shared facility hardware, manual guns and Hub items (0.5.0)
+
+Protocol 75. Alarms, lasers and fuses, turrets, breakables, exploding cans, wall
+machines, nanite growth, container contents, dropped packs and gravity and time
+storms now follow the host. Guests can take, fire, open and reload revolvers,
+bolt-actions and break-actions. A guest can put its own item down in the Hub for
+anyone to use; what nobody keeps goes home as it is.
+Loading a lent magazine into a lent gun used to lose the guest that magazine, and a
+fired gun came back full. Both are fixed. Trials used two desktop games on one PC.
+[Test history](docs/Test-history.md) lists them and
+[Remaining work](docs/Remaining-work.md) lists what is still unchecked.
