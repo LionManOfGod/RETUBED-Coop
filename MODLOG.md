@@ -582,3 +582,12 @@ fired gun came back full. Both are fixed. Trials used two desktop games on one P
 - Guests slide keycards in by hand. Door buttons click at once and accept a
   guest's shots.
 - Fixed: gear a guest sent up the extraction tube was lost in 0.5.0.
+
+## Real items everywhere (unreleased, protocol 77)
+
+- In the Hub a guest now holds the host's real guns and items, with the game's
+  own controls. They go back to the host unless the guest keeps them.
+- Coins, capsules, grenades, bought boxes and fuel cells are real items for
+  guests too, with the 5 m pull and native pockets.
+- Fixed: a guest lost what they carried in the Hub when a run started.
+- Fixed: since 0.6.0 a guest could not give an NPC an item in a facility.

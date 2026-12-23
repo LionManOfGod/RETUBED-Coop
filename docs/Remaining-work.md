@@ -45,27 +45,29 @@ needs two PCs or headsets.
 ## Differences from solo
 
 A December 23, 2026 review compared guest controls with game build 200599.
-Protocol 76 fixes the causes below. Desktop trials cover them on one PC. The
+Protocols 76 and 77 fix the causes below. Desktop trials cover them on one PC. The
 tasks stay open until somebody plays them on headsets.
 
 | What a guest noticed | Now | Task |
 | --- | --- | --- |
 | Packs could only be emptied with the trigger | The guest holds the real pack | G1.08 |
 | Loose loot was a picture of the host's item | The guest holds the real item | G1.09 |
-| Magazines, slides, bolts, cylinders and rounds used trigger gestures | Native controls in a facility. Shared guns in the Hub still use gestures | G3.09 |
-| Only some accessories could be fitted or removed | Every accessory in a facility | G3.10 |
-| Items snapped to a pocket within 14 cm. Two hip slots existed without a holster | Native storage, except for the items listed below | G1.11 |
-| Shared items had to be within 25 cm | The 5 m distance grab, except for the items listed below | G1.12 |
+| Magazines, slides, bolts, cylinders and rounds used trigger gestures | Native controls in facilities and the Hub | G3.09 |
+| Only some accessories could be fitted or removed | Every accessory | G3.10 |
+| Items snapped to a pocket within 14 cm. Two hip slots existed without a holster | Native storage | G1.11 |
+| Shared items had to be within 25 cm | The 5 m distance grab | G1.12 |
 | Own gear dropped in a facility was invisible to others | It is shared once put down | G1.10 |
 | The extraction grid pulled in a held item after 0.55 s | Placed by hand | E1.08 |
 | A matching keycard slid itself in | Slid by hand | E1.09 |
 | Door buttons gave a guest no click or spark, and shots at them did nothing | Both work | E1.10 |
 | Explosions used stand-in sparks and sound | The game's own effects | A1.08 |
+| Coins, capsules, grenades, bought boxes and fuel cells stayed with the host | The guest holds the real one. The host repeats what it does to the level | G1.09 |
+| A guest arrived in a run without the gear they carried in the Hub | It comes along | G1.09 |
 | Guests started with the free loadout | Each guest buys their own | C4.11 |
 
-Coins, capsules, grenades, shop boxes, containers with lids and breakable
-props still stay with the host while a guest holds them. They keep the 25 cm
-reach, 14 cm pocket snap and fallback hip slots.
+An unpaid shop box is the one item that stays the host's while a guest holds
+it, because the till has to see it. Containers with lids cannot be carried in
+solo either.
 
 Some differences are part of playing together and stay: one player's Slowmo
 slows everyone, difficulty and shop stock follow the host, a level's recycler

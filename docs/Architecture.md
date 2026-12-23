@@ -2099,7 +2099,7 @@ flag. The guest rebuilds the gun, captures it again and compares every byte.
 A type 38 notice also tells guests when an item shattered, so they can show
 the game's own pieces. The pieces are local decoration.
 
-## Items that change hands in a facility
+## Items that change hands
 
 Protocol 76 moves the real item to whoever holds it. `SharedItems.Movable`
 decides which items qualify. When a guest grips one, `Handovers` saves it
@@ -2127,6 +2127,44 @@ puts another down if that guest is gone for good.
 Types 73 and 74 are a guest's loadout purchase: seed, loadout hash and price,
 answered with paid or refused. The host checks the price against its own
 content, charges once per run and repeats the same answer to a retry.
+
+### The host's items in the Hub
+
+`Handovers` runs in the Hub as well since protocol 77. The host keeps its own
+item hidden but present (`HiddenItem`) while a guest has the copy, because
+nothing there may be lost. The guest reports what became of each part.
+
+| Case | Result |
+| --- | --- |
+| The guest puts it down | It is in the room again, and the hidden original goes |
+| The guest stores it or takes it into the run | The original goes, and the guest saves at once |
+| The guest leaves or the connection ends | The original reappears |
+| The guest bought it, or it was theirs before | It is theirs at once, with no original kept |
+
+### Items that act on the level
+
+`Handovers.Native` lets the guest's game do the handling and has the host do
+the effect once. Byte 28 of a type 69 item transfer holds the command.
+
+| Command | The guest | The host |
+| --- | --- | --- |
+| 205 Used | crushed a capsule | gives that player the effect |
+| 206 Blown | set off a grenade in the hand | restores it there and explodes it |
+| 207 Broken | broke a fuel cell or can | shares it, then breaks it after 250 ms so everybody sees the pieces |
+| 208 Paid | put a coin into a lock or cash machine | counts it, or drops the coin back if the lock opened meanwhile |
+| 209 Asked | is asked by an NPC what is in one hand | sent by the host as a type 71 gift |
+| 210 Shown | answers with that item | puts it in the guest's grip if the NPC wants it, otherwise returns it |
+
+The game does not save pulled pins, a missing lever, a turned cap or the time
+left. `Charge` adds them, and a cracked cell's health, between the header and
+the item record. The last header byte has their length. A live grenade is sent
+the moment it is let go. If it goes off while it is on its way, only the host's
+copy counts.
+
+Coins and rounds gather in the hand. While a guest grips one, free items of the
+same kind within 7 cm are requested too, or within 20 cm just after the grip.
+An unpaid box stays the host's: a distant pull moves it to the guest's hand and
+leases it there.
 
 ## Guest items in the Hub
 

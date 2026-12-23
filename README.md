@@ -527,12 +527,13 @@ The test repeats the valid contact with the guest marked down before
 allowing the standing guest to insert the card.
 Objectives, extraction and later levels can diverge.
 
-### Picking things up in a facility
+### Picking things up
 
-This needs 0.6.0 or later. Everybody needs the same version.
+This works in the Hub and in facilities. Everybody needs the same version.
 
-Loot, guns, magazines, accessories and packs work for a guest as they do
-solo. The real item moves to whoever picks it up, with everything inside
+Everything you can carry works for a guest as it does solo: loot, guns,
+magazines, accessories, packs, coins, capsules, grenades, bought boxes and
+fuel cells. The real item moves to whoever picks it up, with everything inside
 it. Use the game's own controls to fire, reload, attach parts, open a pack
 or put things into holsters, pockets and bags. Point at an item up to 5 m
 away to pull it to your hand. Let go of anything, including gear you brought
@@ -542,18 +543,16 @@ If a player's game closes or loses the connection for good, the items in
 their hands and bags go with them, as their own gear does. A keycard is put
 back where they left, because the others may need it.
 
-These still stay with the host while a guest holds them, because they act on
-the level: coins, capsules, grenades, shop boxes, containers with
-lids and breakable props. For those, use grip within 25 cm to pick one up
-and release within 14 cm of a pocket to store it. The nearest free pocket
-large enough wins. Grip near it to draw. Levels provide a fallback hip slot
-26 cm to either side and 62 cm below the headset where no holster is
-equipped. In the Hub only equipped pockets accept shared items.
-Losing tracking for over 350 ms drops the item.
+In the Hub, something the host owns stays theirs while you use it. Put it down
+and it is in the room again. Store it, or take it into a run, and it is yours.
+If you leave, it goes back to the host. A box you paid for is yours at once.
 
-To use a shared health capsule in a facility, hold it to your mouth or
-release and squeeze the trigger while gripping it. The holder heals over
-time. A downed teammate still needs a revive. Use the same controls for
+An unpaid shop box belongs to the shop until it is scanned. You can still pull
+it off the shelf from a distance. Containers with lids cannot be picked up, as
+in solo.
+
+Crush a capsule as you do solo. A health capsule heals the holder over
+time. A downed teammate still needs a revive. This also applies to
 Ghost, Shield, Float, Quad Damage, Infinite Ammo, Muscle Meat, Slowmo and Cleanse. Ghost sets AI perception range for
 the holder to zero. Shield reduces incoming co-op hitbox damage by 90%.
 Float halves the holder's gravity. Cleanse clears the holder's active effects.

@@ -2,6 +2,33 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 77 real items everywhere
+
+On December 23, 2026, build
+`FFB39698C008F32B54D297797EC7F43E345B8DDBDE1E5B526086E5E5E3424C39`
+ran with two desktop games on one PC and scripted hands. 23 of the 24 parts of
+the set passed. The travel trial did every step but its checker stopped at a
+base-game error from closing the game with a full hand. The checker now knows
+that exact trace there, and the repeat on the same build passed. Nothing here
+was checked on two PCs, over the internet or with a headset.
+
+- **Items that act on the level (G1.09, G1.12)** — With
+  `RETUBED_COOP_TRIAL_GUNS=things`, a guest pulled each item from a distance.
+  They gathered three coins in one hand, paid a 1,000 coin into a lock, crushed
+  a health capsule, threw a grenade with its pin out, set off a tech grenade and
+  broke a fuel cell. The host did each once, and nothing was left over.
+- **Shop boxes** — `CheckOwnSaves.ps1 -RealBoxes`: the guest pulled an unpaid
+  box off the shelf, scanned it, got the real box and tore its own zipper.
+- **NPCs and cash machines** — `-RealGive`: an NPC ignored a knife it did not
+  want, then took the guest's real one once and counted it. The guest paid a
+  host's coin into their own account.
+- **The host's items in the Hub** — `-Real` and `-RealLeave`: a guest used the
+  host's pistol, gave it back in parts, kept it, and carried a knife into the
+  run. When the guest quit instead, the host had the knife back.
+- **Not tried** — M84, No69 and ribbon grenades handed over half open, gathering
+  loose rounds, a coin refused by a lock that has just opened, and capsules,
+  grenades and fuel cells in the Hub.
+
 ## Protocol 76 original mechanics
 
 On December 23, 2026, build

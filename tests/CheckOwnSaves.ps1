@@ -173,7 +173,7 @@ foreach ($run in $runs) {
         if ($alone -and ($stack -match 'Footlong\.GridStorage\.RestoreStateAsync' -or
             $stack -match 'Footlong\.Throwable\.Throw .*\n.*MultiGrabInstance\.Dissolve')) { $native++; continue }
         # The game destroys the old hands before it drops what they hold.
-        if ($Real -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
+        if (($Real -or $Travel) -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
         $lines[$n]
     })
     if ($native) { "$($run.Role): $native known base-game scene errors" }
