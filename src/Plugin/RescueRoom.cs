@@ -77,7 +77,7 @@ namespace RetubedCoop
                 Transit?.ResumeStage == network.StageNumber;
             return resume
                 ? TransitEligibility.Restore(Transit.SavedRescueRoomEligible,Transit.SavedRoomEligibility,CaptureLiveEligibility)
-                : CaptureLiveEligibility();
+                : PoseSession.WithLevelSize(CaptureLiveEligibility(),HostLevelSize());
         }
 
         private static uint CaptureLiveEligibility()

@@ -9,7 +9,7 @@ namespace RetubedCoop
 {
     internal static class ShuffleRequirement
     {
-        private const string SupportedVersion = "1.12.0";
+        private const string SupportedVersion = "1.13.0";
 
         internal static void Verify()
         {

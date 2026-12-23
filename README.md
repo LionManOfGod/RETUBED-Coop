@@ -206,7 +206,7 @@ See the [work and test plan](docs/Test-plan.md) for grouped checks and the [rema
 [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) changes
 the facility order each run and adds tiered loot. It is a separate download.
 
-With the normal **Play** button, add the same [1.12.0 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.12.0)
+With the normal **Play** button, add the same [1.13.0 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.13.0)
 through the launcher's mod list on **each PC**. Turn it on for everyone or off
 for everyone. A copy compiled from source has a different build ID and
 cannot join the release build.
@@ -1113,7 +1113,7 @@ Actual microphone capture, audible output and button conflicts need live tests.
    `RETUBED_Data/Managed/Footlong.dll`. Record the revision and host slot.
 3. In fresh shells both players run `./scripts/Start-Hub.ps1 -Voice PushToTalk`.
    For Facility Shuffle, both add `-FacilityShuffle` and use the same
-   1.12.0 DLL. Use the respawner station and six-digit code. Once the
+   1.13.0 DLL. Use the respawner station and six-digit code. Once the
    guest emerges, start a free campaign and check voice in both directions.
 4. Keep the host in the same level. Relaunch the guest with the same
    options and select **Rejoin level**. Record the gap since last tracking,

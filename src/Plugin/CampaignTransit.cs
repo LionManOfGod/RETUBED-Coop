@@ -65,7 +65,7 @@ namespace RetubedCoop
             {
                 if (reader.TokenType == JsonToken.Null) return null;
                 if (reader.TokenType != JsonToken.Integer || reader.Value is not long value ||
-                    value < 0 || value > PoseSession.RoomEligibilityMask)
+                    value < 0 || value > uint.MaxValue || !PoseSession.ValidStageValue((uint)value))
                     throw new InvalidDataException("Invalid campaign room eligibility.");
                 return (uint)value;
             }

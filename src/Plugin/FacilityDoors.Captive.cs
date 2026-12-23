@@ -103,7 +103,7 @@ namespace RetubedCoop
 
         private void FindCaptive()
         {
-            if (session.Sandbox || session.RoomEligibility == 0) return;
+            if (session.Sandbox || (session.RoomEligibility & PoseSession.RoomEligibilityMask) == 0) return;
             var rooms = Singleton<Facility>.I.levelGen.level.layout.rooms;
             var talk = AccessTools.FieldRefAccess<TrappedNPC,SosigNPCConversationRuntime>("conversation");
             foreach (var room in rooms)

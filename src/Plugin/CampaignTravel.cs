@@ -34,6 +34,7 @@ namespace RetubedCoop
             client = guest;
             smoke = trial;
             active = this;
+            SharedSize?.SetValue(null,(Func<int>)SharedLevelSize);
             this.wallets = wallets;
             stock = storage?.Stock;
             FacilityDrones.Install(patch,session,guest);

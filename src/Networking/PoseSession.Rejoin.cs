@@ -262,7 +262,7 @@ namespace RetubedCoop
                 // First reply precedes native generation. The second still uses
                 // this word for the complete retained gear mask.
                 uint eligibility = PosePacket.Read(incoming,104);
-                if ((eligibility & ~RoomEligibilityMask) != 0) return false;
+                if (!ValidStageValue(eligibility)) return false;
                 RoomEligibility = eligibility;
                 AnchorSequence = PosePacket.Read(incoming, 48);
                 AnchorTime = PosePacket.Read(incoming, 52);

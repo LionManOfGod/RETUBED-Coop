@@ -10,10 +10,10 @@ namespace RetubedCoop
         {
             if (version < 1 || version > 4 || (version >= 3) != rescue.HasValue ||
                 (version == 4) != rooms.HasValue) return false;
-            if (rooms is uint mask && (mask > PoseSession.RoomEligibilityMask ||
+            if (rooms is uint mask && (!PoseSession.ValidStageValue(mask) ||
                 rescue != ((mask & 1u) != 0))) return false;
             if (!guest || version < 3) return true;
-            if (!hostRooms.HasValue || hostRooms.Value > PoseSession.RoomEligibilityMask) return false;
+            if (!hostRooms.HasValue || !PoseSession.ValidStageValue(hostRooms.Value)) return false;
             // v3 guests can only compare Canned Meat. Other bits come from Load.
             return rooms.HasValue ? rooms == hostRooms : rescue == ((hostRooms.Value & 1u) != 0);
         }

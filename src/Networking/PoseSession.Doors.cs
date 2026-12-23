@@ -10,7 +10,7 @@ namespace RetubedCoop
         public CaptiveSnapshot(uint known, uint freed, uint leaving = 0) { Known = known; Freed = freed; Leaving = leaving; }
         public bool? Canned => (Known & 1u) == 0 ? (bool?)null : (Freed & 1u) != 0;
 
-        internal bool Valid(uint eligibility) => (Known & ~eligibility) == 0 && (Freed & ~Known) == 0 && (Leaving & ~Freed) == 0;
+        internal bool Valid(uint eligibility) => (Known & ~(eligibility & PoseSession.RoomEligibilityMask)) == 0 && (Freed & ~Known) == 0 && (Leaving & ~Freed) == 0;
 
         // Retain Canned bits 8/9. The top byte holds merchant known and freed
         // nibbles, leaving the full 200-door and 200-coin capacities intact.

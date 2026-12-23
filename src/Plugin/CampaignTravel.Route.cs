@@ -28,6 +28,29 @@ namespace RetubedCoop
             return order;
         }
 
+        // Every PC builds the level itself, so guests use the host's size. The
+        // host reads it for the exact level being entered, since exits can skip.
+        private int HostLevelSize()
+        {
+            var method = ShuffleAssembly?.GetType("StageSize")?.GetMethod("Local",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            if (method == null) return 0;
+            var pointer = FindExit(network.TravelExit)?.Level?.pointer ?? Facility.Run.currentStage;
+            return (int)method.Invoke(null,new object[] { Facility.Run,pointer });
+        }
+
+        private static System.Reflection.FieldInfo SharedSize => ShuffleAssembly?.GetType("StageSize")?
+            .GetField("Shared",System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+
+        // Zero lets Facility Shuffle use the local setting outside a co-op run.
+        // A checkpoint from before sizes were shared used the game's own size.
+        private static int SharedLevelSize()
+        {
+            var session = active?.network;
+            if (session == null || !session.CampaignSeed.HasValue) return 0;
+            return session.LevelSize == 0 ? 100 : session.LevelSize;
+        }
+
         private FacilityBiome.Stage[] routeStages;
         private FacilityLevel[] routeLevels;
         private int routeCursor;

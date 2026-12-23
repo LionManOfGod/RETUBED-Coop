@@ -19,7 +19,7 @@ $selectedLogs = if ($FreshLogs) { $FreshLogs } else { $ReplayLogs }
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
 $baseline = $null
 
-# Independently reproduce Facility Shuffle 1.12.0's five movable floors.
+# Independently reproduce Facility Shuffle 1.13.0's five movable floors.
 # The sixth floor remains Bridge even when resuming partway through the run.
 function Get-ExpectedShuffleOrder([int]$Seed) {
     $random = [System.Random]::new(($Seed -bxor 0x53a7162d))
@@ -147,7 +147,7 @@ foreach ($role in @('Host','Guest')) {
             @($lines -cmatch '^\[Info\s*:\s*Facility Shuffle\] Facility Shuffle ready\.$').Count -ne 1 -or
             @($lines -match '^\[(Error|Fatal)\s*:\s*Facility Shuffle\]').Count -or
             $seeds.Count -ne 1 -or $seeds[0] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Seed (-?\d+): .+$') {
-            throw "Missing or failed $role Facility Shuffle 1.12.0 initialization or run."
+            throw "Missing or failed $role Facility Shuffle 1.13.0 initialization or run."
         }
         $shuffleSeed = [int]$Matches[1]
         $order = @(Get-ExpectedShuffleOrder $shuffleSeed)

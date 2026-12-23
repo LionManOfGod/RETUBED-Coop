@@ -40,6 +40,18 @@ static partial class Program
                 Check(Guest(4,bit,mask,host)==(mask==host),"exact v4 guest and host agreement");
         }
 
+        // Bits five and up hold the host's level size in steps of ten percent.
+        for (int percent=0;percent<=310;percent+=10)
+        {
+            uint word = PoseSession.WithLevelSize(0x15,percent);
+            bool good = percent == 0 || (percent >= 50 && percent <= 200);
+            Check(PoseSession.LevelSizeOf(word)==percent && (word & PoseSession.RoomEligibilityMask)==0x15 &&
+                PoseSession.ValidStageValue(word)==good && Valid(4,true,word)==good &&
+                Guest(4,true,word,word)==good && Guest(3,true,null,word)==good,"level size range");
+        }
+        Check(!Guest(4,true,PoseSession.WithLevelSize(1,150),PoseSession.WithLevelSize(1,100)),"guest checkpoint size must match host");
+        Check(!new CaptiveSnapshot(32,0).Valid(PoseSession.WithLevelSize(0,50)),"level size is not a captive");
+
         void Recover(int version,bool? rescue,uint? rooms,uint live,uint expected)
         {
             Check(Valid(version,rescue,rooms),"valid host recovery");
@@ -79,6 +91,8 @@ static partial class Program
         Recover(3,true,null,0x14,0x15);
         Recover(4,false,0,0x1f,0);
         Recover(4,true,0x19,0x06,0x19);
+        // Freeze the size before the first Load, then repeat it after a retry.
+        Recover(4,true,PoseSession.WithLevelSize(0x15,150),0,PoseSession.WithLevelSize(0x15,150));
         Console.WriteLine("PASS v1-v4 transit eligibility, legacy capture and exact guest Load agreement");
     }
 }

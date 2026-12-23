@@ -511,3 +511,14 @@ CheckOwnSaves.ps1 completed. The guest process was killed on the loading
 screen; the host continued, advanced, extracted, returned and started again.
 Base-game GridStorage errors appear when the stash screen is still filling
 at departure. It skips saving a partial page; stored item counts held.
+
+## Host level sizes (0.3.2)
+
+Facility Shuffle 1.13.0 has a size setting per level. Every PC generates the
+level itself, so the host's size travels in bits 5 to 9 of the stage word that
+Load, rejoin replies and checkpoints already carry. The host reads the size for
+the level being entered, because a coin exit can skip one. Enemies need nothing
+new: guests already remove their own copies.
+Two desktop games ran two levels with the host at 150% size and 100% enemies and
+the guest at 50% and 400%. Both built the same layouts at the host's size. The
+offline suite passed. Rejoin and checkpoint sizes are covered offline only.

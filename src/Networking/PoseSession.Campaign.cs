@@ -15,6 +15,19 @@ namespace RetubedCoop
         private const int EligibilityShift = 8;
         public Func<uint> CaptureRoomEligibility { get; set; }
         public uint RoomEligibility { get; private set; }
+
+        // The host's Facility Shuffle size uses the next bits, in steps of ten
+        // percent. Loads, rejoin replies and checkpoints all carry this word.
+        // Zero means the host has no size setting.
+        private const int LevelSizeShift = 5;
+        public int LevelSize => LevelSizeOf(RoomEligibility);
+        internal static int LevelSizeOf(uint stage) => (int)(stage >> LevelSizeShift) * 10;
+        internal static uint WithLevelSize(uint rooms,int percent) => rooms | (uint)(percent / 10) << LevelSizeShift;
+        internal static bool ValidStageValue(uint stage)
+        {
+            uint size = stage >> LevelSizeShift;
+            return size == 0 || (size >= 5 && size <= 20);
+        }
         public bool RescueRoomEligible => (RoomEligibility & 1u) != 0;
         public bool StarterRoomEligible => (RoomEligibility & 2u) != 0;
         private readonly byte[] travel = new byte[TravelSize+20];
@@ -150,7 +163,7 @@ namespace RetubedCoop
             // Freeze before the first transmission. A rescue during play affects
             // subsequent stages, never retransmissions or a current-stage rejoin.
             if (host == null) eligibility = Sandbox ? 0u : (CaptureRoomEligibility?.Invoke() ?? 0u);
-            if ((eligibility & ~RoomEligibilityMask) != 0)
+            if (!ValidStageValue(eligibility))
                 throw new InvalidOperationException("Unknown campaign room eligibility.");
             RoomEligibility = eligibility;
             ClearConversation();
@@ -210,7 +223,7 @@ namespace RetubedCoop
             uint control = PosePacket.Read(incoming, 32);
             uint eligibility = control >> EligibilityShift;
             var phase = (Travel)(control & 0xffu);
-            if ((eligibility & ~RoomEligibilityMask) != 0 ||
+            if (!ValidStageValue(eligibility) ||
                 (uint)phase < (uint)Travel.Load || (uint)phase > (uint)Travel.Loading ||
                 (eligibility != 0 && phase != Travel.Load)) return false;
             bool loading = CampaignSeed.HasValue && !Playing;
