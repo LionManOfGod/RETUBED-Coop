@@ -70,13 +70,21 @@ namespace RetubedCoop
             if (ownTrial != null)
             {
                 OwnTrialLeft(now);
-                simulate = OwnTrialPress(now);
+                simulate = OwnTrialReward(now) ?? OwnTrialPress(now);
             }
             bool ranges = session != null && !guest && campaign != null && session.PartyReady && !session.CampaignSeed.HasValue;
             string status = storage?.RewardsUnsaved == true ? "Save failed. Keep host open. Check disk." : message;
             if (menuShopWaitUntil != 0 && storage?.RewardsUnsaved != true)
                 status = "Release shop items and close shop dialogue.";
+            station.Asking = guest && session?.Guard.Asking == true;
+            if (station.Asking) status = session.Guard.Question;
             int action = station.Input(actor, session != null || discovery != null, status, simulate, ranges, canRejoin);
+            if (action == HubStation.KeepReward || action == HubStation.RefuseReward)
+            {
+                if (action == HubStation.KeepReward) session?.Guard.Accept();
+                else session?.Guard.Refuse();
+                return;
+            }
             if (HandleNetwork(action)) return;
             if (ranges && (action == HubStation.Range || action == HubStation.LargeRange))
             {

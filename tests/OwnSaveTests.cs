@@ -62,6 +62,46 @@ static partial class Program
         finally { Directory.Delete(folder, true); }
     }
 
+    // A host's totals are only requests to a guest's own save.
+    static void OwnSaveGuard()
+    {
+        var guard = new SaveGuard();
+        Check(guard.Pay(500, 0) == 0, "a host cannot take money nobody spent");
+        guard.Ask(30, 0);
+        Check(guard.Pay(100, 10) == 30 && guard.Pay(100, 20) == 0, "a charge stops at what was asked, once");
+        guard.Ask(40, 0);
+        Check(guard.Pay(15, 0) == 15 && guard.Pay(25, 0) == 25 && guard.Pay(1, 0) == 0, "a payment can arrive in parts");
+        guard.Ask(10, 0);
+        Check(guard.Pay(10, SaveGuard.PaymentMs + 1) == 0, "an old request expires");
+        guard.Ask(7UL, 20, 0);
+        guard.Ask(7UL, 900, 5);
+        Check(guard.Pay(900, 5) == 20, "a raised price is not paid");
+        guard.Ask(7UL, 20, 6);
+        Check(guard.Pay(20, 6) == 0, "one box is paid for once");
+        guard.Ask(-5, 0);
+        Check(guard.Pay(5, 0) == 0, "negative request");
+
+        Check(guard.Earn(4000) && guard.Earn(1000) && !guard.Holding, "ordinary rewards need no question");
+        Check(!guard.Earn(1) && guard.Asking && guard.Question.Contains("$1"), "many small rewards still reach the limit");
+        guard.Accept();
+        Check(!guard.Earn(2) && guard.Asking, "approval does not cover a larger reward");
+        guard.Accept();
+        Check(guard.Earn(2) && !guard.Holding && guard.Earn(100), "accepted reward and a fresh allowance");
+        Check(!guard.Experience(int.MaxValue) && guard.Materials(5), "limits are separate");
+        guard.Accept();
+        Check(!guard.Earn(1000000), "approving XP does not approve money");
+        guard.Refuse();
+        Check(!guard.Asking && guard.Holding && !guard.Earn(1000000) && !guard.Experience(int.MaxValue), "refused rewards stay out");
+        guard.Accept();
+        Check(!guard.Earn(1000000), "a refusal stands for the visit");
+
+        guard = new SaveGuard();
+        for (int i = 0; i < SaveGuard.ItemLimit; i++) { Check(guard.RoomForItem, "item allowance"); guard.StoredItem(); }
+        Check(!guard.RoomForItem && guard.Asking, "an item flood asks first");
+        guard.Accept();
+        Check(guard.RoomForItem && !guard.Holding, "accepted items");
+    }
+
     static void OwnSaveDelivery()
     {
         var bind = new IPEndPoint(IPAddress.Loopback, 0);

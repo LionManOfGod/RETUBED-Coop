@@ -12,13 +12,15 @@ namespace RetubedCoop
     {
         public readonly SosigExtruder Machine;
         private readonly RectTransform root;
-        private readonly Image[] buttons = new Image[EnterCode + 1];
+        private readonly Image[] buttons = new Image[RefuseReward + 1];
         private readonly TextMeshProUGUI status, header, networkLabel, openLabel, trust;
         private bool pressed, keypad;
         private string digits = "";
         public const int Host = 12, Join = 13, Disconnect = 14, Range = 15, LargeRange = 16, Rejoin = 17;
         public const int Network = 18, OpenTail = 19, RefreshTail = 20, Lan = 21;
         public const int FirstRoom = 22, RoomRows = 3, RoomBack = 25, EnterCode = 26;
+        public const int KeepReward = 27, RefuseReward = 28;
+        internal bool Asking { get; set; }
         private readonly RoomBrowser.Room[] rows = new RoomBrowser.Room[RoomRows];
         private bool roomPage;
         internal bool RoomPage => roomPage;
@@ -68,8 +70,10 @@ namespace RetubedCoop
             for (int i = 0; i < RoomRows; i++) Text(FirstRoom + i, 0, 65 - i * 80, 434, 68, "", 25);
             Text(RoomBack, -111, -175, 212, 68, "Back", 26);
             Text(EnterCode, 111, -175, 212, 68, "Enter code", 26);
-            // A host runs the shared campaign, so it decides what a guest earns or loses.
-            trust = Text(-1, 0, -234, 440, 56, "Only play with people you trust. A host can change your money, XP and items.", 20);
+            Text(KeepReward, 0, 50, 434, 84, "Add to my save", 28);
+            Text(RefuseReward, 0, -53, 434, 84, "Leave with host", 28);
+            // The host runs the shared campaign, so it decides what a guest earns.
+            trust = Text(-1, 0, -234, 440, 56, "Only play with people you trust. Very large rewards from a host ask you first.", 20);
             Draw(false, "Touch a button and pull the trigger");
             if (trial)
             {
@@ -131,6 +135,7 @@ namespace RetubedCoop
 
         private bool Enabled(int index, bool online)
         {
+            if (index >= KeepReward) return online;
             if (index == Disconnect || index == Range || index == LargeRange) return online;
             if (index >= FirstRoom && index < RoomBack) return !online && RoomAt(index)?.Compatible == true;
             if (NetworkBusy && (index == OpenTail || index == RefreshTail)) return false;
@@ -154,7 +159,7 @@ namespace RetubedCoop
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
-                b.gameObject.SetActive(i >= FirstRoom ? roomPage && (i >= RoomBack || RoomAt(i) != null) :
+                b.gameObject.SetActive(i >= KeepReward ? online && Asking : Asking && i != Disconnect ? false : i >= FirstRoom ? roomPage && (i >= RoomBack || RoomAt(i) != null) :
                     roomPage ? false : i == Network ? !online && !keypad && !ranges :
                     i > Network ? networkPage : networkPage ? false :
                     i == Rejoin ? showRejoin : i == Disconnect ? online && !keypad :

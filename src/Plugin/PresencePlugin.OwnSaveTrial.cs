@@ -16,7 +16,9 @@ namespace RetubedCoop
         private string ownTrial;
         private int ownStep, ownKey;
         private long ownAt;
-        private bool ownPaid, ownSeen;
+        private bool ownPaid, ownSeen, ownRefused;
+        private int ownCheat;
+        private long ownAsked;
         private int[] ownBefore;
 
         private void PrepareOwnTrial()
@@ -36,6 +38,27 @@ namespace RetubedCoop
             OwnSaves.Economy.Money, EconomyManager.CurrentMeat, EconomyManager.CurrentMetal, EconomyManager.CurrentMustard,
             ExperienceManager.CurrentExperience, OwnSaves.Inventory.DumpQueue.Count + OwnSaves.Inventory.InventoryPages.Sum(p => p.items.Count)
         };
+
+        // The guest refuses the dishonest reward first and accepts it after rejoining.
+        private int? OwnTrialReward(long now)
+        {
+            if (ownTrial != "guest" || session?.Guard.Asking != true || ownStep != 1 && ownStep != 6) { ownAsked = 0; return null; }
+            if (ownAsked == 0) ownAsked = now + 1000; // Let the question draw first.
+            if (now < ownAsked) return null;
+            ownBefore[4] = ExperienceManager.CurrentExperience; // A new save's own first task pays XP here.
+            if (!OwnTotals().SequenceEqual(ownBefore)) throw new InvalidOperationException("A held reward reached the save.");
+            if (ownStep == 6)
+            {
+                ownBefore[0] += 50000;
+                Debug.Log("[OwnTrial] PASS guest accepted the held reward.");
+                return HubStation.KeepReward;
+            }
+            StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.15f, station.Panel, "reward.png");
+            Debug.Log("[OwnTrial] PASS guest was asked: " + session.Guard.Question);
+            ownRefused = true;
+            ownAt = now + 3000;
+            return HubStation.RefuseReward;
+        }
 
         private int OwnTrialPress(long now)
         {
@@ -67,6 +90,7 @@ namespace RetubedCoop
                 if (!peer) return;
                 ownBefore = OwnTotals();
                 ownAt = now + 4000;
+                if (ownTrial == "guest") session.Guard.Ask(5, now);
                 Debug.Log($"[OwnTrial] {ownTrial} step={ownStep} before={string.Join(",", ownBefore)} wallet={session.LocalBalance}");
                 if (session.LocalBalance != ownBefore[0]) throw new InvalidOperationException("Co-op did not use this save's money.");
                 return;
@@ -91,14 +115,28 @@ namespace RetubedCoop
                     return;
                 }
                 Debug.Log($"[OwnTrial] PASS {ownTrial} save received every reward once: {string.Join(",", value)}");
+                ownBefore = value;
                 ownStep = 1;
-                ownAt = now + 3000;
+                // Let the guest's own approved payment expire before cheating.
+                ownAt = now + (ownTrial == "host" ? SaveGuard.PaymentMs + 2000 : 3000);
                 return;
             }
             if (ownStep == 1)
             {
                 if (now < ownAt) return;
-                if (ownTrial == "guest") { ownStep = 3; ownBefore = value; }
+                if (ownTrial == "guest")
+                {
+                    ownBefore[4] = value[4];
+                    if (!value.SequenceEqual(ownBefore)) throw new InvalidOperationException("A host changed this save without permission.");
+                    if (!ownRefused)
+                    {
+                        if (now > ownAt + 30000) throw new TimeoutException("The guest was never asked about the reward.");
+                        return;
+                    }
+                    Debug.Log("[OwnTrial] PASS guest kept its money after a false charge and a refused reward.");
+                    ownStep = 3;
+                }
+                else if (peer && ownCheat < 2) { storage.OwnSaveCheat(ownCheat++ == 0); ownAt = now + 2000; }
                 else if (!peer) { ownStep = 2; ownBefore = value; ownAt = now + 60000; }
                 return;
             }

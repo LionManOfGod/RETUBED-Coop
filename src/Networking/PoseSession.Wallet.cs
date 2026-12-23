@@ -12,6 +12,8 @@ namespace RetubedCoop
         internal Guid RewardId { get; private set; }
         internal Resources3 Earned { get; private set; }
         internal int EarnedXP { get; private set; }
+        // Guest only. What the host may do to this player's own save.
+        internal readonly SaveGuard Guard = new SaveGuard();
         private readonly byte[] walletPacket = new byte[BalanceSize];
         private uint walletSequence;
         public int LocalBalance { get; private set; }
@@ -33,6 +35,7 @@ namespace RetubedCoop
             PosePacket.Write(withdrawal, 48, LocalHealth?.Revision ?? 0);
             requestUntil = now + 450;
             retryAt = now;
+            Guard.Ask(amount, now);
             RetryWithdrawal(now);
             return true;
         }

@@ -103,6 +103,29 @@ namespace RetubedCoop
             return true;
         }
 
+        // A damaged record would stop the whole inventory page from loading.
+        private static bool Sound(CompoundObjectState item)
+        {
+            bool Real(float v) => !float.IsNaN(v) && Math.Abs(v) < 1000;
+            if (item?.Objects == null || item.Affixments == null || item.Objects.Count is 0 or > 256 || item.Affixments.Count > 256 ||
+                item.GridSize.x is < 1 or > 64 || item.GridSize.y is < 1 or > 64) return false;
+            foreach (var part in item.Objects)
+            {
+                if (part?.Components == null || !part.ItemDef.TryGetAsset<ItemDef>(out _)) return false;
+                var p = part.Transform.Position;
+                var q = part.Transform.Rotation;
+                if (!Real(p.x) || !Real(p.y) || !Real(p.z) || !Real(q.x) || !Real(q.y) || !Real(q.z) || !Real(q.w)) return false;
+                foreach (var state in part.Components)
+                    if (state?.Id == null || state.SerializedState == null) return false;
+            }
+            foreach (var link in item.Affixments)
+            {
+                if (link.ObjectIndices == null) return false;
+                foreach (int index in link.ObjectIndices) if (index < 0 || index >= item.Objects.Count) return false;
+            }
+            return true;
+        }
+
         internal static byte[] Pack(string json)
         {
             using var output = new MemoryStream();
@@ -114,7 +137,15 @@ namespace RetubedCoop
             return output.ToArray();
         }
 
-        internal static bool Receive(Guid delivery, byte[] data)
+        internal static bool Receive(Guid delivery, byte[] data, SaveGuard guard)
+        {
+            if (!guard.RoomForItem) return false;
+            if (!Receive(delivery, data)) return false;
+            guard.StoredItem();
+            return true;
+        }
+
+        private static bool Receive(Guid delivery, byte[] data)
         {
             try
             {
@@ -126,8 +157,10 @@ namespace RetubedCoop
                     output.Write(buffer, 0, n);
                     if (output.Length > 8 * 1024 * 1024) throw new InvalidDataException("Oversized item.");
                 }
-                return Store(delivery, JsonConvert.DeserializeObject<CompoundObjectState>(
-                    Encoding.UTF8.GetString(output.ToArray()), SaveManager.GetJsonSettings()));
+                var item = JsonConvert.DeserializeObject<CompoundObjectState>(
+                    Encoding.UTF8.GetString(output.ToArray()), SaveManager.GetJsonSettings());
+                if (!Sound(item)) throw new InvalidDataException("Damaged item.");
+                return Store(delivery, item);
             }
             catch (Exception error)
             {
@@ -164,16 +197,28 @@ namespace RetubedCoop
     // has applied. Nothing is taken back when the session ends.
     internal sealed class OwnRewards
     {
-        internal void Update(PoseSession session)
+        private readonly SaveGuard guard;
+        // A host needs no protection from its own campaign.
+        internal OwnRewards(SaveGuard guard) => this.guard = guard;
+
+        internal void Update(PoseSession session, long now)
         {
             if (session.Sandbox || SaveManager.CurrentProfileIndex < 0 || !Singleton<EconomyManager>.I) return;
             if (session.UploadScope != Guid.Empty && session.CashTotal is int total)
             {
                 var credit = OwnSaves.Ledger.Get(session.UploadScope);
-                if (total != credit.Cash)
+                long change = (long)total - credit.Cash;
+                if (guard?.Earn(Math.Max(0, change)) == false) change = 0;
+                if (change != 0)
                 {
+                    if (change < 0 && guard != null)
+                    {
+                        int paid = guard.Pay(-change, now);
+                        if (paid != -change) Debug.LogWarning($"[OwnSave] Refused a charge of {-change - paid} that this player did not make.");
+                        change = -paid;
+                    }
                     var economy = OwnSaves.Economy;
-                    long money = (long)economy.Money + total - credit.Cash;
+                    long money = economy.Money + change;
                     economy.Money = (int)Math.Max(0, Math.Min(int.MaxValue, money));
                     credit.Cash = total;
                     economy.SetDirty();
@@ -181,23 +226,23 @@ namespace RetubedCoop
                 }
             }
             if (session.RewardId == Guid.Empty) return;
-            var paid = OwnSaves.Ledger.Get(session.RewardId);
+            var received = OwnSaves.Ledger.Get(session.RewardId);
             var earned = session.Earned;
-            int meat = Math.Max(0, earned.Meat - paid.Meat), metal = Math.Max(0, earned.Metal - paid.Metal),
-                mustard = Math.Max(0, earned.Mustard - paid.Mustard);
-            if ((meat | metal | mustard) != 0)
+            int meat = Math.Max(0, earned.Meat - received.Meat), metal = Math.Max(0, earned.Metal - received.Metal),
+                mustard = Math.Max(0, earned.Mustard - received.Mustard);
+            if (guard?.Materials((long)meat + metal + mustard) != false && (meat | metal | mustard) != 0)
             {
-                paid.Meat += meat;
-                paid.Metal += metal;
-                paid.Mustard += mustard;
+                received.Meat += meat;
+                received.Metal += metal;
+                received.Mustard += mustard;
                 OwnSaves.Ledger.SetDirty();
                 EconomyManager.AddCurrency(new Currencies { Meat = meat, Metal = metal, Mustard = mustard });
             }
-            int xp = session.EarnedXP - paid.Experience;
+            int xp = session.EarnedXP - received.Experience;
             // A level-up needs the game's own reward display to be loaded.
-            if (xp > 0 && Singleton<ExperienceManager>.I && Singleton<ActivityTracker>.I)
+            if (Singleton<ExperienceManager>.I && Singleton<ActivityTracker>.I && guard?.Experience(xp) != false && xp > 0)
             {
-                paid.Experience += xp;
+                received.Experience += xp;
                 OwnSaves.Ledger.SetDirty();
                 ExperienceManager.AwardExperience(xp);
             }

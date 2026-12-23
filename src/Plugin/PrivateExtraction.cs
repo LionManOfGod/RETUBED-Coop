@@ -400,7 +400,9 @@ namespace RetubedCoop
         private readonly bool recallTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RECALL") == "1";
         private bool recalled;
         private bool sent;
-        private Vector3 point;
+        // The way out of the tube. Stations face any direction, with a wall behind.
+        private Vector3 point, outward = Vector3.forward;
+        private float Drawn(TrackedPose p) => Vector3.Dot(Position(p)-point,outward);
 
         private static int Extracted => ((IList)AccessTools.Field(typeof(Facility), "extractedLoot")
             .GetValue(Singleton<Facility>.I)).Count;
@@ -409,8 +411,9 @@ namespace RetubedCoop
         {
             if (started == 0 || completed != 0) return frame;
             if (returned != 0 && !checkedReturn) return shared.Request(frame, false, false);
-            var p = new TrackedPose(point.x, point.y, point.z + (drew && !sawDraw && shared.States().Any(
-                s => s.Owner == session.LocalId && withdrawn.Contains(s.Id)) ? .38f : 0), 0, 0, 0, 1);
+            var reach = point + outward * (drew && !sawDraw && shared.States().Any(
+                s => s.Owner == session.LocalId && withdrawn.Contains(s.Id)) ? .38f : 0);
+            var p = new TrackedPose(reach.x, reach.y, reach.z, 0, 0, 0, 1);
             if (tradedTrial)
             {
                 // Center the item, not the controller, over the grid once the
@@ -419,14 +422,15 @@ namespace RetubedCoop
                 if (held.Owner == session.LocalId && held.Hand == Side.Right && held.Sequence != tradeGripSequence)
                 {
                     tradeGripSequence = held.Sequence;
-                    var target = point - Vector3.forward * .12f;
+                    var target = point - outward * .12f;
                     tradeGripCorrection = Vector3.ClampMagnitude(tradeGripCorrection +
                         .4f * (target - Position(held.Pose)),.32f);
                 }
                 var hand = point + tradeGripCorrection;
                 p = new TrackedPose(hand.x,hand.y,hand.z,0,0,0,1);
             }
-            var eye = new TrackedPose(point.x, point.y + .35f, point.z + .3f, 0, 0, 0, 1);
+            var head = point + outward * .3f;
+            var eye = new TrackedPose(head.x, head.y + .35f, head.z, 0, 0, 0, 1);
             return shared.Request(new PoseFrame(frame.Sequence, frame.TimeMilliseconds, eye, p, p), false, true);
         }
 
@@ -539,7 +543,7 @@ namespace RetubedCoop
             {
                 tradeSample = now + 1500;
                 var view = shared.States().FirstOrDefault(s => s.Id == id);
-                float distance = view.Id == 0 ? -1 : Vector3.Distance(Position(view.Pose),point-Vector3.forward*.15f);
+                float distance = view.Id == 0 ? -1 : Vector3.Distance(Position(view.Pose),point-outward*.15f);
                 Debug.Log($"[Tube] Purchase id={view.Id} hand={view.Hand} epoch={view.Epoch} distance={distance:F3} candidate={candidate} withdrawn={withdrawn.Contains(id)} transfer={session.Transferring}");
             }
             if (id != trialGun || returned != 0)
@@ -614,7 +618,8 @@ namespace RetubedCoop
                 baseline = Extracted;
                 if (guest && !tradedTrial) Fill(c, trialGun == 0 ? items[shared.States().Single(s => s.Id == id).Content] :
                     items.TrialItem("extref://footlong.base/MetalContainer_Small"));
-                point = c.GetComponentInChildren<GridStorage>().transform.position + Vector3.forward * .15f;
+                outward = Vector3.ProjectOnPlane(station.transform.forward,Vector3.up).normalized;
+                point = c.GetComponentInChildren<GridStorage>().transform.position + outward * .15f;
                 Debug.Log($"[Tube] Testing pack {id} at {point}");
             }
             if (now - started > 18000) throw new TimeoutException($"Tube failed candidate={candidate} completed={completed} sent={sent} extracted={Extracted}");
@@ -632,7 +637,7 @@ namespace RetubedCoop
                 Debug.Log("[Tube] PASS full grid returned pack id=" + id);
             }
             if (drew && !sawDraw && shared.States().Any(s => s.Id == id && s.Owner != 0 &&
-                (s.Owner == session.LocalId) == guest && Position(s.Pose).z > point.z + .25f))
+                (s.Owner == session.LocalId) == guest && Drawn(s.Pose) > .25f))
             {
                 if (trialGun != 0 && !shared.States().Any(s => s.Id == id && HandoffTrial.Equipped(s)))
                     throw new InvalidOperationException("Pistol changed on grid withdrawal.");

@@ -330,7 +330,8 @@ namespace RetubedCoop
                     ownSlot = SaveManager.CurrentProfileIndex;
                     session.OwnCash = OwnSaves.Cash;
                     session.HasDelivery = OwnSaves.Has;
-                    session.StoreDelivery = OwnSaves.Receive;
+                    var guard = session.Guard;
+                    session.StoreDelivery = (delivery, record) => OwnSaves.Receive(delivery, record, guard);
                 }
                 session.SetProfile(profile,data);
                 var transit = new CampaignTransit(guest ? data : Path.Combine(data,"slot-" + slot),
@@ -339,7 +340,7 @@ namespace RetubedCoop
                 campaign.Transit = transit;
                 // A guest's own tasks keep paying that guest through the game.
                 if (!OwnSaves.Active || !guest) rewards = new OrderRewards(session, storage, orders);
-                if (OwnSaves.Active) ownRewards = new OwnRewards();
+                if (OwnSaves.Active) ownRewards = new OwnRewards(guest ? session.Guard : null);
                 else personal = new PersonalRewards(data);
                 if (!guest) session.Departing += now =>
                 {
@@ -1011,7 +1012,7 @@ namespace RetubedCoop
                     if (!guest && TradePark) tradePark.Update(session,storage,shared,now);
                     bank?.Update(now);
                     personal?.Update(session);
-                    ownRewards?.Update(session);
+                    ownRewards?.Update(session, now);
                     storage?.DeliverLocal(now);
                     UpdateOwnTrial(now);
                     if (session == null) return; // The trial closed its room.

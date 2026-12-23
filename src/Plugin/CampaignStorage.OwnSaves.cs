@@ -113,6 +113,15 @@ namespace RetubedCoop
             }
         }
 
+        // What a cheating host could report: a charge nobody made, then a windfall.
+        internal void OwnSaveCheat(bool charge)
+        {
+            var guest = session.RewardGuests().Single();
+            if (!(charge ? wallets.Withdraw(guest, 3, () => true) : wallets.Deposit(guest, uint.MaxValue - 5, 50000)))
+                throw new InvalidOperationException("Could not stage a dishonest host.");
+            session.PublishBalances(wallets);
+        }
+
         internal void OwnSaveTrial(CombatItems items, Vector3 position)
         {
             var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/MetalContainer_Small"), position, Quaternion.identity);

@@ -110,6 +110,7 @@ namespace RetubedCoop
             PosePacket.Write(choice, 40, item);
             PosePacket.Write(choice, 44, epoch);
             PosePacket.Write(choice,48,StashRevision);
+            if (action == BuyItem) Guard.Ask((int)epoch, now); // A purchase carries its price here.
             pendingChoice = true;
             nextChoice = 0;
             return true;

@@ -124,6 +124,7 @@ namespace RetubedCoop
                     }
                     if (handheld) break;
                     var till = tills.First(x => x.store == box.store && x.type == StoreCheckOut.Type.Static);
+                    Debug.Log("[Store] Host counters " + string.Join(" ",tills.Where(x => x && x.type == StoreCheckOut.Type.Static).Select(x => $"{x.isActiveAndEnabled}{ScanPoint(x)}")));
                     movedTill = till;
                     originalPoint = till.transform.position;
                     originalTurn = till.transform.rotation;
@@ -137,6 +138,14 @@ namespace RetubedCoop
                     Debug.Log($"[Store] Testing box={target} product={product} price={price} aligned={Matches(till,box)} denied={box.store.DisallowCheckout()}");
                     break;
                 }
+            }
+            // The host's trial brings its counter to the box. Do the same here.
+            if (guest && !handheld && !movedTill && target != 0 && shared.States().Any(x => x.Id == target && x.Owner == session.LocalId))
+            {
+                var state = shared.States().First(x => x.Id == target);
+                movedTill = tills.First(x => x && x.isActiveAndEnabled && x.type == StoreCheckOut.Type.Static);
+                Debug.Log("[Store] Guest counters " + string.Join(" ",tills.Where(x => x && x.type == StoreCheckOut.Type.Static).Select(x => $"{x.isActiveAndEnabled}{ScanPoint(x)}")));
+                movedTill.transform.position += new Vector3(state.Pose.X,state.Pose.Y,state.Pose.Z)-ScanPoint(movedTill);
             }
             if (!funded || session.LocalBalance != 0 || (guest ? !shared.Retired(target) : shared.FindBody(target) != null)) return;
             var products = shared.States().Where(x => x.Content == product).ToArray();
@@ -183,6 +192,7 @@ namespace RetubedCoop
             if (products[0].Owner != 0 && (guest ? products[0].Owner == session.LocalId : products[0].Owner != session.LocalId)) collected = true;
             if (!collected || products[0].Owner != 0) return;
             if (!guest) VerifyReload();
+            else if (session.Guard.Pay(price,now) != price) throw new InvalidOperationException("The guest's save would refuse this purchase.");
             Debug.Log($"[Store] PASS checkout box={target} product={product} item={products[0].Id} price={price}");
             Verified = true;
         }

@@ -123,8 +123,9 @@ namespace RetubedCoop
                 foreach (var box in stock) if (box) box.UpdatePriceDisplay();
             }
             if (trial && ready && !Verified) Inspect();
-            if (guest || now < nextScan) return;
+            if (now < nextScan) return;
             nextScan = now+50;
+            if (guest) { NoteCounter(); return; }
             foreach (var box in stock)
             {
                 if (!box || pending.Contains(box)) continue;
@@ -138,6 +139,31 @@ namespace RetubedCoop
                     break;
                 }
             }
+        }
+
+        // The host charges for a box held at a counter without a request, so
+        // this player's own save has to expect that payment.
+        private void NoteCounter()
+        {
+            foreach (var s in shared.States())
+            {
+                if (s.Stock.Product == 0 || s.Owner != session.LocalId) continue;
+                var box = new Vector3(s.Pose.X,s.Pose.Y,s.Pose.Z);
+                foreach (var till in tills)
+                    if (till && till.isActiveAndEnabled && till.type == StoreCheckOut.Type.Static &&
+                        Vector3.Distance(ScanPoint(till),box) < 1f)
+                    {
+                        session.AskToBuy(s.Id,s.Stock.Price,now);
+                        break;
+                    }
+            }
+        }
+
+        private static Vector3 ScanPoint(StoreCheckOut till)
+        {
+            var volume = (Volume)scanVolume.GetValue(till);
+            return volume ? volume.transform.TransformPoint(volume.shape == Volume.Shape.Box
+                ? volume.boxBounds.center : volume.shapeCenter) : till.transform.position;
         }
 
         private bool BuyerAdmitted(ulong buyer) => buyer == session.LocalId ||

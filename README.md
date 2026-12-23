@@ -7,9 +7,9 @@ equipment, share supported weapons and use proximity voice and pings.
 
 **Unofficial.** Made by LionManOfGod. Not part of RETUBED or endorsed by its author.
 
-> **Only play with people you trust.** The host runs the shared game, so a
-> host can change a guest's money, XP and items. The mod backs up your save
-> before the first room of each launch.
+> **Only play with people you trust.** The host runs the shared game and
+> decides what guests earn. Your own game [limits what a host can do to your
+> save](#what-a-host-can-change) and backs it up before the first room of each launch.
 
 **Network use.** The mod is idle on the network until you open the join screen or a
 [room](#what-the-mod-sends). It uses your LAN or Tailscale and can start the Tailscale app.
@@ -47,6 +47,19 @@ mods load as usual.
   mod off in the launcher's mod list to remove it completely.
 
 The lab scripts below still use separate disposable or co-op profiles.
+
+## What a host can change
+
+Your game, not the host's, writes your save. As a guest:
+
+- **Nothing is taken without you** — Money only leaves for something you started: a purchase,
+  a withdrawal or a trade. Any other charge is refused. A host cannot remove items, materials or XP.
+- **Large rewards ask first** — Above $5,000, 1,000 materials, 5,000 XP or 60 items in a
+  visit, the Hub station asks you to add the reward or leave it with the host.
+- **Damaged items are refused** — An item that would not load stays with the host.
+- **Still up to the host** — Smaller rewards are added as reported, so a dishonest host can give you
+  more or less than you earned. Purchase approvals last 15 seconds. Within that time, a host could
+  charge up to the amount you agreed to and not deliver.
 
 ## What the mod sends
 
@@ -234,7 +247,7 @@ See the [work and test plan](docs/Test-plan.md) for grouped checks and the [rema
 [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) changes
 the facility order each run and adds tiered loot. It is a separate download.
 
-With the normal **Play** button, add the same [1.13.0 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.13.0)
+With the normal **Play** button, add the same [1.14.0 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.14.0)
 through the launcher's mod list on **each PC**. Turn it on for everyone or off
 for everyone. A copy compiled from source has a different build ID and
 cannot join the release build.
@@ -1138,7 +1151,7 @@ Actual microphone capture, audible output and button conflicts need live tests.
    `RETUBED_Data/Managed/Footlong.dll`. Record the revision and host slot.
 3. In fresh shells both players run `./scripts/Start-Hub.ps1 -Voice PushToTalk`.
    For Facility Shuffle, both add `-FacilityShuffle` and use the same
-   1.13.0 DLL. Use the respawner station and six-digit code. Once the
+   1.14.0 DLL. Use the respawner station and six-digit code. Once the
    guest emerges, start a free campaign and check voice in both directions.
 4. Keep the host in the same level. Relaunch the guest with the same
    options and select **Rejoin level**. Record the gap since last tracking,

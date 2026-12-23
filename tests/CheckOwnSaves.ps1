@@ -111,7 +111,7 @@ foreach ($run in $runs) {
     if ($alone) { $wanted = @("PASS $($run.Role) started a level alone","PASS $($run.Role) reached the next level alone","PASS $($run.Role) returned to an open room alone") }
     if ($run.Role -eq 'leaver-host') { $wanted += 'PASS leaver-host started again alone','Continuing without a guest who stopped responding' }
     if ($run.Role -eq 'leaver-guest') { $wanted = @('PASS leaver-guest quit while loading') }
-    if ($run.Role -eq 'guest') { $wanted += 'PASS leaving co-op kept every reward' }
+    if ($run.Role -eq 'guest') { $wanted += 'PASS leaving co-op kept every reward','PASS guest was asked: Large reward from the host: $50,000','PASS guest kept its money after a false charge and a refused reward','PASS guest accepted the held reward','Refused a charge of 3' }
     if ($Rooms -and $run.Role -eq 'guest') { $wanted += 'PASS guest sees an open room' }
     foreach ($text in $wanted) { if (!($lines -match [regex]::Escape($text))) { $failed += "$($run.Role): missing '$text'" } }
     $native = 0

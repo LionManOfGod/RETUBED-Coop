@@ -531,5 +531,13 @@ Downloads. RoomExchange now proves the code on both sides and SecureLink
 encrypts all game traffic. The installer launch is gone. The mod is now
 LionMan Coop, ID lionmanofgod.coop, and refuses to load beside org.retubed.coop.
 Save folders keep their retubed.coop name so existing progress still loads.
-A host can still change a guest's money, XP and items, because the host runs the
-campaign. The station, manifest and README warn about it.
+The host runs the campaign, so a guest's game now treats its totals as requests.
+SaveGuard pays a charge only against a purchase, withdrawal or trade the guest
+started in the last 15 seconds, asks before large rewards and checks each
+delivered item. Two desktop games ran a host that sent a false $3 charge and
+$50,000: the charge was refused, and the money waited until the guest accepted it.
+Counter and hand scanner purchases still completed. A host can still
+misreport ordinary rewards, so the trust warning stays.
+The tube trial always pulled the item along world +Z, into the wall behind
+stations facing the other way. It now pulls the way the station faces. Seed
+1255314201, which failed every time, and seed 736228739 both pass.

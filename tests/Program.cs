@@ -1281,6 +1281,7 @@ static partial class Program
         Accounts();
         OwnSaveCash();
         OwnSaveDelivery();
+        OwnSaveGuard();
         GuestTicketTests();
         GuestRejoinTests();
         DownedInteractions();

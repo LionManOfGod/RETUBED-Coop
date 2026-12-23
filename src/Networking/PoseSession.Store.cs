@@ -20,6 +20,10 @@ namespace RetubedCoop
                 ItemLease.DistanceSquared(left ? frame.RightHand : frame.LeftHand,scanner) <= .16f;
         }
 
+        // This player is buying a box, by hand scanner or at a counter.
+        internal void AskToBuy(uint box,int price,long now) =>
+            Guard.Ask((ulong)(uint)StageNumber << 32 | box,price,now);
+
         public bool ScanOffer(uint box,uint epoch,int price,TrackedPose scanner,long now)
         {
             if (host == null || !CampaignEnabled || Sandbox || !CanInteract(LocalId) || price < 0 || now < scanUntil ||
@@ -32,6 +36,7 @@ namespace RetubedCoop
             PosePacket.Write(scanPacket,48,(uint)price);
             PosePacket.WritePose(scanPacket,52,scanner);
             PosePacket.Write(scanPacket, 80, LocalHealth?.Revision ?? 0);
+            AskToBuy(box,price,now);
             scanUntil = now+300;
             scanRetry = now;
             RetryScan(now);

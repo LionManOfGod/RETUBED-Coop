@@ -1773,7 +1773,12 @@ the session ID. HubDiscovery releases that ID only after RoomExchange, a
 CPace-style key exchange over the 2048-bit MODP group, proves the guest knows
 the room code. The guest proves first, so a host counts wrong codes and stops
 at 100. Everyone in a room shares the session keys. They keep outsiders out
-and do not separate guests or limit what the host can do.
+and do not separate guests. Limits on the host are in the guest's own game:
+OwnRewards passes the host's running totals through SaveGuard before writing the
+guest's save. A falling cash total is paid only against amounts from Withdraw,
+ScanOffer, BuyItem or a box held at a counter, each valid for 15 seconds and
+used once. An unpaid remainder is recorded in the ledger so it is not charged later.
+Rises above the visit limits stay unapplied, and are offered again on the next visit.
 
 A fresh guest process can check a saved facility before loading it.
 Types 52 and 53 are 140 bytes each. The guest header and fresh 16-byte
