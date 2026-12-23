@@ -133,7 +133,7 @@ namespace RetubedCoop
         internal void OwnSaveTrial(CombatItems items, Vector3 position)
         {
             var fixture = Items.SpawnItem(items.TrialItem("extref://footlong.base/" +
-                (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") == "1" ? "M3TrenchKnife" : "MetalContainer_Small")), position, Quaternion.identity);
+                (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") is "1" or "travel" ? "M3TrenchKnife" : "MetalContainer_Small")), position, Quaternion.identity);
             string record;
             try { record = JsonConvert.SerializeObject(ObjectSerialization.SaveObjectState(fixture), SaveManager.GetJsonSettings()); }
             finally { UnityEngine.Object.Destroy(fixture); }

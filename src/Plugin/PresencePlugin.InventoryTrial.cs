@@ -12,7 +12,8 @@ namespace RetubedCoop
         // Both players use the game's own Hub inventory by hand in one room.
         // Each takes an item out and puts it back. The host then takes one out
         // for good, and the guest stores that shared item in its own save.
-        private readonly bool inventoryTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") is "1" or "shop";
+        private readonly bool inventoryTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") is "1" or "shop" or "travel";
+        private readonly bool travelTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") == "travel";
         private readonly bool boxTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") == "shop";
         private InVentO invento;
         private Interactable inventoryItem;
@@ -48,6 +49,7 @@ namespace RetubedCoop
                 player.LeftInteractionHand.collider = player.RightInteractionHand.collider = null;
             }
             if (ownStep == 20 && boxTrial) { ownStep = ownTrial == "host" ? 40 : 60; }
+            if (ownStep >= 80) { UpdateTravelTrial(now); return; }
             if (ownStep >= 40) { UpdateBoxTrial(now); return; }
             var hand = player.RightInteractionHand;
             var grid = HubInventory.Grid(invento);
@@ -148,9 +150,11 @@ namespace RetubedCoop
                     break;
                 case 32: // Guest: the host has it and everybody sees one item.
                     inventoryShared = hubLoans.SharedId(inventoryItem);
-                    if (inventoryShared == 0 || hubLoans.Hidden != 1 || !shared.States().Any(s => s.Id == inventoryShared && s.Owner == 0)) return;
+                    if (inventoryShared == 0 || hubLoans.Hidden != (travelTrial ? lendRound : 1) || !shared.States().Any(s => s.Id == inventoryShared && s.Owner == 0)) return;
                     if (inventoryItem.GetComponentsInChildren<Renderer>().Any(r => r.enabled)) throw new InvalidOperationException("The guest sees two items.");
                     Debug.Log($"[OwnTrial] PASS guest item is shared as {inventoryShared}.");
+                    if (travelTrial && lendRound == 1) { lendRound = 2; inventoryShared = 0; InventoryStep(21, now, 1000, "left one on the floor"); break; }
+                    if (travelTrial) { inventoryPressed = true; InventoryStep(80, now, 0, "reaches for the other"); break; }
                     if (lendRound == 1) { ownKey = 0; InventoryStep(25, now, 1500, "takes it back by hand"); }
                     else InventoryStep(lendRound == 2 ? 33 : 34, now, lendRound == 2 ? 0 : 1500, "leaves it");
                     break;
@@ -178,6 +182,7 @@ namespace RetubedCoop
                     if (hubLoans.Placed < 2) { ownAt = Math.Max(ownAt, now - 1000); if (++ownKey > 6000) throw new TimeoutException("The guest never lent an item."); return; }
                     if (!lendSeen) { lendSeen = true; ownAt = now + 3000; return; } // The guest looks at it first.
                     inventoryItem = hubLoans.LastCopy;
+                    if (travelTrial) { InventoryStep(81, now, 0, "waiting for the guest to hold one"); break; }
                     if (!inventoryItem) throw new InvalidOperationException("The lent item is missing.");
                     hand.doNotDrop.Set(60);
                     hand.DistanceGrab(inventoryItem.throwable, InteractionHand.GrabInput.Grip);
@@ -239,6 +244,48 @@ namespace RetubedCoop
             }
         }
 
+        // The run starts while one lent item lies on the floor and the guest holds
+        // the other. The first belongs in the guest's save, the second in the run.
+        private void UpdateTravelTrial(long now)
+        {
+            bool mine = shared.States().Any(s => s.Owner == session.LocalId);
+            switch (ownStep)
+            {
+                case 80: // Guest
+                    if (!session.Playing)
+                    {
+                        if (now > ownAt + 20000 && !mine) throw new TimeoutException("The guest never held the item.");
+                        ownAt = Math.Max(ownAt, now - 20000);
+                        return;
+                    }
+                    InventoryStep(82, now, 4000, "arrived in the run");
+                    break;
+                case 81: // Host
+                    if (session.CampaignSeed.HasValue && !session.Playing) return;
+                    if (session.Playing) { InventoryStep(83, now, 2000, "arrived in the run"); break; }
+                    if (shared.CurrentHolder(inventoryItem, now) == 0) { ownKey = 0; return; }
+                    if (++ownKey < 90) return;
+                    ownKey = int.MinValue;
+                    if (hubLoans.Copies != 2) throw new InvalidOperationException("Both lent items should still be open.");
+                    campaign.StartOwnTrial();
+                    break;
+                case 82:
+                    NeedStored(ownBefore[5] + 1);
+                    if (!mine) return;
+                    Debug.Log("[OwnTrial] PASS guest kept the item on the floor and carried the other into the run.");
+                    Debug.Log($"[OwnTrial] PASS guest finished with stored={StoredItems()}");
+                    FinishAloneTrial();
+                    break;
+                case 83:
+                    NeedStored(ownBefore[5]);
+                    if (session.Tracks.Count != 0) { ownAt = Math.Max(ownAt, now - 1000); return; }
+                    Debug.Log("[OwnTrial] PASS host stored none of the guest's items.");
+                    Debug.Log($"[OwnTrial] PASS host finished with stored={StoredItems()}");
+                    FinishAloneTrial();
+                    break;
+            }
+        }
+
         private void ApproachInventory()
         {
             var volume = AccessTools.Field(typeof(InVentO), "openVolume");
@@ -274,6 +321,12 @@ namespace RetubedCoop
 
         private PoseFrame InventoryPose(PoseFrame frame)
         {
+            if (session.Playing)
+            {
+                // Keep holding it in front, wherever the run began.
+                var ahead = player.Head.position + player.Head.forward * .35f - Vector3.up * .3f;
+                return new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head, frame.LeftHand, new TrackedPose(ahead.x, ahead.y, ahead.z, 0, 0, 0, 1));
+            }
             if (boxTrial)
             {
                 var r = boxRight;
