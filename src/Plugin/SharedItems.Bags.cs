@@ -26,8 +26,21 @@ namespace RetubedCoop
                 Register(bag.Interactable,true);
                 if (bodies.ContainsKey(bag.Interactable)) knownBags.Add(bag);
             }
+            // Weapons and hats that a fallen enemy no longer holds or wears.
+            foreach (var weapon in Object.FindObjectsByType<SosigHoldable>(FindObjectsSortMode.None))
+                if (!weapon.IsBeingHeld && !weapon.GetOwner() && weapon.PlayerInteractable) Drop(weapon.PlayerInteractable);
+            foreach (var worn in Object.FindObjectsByType<SosigWearable>(FindObjectsSortMode.None))
+                if (!worn.Wearing && !worn.GetComponent<Bag>() && worn.TryGetComponent<Interactable>(out var hat)) Drop(hat);
             knownBags.RemoveWhere(b => !b);
             packed.RemoveWhere(i => !i);
+        }
+
+        private void Drop(Interactable item)
+        {
+            item = Primary(item);
+            if (!item || bodies.ContainsKey(item) || bodies.Count >= Limit-64 || !item.gameObject.activeInHierarchy ||
+                item.TryGetComponent<Storable>(out var stored) && stored.IsInStorage) return;
+            Register(item,true);
         }
 
         private static IEnumerable<Interactable> Contents(Bag bag) => bag.storageGrids.Where(g => g?.grid)

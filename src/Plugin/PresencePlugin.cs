@@ -731,7 +731,7 @@ namespace RetubedCoop
                                 healingTrial = new HealingTrial(session, shared, guest, player);
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EFFECTS") == "1")
                                 effectTrial = new EffectTrial(session,shared,guest,player);
-                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") == "1")
+                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs")
                                 gunTrial = new GunTrial(session,shared,guest,player);
                             storage?.BeginFacility();
                             if (smoke) FieldVendos.Census(session,items,guest);

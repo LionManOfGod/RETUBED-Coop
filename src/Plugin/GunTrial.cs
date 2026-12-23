@@ -12,7 +12,7 @@ namespace RetubedCoop
 {
     // The guest takes one gun of each action type, fires it, opens it, loads a
     // loose cartridge, closes it and fires again. The host counts every round.
-    internal sealed class GunTrial
+    internal sealed partial class GunTrial
     {
         private static readonly string[] models = { "PythonRevolver","M24A1","Mosin9130","CoachGun12g","Contender",
             "Trapdoor1884","MartiniHenry","RollingBlock","Derringer" };
@@ -34,6 +34,7 @@ namespace RetubedCoop
         private GameObject round;
         private int live;
         private bool stalled, broken;
+        private readonly bool packs = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") == "packs";
         private readonly List<string> failed = new List<string>();
 
         internal GunTrial(PoseSession session, SharedItems shared, bool guest, Player player)
@@ -44,7 +45,8 @@ namespace RetubedCoop
             this.player = player;
             items = shared.Catalog;
             Census();
-            if (cases.Count < 4) throw new InvalidOperationException("Too few manual guns to test.");
+            if (packs) cases.Clear();
+            else if (cases.Count < 4) throw new InvalidOperationException("Too few manual guns to test.");
         }
 
         // Both computers read the same prefabs, so they build the same list.
@@ -74,7 +76,7 @@ namespace RetubedCoop
 
         internal PoseFrame Reach(PoseFrame frame, long now)
         {
-            if (index >= cases.Count) return shared.Request(frame,false,false);
+            if (index >= cases.Count) return packs ? ReachPack(frame,now) : shared.Request(frame,false,false);
             if (gunId == 0)
             {
                 foreach (var s in shared.States())
@@ -266,6 +268,7 @@ namespace RetubedCoop
             if (index >= cases.Count)
             {
                 if (failed.Count > 0) throw new InvalidOperationException("Manual guns failed: " + string.Join("; ",failed));
+                if (packs) return CheckPack(now);
                 if (!Break(now)) return false;
                 Debug.Log($"[Guns] PASS guest worked {cases.Count} manual guns {string.Join(",",cases)}");
                 return true;
