@@ -324,6 +324,7 @@ namespace RetubedCoop
             TickStash(now);
             TickDelivery(now);
             TickLoans(now);
+            TickGifts(now);
             RetrySpawn(now);
             RetryPack(now);
             RetryResources(now);
@@ -351,6 +352,7 @@ namespace RetubedCoop
             // The last answers arrive while the guest is leaving the Hub.
             if (length >= 4 && (incoming[3] == 69 || incoming[3] == 70)) return ReceiveLoan(source,length);
             if (CampaignSeed.HasValue && !Playing) return false;
+            if (length >= 4 && (incoming[3] == 71 || incoming[3] == 72)) return ReceiveGift(source,length);
             if (length >= 4 && incoming[3] == 64) return ReceiveVendoStock(length);
             if (length >= 4 && incoming[3] == 63) return ReceiveDrone(length);
             if (length >= 4 && (incoming[3] == 67 || incoming[3] == 68)) return ReceiveWorld(source,length,now);

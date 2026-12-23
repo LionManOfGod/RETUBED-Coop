@@ -138,6 +138,7 @@ namespace RetubedCoop
             TravelExit = handle;
             triedExit.Clear();
             Playing = false;
+            ForgetTransfers();
             layout = 0;
             layouts.Clear();
             entered.Clear();

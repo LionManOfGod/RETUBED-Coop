@@ -1295,6 +1295,7 @@ static partial class Program
         OwnSaveCash();
         OwnSaveDelivery();
         HubLoanTest();
+        HandoverTest();
         OwnSaveGuard();
         GuestTicketTests();
         GuestRejoinTests();

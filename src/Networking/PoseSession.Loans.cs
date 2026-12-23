@@ -19,8 +19,9 @@ namespace RetubedCoop
 
     public sealed partial class PoseSession
     {
-        // Hub only. A guest lends the host an item it put down, so everybody can
-        // use it. Nothing leaves the guest's save until the host says Settled.
+        // A guest lends the host an item it put down, so everybody can use it.
+        // Nothing leaves the guest until the host says Settled. In a facility
+        // that is at once, because an item there belongs to whoever holds it.
         internal const int MaxLoan = 256 * 1024, MaxLoans = 24;
         private const int LoanStatusSize = 56;
         private const uint LoanWithdraw = uint.MaxValue;
@@ -56,7 +57,7 @@ namespace RetubedCoop
 
         internal bool Lend(Guid id, byte[] data)
         {
-            if (host == null || !CampaignEnabled || Sandbox || CampaignSeed.HasValue || id == Guid.Empty || lent.ContainsKey(id) ||
+            if (host == null || !CampaignEnabled || Sandbox || CampaignSeed.HasValue && !Playing || id == Guid.Empty || lent.ContainsKey(id) ||
                 lent.Count >= MaxLoans || data == null || data.Length == 0 || data.Length > MaxLoan) return false;
             lent.Add(id, new LoanOut { Data = data, Received = new bool[(data.Length + DeliveryChunk - 1) / DeliveryChunk], Heard = loanNow });
             return true;
@@ -218,7 +219,7 @@ namespace RetubedCoop
             {
                 int open = 0;
                 foreach (var other in borrowed.Values) if (other.Owner == sender) open++;
-                if (open >= MaxLoans || Playing || CampaignSeed.HasValue) return false;
+                if (open >= MaxLoans || CampaignSeed.HasValue && !Playing) return false;
                 borrowed.Add(id, item = new LoanIn { Owner = sender, Data = new byte[total],
                     Received = new bool[(total + DeliveryChunk - 1) / DeliveryChunk] });
             }

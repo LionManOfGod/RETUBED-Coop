@@ -77,6 +77,7 @@ namespace RetubedCoop
         private SandboxItems sandboxItems;
         private HubInventory hubInventory;
         private HubLoans hubLoans;
+        private Handovers handovers;
         private LevelRecycler recycler;
         private bool bankingTrial;
         private bool TradeTrial => smoke && pair && campaign != null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRADE") == "1";
@@ -735,6 +736,8 @@ namespace RetubedCoop
                                 effectTrial = new EffectTrial(session,shared,guest,player);
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs")
                                 gunTrial = new GunTrial(session,shared,guest,player);
+                            handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest);
+                            if (gunTrial != null) gunTrial.Handovers = handovers;
                             storage?.BeginFacility();
                             if (smoke) FieldVendos.Census(session,items,guest);
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && !PassiveObserver && !lostHostTrial && session.StageNumber == 0, storage);
@@ -1041,6 +1044,7 @@ namespace RetubedCoop
                     personal?.Update(session);
                     ownRewards?.Update(session, now);
                     if (!session.Playing) hubLoans?.Update(now);
+                    else handovers?.Update(now);
                     storage?.DeliverLocal(now);
                     UpdateOwnTrial(now);
                     if (session == null) return; // The trial closed its room.
@@ -2034,6 +2038,7 @@ namespace RetubedCoop
             sandboxItems = null;
             hubInventory = null;
             if (campaign != null) campaign.HoldTravel = null;
+            handovers = null;
             hubLoans?.Dispose();
             hubLoans = null;
             tradePark.CleanupPickup();

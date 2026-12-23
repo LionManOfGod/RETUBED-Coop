@@ -206,6 +206,113 @@ static partial class Program
         Check(!guest.Lend(Guid.NewGuid(), new byte[PoseSession.MaxLoan+1]) && !host.Lend(Guid.NewGuid(), new byte[4]), "offer limits");
     }
 
+    // In a facility the item moves to whoever holds it, and is never in two places.
+    static void HandoverTest()
+    {
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        var room = Guid.NewGuid();
+        using var host = new PoseSession(room, 1, bind) { CampaignEnabled = true };
+        using var guest = new PoseSession(room, 1, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        uint sequence = 0;
+        long now = 0;
+        bool hostReads = true;
+        void Step()
+        {
+            now += 50;
+            guest.Publish(Frame(++sequence, (uint)now));
+            guest.Pump(now);
+            Thread.Sleep(2);
+            if (!hostReads) return;
+            host.Publish(Frame(sequence, (uint)now));
+            host.Pump(now);
+            Thread.Sleep(2);
+            guest.Pump(now);
+        }
+        void Until(Func<bool> done, string what)
+        {
+            for (int i = 0; i < 200; i++) { if (done()) return; Step(); }
+            Check(false, what);
+        }
+        Step(); Step();
+        Check(!host.Give(guest.LocalId, Guid.NewGuid(), new byte[4]), "no gift in the Hub");
+        host.StartCampaign(501, now);
+        Until(() => guest.CampaignSeed.HasValue, "guest travels");
+        host.ConfirmLayout(97);
+        guest.ConfirmLayout(97);
+        Until(() => host.Playing && guest.Playing, "facility starts");
+        for (int i = 0; i < 10; i++) Step();
+        var random = new Random(4);
+        (Guid Id, byte[] Data) Send(int size)
+        {
+            var data = new byte[size];
+            random.NextBytes(data);
+            var id = Guid.NewGuid();
+            Check(host.Give(guest.LocalId, id, data) && !host.Give(guest.LocalId, id, data), "a gift is sent once");
+            return (id, data);
+        }
+        Guid got = default;
+        byte[] body = null;
+        bool Arrive() => guest.NextGift(out got, out body);
+        foreach (int size in new[] { 1, 1000, 1001, 90000 })
+        {
+            var item = Send(size);
+            Until(Arrive, "gift arrives");
+            Check(got == item.Id && body.SequenceEqual(item.Data) && !Arrive(), "gift bytes, once");
+            Check(host.Given(item.Id) == GiftState.Sending, "the host keeps its copy until the guest answers");
+            guest.AnswerGift(item.Id, true);
+            Until(() => host.Given(item.Id) == GiftState.Taken, "gift taken");
+            host.CloseGift(item.Id);
+        }
+
+        // The answer is lost. The host asks again and gets the same one.
+        var lost = Send(500);
+        Until(Arrive, "gift before a lost answer");
+        guest.AnswerGift(got, true);
+        Drain(host);
+        Check(host.Given(lost.Id) == GiftState.Sending, "answer was lost");
+        Until(() => host.Given(lost.Id) == GiftState.Taken, "answer is repeated");
+        Check(!Arrive(), "a repeated gift is not used twice");
+        host.CloseGift(lost.Id);
+
+        var bad = Send(500);
+        Until(Arrive, "gift the guest cannot use");
+        guest.AnswerGift(got, false);
+        Until(() => host.Given(bad.Id) == GiftState.Refused, "gift refused");
+        host.CloseGift(bad.Id);
+
+        // Withdrawn before the guest saw it.
+        var early = Send(300);
+        host.WithdrawGift(early.Id);
+        Until(() => host.Given(early.Id) == GiftState.Refused, "gift withdrawn");
+        Check(!Arrive(), "a withdrawn gift is never used");
+        host.CloseGift(early.Id);
+
+        // The host gave up and put its copy back, so the guest's has to go.
+        var late = Send(300);
+        Until(Arrive, "gift before a long silence");
+        host.CloseGift(late.Id, true);
+        guest.AnswerGift(got, true);
+        Guid gone = default;
+        Until(() => guest.NextRevocation(out gone), "late answer is revoked");
+        Check(gone == late.Id, "the right gift is revoked");
+
+        // Letting go works in the facility too.
+        var back = Guid.NewGuid();
+        Check(guest.Lend(back, new byte[2500]), "return accepted locally");
+        Until(() => host.NextLoan(out got, out _, out body), "return arrives");
+        Check(got == back && body.Length == 2500, "return bytes");
+        host.AnswerLoan(back, LoanState.Settled);
+        Until(() => guest.Lent(back, out _) == LoanState.Settled, "return settled");
+        guest.CloseLoan(back);
+
+        // Nothing half-sent follows the players out of the level.
+        Send(90000);
+        guest.Lend(Guid.NewGuid(), new byte[9000]);
+        Check(host.EndWipedRun(now), "run ends");
+        Until(() => guest.Returning, "guest returns");
+        Check(!Arrive() && !host.NextLoan(out _, out _, out _) && host.Given(lost.Id) == GiftState.Refused, "transfers end with the level");
+    }
+
     // Reads and throws away what is waiting, as a lost packet would be.
     static void Drain(PoseSession session)
     {
@@ -264,6 +371,7 @@ static partial class Program
             Step(); Step();
             Check(guest.LocalBalance == 220 && guest.CashTotal == -30, "purchase reaches the save");
 
+        for (int i = 0; i < 10; i++) Step();
             var random = new Random(4);
             var items = new Queue<(Guid Id, byte[] Data)>();
             foreach (int size in new[] { 1, 1000, 1001, 60000 })

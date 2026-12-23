@@ -48,50 +48,35 @@ namespace RetubedCoop
 
         internal static bool Holds(Interactable item) => item.TryGetComponent<Bag>(out _);
 
-        // A guest cannot reach into the host's grids. Pulling the trigger on a
-        // held pack empties it, and what falls out is shared like other loot.
-        private void OpenHeldBags(long now)
+        // Packs in a guest's hand. The guest gets the real one, see Handovers.
+        internal void HeldPacks(List<(Interactable Item, ulong Owner, Side Hand)> found)
         {
             foreach (var entry in bodies)
             {
                 var body = entry.Value;
-                if (!body.Driven || body.Suspended || body.Lease.Stored || !entry.Key ||
-                    !entry.Key.TryGetComponent<Bag>(out var bag) ||
-                    !session.Tracks.TryGetValue(body.Lease.Owner,out var track)) continue;
-                var grip = body.Lease.Hand == Side.Left ? track.Latest.LeftGrip : track.Latest.RightGrip;
-                if (grip.Id != body.Lease.Id || !SharedGunInput.Confirmed(body.Lease,session.Tracks,now)) { body.BagReady = false; continue; }
-                if (grip.Trigger <= 10) body.BagReady = true;
-                if (!body.BagReady || grip.Trigger < 180) continue;
-                body.BagReady = false;
-                Empty(bag,body.Lease.Id);
-                return;
+                if (entry.Key && body.Driven && !body.Suspended && !body.Lease.Stored && body.Lease.Owner != session.LocalId &&
+                    Holds(entry.Key)) found.Add((entry.Key,body.Lease.Owner,body.Lease.Hand));
             }
         }
 
-        private void Empty(Bag bag, uint id)
+        // Out of the room, but not gone until the guest confirms it.
+        internal void PutAway(Interactable item)
         {
-            bag.SetOpen(true,true);
-            var items = Contents(bag).ToArray();
-            int moved = 0;
-            var from = bag.transform.position+Vector3.up*.08f;
-            foreach (var item in items)
-            {
-                var stored = item.GetComponent<Storable>();
-                var grid = bag.storageGrids.First(g => g?.grid && g.grid.GetStored().Contains(stored)).grid;
-                grid.Remove(stored);
-                float turn = moved*2.4f;
-                var to = from+new Vector3(Mathf.Cos(turn),0,Mathf.Sin(turn))*(.18f+.03f*(moved%4));
-                if (Physics.Linecast(from,to,out var wall,Singleton<AIManager>.I.environmentLayerMask,QueryTriggerInteraction.Ignore))
-                    to = Vector3.Lerp(from,wall.point,.7f);
-                var root = item.Root.transform;
-                root.position = to;
-                if (item.Rigidbody) { item.Rigidbody.position = to; item.Rigidbody.linearVelocity = Vector3.zero; }
-                Register(item,true);
-                if (bodies.ContainsKey(Primary(item))) moved++;
-                else Debug.LogWarning($"[Bag] {item.name} fell out but could not be shared.");
-            }
-            nextSend = 0;
-            Debug.Log($"[Bag] Guest emptied bag={id} items={items.Length} shared={moved}");
+            var body = bodies[item];
+            Restore(item,body,false);
+            body.Suspended = true;
+            body.Lease.Invalidate();
+            item.Root.gameObject.SetActive(false);
         }
+
+        // What a returned pack holds is shared when somebody takes it out.
+        internal void Unpacked(Interactable item)
+        {
+            if (!item.TryGetComponent<Bag>(out var bag)) return;
+            foreach (var part in Contents(bag)) packed.Add(Primary(part));
+        }
+
+        internal static Interactable[] Packed(Interactable item) =>
+            item.TryGetComponent<Bag>(out var bag) ? Contents(bag).ToArray() : new Interactable[0];
     }
 }

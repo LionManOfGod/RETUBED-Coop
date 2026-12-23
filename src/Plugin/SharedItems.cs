@@ -163,7 +163,7 @@ namespace RetubedCoop
             public long Refresh;
             public FirearmBase Gun;
             public SelfLoadingFirearm Auto;
-            public bool Fragile, BagReady;
+            public bool Fragile;
             public GrabPoint Support;
             public GrabPoint[] Fore;
             public SharedTriggers.Control Control;
@@ -875,7 +875,6 @@ namespace RetubedCoop
             consumed.Clear();
             DetachAccessories(now);
             ReloadHeldGuns(now);
-            OpenHeldBags(now);
             ShareBags(now);
             if (now >= nextSend) nextSend = now + 50;
         }
