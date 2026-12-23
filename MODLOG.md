@@ -583,7 +583,7 @@ fired gun came back full. Both are fixed. Trials used two desktop games on one P
   guest's shots.
 - Fixed: gear a guest sent up the extraction tube was lost in 0.5.0.
 
-## Real items everywhere (unreleased, protocol 77)
+## Real items everywhere (0.7.0, protocol 77)
 
 - In the Hub a guest now holds the host's real guns and items, with the game's
   own controls. They go back to the host unless the guest keeps them.
