@@ -190,6 +190,9 @@ namespace RetubedCoop
         private bool Taken(Interactable item)
         {
             if (!item) return true;
+            // One of a stack in the hand is not fixed to anything.
+            if (item.throwable && item.throwable.parentMultiGrab is { } stack && stack)
+                return stack.TryGetComponent<Storable>(out var pile) && pile.IsInStorage;
             var group = item.virtualRigidbody ? item.virtualRigidbody.parent : null;
             var whole = group && group.root && group.root.TryGetComponent<Interactable>(out var root) ? root : item;
             if (whole != item) return !mine.ContainsKey(whole);
@@ -241,6 +244,7 @@ namespace RetubedCoop
             foreach (var item in mine.Keys.ToArray())
             {
                 if (mine[item].Loan != Guid.Empty) session.CloseLoan(mine[item].Loan);
+                if (mine[item].Own) continue;
                 if (session.Sandbox) Discard(item);
                 else Own(item);
             }
@@ -264,7 +268,7 @@ namespace RetubedCoop
             foreach (var item in mine.Keys.ToArray())
             {
                 if (mine[item].Loan != Guid.Empty) session.CloseLoan(mine[item].Loan);
-                Discard(item);
+                if (!mine[item].Own) Discard(item);
             }
             away.Clear();
             escrows.Clear();

@@ -101,7 +101,7 @@ namespace RetubedCoop
             foreach (var pair in room.session.Tracks)
             {
                 var frame = pair.Value.Latest;
-                if (frame.LeftGrip.Id == 0 && frame.RightGrip.Id == 0) continue;
+                if (room.Ask == null && frame.LeftGrip.Id == 0 && frame.RightGrip.Id == 0) continue;
                 var p = frame.Head;
                 var head = new Vector3(p.X,p.Y,p.Z);
                 var forward = new Quaternion(p.Qx,p.Qy,p.Qz,p.Qw) * Vector3.forward;
@@ -112,16 +112,22 @@ namespace RetubedCoop
                 {
                     bool left = side == Side.Left;
                     var grip = left ? frame.LeftGrip : frame.RightGrip;
-                    if (grip.Id == 0) continue;
+                    if (grip.Id == 0 && room.Ask == null) continue;
                     var hand = left ? frame.LeftHand : frame.RightHand;
                     var reach = head-new Vector3(hand.X,head.y,hand.Z);
                     if (reach.sqrMagnitude < .33f*.33f) continue;
+                    if (grip.Id == 0)
+                    {
+                        room.Ask(pair.Key,side,given => npc && script && npc.shouldTakeItem(given) && Eligible(script,npc,given),now);
+                        continue;
+                    }
                     var candidate = room.shared.DeliveryItem(grip.Id,pair.Key,side,now);
                     if (!candidate || (candidate.transform.position-new Vector3(hand.X,hand.Y,hand.Z)).sqrMagnitude > .75f*.75f ||
                         !candidate.TryGetComponent<SerializableObjectRoot>(out var root) ||
                         (candidate.TryGetComponent<Bag>(out var bag) && bag.NumberOfItemsStored() > 0)) continue;
                     var def = root.ItemDef.GetAsset();
                     if (!def || !npc.shouldTakeItem(def) || !Eligible(script,npc,def)) continue;
+                    room.shared.Stay(candidate,now+1500);
                     obj = candidate.gameObject;
                     item = def;
                     room.offer = (npc,candidate,item,pair.Key);
@@ -131,6 +137,8 @@ namespace RetubedCoop
             return false;
         }
 
+        // A guest holds the real item. The host has to borrow it first.
+        internal Action<ulong,Side,Func<ItemDef,bool>,long> Ask;
         private static readonly Side[] Sides = {Side.Left,Side.Right};
 
         // Nonsequential story goals without prerequisites can be active even

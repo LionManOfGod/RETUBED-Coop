@@ -70,6 +70,7 @@ namespace RetubedCoop
         {
             var owner = payment;
             if (owner == null || !owner.slots.TryGetValue(__instance, out int index)) return true;
+            if (owner.guest) return owner.session.Playing && Handovers.TakesCoin(__0.attachedRigidbody);
             if (!owner.guest && owner.session.Playing && __instance.isActiveAndEnabled &&
                 owner.now >= owner.cooldown[index] && __0.attachedRigidbody)
                 owner.Deposit(index, __0.attachedRigidbody);
@@ -96,6 +97,20 @@ namespace RetubedCoop
                 DownedFireGate.WithHandCollider(held.MainHoldingHand, () => bundle.RemoveChild(bundle.children[0]));
             shared.Consume(coin);
             deposit.Invoke(gate.depositSlot, new object[] { money });
+        }
+
+        internal int LockIndex(CoinSlot slot) => slots.TryGetValue(slot, out int index) ? index : -1;
+
+        // A guest put their own coin in.
+        internal bool PayFor(int index, ItemMoneyDef money, ulong payer, out Transform slot)
+        {
+            slot = null;
+            if (locks == null || index < 0 || index >= locks.Length || !locks[index]) return false;
+            var gate = locks[index];
+            slot = gate.depositSlot.transform;
+            if (gate.Unlocked || !gate.isActiveAndEnabled || money.Denomination <= 0 || gate.depositSlot.onDeposit == null || !session.CanInteract(payer)) return false;
+            deposit.Invoke(gate.depositSlot, new object[] { money });
+            return true;
         }
 
         private uint[] CaptureLocks()

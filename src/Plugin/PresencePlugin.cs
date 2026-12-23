@@ -735,11 +735,11 @@ namespace RetubedCoop
                                 healingTrial = new HealingTrial(session, shared, guest, player);
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EFFECTS") == "1")
                                 effectTrial = new EffectTrial(session,shared,guest,player);
-                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs" or "handover")
+                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs" or "handover" or "things")
                                 gunTrial = new GunTrial(session,shared,guest,player);
                             handovers?.Dispose();
-                            handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest, !smoke || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") == "handover",
-                                (id, record, at) => orders?.CreditExtraction(id, record, at, null, false), campaign.Doors);
+                            handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest, !smoke || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "handover" or "things",
+                                (id, record, at) => orders?.CreditExtraction(id, record, at, null, false), campaign.Doors, !smoke && realHub || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") == "things");
                             if (gunTrial != null) { gunTrial.Handovers = handovers; gunTrial.Doors = campaign.Doors; }
                             storage?.BeginFacility();
                             if (smoke) FieldVendos.Census(session,items,guest);
@@ -751,7 +751,7 @@ namespace RetubedCoop
                             hubInventory = OwnSaves.Active && guest ? new HubInventory(session, shared) : null;
                             hubLoans = OwnSaves.Active ? new HubLoans(session, shared, player, guest, storage == null ? null : storage.SaveFor) : null;
                             if (hubLoans != null && (!smoke && realHub))
-                                hubLoans.Real = handovers = new Handovers(session, shared, player, guest, true, null, null, hubLoans);
+                                hubLoans.Real = handovers = new Handovers(session, shared, player, guest, true, null, null, true, hubLoans);
                             campaign.HoldTravel = hubLoans == null ? null : HoldHub;
                             // Normal play has no co-op stash screen. Rewards go to the player's own inventory.
                             if (!OwnSaves.Active) stashPanel = new StashPanel(session, items, shared, smoke && !PassiveObserver && !RepeatShopRejoining && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
@@ -924,7 +924,7 @@ namespace RetubedCoop
                                 bool active = appliedPhase == Life.Standing;
                                 bool gripLeft = active && helpingHand != Side.Left && lh.GripInput && !lh.IsHoldingSomething;
                                 bool gripRight = active && helpingHand != Side.Right && rh.GripInput && !rh.IsHoldingSomething;
-                                if (inventoryTrial && inventoryShared != 0) { frame = InventoryPose(frame); gripRight = inventoryPressed; gripLeft = boxPull; }
+                                if (inventoryTrial && inventoryShared != 0) { frame = InventoryPose(frame); gripRight = inventoryPressed && !(realGiveTrial && rh.IsHoldingSomething); gripLeft = boxPull; }
                                 if (OwnSaves.Active && !session.Sandbox)
                                     shared.Unbox(frame, ref gripLeft, ref gripRight, active && lh.TriggerInputRaw && !lh.IsHoldingSomething,
                                         active && rh.TriggerInputRaw && !rh.IsHoldingSomething, now);
@@ -1048,6 +1048,8 @@ namespace RetubedCoop
                     bank?.Update(now);
                     personal?.Update(session);
                     ownRewards?.Update(session, now);
+                    if (handovers != null) handovers.Atms = bank;
+                    if (deliveries != null) deliveries.Ask = handovers?.Asks;
                     handovers?.Update(now);
                     if (!session.Playing) hubLoans?.Update(now);
                     storage?.DeliverLocal(now);

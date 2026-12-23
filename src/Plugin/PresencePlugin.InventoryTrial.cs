@@ -12,9 +12,9 @@ namespace RetubedCoop
         // Both players use the game's own Hub inventory by hand in one room.
         // Each takes an item out and puts it back. The host then takes one out
         // for good, and the guest stores that shared item in its own save.
-        private readonly bool inventoryTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") is "1" or "shop" or "travel" or "guns" or "gunsleave" or "real" or "realleave";
+        private readonly bool inventoryTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") is "1" or "shop" or "travel" or "guns" or "gunsleave" or "real" or "realleave" or "realshop" or "realgive";
         private readonly bool travelTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") == "travel";
-        private readonly bool boxTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") == "shop";
+        private readonly bool boxTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") is "shop" or "realshop";
         private InVentO invento;
         private Interactable inventoryItem;
         private uint inventoryShared;
@@ -50,6 +50,8 @@ namespace RetubedCoop
             }
             if (ownStep == 20 && gunLoanTrial) { ownStep = ownTrial == "host" ? 110 : 100; }
             if (ownStep == 20 && realHubTrial) { ownStep = ownTrial == "host" ? 140 : 120; }
+            if (ownStep == 20 && realGiveTrial) { ownStep = ownTrial == "host" ? 180 : 160; ownBefore = OwnTotals(); }
+            if (ownStep >= 160) { UpdateRealGiveTrial(now); return; }
             if (ownStep >= 120) { UpdateRealHubTrial(now); return; }
             if (ownStep >= 100) { UpdateGunLoanTrial(now); return; }
             if (ownStep == 20 && boxTrial) { ownStep = ownTrial == "host" ? 40 : 60; }
@@ -321,7 +323,7 @@ namespace RetubedCoop
         // Native storing follows the real hand. Shared grips follow the frame.
         private void MoveTrialHand()
         {
-            if (!inventoryTrial || inventoryHand is not { } target || ownStep is not (23 or 24 or 44 or 45)) return;
+            if (!inventoryTrial || inventoryHand is not { } target || ownStep is not (23 or 24 or 44 or 45 or 72 or 73)) return;
             var hand = ownStep >= 40 ? player.LeftInteractionHand : player.RightInteractionHand;
             hand.transform.position += target - hand.HoverPosition;
         }
@@ -334,6 +336,7 @@ namespace RetubedCoop
                 var ahead = player.Head.position + player.Head.forward * .35f - Vector3.up * .3f;
                 return new PoseFrame(frame.Sequence, frame.TimeMilliseconds, frame.Head, frame.LeftHand, new TrackedPose(ahead.x, ahead.y, ahead.z, 0, 0, 0, 1));
             }
+            if (realGiveTrial) return GivePose(frame);
             if (boxTrial)
             {
                 var r = boxRight;

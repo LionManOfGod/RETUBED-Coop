@@ -91,7 +91,7 @@ namespace RetubedCoop
                     Field<float>(cryo, "_radius"), Field<LayerMask>(cryo, "_layermaskEnvironment"), QueryTriggerInteraction.Ignore))
                 Harmless(frost, floor.point, Quaternion.LookRotation(Vector3.Cross(Vector3.right, floor.normal), floor.normal), null);
             Natives++;
-            if (RemoteHitbox.ArmorTrial || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") == "handover")
+            if (RemoteHitbox.ArmorTrial || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "handover" or "things")
                 Debug.Log($"[Blast] Native {prefab.name} sounds={sounds.Count} particles={copy.GetComponentsInChildren<ParticleSystem>().Length} " +
                     $"harmful={Array.Exists(payloads, t => copy.GetComponentInChildren(t, true))}");
             return true;

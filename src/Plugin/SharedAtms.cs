@@ -269,7 +269,37 @@ namespace RetubedCoop
         {
             var bank = active;
             if (bank == null || !bank.slots.TryGetValue(__instance, out var machine)) return true;
+            if (bank.guest) return machine.Working && Handovers.TakesCoin(__0.attachedRigidbody);
             return Deposit(bank,machine,__0.attachedRigidbody);
+        }
+
+        internal CoinSlot TrialSlot()
+        {
+            foreach (var pair in slots) if (pair.Value.Working && pair.Key && pair.Key.isActiveAndEnabled) return pair.Key;
+            return null;
+        }
+
+        internal bool Find(CoinSlot slot, out uint id)
+        {
+            id = slots.TryGetValue(slot, out var machine) ? machine.Id : 0;
+            return machine != null;
+        }
+
+        // A guest put their own coin in.
+        internal bool PayFor(uint id, ItemMoneyDef money, ulong payer, uint receipt, out Transform outlet)
+        {
+            outlet = null;
+            if (!ids.TryGetValue(id, out var machine) || !machine.Outlet) return false;
+            outlet = machine.Outlet;
+            if (!machine.Working || !standing(payer)) return false;
+            try { if (!wallets.Deposit(payer, receipt, money.Denomination)) return false; }
+            catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("[ATM] Could not save a guest's deposit. " + error.Message);
+                return false;
+            }
+            sendAt = 0;
+            return true;
         }
 
         private static bool Deposit(SharedAtms bank,Machine machine,Rigidbody rb)

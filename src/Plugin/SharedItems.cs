@@ -121,6 +121,7 @@ namespace RetubedCoop
             }
             public BoxDisplay Box;
             public bool Following, Manual;
+            public int Stack; // What it gathers with in one hand.
             public GrabPoint Handle;
             public Transform Slide;
             public GrenadeGrip Grenade;
@@ -172,7 +173,8 @@ namespace RetubedCoop
             public RemoteTarget Thrower;
             public Vector3 Offset, Velocity, LastPosition;
             public Quaternion Rotation;
-            public long LastMove;
+            public long LastMove, StayUntil;
+            public ulong Buyer;
         }
 
         public SharedItems(PoseSession session, CombatItems items, Player player, bool guest, Dictionary<ulong, RemoteTarget> targets)
@@ -970,10 +972,11 @@ namespace RetubedCoop
                     return;
                 }
                 view.Grenade?.Bind(view.Root,copies);
-                if ((session.Playing || RealInHub) && !session.Sandbox && state.Stock.Product == 0 && !item.HasProperty<ItemMoneyDef>())
+                if ((session.Playing || RealInHub) && !session.Sandbox && (Wide || state.Stock.Product == 0 && !item.HasProperty<ItemMoneyDef>()))
                 {
                     var target = view;
-                    FarGrab.Add(view.Root,asset.Object,player,() => FarPull != null && target.State.Owner == 0,
+                    if (Wide && asset.Object.TryGetComponent<Throwable>(out var grip) && grip.multiGrabProfile) view.Stack = grip.multiGrabProfile.idHash;
+                    FarGrab.Add(view.Root,asset.Object,view.Box?.shape.gameObject,player,() => FarPull != null && target.State.Owner == 0,
                         side => FarPull?.Invoke(target.State.Id,target.State.Epoch,side));
                 }
                 if (state.Chamber != ChamberState.None &&
@@ -1092,9 +1095,11 @@ namespace RetubedCoop
                 var state = view.State;
                 if (!allowStock && state.Stock.ForSale || Unwrapping(state.Content)) continue;
                 bool stored = state.Owner == session.LocalId && state.Hand >= Side.LeftHip;
-                if ((state.Owner != 0 && !stored) || state.Id == other.Id) continue;
+                // A box pulled off the shelf, or a gift an NPC looks at, is leased to this hand already.
+                bool pulled = Wide && state.Owner == session.LocalId;
+                if ((state.Owner != 0 && !stored && !pulled) || state.Id == other.Id) continue;
                 var target = stored && frame.Slot(state.Hand).Capacity != 0 ? frame.Hip(state.Hand) : state.Pose;
-                float distance = ItemLease.DistanceSquared(hand, target);
+                float distance = pulled ? 0 : ItemLease.DistanceSquared(hand, target);
                 if (distance > best) continue;
                 best = distance;
                 result = new Grip(state.Id, state.Epoch);

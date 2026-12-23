@@ -139,7 +139,29 @@ namespace RetubedCoop
             bool squeeze = body.Crush.Read(grip.Trigger,age) > .8f;
             var mouth = Position(pose.Head) + Rotation(pose.Head) * player.Head.InverseTransformPoint(player.Mouth.position);
             if (!squeeze && (item.transform.position-mouth).sqrMagnitude >= .01f) return false;
-            var capsule = body.Capsule;
+            if (!Swallow(body.Capsule,items[body.Content].name,lease.Owner,target,lease.Id,now)) return false;
+            consumed.Add(item);
+            return true;
+        }
+
+        // A guest crushed a real one in their own game.
+        internal bool UseCapsule(ulong owner, uint content, long now)
+        {
+            if (!session.Playing || session.Sandbox || !targets.TryGetValue(owner,out var target) || !target.Active ||
+                !items.TryGetValue(content,out var def)) return false;
+            var asset = def.Prefab.GetHandle();
+            try
+            {
+                if (!asset.Object || !asset.Object.TryGetComponent<PowerupCapsule>(out var capsule) ||
+                    !Swallow(capsule,def.name,owner,target,++nextId,now)) return false;
+                OrderCredit.TrackGuest(owner,EventTracker.EventType.UsePowerup,capsule,def);
+                return true;
+            }
+            finally { asset.Release(); }
+        }
+
+        private bool Swallow(PowerupCapsule capsule, string name, ulong owner, RemoteTarget target, uint id, long now)
+        {
             bool clear = (bool)cleanse.GetValue(capsule);
             var key = (ExternalReference<StatusEffectDef>)effect.GetValue(capsule);
             StatusEffectDef def = null;
@@ -163,23 +185,21 @@ namespace RetubedCoop
                 if (!manager || !(amount > 1 && amount <= 10)) return false;
                 manager.StartSlowdown(1f/amount,seconds,.25f,.25f,true,"powerup");
                 nextSlow = 0;
-                consumed.Add(item);
-                Debug.Log($"[Effects] Guest Slowmo id={lease.Id} duration={seconds} scale={1f/amount}");
+                Debug.Log($"[Effects] Guest Slowmo id={id} duration={seconds} scale={1f/amount}");
                 return true;
             }
             var patient = PatientFor(target.Member);
-            patient.Owner = lease.Owner;
+            patient.Owner = owner;
             patient.NextSend = 0;
             if (clear)
             {
                 patient.Effects.Clear();
-                patient.Cleanse = lease.Id;
+                patient.Cleanse = id;
             }
             else patient.Effects.AddEffect(def,healing ? type : typeof(StatusEffect),seconds,amount);
             SyncEffects(patient,target,now);
-            consumed.Add(item);
-            if (!healing) Debug.Log($"[Effects] Guest used {items[body.Content].name} id={lease.Id}");
-            else Debug.Log($"[Healing] Guest used capsule id={lease.Id} seconds={seconds} amount={amount} trigger={squeeze}");
+            if (!healing) Debug.Log($"[Effects] Guest used {name} id={id}");
+            else Debug.Log($"[Healing] Guest used capsule id={id} seconds={seconds} amount={amount}");
             return true;
         }
     }

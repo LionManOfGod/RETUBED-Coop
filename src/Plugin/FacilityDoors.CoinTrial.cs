@@ -55,6 +55,10 @@ namespace RetubedCoop
             Debug.Log($"[CoinTrial] Slot {slotPoint} coin {coinPoint} value {denomination}");
         }
 
+        internal CoinSlot TrialSlot() => locks[0].depositSlot;
+        internal int TrialPaid() => locks == null || locks.Length == 0 ? -1 : (int)balance.GetValue(locks[0]);
+        internal void TrialUnpaid() { if (locks[0].Unlocked) throw new InvalidOperationException("The coin lock is open already."); locks[0].Cost = 2000; }
+
         private void CountUnlock() => unlockEvents++;
 
         private void CheckPayment()

@@ -104,25 +104,38 @@ namespace RetubedCoop
                     if (OwnTotals()[0] < 2000) { ownAt = Math.Max(ownAt, now - 1000); return; }
                     ownBefore = OwnTotals();
                     box = shared.States().Where(s => s.Stock.ForSale && s.Owner == 0 && s.Stock.Quantity == 1 && s.Stock.Price > 0 && s.Stock.Price <= ownBefore[0])
-                        .OrderByDescending(s => s.Stock.Price).FirstOrDefault();
+                        // The host takes the cheapest, the first of several.
+                        .OrderByDescending(s => s.Stock.Price).ThenByDescending(s => realHub ? s.Id : 0).FirstOrDefault();
                     if (box.Id == 0) return;
                     boxId = inventoryShared = box.Id;
                     boxPrice = box.Stock.Price;
                     boxProduct = box.Stock.Product;
                     boxRight = box.Pose;
+                    if (realHub)
+                    {
+                        // From the aisle, further than an arm.
+                        var way = stores.TrialTill().transform.position - new Vector3(box.Pose.X, box.Pose.Y, box.Pose.Z);
+                        way.y = 0;
+                        way = way.normalized * 1.4f;
+                        boxRight = new TrackedPose(box.Pose.X + way.x, box.Pose.Y, box.Pose.Z + way.z, 0, 0, 0, 1);
+                    }
                     boxLeft = default;
                     inventoryPressed = true;
                     InventoryStep(61, now, 1500, $"reaches for a ${boxPrice} box of {shared.Catalog[boxProduct].name}");
                     break;
                 case 61:
+                    if (realHub && box.Owner != session.LocalId && ownKey++ % 90 == 0)
+                        FarGrab.TrialPull(player, "StoreBox", new Vector3(box.Pose.X, box.Pose.Y, box.Pose.Z));
                     if (box.Owner != session.LocalId) return;
+                    if (realHub) Debug.Log("[OwnTrial] PASS guest pulled an unpaid box off the shelf from a distance.");
+                    ownKey = 0;
                     var till = stores.TrialTill();
                     boxLeft = stores.AimAt(till, shared.DisplayedBox(boxId));
                     InventoryStep(62, now, 400, "aims the scanner");
                     break;
                 case 62:
                     if (!stores.TrialScan(stores.TrialTill(), boxId, out boxLeft)) return;
-                    InventoryStep(63, now, 1800, "scanned the box");
+                    InventoryStep(realHub ? 70 : 63, now, realHub ? 0 : 1800, "scanned the box");
                     break;
                 case 63:
                     if (box.Id == 0 || !box.Stock.Sold) { if (now < ownAt + 3000) return; throw new InvalidOperationException($"The bought box did not stay. id={box.Id} sold={box.Stock.Sold}"); }
@@ -142,6 +155,44 @@ namespace RetubedCoop
                     boxLeft = new TrackedPose(boxStart.x, boxStart.y - down, boxStart.z, 0, 0, 0, 1);
                     if (box.Id != 0) return;
                     InventoryStep(65, now, 1000, "tore the box open");
+                    break;
+                case 70: // The paid box comes over for real.
+                    Still(handovers.Sent == 1, "The bought box never came.");
+                    if (handovers.Sent != 1) return;
+                    player.RightInteractionHand.doNotDrop.Set(60);
+                    inventoryPressed = false;
+                    boxBought = handovers.LastItem.GetComponent<StoreBox>();
+                    InventoryStep(71, now, 1500, "holds the real box");
+                    break;
+                case 71:
+                    if (!boxBought || !boxBought.Purchased) throw new InvalidOperationException("The guest does not have the bought box.");
+                    if (OwnTotals()[0] != ownBefore[0] - boxPrice) throw new InvalidOperationException($"Paid {ownBefore[0] - OwnTotals()[0]}, expected {boxPrice}.");
+                    if (SharedItems.Primary(player.RightInteractionHand.HoldingInteractable) != boxBought.GetComponent<Interactable>()) throw new InvalidOperationException("The guest's hand lost the bought box.");
+                    if (!TryBoxTag(boxBought, out _)) throw new InvalidOperationException("The guest's box shows no zipper.");
+                    if (handovers.Holding != 0) throw new InvalidOperationException("The guest's own box counts as borrowed.");
+                    boxTag = (Interactable)AccessTools.Field(typeof(StoreBox), "tagInteractable").GetValue(boxBought);
+                    player.LeftInteractionHand.doNotDrop.Set(60);
+                    player.LeftInteractionHand.ForceGrab(boxTag);
+                    boxStart = player.LeftInteractionHand.HoverPosition;
+                    inventoryHand = boxStart;
+                    Debug.Log("[OwnTrial] PASS guest bought a box that stayed closed, with its zipper.");
+                    InventoryStep(72, now, 300, "grabbed the zipper");
+                    break;
+                case 72:
+                    inventoryHand = boxStart + Vector3.down * Mathf.Min(1.2f, (now - ownAt) * .0008f);
+                    if (boxBought && boxBought.isActiveAndEnabled) return;
+                    InventoryStep(73, now, 1500, "tore the box open");
+                    break;
+                case 73:
+                    inventoryHand = null;
+                    player.LeftInteractionHand.doNotDrop.Reset();
+                    var mine = SharedItems.Primary(player.RightInteractionHand.HoldingInteractable);
+                    if (!mine || !shared.Catalog.TryGetId(mine.GetComponent<Footlong.Serialization.SerializableObjectRoot>().ItemDef.GetAsset(), out uint content) || content != boxProduct)
+                        throw new InvalidOperationException($"The guest holds {(mine ? mine.name : "nothing")} after opening.");
+                    if (OwnTotals()[0] != ownBefore[0] - boxPrice || handovers.UsedHere != 1 || handovers.Holding != 0)
+                        throw new InvalidOperationException($"Opening the box changed something else. used={handovers.UsedHere} holding={handovers.Holding}");
+                    Debug.Log("[OwnTrial] PASS guest pulled the zipper and holds the item.");
+                    FinishBoxTrial();
                     break;
                 case 65:
                     // The grip stayed closed the whole time.

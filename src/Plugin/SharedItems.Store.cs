@@ -36,11 +36,12 @@ namespace RetubedCoop
             return true;
         }
 
-        internal void Sell(Interactable item)
+        internal void Sell(Interactable item, ulong buyer)
         {
             if (!bodies.TryGetValue(item,out var body)) return;
             body.Parcel = body.Stock;
             body.Stock = null;
+            body.Buyer = buyer;
         }
 
         internal StoreBox.BoxShape DisplayedBox(uint id) => views.TryGetValue(id,out var view) ? view.Box?.shape : null;

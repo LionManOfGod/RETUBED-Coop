@@ -26,6 +26,10 @@ param(
     [switch]$RealLeave,
     # Buy a box with the hand scanner and tear it open, both players.
     [switch]$Boxes,
+    # The guest pulls the box off the shelf and opens the real one.
+    [switch]$RealBoxes,
+    # The guest hands a real item to an NPC on the host.
+    [switch]$RealGive,
     # A host with no guest: start, next level, wipe and return.
     [switch]$Solo,
     # A guest whose game dies on the loading screen. The host carries on alone.
@@ -85,7 +89,9 @@ $runs = foreach ($role in $roles) {
     if ($LentGunsLeave) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'gunsleave' }
     if ($Real) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'real' }
     if ($RealLeave) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'realleave' }
-    if ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
+    if ($RealGive) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'realgive' }
+    if ($RealBoxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'realshop'; $Boxes = $true }
+    elseif ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
     if ($Rooms) { $info.Environment['RETUBED_COOP_TRIAL_PRIVATE'] = '1' }
     $info.Environment['RETUBED_COOP_VOICE'] = 'Off'
     $info.Environment['RETUBED_LOGS'] = $logs
@@ -133,10 +139,12 @@ foreach ($run in $runs) {
     if ($run.Role -eq 'leaver-host') { $wanted += 'PASS leaver-host started again alone','Continuing without a guest who stopped responding' }
     if ($run.Role -eq 'leaver-guest') { $wanted = @('PASS leaver-guest quit while loading') }
     if ($run.Role -eq 'guest') { $wanted += 'PASS leaving co-op kept every reward','PASS guest was asked: Large reward from the host: $50,000','PASS guest kept its money after a false charge and a refused reward','PASS guest accepted the held reward','Refused a charge of 3' }
-    if ($Inventory -or $Boxes -or $Travel -or $LentGuns -or $LentGunsLeave -or $Real -or $RealLeave) {
+    if ($Inventory -or $Boxes -or $Travel -or $LentGuns -or $LentGunsLeave -or $Real -or $RealLeave -or $RealGive) {
         $wanted = @("PASS $($run.Role) save received every reward once","PASS $($run.Role) took an item out and put it back by hand","PASS $($run.Role) finished with stored=")
         $wanted += if ($run.Role -eq 'guest') { 'PASS guest stored a shared item by letting go over the inventory','PASS guest put an item down and stored it again, one copy','PASS guest item moved to the host','PASS guest got an unused item back' } else { 'PASS host item moved to the guest',"PASS host kept the guest's item" }
         if ($Boxes) { $wanted = @("PASS $($run.Role) bought a box that stayed closed, with its zipper","PASS $($run.Role) pulled the zipper and holds the","PASS $($run.Role) finished with stored=") }
+        if ($RealBoxes -and $run.Role -eq 'guest') { $wanted += 'PASS guest pulled an unpaid box off the shelf from a distance' }
+        if ($RealGive) { $wanted = @("PASS $($run.Role) finished with stored=") + $(if ($run.Role -eq 'guest') { 'PASS guest kept the knife nobody asked for','PASS guest gave the real knife to the NPC',"PASS guest paid the host's real coin into their own account" } else { "PASS host's NPC took the guest's knife once and counted it",'PASS host gave up the coin once' }) }
         if ($Travel) { $wanted = @("PASS $($run.Role) finished with stored=") + $(if ($run.Role -eq 'guest') { 'PASS guest kept the item on the floor and carried the other into the run' } else { "PASS host stored none of the guest's items" }) }
         if ($LentGuns) { $wanted = @("PASS $($run.Role) finished with stored=") + $(if ($run.Role -eq 'guest') { 'PASS guest sees both pistols loaded with 3 rounds','PASS guest kept the untouched pistol' } else { 'PASS host sent the changed pistol and its first magazine home, one of each' }) }
         if ($LentGunsLeave) { $wanted = @("PASS $($run.Role) finished with stored=") + $(if ($run.Role -eq 'host') { "PASS host kept its own magazine and none of the guest's items" } else { 'PASS guest left co-op and has all three items again' }) }

@@ -328,6 +328,14 @@ namespace RetubedCoop
             if (member && member.TryGetComponent<DoNotAutoStore>(out var mark)) Object.Destroy(mark);
         }
 
+        // An item of a guest's that the host has here only for a moment.
+        internal void Owe(Interactable item, ulong owner)
+        {
+            foreach (var part in Members(item))
+                if (part.TryGetComponent<Interactable>(out var own)) { owed[own] = owner; Mark(part); }
+        }
+        internal bool Owes(Interactable item, ulong owner) => item && owed.TryGetValue(item, out ulong who) && who == owner;
+
         private void Forget(Interactable part)
         {
             owed.Remove(part);

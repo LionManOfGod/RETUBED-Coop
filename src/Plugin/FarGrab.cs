@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Footlong;
 using Footlong.PCG;
 using HarmonyLib;
@@ -17,20 +18,22 @@ namespace RetubedCoop
         private Action<Side> pull;
         private Player player;
 
-        internal static void Add(Transform view, GameObject prefab, Player player, Func<bool> free, Action<Side> pull)
+        internal static void Add(Transform view, GameObject prefab, GameObject box, Player player, Func<bool> free, Action<Side> pull)
         {
             var item = prefab.GetComponent<Interactable>();
-            if (!SharedItems.Movable(item) || !(bool)allowed.GetValue(item.throwable)) return;
+            // A shop box has the shape of what is in it, so its display is measured instead.
+            if (!box && !SharedItems.Movable(item) || !item || !item.throwable || !(bool)allowed.GetValue(item.throwable)) return;
             int count = 0;
-            foreach (var source in prefab.GetComponentsInChildren<Collider>(true))
+            var root = box ? view : prefab.transform;
+            foreach (var source in (box ? box : prefab).GetComponentsInChildren<Collider>(true))
             {
-                if (source.isTrigger || !source.enabled) continue;
+                if (source.isTrigger || !source.enabled && !box) continue;
                 var part = new GameObject("Reach") { layer = source.gameObject.layer };
                 Collider copy;
                 switch (source)
                 {
-                    case BoxCollider box:
-                        var b = part.AddComponent<BoxCollider>(); b.center = box.center; b.size = box.size; copy = b; break;
+                    case BoxCollider cube:
+                        var b = part.AddComponent<BoxCollider>(); b.center = cube.center; b.size = cube.size; copy = b; break;
                     case SphereCollider sphere:
                         var s = part.AddComponent<SphereCollider>(); s.center = sphere.center; s.radius = sphere.radius; copy = s; break;
                     case CapsuleCollider capsule:
@@ -43,8 +46,8 @@ namespace RetubedCoop
                 // Found by the hand's ray, felt by nothing.
                 copy.isTrigger = true;
                 part.transform.SetParent(view, false);
-                part.transform.localPosition = prefab.transform.InverseTransformPoint(source.transform.position);
-                part.transform.localRotation = Quaternion.Inverse(prefab.transform.rotation) * source.transform.rotation;
+                part.transform.localPosition = root.InverseTransformPoint(source.transform.position);
+                part.transform.localRotation = Quaternion.Inverse(root.rotation) * source.transform.rotation;
                 part.transform.localScale = source.transform.lossyScale;
                 count++;
             }
@@ -59,10 +62,10 @@ namespace RetubedCoop
         }
 
         // Points a desktop hand at the item the way the controller ray would.
-        internal static bool TrialPull(Player player, string name)
+        internal static bool TrialPull(Player player, string name, Vector3? near = null)
         {
             var hand = player.RightInteractionHand;
-            foreach (var target in FindObjectsByType<FarGrab>(FindObjectsSortMode.None))
+            foreach (var target in FindObjectsByType<FarGrab>(FindObjectsSortMode.None).OrderBy(t => (t.transform.position - (near ?? player.Head.position)).sqrMagnitude))
             {
                 if (target.name != "Shared " + name || !target.free()) continue;
                 var center = target.GetComponentInChildren<Collider>().bounds.center;

@@ -215,7 +215,7 @@ namespace RetubedCoop
                 finally
                 {
                     saving = null;
-                    if (sealedBox) shared.Sell(item);
+                    if (sealedBox) shared.Sell(item,buyer);
                     else shared.Consume(item);
                 }
                 session.PublishBalances(wallets);
