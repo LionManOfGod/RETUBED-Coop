@@ -42,6 +42,32 @@ boxes, doors, card and coin locks, shops, ATMs, vending stock, work orders,
 health, revival, travel and rewards. The sections below list what still
 needs two PCs or headsets.
 
+## Differences from solo
+
+A December 23, 2026 review compared guest controls with game build 200599.
+Most differences share one cause: when a guest picks up a shared item, the
+host keeps the real one and the guest holds a picture of it. Gear that a
+guest brings along is real in the guest's game and already works natively.
+The fix is to move the real item to whoever holds it.
+
+| What a guest notices | In solo | Task |
+| --- | --- | --- |
+| Packs can only be emptied with the trigger | Open, fill, wear and store them | G1.08 |
+| Magazines, slides, bolts, cylinders and loose rounds use trigger gestures. Airguns are not shared as working guns | Direct hand controls | G3.09 |
+| Only some accessories can be fitted or removed | Every accessory | G3.10 |
+| Items snap to a pocket within 14 cm. Two hip slots exist without a holster | Worn holsters and pockets only | G1.11 |
+| Shared items must be within 25 cm | A 5 m distance grab | G1.12 |
+| Own gear dropped in a facility is invisible to others | Not applicable | G1.10 |
+| The extraction grid pulls in a held item after 0.55 s | Place it by hand | E1.08 |
+| A matching keycard slides itself in | Swipe it by hand | E1.09 |
+| Door buttons need a hand within 45 cm | Native activation | E1.10 |
+| Explosions use stand-in sparks and sound | Native effects | A1.08 |
+| Guests start with the free loadout | Buy any unlocked loadout | C4.11 |
+
+Some differences are part of playing together and stay: one player's Slowmo
+slows everyone, difficulty and shop stock follow the host, a level's recycler
+resources are shared, and nobody can join partway through a run.
+
 ## Delivery and test plan
 
 Use the [six implementation groups and shared test sessions](Test-plan.md)
