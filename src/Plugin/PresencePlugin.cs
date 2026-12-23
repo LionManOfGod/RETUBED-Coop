@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.5.0")]
+    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.6.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();

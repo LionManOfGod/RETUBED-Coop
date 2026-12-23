@@ -529,8 +529,7 @@ Objectives, extraction and later levels can diverge.
 
 ### Picking things up in a facility
 
-This section, guest loadouts and the game's own explosions for guests come
-with the release after 0.5.0. Everybody needs the same version.
+This needs 0.6.0 or later. Everybody needs the same version.
 
 Loot, guns, magazines, accessories and packs work for a guest as they do
 solo. The real item moves to whoever picks it up, with everything inside

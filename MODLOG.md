@@ -572,7 +572,7 @@ fired gun came back full. Both are fixed. Trials used two desktop games on one P
 [Test history](docs/Test-history.md) lists them and
 [Remaining work](docs/Remaining-work.md) lists what is still unchecked.
 
-## Original mechanics for guests (unreleased, protocol 76)
+## Original mechanics for guests (0.6.0, protocol 76)
 
 - A guest who picks up loot, a gun, magazine, accessory, pack or keycard in a
   facility holds the real item and uses the game's own controls.
