@@ -105,7 +105,7 @@ for ($i=0; $i -lt 3; $i++) {
         $report[1] -cne 'exceptions: 0 (0 distinct)' -or $report[2] -cne 'no crash' -or
         $logs[$i].LastWriteTimeUtc -gt $summary.LastWriteTimeUtc -or
         @($lines -cmatch '^\[PortTest\] gap coverage final: ').Count -ne 1 -or
-        $lines -match '^\[(?:Error|Fatal)\s*:\s*RETUBED Co-op\]|^\[Rejoin\] (?:FAIL|ERROR)') {
+        $lines -match '^\[(?:Error|Fatal)\s*:\s*LionMan Coop\]|^\[Rejoin\] (?:FAIL|ERROR)') {
         throw "Unclean shuffled $role shutdown."
     }
     if ($i -eq 1 -and $summary.LastWriteTimeUtc -ge $logs[2].CreationTimeUtc) {
@@ -123,7 +123,7 @@ for ($i=0; $i -lt 3; $i++) {
             throw 'Changed shuffled guest identity.'
         }
         if ($i -eq 1) { $writerId = $identity }
-        $tickets = @($lines -cmatch '^(?:\[Info\s+:RETUBED Co-op\] )?\[Rejoin\] Saved guest return ticket\.$')
+        $tickets = @($lines -cmatch '^(?:\[Info\s+:LionMan Coop\] )?\[Rejoin\] Saved guest return ticket\.$')
         if ($tickets.Count -ne $(if ($i -eq 1 -and $SecondFacility) { 2 } else { 1 })) {
             throw 'Unexpected shuffled guest ticket count.'
         }
@@ -140,7 +140,7 @@ for ($i=0; $i -lt 3; $i++) {
     if ($i) { $proof += '[Campaign] Applying host route 1073741827' }
     $proof += '[Info   :Facility Shuffle] Seed -2000510018: Infected Reach -> Habs -> Stilts -> Warehouses -> Offices -> Bridge',
         '[Campaign] Facility Shuffle order=0,3,4,2,1,5'
-    if (@($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$').Count -ne 1 -or
+    if (@($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.13\.0\]$').Count -ne 1 -or
         !$route.Count -or (Compare-Object $route $proof -SyncWindow 0 -CaseSensitive)) {
         throw "Incorrect Shuffle selection in $($logs[$i].Name)."
     }

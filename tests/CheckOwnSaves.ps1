@@ -34,7 +34,7 @@ $names = foreach ($mod in Get-ChildItem "$mods\plugins" -Directory) {
     Copy-Item -LiteralPath $mod.FullName -Destination "$loader\plugins" -Recurse -Force
     $mod.Name
 }
-$own = Join-Path $loader 'plugins\RETUBED_Co-op'
+$own = Join-Path $loader 'plugins\LionManOfGod-LionMan_Coop'
 New-Item -ItemType Directory -Force $own | Out-Null
 Copy-Item "$project\build\RetubedCoop.dll","$project\build\Concentus.dll" $own -Force
 $started = Get-Date

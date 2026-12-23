@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $dir = Join-Path $PSScriptRoot ("hand-evidence-" + [guid]::NewGuid().ToString('N'))
 $original = [guid]::NewGuid()
 $fresh = [guid]::NewGuid()
-$info = '[Info   :RETUBED Co-op] [Rejoin]'
+$info = '[Info   :LionMan Coop] [Rejoin]'
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
 function Get-HandTestProfile([string]$Role, [guid]$Session) {
     $folder = [IO.Path]::GetFullPath("$lab/Pair$Role/profiles/$Session")

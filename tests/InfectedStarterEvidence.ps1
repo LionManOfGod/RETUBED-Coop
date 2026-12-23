@@ -90,7 +90,7 @@ function Write-InfectedLogs([guid]$Fresh) {
             $record = @($record -cne $native) + $native
         }
         if ($n -eq 2 -and $problem -eq 'readerTicket') { $record += '[Rejoin] Saved guest return ticket.' }
-        if ($n -eq 2 -and $problem -eq 'readerError') { $record += '[Error  :RETUBED Co-op] Rejoin failure.' }
+        if ($n -eq 2 -and $problem -eq 'readerError') { $record += '[Error  :LionMan Coop] Rejoin failure.' }
         [IO.File]::WriteAllLines($log,[string[]]$record)
         if (!$n) { $server = $log }
         if ($n -eq 1) { $writerLog = $log }

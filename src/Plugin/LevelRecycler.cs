@@ -34,7 +34,7 @@ namespace RetubedCoop
             (active.IsPreview(item) || active.IsPreview(SharedItems.Primary(item)));
         private bool lifted;
         private static LevelRecycler active;
-        private readonly Harmony patch = new Harmony("org.retubed.coop.recycler");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.recycler");
         private readonly Dictionary<uint, Station> stations = new Dictionary<uint, Station>();
         private readonly Dictionary<Terminal, Station> terminals = new Dictionary<Terminal, Station>();
         private readonly HashSet<ItemDef> modules = new HashSet<ItemDef>();

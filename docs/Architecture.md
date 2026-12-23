@@ -1765,8 +1765,15 @@ nonce. The guest returns type 49 (64 bytes) containing HMAC-SHA256 of
 the challenge using the private Hub session key. Only the challenged
 endpoint can answer within 750 ms. A successful check updates the party
 endpoint and starts normal position recovery on the next pose. The
-Tailscale peer filter remains in effect. Initial key exchange assumes
-trusted peers and network privacy. It is not encrypted by the mod.
+Tailscale peer filter remains in effect.
+
+Every gameplay datagram passes through SecureLink: an 8-byte sender, 8-byte
+counter, AES-256-CTR data and a 16-byte HMAC-SHA256 tag, with keys derived from
+the session ID. HubDiscovery releases that ID only after RoomExchange, a
+CPace-style key exchange over the 2048-bit MODP group, proves the guest knows
+the room code. The guest proves first, so a host counts wrong codes and stops
+at 100. Everyone in a room shares the session keys. They keep outsiders out
+and do not separate guests or limit what the host can do.
 
 A fresh guest process can check a saved facility before loading it.
 Types 52 and 53 are 140 bytes each. The guest header and fresh 16-byte

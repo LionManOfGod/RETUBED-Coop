@@ -113,7 +113,7 @@ function Read-RescueProof([string]$Role,[string]$Rescued,[string]$Profile,[hasht
     $lines = @(Get-Content -LiteralPath $path)
     $paths = @($lines -cmatch '^\[Recomp\] user data folder ')
     if ($paths.Count -ne 1 -or $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $Profile" -or
-        ($lines -match '^\[(Error|Fatal)\s*:\s*(RETUBED Co-op|Facility Shuffle)\]|^\w[\w.]*Exception:')) {
+        ($lines -match '^\[(Error|Fatal)\s*:\s*(LionMan Coop|Facility Shuffle)\]|^\w[\w.]*Exception:')) {
         throw "Invalid rescue profile or plugin failure for $Role."
     }
     $flag = if ($Rescued -eq $Role -or ($Rescued -eq 'Mixed' -and $Role -eq 'Guest')) { 2 } else { 1 }
@@ -121,7 +121,7 @@ function Read-RescueProof([string]$Role,[string]$Rescued,[string]$Profile,[hasht
     $effective = if ($eligible) { 1 } else { 2 }
     $shuffle = @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle |^\[Info\s*:\s*Facility Shuffle\] (Facility Shuffle ready|Seed )|^\[Campaign\] Applying host route ')
     if ($shuffle.Count -ne (3 + [int]($Role -eq 'Guest')) -or
-        $shuffle[0] -cnotmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$' -or
+        $shuffle[0] -cnotmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.13\.0\]$' -or
         $shuffle[1] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Facility Shuffle ready\.$' -or
         ($Role -eq 'Guest' -and $shuffle[2] -cne '[Campaign] Applying host route 1073741825') -or
         $shuffle[-1] -cnotmatch ('^\[Info\s*:\s*Facility Shuffle\] Seed ' + $Seed + ': ' + $names + '$')) {

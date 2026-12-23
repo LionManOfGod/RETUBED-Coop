@@ -14,7 +14,7 @@ namespace RetubedCoop
     internal sealed partial class CampaignStorage : IDisposable
     {
         private static CampaignStorage active;
-        private readonly Harmony patch = new Harmony("org.retubed.coop.stash");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.stash");
         private readonly Dictionary<ulong, CampaignAccount> accounts = new Dictionary<ulong, CampaignAccount>();
         private readonly Dictionary<ulong, Guid> owners = new Dictionary<ulong, Guid>();
         private readonly PoseSession session;

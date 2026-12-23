@@ -15,7 +15,7 @@ namespace RetubedCoop
     internal sealed partial class GuestFire : IDisposable
     {
         private static GuestFire local;
-        private readonly Harmony patch = new Harmony("org.retubed.coop.projectile");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.projectile");
         private readonly PoseSession session;
         private readonly CombatItems items;
         private readonly Dictionary<ulong, RemoteTarget> targets;

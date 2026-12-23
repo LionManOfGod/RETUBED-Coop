@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $root = Join-Path $temp ('RetubedHands-' + [guid]::NewGuid().ToString('N'))
-$info = '[Info   :RETUBED Co-op] [Rejoin]'
+$info = '[Info   :LionMan Coop] [Rejoin]'
 $pistol = 'pistol token=8 content=213773794 seed=-381 chamber=3029506943 fired=False magazine=20441765 magSeed=29 rounds=3 live=3 mount=13114382 mountSeed=76'
 $retired = '[Rejoin] PASS same-frame pickup retired one loose coin.'
 

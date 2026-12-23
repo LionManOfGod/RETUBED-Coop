@@ -11,7 +11,7 @@ namespace RetubedCoop
     // Keep tracking and the physics controller running. Gate only local player actions.
     internal sealed class DownedFireGate : IDisposable
     {
-        private readonly Harmony patch = new Harmony("org.retubed.coop.downed");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.downed");
         private static Player owner;
         private static bool blocked;
         private static float hostVisibleSince;

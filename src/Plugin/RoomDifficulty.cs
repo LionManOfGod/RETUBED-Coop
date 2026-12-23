@@ -42,7 +42,7 @@ namespace RetubedCoop
             this.session = session;
             testing = trial;
             if (session.HostEndpoint == null) return;
-            hooks = new Harmony("org.retubed.coop.difficulty");
+            hooks = new Harmony("lionmanofgod.coop.difficulty");
             try
             {
                 hooks.Patch(AccessTools.Method(typeof(DifficultyManager),nameof(DifficultyManager.GetCurrentDifficulty)),

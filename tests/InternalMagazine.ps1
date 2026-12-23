@@ -67,7 +67,7 @@ foreach ($role in 'Host','Guest') {
     if ((!$ReplayLogs -and $summary.LastWriteTime -lt $started) -or $report.Count -lt 3 -or
         (Split-Path -Leaf $report[0]) -ne $log.Name -or $report[1] -cne 'exceptions: 0 (0 distinct)' -or
         $report[2] -cne 'no crash') { throw "Missing clean $role exception summary for $($log.Name)." }
-    $errorsInGame = @($lines -match '^(?:\[(?:Error|Fatal)\s*:[^\]]+\]\s*)?[\w.]*Exception:|^\[(?:Error|Fatal)\s*:RETUBED Co-op\]|^\[Tube\] (?:FAIL|ERROR|Probe skipped|Candidate |Other single-tube)')
+    $errorsInGame = @($lines -match '^(?:\[(?:Error|Fatal)\s*:[^\]]+\]\s*)?[\w.]*Exception:|^\[(?:Error|Fatal)\s*:LionMan Coop\]|^\[Tube\] (?:FAIL|ERROR|Probe skipped|Candidate |Other single-tube)')
     if ($errorsInGame.Count) { throw "$role reported $($errorsInGame[0])" }
 
     if ($Stash) {
@@ -88,7 +88,7 @@ foreach ($role in 'Host','Guest') {
         if ($Matches[1] -ne $packId) { throw 'Private grid item changed between peers.' }
         # The Hub also withdraws the starting loadout before the facility opens.
         $facility = $lines[([array]::IndexOf($lines,$layout[0]))..($lines.Count-1)]
-        $events = @($facility -cmatch '^(?:\[Tube\] (?:offered seed=|Model37 extracted |PASS Model37 |PASS private extraction )|\[Stash\] (?:PASS reload host=|Public Hub withdrawal host=True|PASS native host extraction)|\[Orders\] PASS guest tube |\[Info\s+:RETUBED Co-op\] PASS (?:campaign layout|Hub capture))')
+        $events = @($facility -cmatch '^(?:\[Tube\] (?:offered seed=|Model37 extracted |PASS Model37 |PASS private extraction )|\[Stash\] (?:PASS reload host=|Public Hub withdrawal host=True|PASS native host extraction)|\[Orders\] PASS guest tube |\[Info\s+:LionMan Coop\] PASS (?:campaign layout|Hub capture))')
         $expected = @()
         if (!$guest) {
             $expected += '^\[Stash\] PASS reload host=False items=1$'
@@ -109,8 +109,8 @@ foreach ($role in 'Host','Guest') {
             $expected += '^\[Stash\] PASS reload host=True items=1$'
             $expected += '^\[Stash\] PASS native host extraction and saved wallet=40$'
         }
-        $expected += '^\[Info\s+:RETUBED Co-op\] PASS campaign layout agreement and facility tracking$'
-        $expected += '^\[Info\s+:RETUBED Co-op\] PASS Hub capture with independent desktop peer$'
+        $expected += '^\[Info\s+:LionMan Coop\] PASS campaign layout agreement and facility tracking$'
+        $expected += '^\[Info\s+:LionMan Coop\] PASS Hub capture with independent desktop peer$'
         if ($events.Count -ne $expected.Count) { throw "Missing or duplicate $role stash events in $($log.Name)." }
         $seeds = @()
         for ($i=0; $i -lt $expected.Count; $i++) {
@@ -151,8 +151,8 @@ foreach ($role in 'Host','Guest') {
     $marker = if ($guest) { $guestReturn } else { $hostReturn }
     $expected += '^' + [regex]::Escape($marker) + '$'
     $expected += '^' + [regex]::Escape($shared) + '$'
-    $expected += '^\[Info\s+:RETUBED Co-op\] PASS Hub capture with independent desktop peer$'
-    $events = @($lines -cmatch '^(?:\[Tube\] (?:Model37 class=|Host handoff shape=|.* seed=|PASS )|\[CoopTrial\] (?:Native host pickup and release|Guest acquired item |PASS shared item handoff)|\[Info\s+:RETUBED Co-op\] PASS Hub capture)')
+    $expected += '^\[Info\s+:LionMan Coop\] PASS Hub capture with independent desktop peer$'
+    $events = @($lines -cmatch '^(?:\[Tube\] (?:Model37 class=|Host handoff shape=|.* seed=|PASS )|\[CoopTrial\] (?:Native host pickup and release|Guest acquired item |PASS shared item handoff)|\[Info\s+:LionMan Coop\] PASS Hub capture)')
     if ($events.Count -ne $expected.Count) { throw "Missing or duplicate $role trial markers in $($log.Name)." }
     $seeds = @()
     for ($i=0; $i -lt $expected.Count; $i++) {

@@ -52,7 +52,7 @@ namespace RetubedCoop
             }
             if (!guest) return;
             if (trial && shopTrial) projectedShops = new HubShopBoard();
-            hooks = new Harmony("org.retubed.coop.wrist");
+            hooks = new Harmony("lionmanofgod.coop.wrist");
             current = this;
             void Hook(Type type, string name, string prefix)
             {

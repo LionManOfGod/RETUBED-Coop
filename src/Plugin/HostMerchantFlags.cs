@@ -16,7 +16,7 @@ namespace RetubedCoop
     {
         private static HostMerchantFlags active;
         private readonly Dictionary<ExternalReference,int> values = new();
-        private readonly Harmony patch = new Harmony("org.retubed.coop.trial.hostmerchantflags");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.trial.hostmerchantflags");
         [ThreadStatic] private static bool nativeRoot;
         private object preparation;
         private bool initialized;

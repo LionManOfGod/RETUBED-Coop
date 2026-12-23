@@ -174,7 +174,8 @@ namespace RetubedCoop
             }
             if (session != null && !guest)
             {
-                message = privateRoom != null ? $"{PrivateRoom.Group(privateRoom.Code(roomCode))}   /   {1 + session.Tracks.Count} of 4" :
+                message = discovery?.Locked == true ? "Too many wrong codes. Host again for a new one." :
+                    privateRoom != null ? $"{PrivateRoom.Group(privateRoom.Code(roomCode))}   /   {1 + session.Tracks.Count} of 4" :
                     $"Room {roomCode}     /     {1 + session.Tracks.Count} of 4 players";
                 return;
             }

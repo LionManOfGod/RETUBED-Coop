@@ -74,7 +74,7 @@ foreach ($side in 'Host','Guest') {
     if ($log.Name -cnotmatch '^player_\d{8}_\d{6}\.log$' -or $summary.Count -ne 3 -or
         $summary[0] -ne $log.FullName -or $summary[1] -cne 'exceptions: 0 (0 distinct)' -or $summary[2] -cne 'no crash' -or
         $marker.Count -ne 1 -or $marker[0] -notmatch ('^'+[regex]::Escape($prefix)+'([a-f0-9-]{36})$') -or
-        @($lines -match '^\[(Error|Fatal)\s*:\s*RETUBED Co-op\]|^\[Disconnect\] Declined gear drop|^Can''t add component to object that is being destroyed\.').Count -or
+        @($lines -match '^\[(Error|Fatal)\s*:\s*LionMan Coop\]|^\[Disconnect\] Declined gear drop|^Can''t add component to object that is being destroyed\.').Count -or
         @($lines -match 'PASS campaign layout agreement and facility tracking').Count -ne 1 -or
         @($lines -match 'PASS Hub capture with independent desktop peer').Count -ne 1) { throw "Invalid $side primer evidence." }
     $id = [guid]::ParseExact($marker[0].Substring($prefix.Length),'D')

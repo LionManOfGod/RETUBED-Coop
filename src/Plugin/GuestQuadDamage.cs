@@ -15,7 +15,7 @@ namespace RetubedCoop
     // calculator checks). Resolve the source at impact, even after a handoff.
     internal sealed class GuestQuadDamage : IDisposable
     {
-        private readonly Harmony patch = new Harmony("org.retubed.coop.quad");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.quad");
         private static Dictionary<ulong, RemoteTarget> targets;
 
         public GuestQuadDamage(Dictionary<ulong, RemoteTarget> players)

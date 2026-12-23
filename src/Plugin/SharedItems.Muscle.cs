@@ -14,7 +14,7 @@ namespace RetubedCoop
 
         private void BindStrength()
         {
-            muscleHooks = new Harmony("org.retubed.coop.strength");
+            muscleHooks = new Harmony("lionmanofgod.coop.strength");
             try
             {
                 var route = new HarmonyMethod(typeof(SharedItems),nameof(RouteMelee));

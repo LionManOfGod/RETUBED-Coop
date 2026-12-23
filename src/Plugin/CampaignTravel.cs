@@ -13,7 +13,7 @@ namespace RetubedCoop
     {
         private bool loading, reported;
         private static CampaignTravel active;
-        private readonly Harmony patch = new Harmony("org.retubed.coop.campaign");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.campaign");
         private readonly PoseSession network;
         private readonly bool client, smoke;
         private long time, joined;

@@ -42,7 +42,7 @@ function Write-LostHostPair([guid]$Fresh) {
             '[Scene] Begin loading new scene extref://footlong.base/SceneDef_Facility'
             '[Facility] Beginning level generation of extref://footlong.base/FLevel_Bunker1_UpperReach and seed 1662047190. Weather is extref:///'
             '[Campaign] Generated seed=-2000510018 level=extref://footlong.base/FLevel_Bunker1_UpperReach rooms=14 layout=F798EC59'
-            if ($side -eq 'Guest') { '[Info   :RETUBED Co-op] [Rejoin] Saved guest return ticket.' }
+            if ($side -eq 'Guest') { '[Info   :LionMan Coop] [Rejoin] Saved guest return ticket.' }
             "[LostHost] Active role=$side stage=0 alive=True downed=False"
             if ($side -eq 'Guest') {
                 '[LostHost] Reconnecting ms=3000 alive=True downed=False'
@@ -63,7 +63,7 @@ function Write-LostHostPair([guid]$Fresh) {
                 'exception' { $report[1] = 'exceptions: 1 (1 distinct)' }
                 'crash' { $report[2] = 'crash' }
                 'summary' { $report[0] += 'stale' }
-                'error' { $events += '[Error  :RETUBED Co-op] failure' }
+                'error' { $events += '[Error  :LionMan Coop] failure' }
                 'cleanup' { $events += "Can't add component to object that is being destroyed." }
                 'dead' { $events[6] = $events[6].Replace('True','False') }
                 'downed' { $events[8] = $events[8].Replace('False','True') }

@@ -5,7 +5,7 @@ using System.Net.Sockets;
 
 namespace RetubedCoop
 {
-    // Trusted fixed-room experiment. The host binds each stream to its first endpoint.
+    // SecureLink keeps outsiders out. The host binds each stream to its first endpoint.
     public sealed partial class PoseSession : IDisposable
     {
         public const int MaxPeers = 3;
@@ -14,6 +14,8 @@ namespace RetubedCoop
         private readonly PrivateRoom network;
         private readonly byte[] session;
         private uint room;
+        private readonly SecureLink link;
+        private readonly byte[] sealedOut = new byte[1233 + SecureLink.Overhead], sealedIn = new byte[1233 + SecureLink.Overhead];
         private readonly byte[] incoming = new byte[Math.Max(ExtractedItem.Maximum + RetainedTag, Appearance.MaxSize) + 1];
         private readonly byte[] itemBuffer = new byte[ItemState.MaxSize];
         public event Action<ItemState, long> ItemReceived;
@@ -78,6 +80,7 @@ namespace RetubedCoop
             this.host = host;
             this.room = room;
             session = sessionId.ToByteArray();
+            link = new SecureLink(session);
             LocalId = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0);
             socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
             try
@@ -253,7 +256,7 @@ namespace RetubedCoop
             }
             try
             {
-                socket.SendTo(buffer, length, SocketFlags.None, target);
+                socket.SendTo(sealedOut, link.Seal(buffer, length, sealedOut), SocketFlags.None, target);
             }
             catch (SocketException error) when (DatagramErrors.Transient(error.SocketErrorCode))
             {
@@ -296,14 +299,15 @@ namespace RetubedCoop
                 int length;
                 try
                 {
-                    length = socket.ReceiveFrom(incoming, ref sender);
+                    length = socket.ReceiveFrom(sealedIn, ref sender);
                 }
                 catch (SocketException error) when (DatagramErrors.DroppableReceive(error.SocketErrorCode))
                 {
                     Dropped++;
                     continue;
                 }
-                if (Process((IPEndPoint)sender, length, now)) Accepted++;
+                length = link.Open(sealedIn, length, incoming);
+                if (length >= 0 && Process((IPEndPoint)sender, length, now)) Accepted++;
                 else Rejected++;
             }
             TickGridExit(now,false);
@@ -498,6 +502,7 @@ namespace RetubedCoop
             AssignmentResult = null;
             ClearConversation();
             socket.Dispose();
+            link.Dispose();
         }
     }
 }

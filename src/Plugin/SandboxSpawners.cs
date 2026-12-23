@@ -10,7 +10,7 @@ namespace RetubedCoop
 {
     internal sealed class SandboxSpawners : System.IDisposable
     {
-        private readonly Harmony hooks = new Harmony("org.retubed.coop.range");
+        private readonly Harmony hooks = new Harmony("lionmanofgod.coop.range");
         private static SandboxSpawners client;
         private readonly PoseSession session;
         private readonly CombatItems items;

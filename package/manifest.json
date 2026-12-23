@@ -1,0 +1,7 @@
+{
+  "name": "LionMan_Coop",
+  "version_number": "0.4.0",
+  "website_url": "https://github.com/LionManOfGod/RETUBED-Coop",
+  "description": "Unofficial two-player co-op on your own saves. Uses the network: your LAN, or Tailscale, whose app it can start when you ask. Sends your position, gear, game events and microphone voice to the other players. Only play with people you trust: a host can change a guest's money, XP and items.",
+  "dependencies": []
+}

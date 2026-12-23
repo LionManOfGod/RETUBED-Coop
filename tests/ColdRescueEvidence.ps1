@@ -7,7 +7,7 @@ $root = (New-Item -ItemType Directory -Path (Join-Path $parent.FullName $name)).
 $original = [guid]::NewGuid()
 $fresh = [guid]::NewGuid()
 $key = 'extref://footlong.base/FacilityFlag/CannedMeat'
-$info = '[Info   :RETUBED Co-op]'
+$info = '[Info   :LionMan Coop]'
 $identity = 'door=34 reader=4 card=69'
 $parked = "[ColdRescue] PASS parked $identity closed=True locked=False freed=True closeCalls=1 local=2"
 $replay = "[ColdRescue] PASS replay $identity closed=True locked=False freed=True snapshots=2 releases=1 opens=0 local=1"

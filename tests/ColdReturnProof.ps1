@@ -18,7 +18,7 @@ for ($i = 0; $i -lt 3; $i++) {
     if ($report.Count -ne 3 -or (Split-Path -Leaf $report[0]) -cne $log.Name -or
         $report[1] -cne 'exceptions: 0 (0 distinct)' -or $report[2] -cne 'no crash' -or
         @($text -cmatch '^\[PortTest\] gap coverage final: ').Count -ne [int](!($Interrupted -and $i -eq 0)) -or
-        $text -match '^\[(?:Error|Fatal)\s*:RETUBED Co-op\]|^\[Rejoin\] (?:FAIL|ERROR)|^\w[\w.]*Exception:') {
+        $text -match '^\[(?:Error|Fatal)\s*:LionMan Coop\]|^\[Rejoin\] (?:FAIL|ERROR)|^\w[\w.]*Exception:') {
         throw "Unclean cold return log $($log.Name)."
     }
     if ($i -eq 1) { $closed = $summary.LastWriteTimeUtc }
@@ -46,7 +46,7 @@ if ($Interrupted) {
 } elseif ($server -cmatch $cut -or $writer -cmatch $cut -or $reader -cmatch $cut) {
     throw 'Unexpected interruption evidence.'
 }
-$prefix = '^\[Info\s+:RETUBED Co-op\] '
+$prefix = '^\[Info\s+:LionMan Coop\] '
 $gap = @($server -cmatch '\[Rejoin\] fresh process ')
 if ($gap.Count -ne 1 -or $gap[0] -cnotmatch ($prefix + '\[Rejoin\] fresh process gapMs=(\d+) routes=1$')) {
     throw 'Expected one fresh process route change.'

@@ -246,7 +246,7 @@ function Assert-ColdLog([string]$Role,[string[]]$Lines,[string]$Profile,$Replay)
             "[ShopGrip] loose $($grip.Loose)"
             '[ShopCold] PASS guest product=2439917064 count=1 balance=0'
         }
-        '[Info   :RETUBED Co-op] [Store] PASS purchase restart read'
+        '[Info   :LionMan Coop] [Store] PASS purchase restart read'
         "[ShopRestore] PASS connected role=$Role local=absent visible=True"
     )
     if (($events -join "`n") -cne ($expected -join "`n")) { throw "Invalid $Role cold Starter replay." }

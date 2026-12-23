@@ -1,11 +1,20 @@
-# RETUBED Co-op
+# LionMan Coop
 
 Play [RETUBED](https://github.com/TimBuckrue/RETUBED) in VR with a friend.
 Meet in the Hub, gear up together and follow the host into a facility.
 Each player has a personal stash and wallet. You can see each other's
 equipment, share supported weapons and use proximity voice and pings.
 
-**Experimental, unofficial mod.** Two-player co-op is the current focus.
+**Unofficial.** Made by LionManOfGod. Not part of RETUBED or endorsed by its author.
+
+> **Only play with people you trust.** The host runs the shared game, so a
+> host can change a guest's money, XP and items. The mod backs up your save
+> before the first room of each launch.
+
+**Network use.** The mod is idle on the network until you open the join screen or a
+[room](#what-the-mod-sends). It uses your LAN or Tailscale and can start the Tailscale app.
+
+**Experimental.** Two-player co-op is the current focus.
 Local desktop tests cover joining, campaign travel and reconnects. Full
 campaign progression, all weapon combinations and internet play on two
 VR PCs still need testing. Keep backups of saves you care about.
@@ -38,6 +47,25 @@ mods load as usual.
   mod off in the launcher's mod list to remove it completely.
 
 The lab scripts below still use separate disposable or co-op profiles.
+
+## What the mod sends
+
+- **To other players** — Position, gear, game events, a random player ID, your money
+  total and, when voice is on, your microphone. There are no servers, accounts or telemetry.
+- **On your LAN** — Joining sends a broadcast on UDP port 28762. The game uses UDP 28761.
+- **Tailscale** — With Tailscale installed, the join screen runs `tailscale status` to list your
+  PCs and asks each one for an open room. **Open Tailscale** starts the app.
+  **Get Tailscale** opens its download page. The mod does not download or run installers.
+
+**Room codes are checked.** Both PCs prove they know the code without sending it,
+so someone else on the network cannot answer in the host's place. Traffic is then
+encrypted and checked for changes. A room stops accepting joins after 100 wrong
+codes. With Tailscale, a PC in your device list can join from the room list
+without typing the code. This protection has not had an outside security review.
+
+**Updating from RETUBED Co-op 0.3.2 or older.** Remove the old mod in the
+launcher first. The mod has a new name and ID, and it will not load beside the
+old one. Your saves and co-op progress stay where they are. Everyone needs the same version.
 
 [Support LionManOfGod on Ko-fi](https://ko-fi.com/lionmanofgod) · [Test results](docs/Test-history.md) · [Known gaps](docs/Remaining-work.md) · [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle)
 
@@ -77,7 +105,7 @@ At the multiplayer screen beside the central respawner, point with the
 right controller tip and squeeze the trigger. Release between selections.
 
 - **Same trusted LAN** — Leave both stations in LAN mode. The room code is six digits.
-- **Different networks** — On both PCs select **Network → Install Tailscale**
+- **Different networks** — On both PCs select **Network → Get Tailscale**
   or **Open Tailscale**. Sign in to your own accounts in Windows. If you
   have separate personal networks, use [Tailscale machine sharing](https://tailscale.com/docs/features/sharing)
   to share each gaming PC with the other player and accept both invitations.
@@ -314,10 +342,7 @@ these ports on your router.
 
 1. On **both PCs**, start `./scripts/Start-Hub.ps1` and choose **Network**
    at the respawner before hosting or joining.
-2. Choose **Install Tailscale** to start the verified Windows installer
-   from Downloads (version 1.106.6). If that exact file is missing or its
-   checksum differs, the official Windows instructions open instead.
-   Choose **Open Tailscale** if installed. If the browser does not open, use
+2. Choose **Get Tailscale** to open its Windows download page. Choose **Open Tailscale** if installed. If the browser does not open, use
    the [Windows download page](https://tailscale.com/download/windows)
    directly. If the app does not start, open it from Windows. Finish
    installation and sign in outside the game.
@@ -353,8 +378,8 @@ If the station shows "Game or mod versions differ", check that everyone
 uses the same game and co-op builds. This applies to LAN rooms too.
 Older hosts may show up as unreachable instead.
 
-Tailscale controls access and encryption. The mod does not authenticate
-players separately. A direct connection is preferable for VR latency.
+Tailscale decides which PCs can reach yours. The mod does not ask the host to
+approve each player. A direct connection is preferable for VR latency.
 See [connection types](https://tailscale.com/docs/reference/connection-types)
 to check whether traffic uses a relay. The normal LAN mode still uses
 six digits and requires no Tailscale installation.
@@ -1340,3 +1365,5 @@ Keep game-specific integration separate from the transport and pose data. Includ
 ## License
 
 The original code in this repository is available under the [MIT License](LICENSE). This project does not distribute the game or the port.
+
+Releases include the Concentus voice codec under [its own license](package/THIRD-PARTY-NOTICES.txt).

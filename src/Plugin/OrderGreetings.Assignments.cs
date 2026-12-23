@@ -33,7 +33,7 @@ namespace RetubedCoop
             var mode = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ASSIGNMENT");
             storyTrial = trial && mode == "story";
             assignmentTrial = storyTrial || (trial && mode == "1");
-            hooks = new Harmony("org.retubed.coop.assignments");
+            hooks = new Harmony("lionmanofgod.coop.assignments");
             hooks.Patch(AccessTools.Method(typeof(Node),nameof(Node.Evaluate)),
                 prefix:new HarmonyMethod(typeof(OrderGreetings),nameof(Choose)));
             hooks.Patch(AccessTools.Method(typeof(Conversation),"TryGetNextAvailableWorkOrder"),

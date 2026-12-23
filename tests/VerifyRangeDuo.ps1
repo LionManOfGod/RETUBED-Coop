@@ -16,7 +16,7 @@ foreach ($role in 'Host','Guest') {
         $lines -match '^(?:\[(?:Error|Fatal)\s*:[^\]]+\]\s*)?[\w.]*Exception:|^\[Sandbox\] PASS shared guest score ') {
         throw "Invalid duo $role launch."
     }
-    $events = @($lines -cmatch '^\[Duo\]|^\[Sandbox\] (PASS (guest lifted equipped pistol|shared guest inside)|Return requested via )|^\[Info\s+:RETUBED Co-op\] PASS sandbox return')
+    $events = @($lines -cmatch '^\[Duo\]|^\[Sandbox\] (PASS (guest lifted equipped pistol|shared guest inside)|Return requested via )|^\[Info\s+:LionMan Coop\] PASS sandbox return')
     $expected = @(
         '\[Sandbox\] PASS guest lifted equipped pistol (?<id>[1-9]\d*)'
         if (!$guest) {
@@ -36,7 +36,7 @@ foreach ($role in 'Host','Guest') {
         }
         '\[Duo\] PASS idle id=(?<id>[1-9]\d*) revision=(?<next>[1-9]\d*) owner=[1-9]\d* epoch=[1-9]\d*'
         if ($guest) { '\[Sandbox\] Return requested via wrist menu' }
-        '\[Info\s+:RETUBED Co-op\] PASS sandbox return with unchanged account'
+        '\[Info\s+:LionMan Coop\] PASS sandbox return with unchanged account'
     )
     if ($events.Count -ne $expected.Count) { throw "Invalid duo $role event count." }
     $values = @{}

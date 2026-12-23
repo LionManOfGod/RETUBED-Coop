@@ -13,7 +13,7 @@ namespace RetubedCoop
     // item releases, stash operations and in-scene joint changes stay native.
     internal sealed class SceneCleanup : IDisposable
     {
-        private readonly Harmony hooks = new Harmony("org.retubed.coop.scenecleanup");
+        private readonly Harmony hooks = new Harmony("lionmanofgod.coop.scenecleanup");
         private static readonly MethodInfo Unlink = AccessTools.Method(typeof(Throwable), "RemovedFromMultiGrab");
         private static int? departing;
         private static bool quitting;

@@ -5,7 +5,7 @@ $fixture = New-Item -ItemType Directory -Path (Join-Path $build "cold-proof-$([g
 $paths = foreach ($name in 'host','writer','reader') { Join-Path $fixture.FullName "$name.log" }
 $original = [guid]::NewGuid()
 $fresh = [guid]::NewGuid()
-$info = '[Info   :RETUBED Co-op] [Rejoin]'
+$info = '[Info   :LionMan Coop] [Rejoin]'
 $profileLine = '[Recomp] user data folder (-recomp-userdata): C:\Synthetic'
 $pistol = 'token=1 content=11 seed=-12 chamber=13 fired=False magazine=14 magSeed=-15 rounds=3 live=3 mount=16 mountSeed=17'
 $resume = "$info PASS live facility tracking resumed."

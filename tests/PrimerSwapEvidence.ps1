@@ -39,8 +39,8 @@ function Test-PrimerReplay([string]$Fault,[string]$Expected,[switch]$Foreign,[sw
                 "[Primers] PASS dropped $identity order=LLS"
                 '[Disconnect] PASS retained avatar and released physical belt item at 30 seconds.'
             }
-            '[Info   :RETUBED Co-op] PASS campaign layout agreement and facility tracking'
-            '[Info   :RETUBED Co-op] PASS Hub capture with independent desktop peer'
+            '[Info   :LionMan Coop] PASS campaign layout agreement and facility tracking'
+            '[Info   :LionMan Coop] PASS Hub capture with independent desktop peer'
         )
         if ($isGuest) {
             switch ($Fault) {
@@ -61,7 +61,7 @@ function Test-PrimerReplay([string]$Fault,[string]$Expected,[switch]$Foreign,[sw
                 'late' { $event[5],$event[6] = $event[6],$event[5] }
                 'reordered' { $event[2],$event[5] = $event[5],$event[2] }
                 'exception' { $summary[1] = 'exceptions: 1 (1 distinct)' }
-                'error' { $event += '[Error  :RETUBED Co-op] test failure' }
+                'error' { $event += '[Error  :LionMan Coop] test failure' }
             }
         } else {
             switch ($Fault) {

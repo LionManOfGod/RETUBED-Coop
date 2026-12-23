@@ -45,7 +45,7 @@ namespace RetubedCoop
         private readonly Dictionary<ATM, Machine> machines = new Dictionary<ATM, Machine>();
         private readonly Dictionary<CoinSlot, Machine> slots = new Dictionary<CoinSlot, Machine>();
         private readonly Dictionary<uint, Machine> ids = new Dictionary<uint, Machine>();
-        private readonly Harmony patch = new Harmony("org.retubed.coop.atm");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.atm");
         private readonly PoseSession session;
         private readonly Wallets wallets;
         private readonly SharedStores hub;

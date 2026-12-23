@@ -16,7 +16,7 @@ namespace RetubedCoop
         }
 
         private static RangeScores active;
-        private readonly Harmony hooks = new Harmony("org.retubed.coop.range.scores");
+        private readonly Harmony hooks = new Harmony("lionmanofgod.coop.range.scores");
         private readonly PoseSession session;
         private readonly Challenge_Manager manager;
         private readonly bool guest;

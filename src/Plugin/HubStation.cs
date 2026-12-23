@@ -13,7 +13,7 @@ namespace RetubedCoop
         public readonly SosigExtruder Machine;
         private readonly RectTransform root;
         private readonly Image[] buttons = new Image[EnterCode + 1];
-        private readonly TextMeshProUGUI status, header, networkLabel, openLabel;
+        private readonly TextMeshProUGUI status, header, networkLabel, openLabel, trust;
         private bool pressed, keypad;
         private string digits = "";
         public const int Host = 12, Join = 13, Disconnect = 14, Range = 15, LargeRange = 16, Rejoin = 17;
@@ -46,7 +46,7 @@ namespace RetubedCoop
             root = (RectTransform)go.transform;
             go.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
             go.GetComponent<Image>().color = new Color(.025f,.05f,.075f);
-            root.sizeDelta = new Vector2(480, 480);
+            root.sizeDelta = new Vector2(480, 540);
             root.localScale = Vector3.one * .0012f;
             root.SetPositionAndRotation(floor + Vector3.up * 1.32f + Vector3.Cross(Vector3.up, forward) * 1.05f +
                 forward * .45f, Quaternion.LookRotation(-forward));
@@ -68,6 +68,8 @@ namespace RetubedCoop
             for (int i = 0; i < RoomRows; i++) Text(FirstRoom + i, 0, 65 - i * 80, 434, 68, "", 25);
             Text(RoomBack, -111, -175, 212, 68, "Back", 26);
             Text(EnterCode, 111, -175, 212, 68, "Enter code", 26);
+            // A host runs the shared campaign, so it decides what a guest earns or loses.
+            trust = Text(-1, 0, -234, 440, 56, "Only play with people you trust. A host can change your money, XP and items.", 20);
             Draw(false, "Touch a button and pull the trigger");
             if (trial)
             {
@@ -124,7 +126,7 @@ namespace RetubedCoop
         internal void RefreshAppLabel()
         {
             AppInstalled = TailnetClient.Installed;
-            openLabel.text = AppInstalled ? "Open Tailscale" : "Install Tailscale";
+            openLabel.text = AppInstalled ? "Open Tailscale" : "Get Tailscale";
         }
 
         private bool Enabled(int index, bool online)
@@ -140,6 +142,7 @@ namespace RetubedCoop
         {
             if (online || ranges || keypad) networkPage = roomPage = false;
             bool showRejoin = canRejoin && !online && !keypad && !ranges && !networkPage && !roomPage;
+            trust.gameObject.SetActive(!online);
             header.text = networkPage ? "NETWORK" : roomPage ? "OPEN ROOMS   /   TAILSCALE" : codeLength == 12 ? "CO-OP   /   TAILSCALE" : "MULTIPLAYER   /   LAN";
             networkLabel.text = networkPage ? "Back" : "Network";
             var networkRect = buttons[Network].rectTransform;

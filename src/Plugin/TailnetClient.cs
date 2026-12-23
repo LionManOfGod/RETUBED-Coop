@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -12,9 +11,7 @@ namespace RetubedCoop
         private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Tailscale");
         private static readonly string Tray = Path.Combine(Folder, "tailscale-ipn.exe");
         private static readonly string Cli = Path.Combine(Folder, "tailscale.exe");
-        private const string Download = "https://tailscale.com/docs/install/windows";
-        private const string Package = "tailscale-setup-1.106.6.exe";
-        private const string Digest = "91D41E542CF8869F071E3C7CC6D4B932FC7003D32D23E61A092CFCDDEA047045";
+        private const string Download = "https://tailscale.com/download/windows";
         internal static bool Installed => Path.IsPathRooted(Folder) && File.Exists(Tray);
 
         internal sealed class Result
@@ -47,19 +44,6 @@ namespace RetubedCoop
                 {
                     using var tray = Process.Start(Child(Tray));
                     return new Result("Sign in from the Windows tray.");
-                }
-                string setup = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", Package);
-                if (Path.IsPathRooted(setup) && File.Exists(setup) &&
-                    (File.GetAttributes(setup) & FileAttributes.ReparsePoint) == 0)
-                {
-                    using var file = File.Open(setup,FileMode.Open,FileAccess.Read,FileShare.Read);
-                    using var sha = SHA256.Create();
-                    if (file.Length == 1105992 && BitConverter.ToString(sha.ComputeHash(file)).Replace("-","") == Digest)
-                    {
-                        using var installer = Process.Start(new ProcessStartInfo(setup)
-                            { UseShellExecute = true, WorkingDirectory = Environment.SystemDirectory });
-                        return new Result("Finish Windows setup and sign in.");
-                    }
                 }
                 using var browser = Process.Start(new ProcessStartInfo(Download) { UseShellExecute = true });
                 return new Result("Install from the browser, then sign in.");

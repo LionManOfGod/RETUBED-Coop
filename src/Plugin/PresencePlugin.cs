@@ -13,7 +13,9 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 namespace RetubedCoop
 {
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInPlugin("org.retubed.coop", "RETUBED Co-op", "0.3.2")]
+    // The mod had this ID up to 0.3.2. Both hook the same game code.
+    [BepInIncompatibility("org.retubed.coop")]
+    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.4.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -369,7 +371,7 @@ namespace RetubedCoop
         private uint RoomFingerprint()
         {
             // Build IDs protect the prototype against mismatched binaries.
-            string identity = "Hub-v4/" + Application.unityVersion + "/" +
+            string identity = "Hub-v5/" + Application.unityVersion + "/" +
                 typeof(Player).Assembly.ManifestModule.ModuleVersionId + "/" +
                 typeof(PresencePlugin).Assembly.ManifestModule.ModuleVersionId;
             if (CampaignTravel.ShuffleAssembly is System.Reflection.Assembly shuffle)

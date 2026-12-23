@@ -13,7 +13,7 @@ namespace RetubedCoop
     internal sealed partial class SharedStores : IDisposable
     {
         private static SharedStores active;
-        private readonly Harmony patch = new Harmony("org.retubed.coop.checkout");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.checkout");
         private static readonly System.Reflection.MethodInfo barcode = AccessTools.Method(typeof(StoreCheckOut),"IsScanningBarCode");
         private readonly PoseSession session;
         private readonly Squad squad;

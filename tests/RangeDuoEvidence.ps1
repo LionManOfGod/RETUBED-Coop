@@ -6,7 +6,7 @@ $key = [guid]::NewGuid()
 $result = '[Duo] PASS result id=7 revision=12 shots=4 outside=2 points=-40 penalties=40 total=0'
 $idle = '[Duo] PASS idle id=7 revision=13 owner=12 epoch=5'
 $lift = '[Sandbox] PASS guest lifted equipped pistol 7'
-$done = '[Info   :RETUBED Co-op] PASS sandbox return with unchanged account'
+$done = '[Info   :LionMan Coop] PASS sandbox return with unchanged account'
 $dry = '[Sandbox] PASS shared guest inside and dry fire unchanged'
 $retry = '[Duo] PASS guest dismissed ms=960 updates=2'
 $server = @(

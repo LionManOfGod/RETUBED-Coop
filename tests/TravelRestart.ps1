@@ -51,7 +51,7 @@ function Get-ShuffledTransition([guid]$Session,[string]$Action) {
         $orders = @($lines -cmatch '^\[Campaign\] Facility Shuffle order=')
         $seeds = @($lines -cmatch '^\[Info\s*:\s*Facility Shuffle\] Seed ')
         if (!($lines -match "$Session") -or
-            @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$').Count -ne 1 -or
+            @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.13\.0\]$').Count -ne 1 -or
             @($lines -match '^\[(Error|Fatal)\s*:\s*Facility Shuffle\]').Count -or
             $orders.Count -ne 1 -or $orders[0] -cne '[Campaign] Facility Shuffle order=0,3,4,2,1,5' -or
             $seeds.Count -ne 1 -or $seeds[0] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Seed -2000510018: ') {
@@ -69,7 +69,7 @@ function Get-ShuffledTransition([guid]$Session,[string]$Action) {
             $arrival = if ($ThirdFacility) {
                 "[Campaign] PASS whole party reached next facility step=$steps level=$destination"
             } else {
-                '[Info   :RETUBED Co-op] PASS whole party reached next facility'
+                '[Info   :LionMan Coop] PASS whole party reached next facility'
             }
             if ($generated.Count -ne 1 -or $generated[0] -cnotmatch "^\[Campaign\] Generated seed=-2000510018 level=$level rooms=[1-9]\d* layout=(?!00000000)[A-F0-9]{8}$" -or
                 @($lines -ceq $arrival).Count -ne 1) {

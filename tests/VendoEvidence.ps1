@@ -45,7 +45,7 @@ function Confirm-VendoStock {
         if ($log.Directory.Parent.Name -cne "Pair$role" -or $status.Count -ne 3 -or
             $status[0] -ne $log.FullName -or $status[1] -cne 'exceptions: 0 (0 distinct)' -or $status[2] -cne 'no crash' -or
             $paths.Count -ne 1 -or $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $profile" -or
-            ($lines -match '^\[(Error|Fatal)\s*:\s*(RETUBED Co-op|Facility Shuffle)\]|^\w[\w.]*Exception:')) {
+            ($lines -match '^\[(Error|Fatal)\s*:\s*(LionMan Coop|Facility Shuffle)\]|^\w[\w.]*Exception:')) {
             throw "Invalid VendO profile or shutdown for $role."
         }
         $levels = @($lines -cmatch '^\[Campaign\] Generated seed=')

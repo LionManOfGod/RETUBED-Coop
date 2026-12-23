@@ -26,7 +26,7 @@ namespace RetubedCoop
             public float Peak;
         }
 
-        private readonly Harmony patch = new Harmony("org.retubed.coop.sharedtrigger");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.sharedtrigger");
         private static readonly Dictionary<FireControlGroup, Control> active =
             new Dictionary<FireControlGroup, Control>();
         [ThreadStatic] private static Control firing;

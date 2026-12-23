@@ -13,7 +13,7 @@ namespace RetubedCoop
     // A manual slide pull, a loose magazine and an empty gun receive nothing.
     internal sealed class InfiniteAmmo : IDisposable
     {
-        private readonly Harmony patch = new Harmony("org.retubed.coop.ammo");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.ammo");
         private readonly Player player;
         private static InfiniteAmmo current;
         private readonly Dictionary<SelfLoadingFirearm,Shot> shots = new Dictionary<SelfLoadingFirearm,Shot>();

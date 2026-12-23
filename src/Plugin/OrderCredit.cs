@@ -13,7 +13,7 @@ namespace RetubedCoop
     // Host campaign sessions only. Let native filters inspect the original damage source.
     internal sealed partial class OrderCredit : IDisposable
     {
-        private readonly Harmony hooks = new Harmony("org.retubed.coop.ordercredit");
+        private readonly Harmony hooks = new Harmony("lionmanofgod.coop.ordercredit");
         private static Dictionary<ulong, RemoteTarget> squad;
 
         private static SharedItems effects;

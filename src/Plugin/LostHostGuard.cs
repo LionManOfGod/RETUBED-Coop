@@ -23,7 +23,7 @@ namespace RetubedCoop
             scene = facility.gameObject.scene.handle;
             owner = Singleton<Player>.I;
             manager = Singleton<WorkOrderManager>.I;
-            hooks = new Harmony("org.retubed.coop.losthost");
+            hooks = new Harmony("lionmanofgod.coop.losthost");
             try
             {
                 void Block(Type type, string method, string prefix, Type[] args = null) =>

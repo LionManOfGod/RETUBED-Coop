@@ -20,7 +20,7 @@ namespace RetubedCoop
         private static readonly FieldInfo packaging = AccessTools.Field(typeof(Store),"boxDef");
         private static readonly FieldInfo inventory = AccessTools.Field(typeof(Store),"boxesForSale");
         private static readonly MethodInfo roll = AccessTools.Method(typeof(Store),"RestockStoreAsync");
-        private static readonly Harmony patch = new("org.retubed.coop.trial.hoststock");
+        private static readonly Harmony patch = new("lionmanofgod.coop.trial.hoststock");
         private static bool installed;
         private readonly List<GameObject> disposable = new();
         private readonly Dictionary<StoreShelf,StoreShelf> slots = new();

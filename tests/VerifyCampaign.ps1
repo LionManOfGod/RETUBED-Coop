@@ -143,7 +143,7 @@ foreach ($role in @('Host','Guest')) {
     }
     if ($FacilityShuffle) {
         $seeds = @($lines -cmatch '^\[Info\s*:\s*Facility Shuffle\] Seed ')
-        if (@($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$').Count -ne 1 -or
+        if (@($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.13\.0\]$').Count -ne 1 -or
             @($lines -cmatch '^\[Info\s*:\s*Facility Shuffle\] Facility Shuffle ready\.$').Count -ne 1 -or
             @($lines -match '^\[(Error|Fatal)\s*:\s*Facility Shuffle\]').Count -or
             $seeds.Count -ne 1 -or $seeds[0] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Seed (-?\d+): .+$') {

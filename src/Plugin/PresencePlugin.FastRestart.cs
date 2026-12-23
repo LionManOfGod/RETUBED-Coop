@@ -22,7 +22,7 @@ namespace RetubedCoop
             var load = AccessTools.Method(typeof(StartupLoadingScreen),"LoadingSequence");
             var state = load?.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
                 ?? throw new InvalidOperationException("Unknown startup sequence.");
-            startupTrial = new Harmony("org.retubed.coop.trial.startup");
+            startupTrial = new Harmony("lionmanofgod.coop.trial.startup");
             startupTrial.Patch(AccessTools.Method(state,"MoveNext"),
                 transpiler: new HarmonyMethod(typeof(PresencePlugin),nameof(ShortenStartupWaits)));
             Logger.LogInfo("[Rejoin] Shortened four startup waits for the replacement guest.");

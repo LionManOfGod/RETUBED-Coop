@@ -14,7 +14,7 @@ namespace RetubedCoop
     internal sealed partial class OrderDeliveries : IDisposable
     {
         private static OrderDeliveries current;
-        private readonly Harmony hooks = new Harmony("org.retubed.coop.deliveries");
+        private readonly Harmony hooks = new Harmony("lionmanofgod.coop.deliveries");
         private readonly SharedItems shared;
         private readonly PoseSession session;
         private readonly System.Diagnostics.Stopwatch clock;

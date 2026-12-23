@@ -12,7 +12,7 @@ namespace RetubedCoop
     // objective processing, notifications, shared unlocks and follow-up tasks.
     internal sealed class OrderRewards : IDisposable
     {
-        private readonly Harmony hooks = new Harmony("org.retubed.coop.payout");
+        private readonly Harmony hooks = new Harmony("lionmanofgod.coop.payout");
         private static OrderRewards current;
         private readonly PoseSession session;
         private readonly CampaignStorage storage;

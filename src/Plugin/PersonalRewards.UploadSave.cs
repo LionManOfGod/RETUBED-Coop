@@ -10,7 +10,7 @@ namespace RetubedCoop
     internal sealed partial class PersonalRewards
     {
         private static PersonalRewards uploadOwner;
-        private readonly Harmony saveHook = new("org.retubed.coop.uploads");
+        private readonly Harmony saveHook = new("lionmanofgod.coop.uploads");
 
         private void ProtectUploadSaves()
         {

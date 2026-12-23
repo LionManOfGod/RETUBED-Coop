@@ -13,7 +13,7 @@ namespace RetubedCoop
     {
         private static Player owner;
         private static Squad.Member member;
-        private readonly Harmony patch = new Harmony("org.retubed.coop.healing");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.healing");
 
         public NativeHealing(Player player, Squad.Member local)
         {

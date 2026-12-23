@@ -9,7 +9,7 @@ namespace RetubedCoop
     public sealed partial class PoseSession
     {
         // Private Hub registration supplies an ephemeral key, never relayed to
-        // the other guests. The initial registration assumes a trusted LAN.
+        // the other guests. SecureLink encrypts the initial registration.
         private readonly Dictionary<ulong,byte[]> routeKeys = new();
         private readonly Dictionary<ulong,RouteCheck> checks = new();
         private readonly byte[] routePacket = new byte[64];

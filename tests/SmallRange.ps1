@@ -68,7 +68,7 @@ foreach ($role in 'Host','Guest') {
     # Require each event in sequence, including both teleports to the same bay.
     $markers = 'PASS |Loaded |Range devices=|Practical courses=|Native bullseye |Observed target |' +
         'Guest firing |Guest owns pistol |Followed host bay=|Return requested via '
-    $events = @(($lines -cmatch "^(\[Sandbox\] ($markers)|\[Info\s+:RETUBED Co-op\] PASS sandbox return)") -creplace '^\[Sandbox\] ','')
+    $events = @(($lines -cmatch "^(\[Sandbox\] ($markers)|\[Info\s+:LionMan Coop\] PASS sandbox return)") -creplace '^\[Sandbox\] ','')
     $expected = @()
     if (!$guest) { $expected += 'PASS host station button 15' }
     $expected += 'Loaded extref://footlong\.base/SceneDef_ChallengesRange catalog=(?<catalog>\d+)', 'Range devices=0'
@@ -100,7 +100,7 @@ foreach ($role in 'Host','Guest') {
             'PASS handback loose id=(?<owned>[1-9]\d*) epoch=(?<loose>[1-9]\d*) rounds=3 shots=0'
     }
     if ($guest) { $expected += 'Return requested via wrist menu' }
-    $expected += '\[Info\s+:RETUBED Co-op\] PASS sandbox return with unchanged account'
+    $expected += '\[Info\s+:LionMan Coop\] PASS sandbox return with unchanged account'
     if ($events.Count -ne $expected.Count) { throw "Missing or repeated $role small range events in $($log.Name)." }
     $values = @{}
     for ($i = 0; $i -lt $expected.Count; $i++) {

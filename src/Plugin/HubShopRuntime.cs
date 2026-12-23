@@ -130,7 +130,7 @@ namespace RetubedCoop
 
         private static void Observe(bool station)
         {
-            patch = new Harmony("org.retubed.coop.trial.hubshopobserver");
+            patch = new Harmony("lionmanofgod.coop.trial.hubshopobserver");
             try
             {
                 HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(HubShopRuntime),name);

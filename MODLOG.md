@@ -522,3 +522,14 @@ new: guests already remove their own copies.
 Two desktop games ran two levels with the host at 150% size and 100% enemies and
 the guest at 50% and 400%. Both built the same layouts at the host's size. The
 offline suite passed. Rejoin and checkpoint sizes are covered offline only.
+
+## Checked joins and a new name (0.4.0)
+
+A mod list review found that joins sent the room code in the clear, that any PC
+could answer first and that the station ran a Tailscale installer from
+Downloads. RoomExchange now proves the code on both sides and SecureLink
+encrypts all game traffic. The installer launch is gone. The mod is now
+LionMan Coop, ID lionmanofgod.coop, and refuses to load beside org.retubed.coop.
+Save folders keep their retubed.coop name so existing progress still loads.
+A host can still change a guest's money, XP and items, because the host runs the
+campaign. The station, manifest and README warn about it.

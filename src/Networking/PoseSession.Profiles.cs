@@ -8,7 +8,7 @@ namespace RetubedCoop
 {
     public sealed partial class PoseSession
     {
-        // Trusted LAN only. Keep persistent identifiers out of relayed pose traffic.
+        // Encrypted by SecureLink. Keep persistent identifiers out of relayed pose traffic.
         private readonly byte[] profilePacket = new byte[92];
         // Money in this player's own save, and how much of this host's running
         // total that save has already applied. Null keeps host-only accounts.

@@ -12,7 +12,7 @@ if ($Profile -eq [guid]::Empty) { throw 'Invalid TA2 profile.' }
 # Compare ordered evidence within each log and IDs across both logs.
 function Read-TwoMarkers([string]$Path) {
     foreach ($line in Select-String -LiteralPath $Path -Pattern '\[Delivery\] PASS .*?(?:TA2|threat)') {
-        $line.Line -creplace '^\[Info\s+:RETUBED Co-op\] ', ''
+        $line.Line -creplace '^\[Info\s+:LionMan Coop\] ', ''
     }
 }
 $server = @(Read-TwoMarkers $HostLog)

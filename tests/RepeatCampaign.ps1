@@ -25,7 +25,7 @@ function Assert-ShuffledRepeat {
         $orders = @($lines -cmatch '^\[Campaign\] Facility Shuffle order=')
         $levels = @($lines -cmatch '^\[Campaign\] Generated seed=')
         if (!($lines -match "$session") -or
-            @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.12\.0\]$').Count -ne 1 -or
+            @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.13\.0\]$').Count -ne 1 -or
             @($lines -match '^\[(Error|Fatal)\s*:\s*Facility Shuffle\]').Count -or
             $seeds.Count -ne 1 -or $seeds[0] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Seed -2000510018: ' -or
             $orders.Count -ne 1 -or $orders[0] -cne '[Campaign] Facility Shuffle order=0,3,4,2,1,5') {

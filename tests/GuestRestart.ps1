@@ -163,7 +163,7 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
     foreach ($peer in 0,1) {
         $text = if ($peer) { $writer } else { $server }
         $proof = if ($peer) { $writerProof } else { $serverProof }
-        $events = @($text -cmatch '\[Trade(?:Park)?\] PASS ' -creplace '^\[Info\s+:RETUBED Co-op\] ','')
+        $events = @($text -cmatch '\[Trade(?:Park)?\] PASS ' -creplace '^\[Info\s+:LionMan Coop\] ','')
         if (!$events.Count -or (Compare-Object $proof $events -CaseSensitive -SyncWindow 0)) {
             throw "Invalid sale, lock, withdrawal or grip sequence in $($logs[$peer].Name)."
         }
@@ -200,7 +200,7 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
     if ($DelayConfirmation) {
         $gap = @($server -cmatch '\[Rejoin\] fresh process ')
         $waitAt = [array]::IndexOf($server,$waits[0])
-        if ($Late -or $gap.Count -ne 1 -or $gap[0] -cnotmatch '^\[Info\s+:RETUBED Co-op\] \[Rejoin\] fresh process gapMs=\d+ routes=1$' -or
+        if ($Late -or $gap.Count -ne 1 -or $gap[0] -cnotmatch '^\[Info\s+:LionMan Coop\] \[Rejoin\] fresh process gapMs=\d+ routes=1$' -or
             $waits[0] -cnotmatch '^\[Rejoin\] PASS native pocket waiting ms=([1-9]\d{3,4})$' -or
             [int]$Matches[1] -lt 1600 -or [int]$Matches[1] -ge 15000 -or
             $waitAt -le [array]::IndexOf($server,$gap[0]) -or $waitAt -ge [array]::IndexOf($server,$stages[-1])) {
@@ -209,7 +209,7 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
     }
     if ($Late) {
         $gap = @($server -cmatch '\[Rejoin\] fresh process ')
-        if ($gap.Count -ne 1 -or $gap[0] -cnotmatch '^\[Info\s+:RETUBED Co-op\] \[Rejoin\] fresh process gapMs=(\d+) routes=1$' -or
+        if ($gap.Count -ne 1 -or $gap[0] -cnotmatch '^\[Info\s+:LionMan Coop\] \[Rejoin\] fresh process gapMs=(\d+) routes=1$' -or
             [long]$Matches[1] -lt 30000 -or [array]::IndexOf($server,$stages[4]) -ge [array]::IndexOf($server,$gap[0])) {
             throw 'Missing late route change after shared pistol release.'
         }
@@ -231,7 +231,7 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
             # CombatItems IDs for M1911A1, M1911A1_7rd_Magazine and Suppressor_Magma45.
             $expected = "[Rejoin] PASS host pickup owner=$hostOwner id=$facilityId epoch=$pickupEpoch content=213773794 magazine=20441765 part=13114382"
             $observedAt = [array]::IndexOf($reader,$observed[0])
-            $receipts = @($reader -cmatch '^\[Info\s+:RETUBED Co-op\] \[Rejoin\] PASS preserved guest damage and eight drop receipts\.$')
+            $receipts = @($reader -cmatch '^\[Info\s+:LionMan Coop\] \[Rejoin\] PASS preserved guest damage and eight drop receipts\.$')
             if ($observed[0] -cne $expected -or $receipts.Count -ne 1 -or
                 $observedAt -le [array]::IndexOf($reader,'[Rejoin] Restored private gear count=0 loose=0') -or
                 $observedAt -ge [array]::IndexOf($reader,$receipts[0])) {
@@ -260,9 +260,9 @@ function Assert-ParkedTrade($logs, [switch]$Late, [switch]$HostPickup, [switch]$
             $report = @(Get-Content -LiteralPath $summary.FullName -TotalCount 3)
             if ($report.Count -ne 3 -or (Split-Path -Leaf $report[0]) -cne $log.Name -or
                 $report[1] -cne 'exceptions: 0 (0 distinct)' -or $report[2] -cne 'no crash' -or
-                @($text -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[RETUBED Co-op 0\.1\.0\]$').Count -ne 1 -or
+                @($text -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[LionMan Coop 0\.1\.0\]$').Count -ne 1 -or
                 @($text -cmatch '^\[PortTest\] gap coverage final: ').Count -ne 1 -or
-                $text -match '^\[(?:Error|Fatal)\s*:RETUBED Co-op\]|^\[(?:Rejoin|TradePark)\] (?:FAIL|ERROR)|^\w[\w.]*Exception:') {
+                $text -match '^\[(?:Error|Fatal)\s*:LionMan Coop\]|^\[(?:Rejoin|TradePark)\] (?:FAIL|ERROR)|^\w[\w.]*Exception:') {
                 throw "Unclean late trade log or missing plugin in $($log.Name)."
             }
             if ($peer -eq 1) { $closed = $summary.LastWriteTimeUtc }

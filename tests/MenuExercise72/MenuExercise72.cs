@@ -19,10 +19,10 @@ using Object = UnityEngine.Object;
 using Stopwatch = System.Diagnostics.Stopwatch;
 
 [BepInPlugin(Id,"MenuExercise72","0.1.0")]
-[BepInDependency("org.retubed.coop",BepInDependency.DependencyFlags.HardDependency)]
+[BepInDependency("lionmanofgod.coop",BepInDependency.DependencyFlags.HardDependency)]
 public sealed class MenuExercise72 : BaseUnityPlugin
 {
-    const string Id = "org.retubed.coop.lab.menu72";
+    const string Id = "lionmanofgod.coop.lab.menu72";
     static MenuExercise72 owner;
     static string Env(string key) => Environment.GetEnvironmentVariable(key);
     static string Setting(string key) => Env("RETUBED_COOP_"+key);
@@ -88,7 +88,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             role=guest?"Guest":"Host";
             folder=Path.Combine(side.Parent.FullName,"barriers");
             Folder(new DirectoryInfo(folder));
-            main=Chainloader.PluginInfos["org.retubed.coop"].Instance;
+            main=Chainloader.PluginInfos["lionmanofgod.coop"].Instance;
             foreach (var plugin in new BaseUnityPlugin[]{this,main})
             {
                 var file=new FileInfo(plugin.Info.Location);
@@ -260,7 +260,7 @@ public sealed class MenuExercise72 : BaseUnityPlugin
             if (setup)
             {
                 string open=Label(19);
-                Require((open=="Install Tailscale" || open=="Open Tailscale") &&
+                Require((open=="Get Tailscale" || open=="Open Tailscale") &&
                     Label(20)=="Use Tailscale" && Label(21)=="Use LAN" &&
                     !Enumerable.Range(0,18).Any(Visible),"Invalid network setup controls");
             }

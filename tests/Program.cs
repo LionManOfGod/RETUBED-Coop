@@ -1264,6 +1264,8 @@ static partial class Program
 
     static void Main(string[] args)
     {
+        // Forged packets below target the layers under SecureLink. SecureRooms covers it.
+        SecureLink.Plain = true;
         if (args.Length != 0) { CheckoutChild(args); return; }
         CheckoutProcessLoss();
         PaymentOverlap();

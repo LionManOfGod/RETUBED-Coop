@@ -19,7 +19,7 @@ namespace RetubedCoop
 
         private readonly Entry[] entries;
         private readonly byte[] flags;
-        private readonly Harmony patch = new Harmony("org.retubed.coop.doors");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.doors");
         private static FacilityDoors active;
         private DoorControlButton remoteButton;
         private PoseSession session;
