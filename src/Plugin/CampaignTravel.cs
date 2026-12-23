@@ -893,7 +893,10 @@ namespace RetubedCoop
                     throw new InvalidOperationException("Guest return destination changed.");
             }
             else if (Transit.ResumeStage > 0) Transit.RestoreRun();
-            FLSceneManager.SceneTransitionAsync(scene, false, false);
+            // The host's machine keeps what that player holds, wears and carries.
+            // A guest is loaded without it, so this has to say the same.
+            bool gear = OwnSaves.Active && mode.canBringEquipment && Rejoining == null && Transit.ResumeStage == 0;
+            FLSceneManager.SceneTransitionAsync(scene, gear, false);
         }
     }
 }

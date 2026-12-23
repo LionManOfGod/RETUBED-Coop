@@ -16,7 +16,8 @@ namespace RetubedCoop
     // Once somebody stores the copy or takes it along, the hidden one is removed.
     internal sealed class HubLoans : IDisposable
     {
-        private const int PoseSize = 28;
+        private const int PoseSize = 28, HeaderSize = Handovers.HeaderSize;
+        internal Handovers Real;
         private readonly PoseSession session;
         private readonly SharedItems shared;
         private readonly Player player;
@@ -26,10 +27,7 @@ namespace RetubedCoop
         {
             internal Guid Id;
             internal GameObject[] Members;
-            internal readonly List<Renderer> Seen = new List<Renderer>();
-            internal readonly List<Collider> Solid = new List<Collider>();
-            internal readonly List<Rigidbody> Moving = new List<Rigidbody>();
-            internal bool Hidden;
+            internal readonly HiddenItem Hidden = new HiddenItem();
         }
         private sealed class Copy
         {
@@ -48,7 +46,7 @@ namespace RetubedCoop
         private VendoObjectSensor[] sensors;
         private long travelSince;
 
-        internal int Hidden => lent.Values.Count(l => l.Hidden);
+        internal int Hidden => lent.Values.Count(l => l.Hidden.On);
         internal int Copies => copies.Count;
         internal int Placed { get; private set; }
         internal Interactable LastCopy { get; private set; }
@@ -84,7 +82,12 @@ namespace RetubedCoop
                 if (!copies.TryGetValue(id, out var copy)) continue;
                 if (Kept(copy)) Settle(id, copy);
                 // The owner is gone or never used it. Their own item is still there.
-                else if (session.WantsBack(id)) Return(Together(copy.Item));
+                else if (session.WantsBack(id))
+                {
+                    var ids = Together(copy.Item);
+                    foreach (var other in ids) Real?.Recall(copies[other].Item);
+                    Return(ids);
+                }
             }
             foreach (var part in owed.Keys.ToArray())
                 if (!part || Stored(part.gameObject) || !OnLoan(Whole(part))) Forget(part);
@@ -106,7 +109,7 @@ namespace RetubedCoop
         private void Touch(Interactable item)
         {
             item = SharedItems.Primary(item);
-            if (!item) return;
+            if (!item || Real?.Borrowed(item) == true) return;
             loose[item] = 0;
             declined.Remove(item);
         }
@@ -117,7 +120,7 @@ namespace RetubedCoop
             if (lent.TryGetValue(item, out var open))
             {
                 // Picked up again before the host had it.
-                if (item.Root.IsBeingHeld && !open.Hidden) session.AskBack(open.Id);
+                if (item.Root.IsBeingHeld && !open.Hidden.On) session.AskBack(open.Id);
                 return;
             }
             if (item.Root.IsBeingHeld || !Offerable(item)) { loose[item] = 0; return; }
@@ -128,11 +131,12 @@ namespace RetubedCoop
             var saved = ObjectSerialization.SaveObjectState(item.gameObject);
             if (saved == null || saved.GridSize == Vector2Int.zero) { declined.Add(item); return; }
             var record = OwnSaves.Pack(JsonConvert.SerializeObject(saved, SaveManager.GetJsonSettings()));
-            var data = new byte[PoseSize + record.Length];
+            var data = new byte[HeaderSize + record.Length];
             var p = item.transform.position;
             var q = item.transform.rotation;
             PosePacket.WritePose(data, 0, new TrackedPose(p.x, p.y, p.z, q.x, q.y, q.z, q.w));
-            record.CopyTo(data, PoseSize);
+            data[PoseSize] = Handovers.OwnItem;
+            record.CopyTo(data, HeaderSize);
             var id = Guid.NewGuid();
             if (session.Lend(id, data)) lent.Add(item, new Lent { Id = id, Members = Members(item) });
             else if (data.Length > PoseSession.MaxLoan) declined.Add(item);
@@ -168,7 +172,7 @@ namespace RetubedCoop
             {
                 var loan = lent[item];
                 var state = session.Lent(loan.Id, out _);
-                if (state == LoanState.Placed && item && item.Root.IsBeingHeld && !loan.Hidden) session.AskBack(loan.Id);
+                if (state == LoanState.Placed && item && item.Root.IsBeingHeld && !loan.Hidden.On) session.AskBack(loan.Id);
                 else if (state == LoanState.Placed) Hide(item, loan);
                 else if (state != LoanState.Sending) Resolve(item, loan, state == LoanState.Settled, state == LoanState.Refused);
             }
@@ -181,7 +185,7 @@ namespace RetubedCoop
             loose.Remove(item);
             if (!taken)
             {
-                Show(loan);
+                loan.Hidden.Show();
                 if (refused && item) declined.Add(item);
                 if (refused) Debug.Log($"[Loan] The host cannot share {(item ? item.name : "an item")}. It stays here.");
                 return;
@@ -194,11 +198,16 @@ namespace RetubedCoop
                 member.SetActive(false);
                 Object.Destroy(member);
             }
+            Forget();
+            Debug.Log("[Loan] Somebody kept an item this player put down.");
+        }
+
+        // A crash must not bring back the item, or the page it came from.
+        internal static void Forget()
+        {
             RefreshAutosave();
-            // A crash must not bring back the page the item came from.
             OwnSaves.Inventory.SetDirty();
             SaveManager.CurrentProfile.Save(true);
-            Debug.Log("[Loan] Somebody kept an item this player put down.");
         }
 
         // An autosave from before the handover would bring the item back.
@@ -210,41 +219,46 @@ namespace RetubedCoop
             if (keeper) AccessTools.Method(typeof(AutoStoreLooseItems), "Autosave").Invoke(keeper, null);
         }
 
-        // The item must stay active, or the game would not store it on exit.
-        private static void Hide(Interactable item, Lent loan)
+        private static void Hide(Interactable item, Lent loan) { if (!loan.Hidden.On) loan.Hidden.Hide(item, loan.Members); }
+
+        // A guest gave the real item back, so the copies here are new objects.
+        internal void Replace(List<GameObject> parts)
         {
-            if (loan.Hidden) return;
-            loan.Hidden = true;
-            foreach (var member in loan.Members)
+            foreach (var part in parts)
             {
-                if (!member) continue;
-                foreach (var part in member.GetComponentsInChildren<Renderer>(true)) if (part.enabled) { part.enabled = false; loan.Seen.Add(part); }
-                foreach (var part in member.GetComponentsInChildren<Collider>(true)) if (part.enabled) { part.enabled = false; loan.Solid.Add(part); }
-            }
-            if (item && item.Rigidbody && !item.Rigidbody.isKinematic)
-            {
-                item.Rigidbody.linearVelocity = item.Rigidbody.angularVelocity = Vector3.zero;
-                item.Rigidbody.isKinematic = true;
-                loan.Moving.Add(item.Rigidbody);
+                if (!part || !part.TryGetComponent<SerializableObjectRoot>(out var root)) continue;
+                foreach (var copy in copies.Values)
+                    for (int i = 0; i < copy.Members.Length; i++)
+                    {
+                        var old = copy.Members[i];
+                        if (!old || old == part || !old.TryGetComponent<SerializableObjectRoot>(out var past) || past.InstanceSeed != root.InstanceSeed) continue;
+                        if (copy.Item && copy.Item.gameObject == old) copy.Item = part.GetComponent<Interactable>();
+                        copy.Members[i] = part;
+                        Mark(part);
+                    }
+                foreach (var old in owed.Keys.ToArray())
+                {
+                    if (!old || old.gameObject == part || !old.TryGetComponent<SerializableObjectRoot>(out var past) || past.InstanceSeed != root.InstanceSeed) continue;
+                    owed.Add(part.GetComponent<Interactable>(), owed[old]);
+                    owed.Remove(old);
+                    Mark(part);
+                }
             }
         }
 
-        private static void Show(Lent loan)
+        private static void Mark(GameObject member)
         {
-            if (!loan.Hidden) return;
-            loan.Hidden = false;
-            foreach (var part in loan.Seen) if (part) part.enabled = true;
-            foreach (var part in loan.Solid) if (part) part.enabled = true;
-            foreach (var body in loan.Moving) if (body) body.isKinematic = false;
+            DoNotAutoStore.AddTo(member);
+            member.GetComponent<DoNotAutoStore>().DeleteOnGrab = false;
         }
 
-        private void Place(Guid id, ulong owner, byte[] data)
+        internal void Place(Guid id, ulong owner, byte[] data)
         {
             GameObject[] objects = null;
             try
             {
-                var pose = data.Length > PoseSize ? PosePacket.ReadPose(data, 0) : default;
-                var state = pose.IsValid ? OwnSaves.Unpack(data.Skip(PoseSize).ToArray()) : null;
+                var pose = data.Length > HeaderSize ? PosePacket.ReadPose(data, 0) : default;
+                var state = pose.IsValid ? OwnSaves.Unpack(data.Skip(HeaderSize).ToArray()) : null;
                 if (state != null && session.Tracks.TryGetValue(owner, out var track) &&
                     ItemLease.DistanceSquared(pose, track.Latest.Head) < 15*15)
                 {
@@ -260,8 +274,7 @@ namespace RetubedCoop
                             // It is not the host's to keep until somebody takes it.
                             foreach (var member in objects)
                             {
-                                DoNotAutoStore.AddTo(member);
-                                member.GetComponent<DoNotAutoStore>().DeleteOnGrab = false;
+                                Mark(member);
                             }
                             copies.Add(id, new Copy { Item = item, Members = objects, Owner = owner, State = Fingerprint(item) });
                             LastCopy = item;

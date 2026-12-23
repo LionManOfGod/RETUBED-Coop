@@ -349,6 +349,7 @@ namespace RetubedCoop
                 if (!guest) session.Departing += now =>
                 {
                     orders?.Save(now, true);
+                    handovers?.Depart();
                     if (session.Sandbox) { hubLoans?.Depart(now); return; }
                     if (transit.Recovery == Guid.Empty) shared?.Pack(carried, now, storage);
                     hubLoans?.Depart(now);
@@ -749,7 +750,9 @@ namespace RetubedCoop
                             storage?.OpenHub(items, player, shared, campaign.Transit, returned || RepeatShopRejoining || ReadSecondDelivery || campaign.Transit.Requested || (RejoinTrial != null && !TradePark) || PayoutRestart != null || StoreRestart == "read" || CashRestart);
                             hubInventory = OwnSaves.Active && guest ? new HubInventory(session, shared) : null;
                             hubLoans = OwnSaves.Active ? new HubLoans(session, shared, player, guest, storage == null ? null : storage.SaveFor) : null;
-                            campaign.HoldTravel = hubLoans == null ? null : hubLoans.HoldTravel;
+                            if (hubLoans != null && (!smoke && realHub))
+                                hubLoans.Real = handovers = new Handovers(session, shared, player, guest, true, null, null, hubLoans);
+                            campaign.HoldTravel = hubLoans == null ? null : HoldHub;
                             // Normal play has no co-op stash screen. Rewards go to the player's own inventory.
                             if (!OwnSaves.Active) stashPanel = new StashPanel(session, items, shared, smoke && !PassiveObserver && !RepeatShopRejoining && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
                         }
@@ -1045,8 +1048,8 @@ namespace RetubedCoop
                     bank?.Update(now);
                     personal?.Update(session);
                     ownRewards?.Update(session, now);
+                    handovers?.Update(now);
                     if (!session.Playing) hubLoans?.Update(now);
-                    else handovers?.Update(now);
                     storage?.DeliverLocal(now);
                     UpdateOwnTrial(now);
                     if (session == null) return; // The trial closed its room.

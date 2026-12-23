@@ -77,6 +77,7 @@ namespace RetubedCoop
 
         // Guest: asks the host for an item the hand is pointing at.
         internal Action<uint, uint, Side> FarPull;
+        internal bool RealInHub;
 
         // Host: a free item the player can see and that the game would let them pull.
         internal Interactable Pulled(uint id, uint epoch, ulong owner)
@@ -86,12 +87,17 @@ namespace RetubedCoop
                 var item = entry.Key;
                 var body = entry.Value;
                 if (body.Lease.Id != id) continue;
-                if (!item || body.Lease.Epoch != epoch || body.Lease.Owner != 0 || body.Suspended || !Movable(item,body) ||
-                    item.IsBeingHeldOrJointedBodyIsHeld || !Allowed(owner) || !session.Tracks.TryGetValue(owner,out var track)) return null;
+                string why = !item ? "gone" : body.Lease.Epoch != epoch ? "changed" : body.Lease.Owner != 0 ? "held by " + body.Lease.Owner :
+                    body.Suspended ? "away" : !Movable(item,body) ? "not movable" : item.IsBeingHeldOrJointedBodyIsHeld ? "in the host's hand" : !Allowed(owner) ? "player may not" : null;
+                if (why != null || !session.Tracks.TryGetValue(owner,out var track)) { Debug.Log($"[Hand] Pull of {id} refused: {why ?? "no player"}"); return null; }
                 var pose = PresencePlugin.Capture(item.transform);
                 pose = new TrackedPose(pose.X,pose.Y+.03f,pose.Z,0,0,0,1);
-                if (ItemLease.DistanceSquared(track.Latest.Head,pose) > 6.5f*6.5f || !Clear(track.Latest.Head,pose) ||
-                    AcceptPickup != null && !AcceptPickup(item)) return null;
+                float far = ItemLease.DistanceSquared(track.Latest.Head,pose);
+                if (far > 6.5f*6.5f || !Clear(track.Latest.Head,pose) || AcceptPickup != null && !AcceptPickup(item))
+                {
+                    Debug.Log($"[Hand] Pull of {item.name} refused: distance={Mathf.Sqrt(far):F1} head={Position(track.Latest.Head)} item={item.transform.position}");
+                    return null;
+                }
                 OrderCredit.TrackGuest(owner,EventTracker.EventType.Grab,item);
                 return item;
             }
@@ -106,6 +112,18 @@ namespace RetubedCoop
             body.Suspended = true;
             body.Lease.Invalidate();
             item.Root.gameObject.SetActive(false);
+        }
+
+        // In the Hub the host keeps its own item, hidden, while a guest has the real one.
+        internal void SetAway(Interactable item, bool away)
+        {
+            if (!item || !bodies.TryGetValue(item,out var body)) return;
+            if (away)
+            {
+                Restore(item,body,false);
+                body.Lease.Invalidate();
+            }
+            body.Suspended = body.Away = away;
         }
 
         // What a returned pack holds is shared when somebody takes it out.

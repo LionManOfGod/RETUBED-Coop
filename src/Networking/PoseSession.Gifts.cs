@@ -8,7 +8,7 @@ namespace RetubedCoop
 
     public sealed partial class PoseSession
     {
-        // Facility only. The host sends a guest the real item it just picked up.
+        // The host sends a guest the real item it just picked up.
         // The host keeps its own copy put away until the guest says Taken.
         private const int GiftStatusSize = 56;
         private const uint GiftWithdraw = uint.MaxValue;
@@ -19,7 +19,7 @@ namespace RetubedCoop
             internal byte[] Data;
             internal bool[] Received;
             internal GiftState State;
-            internal bool Withdraw;
+            internal bool Withdraw, Recalled;
             internal long Next;
         }
         private sealed class GiftIn
@@ -38,7 +38,7 @@ namespace RetubedCoop
 
         internal bool Give(ulong owner, Guid id, byte[] data)
         {
-            if (host != null || !Playing || Sandbox || id == Guid.Empty || gifts.ContainsKey(id) || !routes.ContainsKey(owner) ||
+            if (host != null || !CampaignEnabled || CampaignSeed.HasValue && !Playing || Sandbox || id == Guid.Empty || gifts.ContainsKey(id) || !routes.ContainsKey(owner) ||
                 data == null || data.Length == 0 || data.Length > MaxLoan) return false;
             gifts.Add(id, new GiftOut { Owner = owner, Data = data, Received = new bool[(data.Length + DeliveryChunk - 1) / DeliveryChunk] });
             return true;
@@ -52,6 +52,13 @@ namespace RetubedCoop
         {
             gifts.Remove(id);
             if (revoke) revokedGifts.Add(id);
+        }
+
+        // The host needs an item back that a guest already has. A guest that is
+        // away hears about it when it returns.
+        internal void Recall(ulong owner, Guid id)
+        {
+            gifts[id] = new GiftOut { Owner = owner, Withdraw = true, Recalled = true, Received = Array.Empty<bool>() };
         }
 
         internal bool NextGift(out Guid id, out byte[] data)
@@ -151,6 +158,7 @@ namespace RetubedCoop
                     gift.Received[value] = true;
                     return true;
                 }
+                if (gift.Recalled) { gifts.Remove(from); return true; }
                 gift.State = (GiftState)word;
                 gift.Data = null;
                 return true;

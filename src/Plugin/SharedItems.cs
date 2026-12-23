@@ -167,7 +167,7 @@ namespace RetubedCoop
             public GrabPoint Support;
             public GrabPoint[] Fore;
             public SharedTriggers.Control Control;
-            public bool Driven, OnBelt, HasGripPose, Collisions, Generated, Suspended;
+            public bool Driven, OnBelt, HasGripPose, Collisions, Generated, Suspended, Away;
             public Interactable Locked;
             public RemoteTarget Thrower;
             public Vector3 Offset, Velocity, LastPosition;
@@ -783,6 +783,8 @@ namespace RetubedCoop
             {
                 var item = pair.Key;
                 var body = pair.Value;
+                // Hidden here while a guest has the real one.
+                if (body.Away && item) continue;
                 if (!item || !item.gameObject.activeInHierarchy || !item.Rigidbody || item.IsCompoundBody ||
                     (item.Root.throwable && item.Root.throwable.Storable && item.Root.throwable.Storable.IsInStorage))
                 {
@@ -968,7 +970,7 @@ namespace RetubedCoop
                     return;
                 }
                 view.Grenade?.Bind(view.Root,copies);
-                if (session.Playing && !session.Sandbox && state.Stock.Product == 0 && !item.HasProperty<ItemMoneyDef>())
+                if ((session.Playing || RealInHub) && !session.Sandbox && state.Stock.Product == 0 && !item.HasProperty<ItemMoneyDef>())
                 {
                     var target = view;
                     FarGrab.Add(view.Root,asset.Object,player,() => FarPull != null && target.State.Owner == 0,

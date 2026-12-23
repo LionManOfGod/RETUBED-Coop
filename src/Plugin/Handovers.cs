@@ -11,11 +11,14 @@ namespace RetubedCoop
 {
     // In a facility the real item belongs to whoever holds it. A guest who picks one
     // up receives it whole and uses the game's own controls. Letting go sends it back.
-    internal sealed class Handovers : IDisposable
+    internal sealed partial class Handovers : IDisposable
     {
-        private const int PoseSize = 28, HeaderSize = PoseSize + 13;
+        private const int PoseSize = 28, GiftAt = PoseSize + 13;
+        // Pose, hand or command, velocity, gift and the length of the extra state.
+        internal const int HeaderSize = GiftAt + 17;
         private const long Lost = 30000;
-        private const byte Tubed = 200, Wanted = 201, Swiped = 202, Far = 8;
+        private const byte Tubed = 200, Wanted = 201, Swiped = 202, KeptByGuest = 203, Far = 8;
+        internal const byte OwnItem = 204;
         internal static bool Scripted;
         internal static int TrialCredits;
         private readonly PoseSession session;
@@ -34,6 +37,7 @@ namespace RetubedCoop
             internal ulong Owner;
             internal long Since;
             internal byte[] Card;
+            internal HiddenItem Hidden;
         }
         private sealed class Mine
         {
@@ -41,6 +45,7 @@ namespace RetubedCoop
             internal List<GameObject> Sent;
             internal long LooseSince;
             internal bool Declined;
+            internal int Seed;
         }
         private readonly Dictionary<Guid, Away> away = new Dictionary<Guid, Away>();
         private readonly FacilityDoors doors;
@@ -57,16 +62,19 @@ namespace RetubedCoop
         internal int Holding => mine.Keys.Count(i => i);
 
         internal Handovers(PoseSession session, SharedItems shared, Player player, bool guest, bool all,
-            Action<ulong, CompoundObjectState, long> credit, FacilityDoors doors)
+            Action<ulong, CompoundObjectState, long> credit, FacilityDoors doors, HubLoans loans = null)
         {
             this.doors = doors;
+            this.loans = loans;
+            hub = loans != null;
             All = all;
             this.credit = credit;
             if (guest)
             {
-                tube = new GuestTube();
+                if (!hub) tube = new GuestTube();
                 shared.FarPull = Want;
-                doors.Swiped = Swipe;
+                shared.RealInHub = hub;
+                if (doors != null) doors.Swiped = Swipe;
             }
             this.session = session;
             this.shared = shared;
@@ -78,7 +86,8 @@ namespace RetubedCoop
         {
             tube?.Dispose();
             shared.FarPull = null;
-            doors.Swiped = null;
+            if (doors != null) doors.Swiped = null;
+            if (hub) CloseHub();
         }
 
         // The game's distance grab pointed at a shared item.
@@ -149,8 +158,15 @@ namespace RetubedCoop
             catch (Exception error) { Debug.LogWarning("[Hand] Could not prepare an item. " + error.Message); }
             var id = Guid.NewGuid();
             if (data == null || !session.Give(owner, id, data)) { refused.Add(item); return false; }
-            shared.PutAway(item);
-            away.Add(id, new Away { Item = item, Owner = owner, Since = now, Card = CardId(item) != 0 ? data : null });
+            HiddenItem hidden = null;
+            if (hub)
+            {
+                shared.SetAway(item, true);
+                hidden = new HiddenItem();
+                hidden.Hide(item, Everything(item));
+            }
+            else shared.PutAway(item);
+            away.Add(id, new Away { Item = item, Owner = owner, Since = now, Hidden = hidden, Card = !hub && CardId(item) != 0 ? data : null });
             return true;
         }
 
@@ -171,6 +187,13 @@ namespace RetubedCoop
             for (int i = 0; i < 3; i++) BitConverter.GetBytes(velocity[i]).CopyTo(data, PoseSize + 1 + i * 4);
             record.CopyTo(data, HeaderSize);
             return data;
+        }
+
+        private static Guid GiftOf(byte[] data)
+        {
+            var id = new byte[16];
+            Array.Copy(data, GiftAt, id, 0, 16);
+            return new Guid(id);
         }
 
         private static Interactable Read(byte[] data, Vector3? place, out Side hand, out Vector3 velocity, out Vector3 at)
@@ -213,6 +236,15 @@ namespace RetubedCoop
                 {
                     away.Remove(id);
                     session.CloseGift(id);
+                    if (hub)
+                    {
+                        entry.Hidden.Show();
+                        if (entry.Item) PutAside(id, entry);
+                        else session.Recall(entry.Owner, id);
+                        Sent++;
+                        Debug.Log($"[Hand] Player={entry.Owner} holds {(entry.Item ? entry.Item.name : "an item")}. {now - entry.Since} ms");
+                        continue;
+                    }
                     if (entry.Card != null)
                     {
                         entry.Card[PoseSize] = 0;
@@ -235,14 +267,25 @@ namespace RetubedCoop
                 session.CloseGift(id, state == GiftState.Sending);
                 if (!entry.Item) continue;
                 refused.Add(entry.Item);
-                shared.ReturnToWorld(entry.Item, 0, Side.None, now);
+                if (hub) Restore(entry);
+                else shared.ReturnToWorld(entry.Item, 0, Side.None, now);
                 Debug.LogWarning($"[Hand] {entry.Item.name} stayed in the level. state={state}");
             }
             ReplaceCards();
+            if (hub) WatchEscrows();
             while (session.NextLoan(out var id, out ulong owner, out var data))
             {
                 Interactable item = null;
                 int reader = -1;
+                if (data.Length < HeaderSize) { session.AnswerLoan(id, LoanState.Refused); continue; }
+                var gift = GiftOf(data);
+                if (hub && data[PoseSize] == OwnItem) { loans.Place(id, owner, data); continue; }
+                if (hub && data[PoseSize] == KeptByGuest)
+                {
+                    session.AnswerLoan(id, LoanState.Settled);
+                    if (escrows.TryGetValue(gift, out var claimed) && claimed.Owner == owner) Keep(gift, data);
+                    continue;
+                }
                 if (data.Length > HeaderSize && data[PoseSize] == Swiped)
                 {
                     reader = BitConverter.ToInt32(data, PoseSize + 1);
@@ -285,6 +328,12 @@ namespace RetubedCoop
                         shared.Register(item, true);
                         if (shared.RegisteredItem(item))
                         {
+                            if (hub)
+                            {
+                                var parts = Everything(item);
+                                loans.Replace(parts);
+                                if (escrows.TryGetValue(gift, out var escrow) && escrow.Owner == owner) Leave(gift, new HashSet<int>(parts.Select(Seed).Where(s => s != 0)));
+                            }
                             if (item.Rigidbody) item.Rigidbody.linearVelocity = velocity;
                             shared.Unpacked(item);
                             session.AnswerLoan(id, LoanState.Settled);
@@ -331,8 +380,12 @@ namespace RetubedCoop
                     if (item)
                     {
                         // Contents that are taken out and dropped have to come back too.
-                        foreach (var part in SharedItems.Packed(item)) if (SharedItems.Primary(part)) mine[SharedItems.Primary(part)] = new Mine();
-                        mine[item] = new Mine { Gift = id };
+                        if (hub) Borrow(item, id);
+                        else
+                        {
+                            foreach (var part in SharedItems.Packed(item)) if (SharedItems.Primary(part)) mine[SharedItems.Primary(part)] = new Mine();
+                            mine[item] = new Mine { Gift = id };
+                        }
                         if (far && !hand.IsHoldingSomething) hand.DistanceGrab(item.Root.throwable, InteractionHand.GrabInput.Grip);
                         else if (!hand.IsHoldingSomething) hand.ForceGrab(item.Root, null, InteractionHand.GrabInput.Grip);
                         LastItem = item;
@@ -364,14 +417,14 @@ namespace RetubedCoop
             Report();
             Watch(player.LeftInteractionHand);
             Watch(player.RightInteractionHand);
-            foreach (var item in mine.Keys.ToArray()) Consider(item, mine[item], now);
+            foreach (var item in mine.Keys.ToArray()) if (mine.TryGetValue(item, out var entry)) Consider(item, entry, now);
         }
 
         // Shared work orders count what this player sent up the tube.
         private readonly List<Guid> reported = new List<Guid>();
         private void Report()
         {
-            while (tube.Next(out var record))
+            while (tube != null && tube.Next(out var record))
             {
                 var saved = OwnSaves.Pack(JsonConvert.SerializeObject(record, SaveManager.GetJsonSettings()));
                 var data = new byte[HeaderSize + saved.Length];
@@ -390,8 +443,9 @@ namespace RetubedCoop
             var item = hand ? SharedItems.Primary(hand.HoldingInteractable) : null;
             if (!item || LevelRecycler.IsActivePreview(item)) return;
             if (mine.TryGetValue(item, out var entry)) entry.Declined = false;
+            else if (hub) return; // This player's own things, see HubLoans.
             else if (SharedItems.Holds(item) || All && SharedItems.Movable(item)) mine.Add(item, new Mine());
-            var group = All && item.virtualRigidbody ? item.virtualRigidbody.parent : null;
+            var group = All && !hub && item.virtualRigidbody ? item.virtualRigidbody.parent : null;
             if (!group) return;
             foreach (var body in group.childBodies)
                 if (body && body.TryGetComponent<Interactable>(out var part) && !mine.ContainsKey(part) && SharedItems.Movable(part))
@@ -411,16 +465,21 @@ namespace RetubedCoop
                 if (state != LoanState.Settled) { entry.Declined = state == LoanState.Refused; return; }
                 if (item && item.Root.IsBeingHeld) item.Root.ForceDrop();
                 Remove(entry.Sent);
+                foreach (var part in entry.Sent)
+                    if (part && part.TryGetComponent<Interactable>(out var inside)) mine.Remove(inside);
                 mine.Remove(item);
                 Returned++;
                 return;
             }
+            if (hub && Taken(item)) { Claim(item, entry); return; }
             if (!item) { mine.Remove(item); return; }
+            if (leaving) return;
             if (entry.Declined || !Loose(item)) { entry.LooseSince = 0; return; }
             // Long enough for the game to drop it into a pocket or a bag.
             if (entry.LooseSince == 0) { entry.LooseSince = now; return; }
             if (now - entry.LooseSince < 120 || !session.CanLend) return;
             var data = Write(item, 0, item.Rigidbody ? item.Rigidbody.linearVelocity : Vector3.zero);
+            if (data != null) entry.Gift.ToByteArray().CopyTo(data, GiftAt);
             var id = Guid.NewGuid();
             if (data == null || data.Length > PoseSession.MaxLoan) { entry.Declined = true; return; }
             if (!session.Lend(id, data)) return;

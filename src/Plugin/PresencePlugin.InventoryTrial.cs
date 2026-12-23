@@ -12,7 +12,7 @@ namespace RetubedCoop
         // Both players use the game's own Hub inventory by hand in one room.
         // Each takes an item out and puts it back. The host then takes one out
         // for good, and the guest stores that shared item in its own save.
-        private readonly bool inventoryTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") is "1" or "shop" or "travel" or "guns" or "gunsleave";
+        private readonly bool inventoryTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") is "1" or "shop" or "travel" or "guns" or "gunsleave" or "real" or "realleave";
         private readonly bool travelTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") == "travel";
         private readonly bool boxTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") == "shop";
         private InVentO invento;
@@ -49,6 +49,8 @@ namespace RetubedCoop
                 player.LeftInteractionHand.collider = player.RightInteractionHand.collider = null;
             }
             if (ownStep == 20 && gunLoanTrial) { ownStep = ownTrial == "host" ? 110 : 100; }
+            if (ownStep == 20 && realHubTrial) { ownStep = ownTrial == "host" ? 140 : 120; }
+            if (ownStep >= 120) { UpdateRealHubTrial(now); return; }
             if (ownStep >= 100) { UpdateGunLoanTrial(now); return; }
             if (ownStep == 20 && boxTrial) { ownStep = ownTrial == "host" ? 40 : 60; }
             if (ownStep >= 80) { UpdateTravelTrial(now); return; }

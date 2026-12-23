@@ -280,7 +280,21 @@ static partial class Program
             Check(false, what);
         }
         Step(); Step();
-        Check(!host.Give(guest.LocalId, Guid.NewGuid(), new byte[4]), "no gift in the Hub");
+        // The Hub shares real items too. One the guest already has can be recalled.
+        var loan = Guid.NewGuid();
+        Check(host.Give(guest.LocalId, loan, new byte[4]), "gift in the Hub");
+        Until(() => guest.NextGift(out _, out _), "Hub gift arrives");
+        guest.AnswerGift(loan, true);
+        Until(() => host.Given(loan) == GiftState.Taken, "Hub gift taken");
+        host.CloseGift(loan);
+        Guid recalled = default;
+        host.Recall(guest.LocalId, loan);
+        Until(() => guest.NextRevocation(out recalled), "Hub gift recalled");
+        Check(recalled == loan, "the right Hub gift is recalled");
+        for (int i = 0; i < 100; i++) Step();
+        while (guest.NextRevocation(out _)) { }
+        for (int i = 0; i < 100; i++) Step();
+        Check(!guest.NextRevocation(out _), "a recall ends once the guest answers");
         host.StartCampaign(501, now);
         Until(() => guest.CampaignSeed.HasValue, "guest travels");
         host.ConfirmLayout(97);
