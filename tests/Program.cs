@@ -1339,6 +1339,7 @@ static partial class Program
         RangeKitRestart();
         GridExit();
         DroneSync();
+        WorldSync();
         VendoStockRoundTrip();
         PersonalUploads();
         RangeShotRestart();

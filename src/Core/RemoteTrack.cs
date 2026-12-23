@@ -250,6 +250,7 @@ namespace RetubedCoop
         }
         internal ulong LastRotatedEnemy;
         internal uint? LastPing, LastPress;
+        internal uint LastAlarm;
         internal uint? LastGreeting;
         internal long GreetingAt = -400;
         internal string GreetingNpc;

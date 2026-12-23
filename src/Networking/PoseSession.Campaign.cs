@@ -143,7 +143,7 @@ namespace RetubedCoop
             entered.Clear();
             nextTravel = exitUntil = 0;
             StageNumber++;
-            pressing = receivedDoors = receivedReaders = false;
+            pressing = receivedDoors = receivedReaders = receivedWorld = false;
             responses.Clear();
             Pool = default;
             Waiting = ResourceAction.None;

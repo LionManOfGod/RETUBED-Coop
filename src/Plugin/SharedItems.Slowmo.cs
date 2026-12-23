@@ -24,21 +24,24 @@ namespace RetubedCoop
             if (!manager) return;
             // Read only the native capsule group. Pause, scripted scenes and
             // interaction slowdowns on the host must stay local.
-            float scale = 1;
-            var groups = (IList)merged.GetValue(manager);
-            for (int i = 0; i < groups.Count; i++)
-            {
-                var group = groups[i];
-                if ((int)mergeKey.GetValue(group) != "powerup".GetHashCode()) continue;
-                scale = Mathf.Clamp((float)average.GetValue(group), .1f, 1);
-                break;
-            }
+            float scale = Mathf.Clamp(HostTimescale("powerup"),.1f,1);
             if (scale < 1 || lastScale < 1) session.PublishSlowdown(scale);
             nextSlow = now + (scale == lastScale ? 100 : 35);
             lastScale = scale;
         }
 
-        private void MirrorSlowdown(float scale)
+        internal static float HostTimescale(string key)
+        {
+            var manager = Singleton<TimeManager>.I;
+            if (!manager) return 1;
+            foreach (var group in (IList)merged.GetValue(manager))
+                if ((int)mergeKey.GetValue(group) == key.GetHashCode()) return (float)average.GetValue(group);
+            return 1;
+        }
+
+        private void MirrorSlowdown(float scale) => Mirror(Mathf.Min(scale,1),MirrorKey,true);
+
+        internal static void Mirror(float scale, string key, bool walking)
         {
             var manager = Singleton<TimeManager>.I;
             if (!manager) return;
@@ -46,8 +49,8 @@ namespace RetubedCoop
             // ordinary play without clearing any unrelated native effects.
             var list = (IList)activeSlows.GetValue(manager);
             for (int i = list.Count - 1; i >= 0; i--)
-                if ((int)slowKey.GetValue(list[i]) == MirrorKey.GetHashCode()) list.RemoveAt(i);
-            if (scale < 1) manager.StartSlowdown(scale,.5f,0,.1f,true,MirrorKey);
+                if ((int)slowKey.GetValue(list[i]) == key.GetHashCode()) list.RemoveAt(i);
+            if (scale != 1) manager.StartSlowdown(scale,.5f,0,.1f,walking,key);
         }
     }
 }

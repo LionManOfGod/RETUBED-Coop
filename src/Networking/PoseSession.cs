@@ -212,12 +212,15 @@ namespace RetubedCoop
 
         // Item IDs are unique for the lifetime of a facility room.
         public event Action<uint> ItemConsumed;
-        private readonly byte[] consumedPacket = new byte[36];
-        public bool PublishConsumed(uint id)
+        // Raised just before ItemConsumed when the item broke apart.
+        public event Action<uint> ItemShattered;
+        private readonly byte[] consumedPacket = new byte[40];
+        public bool PublishConsumed(uint id, bool shattered = false)
         {
             if (host != null || !CampaignEnabled || Sandbox || id == 0) return false;
             PosePacket.WriteHeader(consumedPacket, session, room, 38, LocalId);
             PosePacket.Write(consumedPacket, 32, id);
+            PosePacket.Write(consumedPacket, 36, shattered ? 1u : 0);
             Broadcast(consumedPacket, 0, consumedPacket.Length);
             return true;
         }
@@ -347,6 +350,7 @@ namespace RetubedCoop
             if (CampaignSeed.HasValue && !Playing) return false;
             if (length >= 4 && incoming[3] == 64) return ReceiveVendoStock(length);
             if (length >= 4 && incoming[3] == 63) return ReceiveDrone(length);
+            if (length >= 4 && (incoming[3] == 67 || incoming[3] == 68)) return ReceiveWorld(source,length,now);
             if (length >= 4 && incoming[3] == 59) return ReceiveGreeting(source,length,now);
             if (length >= 4 && (incoming[3] == 60 || incoming[3] == 61))
                 return ReceiveAssignment(source,length,now);
@@ -370,7 +374,9 @@ namespace RetubedCoop
                     !PosePacket.ReadHeader(incoming,length,session,room,38,consumedPacket.Length,out var sender) ||
                     (Playing ? sender != leader : !tracks.ContainsKey(sender))) return false;
                 uint consumed = PosePacket.Read(incoming,32);
-                if (consumed == 0) return false;
+                uint how = PosePacket.Read(incoming,36);
+                if (consumed == 0 || how > 1) return false;
+                if (how == 1) ItemShattered?.Invoke(consumed);
                 ItemConsumed?.Invoke(consumed);
                 return true;
             }

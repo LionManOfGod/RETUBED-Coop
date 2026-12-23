@@ -503,6 +503,7 @@ namespace RetubedCoop
         private Facility generated;
         public FacilityLoot Loot { get; private set; }
         public FacilityDoors Doors { get; private set; }
+        public FacilityWorld World { get; private set; }
         private int removed;
         private bool clear;
 
@@ -800,6 +801,7 @@ namespace RetubedCoop
             else if (starterTrialRole == "release") Doors.ArmRelease(trappedForRelease,releaseEntrances,TrialStarterFlag());
             else if (officeReleaseBit != 0) Doors.ArmRelease(trappedForRelease,releaseEntrances,officeReleaseFlag);
             else if (hoardingTrialRole == "release") Doors.ArmRelease(trappedForRelease,releaseEntrances,TrialHoardingFlag());
+            World = new FacilityWorld();
             Loot = new FacilityLoot(Add);
             BindExit();
             Debug.Log($"[Campaign] Generated seed={run.seed} level={run.GetCurrentLevel().level.RefId} rooms={map.rooms.Count} layout={fingerprint:X8}");

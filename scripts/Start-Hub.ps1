@@ -705,6 +705,10 @@ try {
                 }
             }
         }
+        if ($facilityTrial -and $env:RETUBED_COOP_TRIAL_WORLD -eq '1' -and !($ThirdObserver -and $role -ceq 'Observer')) {
+            $proof = if ($HostAddress) { '[World] PASS guest alarm and storms ended' } else { '[World] PASS host complete' }
+            if (@(Select-String -LiteralPath $log.FullName -SimpleMatch $proof).Count -ne 1) { throw "Missing unique $proof" }
+        }
         if ($facilityTrial -and $env:RETUBED_COOP_TRIAL_TWO_BUTTONS -eq '1') {
             $fixture = @(Select-String -LiteralPath $log.FullName -Pattern '^\[Campaign\] Two-button fixture door=(\d+) neighbor=0 control=1$')
             if ($fixture.Count -ne 1) { throw 'Missing two-button fixture.' }

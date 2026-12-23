@@ -723,6 +723,7 @@ namespace RetubedCoop
                                 (RejoinTrial == null || ColdRescueTrial && RejoinTrial == "write"), targets, shared);
                             if (guest && ColdRescueTrial && RejoinTrial == "read") campaign.Doors.StartColdReplay(now);
                             campaign.Loot.Bind(shared, guest);
+                            campaign.World.Start(session,guest,targets,shared,smoke && !PassiveObserver && !lostHostTrial && RejoinTrial == null);
                             if (smoke) campaign.SpawnTrialCrowd();
                             if (smoke && session.StageNumber == 0 &&
                                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HEAL") is "1" or "mouth")
@@ -1001,7 +1002,11 @@ namespace RetubedCoop
                 }
                 if (combat)
                 {
-                    if (session.Playing && !session.Sandbox) campaign.Doors.Update(now);
+                    if (session.Playing && !session.Sandbox)
+                    {
+                        campaign.Doors.Update(now);
+                        campaign.World.Update(now);
+                    }
                     enemies.Update(now);
                     if (drones?.FireTrialActive == true && campaign.Doors.Verified) drones.PrepareFire(fire,targets,now);
                     drones?.Update(now);
@@ -1334,6 +1339,7 @@ namespace RetubedCoop
                     (pair || (simulated != null && simulated.Accepted >= 20)))
                 {
                     if (drones != null && !drones.Verified) return;
+                    if (campaign?.World?.Verified == false) return;
                     RemoteTarget probe = null;
                     if (third != null && !guest) targets.TryGetValue(third.Actor,out probe);
                     else foreach (var target in targets.Values) probe = target;
@@ -1968,6 +1974,7 @@ namespace RetubedCoop
             wrist?.Dispose();
             wrist = null;
             campaign?.Doors?.Dispose();
+            campaign?.World?.Dispose();
             voice?.Dispose();
             voice = null;
             blasts?.Dispose();
