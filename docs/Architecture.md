@@ -329,7 +329,7 @@ ground plane. Host creates a fresh session GUID and a six-digit LAN
 selector. Join broadcasts 16 bytes on UDP 28762 with a marker, build
 fingerprint, selector and request ID. The host echoes a matching
 request with the session GUID appended while space remains. A guest
-uses the responder's IP on UDP 28761. The LAN transport is plaintext.
+uses the responder's IP on UDP 28761. Discovery is plaintext. Session traffic is encrypted after the room-code proof.
 A transient UDP route error drops the affected datagram. Discovery
 retries on its normal schedule. Binding and configuration errors propagate.
 
