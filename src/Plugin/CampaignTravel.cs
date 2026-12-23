@@ -805,6 +805,7 @@ namespace RetubedCoop
             else if (starterTrialRole == "release") Doors.ArmRelease(trappedForRelease,releaseEntrances,TrialStarterFlag());
             else if (officeReleaseBit != 0) Doors.ArmRelease(trappedForRelease,releaseEntrances,officeReleaseFlag);
             else if (hoardingTrialRole == "release") Doors.ArmRelease(trappedForRelease,releaseEntrances,TrialHoardingFlag());
+            FacilityWorld.AddTrialHardware();
             World = new FacilityWorld();
             Loot = new FacilityLoot(Add);
             BindExit();

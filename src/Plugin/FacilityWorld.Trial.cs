@@ -27,6 +27,43 @@ namespace RetubedCoop
             AddTrialStorms();
         }
 
+        // Turrets and nanite growth appear in few layouts. Place the game's own
+        // ones on both computers before the hardware is counted.
+        internal static void AddTrialHardware()
+        {
+            if (Environment.GetEnvironmentVariable("RETUBED_COOP_SMOKE") != "1" ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_WORLD") != "1") return;
+            var hidden = new GameObject("Coop trial hardware");
+            hidden.SetActive(false);
+            void Add<T>(string name, Vector3 place) where T : Component
+            {
+                var prefab = TrialRoom<T>(name);
+                var copy = prefab ? UnityEngine.Object.Instantiate(prefab,hidden.transform,false) : null;
+                var part = copy ? copy.GetComponentInChildren<T>(true) : null;
+                if (!part) { Debug.LogWarning($"[World] No {typeof(T).Name} in {name} ({(bool)prefab})."); return; }
+                part.transform.SetParent(null,false);
+                part.transform.position = place;
+                part.gameObject.SetActive(true);
+            }
+            var above = new Vector3(0,250,0);
+            Add<TurretFloorCeiling>("Turret",above);
+            Add<NaniteCube>("Infected",above+Vector3.right*20);
+            UnityEngine.Object.Destroy(hidden);
+        }
+
+        // The first room whose name fits and which really has the part.
+        private static GameObject TrialRoom<T>(string word) where T : Component
+        {
+            var prefab = HarmonyLib.AccessTools.FieldRefAccess<Footlong.PCG.RoomProfile,Footlong.Content.InternalReference<GameObject>>("prefab");
+            foreach (var room in Footlong.Content.ContentLoadManager.GetAssetsOfType<Footlong.PCG.RoomProfile>()
+                .Where(r => r && r.name.IndexOf(word,StringComparison.OrdinalIgnoreCase) >= 0).OrderBy(r => r.name,StringComparer.Ordinal))
+            {
+                var found = prefab(room)?.GetHandle()?.Object;
+                if (found && found.GetComponentInChildren<T>(true)) return found;
+            }
+            return null;
+        }
+
         // Real storms are rare. Give both sides a component with its own looks and no dust.
         private void AddTrialStorms()
         {
@@ -92,7 +129,7 @@ namespace RetubedCoop
 
         private void Passed(string what)
         {
-            Debug.Log($"[World] PASS {(guest ? "guest" : "host")} {what}");
+            Debug.Log($"[World] PASS {(guest ? "guest" : "host")} {what} at={System.DateTime.Now:mm:ss.f}");
             trialStep++;
         }
 
@@ -203,6 +240,9 @@ namespace RetubedCoop
                     if (gravity) gravity.StopAllCoroutines();
                     if (clock) clock.StopAllCoroutines();
                     pull(gravity) = 2.5f;
+                    // A real storm may have been fading the opposite way.
+                    if (lightLook(gravity)) lightLook(gravity).weight = 0;
+                    if (slowLook(clock)) slowLook(clock).weight = 0;
                     heavyLook(gravity).weight = .8f;
                     SharedItems.Mirror(1.4f,"timestorm",true);
                     fastLook(clock).weight = .6f;
