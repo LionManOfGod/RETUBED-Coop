@@ -13,7 +13,7 @@ namespace RetubedCoop
 
         private static Chamber[] One(FirearmBase gun) => new[] { gun.GetBarrel(0).chamber };
 
-        private static ChamberState Chambered(FirearmBase gun)
+        internal static ChamberState Chambered(FirearmBase gun)
         {
             var state = ChamberState.Empty;
             foreach (var chamber in gun is SelfLoadingFirearm ? One(gun) : ManualGun.Chambers(gun))

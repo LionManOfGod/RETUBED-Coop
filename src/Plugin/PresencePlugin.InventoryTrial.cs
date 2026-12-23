@@ -273,7 +273,10 @@ namespace RetubedCoop
                     break;
                 case 82:
                     NeedStored(ownBefore[5] + 1);
-                    if (!mine) return;
+                    // In a facility the item in the guest's hand is the real one.
+                    if (!mine && !(handovers?.Holding > 0 && player.RightInteractionHand.IsHoldingSomething)) return;
+                    // The desktop hands have no collider for the drop on the way out.
+                    player.LeftInteractionHand.collider = player.RightInteractionHand.collider = null;
                     Debug.Log("[OwnTrial] PASS guest kept the item on the floor and carried the other into the run.");
                     Debug.Log($"[OwnTrial] PASS guest finished with stored={StoredItems()}");
                     FinishAloneTrial();

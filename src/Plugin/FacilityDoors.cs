@@ -160,7 +160,7 @@ namespace RetubedCoop
                 if (entry.Door != __instance.door) continue;
                 if (!doors.guest) return doors.session.CanInteract(doors.session.LocalId);
                 int ordinal = Array.IndexOf(entry.Buttons, __instance);
-                if (ordinal >= 0) doors.session.PressDoor(i, doors.now, ordinal);
+                if (ordinal >= 0 && doors.session.PressDoor(i, doors.now, ordinal)) ShowPress(__instance);
                 return false;
             }
             return true;
@@ -200,7 +200,12 @@ namespace RetubedCoop
                 return;
             }
             var point = Position(button);
-            if (Vector3.Distance(point, Point(pose.Head)) > 1.8f ||
+            // Without a hand on it, the guest hit the button with a shot or a thrown item.
+            // The host's copy of that shot can hit it too, and one press must stay one.
+            bool thrown = !button.handOnly && !trial;
+            if (thrown && (bool)pressDelay(button)) return;
+            if (thrown) pressDelay(button).Set(.5f);
+            else if (Vector3.Distance(point, Point(pose.Head)) > 1.8f ||
                 Mathf.Min(Vector3.Distance(point, Point(pose.LeftHand)),
                     Vector3.Distance(point, Point(pose.RightHand))) > .45f) return;
             if (trial && releasePending && done)

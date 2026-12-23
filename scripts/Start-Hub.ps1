@@ -30,6 +30,8 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
 $Root = (Resolve-Path -LiteralPath $Root).Path
+# A gravity storm would look like a capsule that also affected the host.
+if ($env:RETUBED_COOP_TRIAL_EFFECTS -eq '1' -and !$env:RETUBED_COOP_TRIAL_SEED) { $env:RETUBED_COOP_TRIAL_SEED = '-1973774458' }
 if ($SwitchTargets) {
     if ($Pair -or $HostAddress -or $ReturnFire -or $env:RETUBED_COOP_TRIAL_ARMOR -eq '1') {
         throw 'Run -SwitchTargets with the simulated guest and no armor or return-fire trial.'
@@ -808,6 +810,11 @@ try {
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS paid campaign start and unchanged solo balance' -Quiet)) {
                 throw 'Missing paid co-op loadout verification.'
             }
+            if ($env:RETUBED_COOP_TRIAL_LOADOUT -eq '1' -and
+                (!(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Loadout] PASS guest paid ' -Quiet) -or
+                 !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Loadout] PASS guest started with ' -Quiet))) {
+                throw 'Missing guest paid loadout verification.'
+            }
             if ($env:RETUBED_COOP_TRIAL_EFFECTS -eq '1' -and
                 (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS physical hammer hit strength=' -Quiet) -or
                  !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS thrown hammer hit strength=' -Quiet) -or
@@ -846,7 +853,7 @@ try {
                     !(Select-String -LiteralPath $path -SimpleMatch '[Guns] PASS guest worked ' -Quiet)) {
                     throw "Manual gun trial failed in $path"
                 }
-                if ($env:RETUBED_COOP_TRIAL_GUNS -eq 'packs' -and !(Select-String -LiteralPath $path -SimpleMatch '[Hand] PASS ' -Quiet)) {
+                if ($env:RETUBED_COOP_TRIAL_GUNS -in 'packs','handover' -and !(Select-String -LiteralPath $path -SimpleMatch '[Hand] PASS ' -Quiet)) {
                     throw "Pack trial failed in $path"
                 }
                 if ($env:RETUBED_COOP_TRIAL_CARD -eq '1' -and
@@ -1208,7 +1215,7 @@ try {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS reload host=False items=1' -Quiet)) {
                     throw 'Missing guest stash reload confirmation.'
                 }
-                $parts = if ($env:RETUBED_COOP_TRIAL_GUN_GRID -eq '1') { 3 } else { 1 }
+                $parts = if ($env:RETUBED_COOP_TRIAL_GUN_GRID -eq '1') { 3 } elseif ($env:RETUBED_COOP_TRIAL_GUNS -eq 'handover') { 2 } else { 1 }
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "[Orders] PASS guest tube and extraction objectives parts=$parts" -Quiet)) {
                     throw 'Guest extraction was missing native work order credit.'
                 }

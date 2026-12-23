@@ -89,17 +89,17 @@ namespace RetubedCoop
         private ulong next = 1UL << 63;
 
         // A withdrawal or trade started by this player.
-        internal void Ask(int amount, long now) => Ask(next++, amount, now);
+        internal void Ask(int amount, long now, long lasts = PaymentMs) => Ask(next++, amount, now, lasts);
 
         // A box held at a counter is reported every frame. It pays once, at the
         // lowest price this player saw.
-        internal void Ask(ulong key, int amount, long now)
+        internal void Ask(ulong key, int amount, long now, long lasts = PaymentMs)
         {
             if (amount <= 0 || settled.Contains(key)) return;
             var payment = asked.Find(p => p.Key == key);
             if (payment == null) asked.Add(payment = new Payment { Key = key, Amount = amount });
             payment.Amount = Math.Min(amount, payment.Amount);
-            payment.Until = now + PaymentMs;
+            payment.Until = now + lasts;
         }
 
         // Returns how much of a charge the save should pay.

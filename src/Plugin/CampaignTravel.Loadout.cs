@@ -16,8 +16,8 @@ namespace RetubedCoop
         private int soloBefore;
         private TMP_Text displayedMoney;
         private int displayedBalance = -1;
-        private bool PaidTrial => smoke && !client &&
-            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOADOUT") == "1";
+        private bool PaidTrial => LoadoutTrial && !client;
+        private bool LoadoutTrial => smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOADOUT") == "1";
 
         private void PatchLoadout()
         {
@@ -27,6 +27,80 @@ namespace RetubedCoop
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(LoadoutReady)));
             patch.Patch(AccessTools.Method(typeof(FacilityCampaignScreen), nameof(FacilityCampaignScreen.RunStarted)),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(LoadoutStarted)));
+        }
+
+        private FacilityLoadout ownLoadout;
+        private long loadoutUntil, soldUntil, soldNext;
+        private bool soldLoadout;
+
+        // Balances do not arrive while a guest is loading.
+        private void PublishSales(long now)
+        {
+            if (!soldLoadout || now < soldNext) return;
+            if (soldUntil == 0) soldUntil = now + 5000;
+            soldNext = now + 500;
+            soldLoadout = now < soldUntil;
+            network.PublishBalances(wallets);
+        }
+
+        private static uint LoadoutId(FacilityLoadout item)
+        {
+            uint hash = 2166136261;
+            foreach (char c in item.RefId.ToString()) hash = unchecked((hash ^ c) * 16777619);
+            return hash == 0 ? 1 : hash;
+        }
+
+        private static FacilityGameMode CampaignMode() => ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
+            .Single(x => x.RefId.ToString() == "extref://footlong.base/FacilityGameMode/FGM_Campaign");
+
+        // Host: the price comes from the host's own copy of the loadout.
+        private bool ChargeLoadout(ulong player, uint id, int price)
+        {
+            var item = ContentLoadManager.GetAssetsOfType<FacilityLoadout>().FirstOrDefault(x => x && LoadoutId(x) == id);
+            if (!item || Price(item, CampaignMode()) != price || !wallets.Withdraw(player, price, () => true)) return false;
+            soldLoadout = true;
+            Debug.Log($"[Loadout] Player={player} paid {price} for {item.name}");
+            return true;
+        }
+
+        // Guest: the loadout picked on this player's own campaign panel, as in solo.
+        // True while the host has not answered about the money.
+        private bool ChoosingLoadout(long now)
+        {
+            if (!client || Rejoining != null || Transit.ResumeStage > 0) return false;
+            if (loadoutUntil == 0)
+            {
+                var screen = UnityEngine.Object.FindFirstObjectByType<FacilityCampaignScreen>(FindObjectsInactive.Include);
+                var picked = screen ? (FacilityLoadout)AccessTools.Field(typeof(FacilityCampaignScreen), "_loadout").GetValue(screen) : null;
+                var mode = CampaignMode();
+                loadoutUntil = now;
+                if (LoadoutTrial)
+                {
+                    picked = mode.GetLoadouts().Select(x => x.GetAsset()).First(x => x && x.paid && x.cost > 0);
+                    if (!picked.IsUnlocked()) FlagManager.SetFlagValue(picked.unlockFlag.GetAsset(), 1);
+                    soloBefore = network.LocalBalance;
+                }
+                if (!picked || !picked.IsUnlocked() || !picked.IsForGameMode(mode) && !mode.GetLoadouts().Any(x => x.GetAsset() == picked)) return false;
+                int price = Price(picked, mode);
+                if (price > 0 && !network.AskLoadout(LoadoutId(picked), price, now))
+                {
+                    Debug.Log($"[Loadout] Cannot pay {price} for {picked.name}. Using the free loadout.");
+                    return false;
+                }
+                ownLoadout = picked;
+                if (price > 0) loadoutUntil = now + 8000;
+            }
+            if (loadoutUntil <= now && network.LoadoutPaid == null && ownLoadout && Price(ownLoadout, CampaignMode()) > 0) ownLoadout = null;
+            if (loadoutUntil > now && network.LoadoutPaid == null) return true;
+            if (loadoutUntil > now && network.LoadoutPaid == false) ownLoadout = null;
+            network.CloseLoadout();
+            Debug.Log($"[Loadout] Guest takes {(ownLoadout ? ownLoadout.name : "the free loadout")} paid={network.LoadoutPaid == true}");
+            if (LoadoutTrial)
+            {
+                if (!ownLoadout || network.LoadoutPaid != true) throw new InvalidOperationException("The guest could not pay for its loadout.");
+                Debug.Log($"[Loadout] PASS guest paid {ownLoadout.cost} of {soloBefore} for {ownLoadout.name}");
+            }
+            return false;
         }
 
         private int AvailableMoney => client ? network.LocalBalance : wallets.Balance(network.LocalId);
@@ -143,6 +217,10 @@ namespace RetubedCoop
             if (reservedLoadout || !wallets.Deposit(network.LocalId,uint.MaxValue-1,item.cost) || !screen.ReadyToGrind() ||
                 !start.activeSelf || label.text != item.cost.ToString("N0"))
                 throw new InvalidOperationException("Loadout price check failed.");
+            uint gift = uint.MaxValue - 20;
+            foreach (ulong player in network.Tracks.Keys)
+                if (!wallets.Deposit(player,gift--,item.cost)) throw new InvalidOperationException("Guest funding failed.");
+            network.PublishBalances(wallets);
             panel.GoToFacility(config,mode);
             if (!reservedLoadout || AvailableMoney != 0 || screen.ReadyToGrind() || start.activeSelf || label.text != 0.ToString("N0"))
                 throw new InvalidOperationException("Missing loadout reservation.");

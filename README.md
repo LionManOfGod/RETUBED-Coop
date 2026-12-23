@@ -476,12 +476,15 @@ Hub exit is available, either player can use it to end the run and
 return everyone through the extraction scoreboard. Finish sending
 loot through your own extraction grid before leaving.
 
-The host can buy an unlocked starting loadout with their own co-op wallet.
+Each player can buy an unlocked starting loadout with their own money.
 The campaign panel shows the available balance. Pulling the lever reserves
-the price until the party enters the facility. Guests keep their own funds
-and receive the free starting option. To test a paid start, use
+the price until the party enters the facility. A guest picks a loadout on
+the campaign panel in their own game before the host pulls the lever, and
+pays for it when the run starts. The panel shows the game's last choice when
+it opens, so check it. A guest who picks nothing or cannot pay gets the free
+starting option. To test a paid start, use
 `RETUBED_COOP_TRIAL_LOADOUT=1` with seed `-2000510018` in the paired
-desktop campaign trial. It unlocks and funds an offer on the disposable host profile.
+desktop campaign trial. It unlocks and funds an offer on both disposable profiles.
 
 To extend the desktop trial through the next-level handle, set
 `$env:RETUBED_COOP_TRIAL_NEXT = '1'` and
@@ -518,20 +521,35 @@ and shares the balance and unlock state. The desktop campaign trial with
 lock to 100 for two guest deposits of 50. The host also checks that a
 downed guest keeps the coin and leaves the lock balance unchanged.
 
-Hold a shared keycard against a facility reader. For a guest, a matching
-card slides in automatically. A rejected card stays in the guest's grip.
-The host uses the game's hand-operated slider. To exercise both cases
-for a guest, use `RETUBED_COOP_TRIAL_CARD=1` with seed `-2000510018`.
+Slide a keycard into a facility reader by hand, as in solo. It opens for
+everybody. To exercise the older path where the card stays with the host, use `RETUBED_COOP_TRIAL_CARD=1` with seed `-2000510018`.
 The test repeats the valid contact with the guest marked down before
 allowing the standing guest to insert the card.
 Objectives, extraction and later levels can diverge.
 
-Generated physical drops are shared in the facility. Use grip within
-25 cm of a drop to pick it up. Release within 14 cm of a pocket to store
-one shared item. The nearest free pocket large enough wins. Grip near it
-to draw. Levels provide a fallback hip slot 26 cm to either side and
-62 cm below the headset where no holster is equipped. In the Hub only
-equipped pockets accept shared items.
+### Picking things up in a facility
+
+This section, guest loadouts and the game's own explosions for guests come
+with the release after 0.5.0. Everybody needs the same version.
+
+Loot, guns, magazines, accessories and packs work for a guest as they do
+solo. The real item moves to whoever picks it up, with everything inside
+it. Use the game's own controls to fire, reload, attach parts, open a pack
+or put things into holsters, pockets and bags. Point at an item up to 5 m
+away to pull it to your hand. Let go of anything, including gear you brought
+along, and everybody can pick it up.
+
+If a player's game closes or loses the connection for good, the items in
+their hands and bags go with them, as their own gear does. A keycard is put
+back where they left, because the others may need it.
+
+These still stay with the host while a guest holds them, because they act on
+the level: coins, capsules, grenades, shop boxes, containers with
+lids and breakable props. For those, use grip within 25 cm to pick one up
+and release within 14 cm of a pocket to store it. The nearest free pocket
+large enough wins. Grip near it to draw. Levels provide a fallback hip slot
+26 cm to either side and 62 cm below the headset where no holster is
+equipped. In the Hub only equipped pockets accept shared items.
 Losing tracking for over 350 ms drops the item.
 
 To use a shared health capsule in a facility, hold it to your mouth or
@@ -562,9 +580,11 @@ the recycler, drop shared objects into the chute and press recycle.
 Dispensed packs appear on the shared shelf for anyone to take.
 
 Each player controls their own pneumatic extraction grids and handles.
-As a guest, hold a shared resource pack, standalone magazine, supported
-self-loading firearm or simple loot within 23 cm of an open grid's center for 0.55
-seconds. All players need protocol version 72. Magazines preserve up to
+A guest places items in the grid by hand, as in solo. They go to that
+guest's own inventory when the level ends and count toward the host's tasks.
+
+An item that stays with the host while a guest holds it takes the older route:
+hold it within 23 cm of an open grid's center for 0.55 seconds. Magazines preserve up to
 200 rounds including their order and fired state. The item leaves
 the shared world while stored. A full grid returns it to the level.
 
@@ -987,9 +1007,9 @@ the guest with protective gear, compare coverage to native slots, and check
 guard fire, melee contacts, a friendly-fire hand hit and live armor removal.
 The same trial checks guest damage from a host blast and verifies that
 cover, range and force-only explosions prevent overpressure damage.
-Guests see a custom particle burst and hear a synthesized directional
-sound for nearby host explosions. The test checks particle emission and
-the audio playback request. Headset sound and appearance need playtesting.
+Guests see and hear the game's own explosion. Only the host's copy hurts or
+pushes anything. A plain burst stands in when a guest has not loaded that
+explosion. Headset sound and appearance need playtesting.
 
 ReturnFire launches two isolated desktop clients. After the guard lands two
 hits, the test stops its attack. The guest sends a shot request with a gun
@@ -1074,8 +1094,8 @@ empty opposite hand. Keep the gun trigger released.
 - **Loading** — Hold a loose round, stripper clip or speedloader within 22 cm of
   the open chamber, then squeeze that hand's trigger.
 
-To look inside a pack an enemy dropped, a guest picks it up and squeezes the
-trigger. The contents fall out for everybody. Guests cannot store the pack.
+The hand controls above apply to shared guns in the Hub. In a facility a guest
+gets the real gun and uses the game's own controls.
 
 For shared lever grenades, hold the grenade in one hand, grip the ring
 with the other and pull away at least 10 cm. Let go of the ring before

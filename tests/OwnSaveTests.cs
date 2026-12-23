@@ -207,6 +207,52 @@ static partial class Program
     }
 
     // In a facility the item moves to whoever holds it, and is never in two places.
+    static void LoadoutTest()
+    {
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        var room = Guid.NewGuid();
+        using var host = new PoseSession(room, 1, bind) { CampaignEnabled = true };
+        using var guest = new PoseSession(room, 1, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        var wallets = new Wallets();
+        int charges = 0;
+        host.ChargeLoadout = (player, loadout, price) =>
+        {
+            Check(player == guest.LocalId && loadout == 9, "loadout request");
+            charges++;
+            return price == 30 && wallets.Withdraw(player, price, () => true);
+        };
+        uint sequence = 0;
+        long now = 0;
+        void Step(bool answers = true)
+        {
+            now += 50;
+            guest.Publish(Frame(++sequence, (uint)now));
+            guest.Pump(now);
+            Thread.Sleep(2);
+            host.Publish(Frame(sequence, (uint)now));
+            host.Pump(now);
+            Thread.Sleep(2);
+            if (answers) guest.Pump(now); else Drain(guest);
+        }
+        Step(); Step();
+        Check(wallets.Deposit(guest.LocalId, 1, 50), "guest money");
+        host.PublishBalances(wallets);
+        Step();
+        Check(guest.LocalBalance == 50 && !guest.AskLoadout(9, 30, now), "no loadout sale before the run");
+        host.StartCampaign(501, now);
+        for (int i = 0; i < 100 && !guest.CampaignSeed.HasValue; i++) Step();
+        Check(!guest.AskLoadout(9, 51, now) && guest.AskLoadout(9, 30, now), "a guest cannot spend more than it has");
+        // Lost answers must not charge twice.
+        for (int i = 0; i < 12; i++) Step(false);
+        Check(charges == 1 && guest.LoadoutPaid == null, $"charged once while answers are lost, charges={charges} paid={guest.LoadoutPaid} stage={host.StageNumber} seeds={host.CampaignSeed}/{guest.CampaignSeed}");
+        for (int i = 0; i < 40 && guest.LoadoutPaid == null; i++) Step();
+        Check(guest.LoadoutPaid == true && charges == 1 && wallets.Balance(guest.LocalId) == 20, "guest pays once");
+        // A second loadout in the same run is refused without touching the money.
+        Check(guest.AskLoadout(8, 10, now), "second request");
+        for (int i = 0; i < 40 && guest.LoadoutPaid == null; i++) Step();
+        Check(guest.LoadoutPaid == false && charges == 1 && wallets.Balance(guest.LocalId) == 20, "one loadout per run");
+    }
+
     static void HandoverTest()
     {
         var bind = new IPEndPoint(IPAddress.Loopback, 0);

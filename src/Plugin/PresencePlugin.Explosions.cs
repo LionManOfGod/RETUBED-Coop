@@ -23,7 +23,7 @@ namespace RetubedCoop
                 GravSinkExplosion => BlastKind.Gravity,
                 _ => BlastKind.Force
             };
-            session.PublishBlast(kind,origin.x,origin.y,origin.z);
+            session.PublishBlast(kind,source is Component part ? BlastDisplay.Name(part.transform.root.gameObject) : 0,origin.x,origin.y,origin.z);
             if (source is not ForceExplosion blast) return;
             var fields = Traverse.Create(blast);
             if (!fields.Field<bool>("DoesOverpressureDamage").Value) return;

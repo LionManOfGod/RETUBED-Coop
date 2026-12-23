@@ -2,6 +2,41 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 76 original mechanics
+
+On December 23, 2026, build
+`1396E9BFE17783E1CE45F823BADBDB540B560DCB9C0F7E27D23535290AD00CD9`
+ran with two desktop games on one PC and scripted hands. All 19 parts
+of the set passed. Capsule effects and the Hub-to-facility trip passed on a
+second build, `FBF47CFA10CA7989F3F403F301A3A55D2FF5A5BAAB2AAB75B85516D848BEEC99`,
+which corrected only those two trials. The effects trial now uses a seed
+without a gravity storm. Nothing here was
+checked on two PCs, over the internet or with a headset, so the checklist
+tasks stay open.
+
+- **Guns, magazines and reach (G1.09, G1.12, G3.09, E1.08)** — With
+  `RETUBED_COOP_TRIAL_GUNS=handover`, a guest took a loaded, suppressed
+  M1911A1, fired it natively, dropped the magazine and let go. The host got one
+  gun and one magazine back. The guest then pulled the gun from a distance with
+  the game's own grab. An item the guest sent up the tube stayed theirs.
+- **Packs (G1.08)** — `RETUBED_COOP_TRIAL_GUNS=packs` moved a real pack with
+  its contents to the guest and back.
+- **Keycards (E1.09)** — In the hand-over trial the guest slid a real keycard
+  into a reader. It opened once for both players and the card was used up. In an
+  earlier failed run the guest left while holding it, and the host put another
+  one down.
+- **Explosions (A1.08)** — The host set off all 11 grenade types. Ten explode,
+  and the guest showed the game's own effect and sound for each with the damage
+  scripts removed. The incendiary M111 raises no explosion event.
+- **Loadouts (C4.11)** — With `RETUBED_COOP_TRIAL_LOADOUT=1`, the guest paid
+  1,000 of 1,000 and started with that loadout's 22 items. The host charged
+  once. Protocol tests cover lost answers and a second purchase. Payment from a
+  guest's own save has no desktop trial.
+- **Door buttons (E1.10)** — The regular door trials cover presses by hand. The
+  click, spark and guest shots at buttons have no trial.
+- **Not covered** — Holsters (G1.11), accessories (G3.10) and own gear put down
+  in a facility (G1.10) use the same hand-over but have no trial of their own.
+
 ## Protocol 75 sync gaps
 
 On December 23, 2026, build

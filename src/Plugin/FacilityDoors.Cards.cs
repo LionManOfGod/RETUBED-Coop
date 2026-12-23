@@ -56,6 +56,7 @@ namespace RetubedCoop
             cardAssets = new ObjectHandle<GameObject>[readers.Length];
             visuals = new Transform[readers.Length];
             cardOwner = this;
+            StartSwipes();
             if (guest) session.ReadersReceived += ApplyReaders;
             patch.Patch(AccessTools.Method(typeof(SecCardSlot), "OnTriggerEnter"),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(InsertCard)));
@@ -67,7 +68,11 @@ namespace RetubedCoop
             if (owner == null) return true;
             int i = Array.IndexOf(owner.readers, __instance);
             if (i < 0) return true;
-            if (owner.guest || !owner.session.Playing || !__instance.isActiveAndEnabled ||
+            if (owner.guest)
+                return owner.Swiped != null && owner.session.Playing && owner.session.CanInteract(owner.session.LocalId) &&
+                    __0.attachedRigidbody && __0.attachedRigidbody.TryGetComponent<SecCard>(out var own) &&
+                    !LevelRecycler.IsActivePreview(own.Interactable);
+            if (!owner.session.Playing || !__instance.isActiveAndEnabled ||
                 __instance.Unlocked || (bool)inserting.GetValue(__instance) || !__0.attachedRigidbody ||
                 !__0.attachedRigidbody.TryGetComponent<SecCard>(out var card)) return false;
             var item = card.Interactable;
@@ -113,6 +118,7 @@ namespace RetubedCoop
                 var next = states[i];
                 if (!r || cards[i].Accepted || (!next.Accepted && next.Rejected == cards[i].Rejected)) continue;
                 cards[i] = next;
+                if (swiped[i]) continue;
                 ((GameObject)rejectLight.GetValue(r)).SetActive(next.Rejected);
                 if (next.Accepted || next.Rejected) sound.Invoke(r,new object[] { next.Accepted });
                 if (!next.Accepted) continue;

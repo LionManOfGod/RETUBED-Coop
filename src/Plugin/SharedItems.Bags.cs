@@ -1,6 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Footlong;
+using Footlong.PCG;
+using Footlong.Content;
+using Footlong.Serialization;
 using UnityEngine;
 
 namespace RetubedCoop
@@ -17,7 +21,7 @@ namespace RetubedCoop
         {
             if (!session.Playing || session.Sandbox || now < nextBags) return;
             nextBags = now+500;
-            foreach (var bag in Object.FindObjectsByType<Bag>(FindObjectsSortMode.None))
+            foreach (var bag in UnityEngine.Object.FindObjectsByType<Bag>(FindObjectsSortMode.None))
             {
                 if (!bag.TryGetComponent<SosigWearable>(out var worn) || worn.Wearing || !bag.Interactable ||
                     bag.Storable && bag.Storable.IsInStorage) continue;
@@ -27,9 +31,9 @@ namespace RetubedCoop
                 if (bodies.ContainsKey(bag.Interactable)) knownBags.Add(bag);
             }
             // Weapons and hats that a fallen enemy no longer holds or wears.
-            foreach (var weapon in Object.FindObjectsByType<SosigHoldable>(FindObjectsSortMode.None))
+            foreach (var weapon in UnityEngine.Object.FindObjectsByType<SosigHoldable>(FindObjectsSortMode.None))
                 if (!weapon.IsBeingHeld && !weapon.GetOwner() && weapon.PlayerInteractable) Drop(weapon.PlayerInteractable);
-            foreach (var worn in Object.FindObjectsByType<SosigWearable>(FindObjectsSortMode.None))
+            foreach (var worn in UnityEngine.Object.FindObjectsByType<SosigWearable>(FindObjectsSortMode.None))
                 if (!worn.Wearing && !worn.GetComponent<Bag>() && worn.TryGetComponent<Interactable>(out var hat)) Drop(hat);
             knownBags.RemoveWhere(b => !b);
             packed.RemoveWhere(i => !i);
@@ -48,15 +52,50 @@ namespace RetubedCoop
 
         internal static bool Holds(Interactable item) => item.TryGetComponent<Bag>(out _);
 
-        // Packs in a guest's hand. The guest gets the real one, see Handovers.
-        internal void HeldPacks(List<(Interactable Item, ulong Owner, Side Hand)> found)
+        // Items in a guest's hand that the guest should get for real, see Handovers.
+        internal void Held(List<(Interactable Item, ulong Owner, Side Hand)> found, bool all)
         {
             foreach (var entry in bodies)
             {
                 var body = entry.Value;
                 if (entry.Key && body.Driven && !body.Suspended && !body.Lease.Stored && body.Lease.Owner != session.LocalId &&
-                    Holds(entry.Key)) found.Add((entry.Key,body.Lease.Owner,body.Lease.Hand));
+                    (Holds(entry.Key) || all && Movable(entry.Key,body))) found.Add((entry.Key,body.Lease.Owner,body.Lease.Hand));
             }
+        }
+
+        // Coins, capsules, live explosives and shop boxes act on the host's
+        // level while a guest holds them. They stay shared.
+        private static bool Movable(Interactable item, Body body) => !body.Stock && !body.Parcel && !body.Capsule &&
+            body.Grenade == null && Movable(item);
+
+        internal static bool Movable(Interactable item) => item && item.throwable && item.throwable.Storable &&
+            !item.throwable.IsMultiGrabChild && !item.IsCompoundBody && (!item.GetComponent<KeyItem>() || item.GetComponent<SecCard>()) &&
+            !item.GetComponent<PowerupCapsule>() && !item.GetComponent<StoreBox>() &&
+            !item.GetComponentInChildren<SimpleDestructible>(true) && !item.GetComponentInChildren<ContainerHingedLid>(true) &&
+            !item.GetComponentInChildren<LootPoint>(true) && !item.GetComponentInChildren<PneumaticContainer>(true) && GrenadeGrip.For(item.gameObject) == null &&
+            !(item.TryGetComponent<SerializableObjectRoot>(out var root) && root.ItemDef.GetAsset() is { } def && def.HasProperty<ItemMoneyDef>());
+
+        // Guest: asks the host for an item the hand is pointing at.
+        internal Action<uint, uint, Side> FarPull;
+
+        // Host: a free item the player can see and that the game would let them pull.
+        internal Interactable Pulled(uint id, uint epoch, ulong owner)
+        {
+            foreach (var entry in bodies)
+            {
+                var item = entry.Key;
+                var body = entry.Value;
+                if (body.Lease.Id != id) continue;
+                if (!item || body.Lease.Epoch != epoch || body.Lease.Owner != 0 || body.Suspended || !Movable(item,body) ||
+                    item.IsBeingHeldOrJointedBodyIsHeld || !Allowed(owner) || !session.Tracks.TryGetValue(owner,out var track)) return null;
+                var pose = PresencePlugin.Capture(item.transform);
+                pose = new TrackedPose(pose.X,pose.Y+.03f,pose.Z,0,0,0,1);
+                if (ItemLease.DistanceSquared(track.Latest.Head,pose) > 6.5f*6.5f || !Clear(track.Latest.Head,pose) ||
+                    AcceptPickup != null && !AcceptPickup(item)) return null;
+                OrderCredit.TrackGuest(owner,EventTracker.EventType.Grab,item);
+                return item;
+            }
+            return null;
         }
 
         // Out of the room, but not gone until the guest confirms it.
@@ -72,11 +111,11 @@ namespace RetubedCoop
         // What a returned pack holds is shared when somebody takes it out.
         internal void Unpacked(Interactable item)
         {
-            if (!item.TryGetComponent<Bag>(out var bag)) return;
-            foreach (var part in Contents(bag)) packed.Add(Primary(part));
+            foreach (var part in Packed(item)) packed.Add(Primary(part));
         }
 
         internal static Interactable[] Packed(Interactable item) =>
-            item.TryGetComponent<Bag>(out var bag) ? Contents(bag).ToArray() : new Interactable[0];
+            item.GetComponentsInChildren<GridStorage>(true).SelectMany(g => g.GetStored()).Where(s => s)
+                .Select(s => s.GetComponent<Interactable>()).Where(i => i && i != item).Distinct().ToArray();
     }
 }

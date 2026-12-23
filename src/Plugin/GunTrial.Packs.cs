@@ -20,8 +20,10 @@ namespace RetubedCoop
 
         private PoseFrame ReachPack(PoseFrame frame, long now)
         {
+            // The real gun is in the real hand, so the real pose has to go out.
+            if (whole && Handovers.Sent != 0) return frame;
             var packState = shared.States().FirstOrDefault(s => gunId == 0 ?
-                s.Owner == 0 && shared.Catalog[s.Content].name.StartsWith("SosigBackpack",StringComparison.Ordinal) : s.Id == gunId);
+                s.Owner == 0 && (whole ? HandoffTrial.Equipped(s) : shared.Catalog[s.Content].name.StartsWith("SosigBackpack",StringComparison.Ordinal)) : s.Id == gunId);
             if (gunId == 0 && packState.Id != 0) { gunId = packState.Id; hand = packState.Pose; }
             if (gunId == 0) return shared.Request(frame,false,false);
             var head = new TrackedPose(hand.X-.3f,hand.Y+.45f,hand.Z+.1f,0,0,0,1);
@@ -36,16 +38,17 @@ namespace RetubedCoop
         private bool CheckPack(long now)
         {
             if (started == 0) started = now;
-            if (now-started > 25000)
+            if (now-started > (whole ? 50000 : 25000))
                 throw new TimeoutException($"Pack trial stalled guest={guest} pack={gunId} sent={Handovers.Sent} returned={Handovers.Returned} worked={worked} dropped={dropped} holding={Handovers.Holding}");
             AvatarSource.PrepareDesktopHands(player);
+            if (guest && !dropped) player.RightInteractionHand.doNotDrop.Set(3);
+            if (whole) return guest ? GuestGun(now) : HostGun(now);
             return guest ? GuestPack(now) : HostPack();
         }
 
         private bool GuestPack(long now)
         {
             if (Handovers.Sent == 0) return false;
-            if (!dropped) player.RightInteractionHand.doNotDrop.Set(3);
             if (receivedAt == 0) { receivedAt = now; bag = Handovers.LastItem.GetComponent<Bag>(); }
             if (now-receivedAt < 500) return false;
             var right = player.RightInteractionHand;

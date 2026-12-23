@@ -571,3 +571,14 @@ Loading a lent magazine into a lent gun used to lose the guest that magazine, an
 fired gun came back full. Both are fixed. Trials used two desktop games on one PC.
 [Test history](docs/Test-history.md) lists them and
 [Remaining work](docs/Remaining-work.md) lists what is still unchecked.
+
+## Original mechanics for guests (unreleased, protocol 76)
+
+- A guest who picks up loot, a gun, magazine, accessory, pack or keycard in a
+  facility holds the real item and uses the game's own controls.
+- Shared items can be pulled from 5 m away. Gear a guest puts down is shared.
+- Guests see and hear the game's own explosions.
+- Each guest can buy a starting loadout with their own money.
+- Guests slide keycards in by hand. Door buttons click at once and accept a
+  guest's shots.
+- Fixed: gear a guest sent up the extraction tube was lost in 0.5.0.

@@ -45,24 +45,27 @@ needs two PCs or headsets.
 ## Differences from solo
 
 A December 23, 2026 review compared guest controls with game build 200599.
-Most differences share one cause: when a guest picks up a shared item, the
-host keeps the real one and the guest holds a picture of it. Gear that a
-guest brings along is real in the guest's game and already works natively.
-The fix is to move the real item to whoever holds it.
+Protocol 76 fixes the causes below. Desktop trials cover them on one PC. The
+tasks stay open until somebody plays them on headsets.
 
-| What a guest notices | In solo | Task |
+| What a guest noticed | Now | Task |
 | --- | --- | --- |
-| Packs can only be emptied with the trigger | Open, fill, wear and store them | G1.08 |
-| Magazines, slides, bolts, cylinders and loose rounds use trigger gestures. Airguns are not shared as working guns | Direct hand controls | G3.09 |
-| Only some accessories can be fitted or removed | Every accessory | G3.10 |
-| Items snap to a pocket within 14 cm. Two hip slots exist without a holster | Worn holsters and pockets only | G1.11 |
-| Shared items must be within 25 cm | A 5 m distance grab | G1.12 |
-| Own gear dropped in a facility is invisible to others | Not applicable | G1.10 |
-| The extraction grid pulls in a held item after 0.55 s | Place it by hand | E1.08 |
-| A matching keycard slides itself in | Swipe it by hand | E1.09 |
-| Door buttons need a hand within 45 cm | Native activation | E1.10 |
-| Explosions use stand-in sparks and sound | Native effects | A1.08 |
-| Guests start with the free loadout | Buy any unlocked loadout | C4.11 |
+| Packs could only be emptied with the trigger | The guest holds the real pack | G1.08 |
+| Loose loot was a picture of the host's item | The guest holds the real item | G1.09 |
+| Magazines, slides, bolts, cylinders and rounds used trigger gestures | Native controls in a facility. Shared guns in the Hub still use gestures | G3.09 |
+| Only some accessories could be fitted or removed | Every accessory in a facility | G3.10 |
+| Items snapped to a pocket within 14 cm. Two hip slots existed without a holster | Native storage, except for the items listed below | G1.11 |
+| Shared items had to be within 25 cm | The 5 m distance grab, except for the items listed below | G1.12 |
+| Own gear dropped in a facility was invisible to others | It is shared once put down | G1.10 |
+| The extraction grid pulled in a held item after 0.55 s | Placed by hand | E1.08 |
+| A matching keycard slid itself in | Slid by hand | E1.09 |
+| Door buttons gave a guest no click or spark, and shots at them did nothing | Both work | E1.10 |
+| Explosions used stand-in sparks and sound | The game's own effects | A1.08 |
+| Guests started with the free loadout | Each guest buys their own | C4.11 |
+
+Coins, capsules, grenades, shop boxes, containers with lids and breakable
+props still stay with the host while a guest holds them. They keep the 25 cm
+reach, 14 cm pocket snap and fallback hip slots.
 
 Some differences are part of playing together and stay: one player's Slowmo
 slows everyone, difficulty and shop stock follow the host, a level's recycler

@@ -36,6 +36,7 @@ namespace RetubedCoop
         public Vector3 LastVelocity { get; private set; }
         public int Submitted { get; private set; }
         public int Spawned { get; private set; }
+        internal static int TrialShots;
 
         public GuestFire(PoseSession session, CombatItems items, Dictionary<ulong, RemoteTarget> targets,
             Stopwatch clock, bool guest, bool orderTrial, Func<FirearmBase,uint> gunToken)
@@ -190,6 +191,7 @@ namespace RetubedCoop
             }
             LastCount = shot.Count;
             Spawned++;
+            TrialShots++;
             if (session.Sandbox)
             {
                 var position = session.Tracks[shot.Player].ScoringHead(shot.TimeMilliseconds);

@@ -848,7 +848,7 @@ namespace RetubedCoop
             finally { hand.collider = collider; }
         }
 
-        private void SawBlast(BlastKind kind, float x, float y, float z) => blastSeen = true;
+        private void SawBlast(BlastKind kind, uint prefab, float x, float y, float z) => blastSeen = true;
         private void NativeBlast(Vector3 position, UnityEngine.Object source) => blastSeen = true;
 
         public void Cleanup()

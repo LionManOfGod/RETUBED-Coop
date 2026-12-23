@@ -5,8 +5,8 @@ using Object = UnityEngine.Object;
 
 namespace RetubedCoop
 {
-    // Presentation only. Never instantiate a payload or invoke native Explode on a guest.
-    internal sealed class BlastDisplay : IDisposable
+    // Presentation only. The particles here stand in when the real explosion is not loaded.
+    internal sealed partial class BlastDisplay : IDisposable
     {
         private sealed class Burst
         {
@@ -29,6 +29,7 @@ namespace RetubedCoop
             this.template = template;
             listener = head;
             session.BlastReceived += Show;
+            LoadEffects();
         }
 
         private static AudioClip Boom()
@@ -102,10 +103,12 @@ namespace RetubedCoop
             return burst;
         }
 
-        private void Show(BlastKind kind, float x, float y, float z)
+        private void Show(BlastKind kind, uint prefab, float x, float y, float z)
         {
             var origin = new Vector3(x,y,z);
             if (!listener || (listener.position-origin).sqrMagnitude > 65*65) return;
+            if (ShowNative(prefab, origin)) return;
+            StandIns++;
             float now = Time.unscaledTime;
             Burst burst = null;
             foreach (var prior in pool)
@@ -154,6 +157,8 @@ namespace RetubedCoop
         public void Dispose()
         {
             session.BlastReceived -= Show;
+            ReleaseEffects();
+            if (workshop) Object.Destroy(workshop);
             foreach (var burst in pool)
                 if (burst.Sparks) Object.Destroy(burst.Sparks.gameObject);
             foreach (var material in colors) if (material) Object.Destroy(material);

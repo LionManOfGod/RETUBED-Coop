@@ -734,10 +734,12 @@ namespace RetubedCoop
                                 healingTrial = new HealingTrial(session, shared, guest, player);
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EFFECTS") == "1")
                                 effectTrial = new EffectTrial(session,shared,guest,player);
-                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs")
+                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs" or "handover")
                                 gunTrial = new GunTrial(session,shared,guest,player);
-                            handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest);
-                            if (gunTrial != null) gunTrial.Handovers = handovers;
+                            handovers?.Dispose();
+                            handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest, !smoke || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") == "handover",
+                                (id, record, at) => orders?.CreditExtraction(id, record, at, null, false), campaign.Doors);
+                            if (gunTrial != null) { gunTrial.Handovers = handovers; gunTrial.Doors = campaign.Doors; }
                             storage?.BeginFacility();
                             if (smoke) FieldVendos.Census(session,items,guest);
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && !PassiveObserver && !lostHostTrial && session.StageNumber == 0, storage);
@@ -2038,6 +2040,7 @@ namespace RetubedCoop
             sandboxItems = null;
             hubInventory = null;
             if (campaign != null) campaign.HoldTravel = null;
+            handovers?.Dispose();
             handovers = null;
             hubLoans?.Dispose();
             hubLoans = null;

@@ -43,6 +43,7 @@ namespace RetubedCoop
             patch.Patch(AccessTools.Method(typeof(StoreManager),"CompletedFacilityLevel"),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(RestockAfterLevel)));
             PatchLoadout();
+            network.ChargeLoadout = ChargeLoadout;
             patch.Patch(AccessTools.Method(typeof(Player),nameof(Player.RestoreHolding)),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(BeginRestoreGrip)),
                 finalizer:new HarmonyMethod(typeof(CampaignTravel),nameof(EndRestoreGrip)));
@@ -102,6 +103,10 @@ namespace RetubedCoop
         private static void SkipReplacementLoadout(ref FacilitySpawnRoom.StartingEquipment __0)
         {
             if (active?.Rejoining != null) __0 = null;
+            if (active == null || !active.LoadoutTrial || !active.client || active.currentStage != 0) return;
+            int count = __0?.lootItems?.Count ?? __0?.itemDefs?.Count ?? 0;
+            if (count == 0 || Facility.Run.config.GetLoadout() != active.ownLoadout) throw new InvalidOperationException("The guest did not get its loadout.");
+            Debug.Log($"[Loadout] PASS guest started with {count} items of {active.ownLoadout.name}");
         }
 
         // The native grinder starts synchronously but calls Facility.StartRun
@@ -124,11 +129,15 @@ namespace RetubedCoop
             return c.BeginPull(__instance,___Grinder,__0,__1);
         }
 
-        private static bool AllowInventory(IEnumerable<CompoundObjectState> __0)
+        private static bool AllowInventory(ref IEnumerable<CompoundObjectState> __0)
         {
             // Completed extractions are already credited to each campaign account.
-            return active == null || !active.network.CampaignSeed.HasValue ||
-                !ReferenceEquals(__0, Facility.Run?.GetCurrentLevel()?.results?.extractedLoot);
+            if (active == null || !active.network.CampaignSeed.HasValue ||
+                !ReferenceEquals(__0, Facility.Run?.GetCurrentLevel()?.results?.extractedLoot)) return true;
+            if (!OwnSaves.Active || __0 == null) return false;
+            var own = GuestTube.Own(__0);
+            __0 = own;
+            return own.Count != 0;
         }
 
         private sealed class Exit
@@ -705,7 +714,7 @@ namespace RetubedCoop
                 Debug.LogWarning("[Campaign] Continuing without a guest who stopped responding.");
             }
             if (guest && reported) RemoveGuestEnemies();
-            if (session.Playing) return false;
+            if (session.Playing) { PublishSales(now); return false; }
             if (!session.CampaignSeed.HasValue)
             {
                 // Only the desktop fixture acts on the host's behalf.
@@ -733,7 +742,7 @@ namespace RetubedCoop
             }
             if (!loading)
             {
-                if (HoldTravel?.Invoke(now) == true) return true;
+                if (HoldTravel?.Invoke(now) == true || ChoosingLoadout(now)) return true;
                 loading = true;
                 leave();
                 if (guest) Load(session.CampaignSeed.Value, true, session.CampaignOptions);
@@ -850,6 +859,7 @@ namespace RetubedCoop
                     break;
                 }
             }
+            if (guest && ownLoadout) config.loadout = ownLoadout.RefId;
             if (!guest)
             {
                 var panel = UnityEngine.Object.FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);

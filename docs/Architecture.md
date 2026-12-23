@@ -600,7 +600,11 @@ uses squared falloff, the blast's player scale, difficulty, platform and
 guest resistance. Self-inflicted overpressure counts. Only host explosions
 drive this path.
 
-Type 45 is a 52-byte cosmetic host event. The header identifies the host,
+Type 45 is a 56-byte cosmetic host event. Bytes 52–55 hold a hash of the
+explosion prefab name. A guest finds that prefab among its loaded content,
+removes every component except particles, lights and timers before it wakes,
+and plays its sounds. The burst described below is the fallback.
+ The header identifies the host,
 followed by a sequence at 32, effect kind at 36 and XYZ floats at 40–48.
 The host sends two copies. Guests check the host endpoint and room, reject
 invalid positions and kinds, and track 32 sequence numbers across wraparound.
@@ -1341,8 +1345,10 @@ Guest presses use type 11, a 48-byte request with sequence, tracked frame
 time, door index at byte 40, control ordinal at byte 41 and the guest's health revision at offset 44. Bytes 42 and 43 must be zero. A press repeats for up to 350 ms. The host checks
 the endpoint, sequence, rate, tracking age and player state. It requires
 an active unlocked control within 45 cm of either hand and 1.8 m of the
-head. The host runs the specified open, close or toggle control's native
-press behavior. A closer button cannot replace an ineligible one. Guest ranged activation and arbitrary scripted button
+head, unless the control also accepts shots and thrown items. Then the hit was
+judged in the guest's game, and one press per half second counts. The guest
+hears the native click and sees the spark at once. The host runs the specified open, close or toggle control's native
+press behavior. A closer button cannot replace an ineligible one. Arbitrary scripted button
 side effects remain open.
 
 ### Security cards
@@ -2092,6 +2098,35 @@ flag. The guest rebuilds the gun, captures it again and compares every byte.
 
 A type 38 notice also tells guests when an item shattered, so they can show
 the game's own pieces. The pieces are local decoration.
+
+## Items that change hands in a facility
+
+Protocol 76 moves the real item to whoever holds it. `SharedItems.Movable`
+decides which items qualify. When a guest grips one, `Handovers` saves it
+with the game's own object state, contents and attached parts included, and
+sends it in type 71 chunks. The host keeps its copy hidden until type 72 says
+Taken, then removes it. The guest restores the item and uses native controls.
+
+| Case | Result |
+| --- | --- |
+| The guest answers Refused, or the host withdraws first | The host's copy reappears |
+| Nothing is heard for 30 seconds | The host's copy reappears. A late Taken is answered with a revocation and the guest's copy goes |
+| The guest lets go for 120 ms | The item returns through types 69 and 70 and is settled at once |
+| The level ends | Unfinished transfers are dropped on both sides |
+
+`FarGrab` puts the game's `IDistantGrabbable` on a guest's view of a shared
+item, so the native 5 m line, highlight and pull work. Items a guest sends up
+the extraction tube are deposited in that guest's own save by `GuestTube`,
+which also reports them to the host for shared work orders.
+
+A held keycard slides into the guest's own reader. Accepting it sends the card
+back marked for that reader, and the host runs the card through its reader,
+which fires the unlock once. The host remembers each card a guest carries and
+puts another down if that guest is gone for good.
+
+Types 73 and 74 are a guest's loadout purchase: seed, loadout hash and price,
+answered with paid or refused. The host checks the price against its own
+content, charges once per run and repeats the same answer to a retry.
 
 ## Guest items in the Hub
 

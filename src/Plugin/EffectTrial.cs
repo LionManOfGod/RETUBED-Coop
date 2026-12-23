@@ -340,7 +340,7 @@ namespace RetubedCoop
             bool muscle = effects.HasEffect(CommonStatusEffects.MuscleMeat);
             bool quad = effects.HasEffect(CommonStatusEffects.QuadDamage);
             if (!guest && (muscle || quad || unlimited || ghost || shield || floating || !Mathf.Approximately(ratio,1)))
-                throw new InvalidOperationException("Capsule affected host.");
+                throw new InvalidOperationException($"Capsule affected host. muscle={muscle} quad={quad} ammo={unlimited} ghost={ghost} shield={shield} low={floating} gravity={ratio}");
             if (stage == names.Length)
             {
                 if (guest && (muscle || quad || unlimited || ghost || shield || floating || !Mathf.Approximately(ratio,1))) return false;

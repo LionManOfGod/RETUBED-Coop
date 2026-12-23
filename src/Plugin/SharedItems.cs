@@ -968,6 +968,12 @@ namespace RetubedCoop
                     return;
                 }
                 view.Grenade?.Bind(view.Root,copies);
+                if (session.Playing && !session.Sandbox && state.Stock.Product == 0 && !item.HasProperty<ItemMoneyDef>())
+                {
+                    var target = view;
+                    FarGrab.Add(view.Root,asset.Object,player,() => FarPull != null && target.State.Owner == 0,
+                        side => FarPull?.Invoke(target.State.Id,target.State.Epoch,side));
+                }
                 if (state.Chamber != ChamberState.None &&
                     view.Asset.Object.TryGetComponent<FirearmBase>(out var gun) &&
                     AccessTools.Field(typeof(FirearmBase), "audio_shot")?.GetValue(gun) is

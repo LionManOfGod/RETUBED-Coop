@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Footlong;
+using Footlong.Serialization;
+using HarmonyLib;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    // A guest's extraction tube is the game's own. Shared items in it are previews
+    // that the host credits. Everything else is the guest's and goes to their save.
+    internal sealed class GuestTube : IDisposable
+    {
+        private static GuestTube active;
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.guesttube");
+        // Loot is deposited on the scoreboard, after the level and this object are gone.
+        private static readonly ConditionalWeakTable<CompoundObjectState, object> own = new ConditionalWeakTable<CompoundObjectState, object>();
+        private readonly Queue<CompoundObjectState> sent = new Queue<CompoundObjectState>();
+
+        internal GuestTube()
+        {
+            active = this;
+            patch.Patch(AccessTools.Method(typeof(Facility), nameof(Facility.ExtractLoot)),
+                prefix: new HarmonyMethod(typeof(GuestTube), nameof(Before)),
+                postfix: new HarmonyMethod(typeof(GuestTube), nameof(After)));
+        }
+
+        private static void Before(List<Storable> __0, List<CompoundObjectState> ___extractedLoot, out (int Count, HashSet<int> Previews) __state)
+        {
+            __state = (___extractedLoot.Count, new HashSet<int>());
+            if (__0 == null) return;
+            foreach (var item in __0)
+                if (item && LevelRecycler.IsActivePreview(item.GetComponent<Interactable>()) &&
+                    item.TryGetComponent<SerializableObjectRoot>(out var root)) __state.Previews.Add(root.InstanceSeed);
+        }
+
+        private static void After(List<CompoundObjectState> ___extractedLoot, (int Count, HashSet<int> Previews) __state)
+        {
+            for (int i = __state.Count; active != null && i < ___extractedLoot.Count; i++)
+            {
+                var record = ___extractedLoot[i];
+                if (record.Objects.Count == 0 || __state.Previews.Contains(record.Objects[0].InstanceSeed)) continue;
+                own.Add(record, record);
+                active.sent.Enqueue(record);
+                Debug.Log($"[Tube] Kept {record.Objects[0].ItemDef.GetAsset()?.name} for this player's own save.");
+            }
+        }
+
+        // The part of a finished level's loot that this player's save still has to receive.
+        internal static List<CompoundObjectState> Own(IEnumerable<CompoundObjectState> records) =>
+            records.Where(r => r != null && own.TryGetValue(r, out _)).ToList();
+
+        // Work orders are counted by the host.
+        internal bool Next(out CompoundObjectState record) => sent.TryDequeue(out record);
+
+        public void Dispose()
+        {
+            patch.UnpatchSelf();
+            if (active == this) active = null;
+        }
+    }
+}

@@ -225,6 +225,8 @@ namespace RetubedCoop
 
         internal void VerifyTube(int parts)
         {
+            parts += Handovers.TrialCredits; // The hand-over trial sends items first.
+            Handovers.TrialCredits = 0;
             if (tube.progress != parts || extracted.progress != parts || items.Count != parts || sent.Count != parts)
                 throw new InvalidOperationException($"Unexpected guest credit: {tube.progress}/{extracted.progress} expected {parts}.");
             for (int i = 0; i < parts; i++)

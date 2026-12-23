@@ -34,7 +34,7 @@ namespace RetubedCoop
         private GameObject round;
         private int live;
         private bool stalled, broken;
-        private readonly bool packs = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") == "packs";
+        private readonly bool packs = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "packs" or "handover";
         private readonly List<string> failed = new List<string>();
 
         internal GunTrial(PoseSession session, SharedItems shared, bool guest, Player player)

@@ -55,6 +55,8 @@ namespace RetubedCoop
 
         private static bool Final(LoanState state) => state >= LoanState.Refused;
 
+        internal bool CanLend => lent.Count < MaxLoans;
+
         internal bool Lend(Guid id, byte[] data)
         {
             if (host == null || !CampaignEnabled || Sandbox || CampaignSeed.HasValue && !Playing || id == Guid.Empty || lent.ContainsKey(id) ||
