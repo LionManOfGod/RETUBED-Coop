@@ -591,3 +591,8 @@ fired gun came back full. Both are fixed. Trials used two desktop games on one P
   guests too, with the 5 m pull and native pockets.
 - Fixed: a guest lost what they carried in the Hub when a run started.
 - Fixed: since 0.6.0 a guest could not give an NPC an item in a facility.
+
+## Updates from the launcher (0.7.1, protocol 77)
+
+The manifest names the GitHub repository, so the launcher can offer new releases.
+Nothing in the game changed. It does not connect to 0.7.0, because rooms compare builds.

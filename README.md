@@ -85,6 +85,10 @@ without typing the code. This protection has not had an outside security review.
 launcher first. The mod has a new name and ID, and it will not load beside the
 old one. Your saves and co-op progress stay where they are. Everyone needs the same version.
 
+**Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
+offers new versions from this GitHub page. Update every PC before you play together, because only
+the same version of LionMan Coop and Facility Shuffle can connect.
+
 [Support LionManOfGod on Ko-fi](https://ko-fi.com/lionmanofgod) · [Test results](docs/Test-history.md) · [Known gaps](docs/Remaining-work.md) · [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle)
 
 ## Quick start for two players
@@ -252,7 +256,7 @@ See the [work and test plan](docs/Test-plan.md) for grouped checks and the [rema
 [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) changes
 the facility order each run and adds tiered loot. It is a separate download.
 
-With the normal **Play** button, add the same [1.14.0 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.14.0)
+With the normal **Play** button, add the same [1.14.1 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.14.1)
 through the launcher's mod list on **each PC**. Turn it on for everyone or off
 for everyone. A copy compiled from source has a different build ID and
 cannot join the release build.
@@ -1189,7 +1193,7 @@ Actual microphone capture, audible output and button conflicts need live tests.
    `RETUBED_Data/Managed/Footlong.dll`. Record the revision and host slot.
 3. In fresh shells both players run `./scripts/Start-Hub.ps1 -Voice PushToTalk`.
    For Facility Shuffle, both add `-FacilityShuffle` and use the same
-   1.14.0 DLL. Use the respawner station and six-digit code. Once the
+   1.14.1 DLL. Use the respawner station and six-digit code. Once the
    guest emerges, start a free campaign and check voice in both directions.
 4. Keep the host in the same level. Relaunch the guest with the same
    options and select **Rejoin level**. Record the gap since last tracking,
