@@ -46,14 +46,14 @@ namespace RetubedCoop
 
         // Once per actual receipt with a missing top, never during normal
         // publication or preflight. Loaded wrappers can live until end-of-frame.
-        private bool FindLooseTop(uint token,uint seq,SelfLoadingFirearm gun,Magazine original,Magazine replacement,
+        private bool FindLooseTop(uint token,uint seq,FirearmBase gun,Magazine original,Magazine replacement,
             SharedItems shared,out CartridgeWitness saved,out Interactable wrapper)
         {
             saved = null;
             wrapper = null;
             if (!gun || FLSceneManager.IsLoadingNewScene || !cartridges.TryGetValue(token,out var history) ||
                 !weaponOriginals.TryGetValue(token,out var item) || !item || item.isBeingDestroyed ||
-                item.GetComponent<SelfLoadingFirearm>() != gun || shared.RegisteredItem(item) ||
+                item.GetComponent<FirearmBase>() != gun || shared.RegisteredItem(item) ||
                 LevelRecycler.IsActivePreview(item) || !PrivateMagazine(original,shared,true) ||
                 (replacement && !LooseReplacement(replacement,shared,out _))) return false;
             var scene = SceneManager.GetActiveScene();
@@ -69,7 +69,7 @@ namespace RetubedCoop
             if (saved == null) return false;
             var top = saved.Saved[0];
             if (!top.MatchesLive(top.Data)) return RefuseLoose("spent or changed top");
-            foreach (var round in gun.GetLoadedRounds())
+            foreach (var round in ManualGun.Rounds(gun))
                 if (ReferenceEquals(round,top.Data)) return RefuseLoose("top still in this gun");
             Round found = null;
             foreach (var round in Object.FindObjectsByType<Round>(FindObjectsInactive.Include,FindObjectsSortMode.None))

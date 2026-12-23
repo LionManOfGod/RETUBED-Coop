@@ -74,7 +74,7 @@ namespace RetubedCoop
             if (!root.TryGetComponent<SerializableObjectRoot>(out var serial) ||
                 !root.TryGetComponent<Storable>(out _) || !root.TryGetComponent<Interactable>(out _) ||
                 serial.ItemDef.GetAsset() != def) return false;
-            if (modules.Contains(def) || root.GetComponent<SelfLoadingFirearm>()) return true;
+            if (modules.Contains(def) || root.GetComponent<FirearmBase>()) return true;
             if (root.GetComponentsInChildren<SerializableObjectRoot>(true).Length != 1) return false;
             if (!root.TryGetComponent<Magazine>(out var mag)) return serial.Components.Length == 0;
             return serial.Components.Length == 1 && serial.Components[0].Target == mag &&
@@ -86,7 +86,7 @@ namespace RetubedCoop
         internal static ExtractedItem Capture(GameObject root, CombatItems items)
         {
             int seed = root.GetComponent<SerializableObjectRoot>().InstanceSeed;
-            if (root.TryGetComponent<SelfLoadingFirearm>(out var firearm)) return CaptureWeapon(firearm,seed,items);
+            if (root.TryGetComponent<FirearmBase>(out var firearm)) return CaptureWeapon(firearm,seed,items);
             if (!root.TryGetComponent<Magazine>(out var mag)) return new ExtractedItem(seed);
             if (mag.RoundCount() > ExtractedItem.Limit) return null;
             var loaded = mag.GetLoadedRounds();
@@ -102,7 +102,7 @@ namespace RetubedCoop
         internal static bool Restore(GameObject root, ExtractedItem data, CombatItems items)
         {
             root.GetComponent<SerializableObjectRoot>().InstanceSeed = data.Seed;
-            if (root.GetComponent<SelfLoadingFirearm>()) return false;
+            if (root.GetComponent<FirearmBase>()) return false;
             if (!root.TryGetComponent<Magazine>(out var mag)) return data.Rounds == null;
             if (data.Rounds == null) return false;
             var loaded = new RoundData[data.Rounds.Length];

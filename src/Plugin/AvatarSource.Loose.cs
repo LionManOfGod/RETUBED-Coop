@@ -41,7 +41,7 @@ namespace RetubedCoop
             var pickup = new LoosePickup { Body=body, Root=body.Root, Stored=stored, Serial=serial, Entry=entry };
             if (entry.Snapshot.Gun != null)
             {
-                if (!body.TryGetComponent<SelfLoadingFirearm>(out var gun)) return;
+                if (!body.TryGetComponent<FirearmBase>(out var gun)) return;
                 var well = gun.GetMagazineWell(0);
                 pickup.Inserted = well ? well.CurrentMagazine : null;
                 if (!TryReadMountedParts(body,pickup.Inserted,null,out pickup.Parts)) return;
@@ -77,7 +77,7 @@ namespace RetubedCoop
             if (!publishing || pickup.Expected == null) return true;
             if (entry.Snapshot.Gun != null)
             {
-                if (!body.TryGetComponent<SelfLoadingFirearm>(out var gun)) return false;
+                if (!body.TryGetComponent<FirearmBase>(out var gun)) return false;
                 var well = gun.GetMagazineWell(0);
                 Magazine inserted = well ? well.CurrentMagazine : null;
                 if (!ReferenceEquals(inserted,pickup.Inserted) ||

@@ -36,6 +36,7 @@ namespace RetubedCoop
                     if (InstallAccessory(entry.Key,gun,item,spare,part,frame.Head)) return;
                     continue;
                 }
+                if (LoadRounds(entry.Key,gun,item)) return;
                 if (gun.Gun.GetMagazineWells().Length != 1) continue;
                 var well = gun.Gun.GetMagazineWell(0);
                 if (!well || well.HasUnlockedMagazine || !Clear(frame.Head,PresencePlugin.Capture(well.transform))) continue;
@@ -46,6 +47,50 @@ namespace RetubedCoop
                 // A swap changes the registry. Other players can reload on the next update.
                 return;
             }
+        }
+
+        // One press loads one loose cartridge, or everything that fits from a
+        // stripper clip or speedloader. The holder keeps whatever is left.
+        private bool LoadRounds(Interactable weapon, Body gun, Interactable item)
+        {
+            var manual = gun.Control.Manual;
+            Magazine tube = null;
+            if (manual == null)
+            {
+                if (gun.Gun.GetMagazineWells().Length != 0) return false;
+                foreach (var module in gun.Gun.GetInternalMagazines()) if (module?.Magazine) tube = module.Magazine;
+                if (!tube) return false;
+            }
+            bool Load(RoundData data) => manual != null ? manual.Load(data) : ManualGun.Load(tube,data);
+            float reach = float.PositiveInfinity;
+            foreach (var chamber in gun.Auto ? One(gun.Gun) : ManualGun.Chambers(gun.Gun))
+                reach = Mathf.Min(reach,(item.transform.position-chamber.transform.position).sqrMagnitude);
+            if (reach > ManualGun.LoadReach*ManualGun.LoadReach) return false;
+            int count = 0;
+            if (item.TryGetComponent<Round>(out var round))
+            {
+                if (round.roundData?.def == null || !Load(new RoundData(round.roundData.def) { fired = round.roundData.fired })) count = 0;
+                else { Consume(item); count = 1; }
+            }
+            else if (item.GetComponent<StripperClip>() || item.GetComponent<RevolverSpeedloader>())
+            {
+                foreach (var slot in item.GetComponent<ILoadable>().LoadableRoundHolders)
+                    while (slot.RoundHolder.RoundCount() > 0)
+                    {
+                        var next = slot.RoundHolder.GetRound(0);
+                        if (next?.def == null || !Load(new RoundData(next.def) { fired = next.fired })) break;
+                        slot.RoundHolder.RemoveRound(0);
+                        count++;
+                    }
+            }
+            if (count == 0)
+            {
+                Debug.Log($"[Coop] Gun={gun.Lease.Id} had no room for {item.name} open={manual?.CanLoad}");
+                return false;
+            }
+            nextSend = 0;
+            Debug.Log($"[Coop] Guest loaded {count} into gun={gun.Lease.Id}");
+            return true;
         }
 
         private bool InstallAccessory(Interactable weapon, Body gun, Interactable item, Body spare,
@@ -102,8 +147,8 @@ namespace RetubedCoop
                 bodies.Remove(item);
                 gun.Inserted = magazine;
                 gun.InsertedId = spare.Lease.Id;
-                if (!gun.Gun.GetBarrel(0).chamber.Loaded())
-                    foreach (var latch in gun.Gun.BoltCatches) latch.DisengageExternally();
+                if (gun.Auto && !gun.Gun.GetBarrel(0).chamber.Loaded())
+                    foreach (var latch in gun.Auto.BoltCatches) latch.DisengageExternally();
             }
             // Either outcome leaves the previous magazine in the shared world.
             if (old) Register(old.GetComponent<Interactable>(),true);

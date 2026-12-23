@@ -111,7 +111,7 @@ namespace RetubedCoop
                 !item.TryGetComponent<SerializableObjectRoot>(out var serial) ||
                 !catalog.TryGetId(serial.ItemDef.GetAsset(),out uint content)) return;
             if (index < Appearance.Capacity && look.Items[index] != content) return;
-            if (!item.GetComponent<SelfLoadingFirearm>() && !item.GetComponent<Magazine>() &&
+            if (!item.GetComponent<FirearmBase>() && !item.GetComponent<Magazine>() &&
                 !SimpleLoot(item.gameObject,serial.ItemDef.GetAsset(),index < look.Count)) return;
             uint token = ItemToken(item);
             if (token == 0) return;
@@ -302,7 +302,7 @@ namespace RetubedCoop
             TrialBelt();
             var obj = HandoffTrial.TravelPistol(catalog,player.Head.position+Vector3.up);
             trialWeapon = obj.GetComponent<Interactable>();
-            var well = obj.GetComponent<SelfLoadingFirearm>().GetMagazineWell(0);
+            var well = obj.GetComponent<FirearmBase>().GetMagazineWell(0);
             if (!well.HasLockedMagazine &&
                 !(bool)HarmonyLib.AccessTools.Method(typeof(MagazineWell),"LockMagazine").Invoke(well,new object[] { true }))
                 throw new InvalidOperationException("Test pistol magazine failed to lock.");

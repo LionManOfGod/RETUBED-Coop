@@ -97,6 +97,7 @@ namespace RetubedCoop
         private NativeHealing nativeHealing;
         private HealingTrial healingTrial;
         private EffectTrial effectTrial;
+        private GunTrial gunTrial;
         private InfiniteAmmo ammo;
         private GuestQuadDamage quadDamage;
         private Life appliedPhase;
@@ -730,6 +731,8 @@ namespace RetubedCoop
                                 healingTrial = new HealingTrial(session, shared, guest, player);
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EFFECTS") == "1")
                                 effectTrial = new EffectTrial(session,shared,guest,player);
+                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") == "1")
+                                gunTrial = new GunTrial(session,shared,guest,player);
                             storage?.BeginFacility();
                             if (smoke) FieldVendos.Census(session,items,guest);
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && !PassiveObserver && !lostHostTrial && session.StageNumber == 0, storage);
@@ -939,6 +942,7 @@ namespace RetubedCoop
                             else if (drones?.FireTrialActive == true) frame = drones.FirePose(frame,fire,now);
                             else if (healingTrial != null) frame = healingTrial.Reach(frame, now);
                             else if (effectTrial != null) frame = effectTrial.Reach(frame,now);
+                            else if (gunTrial != null) frame = gunTrial.Reach(frame,now);
                             else frame = campaign.Loot.Reach(shared, frame, now);
                         }
                         if (session.Playing && !session.Sandbox && smoke && guest && session.StageNumber > 0 && RejoinTrial == null)
@@ -1370,6 +1374,11 @@ namespace RetubedCoop
                     if (effectTrial != null)
                     {
                         if (effectTrial.Check(now,probe)) effectTrial = null;
+                        return;
+                    }
+                    if (gunTrial != null)
+                    {
+                        if (gunTrial.Check(now,probe)) gunTrial = null;
                         return;
                     }
                     if (campaign != null && !campaign.Loot.Verified)
@@ -1985,6 +1994,7 @@ namespace RetubedCoop
             nativeHealing = null;
             healingTrial = null;
             effectTrial = null;
+            gunTrial = null;
             quadDamage?.Dispose();
             quadDamage = null;
             ammo?.Dispose();

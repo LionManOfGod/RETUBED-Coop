@@ -4,7 +4,7 @@ namespace RetubedCoop
 
     public readonly struct ItemState
     {
-        public const int Size = 160, MaxParts = 24, PartSize = 36, MaxSize = 1200, CartridgeSize = 33;
+        public const int Size = 160, MaxParts = 24, PartSize = 36, MaxSize = 1200, CartridgeSize = 33, MaxChambers = 12;
         public static int DisplayLimit(int parts) => (MaxSize - Size - parts*PartSize) / CartridgeSize;
         public readonly struct Part
         {
@@ -44,7 +44,9 @@ namespace RetubedCoop
                 if (d.Item == 0 || !p.IsValid || p.X*p.X + p.Y*p.Y + p.Z*p.Z > 4) return false;
                 if (d.Chambered)
                 {
-                    if (i != 0 || Chamber != (d.Fired ? ChamberState.Spent : ChamberState.Live)) return false;
+                    if (inMagazine != 0 || i >= MaxChambers || Chamber < ChamberState.Live) return false;
+                    if (i == 0 ? Chamber != (d.Fired ? ChamberState.Spent : ChamberState.Live) :
+                        !d.Fired && Displays[i-1].Fired) return false;
                 }
                 else if (Chamber != ChamberState.None && ++inMagazine > Rounds) return false;
             }

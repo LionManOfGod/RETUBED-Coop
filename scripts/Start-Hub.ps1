@@ -842,6 +842,10 @@ try {
                      !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest ghost, shield, gravity, quad damage, infinite ammo and cleanse' -Quiet))) {
                     throw "Capsule effects trial failed in $path"
                 }
+                if ($env:RETUBED_COOP_TRIAL_GUNS -eq '1' -and
+                    !(Select-String -LiteralPath $path -SimpleMatch '[Guns] PASS guest worked ' -Quiet)) {
+                    throw "Manual gun trial failed in $path"
+                }
                 if ($env:RETUBED_COOP_TRIAL_CARD -eq '1' -and
                     !(Select-String -LiteralPath $path -SimpleMatch 'PASS guest keycard rejected then accepted once' -Quiet)) {
                     throw "Keycard trial failed in $path"

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Footlong;
 using Footlong.Ballistics.Content;
 using Footlong.Content;
+using Footlong.FirearmModules;
 using UnityEngine;
 
 namespace RetubedCoop
@@ -9,6 +10,41 @@ namespace RetubedCoop
     internal sealed partial class SharedItems
     {
         private readonly List<ItemState.Cartridge> cartridgeBuffer = new List<ItemState.Cartridge>();
+
+        private static Chamber[] One(FirearmBase gun) => new[] { gun.GetBarrel(0).chamber };
+
+        private static ChamberState Chambered(FirearmBase gun)
+        {
+            var state = ChamberState.Empty;
+            foreach (var chamber in gun is SelfLoadingFirearm ? One(gun) : ManualGun.Chambers(gun))
+            {
+                if (!chamber.Loaded()) continue;
+                if (!chamber.LoadedRound().fired) return ChamberState.Live;
+                state = ChamberState.Spent;
+            }
+            return state;
+        }
+
+        private static void BindAction(View view, FirearmBase gun, Dictionary<Renderer,Renderer> copies)
+        {
+            view.Manual = true;
+            view.SlideHandles = System.Array.Empty<GrabPoint>();
+            view.Slide = new GameObject("Action").transform;
+            view.Slide.SetParent(view.Root,false);
+            var anchor = ManualGun.Anchor(gun);
+            view.SlideOrigin = anchor;
+            if (!ManualGun.Moving(gun,out var part,out var axis,out float amount)) return;
+            view.Stroke = amount;
+            if (axis != default)
+            {
+                view.Slide.localPosition = gun.transform.InverseTransformPoint(part.position);
+                view.SlideOrigin = anchor-view.Slide.localPosition;
+                view.Swing = gun.transform.InverseTransformDirection(part.TransformDirection(axis)).normalized;
+            }
+            else view.Stroke = -amount;
+            foreach (var pair in copies)
+                if (pair.Key.transform.IsChildOf(part)) pair.Value.transform.SetParent(view.Slide,true);
+        }
 
         private void CaptureCartridge(Transform root, Transform t, RoundData data, bool chambered)
         {
@@ -20,13 +56,20 @@ namespace RetubedCoop
                 cartridgeBuffer.Add(new ItemState.Cartridge(id, pose, data.fired, chambered));
         }
 
-        private ItemState.Cartridge[] CaptureDisplays(Transform root, SelfLoadingFirearm gun, Magazine magazine, int parts)
+        private ItemState.Cartridge[] CaptureDisplays(Transform root, FirearmBase gun, Magazine magazine, int parts)
         {
             cartridgeBuffer.Clear();
             if (gun)
             {
-                var chamber = gun.GetBarrel(0).chamber;
-                if (chamber.Loaded()) CaptureCartridge(root, chamber.transform, chamber.LoadedRound(), true);
+                // The first entry has to agree with the reported chamber state,
+                // so live rounds go ahead of spent ones.
+                var chambers = gun is SelfLoadingFirearm ? One(gun) : ManualGun.Chambers(gun);
+                int room = ItemState.DisplayLimit(parts);
+                for (int pass = 0; pass < 2; pass++)
+                    foreach (var chamber in chambers)
+                        if (chamber.Loaded() && chamber.LoadedRound().fired == (pass == 1) &&
+                            cartridgeBuffer.Count < System.Math.Min(room,ItemState.MaxChambers))
+                            CaptureCartridge(root, chamber.transform, chamber.LoadedRound(), true);
             }
             if (magazine && magazine.RoundDisplays != null)
             {

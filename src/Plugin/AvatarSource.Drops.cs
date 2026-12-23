@@ -86,7 +86,7 @@ namespace RetubedCoop
                 System.Array.IndexOf(pocketRoots,item,0,next) >= 0 ||
                 !item.TryGetComponent<SerializableObjectRoot>(out var root) ||
                 !catalog.TryGetId(root.ItemDef.GetAsset(),out look.Items[next]) ||
-                (!item.GetComponent<Magazine>() && !item.GetComponent<SelfLoadingFirearm>() &&
+                (!item.GetComponent<Magazine>() && !item.GetComponent<FirearmBase>() &&
                     !SimpleLoot(item.gameObject,root.ItemDef.GetAsset(),true))) return false;
             pocketRoots[next] = item;
             look.Mounts[next] = new TrackedPose(0,0,0,0,0,0,1);

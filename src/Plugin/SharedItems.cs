@@ -120,7 +120,7 @@ namespace RetubedCoop
                 Asset.Release();
             }
             public BoxDisplay Box;
-            public bool Following;
+            public bool Following, Manual;
             public GrabPoint Handle;
             public Transform Slide;
             public GrenadeGrip Grenade;
@@ -128,7 +128,7 @@ namespace RetubedCoop
             public GrabPoint SlideGrip, Support;
             public GrabPoint[] Fore;
             public float Stroke;
-            public Vector3 SlideOrigin;
+            public Vector3 SlideOrigin, Swing;
             public ItemState State;
             public long Seen;
             public ObjectHandle<GameObject> Asset;
@@ -161,7 +161,8 @@ namespace RetubedCoop
             public GrabPoint SelectedPoint;
             public bool Aimable;
             public long Refresh;
-            public SelfLoadingFirearm Gun;
+            public FirearmBase Gun;
+            public SelfLoadingFirearm Auto;
             public GrabPoint Support;
             public GrabPoint[] Fore;
             public SharedTriggers.Control Control;
@@ -207,7 +208,7 @@ namespace RetubedCoop
 
         private void OnShot(Vector3 position, Object source)
         {
-            if (!(source is SelfLoadingFirearm gun)) return;
+            if (!(source is FirearmBase gun)) return;
             foreach (var body in bodies.Values)
             {
                 if (body.Gun != gun) continue;
@@ -260,26 +261,32 @@ namespace RetubedCoop
             if (!def || !items.TryGetId(def, out uint content)) return;
             var grenade = GrenadeGrip.For(item.gameObject);
             var capsule = item.GetComponent<PowerupCapsule>();
-            var gun = item.GetComponent<SelfLoadingFirearm>();
+            var gun = item.GetComponent<FirearmBase>();
             var parcel = item.GetComponent<StoreBox>();
             if (parcel && !(parcel.Purchased && parcel.Contents && items.TryGetId(parcel.Contents,out _))) parcel = null;
-            if (gun && gun.GetBarrels().Length == 1 && gun.GetBarrel(0).MuzzleTransform &&
-                gun.GetBarrel(0).chamber != null && gun.FireControlGroup != null)
+            if (gun && SharedTriggers.Supports(gun))
             {
                 if (triggers == null) triggers = new SharedTriggers();
             }
             else
             {
                 gun = null;
-                if (!loot && !parcel && grenade == null && !capsule && !item.GetComponent<SecCard>() && !item.GetComponent<Magazine>() && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
+                if (!loot && !parcel && grenade == null && !capsule && !item.GetComponent<SecCard>() && !item.GetComponent<Magazine>() && !Ammo(item) && !def.HasProperty<ItemMeleeWeaponDef>() && !def.HasProperty<ItemMoneyDef>() &&
                     !(item.TryGetComponent<Attachment>(out var part) && !part.Attached && AccessoryGrip(item.gameObject))) return;
             }
-            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Parcel = parcel, Capsule = capsule, Grenade = grenade,
+            bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Auto = gun as SelfLoadingFirearm, Parcel = parcel, Capsule = capsule, Grenade = grenade,
                 Mounted = gun ? new Attachment[ItemState.MaxParts] : null,
                 Fore = gun ? Foregrips(gun.gameObject,gun.mainGrip) : null,
                 Support = gun ? SupportPoint(gun.gameObject, gun.mainGrip) : null, Generated = loot });
             Debug.Log($"[Coop] Sharing {def.name} as item {nextId}");
         }
+
+        // Spent cases stay local. Hundreds can lie around after one fight.
+        private static bool Ammo(Interactable item) =>
+            item.TryGetComponent<Round>(out var round) ? round.roundData?.fired == false :
+            item.GetComponent<StripperClip>() || item.GetComponent<RevolverSpeedloader>();
+
+        internal string TrialContact => $"{contactLeft.Active}/{contactLeft.Fore}/{contactLeft.Support}";
 
         private void RegisterHeld(InteractionHand hand)
         {
@@ -715,13 +722,15 @@ namespace RetubedCoop
                 bool valid = confirmed &&
                     grip.Trigger <= 10 && ItemLease.DistanceSquared(frame.Head,off) <= 2.25f &&
                     (!squeeze || Clear(frame.Head,off));
-                bool sliding = c.Slide.Pull(body.Gun, squeeze, valid, localHand);
+                bool sliding = c.Manual != null ? c.Manual.Work(squeeze, valid, localHand, Time.unscaledDeltaTime) :
+                    c.Slide.Pull(body.Auto, squeeze, valid, localHand);
                 // A braced pose carries support pressure for detachment. Only the
                 // calibrated primary hand can drive the firearm.
                 bool primary = frame.Foregrip == 0 ||
                     (lease.Hand == Side.Left ? frame.LeftReference : frame.RightReference).IsValid;
                 c.Pressure = SharedGunInput.Pressure(c.Latch,grip,age,confirmed,primary,sliding);
                 if (!Clear(frame.Head, PresencePlugin.Capture(muzzle))) c.Pressure = 0;
+                c.Manual?.Pull(c.Pressure);
                 PeakPressure = Mathf.Max(PeakPressure, c.Peak);
                 CreditedShots += c.Credited;
                 c.Credited = 0;
@@ -837,8 +846,7 @@ namespace RetubedCoop
                     }
                     var barrel = body.Gun.GetBarrel(0);
                     muzzle = PresencePlugin.Capture(barrel.MuzzleTransform);
-                    chamber = !barrel.chamber.Loaded() ? ChamberState.Empty :
-                        barrel.chamber.LoadedRound().fired ? ChamberState.Spent : ChamberState.Live;
+                    chamber = Chambered(body.Gun);
                 }
                 var stock = default(ItemState.Offer);
                 var carton = body.Stock ? body.Stock : body.Parcel;
@@ -853,7 +861,7 @@ namespace RetubedCoop
                     lease.Hand, PresencePlugin.Capture(item.transform), chamber,
                     body.Shots, muzzle, magazine, rounds, magazinePose,
                     parts, magazine == 0 ? 0 : body.InsertedId,
-                    body.Gun ? (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(body.Gun.GetCyclicBolt(0)?.PosNrm ?? 0)) : (byte)0,stock,displays,body.Grenade?.State ?? 0,body.Grenade?.Progress ?? 0);
+                    body.Gun ? (byte)Mathf.RoundToInt(255 * (body.Auto ? Mathf.Clamp01(body.Auto.GetCyclicBolt(0)?.PosNrm ?? 0) : body.Control?.Manual?.Shown ?? ManualGun.Progress(body.Gun))) : (byte)0,stock,displays,body.Grenade?.State ?? 0,body.Grenade?.Progress ?? 0);
                 session.PublishItem(Last);
             }
             foreach (var item in gone) bodies.Remove(item);
@@ -954,7 +962,7 @@ namespace RetubedCoop
                 }
                 view.Grenade?.Bind(view.Root,copies);
                 if (state.Chamber != ChamberState.None &&
-                    view.Asset.Object.TryGetComponent<SelfLoadingFirearm>(out var gun) &&
+                    view.Asset.Object.TryGetComponent<FirearmBase>(out var gun) &&
                     AccessTools.Field(typeof(FirearmBase), "audio_shot")?.GetValue(gun) is
                         ExternalReference<AudioProfileGunShot> sound && sound.TryGetAsset(out view.Sound))
                     view.Sound.LoadSampleData();
@@ -973,6 +981,8 @@ namespace RetubedCoop
                             if (pair.Key.transform.IsChildOf(slide)) pair.Value.transform.SetParent(view.Slide,true);
                     }
                 }
+                else if (copies != null && view.Asset.Object.TryGetComponent<FirearmBase>(out var manual) &&
+                    ManualGun.Supports(manual)) BindAction(view,manual,copies);
                 PresencePlugin.Move(view.Root, state.Pose, 1);
                 views.Add(state.Id, view);
                 if (state.Owner == session.LocalId && view.Asset.Object.GetComponent<Attachment>())
@@ -999,7 +1009,9 @@ namespace RetubedCoop
                 return;
             if (view.Box != null && state.Stock.Sold) view.Box.Sell();
             else if (view.Box != null && state.Stock.Price != view.State.Stock.Price) view.Box.SetPrice(state.Stock.Price);
-            if (view.Slide) view.Slide.localPosition = Vector3.back * (view.Stroke * state.Bolt / 255f);
+            if (view.Slide && view.Swing != default)
+                view.Slide.localRotation = Quaternion.AngleAxis(view.Stroke * state.Bolt / 255f, view.Swing);
+            else if (view.Slide) view.Slide.localPosition = Vector3.back * (view.Stroke * state.Bolt / 255f);
             view.Grenade?.Show(state.Grenade,state.CapProgress);
             RenderAttachments(view, state);
             RenderDisplays(view, state);
@@ -1110,6 +1122,7 @@ namespace RetubedCoop
                 return new Contact { Main = main };
             float slide = view.Slide ? (position-view.Slide.TransformPoint(view.SlideOrigin)).sqrMagnitude
                 : float.PositiveInfinity;
+            if (view.Manual && slide <= .07f*.07f) return new Contact { Main = main };
             if (view.Fore != null || view.Mounted.Count > 0)
             {
                 float nearest = .12f*.12f;

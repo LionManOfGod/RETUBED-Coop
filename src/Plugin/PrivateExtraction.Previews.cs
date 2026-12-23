@@ -77,7 +77,7 @@ namespace RetubedCoop
             foreach (var obj in entry.Spawned)
             {
                 if (!obj) continue;
-                if (obj.TryGetComponent<SelfLoadingFirearm>(out var gun))
+                if (obj.TryGetComponent<FirearmBase>(out var gun))
                 {
                     var well = gun.GetMagazineWell(0);
                     if (well && well.CurrentMagazine && !entry.Spawned.Contains(well.CurrentMagazine.gameObject))

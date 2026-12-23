@@ -14,7 +14,7 @@ namespace RetubedCoop
         private bool RememberAssembly(uint token,uint sequence,Interactable item,ExtractedItem snapshot)
         {
             if (snapshot.Gun == null) return true;
-            if (!item || !item.TryGetComponent<SelfLoadingFirearm>(out var gun)) return false;
+            if (!item || !item.TryGetComponent<FirearmBase>(out var gun)) return false;
             var well = gun.GetMagazineWell(0);
             Magazine magazine = well ? well.CurrentMagazine : null;
             if (!TryReadMountedParts(item,magazine,null,out var parts) ||
@@ -41,7 +41,7 @@ namespace RetubedCoop
                 if (item.TryGetComponent<Magazine>(out var magazine))
                     return CanReleaseMagazine(magazine,shared);
                 // Ordinary loot may need splitting out of a native stack.
-                return !item.GetComponent<SelfLoadingFirearm>() &&
+                return !item.GetComponent<FirearmBase>() &&
                     (item.Root == item || (item.throwable && item.throwable.parentMultiGrab));
             }
             try
@@ -87,7 +87,7 @@ namespace RetubedCoop
             while (index >= 0 && unchecked((int)(sequence.Value-history[index].First)) < 0) index--;
             if (index < 0) throw new NativeGearPendingException("No matching magazine history for transferred gun.");
             var original = history[index].Magazine;
-            var gun = item ? item.GetComponent<SelfLoadingFirearm>() : null;
+            var gun = item ? item.GetComponent<FirearmBase>() : null;
             if (item && !gun) throw new NativeGearPendingException("Missing transferred firearm.");
             var well = gun ? gun.GetMagazineWell(0) : null;
             var current = well ? well.CurrentMagazine : null;
@@ -114,7 +114,7 @@ namespace RetubedCoop
             {
                 if (!expected.HasValue) return;
                 if (!item || !gun || !well || gun.GetMagazineWell(0) != well || well.CurrentMagazine ||
-                    item.GetComponent<SelfLoadingFirearm>() != gun || shared.RegisteredItem(item) ||
+                    item.GetComponent<FirearmBase>() != gun || shared.RegisteredItem(item) ||
                     LevelRecycler.IsActivePreview(item) || !weaponOriginals.TryGetValue(token,out var mapped) ||
                     !ReferenceEquals(mapped,item) || !ReadMountedParts(item,null,shared).SameAs(expected.Value))
                     throw new NativeGearPendingException("Transferred weapon changed during cartridge removal.");

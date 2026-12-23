@@ -249,9 +249,12 @@ namespace RetubedCoop
             if (!root) return false;
             if (!root.virtualRigidbody) return count == 1 && root.Rigidbody && !root.IsCompoundBody && root.throwable;
             var group = root.virtualRigidbody.parent;
-            if (count == 1) return !group;
-            return group && group.root == root.virtualRigidbody && group.childBodies.Count == count &&
-                group.childBodies.All(b => b && (b == group.root || b.GetComponent<Magazine>() || b.GetComponent<Attachment>()));
+            // The hinged or sliding barrel of some guns is a second body in the group.
+            var barrel = ManualGun.BarrelBody(root.GetComponent<FirearmBase>());
+            int own = group && barrel && group.childBodies.Contains(barrel) ? 1 : 0;
+            if (count+own == 1) return !group;
+            return group && group.root == root.virtualRigidbody && group.childBodies.Count == count+own &&
+                group.childBodies.All(b => b && (b == barrel || b == group.root || b.GetComponent<Magazine>() || b.GetComponent<Attachment>()));
         }
 
         private bool Put(ulong id, Interactable held, SharedItems shared)
@@ -386,8 +389,8 @@ namespace RetubedCoop
         public bool TryExtractGuest(ulong player, Interactable item, long now, bool traded = false, Action staged = null)
         {
             // Save the original host object, never a serialized graph supplied by a peer.
-            var state = ObjectSerialization.SaveObjectState(item.gameObject, !item.GetComponent<SelfLoadingFirearm>());
-            if (!Supported(state) || (item.GetComponent<SelfLoadingFirearm>() && !Complete(item,state.Objects.Count)))
+            var state = ObjectSerialization.SaveObjectState(item.gameObject, !item.GetComponent<FirearmBase>());
+            if (!Supported(state) || (item.GetComponent<FirearmBase>() && !Complete(item,state.Objects.Count)))
                 throw new InvalidDataException("Invalid guest extraction.");
             var account = accounts[player];
             int before = account.Stash.Count;

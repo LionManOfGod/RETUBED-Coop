@@ -151,12 +151,12 @@ namespace RetubedCoop
             return TransferredTogether?.Invoke(token,seq,other);
         }
 
-        private CartridgeWitness MovedTop(uint token,uint seq,SelfLoadingFirearm gun,
+        private CartridgeWitness MovedTop(uint token,uint seq,FirearmBase gun,
             Magazine original,Magazine replacement,SharedItems shared,bool detached)
         {
             if (!gun || !cartridges.TryGetValue(token,out var list) ||
                 !weaponOriginals.TryGetValue(token,out var item) || !item ||
-                item.GetComponent<SelfLoadingFirearm>() != gun || shared.RegisteredItem(item) ||
+                item.GetComponent<FirearmBase>() != gun || shared.RegisteredItem(item) ||
                 LevelRecycler.IsActivePreview(item) ||
                 !PrivateMagazine(original,shared,true) || !PrivateMagazine(replacement,shared,detached)) return null;
             var well = gun.GetMagazineWell(0);

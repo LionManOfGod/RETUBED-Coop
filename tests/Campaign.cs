@@ -899,6 +899,19 @@ static partial class Program
         }
         catch (ArgumentException) { refused = true; }
         Check(refused,"assembled weapon packet budget");
+        var manual = new ExtractedItem.Weapon { Chamber = 0, Cocked = true,
+            More = new (uint,bool)[] { (9,true),(0,false),(8,false) }, Inside = new (uint,bool)[] { (7,false),(7,true) } };
+        size = new ExtractedItem(12,null,manual).Write(bytes);
+        var kept = ExtractedItem.Read(bytes,size)?.Gun;
+        Check(kept != null && kept.Cocked && !kept.Fired && kept.Chamber == 0 && kept.More.SequenceEqual(manual.More) &&
+            kept.Inside.SequenceEqual(manual.Inside), "manual gun chambers and fixed magazine");
+        Check(ExtractedItem.Read(bytes,size-5) == null, "truncated manual gun");
+        PosePacket.Write(bytes,ExtractedItem.GunHeader+15,0u);
+        Check(ExtractedItem.Read(bytes,size) == null, "empty round in a fixed magazine");
+        refused = false;
+        try { new ExtractedItem(1,null,new ExtractedItem.Weapon { More = new (uint,bool)[ExtractedItem.MaxMore+1] }); }
+        catch (ArgumentException) { refused = true; }
+        Check(refused,"too many chambers");
         Console.WriteLine("PASS extraction payload bounds, assembled weapons, empty magazine and ordinary loot");
         int reserved = 0, stored = 0, returned = 0, committed = 0;
         host.ReservePack = (player, item, epoch, content, now) =>

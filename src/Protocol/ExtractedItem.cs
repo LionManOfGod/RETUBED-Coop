@@ -6,7 +6,7 @@ namespace RetubedCoop
     public sealed class ExtractedItem
     {
         public const int Limit = 200;
-        internal const int Header = 60, Maximum = 1200, GunHeader = 76, MountSize = 20;
+        internal const int Header = 60, Maximum = 1200, GunHeader = 76, MountSize = 20, MaxMore = 15, MaxInside = 31;
         public struct Mount
         {
             public uint Item;
@@ -23,6 +23,13 @@ namespace RetubedCoop
             public int MagazineSeed;
             public bool Fired;
             public Mount[] Mounts = Array.Empty<Mount>();
+            // A bolt-action's or revolver's hammer. Self-loaders leave it clear.
+            public bool Cocked;
+            // Chambers after the first, by position. Zero content is an empty one.
+            public (uint Content, bool Fired)[] More = Array.Empty<(uint,bool)>();
+            // Rounds in a tube or box that cannot be taken out of the gun.
+            public (uint Content, bool Fired)[] Inside = Array.Empty<(uint,bool)>();
+            internal int Loads => (More?.Length ?? 0) + (Inside?.Length ?? 0);
         }
         public readonly Weapon Gun;
         public readonly int Seed;
@@ -34,9 +41,11 @@ namespace RetubedCoop
                 throw new ArgumentException(nameof(rounds));
             if (gun != null)
             {
-                if (gun.Mounts == null || gun.Mounts.Length > 24 ||
+                if (gun.Mounts == null || gun.Mounts.Length > 24 || gun.More == null || gun.Inside == null ||
+                    gun.More.Length > MaxMore || gun.Inside.Length > MaxInside ||
+                    Array.Exists(gun.More, r => r.Content == 0 && r.Fired) || Array.Exists(gun.Inside, r => r.Content == 0) ||
                     (gun.Magazine == 0) != (rounds == null) || (gun.Chamber == 0 && gun.Fired) ||
-                    GunHeader + MountSize * gun.Mounts.Length + 5 * (rounds?.Length ?? 0) > Maximum)
+                    GunHeader + MountSize * gun.Mounts.Length + 5 * (gun.Loads + (rounds?.Length ?? 0)) > Maximum)
                     throw new ArgumentException(nameof(gun));
                 for (int i=0; i<gun.Mounts.Length; i++)
                     if (!gun.Mounts[i].Valid(i)) throw new ArgumentException(nameof(gun));
@@ -57,7 +66,8 @@ namespace RetubedCoop
                 PosePacket.Write(packet,60,Gun.Magazine);
                 PosePacket.Write(packet,64,unchecked((uint)Gun.MagazineSeed));
                 PosePacket.Write(packet,68,Gun.Chamber);
-                PosePacket.Write(packet,72,(uint)Gun.Mounts.Length | (Gun.Fired ? 256u : 0));
+                PosePacket.Write(packet,72,(uint)Gun.Mounts.Length | (Gun.Fired ? 256u : 0) | (Gun.Cocked ? 512u : 0) |
+                    ((uint)Gun.More.Length << 16) | ((uint)Gun.Inside.Length << 24));
                 offset = GunHeader;
                 foreach (var m in Gun.Mounts)
                 {
@@ -71,6 +81,13 @@ namespace RetubedCoop
                     PosePacket.WriteFloat(packet,offset+16,m.Turns);
                     offset += MountSize;
                 }
+                foreach (var loads in new[] { Gun.More, Gun.Inside })
+                    foreach (var round in loads)
+                    {
+                        PosePacket.Write(packet, offset, round.Content);
+                        packet[offset + 4] = round.Fired ? (byte)1 : (byte)0;
+                        offset += 5;
+                    }
             }
             if (Rounds != null)
                 foreach (var round in Rounds)
@@ -95,10 +112,13 @@ namespace RetubedCoop
                 count &= 0x7fffffffu;
                 if (length < GunHeader || count > Limit) return null;
                 uint flags = PosePacket.Read(packet,72), n = flags & 255;
-                if (flags > 511 || n > 24 || GunHeader + n*MountSize + count*5 != length) return null;
+                uint more = flags >> 16 & 255, inside = flags >> 24;
+                if ((flags & 0xfc00) != 0 || n > 24 || more > MaxMore || inside > MaxInside ||
+                    GunHeader + n*MountSize + (count+more+inside)*5 != length) return null;
                 gun = new Weapon { Magazine = PosePacket.Read(packet,60),
                     MagazineSeed = unchecked((int)PosePacket.Read(packet,64)), Chamber = PosePacket.Read(packet,68),
-                    Fired = flags >= 256, Mounts = new Mount[n] };
+                    Fired = (flags & 256) != 0, Cocked = (flags & 512) != 0, Mounts = new Mount[n],
+                    More = new (uint,bool)[more], Inside = new (uint,bool)[inside] };
                 if ((gun.Magazine == 0 && count != 0) || (gun.Chamber == 0 && gun.Fired)) return null;
                 start = GunHeader;
                 for (int i=0; i<n; i++,start+=MountSize)
@@ -110,6 +130,14 @@ namespace RetubedCoop
                     if (!m.Valid(i)) return null;
                     gun.Mounts[i] = m;
                 }
+                foreach (var loads in new[] { gun.More, gun.Inside })
+                    for (int i=0; i<loads.Length; i++,start+=5)
+                    {
+                        uint content = PosePacket.Read(packet,start);
+                        byte fired = packet[start+4];
+                        if (fired > 1 || content == 0 && (fired == 1 || loads == gun.Inside)) return null;
+                        loads[i] = (content,fired == 1);
+                    }
                 if (gun.Magazine == 0) return new ExtractedItem(seed,null,gun);
             }
             else if (--count > Limit || Header + 5 * count != length) return null;

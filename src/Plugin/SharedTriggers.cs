@@ -15,7 +15,9 @@ namespace RetubedCoop
     {
         internal sealed class Control
         {
-            public SelfLoadingFirearm Gun;
+            public FirearmBase Gun;
+            public SelfLoadingFirearm Auto;
+            public ManualGun Manual;
             public RemoteTarget Shooter;
             public Vector3 Eye;
             public readonly SharedSlide Slide = new SharedSlide();
@@ -27,8 +29,10 @@ namespace RetubedCoop
         }
 
         private readonly Harmony patch = new Harmony("lionmanofgod.coop.sharedtrigger");
-        private static readonly Dictionary<FireControlGroup, Control> active =
-            new Dictionary<FireControlGroup, Control>();
+        private static readonly Dictionary<FirearmBase, Control> active =
+            new Dictionary<FirearmBase, Control>();
+        // Native updates only know their own trigger parts.
+        private static readonly Dictionary<object, Control> parts = new Dictionary<object, Control>();
         [ThreadStatic] private static Control firing;
 
         public SharedTriggers()
@@ -39,6 +43,8 @@ namespace RetubedCoop
                     postfix: new HarmonyMethod(typeof(SharedTriggers), nameof(Strength)));
                 patch.Patch(AccessTools.Method(typeof(FireControlGroup), nameof(FireControlGroup.UpdateInput)),
                     postfix: new HarmonyMethod(typeof(SharedTriggers), nameof(Apply)));
+                patch.Patch(AccessTools.Method(typeof(Trigger), nameof(Trigger.Update)),
+                    prefix: new HarmonyMethod(typeof(SharedTriggers), nameof(Squeeze)));
                 patch.Patch(AccessTools.Method(typeof(MagazineWell), "TryInsertMagazine"),
                     prefix: new HarmonyMethod(typeof(SharedTriggers), nameof(Insert)));
                 patch.Patch(AccessTools.Method(typeof(FCGGripSafety), "Update"),
@@ -63,13 +69,22 @@ namespace RetubedCoop
                 }
         }
 
-        internal static RemoteTarget Holder(SelfLoadingFirearm gun) =>
-            gun.FireControlGroup != null && active.TryGetValue(gun.FireControlGroup, out var c) ? c.Shooter : null;
+        internal static RemoteTarget Holder(FirearmBase gun) =>
+            gun && active.TryGetValue(gun, out var c) ? c.Shooter : null;
 
-        public Control Start(SelfLoadingFirearm gun, RemoteTarget shooter)
+        internal static bool Supports(FirearmBase gun) => gun is SelfLoadingFirearm self
+            ? self.GetBarrels().Length == 1 && self.GetBarrel(0).MuzzleTransform &&
+                self.GetBarrel(0).chamber != null && self.FireControlGroup != null
+            : ManualGun.Supports(gun);
+
+        public Control Start(FirearmBase gun, RemoteTarget shooter)
         {
-            var control = new Control { Gun = gun, Shooter = shooter };
-            active.Add(gun.FireControlGroup, control);
+            var control = new Control { Gun = gun, Shooter = shooter, Auto = gun as SelfLoadingFirearm };
+            if (!control.Auto) control.Manual = ManualGun.For(gun);
+            active.Add(gun, control);
+            object part = control.Auto ? control.Auto.FireControlGroup : (object)control.Manual?.Trigger;
+            if (part != null) parts.Add(part, control);
+            control.Manual?.Begin();
             return control;
         }
 
@@ -77,19 +92,29 @@ namespace RetubedCoop
         {
             if (control == null) return;
             control.Slide.Release();
-            active.Remove(control.Gun.FireControlGroup);
+            control.Manual?.End();
+            active.Remove(control.Gun);
+            object part = control.Auto ? control.Auto.FireControlGroup : (object)control.Manual?.Trigger;
+            if (part != null) parts.Remove(part);
         }
 
         // Native proximity triggers must not attach a magazine before the
         // guest's offhand press. Explicit insertions still run through the well.
         private static bool Insert(MagazineWell __instance, float forceInsertPos) =>
-            forceInsertPos >= 0 || !(__instance.Firearm is SelfLoadingFirearm gun) ||
-            gun.FireControlGroup == null || !active.ContainsKey(gun.FireControlGroup);
+            forceInsertPos >= 0 || !__instance.Firearm || !active.ContainsKey(__instance.Firearm);
+
+        private static void Squeeze(Trigger __instance, ref float triggerInput)
+        {
+            if (!parts.TryGetValue(__instance, out var c)) return;
+            triggerInput = c.Shooter.Active && c.Gun && c.Gun.CanPullTrigger() &&
+                Stopwatch.GetTimestamp() - c.Received <= Stopwatch.Frequency * .15 ? c.Manual.Pressure : 0;
+            c.Peak = Mathf.Max(c.Peak, triggerInput);
+        }
 
         private static bool Grip(SelfLoadingFirearm ___firearm, FireControlGroup.FCGSelector ___selector,
             float ___selectTime, ref float ___posNrm)
         {
-            if (!active.TryGetValue(___firearm.FireControlGroup, out var c) || !c.Shooter.Active ||
+            if (!active.TryGetValue(___firearm, out var c) || !c.Shooter.Active ||
                 Stopwatch.GetTimestamp() - c.Received > Stopwatch.Frequency * .15) return true;
             // The grip is held for the duration of the host-approved lease.
             ___posNrm = Mathf.MoveTowards(___posNrm, 1,
@@ -100,7 +125,7 @@ namespace RetubedCoop
 
         private static void Apply(FireControlGroup __instance, ref float ___targetTriggerPos)
         {
-            if (!active.TryGetValue(__instance, out var c)) return;
+            if (!parts.TryGetValue(__instance, out var c)) return;
             ___targetTriggerPos = c.Shooter.Active && c.Gun && c.Gun.CanPullTrigger() &&
                 Stopwatch.GetTimestamp() - c.Received <= Stopwatch.Frequency * .15
                 ? __instance.Trigger.RemapTriggerInput(c.Pressure) : 0;
@@ -110,8 +135,7 @@ namespace RetubedCoop
         private static void Begin(FirearmBase __instance, out Control __state)
         {
             __state = firing;
-            firing = __instance is SelfLoadingFirearm gun && active.TryGetValue(gun.FireControlGroup, out var c)
-                ? c : null;
+            firing = active.TryGetValue(__instance, out var c) ? c : null;
         }
 
         // Replace only the native dispatch in Fire. Other events, including
@@ -163,6 +187,7 @@ namespace RetubedCoop
         {
             foreach (var control in active.Values) control.Slide.Release();
             active.Clear();
+            parts.Clear();
             firing = null;
             patch.UnpatchSelf();
         }
