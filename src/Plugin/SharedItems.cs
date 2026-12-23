@@ -163,6 +163,7 @@ namespace RetubedCoop
             public long Refresh;
             public FirearmBase Gun;
             public SelfLoadingFirearm Auto;
+            public bool Fragile, BagReady;
             public GrabPoint Support;
             public GrabPoint[] Fore;
             public SharedTriggers.Control Control;
@@ -187,6 +188,7 @@ namespace RetubedCoop
                 hands.Bind(player);
                 session.ItemReceived += Receive;
                 session.ItemConsumed += RetireLoose;
+                session.ItemShattered += Shatter;
                 session.EffectsChanged += ApplyEffects;
                 session.SlowdownChanged += MirrorSlowdown;
             }
@@ -277,7 +279,8 @@ namespace RetubedCoop
             bodies.Add(item, new Body { Lease = new ItemLease(++nextId), Content = content, Gun = gun, Auto = gun as SelfLoadingFirearm, Parcel = parcel, Capsule = capsule, Grenade = grenade,
                 Mounted = gun ? new Attachment[ItemState.MaxParts] : null,
                 Fore = gun ? Foregrips(gun.gameObject,gun.mainGrip) : null,
-                Support = gun ? SupportPoint(gun.gameObject, gun.mainGrip) : null, Generated = loot });
+                Support = gun ? SupportPoint(gun.gameObject, gun.mainGrip) : null, Generated = loot,
+                Fragile = item.GetComponentInChildren<SimpleDestructible>(true) });
             Debug.Log($"[Coop] Sharing {def.name} as item {nextId}");
         }
 
@@ -299,7 +302,8 @@ namespace RetubedCoop
                     if (child && child.parentMultiGrab == stack) Register(child.interactable);
                 return;
             }
-            Register(held);
+            // Anything taken out of a shared pack stays shared afterwards.
+            Register(held,held && packed.Contains(Primary(held)));
         }
 
         internal bool HasTravelStackViews(ulong owner)
@@ -417,6 +421,8 @@ namespace RetubedCoop
         internal bool CanStoreAssembly(Interactable item)
         {
             if (item.TryGetComponent<StoreBox>(out var box) && box.Purchasable && !box.Purchased) return false;
+            // The transfer carries one assembly, never a pack with its contents.
+            if (Holds(item)) return false;
             var group = item.virtualRigidbody ? item.virtualRigidbody.parent : null;
             if (!group) return true;
             foreach (var member in group.childBodies)
@@ -784,7 +790,7 @@ namespace RetubedCoop
                         Debug.LogWarning($"[Carry] Lost driven item id={body.Lease.Id} hand={body.Lease.Hand} " +
                             (item ? $"active={item.gameObject.activeInHierarchy} physics={(bool)item.Rigidbody} compound={item.IsCompoundBody} parent={(item.transform.parent ? item.transform.parent.name : "none")} " +
                                 $"stored={(item.Root.throwable && item.Root.throwable.Storable && item.Root.throwable.Storable.IsInStorage)}" : "destroyed"));
-                    if (!item && body.Grenade != null) NotifyConsumed(body.Lease.Id);
+                    if (!item && (body.Grenade != null || body.Fragile)) NotifyConsumed(body.Lease.Id,body.Fragile);
                     body.Thrower = null;
                     Restore(item, body, false);
                     if (body.Generated && item)
@@ -869,15 +875,17 @@ namespace RetubedCoop
             consumed.Clear();
             DetachAccessories(now);
             ReloadHeldGuns(now);
+            OpenHeldBags(now);
+            ShareBags(now);
             if (now >= nextSend) nextSend = now + 50;
         }
 
-        private readonly List<(uint Id,int Remaining)> notices = new List<(uint,int)>();
+        private readonly List<(uint Id,int Remaining,bool Shattered)> notices = new List<(uint,int,bool)>();
         private long resendAt;
 
-        private void NotifyConsumed(uint id)
+        private void NotifyConsumed(uint id, bool shattered = false)
         {
-            if (session.PublishConsumed(id)) notices.Add((id,3));
+            if (session.PublishConsumed(id,shattered)) notices.Add((id,3,shattered));
         }
 
         private void RepeatNotices(long now)
@@ -887,7 +895,7 @@ namespace RetubedCoop
             for (int i = notices.Count-1; i >= 0; --i)
             {
                 var notice = notices[i];
-                if (!session.PublishConsumed(notice.Id) || --notice.Remaining == 0) notices.RemoveAt(i);
+                if (!session.PublishConsumed(notice.Id,notice.Shattered) || --notice.Remaining == 0) notices.RemoveAt(i);
                 else notices[i] = notice;
             }
         }
@@ -954,7 +962,7 @@ namespace RetubedCoop
                     }
                     view.Box = new BoxDisplay(view.Root,asset.Object,product,state.Stock);
                 }
-                else if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root, copies: copies) == 0)
+                else if (EnemyView.AddRigidMeshes(view.Asset.Object.transform, view.Root, copies: copies, shownOnly: true) == 0)
                 {
                     Object.Destroy(view.Root.gameObject);
                     view.Asset.Release();
@@ -1238,6 +1246,7 @@ namespace RetubedCoop
             session.SharedGraceExpired -= ReleaseExpired;
             session.ItemReceived -= Receive;
             session.ItemConsumed -= RetireLoose;
+            session.ItemShattered -= Shatter;
             session.EffectsChanged -= ApplyEffects;
             session.SlowdownChanged -= MirrorSlowdown;
             if (guest && player) MirrorSlowdown(1);

@@ -33,7 +33,7 @@ namespace RetubedCoop
         private Interactable gun;
         private GameObject round;
         private int live;
-        private bool stalled;
+        private bool stalled, broken;
         private readonly List<string> failed = new List<string>();
 
         internal GunTrial(PoseSession session, SharedItems shared, bool guest, Player player)
@@ -234,11 +234,39 @@ namespace RetubedCoop
             finally { foreach (var obj in spawned) if (obj) { obj.SetActive(false); Object.Destroy(obj); } }
         }
 
+        // Last, break one shared can and look for its pieces on the other side.
+        private bool Break(long now)
+        {
+            if (guest)
+            {
+                if (now-started > 30000) throw new TimeoutException("Guest saw no broken can.");
+                if (shared.ShardsSeen == 0) return false;
+                Debug.Log($"[Guns] PASS broken can showed {shared.ShardsSeen} pieces");
+                return true;
+            }
+            if (gunId != uint.MaxValue)
+            {
+                var def = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d => d && d.name.Contains("JerryCan"));
+                round = Items.SpawnItem(def,player.Head.position+Vector3.up*40,Quaternion.identity);
+                round.GetComponent<Rigidbody>().useGravity = false;
+                if (!shared.Deploy(round.GetComponent<Interactable>())) throw new InvalidOperationException("Can was not shared.");
+                gunId = uint.MaxValue;
+                started = now;
+            }
+            if (now-started > 1500 && !broken)
+            {
+                broken = true;
+                round.GetComponentInChildren<SimpleDestructible>(true).Destruct(Vector3.up,1);
+            }
+            return broken && !round;
+        }
+
         internal bool Check(long now, RemoteTarget remote)
         {
             if (index >= cases.Count)
             {
                 if (failed.Count > 0) throw new InvalidOperationException("Manual guns failed: " + string.Join("; ",failed));
+                if (!Break(now)) return false;
                 Debug.Log($"[Guns] PASS guest worked {cases.Count} manual guns {string.Join(",",cases)}");
                 return true;
             }

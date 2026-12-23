@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace RetubedCoop
 {
-    // Alarms, fuses, laser grids, breakable props and nanite growth exist on every
+    // Alarms, fuses, laser grids, breakable props, wall machines and nanite growth exist on every
     // computer, but only the host decides what happens to them. A guest asks for
     // each change and shows it once the host's snapshot has it.
     internal sealed partial class FacilityWorld : IDisposable
@@ -25,6 +25,7 @@ namespace RetubedCoop
         private readonly SecurityNode[] fuses;
         private readonly BreakableProp[] props;
         private readonly NaniteCube[] cubes;
+        private readonly SimpleDestructible[] machines;
         private readonly LaserGrid[] grids;
         private readonly Dictionary<Object,int> index = new Dictionary<Object,int>();
         private readonly HashSet<SecurityNode> pulled = new HashSet<SecurityNode>();
@@ -42,8 +43,9 @@ namespace RetubedCoop
 
         private int PropStart => fuses.Length;
         private int CubeStart => PropStart + props.Length;
-        private int GridStart => CubeStart + cubes.Length;
-        private int FlagCount => GridStart + grids.Length;
+        private int MachineStart => CubeStart + cubes.Length;
+        private int GridStart => MachineStart + machines.Length;
+        private int FlagCount => LidStart + lids.Length;
 
         private static T[] Fixed<T>() where T : Component =>
             Object.FindObjectsByType<T>(FindObjectsInactive.Include,FindObjectsSortMode.None)
@@ -58,11 +60,15 @@ namespace RetubedCoop
             fuses = Fixed<SecurityNode>();
             props = Fixed<BreakableProp>();
             cubes = Fixed<NaniteCube>();
+            machines = Fixed<SimpleDestructible>();
             grids = Fixed<LaserGrid>();
+            lids = Fixed<ContainerHingedLid>();
+            lidOpen = new bool[lids.Length];
+            lidRest = lids.Select(l => lidHinge(l) ? lidHinge(l).transform.localRotation : Quaternion.identity).ToArray();
             turrets = Fixed<TurretFloorCeiling>().Take(WorldSnapshot.MaxTurrets).Select(t => new Turret { Unit = t }).ToArray();
             uint hash = 2166136261;
             void Mix(int value) => hash = unchecked((hash ^ (uint)value) * 16777619);
-            foreach (var group in new Component[][] { fuses, props, cubes, grids, turrets.Select(t => (Component)t.Unit).ToArray() })
+            foreach (var group in new Component[][] { fuses, props, cubes, machines, grids, turrets.Select(t => (Component)t.Unit).ToArray() })
             {
                 Mix(group.Length);
                 foreach (var item in group)
@@ -73,18 +79,21 @@ namespace RetubedCoop
                     Mix(Mathf.RoundToInt(p.z*10));
                 }
             }
+            // A lid can settle a little before the check, so only the count is compared.
+            Mix(lids.Length);
             signature = hash;
             int next = 0;
             foreach (var node in fuses) index[node] = next++;
             foreach (var prop in props) index[prop] = next++;
             foreach (var cube in cubes) index[cube] = next++;
+            foreach (var machine in machines) index[machine] = next++;
             for (int i = 0; i < turrets.Length; i++) turretIndex[turrets[i].Unit] = turrets[i];
-            Debug.Log($"[World] fuses={fuses.Length} breakables={props.Length} growth={cubes.Length} lasers={grids.Length} turrets={turrets.Length} signature={signature:X8}");
+            Debug.Log($"[World] fuses={fuses.Length} breakables={props.Length} growth={cubes.Length} machines={machines.Length} lasers={grids.Length} turrets={turrets.Length} lids={lids.Length} signature={signature:X8}");
         }
 
         internal void Start(PoseSession network, bool isGuest, Dictionary<ulong,RemoteTarget> peers, SharedItems items, bool smoke)
         {
-            if (network.Sandbox || FlagCount > WorldSnapshot.MaxFlags) return;
+            if (network.Sandbox || LidClose + lids.Length > WorldSnapshot.MaxFlags) return;
             session = network;
             guest = isGuest;
             targets = peers;
@@ -98,6 +107,7 @@ namespace RetubedCoop
                 patch.Patch(pullFuse,prefix:Hook(nameof(AskFuse)));
                 patch.Patch(AccessTools.Method(typeof(BreakableProp),nameof(BreakableProp.Break)),prefix:Hook(nameof(AskBreak)));
                 patch.Patch(AccessTools.Method(typeof(NaniteCube),nameof(NaniteCube.Shatter)),prefix:Hook(nameof(AskBreak)));
+                patch.Patch(AccessTools.Method(typeof(SimpleDestructible),nameof(SimpleDestructible.Destruct)),prefix:Hook(nameof(AskBreak)));
                 var system = Singleton<SecuritySystem>.I;
                 // Responders are the host's enemies and arrive with the others.
                 if (system) dispatch(system) = false;
@@ -154,13 +164,16 @@ namespace RetubedCoop
                 if (Singleton<AIManager>.I) Singleton<AIManager>.I.IllegalEventVisual(node.transform.position,target.Id);
             }
             else if (id < CubeStart) { if (props[id-PropStart]) props[id-PropStart].Break(); }
-            else if (id < GridStart)
+            else if (id >= MachineStart && id < GridStart) { if (machines[id-MachineStart]) machines[id-MachineStart].Destruct(Vector3.up,1); }
+            else if (id < MachineStart)
             {
                 var cube = cubes[id-CubeStart];
                 if (!cube || cube.IsShattered) return;
                 cube.Shatter();
                 if (cube.shatterCubesAroundIt) cube.ShatterAround();
             }
+            else if (id >= LidStart && id < LidClose) SetLid(id-LidStart,true);
+            else if (id >= LidClose && id < LidClose+lids.Length) SetLid(id-LidClose,false);
             nextSend = 0;
         }
 
@@ -192,8 +205,9 @@ namespace RetubedCoop
         private bool Broken(int id) =>
             id < PropStart ? !fuses[id] || !power(fuses[id]) :
             id < CubeStart ? !props[id-PropStart] || props[id-PropStart].Broken :
-            id < GridStart ? !cubes[id-CubeStart] || cubes[id-CubeStart].IsShattered :
-            grids[id-GridStart] && gridShock(grids[id-GridStart]) > 0;
+            id < MachineStart ? !cubes[id-CubeStart] || cubes[id-CubeStart].IsShattered :
+            id < GridStart ? !machines[id-MachineStart] :
+            id < LidStart ? grids[id-GridStart] && gridShock(grids[id-GridStart]) > 0 : lidOpen[id-LidStart];
 
         private void Publish()
         {
@@ -233,7 +247,14 @@ namespace RetubedCoop
                     }
                     else if (Broken(i)) continue;
                     else if (i < CubeStart) props[i-PropStart].Break();
-                    else cubes[i-CubeStart].Shatter();
+                    else if (i < MachineStart) cubes[i-CubeStart].Shatter();
+                    else
+                    {
+                        // The host's blast already arrives with the other explosions.
+                        machines[i-MachineStart].SpawnOnDestroy_Objects.Clear();
+                        machines[i-MachineStart].SpawnOnDestroy_Points.Clear();
+                        machines[i-MachineStart].Destruct(Vector3.up,1);
+                    }
                 }
                 for (int i = 0; i < grids.Length; i++)
                 {
@@ -241,6 +262,7 @@ namespace RetubedCoop
                     if (gridShock(grids[i]) > 0) gridShock(grids[i]) = .6f;
                     else grids[i].EMPHit(2.4f);
                 }
+                ReceiveLids(latest);
                 ApplyAlarm(latest.Alarm);
                 ReceiveTurrets(latest);
                 ReceiveStorms(latest);
@@ -269,6 +291,7 @@ namespace RetubedCoop
         {
             now = time;
             if (session == null || !session.Playing || session.Returning) return;
+            if (!guest || received && !mismatched) UpdateLids();
             if (!guest)
             {
                 if (now >= nextSend) Publish();

@@ -29,6 +29,11 @@ namespace RetubedCoop
                     if (root && seen.Add(root)) yield return root;
                 }
             }
+            // Fuel cells, jerry cans and other breakables are furniture, not loot,
+            // but they can be carried and they explode.
+            foreach (var prop in Object.FindObjectsByType<SimpleDestructible>(FindObjectsSortMode.None))
+                if (prop.GetComponent<Throwable>() && prop.GetComponent<SerializableObjectRoot>() && seen.Add(prop.transform))
+                    yield return prop.transform;
         }
 
         private readonly List<Interactable> drops = new List<Interactable>();
@@ -46,12 +51,24 @@ namespace RetubedCoop
             // then take the host's actual drops from the authoritative item stream.
             var content = ContentLoadManager.GetAssetsOfType<ItemDef>()
                 .Select(d => d.RefId.ToString()).ToList();
+            int plain = 0;
+            var skipped = new Dictionary<string,int>();
+            var names = new List<string>();
             foreach (var root in Generated())
             {
-                if (!root.TryGetComponent<Interactable>(out var item) || !item.throwable ||
-                    !item.virtualRigidbody || !item.Rigidbody || item.IsCompoundBody ||
-                    !root.TryGetComponent<SerializableObjectRoot>(out _) ||
-                    (item.throwable.Storable && item.throwable.Storable.IsInStorage)) continue;
+                var why = !root.TryGetComponent<Interactable>(out var item) ? "fixed" : !item.throwable ? "not throwable" :
+                    !item.Rigidbody ? "no body" : item.IsCompoundBody ? "part of another" :
+                    !root.TryGetComponent<SerializableObjectRoot>(out _) ? "unsaved" :
+                    item.throwable.Storable && item.throwable.Storable.IsInStorage ? "packed" : null;
+                if (why != null)
+                {
+                    skipped.TryGetValue(why,out int count);
+                    skipped[why] = count+1;
+                    if (why != "fixed" && names.Count < 12) names.Add(root.name + " " + why);
+                    continue;
+                }
+                if (item.GetComponentInParent<LootPoint>()?.GetComponentInParent<ContainerHingedLid>() ||
+                    !item.virtualRigidbody) plain++;
                 drops.Add(item);
             }
             content.Sort(System.StringComparer.Ordinal);
@@ -61,7 +78,8 @@ namespace RetubedCoop
                 add(key.Length);
                 foreach (var c in key) add(c);
             }
-            Debug.Log("[Loot] Eligible generated items=" + drops.Count + " catalog=" + content.Count);
+            Debug.Log("[Loot] Eligible generated items=" + drops.Count + " simple=" + plain + " catalog=" + content.Count +
+                " skipped=" + string.Join(",",skipped.Select(p => p.Key + ":" + p.Value)) + " " + string.Join("; ",names));
         }
 
         public void Bind(SharedItems shared, bool guest)

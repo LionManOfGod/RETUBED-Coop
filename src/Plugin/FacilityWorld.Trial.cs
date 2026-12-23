@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Footlong;
 using UnityEngine;
@@ -10,6 +11,7 @@ namespace RetubedCoop
         private bool trial, trialDone;
         private long trialStart, turnSeen;
         private int trialStep, trialFuse = -1, trialProp = -1, trialCube = -1, trialGrid = -1;
+        private bool lidAsked;
         private bool trialEmp, trialStorm, trialSettling;
         internal bool Verified => !trial || trialDone;
 
@@ -74,10 +76,19 @@ namespace RetubedCoop
             if (mismatched) throw new InvalidOperationException("Facility hardware differs between computers.");
             long elapsed = now-trialStart;
             if (elapsed > 40000)
-                throw new TimeoutException($"World trial stalled guest={guest} step={trialStep} alarm={SecuritySystem.AlertActive} emp={trialEmp} storm={trialStorm}");
+                throw new TimeoutException($"World trial stalled guest={guest} lids={string.Join(",",lids.Select((_,i) => Angle(i).ToString("F0")))} gravity={pull(gravity):F2} step={trialStep} alarm={SecuritySystem.AlertActive} emp={trialEmp} storm={trialStorm}");
+            foreach (int i in nudging.Keys.ToArray()) if (nudging[i].Step()) nudging.Remove(i);
             if (guest) GuestTrial(elapsed);
             else HostTrial(elapsed);
         }
+
+        // Moves the lid as a hand would, without telling the sync code.
+        private void SetLidLocal(int i, bool open)
+        {
+            if (open) Unlatch(lids[i]);
+            nudging[i] = new Swing(lids[i],open,Angle(i));
+        }
+        private readonly Dictionary<int,Swing> nudging = new Dictionary<int,Swing>();
 
         private void Passed(string what)
         {
@@ -122,6 +133,7 @@ namespace RetubedCoop
                 case 4:
                     if (trialGrid >= 0 && gridShock(grids[trialGrid]) > 0) trialEmp = true;
                     if (turrets.Length > 0 && turrets[0].Unit && turrets[0].Unit.IsDisrupted) turnSeen = now;
+                    if (machines.Length > 0 && machines[0] || lids.Length > 0 && !lidOpen[0] && trialStep == 4) break;
                     if ((trialGrid < 0 || trialEmp) && (turrets.Length == 0 || turnSeen != 0)) Passed("laser and turret disruption");
                     break;
                 case 5:
@@ -138,11 +150,20 @@ namespace RetubedCoop
                     }
                     break;
                 case 7:
+                    // Close the first lid again from this side, then open the last one.
+                    if (lids.Length > 1 && !lidAsked && !swinging.ContainsKey(0))
+                    {
+                        if (!Shown(0)) throw new InvalidOperationException("Host lid did not open here.");
+                        lidAsked = true;
+                        SetLidLocal(0,false);
+                        SetLidLocal(lids.Length-1,true);
+                    }
+                    if (lids.Length > 1 && (nudging.Count > 0 || wanted.Count > 0 || Shown(0) || !Shown(lids.Length-1))) break;
                     if (SecuritySystem.AlertActive || pull(gravity) > 1.05f || SharedItems.HostTimescale(ClockKey) > 1.02f) break;
                     // Give the host time to start its own later checks first.
                     if (!trialSettling) { trialSettling = true; turnSeen = now; break; }
                     if (now-turnSeen < 1500) break;
-                    Passed("alarm and storms ended");
+                    Passed($"alarm and storms ended, lids={lids.Length} machines={machines.Length}");
                     trialDone = true;
                     break;
             }
@@ -167,6 +188,8 @@ namespace RetubedCoop
                     if (trialGrid >= 0) grids[trialGrid].EMPHit(6);
                     if (turrets.Length > 0) ((IDamagableMachine)turrets[0].Unit).EMPHit(1.5f);
                     Passed("alarm");
+                    if (machines.Length > 0 && machines[0]) machines[0].Destruct(Vector3.up,1);
+                    if (lids.Length > 0) SetLid(0,true);
                     trialStart = now;
                     break;
                 case 3:
@@ -194,6 +217,7 @@ namespace RetubedCoop
                     Passed("ended");
                     break;
                 case 6:
+                    if (lids.Length > 1 && (Shown(0) || !Shown(lids.Length-1))) break;
                     Passed("complete");
                     trialDone = true;
                     break;

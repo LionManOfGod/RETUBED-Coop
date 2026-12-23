@@ -97,12 +97,29 @@ namespace RetubedCoop
         private static readonly System.Reflection.FieldInfo PocketIndicator =
             AccessTools.Field(typeof(Pocket), "pocketRenderer");
 
+        private static readonly AccessTools.FieldRef<Bag,GameObject> BagOpen = AccessTools.FieldRefAccess<Bag,GameObject>("openObject");
+        private static readonly AccessTools.FieldRef<Bag,GameObject> BagClosed = AccessTools.FieldRefAccess<Bag,GameObject>("closedObject");
+
+        private static bool Visible(Transform part, Transform template, GameObject opened, GameObject closed)
+        {
+            for (; part && part != template; part = part.parent)
+            {
+                if (part.gameObject == opened) return false;
+                if (part.gameObject != closed && !part.gameObject.activeSelf) return false;
+            }
+            return true;
+        }
+
         internal static int AddRigidMeshes(Transform template, Transform parent, bool worn = false,
-            Dictionary<Renderer, Renderer> copies = null)
+            Dictionary<Renderer, Renderer> copies = null, bool shownOnly = false)
         {
             int count = 0;
+            var bag = shownOnly ? template.GetComponent<Bag>() : null;
+            var opened = bag ? BagOpen(bag) : null;
             foreach (var renderer in template.GetComponentsInChildren<MeshRenderer>(true))
             {
+                // A prefab keeps its broken pieces and other states switched off.
+                if (shownOnly && !Visible(renderer.transform,template,opened,bag ? BagClosed(bag) : null)) continue;
                 if (!renderer.enabled || renderer.GetComponent<SosigSkinner>() ||
                     !renderer.TryGetComponent<MeshFilter>(out var mesh) || !mesh.sharedMesh) continue;
                 if (worn)
