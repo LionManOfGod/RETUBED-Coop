@@ -541,3 +541,9 @@ misreport ordinary rewards, so the trust warning stays.
 The tube trial always pulled the item along world +Z, into the wall behind
 stations facing the other way. It now pulls the way the station faces. Seed
 1255314201, which failed every time, and seed 736228739 both pass.
+
+## No co-op stash screen (0.4.1)
+
+Normal play no longer creates the stash panel beside the station, which also held
+manual storage and trading. Rewards and extracted loot still go to each player's
+own inventory. The lab scripts keep the panel for their trials.

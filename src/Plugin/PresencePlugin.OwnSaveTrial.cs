@@ -47,6 +47,7 @@ namespace RetubedCoop
             if (now < ownAsked) return null;
             ownBefore[4] = ExperienceManager.CurrentExperience; // A new save's own first task pays XP here.
             if (!OwnTotals().SequenceEqual(ownBefore)) throw new InvalidOperationException("A held reward reached the save.");
+            if (stashPanel != null || GameObject.Find("Private campaign stash")) throw new InvalidOperationException("The stash screen is still there.");
             if (ownStep == 6)
             {
                 ownBefore[0] += 50000;

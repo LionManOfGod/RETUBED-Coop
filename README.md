@@ -2,7 +2,7 @@
 
 Play [RETUBED](https://github.com/TimBuckrue/RETUBED) in VR with a friend.
 Meet in the Hub, gear up together and follow the host into a facility.
-Each player has a personal stash and wallet. You can see each other's
+Each player uses their own save and wallet. You can see each other's
 equipment, share supported weapons and use proximity voice and pings.
 
 **Unofficial.** Made by LionManOfGod. Not part of RETUBED or endorsed by its author.
@@ -31,8 +31,9 @@ mods load as usual.
   slot. If the backup fails, the room does not open.
 - **Items** — Extracted loot and item rewards move into your inventory while
   you are connected in the Hub. If you leave first, the host keeps them
-  until you next join that host's save. Items you store on the co-op
-  panel stay there for trading during that visit.
+  until you next join that host's save. There is no co-op stash or trading screen.
+  Hand items to each other directly. A guest cannot store items bought in the
+  Hub, so carry them into the level.
 - **Tasks** — The host's tasks and shopkeepers drive the shared campaign.
   Progress on them is saved in the host's slot. Each guest's own tasks
   continue to pay that guest.
@@ -810,7 +811,8 @@ After clearing the trial variables, run
 to verify the two native facility tasks in the host checkpoint and both
 players’ payment records after a fresh launch.
 
-Each player has a private stash panel in the Hub. Hold a shared item
+The lab scripts give each player a private stash panel in the Hub. Normal
+**Play** does not show it. Hold a shared item
 over Store for half a second to put it in your stash. Other players
 see it disappear. Touch a row with your right controller tip and squeeze
 the trigger to withdraw it beside your hand. Anyone can then grab it.
