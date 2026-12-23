@@ -20,22 +20,21 @@ restart scenario uses a direct handover for normal play.
 
 ## Known sync gaps
 
-Found on December 22, 2026 by comparing the 0.4.1 source with game build
-200599 and scanning its 2,769 content bundles. The code has no messages for
-these systems. None of the differences below has been reproduced with two
-players yet. Room counts are level bundles that contain the component
-directly, so shared prefabs can add more.
+The December 22, 2026 comparison of the 0.4.1 source with game build 200599
+found eight systems that each computer ran alone. Protocol 75 now shares all
+eight. [Paired desktop trials](Test-history.md#protocol-75-sync-gaps) passed
+for each one. The tasks stay open until two PCs with headsets confirm them.
 
-| Order | Gap | What players would see | Where | Task |
+| Order | System | What is shared now | Still to check | Task |
 | --- | --- | --- | --- | --- |
-| 1 | Security alarms | A guest who trips a laser or presses an alarm button hears it alone. The host's facility stays calm, and the guest's own responders are removed. An alarm on the host sends enemies to both views without a siren for the guest. | Laser grids in 72 bundles, alarm buttons in 25 | A1.03 |
-| 2 | Laser grids and security power | Pulling or shooting a fuse, or breaking an emitter, turns lasers off for one player only. A lethal grid can look safe to one player and kill the other. | Security nodes in 37 bundles | A1.06 |
-| 3 | Turrets | Each game aims and disables its own turret. Infected turrets keep separate cleansed states. | 26 bundles | A1.07 |
-| 4 | Revolvers, bolt-action and break-action guns | They fire from their owner's hands. They do not become working shared guns, so another player cannot take one and shoot it. Guests cannot extract one through the co-op tube, and it is left out of reconnect drops. | 28 of 59 gun prefabs | G3.03, G3.08 |
-| 5 | Breakable objects | Broken props, fuel cans, extinguishers and nanite growth stay intact for the other player. | Breakable props in 51 bundles, nanite cubes in 12 | C3.04 |
-| 6 | Bags and items inside containers | Items generated inside a container are not registered with the host. Each game keeps its own copies. A bag the host carries in and drops is not shared. | Backpacks, pouches and cases | G1.07 |
-| 7 | Guest items in the Hub | Other players cannot see an item a guest takes from inventory and drops. | Hub | G1.06 |
-| 8 | Gravity and time storms | Each game rolls its own burst times and strength. | Two weather types | C3.05 |
+| 1 | Security alarms | An alarm from either player starts once on the host. Everyone gets its siren and timer. The host's responders are the only ones. | Responders and a second alarm in live play | A1.03 |
+| 2 | Laser grids and security power | The host owns fuses, emitters and the time a grid is disabled. A pulled fuse becomes one shared item. | A rejoin after a fuse is pulled | A1.06 |
+| 3 | Turrets | The host aims and fires. Guests see its heading, shots and disabled time. | Shots at a guest, and cleansing an infected turret | A1.07 |
+| 4 | Revolvers, bolt-action and break-action guns | A guest can take, open, load, close and fire them. Every chamber is saved for reconnects and extraction. Airguns are not included. | Reload by feel, and handing one back | G3.03, G3.08 |
+| 5 | Breakable objects | Props, wall machines and nanite growth break once for everyone. Fuel cells, jerry cans and similar cans are shared items that shatter for both players. | Damage from each explosion | C3.04 |
+| 6 | Bags and containers | Items in cases and crates have one host copy, and lids open for both players. Packs, weapons and hats dropped by enemies are shared. A guest empties a held pack with the trigger. | Guests cannot store a pack or put items into one | G1.07 |
+| 7 | Guest items in the Hub | An item a guest puts down becomes one shared item. It returns to the guest unless somebody keeps it. | The item is not shown to others while still in the guest's hand | G1.06 |
+| 8 | Gravity and time storms | Guests follow the host's strength and speed. | Three full bursts of each type | C3.05 |
 
 Checked and covered: poses, voice, pings, enemies, hostile drones, generated
 loose loot, magazine-fed guns and the Model 37, melee, grenades, capsules, money, sealed
@@ -102,7 +101,7 @@ Recheck all required paths on the release candidate.
 
 [Two shuffled six-floor routes](Test-history.md#protocol-63-shuffled-exit-and-crowd-replication) passed on desktop. Test the same Shuffle build on two PCs with different unlock histories and physical controls.
 
-Protocol 74 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release checks** below. N1a–e break down N1. These counts describe scope, not estimated effort. P0 protects progress and core play. P1 completes the other multiplayer systems. P2 requires release evidence.
+Protocol 75 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release checks** below. N1a–e break down N1. These counts describe scope, not estimated effort. P0 protects progress and core play. P1 completes the other multiplayer systems. P2 requires release evidence.
 
 ### First fixes
 
@@ -112,7 +111,7 @@ Protocol 74 has **10 P0 workstreams**, **7 P1 workstreams** and **4 release chec
 
 ### Current assignments
 
-Protocol 74 • [Current test evidence](Test-history.md). Keep each workstream open until its in-game checks pass.
+Protocol 75 • [Current test evidence](Test-history.md). Keep each workstream open until its in-game checks pass.
 
 | Owner | Immediate work | Next in-game check |
 | --- | --- | --- |

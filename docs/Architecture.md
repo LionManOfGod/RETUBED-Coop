@@ -983,7 +983,8 @@ round count. Offsets 60, 64 and 68 hold magazine ID, magazine seed and
 chamber round ID. Zero IDs mean absent. Offset 72 contains the part count
 and a spent chamber flag in bit 8. Each 20-byte part stores a catalog ID,
 instance seed, parent, socket, mount slot, attachment point, rail direction,
-rail position and thread turns. Parents must precede children. Up to 24
+rail position and thread turns. Bit 9 of offset 72 is a cocked hammer. Its top
+two bytes count extra chambers and rounds in a fixed magazine. Parents must precede children. Up to 24
 parts and 200 ordered rounds fit subject to a 1,200-byte packet limit.
 The guest rebuilds the assembly using native parts and checks a fresh
 snapshot against the received data before storing it in the private grid.
@@ -2060,3 +2061,57 @@ VR performance.
   Run both sandbox ranges with moving targets and network delay.
 - Repeat with four players and measure frame time, host CPU, bandwidth and
   interaction latency under load.
+
+## Facility hardware
+
+`FacilityWorld` finds fuses, breakable props, nanite growth, wall machines,
+laser grids, container lids and turrets when the level is built. It sorts
+each kind by position, so both computers give the same object the same
+number. A signature of counts and positions must match before a guest
+follows the host.
+
+Type 67 carries the host's full state: one bit per object, the alarm timer,
+turret headings and shot counts, and storm strength. Because it is a full
+state, a lost packet or a rejoin needs no repair. Type 68 carries a guest's
+requests: up to 64 object numbers and one alarm token. The guest repeats a
+request until the host's state shows it. Native code on the guest never
+breaks an object or raises an alarm by itself.
+
+Lids swing freely on each computer. Whoever moves one past the middle opens
+or closes it for everybody. The angle comes from the lid's rotation because
+Unity reports none for a sleeping hinge.
+
+## Manual guns
+
+`ManualGun` works a revolver, bolt-action or break-action gun on the host
+from the guest's hands. The off hand's grip opens and closes the action and
+its trigger loads a round, stripper clip or speedloader.
+`ExtractedItem` stores the first chamber as before, then up to 15 more
+chambers and 31 rounds in a fixed magazine. Each is a catalog ID and a fired
+flag. The guest rebuilds the gun, captures it again and compares every byte.
+
+A type 38 notice also tells guests when an item shattered, so they can show
+the game's own pieces. The pieces are local decoration.
+
+## Guest items in the Hub
+
+The game returns loose Hub items to their owner's inventory. A guest's item
+keeps that protection. `HubLoans` sends a copy to the host in type 69 chunks
+and hides the guest's own item once type 70 reports the copy in the room.
+The hidden item stays active, so leaving, quitting or losing the connection
+returns it through the game's own storing.
+
+| Status | Meaning |
+| --- | --- |
+| 0 Sending | One chunk arrived |
+| 1 Placed | The copy is in the room. Repeated every 250 ms |
+| 2 Refused | The host cannot share this item |
+| 3 Returned | The copy is gone and the item is the guest's again |
+| 4 Settled | Somebody stored, used or carried the copy away |
+
+Only Settled removes the guest's item, and the guest saves at once. The host
+remembers each final answer. A guest that hears nothing for three seconds
+asks, and gets the same answer again. When a run starts, the guest waits up
+to four seconds for the host to decide about every item. If the connection
+ends in the moment between a host storing the copy and the guest hearing it,
+both can keep one. A copy is marked so the game never stores it for the host.

@@ -34,9 +34,10 @@ mods load as usual.
   until you next join that host's save.
 - **Hub inventory** — Use it as you do solo. A guest can also store a shared item,
   such as a purchase or something the host dropped: hold it to the open inventory
-  and let go. There is no co-op stash or trading screen. A guest's own items
-  are not shared in the Hub, so only the host can hand something over there.
-  Loose shared items go to the host's inventory when the host leaves the Hub.
+  and let go. There is no co-op stash or trading screen.
+- **Sharing your own items in the Hub** — Put one down and everybody can pick it up.
+  If nobody keeps it, it goes back to your inventory when you leave.
+  Other loose items go to the host's inventory when the host leaves the Hub.
 - **Tasks** — The host's tasks and shopkeepers drive the shared campaign.
   Progress on them is saved in the host's slot. Each guest's own tasks
   continue to pay that guest.
@@ -1063,6 +1064,18 @@ chamber on insertion. To cycle a closed slide, release the gun trigger,
 grip the slide with an empty opposite hand, pull straight back along
 the gun and release. Keep the trigger released until the slide closes.
 Once the slide is grabbed, nearby loose items wait until the next grip.
+
+A guest works shared revolvers, bolt-action and break-action guns with the
+empty opposite hand. Keep the gun trigger released.
+
+- **Bolt** — Grip near the handle and pull back, then push forward.
+- **Revolver or break-action** — Grip near the cylinder or breech once to open
+  it and once more to close it. Fired cases drop out as it opens.
+- **Loading** — Hold a loose round, stripper clip or speedloader within 22 cm of
+  the open chamber, then squeeze that hand's trigger.
+
+To look inside a pack an enemy dropped, a guest picks it up and squeezes the
+trigger. The contents fall out for everybody. Guests cannot store the pack.
 
 For shared lever grenades, hold the grenade in one hand, grip the ring
 with the other and pull away at least 10 cm. Let go of the ring before

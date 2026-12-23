@@ -31,7 +31,7 @@ keeps the full acceptance requirements and links to completed evidence.
 
 ## Execution order
 
-- **Sync gaps** — Implement A1.03, A1.06 and A1.07 together because they share one security system. Then take G3.03 with G3.08, C3.04 and G1.07. [Known sync gaps](Remaining-work.md#known-sync-gaps) explains each one.
+- **Sync gaps** — A1.03, A1.06, A1.07, G3.03, G3.08, C3.04, C3.05, G1.06 and G1.07 are built and passed [paired desktop trials](Test-history.md#protocol-75-sync-gaps). Confirm them in one headset session. [Known sync gaps](Remaining-work.md#known-sync-gaps) lists what to look for.
 - **First fix** — Finish N1.03–N1.08 and C4.09–C4.10 before broadening playtests. C2.10 needs the missing interruption between account installation and objective saving. Do not treat a successful item restore as proof of task credit.
 - **One desktop setup per compatible case** — Reuse one default victory for N1.09, C3.90 and C5.03. Fork independent copies before changing progression. The combined VendOS control forces seed 313005737. Run it once. Use one different Shuffle route for C1.02, C3.03 and E1.01 and an ordinary floor for the count mismatch. Carry C1.04 forward into C2.04. Share the same Warehouses rescue and return for C2.01–02.
 - **LAN** — Group L1–L2 at the station, L3 with C4.07 and gear handling, L5 with C4.01–02 and N1.05 before entering a facility, then L4 and L6–L8. Use the L7 takeover recording for N1.02. Prepare free and paid branches separately. Before and after dispatch are different recovery outcomes. A real guest process and a temporary transport outage are different checks.

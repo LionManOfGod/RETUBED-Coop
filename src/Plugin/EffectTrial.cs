@@ -38,7 +38,7 @@ namespace RetubedCoop
         private Interactable pistol, hammer;
         private uint hammerId;
         private HammerImpact impact;
-        private long impactStarted, hammerGrip;
+        private long impactStarted, hammerGrip, hammerSeen;
         private bool heldHit, thrownHit, caught;
         private TrackedPose hammerPose;
         private uint gunId, observedShots;
@@ -65,7 +65,9 @@ namespace RetubedCoop
                     hammerId = h.Id;
                     hammerPose = h.Pose;
                 }
-                if (hammerId == 0 || shared.Retired(hammerId)) return shared.Request(frame,false,false);
+                // The hand that used the capsule must open before it can take something else.
+                if (hammerId != 0 && hammerSeen == 0) hammerSeen = now;
+                if (hammerId == 0 || shared.Retired(hammerId) || now-hammerSeen < 300) return shared.Request(frame,false,false);
                 var eye = new TrackedPose(hammerPose.X,hammerPose.Y+.35f,hammerPose.Z,0,0,0,1);
                 if (hammerGrip == 0 && shared.States().Any(s => s.Id == hammerId && s.Owner == session.LocalId))
                     hammerGrip = now;
@@ -317,10 +319,17 @@ namespace RetubedCoop
             return sawSlow && Mathf.Approximately(world,1) && Mathf.Approximately(movement,1);
         }
 
+        private string Hammer()
+        {
+            var state = shared.States().FirstOrDefault(s => s.Id == hammerId);
+            var head = player.Head.position;
+            return $"state={state.Id} owner={state.Owner} at={state.Pose.X:F2},{state.Pose.Y:F2},{state.Pose.Z:F2} head={head} retired={shared.Retired(hammerId)} effects={player.StatusEffects.HasEffect(CommonStatusEffects.MuscleMeat)}";
+        }
+
         public bool Check(long now, RemoteTarget remote)
         {
             if (started == 0) started = now;
-            if (now-started > 45000) throw new TimeoutException($"Effects trial stalled stage={stage} id={id} grabbed={grabbed}");
+            if (now-started > 45000) throw new TimeoutException($"Effects trial stalled stage={stage} id={id} grabbed={grabbed} hammer={hammerId}/{hammerPose.X:F2},{hammerPose.Y:F2},{hammerPose.Z:F2} grip={hammerGrip} hit={heldHit} caught={caught} {Hammer()}");
             if (now < next) return false;
             var effects = player.StatusEffects;
             float ratio = Singleton<Gravity>.I.GetPlayerGravity().magnitude / gravity;
