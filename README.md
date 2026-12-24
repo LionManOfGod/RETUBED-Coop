@@ -88,11 +88,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of LionMan Coop and Facility Shuffle can connect.
-Version 0.10.0 uses network protocol 80.
+Version 0.11.0 uses network protocol 80.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.10.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.11.0. They still need checking on two headset PCs.
 
 - **No pausing** — In a room, the menu opens while the game keeps running, and you keep
   what you hold. Free a hand to point at the menu.
@@ -105,12 +105,16 @@ These came with versions 0.8.0 to 0.10.0. They still need checking on two headse
 - **Sounds** — A guest hears enemies talk and get hit, impacts and the host's handling sounds. The
   host hears the guest's shots, reloads, grabs and impacts. Menu sounds stay private.
 - **Guns** — Your friend's gun shows the game's muzzle flash and its moving slide or bolt.
-- **Arrivals** — The respawner plays its burst and sound when the other player arrives.
+- **Arrivals** — The respawner squeezes the other player out feet first, with its burst and
+  sound, when they join and at each new level.
+- **Footsteps** — You hear other players move, and their lower body hops along like the
+  game's characters. Their head stays where it really is.
 - **Items** — Take items from your friend's hands, holsters and body. A held item is solid
   to the other player's items.
 - **Shared guns** — You can both hold one gun and work its slide, magazine and grips. Both of
   you steer the aim. Grab the spot your friend holds, or pull hard, and they lose their grip.
-- **Voice** — Talk to nearby players. The wrist menu's Voice tab sets your microphone and each
+- **Voice** — Talk to other players. Voices are faint from far away and muffled behind walls
+  and closed doors. The wrist menu's Voice tab sets your microphone and each
   player's volume. Heads jerk around while people talk. See [Proximity voice](#proximity-voice).
 - **Knockback** — Punches and melee weapons knock players back, from each other and from
   enemies. The options can turn it off or add a comfort vignette.
@@ -1223,7 +1227,8 @@ Open the wrist menu and pick the **Voice** tab.
   what you hear and nobody else's game. They last until you leave the room.
 
 A player's head jerks around while they talk, even if you muted them. Voices
-fade with distance and stop at 20 m. The mod keeps your
+fade with distance and stay very faint across the whole map. Walls, closed doors
+and other rooms muffle them, by the game's own rule for its characters. The mod keeps your
 microphone open while you are in a room, because opening it stops the game for
 up to a second. Changing microphones causes one such stop. It sends sound only while you talk. The host
 receives all transmitted audio and relays it. Room traffic is unencrypted.
@@ -1236,7 +1241,7 @@ The lab scripts are listen-only. Add `-Voice PushToTalk` to talk, or
 
 Plain Pair exchanges synthetic tones without microphone access or playback.
 On two headsets check that speech follows the speaker's head, fades with
-distance and stops beyond 20 m. Check push-to-talk release and focus loss.
+distance and sounds muffled behind a closed door. Check push-to-talk release and focus loss.
 Actual microphone capture, audible output and button conflicts need live tests.
 
 ## Two-PC headset check

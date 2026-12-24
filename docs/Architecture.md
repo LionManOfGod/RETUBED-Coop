@@ -1392,7 +1392,7 @@ at offsets 32 and 36 and 60 bytes of audio at 40. There are no retries.
 Each stream has a 32-packet replay window and an eight-frame burst budget
 refilling at 50 Hz. Receivers check the bound sender, frame age and recent
 tracking. Guests submit to the host, which forwards only to other players
-within 20 m of the sender. Distance also gates local decoding. The host
+at any distance. The listener sets the loudness from the distance. The host
 can relay a nearby pair even if the host is elsewhere. Combat allows
 standing and downed senders. This transport provides no confidentiality.
 

@@ -83,14 +83,15 @@ namespace RetubedCoop
             if (wounds.TryGetValue(id, out var list)) foreach (var (at, amount) in list) view.Wound(at, amount, false);
         }
 
-        // The respawner machine's burst and sound, for a player who comes out of it in
-        // another game. The machine here has only served this player.
+        // The respawner machine squeezes out a player who comes out of it in another game,
+        // with its burst and sound. The machine here has only served this player.
         private void ShowArrivals(long now)
         {
             if (arriving.Count == 0) return;
             foreach (var id in arriving.Keys.ToArray())
             {
                 if (now > arriving[id] || !avatars.TryGetValue(id, out var markers)) { arriving.Remove(id); continue; }
+                if (!viewsByPlayer.TryGetValue(id, out var view) || !view.HasBody) continue;
                 SosigExtruder machine = null;
                 float best = 8 * 8;
                 foreach (var candidate in SosigExtruder.All)
@@ -110,7 +111,10 @@ namespace RetubedCoop
                 var sound = (EventReference)AccessTools.Field(typeof(SosigExtruder), "playerExtrudeSound").GetValue(machine);
                 var place = (Transform)AccessTools.Field(typeof(SosigExtruder), "extruderPosition").GetValue(machine);
                 if (!sound.IsNull) Singleton<global::Audio>.I.PlaySound(sound, (place ? place : machine.transform).position);
-                Logger.LogInfo($"Player arrived at {machine.name}. burst={(bool)burst} sound={!sound.IsNull}");
+                // As long as the game takes for its own characters.
+                float seconds = Mathf.Clamp((float)AccessTools.Field(typeof(SosigExtruder), "sosigExtrudeDuration").GetValue(machine), 1.2f, 3);
+                view.Emerge(place ? place : machine.transform, seconds);
+                Logger.LogInfo($"Player arrived at {machine.name}. burst={(bool)burst} sound={!sound.IsNull} seconds={seconds}");
             }
         }
     }

@@ -9,9 +9,9 @@ namespace RetubedCoop
 {
     internal enum MicMode { Off, HoldLeftStick, AlwaysOn }
 
-    internal sealed class ProximityVoice : IDisposable
+    internal sealed partial class ProximityVoice : IDisposable
     {
-        private sealed class Speaker : IDisposable
+        private sealed partial class Speaker : IDisposable
         {
             public readonly VoiceStream Stream = new VoiceStream();
             private readonly AudioSource source;
@@ -33,11 +33,12 @@ namespace RetubedCoop
                 source.playOnAwake = false;
                 source.spatialBlend = 1;
                 source.dopplerLevel = 0;
-                source.rolloffMode = AudioRolloffMode.Linear;
-                source.minDistance = 1.5f;
-                source.maxDistance = VoicePacket.Range;
+                // Direction comes from Unity. Loudness is set in Hear.
+                source.minDistance = 100;
+                // A voice from the side still reaches the other ear a little.
+                source.spread = 60;
                 source.loop = true;
-                clip = AudioClip.Create("Remote voice", VoicePacket.Rate, 1, VoicePacket.Rate, true, Stream.Read);
+                clip = AudioClip.Create("Remote voice", VoicePlayer.Length, 1, VoicePacket.Rate, false);
                 if (!clip) throw new InvalidOperationException("Unity audio output unavailable.");
                 source.clip = clip;
                 source.Play();
@@ -173,6 +174,7 @@ namespace RetubedCoop
                 var stream = pair.Value.Stream;
                 stream.Gain = session.VoiceGain(pair.Key);
                 stream.Update(now);
+                pair.Value.Hear(head.position, now);
                 if (trial && !audible && !passed)
                 {
                     stream.Read(pcm);

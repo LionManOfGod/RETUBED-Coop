@@ -6,12 +6,17 @@ namespace RetubedCoop
     {
         public const int Rate = 16000, Samples = 320, Milliseconds = 20;
         public const int Payload = 60, Offset = 40, Size = Offset + Payload;
-        public const float Range = 20;
+        private const float Full = 1.5f, Close = 25, Afar = 120, Faint = .07f, Faintest = .04f;
 
-        public static bool Audible(TrackedPose a, TrackedPose b)
+        // Voices reach everybody in the room. Loudness makes the far ones faint.
+        public static bool Audible(TrackedPose a, TrackedPose b) => a.IsValid && b.IsValid;
+
+        // Full beside a player, a murmur at 25 m, and never quite silent on the whole map.
+        public static float Loudness(float metres)
         {
-            float x = a.X - b.X, y = a.Y - b.Y, z = a.Z - b.Z;
-            return a.IsValid && b.IsValid && x*x + y*y + z*z < Range * Range;
+            if (metres <= Full) return 1;
+            if (metres < Close) return Faint + (1 - Faint) * (float)Math.Pow((Close - metres) / (Close - Full), 1.3);
+            return metres >= Afar ? Faintest : Faint + (Faintest - Faint) * (metres - Close) / (Afar - Close);
         }
 
         internal static void Encode(byte[] buffer, byte[] session, uint room, ulong player,

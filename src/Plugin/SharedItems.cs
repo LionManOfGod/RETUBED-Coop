@@ -316,6 +316,11 @@ namespace RetubedCoop
         internal int TrialPile(ulong owner, Side side) => views.Values.Count(v => v.State.Owner == owner && v.State.Hand == side && v.Root && v.Root.gameObject.activeInHierarchy &&
             v.Root.GetComponentsInChildren<Renderer>().Any(r => r.enabled) && items.TryGetValue(v.State.Content, out var def) && def.name.StartsWith("Round_"));
 
+        internal IEnumerable<Transform> HeldBy(ulong owner)
+        {
+            foreach (var view in views.Values) if (view.State.Owner == owner && view.Root) yield return view.Root;
+        }
+
         internal bool HasTravelStackViews(ulong owner)
         {
             int left = 0, right = 0;

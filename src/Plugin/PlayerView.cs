@@ -536,7 +536,7 @@ namespace RetubedCoop
             }
         }
 
-        public void Update(Appearance state, float blend, HeldGunView[] hands, TrackedPose[] fallen = null)
+        public void Update(Appearance state, float blend, HeldGunView[] hands, TrackedPose[] fallen = null, IEnumerable<Transform> held = null)
         {
             var head = markers[0];
             var yaw = Quaternion.Euler(0, head.eulerAngles.y, 0);
@@ -564,8 +564,12 @@ namespace RetubedCoop
                         at.rotation * Quaternion.Euler(90,0,0));
                 }
             }
+            Walk(fallen == null);
+            if (fallen != null) outlet = null;
+            ComeOut();
             Chatter();
             SyncAppearance(state,blend,hands);
+            Cover(hands,held);
         }
 
         private void SyncAppearance(Appearance state, float blend, HeldGunView[] hands)

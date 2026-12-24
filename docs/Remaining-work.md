@@ -66,6 +66,19 @@ These changes are in the code. Check each one on two PCs with headsets.
 | Held items are solid to the other player's items | Contact while both players move |
 | Hub characters follow the host's movements (packet 77) | Punching, cutting and shoving them, and talking to one while the host moves it |
 
+## Version 0.11.0 (protocol 80)
+
+Desktop pairs passed for all of these. Check each one on two PCs with headsets.
+
+| Change | Still to check |
+| --- | --- |
+| Voices across the whole map, muffled behind walls and doors | Loudness of real speech far away and through a closed door |
+| Voice playback without holes | Clear speech over a real connection |
+| Players squeezed out of the respawner | Joining, each new level, and somebody who walks off at once |
+| Footsteps and the hopping lower body | Walking, sprinting, crouching and stairs |
+
+Also open: a guest does not hear the enemies' footsteps yet.
+
 ## Version 0.10.0 (protocol 80)
 
 Desktop pairs passed for all of these. Check each one on two PCs with headsets.

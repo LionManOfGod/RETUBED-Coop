@@ -771,3 +771,20 @@ guest opposite options and compares every level.
 
 - The game's pause also empties both hands, which gave a guest's gun to the host.
 - `LivePause` opens the menu without pausing. Losing focus does nothing either.
+
+## Voices, footsteps and arrivals (0.11.0)
+
+- Unity asked the streamed voice clip for 4096 samples at a time, but at most 3200 ever
+  waited, so half of all speech was silence. `VoicePlayer` now writes a two-second loop
+  90 ms ahead of where it plays. Measured in game: silent frames went from about 45% to 0.
+- The 20 m limit is gone from the relay and the receiver. `VoicePacket.Loudness` fades to
+  7% at 25 m and 4% from 120 m. The source sits 1 m from the ear in the right direction,
+  so nothing else changes the loudness.
+- `Audio.GetOcclusionFromPlayer` with the Near group, which the game uses for characters'
+  speech, drives a low-pass filter. A wall close by barely counts there, so a solid
+  obstacle weighs more for voices.
+- `PlayerView.Walk` is `SosigBody.TickFootsteps` with the same curves and sound. The lowest
+  part follows the whole hop, the next 40%, the chest 10% and the head nothing.
+- `PlayerView.Emerge` moves the figure as `SosigExtruder` moves its characters. Hands and
+  held things stay hidden until the body is out. It also runs in the Hub for the host.
+- Trial: `RETUBED_COOP_TRIAL_GUNS=walk`.

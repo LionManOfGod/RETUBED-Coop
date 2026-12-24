@@ -839,7 +839,7 @@ static partial class Program
         c.VoiceReceived += (_,_,_,_,_) => far++;
         for (uint i = 1; i <= 3; i++)
         {
-            host.Publish(At(40, i)); a.Publish(At(0, i)); b.Publish(At(19, i)); c.Publish(At(20, i));
+            host.Publish(At(40, i)); a.Publish(At(0, i)); b.Publish(At(19, i)); c.Publish(At(300, i));
             Thread.Sleep(12);
             host.Pump(i * 20);
         }
@@ -853,8 +853,45 @@ static partial class Program
         host.Pump(75);
         Thread.Sleep(20);
         a.Pump(80); b.Pump(80); c.Pump(80);
-        Check(near == 1 && self == 0 && local == 0 && far == 0 && host.Rejected > 0 &&
+        Check(near == 1 && self == 0 && local == 1 && far == 1 && host.Rejected > 0 &&
             b.Rejected > 0, "voice routing and spoofing");
+        // Speech through the loop, as Unity plays it: a frame every 14 ms, one long stall.
+        foreach (float muffle in new[] { 0f, .5f, 1f })
+        {
+            var speech = new VoiceStream();
+            var player = new VoicePlayer();
+            var encode = new VoiceEncoder();
+            var heard = new System.Collections.Generic.List<float>();
+            long sent = 0;
+            int at = 0;
+            for (long now = 0; now < 6000; now += now == 2002 ? 150 : 14)
+            {
+                for (; sent * 20 <= now && now < 4000; sent++)
+                {
+                    for (int i = 0; i < samples.Length; i++)
+                        samples[i] = .2f * (float)Math.Sin(2 * Math.PI * 2500 * (sent * 320 + i) / VoicePacket.Rate);
+                    speech.Insert((uint)sent, encode.Encode(samples), 0, now);
+                }
+                speech.Update(now);
+                player.Fill(speech, at % VoicePlayer.Length, muffle);
+                for (int target = (int)((now + 14) * 16); at < target; at++) heard.Add(player.Sound[at % VoicePlayer.Length]);
+            }
+            float Peak(int from, int to) { float most = 0; for (int i = from; i < to; i++) most = Math.Max(most, Math.Abs(heard[i])); return most; }
+            int gaps = 0;
+            for (int from = 300 * 16; from < 3900 * 16; from += 160) if (Peak(from, from + 160) < Peak(0, heard.Count) * .3f) gaps++;
+            float loud = Peak(500 * 16, 1900 * 16);
+            Check(gaps <= 20, "speech without holes " + gaps);
+            Check(Peak(4300 * 16, heard.Count) == 0, "speech does not repeat");
+            Check(muffle == 0 ? loud > .15f : muffle == 1 ? loud < .03f && loud > .001f : loud < .14f && loud > .03f, "muffled speech " + loud);
+        }
+        float before = 1;
+        for (float m = 0; m < 400; m += .5f)
+        {
+            float loud = VoicePacket.Loudness(m);
+            Check(loud <= before && loud > 0 && before - loud < .05f, "voice fades evenly");
+            before = loud;
+        }
+        Check(VoicePacket.Loudness(1) == 1 && VoicePacket.Loudness(26) < .08f && before == .04f, "voice stays faint across the map");
         Console.WriteLine("PASS Opus, loss concealment, jitter, replay, proximity and guest-to-guest voice");
     }
 

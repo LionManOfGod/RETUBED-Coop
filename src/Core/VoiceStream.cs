@@ -50,6 +50,7 @@ namespace RetubedCoop
         public int Decoded { get; private set; }
         public int Concealed { get; private set; }
         public int Invalid { get; private set; }
+        internal int Queued { get { lock (ring) return queued; } }
 
         public VoiceStream()
         {
