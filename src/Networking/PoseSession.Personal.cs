@@ -121,7 +121,7 @@ namespace RetubedCoop
             }
             else if ((side == 0 ? look.LeftStack : look.RightStack) > 0) return false;
             if ((side == 0 ? frame.LeftGrip : frame.RightGrip).Id != 0 ||
-                frame.RescueHand == (side == 0 ? Side.Left : Side.Right)) return false;
+                frame.Rescues(side == 0 ? Side.Left : Side.Right)) return false;
             uint gun = side == 0 ? frame.LeftGun.Item : frame.RightGun.Item;
             if (stack) return gun == 0;
             if (gun != 0) return gun == content;
@@ -176,7 +176,7 @@ namespace RetubedCoop
         {
             bool Matches(HeldGun gun, Grip grip, Side side)
             {
-                if (grip.Id != 0 || frame.RescueHand == side || gun.Token != shot.Token ||
+                if (grip.Id != 0 || frame.Rescues(side) || gun.Token != shot.Token ||
                     gun.Item != shot.Weapon) return false;
                 // A current private record can contradict the hand. Older records
                 // may still describe a holster or the opposite hand before a draw.

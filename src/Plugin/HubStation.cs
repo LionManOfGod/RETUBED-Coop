@@ -124,6 +124,7 @@ namespace RetubedCoop
         internal RoomBrowser.Room RoomAt(int action) =>
             action >= FirstRoom && action < FirstRoom + RoomRows ? rows[action - FirstRoom] : null;
 
+        internal bool Front => !networkPage && !keypad && !roomPage;
         internal bool AppInstalled { get; private set; }
         internal bool NetworkBusy { get; set; }
         internal bool NeedsRefresh { get; set; }

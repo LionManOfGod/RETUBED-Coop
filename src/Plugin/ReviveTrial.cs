@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Footlong;
 using Footlong.Damage;
 using UnityEngine;
@@ -9,7 +10,7 @@ namespace RetubedCoop
     // Disposable two-process test. Script desktop poses and damage.
     internal sealed class ReviveTrial
     {
-        internal bool Squeezing, Captured;
+        internal bool Squeezing, SqueezingRight, Captured;
         private int stage;
         private long started;
         private long settled;
@@ -84,6 +85,7 @@ namespace RetubedCoop
 
         internal void BeforeGate(Player player, CombatItems items, Life phase)
         {
+            helper = player;
             if (phase != Life.Down || checkedDown || probe) return;
             var hand = player.RightInteractionHand;
             probe = Items.SpawnItem(items.TrialItem("extref://footlong.base/M1911A1_7rd_Magazine"),
@@ -131,9 +133,125 @@ namespace RetubedCoop
             Debug.Log("[CoopTrial] PASS downed movement and pickup blocked, grab restored on revive.");
         }
 
+        private Player helper;
+        private Interactable club;
+        private long bodyAt, swingAt;
+        private Vector3 heldFrom;
+        private int carryStep;
+        private bool untracked, fell;
+        private Vector3 letGo;
+        private bool fewer;
+
+        // Lifts the body and pulls it along, lets go, and wakes them with a hammer.
+        private Vector3 Rescue(TrackedPose[] body)
+        {
+            long now = (long)(Time.unscaledTime * 1000);
+            var chest = new Vector3(body[2].X, body[2].Y, body[2].Z);
+            if (bodyAt == 0) { bodyAt = now + 1500; carryStep = 0; }
+            long spent = now - bodyAt;
+            if (now >= leftNote) { leftNote = now + 400; Debug.Log($"[Carry] t={spent} body={string.Join(" ", body.Select(b => $"({b.X:F2},{b.Y:F2},{b.Z:F2})"))} from={heldFrom:F2}"); }
+            // The real glove goes along, above the chest where a hand would be.
+            var arm = helper.LeftInteractionHand;
+            if (carryStep < 3)
+            {
+                AvatarSource.PrepareDesktopHands(helper);
+                if (!untracked) { untracked = true; if (arm.collider) arm.collider.gameObject.SetActive(false); arm.collider = null; GunTrial.Untrack(arm); }
+                GunTrial.Wave(arm, chest + Vector3.up * .25f, Quaternion.Euler(60, 90, 0));
+            }
+            if (!fell && spent > -200)
+            {
+                fell = true;
+                Debug.Log($"[Fall] thuds={FallenBody.Thuds} fastest={FallenBody.Fastest:F1} m/s blow={PresencePlugin.LastShove} stars={PresencePlugin.StarsLeft}.");
+                if (FallenBody.Thuds == 0 || FallenBody.Fastest < 1.5f || FallenBody.Fastest > 8) throw new InvalidOperationException("The body did not fall like a body.");
+                if (PresencePlugin.StarsLeft != Stars.Most) throw new InvalidOperationException($"{PresencePlugin.StarsLeft} stars over a player who just went down.");
+                var crown = new GameObject("Trial crown").transform;
+                crown.position = new Vector3(body[3].X, body[3].Y + .35f, body[3].Z);
+                StashPanel.Capture(crown.position + new Vector3(.9f, .35f, -.6f), crown, "stars.png");
+                UnityEngine.Object.Destroy(crown.gameObject);
+                Debug.Log("[CoopTrial] PASS the body fell with a thud, under all its stars.");
+            }
+            if (spent < 0) { heldFrom = chest; Squeezing = false; return chest; }
+            Squeezing = spent < 5250;
+            SqueezingRight = spent > 2700 && Squeezing;
+            float Way(int from, int time) => Mathf.Clamp01((spent - from) / (float)time);
+            // One hand pulls, two hands lift, and then both swing and let go.
+            var goal = heldFrom + new Vector3(0, .35f, -.5f) * Way(700, 1500) + Vector3.up * .6f * Way(3000, 1000) + Vector3.back * Way(5000, 250);
+            if (spent > 2600 && carryStep == 0)
+            {
+                float moved = Vector3.Distance(chest, heldFrom);
+                if (moved < .3f) throw new InvalidOperationException($"The body did not follow the hand: {moved:F2} m.");
+                if (BodyHold.Shown > 0 && helper.LeftInteractionHand.animator.GrabbingPoint)
+                {
+                    var glove = helper.LeftInteractionHand.animator.GrabbingPoint.transform.position;
+                    if (body.Min(b => Vector3.Distance(glove, new Vector3(b.X, b.Y, b.Z))) > .4f) throw new InvalidOperationException($"The glove at {glove} is not on the body.");
+                    Debug.Log($"[CoopTrial] PASS the glove takes the grip of an enemy ({BodyHold.Grip.Length}), sounds={BodyHold.Heard}.");
+                }
+                else throw new InvalidOperationException("The glove did not close on the body.");
+                // Without a headset the game switches the hands off. Its own posing runs here for the picture.
+                var hold = helper.LeftInteractionHand.animator;
+                var woken = new System.Collections.Generic.List<GameObject>();
+                for (var t = hold.transform; t && t != helper.transform; t = t.parent) if (!t.gameObject.activeSelf) woken.Add(t.gameObject);
+                Debug.Log($"[Carry] gloves={hold.WearingGloves} grab={hold.GrabbingPoint} hands={UnityEngine.Object.FindObjectsByType<Gloves>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length}");
+                foreach (var o in woken) o.SetActive(true);
+                if (hold.FreePose == null) AccessTools.PropertySetter(typeof(HandAnimator), "FreePose").Invoke(hold, new object[] { new HandPose(hold.hand) });
+                AccessTools.Method(typeof(HandAnimator), "Update").Invoke(hold, null);
+                for (int i = 0; i < 20; i++) AccessTools.Method(typeof(HandAnimator), "UpdateHand").Invoke(hold, null);
+                var glovePalm = hold.WearingGloves.GetBone(hold.hand, 1);
+                var spine = (new Vector3(body[3].X, body[3].Y, body[3].Z) - chest).normalized;
+                float off = Vector3.ProjectOnPlane(glovePalm.position - chest, spine).magnitude;
+                var side = Vector3.Cross(spine, Vector3.up).normalized;
+                Debug.Log($"[Carry] The glove is {off:F2} m from the spine, {Vector3.Distance(glovePalm.position, chest):F2} m from the chest, the hand {Vector3.Distance(hold.GetUnanimatedPalmPosition(), chest):F2} m. Switched on: {string.Join(",", woken.Select(o => o.name))}.");
+                StashPanel.Capture(glovePalm.position + Vector3.ProjectOnPlane(glovePalm.position - chest, spine).normalized * .55f + side * .45f, glovePalm, "holding.png");
+                foreach (var o in woken) o.SetActive(false);
+                if (off > .35f) throw new InvalidOperationException("The glove is not on the body.");
+                Debug.Log($"[CoopTrial] PASS carried the body {moved:F2} m.");
+                carryStep = 1;
+            }
+            if (spent > 4900 && carryStep == 1)
+            {
+                float up = chest.y - heldFrom.y;
+                if (up < .5f) throw new InvalidOperationException($"Two hands lifted the body {up:F2} m.");
+                Debug.Log($"[CoopTrial] PASS two hands lifted the body {up:F2} m.");
+                carryStep = 2;
+            }
+            if (Squeezing) return goal;
+            if (carryStep == 2) { carryStep = 3; letGo = chest; }
+            if (carryStep == 3)
+            {
+                if (spent < 6300) return chest;
+                float flew = Vector3.ProjectOnPlane(chest - letGo, Vector3.up).magnitude;
+                if (flew < .2f || helper.LeftInteractionHand.animator.GrabbingPoint) throw new InvalidOperationException($"The body flew {flew:F2} m.");
+                Debug.Log($"[CoopTrial] PASS the body flew {flew:F2} m after the hands let go.");
+                carryStep = 4;
+                swingAt = now + 900;
+            }
+            var hand = helper.LeftInteractionHand;
+            AvatarSource.PrepareDesktopHands(helper);
+            if (!club)
+            {
+                GunTrial.Wave(hand, chest + Vector3.up * .9f, Quaternion.identity);
+                club = Items.SpawnItem(GunTrial.Named(GunTrial.Club), hand.ControllerRefTransform().position, Quaternion.identity).GetComponent<Interactable>();
+                hand.ForceGrab(club);
+                swingAt = now + 700;
+                return chest;
+            }
+            hand.doNotDrop.Set(1);
+            if (PresencePlugin.StarsLeft < Stars.Most && !fewer)
+            {
+                fewer = true;
+                if (PresencePlugin.StarsLeft < 1) throw new InvalidOperationException("One blow took all the stars.");
+                Debug.Log($"[CoopTrial] PASS a blow left {PresencePlugin.StarsLeft} stars.");
+            }
+            if (now - swingAt > 700) swingAt = now + 500;
+            GunTrial.Wave(hand, chest + Vector3.up * (.9f - .9f * Mathf.Clamp01((now - swingAt) / 200f)), Quaternion.identity);
+            return chest;
+        }
+
+        private long leftNote;
+
         public PoseFrame Reach(PoseFrame frame, PoseSession session, bool guest, Func<ulong,TrackedPose[]> bodyFor)
         {
-            Squeezing = false;
+            Squeezing = SqueezingRight = false;
             // Desktop camera height may put the chest under the raised spawn platform.
             var origin = new Vector3(frame.Head.X, frame.Head.Y, frame.Head.Z);
             var point = origin + (guest ? new Vector3(-.6f, 0, -.53f) : Vector3.zero);
@@ -147,11 +265,21 @@ namespace RetubedCoop
                 var body = bodyFor(entry.Key);
                 if (body == null) continue;
                 var h = body[2];
-                if (h.Y > point.y - .95f) continue;
-                var crouched = new TrackedPose(point.x, point.y - .65f, point.z, 0,0,0,1);
-                var hand = new TrackedPose(h.X, h.Y, h.Z, 0, 0, 0, 1);
-                Squeezing = true;
-                return new PoseFrame(frame.Sequence, frame.TimeMilliseconds, crouched, hand, crouched);
+                if (bodyAt == 0 && h.Y > point.y - .95f || !helper) continue;
+                var at = Rescue(body);
+                // The helper steps along, an arm's length from the body.
+                var stand = Vector3.MoveTowards(new Vector3(at.x, point.y - .65f, at.z), new Vector3(point.x, point.y - .65f, point.z), .8f);
+                var crouched = new TrackedPose(stand.x, stand.y, stand.z, 0,0,0,1);
+                var hand = new TrackedPose(at.x, at.y, at.z, 0, 0, 0, 1);
+                return new PoseFrame(frame.Sequence, frame.TimeMilliseconds, crouched, hand, SqueezingRight ? new TrackedPose(at.x + .1f, at.y, at.z, 0, 0, 0, 1) : crouched);
+            }
+            bodyAt = 0;
+            if (club)
+            {
+                helper.LeftInteractionHand.doNotDrop.Reset();
+                helper.LeftInteractionHand.ForceDrop();
+                UnityEngine.Object.Destroy(club.gameObject);
+                club = null;
             }
             return frame;
         }
@@ -166,7 +294,7 @@ namespace RetubedCoop
         public bool Done(long now, Player player, Squad.Member local, RemoteTarget remote, PoseSession session)
         {
             if (started == 0) started = now;
-            if (now - started > 30000) throw new TimeoutException($"Revive trial stalled at {stage}");
+            if (now - started > 60000) throw new TimeoutException($"Revive trial stalled at {stage}");
             if (player.IsDead) throw new InvalidOperationException("Solo death triggered.");
             float restored = 1;
             if (remote == null)
@@ -176,8 +304,8 @@ namespace RetubedCoop
                     if (!session.LocalHealth.HasValue ||
                         !session.HealthStates.TryGetValue(entry.Key, out var host)) return false;
                     var mine = session.LocalHealth.Value;
-                    sawHostProgress |= host.Phase == Life.Down && host.Progress >= 2400;
-                    sawGuestProgress |= mine.Phase == Life.Down && mine.Progress >= 2400 && player.CurrentHealth == 1;
+                    sawHostProgress |= host.Phase == Life.Down && host.Progress >= 800;
+                    sawGuestProgress |= mine.Phase == Life.Down && mine.Progress >= 800 && player.CurrentHealth == 1;
                     sawHostRecovery |= sawHostProgress && host.Phase == Life.Standing && host.Health == restored;
                     if (sawHostRecovery && !triggered && mine.Phase == Life.Standing)
                     {

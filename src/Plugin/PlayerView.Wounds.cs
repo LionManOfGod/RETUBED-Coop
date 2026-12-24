@@ -21,7 +21,7 @@ namespace RetubedCoop
         internal static int Painted, OwnPainted;
 
         // The point is relative to the head, where the wound was made.
-        internal void Wound(Vector3 fromHead, float amount, bool fresh = true)
+        internal void Wound(Vector3 fromHead, float amount, bool fresh = true, float left = 1)
         {
             if (!HasBody || skins.Count == 0 || !Singleton<Settings>.I) return;
             if (!damage)
@@ -48,10 +48,66 @@ namespace RetubedCoop
             var surface = skeleton.ClosestPointOnSosigSurface(at);
             // PlayerMirrorBody.PlayerTakeDamage
             float size = Mathf.Clamp01((amount - 1) / 99), strength = Mathf.Clamp(amount / 5, 0, 2);
+            if (left < 1) strength = Mathf.Min(1, strength) * left;
             damage.AddDamage(surface, size * .39f + .01f, strength, strength, 0);
             Wounds++;
             Painted++;
             if (fresh) Spray(surface, size);
+        }
+
+        internal static int Faded;
+        internal float Marks => damage && damage.DamageMap ? Brightness(damage.DamageMap) : 0;
+
+        // The marks stay where they are and lose this much of their strength.
+        internal void Fade(float left)
+        {
+            if (damage) Fade(damage, left);
+        }
+
+        private static Material dimmer;
+        private static void Fade(SosigDamageRenderer painter, float left)
+        {
+            if (!painter.DamageMap) return;
+            Faded++;
+            if (left <= 0) { painter.ResetDamage(); return; }
+            if (!dimmer)
+            {
+                var shader = Shader.Find("Hidden/Internal-Colored");
+                if (!shader) return;
+                dimmer = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                // What is there, times the alpha of what is drawn.
+                dimmer.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.Zero);
+                dimmer.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                dimmer.SetInt("_Cull", 0);
+                dimmer.SetInt("_ZWrite", 0);
+                dimmer.SetInt("_ZTest", (int)UnityEngine.Rendering.CompareFunction.Always);
+            }
+            var before = RenderTexture.active;
+            RenderTexture.active = painter.DamageMap;
+            GL.PushMatrix();
+            try
+            {
+                dimmer.SetPass(0);
+                GL.LoadOrtho();
+                GL.Begin(GL.QUADS);
+                GL.Color(new Color(0, 0, 0, left));
+                GL.Vertex3(0, 0, 0); GL.Vertex3(0, 1, 0); GL.Vertex3(1, 1, 0); GL.Vertex3(1, 0, 0);
+                GL.End();
+            }
+            finally { GL.PopMatrix(); RenderTexture.active = before; }
+        }
+
+        private static float Brightness(RenderTexture map)
+        {
+            var before = RenderTexture.active;
+            var copy = new Texture2D(map.width, map.height, TextureFormat.RGBA32, false, true);
+            try
+            {
+                RenderTexture.active = map;
+                copy.ReadPixels(new Rect(0, 0, map.width, map.height), 0, 0);
+                return copy.GetPixels().Sum(c => c.r);
+            }
+            finally { RenderTexture.active = before; Object.Destroy(copy); }
         }
 
         // Players have no mustard of their own. The burst makes the hit easy to notice.
@@ -94,6 +150,12 @@ namespace RetubedCoop
         {
             foreach (var material in paintedMaterials) if (material) Object.Destroy(material);
             paintedMaterials.Clear();
+        }
+
+        internal static void FadeOwn(float left)
+        {
+            foreach (var mirror in Object.FindObjectsByType<PlayerMirrorBody>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (mirror.damageRenderer) Fade(mirror.damageRenderer, left);
         }
 
         // This player's own figure in the wrist menu and in mirrors.

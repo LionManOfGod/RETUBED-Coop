@@ -83,10 +83,10 @@ namespace RetubedCoop
             {
                 if (now < rebindUntil)
                 {
-                    TryRebind(ref returnLeft,Side.Left,gripLeft,!active || helping == Side.Left ||
+                    TryRebind(ref returnLeft,Side.Left,gripLeft,!active || PoseFrame.Covers(helping,Side.Left) ||
                         waitLeft || contactLeft.Active || frame.LeftGun.Item != 0 ||
                         player.LeftInteractionHand.IsHoldingSomething,ref left,right,now);
-                    TryRebind(ref returnRight,Side.Right,gripRight,!active || helping == Side.Right ||
+                    TryRebind(ref returnRight,Side.Right,gripRight,!active || PoseFrame.Covers(helping,Side.Right) ||
                         waitRight || contactRight.Active || frame.RightGun.Item != 0 ||
                         player.RightInteractionHand.IsHoldingSomething,ref right,left,now);
                 }

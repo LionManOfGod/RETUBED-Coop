@@ -337,6 +337,7 @@ namespace RetubedCoop
             RetryPress(now);
             RetryStrikes(now);
             RepeatEvents(now);
+            UpdateShirts(now);
             TickTravel(now);
             TickBay(now);
             TickPings(now);
@@ -379,6 +380,12 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == 77) return ReceiveActor(length,now);
             if (length >= 4 && incoming[3] == 78) return ReceiveWound(length);
             if (length >= 4 && incoming[3] == 79) return ReceiveKnock(source,length);
+            if (length >= 4 && incoming[3] == 83) return ReceiveBlueprints(source,length);
+            if (length >= 4 && incoming[3] == 84) return ReceiveGuide(length);
+            if (length >= 4 && incoming[3] == 85) return ReceiveGuideAsk(source,length);
+            if (length >= 4 && incoming[3] == 86) return ReceiveShirtNews(source,length);
+            if (length >= 4 && incoming[3] == 87) return ReceiveShirtAsk(source,length);
+            if (length >= 4 && incoming[3] == 88) return ReceiveShirtPiece(source,length);
             if (length >= 4 && incoming[3] == 80) return ReceiveUpgrades(length);
             if (length >= 4 && incoming[3] == 44) return ReceiveBody(length,now);
             if (length >= 4 && incoming[3] == 43) return ReceiveHazard(source, length, now);

@@ -22,7 +22,7 @@ namespace RetubedCoop
 
         public bool IsValid => Phase <= Life.Wiped &&
             (Phase == Life.Standing ? Health > 0 && Health <= 100000 : Health == 0) &&
-            (Phase == Life.Down ? Remaining > 0 && Remaining <= Squad.BleedMs && Progress < Squad.ReviveMs
+            (Phase == Life.Down ? Remaining > 0 && Remaining <= Squad.BleedMs && Progress < Squad.WakeFull
                                 : Remaining == 0 && Progress == 0);
 
         public bool Encode(byte[] buffer, byte[] session, uint room, ulong recipient)

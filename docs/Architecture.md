@@ -667,7 +667,7 @@ Both patches are removed with the local incapacitation controls.
 Health snapshots are 52 bytes. Type 2 uses the stream ID of the player whose
 health is reported. Offsets 32 and 36 hold a uint32 revision and binary32
 absolute health. Offsets 40, 44 and 48 hold uint32 life phase, bleed time
-remaining and revive progress in milliseconds. Only the host broadcasts
+remaining in milliseconds and waking progress in hundredths of a point of damage (4000 wakes). Only the host broadcasts
 these, on phase or health change and every 150 ms. Guests check the host
 endpoint, session, room, tracked subject, values and per-player revision.
 The host retains health across tracking stalls for the same stream ID.
@@ -766,21 +766,36 @@ carryover is skipped. Each client replaces its socket and squad, then
 binds the original player profile to the same campaign slot. Station
 hosts resume discovery using the same six-digit code.
 
-The host simulates four linked body sections under gravity with distance
-and bend constraints, sweeping each section against the level. Type 44
+The host simulates four linked body sections. Type 44
 sends the fallen player's ID, sequence and four world poses (148 bytes)
 to every guest every 50 ms, including the fallen player, who sees their own
 body. The mirror skeleton follows these links.
 The downed player's headset remains under local tracking.
 
-To revive, hold grip anywhere along the body with a free hand for three seconds.
-The host measures from the hand to the line through the four sections. It takes
-hold within 45 cm and keeps hold within 65 cm. It also checks the selected
-player, 1.5 m arm reach,
-line of sight and fresh tracking within 250 ms. Only one helper counts.
-Releasing, switching hands or helpers, losing contact or stale tracking
-resets progress. Revival gives 1 HP. The original bleed deadline continues
-through tracking loss.
+The body is four capsules of 10, 10, 30 and 11 kg with the joints of an enemy. The host
+runs them as rigid bodies on layer 0, and guests move kinematic copies along with the
+packets. It starts with the player's own speed, the twist of an enemy that goes limp and
+the last blow of the past 600 ms: the impulse of a melee hit, or 120 Ns times the share of
+full health for other damage.
+
+A free hand that closes on the body holds it. The host takes hold within 32 cm of
+the body's middle line, after checking 1.5 m arm reach, line of sight and tracking
+within 250 ms. Byte 325 of a pose has the hands in bits 0 and 1 and the strength
+effect in bit 4. Each hand pulls its nearest section with at most 100 m/s², or 500 with
+the strength effect, as the game does with a limp enemy. A section more than 1 m from its
+hand is lost until the hand lets go. On release, the body keeps its speed. While held off, the fallen player's own controller moves
+toward the body, and teleports to a free spot beside it if it cannot follow.
+
+Blunt blows on the body wake its player. The striker's game measures the blow and sends a
+knock (type 79) of kind Wake. The host relays it to the fallen player, checks that the
+striker stands within 3 m, and adds the damage, 25 at most for one blow. At 40 the player
+wakes with 1 HP. Blows from several players add up, and the total lasts until the player
+wakes or bleeds out.
+
+Type 83 carries up to 256 blueprint IDs after a uint32 sequence and count. A player sends
+their uploads, or all their blueprints with the share button. The host relays them. Each
+player adds the ones that are missing to their own save. It is sent again after .7 and 2.5
+seconds, since learning one twice changes nothing.
 
 On departure to a new facility, the host packs eligible gear before
 resetting life states. With a connected survivor, the host restores downed
@@ -1377,7 +1392,7 @@ ignore snapshots with the wrong reader count.
 Each session keeps a local set of muted player IDs. The host relays
 eligible voice whatever its own mute says. A muted voice is still received and
 decoded at zero gain, because its loudness moves the speaker's head. The wrist
-menu's Voice page sets mute and a volume of 0 to 200% per player. The right-ear gesture selects the closest head to the direction
+menu's Co-op page sets mute and a volume of 0 to 200% per player. The right-ear gesture selects the closest head to the direction
 of gaze within ten degrees. A button release on that target arms the next
 press. Moving away, changing targets or losing focus disarms the control.
 
@@ -2260,3 +2275,50 @@ wounds per player to paint again on a rebuilt body.
   than 50 cm.
 - Each game plays the respawner's burst and sound when another player appears
   near it, on joining and on each level.
+
+### The guide in the Hub
+
+`Guide` spawns a native friendly character from a copy of the Foremeat profile without outfit,
+equipment or behaviors, then adds the stand behavior. Every PC has its own copy. The host's
+`HubActors` moves it, under the key `co-op guide`. Without a session, each PC decides for itself.
+
+Message 84 carries his line, a line count, whether he is down and the waking progress, on every
+change and every half second. A guest sends message 85 with a choice. Without word from the host
+for 4 seconds, a guest's copy acts alone. A blow counts as much as on a downed player. Harmony
+prefixes keep wounds, breaks and native speech away from this one character.
+
+His meshes follow a second `SosigSkeleton`, so `Chatter` can shake the shown head without moving
+the real one. The skeleton must stand where the native one does, because bone matrices are
+relative to it.
+
+`GuideVoice` reads `guide-voice/<line>.wav` beside the plugin, then the recordings inside it. A
+line can have takes `-2` to `-9`. Without a recording only the text shows. Automatic updates
+may replace the plugin's folder, so finished recordings belong in `assets/guide`.
+
+The question about the shirt is off. It needs a `shop.txt` in the build with an answer, an address and a
+button text. The button then calls `Application.OpenURL` on the PC of the player who pressed it.
+
+### The guide's shirt
+
+`GuideShirt` registers one extra `ItemDef`, `extref://lionmanofgod.coop/Item/Outfit_Guide`, after
+the game has loaded its items. It uses copies of the default outfit's prefabs with the game's
+T-shirt, turns the default trousers into gray jeans, and draws `assets/guide` onto the cloth in UV space at startup. It has no
+price or blueprint. Without the mod, a save skips the item.
+
+### Custom clothes
+
+`Clothes` watches the folder and joins the pictures into one 1536x1068 JPG: shirt front and back on
+top, then rig and backpack, each as colors and as a transparency map. One byte before it says
+which parts exist. The limit is 300 KB. A receiver checks the size in the JPG header before unpacking.
+
+Message 86 tells everybody each second which picture an owner has, by hash. It stays silent for players who
+never had one. Whoever misses it asks for up to 16 pieces of 1000 bytes with message 87, and gets
+them in message 88. Guests only talk to the host, which passes on complete pictures.
+
+`GuideShirt.Tailor` prints the shirt in UV space. `PlayerView.Tailor` swaps it for the parts of an
+outfit above the waist. `GearPrint` works on any rig or backpack: the triangles that face the
+viewer become a mesh of their own, whose textures, bumps included, are redrawn from that side with
+the picture on top. `MirrorClothes` does the same on the game's mirror bodies.
+
+The game has a fault there. Clothes put on a mirror body while its mirror is off keep listening to
+the wearable slots after removal, and taking off a rig then throws. `MirrorClothes.Guard` skips them.

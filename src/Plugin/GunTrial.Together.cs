@@ -10,7 +10,7 @@ namespace RetubedCoop
     // that enemy, and the players take a knife out of each other's hands.
     internal sealed partial class GunTrial
     {
-        private const string Knife = "M3TrenchKnife", Club = "Hammer";
+        internal const string Knife = "M3TrenchKnife", Club = "Hammer";
         private readonly bool together = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") == "together";
         internal EnemyReplication Enemies;
         private Sosig dummy;

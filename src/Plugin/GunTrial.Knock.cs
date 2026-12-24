@@ -86,7 +86,7 @@ namespace RetubedCoop
         }
 
         // Moves the whole controller, as a headset does. The game measures a swing there.
-        private static void Wave(InteractionHand hand, Vector3 at, Quaternion turn)
+        internal static void Wave(InteractionHand hand, Vector3 at, Quaternion turn)
         {
             var center = hand.ControllerRefTransform();
             var whole = hand.velocityEstimator.transform;

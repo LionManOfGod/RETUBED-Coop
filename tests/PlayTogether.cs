@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Net;
@@ -188,6 +189,54 @@ static partial class Program
         }
         hit.Damage = -1;
         Check(!a.PublishKnock(hit),"negative damage");
+        hit.Damage = 9;
+        hit.Kind = KnockKind.Wake;
+        Check(a.PublishKnock(hit),"a waking blow");
+        Run();
+        Check(got.Count == 2 && got[0].Who == 0 && got[1].Who == 2 && got.All(g => g.From == a.LocalId && g.Knock.Equals(hit)),"the host counts it and the downed guest hears it");
+        got.Clear();
+        hit.Victim = host.LocalId;
+        a.PublishKnock(hit);
+        Run();
+        Check(got.Count == 1 && got[0].Who == 0,"a waking blow on the host counts once");
+        got.Clear();
+        var learned = new List<(int Who, ulong From, uint[] Items)>();
+        for (int i = 0; i < 3; i++) { int who = i; all[i].BlueprintsReceived += (from,ids) => learned.Add((who,from,ids)); }
+        Check(!a.PublishBlueprints(new uint[0]) && a.PublishBlueprints(new uint[] { 5, 6, 7 }),"blueprints");
+        Run();
+        Check(learned.Count == 2 && learned.Select(l => l.Who).OrderBy(w => w).SequenceEqual(new[] { 0, 2 }) &&
+            learned.All(l => l.From == a.LocalId && l.Items.SequenceEqual(new uint[] { 5, 6, 7 })),"everybody else learns a guest's blueprints once");
+        learned.Clear();
+        var many = Enumerable.Range(1,600).Select(i => (uint)i).ToArray();
+        Check(host.PublishBlueprints(many),"many blueprints");
+        Run();
+        foreach (int who in new[] { 1, 2 })
+            Check(learned.Count(l => l.Who == who) == 3 && learned.Where(l => l.Who == who).SelectMany(l => l.Items).OrderBy(i => i).SequenceEqual(many),"a long list arrives whole");
+        Console.WriteLine("PASS blueprints and waking blows reach everybody once");
+        var guideSeen = new List<(int Who, GuideState State)>();
+        var guideAsked = new List<(int Who, byte Choice)>();
+        for (int i = 0; i < 3; i++) { int who = i; all[i].GuideShown += state => guideSeen.Add((who,state)); all[i].GuideAsked += choice => guideAsked.Add((who,choice)); }
+        var lesson = new GuideState { Line = 3, Count = 200, Down = true, Progress = 2500 };
+        host.PublishGuide(lesson);
+        a.PublishGuide(lesson);
+        Check(a.AskGuide(2) && !a.AskGuide(PoseSession.GuideChoices) && !host.AskGuide(1),"only guests ask, and only what exists");
+        Run();
+        Check(guideSeen.Count == 2 && guideSeen.Select(g => g.Who).OrderBy(w => w).SequenceEqual(new[] { 1, 2 }) && guideSeen.All(g => g.State.Equals(lesson)),"both guests see the host's guide once");
+        Check(guideAsked.Count == 1 && guideAsked[0] == (0,(byte)2),"the host hears a guest's choice once");
+        Console.WriteLine("PASS the guide does the same for everybody");
+        var dressed = new List<(int Who, ulong From, byte[] Picture)>();
+        for (int i = 0; i < 3; i++) { int who = i; all[i].ShirtChanged += (from,data) => dressed.Add((who,from,data)); }
+        var picture = new byte[45678];
+        new Random(5).NextBytes(picture);
+        a.SetShirt(picture);
+        for (int i = 0; i < 60 && dressed.Count < 2; i++) { Run(); System.Threading.Thread.Sleep(50); }
+        Check(dressed.Count == 2 && dressed.Select(d => d.Who).OrderBy(w => w).SequenceEqual(new[] { 0, 2 }) &&
+            dressed.All(d => d.From == a.LocalId && d.Picture.SequenceEqual(picture)),"a guest's clothes reach the host and the other guest whole");
+        dressed.Clear();
+        a.SetShirt(null);
+        for (int i = 0; i < 60 && dressed.Count < 2; i++) { Run(); System.Threading.Thread.Sleep(50); }
+        Check(dressed.Count == 2 && dressed.All(d => d.Picture == null),"clothes come off again");
+        Console.WriteLine("PASS clothes travel to everybody");
         var levels = new Dictionary<uint,int> { [7] = 3, [9] = 0 };
         int changes = 0;
         a.UpgradesChanged += () => changes++;
@@ -278,11 +327,13 @@ static partial class Program
         using var friend = new PoseSession(key,1,bind,host.LocalEndpoint);
         var all = new[] {host,hurt,friend};
         var seen = new int[3];
+        var healed = new int[3];
         for (int i = 0; i < 3; i++)
         {
             int slot = i;
             all[i].Wounded += (player,x,y,z,amount) =>
             {
+                if (amount < 0) { Check(player == hurt.LocalId && x == 0 && amount == -.25f,"healing content"); healed[slot]++; return; }
                 Check(player == hurt.LocalId && x == .5f && y == -1 && z == 4 && amount == 25,"wound content");
                 seen[slot]++;
             };
@@ -308,13 +359,17 @@ static partial class Program
             host.PublishWound(id,0,value,0,1);
             host.PublishWound(id,0,0,value,1);
         }
-        foreach (float amount in new[] { float.NaN, float.PositiveInfinity, 0, -1, 100001 })
+        foreach (float amount in new[] { float.NaN, float.PositiveInfinity, 0, -1.01f, 100001 })
             host.PublishWound(id,0,0,0,amount);
+        host.PublishWound(id,.5f,0,0,-.5f);
         for (int i = 0; i < 4; i++) Pump();
         Check(seen[0] == 0 && seen[1] == 0 && seen[2] == 0,"guests cannot publish and bad wounds are dropped");
         host.PublishWound(id,.5f,-1,4,25);
         for (int i = 0; i < 6; i++) Pump();
         Check(seen[0] == 1 && seen[1] == 1 && seen[2] == 1,$"wound reaches all once ({seen[0]},{seen[1]},{seen[2]})");
+        host.PublishWound(id,0,0,0,-.25f);
+        for (int i = 0; i < 6; i++) Pump();
+        Check(healed.All(h => h == 1) && seen[0] == 1,"healing reaches all once");
         Console.WriteLine("PASS wounds from the host, once each, hurt guest included");
     }
 
@@ -378,25 +433,18 @@ static partial class Program
         // Past the last joint the distance is to that joint, not the line carried on.
         Near(Squad.Reach(At(1.7f,.15f,1),body),.5f);
 
-        bool Revived(TrackedPose head, TrackedPose hand)
+        bool Holds(TrackedPose head, TrackedPose hand)
         {
             var squad = new Squad();
-            var patient = squad.Join(1,10);
+            squad.Join(1,10).Damage(10);
             squad.Join(2,10);
-            patient.Damage(10);
-            patient.Body = body;
-            for (long now = 0; now <= Squad.ReviveMs+200; now += 100)
-            {
-                squad.Track(1,Frame(1,10),now);
-                squad.Track(2,new PoseFrame(1,10,head,hand,hand).GrabBody(1,Side.Right),now);
-                squad.Tick(now);
-            }
-            return patient.Phase == Life.Standing;
+            squad.Track(2,new PoseFrame(1,10,head,hand,hand).GrabBody(1,Side.Right),0);
+            return squad.CanHold(2,hand,body,null);
         }
         var above = At(.6f,1.2f,1.5f);
-        Check(Revived(above,At(.6f,.15f,1.5f)),"0.5 m beside the body and between joints revives");
-        Check(!Revived(above,At(.6f,.15f,1.8f)),"0.8 m is too far");
-        Check(!Revived(At(.6f,1.8f,1.5f),At(.6f,.15f,1.5f)),"hand over 1.5 m from the head");
-        Console.WriteLine("PASS revive reach along a fallen body");
+        Check(Holds(above,At(.6f,.15f,1.5f)),"0.5 m beside the body and between joints holds");
+        Check(!Holds(above,At(.6f,.15f,1.8f)),"0.8 m is too far");
+        Check(!Holds(At(.6f,1.8f,1.5f),At(.6f,.15f,1.5f)),"hand over 1.5 m from the head");
+        Console.WriteLine("PASS holding reach along a fallen body");
     }
 }

@@ -133,7 +133,7 @@ namespace RetubedCoop
         {
             if (pending.Id == 0) return;
             if (incapacitated || RestartReceipt == null || !RestartingGuest && HandExpired(now) ||
-                frame.RescueHand == side || (side == Side.Left ? frame.LeftGun : frame.RightGun).Item != 0)
+                frame.Rescues(side) || (side == Side.Left ? frame.LeftGun : frame.RightGun).Item != 0)
             {
                 Reject(ref pending,ref rejected);
                 return;

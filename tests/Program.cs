@@ -557,22 +557,36 @@ static partial class Program
         var idle = new PoseFrame(1, 1, h, hand, hand);
         var pose = idle;
         guest.Body = new[] { hand };
-        void Step(long now, bool clear = true)
+        void Step(long now)
         {
             squad.Track(1, pose, now);
             squad.Track(2, pose, now);
-            squad.Tick(now, (_, _) => clear);
+            squad.Tick(now);
         }
         uint scan = squad.StandingMember(2).InteractionRevision;
         guest.Damage(float.NaN);
         Check(guest.Health == 150, "ignore invalid damage");
         guest.Damage(200);
-        for (int i = 0; i < 1000; i += 100) Step(i);
-        Check(guest.State.Progress == 0, "hover cannot revive");
+        Step(0);
         pose = idle.GrabBody(2,Side.Right);
-        Step(1000);
-        Step(1100);
-        Check(guest.State.Progress == 100,"right hand grip");
+        for (int i = 100; i <= 5000; i += 100) Step(i);
+        Check(guest.Phase == Life.Down && guest.State.Progress == 0,"holding alone does not wake anybody");
+        var holds = squad.Holders(2,5000).ToArray();
+        Check(holds.Length == 1 && holds[0].By == 1 && holds[0].Side == Side.Right &&
+            squad.CanHold(1,holds[0].Hand,guest.Body,null) && squad.CanHold(1,holds[0].Hand,guest.Body,(_,_) => true) &&
+            !squad.CanHold(1,holds[0].Hand,guest.Body,(_,_) => false),"one hand holds, not through a wall");
+        pose = idle.GrabBody(2,PoseFrame.BothHands,true);
+        Step(5050);
+        Check(squad.Holders(2,5050).Select(o => o.Side).SequenceEqual(new[] { Side.Left, Side.Right }) && pose.Rescues(Side.Left) && pose.Rescues(Side.Right),"both hands hold");
+        Check(!new PoseFrame(1,1,h,hand,hand,rightGrip:new Grip(7,1)).GrabBody(2,PoseFrame.BothHands).IsValid && !idle.GrabBody(2,(Side)4).IsValid &&
+            !idle.GrabBody(2,Side.Left).Rescues(Side.Right) && !idle.Rescues(Side.Left),"an occupied second hand cannot hold");
+        var twoPacket = new PosePacket(1,pose);
+        var twoBytes = new byte[twoPacket.Length];
+        var twoKey = Guid.NewGuid().ToByteArray();
+        Check(twoPacket.Encode(twoBytes,twoKey,7) && PosePacket.TryDecode(twoBytes,twoBytes.Length,twoKey,7,out var two) &&
+            two.Frame.RescueHand == PoseFrame.BothHands && two.Frame.Strong && two.Frame.Patient == 2,"both hands on the wire");
+        pose = idle.GrabBody(2,Side.Right);
+        Check(!squad.Holders(2,5400).Any() && !squad.Holders(1,5000).Any(),"a stale hand lets go");
         var sessionKey = Guid.NewGuid().ToByteArray();
         for (byte button=1;button<=2;button++)
         {
@@ -600,27 +614,21 @@ static partial class Program
         Check(!PosePacket.TryDecode(grabBytes,grabBytes.Length,sessionKey,7,out _),"self revive rejected");
         Check(!new PoseFrame(1,1,h,hand,hand,rightGrip:new Grip(7,1)).GrabBody(2,Side.Right).IsValid,
             "occupied hand cannot grab body");
-        pose = idle.GrabBody(2,Side.Left);
-        Step(1200);
-        Check(guest.State.Progress == 0,"switching hands resets");
-        Step(1300);
-        pose = idle;
-        Step(1400);
-        Check(guest.State.Progress == 0,"release resets");
-        pose = idle.GrabBody(2,Side.Left);
-        for (int i = 2000; i <= 4900; i += 100) Step(i);
-        Check(guest.State.Progress == 2900 && guest.Phase == Life.Down, "revive takes three seconds");
-        Step(5000, false);
-        Check(guest.State.Progress == 0, "obstruction cancels");
-        Step(5100);
-        Step(5200);
-        squad.Tick(5500);
-        Check(guest.State.Progress == 0, "tracking stall cancels");
-        for (int i = 5600; i <= 8600; i += 100) Step(i);
-        Check(guest.Health == 1 && guest.Phase == Life.Standing, "one HP after revive");
+        foreach (float bad in new[] { 0f, -5f, float.NaN }) Check(!squad.Wake(2,1,bad),"a blow without damage");
+        Check(!squad.Wake(1,2,50) && !squad.Wake(2,2,50) && !squad.Wake(2,9,50),"only somebody standing wakes somebody down");
+        Check(!squad.Wake(2,1,900),"one blow is never enough");
+        Step(5500);
+        Check(guest.State.Progress == 2500 && guest.State.IsValid && guest.State.Remaining == Squad.BleedMs-5500,"blows count while the time runs on");
+        Check(!squad.Wake(2,1,14.9f),"not quite");
+        Step(5600);
+        Check(guest.State.Progress == 3990 && guest.Phase == Life.Down,"blows add up");
+        Check(squad.Wake(2,1,1) && !squad.Wake(2,1,40),"woken once");
+        Step(8600);
+        Check(guest.Health == 1 && guest.Phase == Life.Standing && guest.State.Progress == 0, "one HP after revive");
         Check(squad.StandingMember(2).InteractionRevision != scan, "revival cannot resume the previous checkout");
         guest.Damage(100);
         Step(11000);
+        Check(guest.State.Progress == 0,"a new fall starts from nothing");
         squad.Leave(2);
         squad.Tick(70999);
         Check(guest.State.Remaining == 1, "disconnect keeps deadline");
@@ -672,7 +680,7 @@ static partial class Program
         Check(travel.Wiped, "disconnected survivor cannot avert wipe");
         Check(!new HealthSnapshot(1, 0).IsValid && !new HealthSnapshot(1, 1, Life.Out).IsValid &&
             !new HealthSnapshot(1, 0, Life.Down, 60001).IsValid &&
-            !new HealthSnapshot(1, 0, Life.Down, 1, 3000).IsValid, "invalid states");
+            !new HealthSnapshot(1, 0, Life.Down, 1, Squad.WakeFull).IsValid, "invalid states");
         var four = new Squad();
         var patient = four.Join(1, 100);
         var first = four.Join(2, 100);
@@ -686,22 +694,13 @@ static partial class Program
             for (ulong id = 1; id <= 4; id++) four.Track(id, pose, t);
             four.Tick(t);
         }
-        for (int i = 0; i <= 2800; i += 100) FourStep(i);
-        Check(patient.State.Progress == 2800, "helpers cannot stack");
+        FourStep(100);
+        Check(four.Holders(1,100).Count() == 3,"three people carry one");
         first.Damage(100);
-        FourStep(2900);
-        Check(patient.State.Progress == 0, "switching helper resets timer");
-        var armed = new HeldGun(1, hand, hand);
-        var both = new PoseFrame(2, 2, h, hand, hand, armed, armed);
-        for (int i = 3200; i <= 3500; i += 100)
-        {
-            four.Track(1, pose, i);
-            four.Track(3, both, i);
-            four.Track(4, both, i);
-            four.Tick(i);
-        }
-        Check(patient.State.Progress == 0, "armed hands cannot revive");
-        Console.WriteLine("PASS revival, interruption, stale contact, bleed-out, reconnect and wipe");
+        FourStep(200);
+        Check(four.Holders(1,200).Select(h => h.By).SequenceEqual(new ulong[] {3,4}),"a downed helper lets go");
+        Check(!four.Wake(1,2,20) && !four.Wake(1,3,20) && four.Wake(1,4,20),"blows from several people add up");
+        Console.WriteLine("PASS waking by blows, carrying, stale contact, bleed-out, reconnect and wipe");
     }
 
     static void Pings()

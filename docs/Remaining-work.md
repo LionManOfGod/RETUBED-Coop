@@ -53,10 +53,12 @@ These changes are in the code. Check each one on two PCs with headsets.
 | Change | Still to check |
 | --- | --- |
 | Guest punches and melee weapons hurt enemies | Damage, cuts and shove with several weapons and bare hands |
-| Revive grab anywhere along the body | Grabbing and keeping hold by feel |
+| Grabbing a fallen body anywhere | Grabbing by feel |
 | A downed player sees their own body | Its position from the fallen player's view |
 | Players bump into each other | Doorways and tight rooms, with no one thrown around |
 | Wounds on teammates and in the guest's wrist menu | Placement of the marks, including over clothes |
+| The guide in the Hub | Waving with real hands, taking the shirt out of the air, waking him with fists and weapons, shots and cuts, and his recorded voice |
+| Custom clothes, and outfits on rigs and backpacks | Other rigs, vests and packs, four players at once, a slow connection, and a mirror |
 | Relayed speech, hit, impact, handling, shot and reload sounds | Volume and position on both PCs, and that menu sounds stay private |
 | Slide or bolt movement and muzzle flash | Several gun types |
 | Respawner burst and sound on arrival | Joining and each new level |
@@ -65,6 +67,22 @@ These changes are in the code. Check each one on two PCs with headsets.
 | Taking an item from the other player's hand | No duplicate or loss, and holstered and worn items stay put |
 | Held items are solid to the other player's items | Contact while both players move |
 | Hub characters follow the host's movements (packet 77) | Punching, cutting and shoving them, and talking to one while the host moves it |
+
+## Version 0.13.0 (protocol 82)
+
+Desktop pairs passed for these, except where noted. Check each one on two PCs with headsets.
+
+| Change | Still to check |
+| --- | --- |
+| Dragging, carrying and throwing a downed teammate | Weight and grip by feel, with one and both hands, stairs, doorways and two carriers |
+| Falling when downed | How far bullets, blasts and melee throw the body, and the thud |
+| Stars over a downed player | Size and place, and one or two fewer with each blow |
+| The downed player's view follows their body | Not tried over a distance yet. Comfort, ledges and doorways |
+| Blunt hits wake a downed teammate | How many punches feel right, and gun butts |
+| Uploaded and shared blueprints reach everybody's save | Uploading a real chip, and the button by hand |
+| Strapped items stay on the ground while you are down | Not tried yet with a strapped item |
+| Healing stops at the host's limit | The new slider by hand |
+| Wound marks fade with healing | How it looks on a teammate and on your own figure |
 
 ## Version 0.12.0 (protocol 81)
 

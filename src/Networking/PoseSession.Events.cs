@@ -67,6 +67,7 @@ namespace RetubedCoop
             return true;
         }
 
+        // An amount below zero heals: that share of what still shows goes away, -1 is all of it.
         internal void PublishWound(ulong player, float x, float y, float z, float amount)
         {
             if (host != null || !WoundValid(x,y,z,amount)) return;
@@ -79,7 +80,7 @@ namespace RetubedCoop
         }
 
         private static bool WoundValid(float x, float y, float z, float amount) =>
-            Math.Abs(x) <= 4 && Math.Abs(y) <= 4 && Math.Abs(z) <= 4 && amount > 0 && amount <= 100000;
+            Math.Abs(x) <= 4 && Math.Abs(y) <= 4 && Math.Abs(z) <= 4 && (amount > 0 && amount <= 100000 || x == 0 && y == 0 && z == 0 && amount >= -1 && amount < 0);
 
         private bool ReceiveWound(int length)
         {

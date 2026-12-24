@@ -35,6 +35,9 @@ namespace RetubedCoop
             public uint Id;
             public Transform Mount;
             public readonly List<GameObject> Visuals = new List<GameObject>();
+            // Without the pouch marks.
+            public readonly List<Renderer> Gear = new List<Renderer>();
+            public readonly List<Object> Made = new List<Object>();
             public ObjectHandle<GameObject> Asset, Pouches;
             public int PouchCount;
             public readonly List<(Renderer Copy, ItemWearableDef.Slot Slot)> Occlusion =
@@ -131,6 +134,7 @@ namespace RetubedCoop
                 if (obj.TryGetComponent<Renderer>(out var r)) skins.Remove(r);
                 Object.Destroy(obj);
             }
+            foreach (var thing in part.Made) if (thing) Object.Destroy(thing);
             part.Asset?.Release();
             part.Pouches?.Release();
             parts[i] = null;
@@ -200,9 +204,8 @@ namespace RetubedCoop
                 if ((removed & (1u << (int)state.Fittings[i].Parent)) != 0) Check(FirstFitting+i);
         }
 
-        private void Dress(int i, uint id)
+        private void Put(int i, uint id)
         {
-            if (parts[i]?.Id == id) return;
             Remove(i);
             var part = parts[i] = new Part { Id = id };
             if (i >= 7)
@@ -246,6 +249,7 @@ namespace RetubedCoop
                 BindOcclusion(part, part.Asset.Object.transform, copies);
                 Debug.Log($"[Look] Mounted {item.name} mesh count={count}");
             }
+            foreach (var visual in part.Visuals) part.Gear.AddRange(visual.GetComponentsInChildren<Renderer>(true));
             if (i >= 2 && i <= 4) Pouches(part, item, def);
             Debug.Log($"[Look] Worn {item.name} parts={part.Visuals.Count} pouches={part.PouchCount}");
         }
@@ -575,7 +579,7 @@ namespace RetubedCoop
         private void SyncAppearance(Appearance state, float blend, HeldGunView[] hands)
         {
             shown = state;
-            if (Changed(state))
+            if (Refit() || Changed(state))
             {
                 for (int i=0; i<Appearance.Slots; i++) Dress(i, state.Worn[i]);
                 for (int i=0; i<7; i++)

@@ -28,7 +28,7 @@ namespace RetubedCoop
                 var visible = new PoseFrame(f.Sequence,f.TimeMilliseconds,f.Head,f.LeftHand,f.RightHand,
                     left,right,f.LeftGrip,f.RightGrip,f.LeftSlot,f.RightSlot,f.Pockets,
                     f.LeftSqueeze,f.RightSqueeze,f.LeftReference,f.RightReference,
-                    f.Foregrip,f.Patient,f.RescueHand,f.CapButton,f.Movement);
+                    f.Foregrip,f.Patient,f.RescueHand,f.CapButton,f.Movement,f.Strong);
                 if (!new PosePacket(packet.Player,visible).Encode(incoming,session,room)) return;
             }
             Broadcast(incoming,packet.Player,length);

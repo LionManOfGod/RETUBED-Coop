@@ -23,7 +23,14 @@ $previous = $env:DOTNET_ROLL_FORWARD
 try {
     $env:DOTNET_ROLL_FORWARD = 'Major'
     $response = Join-Path $output 'compile.rsp'
-    ($refs + ($sources | ForEach-Object { '"{0}"' -f $_ })) | Set-Content -LiteralPath $response -Encoding utf8
+    # The guide's shirt and his recordings travel inside the plugin.
+    # A private folder can add files or replace them by name. Nothing from it belongs in a release.
+    $folders = @("$project\assets\guide","$project\assets\clothes") + @($env:RETUBED_COOP_EXTRA | Where-Object { $_ })
+    if ($env:RETUBED_COOP_EXTRA) { Write-Warning "Private build with files from $env:RETUBED_COOP_EXTRA. Do not publish it." }
+    $files = @{}
+    Get-ChildItem $folders -File | Where-Object Extension -in '.png','.wav','.txt' | ForEach-Object { $files[$_.Name] = $_ }
+    $extras = $files.Values | Sort-Object Name | ForEach-Object { '-resource:"{0}",guide/{1}' -f $_.FullName, $_.Name }
+    ($refs + @($extras) + ($sources | ForEach-Object { '"{0}"' -f $_ })) | Set-Content -LiteralPath $response -Encoding utf8
     & $dotnet $compiler -noconfig -nologo -nostdlib+ -deterministic+ "-pathmap:$mappedProject=/_/coop" -target:library -optimize+ -nowarn:1701,1702 "-out:$output\RetubedCoop.dll" "@$response"
     if ($LASTEXITCODE) { throw 'Plugin compilation failed' }
 } finally {

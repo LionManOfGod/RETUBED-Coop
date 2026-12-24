@@ -7,6 +7,9 @@ namespace RetubedCoop
     {
         private int aloneStep;
         private long aloneAt;
+        // Starts as if Tailscale were signed out, then with the real one on this PC.
+        private static readonly bool NetworkTrial = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_NETWORK") == "1";
+        private bool networkPassed;
         private bool AloneTrial => ownTrial == "solo" || ownTrial == "leaver-host";
 
         // A guest process that dies on the loading screen, without a goodbye.
@@ -19,6 +22,15 @@ namespace RetubedCoop
 
         private void UpdateAloneTrial(long now)
         {
+            if (NetworkTrial)
+            {
+                if (networkPassed || discovery == null || !session.HasPage) return;
+                if (privateRoom == null || System.Net.IPAddress.IsLoopback(privateRoom.Bind) || message.Replace(" ","").Length < 12 || !char.IsDigit(message[0])) return;
+                networkPassed = true;
+                Debug.Log("[OwnTrial] PASS solo hosts on Tailscale by default.");
+                FinishAloneTrial();
+                return;
+            }
             bool hub = !session.CampaignSeed.HasValue;
             if (aloneStep == 0 || aloneStep == 3)
             {

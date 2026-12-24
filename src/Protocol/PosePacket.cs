@@ -8,7 +8,7 @@ namespace RetubedCoop
     {
         public const int Size = 331;
         public const int Maximum = Size + Holster.Count * 29 + 56;
-        public const byte Version = 81;
+        public const byte Version = 82;
         public int Length
         {
             get
@@ -115,7 +115,7 @@ namespace RetubedCoop
             int cursor = Size;
             Write(buffer, 327, Hand(Frame.LeftGun) | Hand(Frame.RightGun) << 16);
             buffer[326] = Frame.Movement;
-            buffer[325] = (byte)((byte)Frame.RescueHand | (Frame.CapButton << 2));
+            buffer[325] = (byte)((byte)Frame.RescueHand | (Frame.CapButton << 2) | (Frame.Strong ? 16 : 0));
             if (Frame.Patient != 0)
             {
                 Write(buffer, cursor, (uint)Frame.Patient);
@@ -189,7 +189,9 @@ namespace RetubedCoop
             bool leftRef = (flags & (1u << 30)) != 0, rightRef = (flags & (1u << 31)) != 0;
             int end = length - (leftRef ? 28 : 0) - (rightRef ? 28 : 0);
             var side = (Side)(buffer[325] & 3);
-            byte capButton = (byte)(buffer[325] >> 2);
+            byte capButton = (byte)((buffer[325] >> 2) & 3);
+            bool strong = (buffer[325] & 16) != 0;
+            if (buffer[325] > 31) return false;
             int start = Size + (side == Side.None ? 0 : 8);
             if (end < start || (end-start)%29 != 0) return false;
             ulong patient = side == Side.None ? 0 : Read(buffer, Size) | ((ulong)Read(buffer, Size+4) << 32);
@@ -213,7 +215,7 @@ namespace RetubedCoop
                 ReadGun(buffer, 124, tokens & 4095, (byte)(tokens >> 12 & 15)), ReadGun(buffer, 184, tokens >> 16 & 4095, (byte)(tokens >> 28)),
                 new Grip(Read(buffer, 244), Read(buffer, 248), buffer[260]), new Grip(Read(buffer, 252), Read(buffer, 256), buffer[261]),
                 new Holster(buffer[262], ReadPose(buffer, 264)), new Holster(buffer[263], ReadPose(buffer, 292)), pockets,
-                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right, buffer[324], patient, side, capButton, buffer[326]);
+                (flags & (1u << 28)) != 0, (flags & (1u << 29)) != 0, left, right, buffer[324], patient, side, capButton, buffer[326], strong: strong);
             if (!frame.IsValid) return false;
             packet = new PosePacket(player, frame);
             return true;

@@ -20,6 +20,7 @@ namespace RetubedCoop
         private int ownCheat;
         private long ownAsked;
         private int[] ownBefore;
+        private bool networkSeen, networkReady;
 
         private void PrepareOwnTrial()
         {
@@ -65,6 +66,23 @@ namespace RetubedCoop
         {
             if (LateTrial) return LatePress(now);
             if (session != null || discovery != null || now < 2000) return ownStep == 3 && session != null ? HubStation.Disconnect : -1;
+            if (NetworkTrial && privateRoom == null)
+            {
+                // The button has to be dead while the first check runs, and works on LAN after it.
+                if (defaultTried && !networkSeen)
+                {
+                    networkSeen = true;
+                    StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.15f, station.Panel, "network-lan.png");
+                    Debug.Log("[OwnTrial] PASS solo falls back to LAN: " + message);
+                }
+                return defaultTried ? -1 : HubStation.Host;
+            }
+            if (NetworkTrial && !networkReady)
+            {
+                networkReady = true;
+                StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.15f, station.Panel, "network-tailscale.png");
+                return -1;
+            }
             if (ownTrial == "host" || AloneTrial) return ownStep == 0 ? HubStation.Host : -1;
             if (ownStep == 5) return -1;
             if (now < ownAt) return -1;
@@ -98,6 +116,8 @@ namespace RetubedCoop
                 if (session.LocalBalance != ownBefore[0]) throw new InvalidOperationException("Co-op did not use this save's money.");
                 return;
             }
+            if (BlueprintTrial) { UpdateBlueprintTrial(now); return; }
+            if (GuideTrial) { UpdateGuideTrial(now); return; }
             if (ownStep >= 20) { UpdateInventoryTrial(now); return; }
             var value = OwnTotals();
             if (ownStep == 0)

@@ -82,14 +82,21 @@ namespace RetubedCoop
         public PoseFrame WithMovement(byte movement) =>
             new PoseFrame(Sequence, TimeMilliseconds, Head, LeftHand, RightHand, LeftGun, RightGun,
                 LeftGrip, RightGrip, LeftSlot, RightSlot, Pockets, LeftSqueeze, RightSqueeze,
-                LeftReference, RightReference, Foregrip, Patient, RescueHand, CapButton, movement);
+                LeftReference, RightReference, Foregrip, Patient, RescueHand, CapButton, movement, Strong);
         public readonly ulong Patient;
         public readonly Side RescueHand;
+        // Both hands on the same body. Two bits on the wire, so it is left and right together.
+        internal const Side BothHands = (Side)3;
+        internal static bool Covers(Side rescue, Side side) => rescue == side || rescue == BothHands && (side == Side.Left || side == Side.Right);
+        internal bool Rescues(Side side) => Patient != 0 && Covers(RescueHand, side);
 
-        public PoseFrame GrabBody(ulong patient, Side side) =>
+        // The helper pulls with the game's strength effect.
+        public readonly bool Strong;
+
+        public PoseFrame GrabBody(ulong patient, Side side, bool strong = false) =>
             new PoseFrame(Sequence, TimeMilliseconds, Head, LeftHand, RightHand, LeftGun, RightGun,
                 LeftGrip, RightGrip, LeftSlot, RightSlot, Pockets, LeftSqueeze, RightSqueeze,
-                LeftReference, RightReference, Foregrip, patient, side, CapButton, Movement);
+                LeftReference, RightReference, Foregrip, patient, side, CapButton, Movement, strong);
         public readonly TrackedPose LeftReference, RightReference;
         internal static bool NearController(TrackedPose p) => p.IsValid &&
             p.X*p.X + p.Y*p.Y + p.Z*p.Z <= .25f*.25f;
@@ -128,7 +135,7 @@ namespace RetubedCoop
                          Grip leftGrip = default, Grip rightGrip = default,
                          Holster leftSlot = default, Holster rightSlot = default, Holster[] pockets = null,
                          bool leftSqueeze = false, bool rightSqueeze = false,
-                         TrackedPose leftReference = default, TrackedPose rightReference = default, byte foregrip = 0, ulong patient = 0, Side rescueHand = Side.None, byte capButton = 0, byte movement = 0)
+                         TrackedPose leftReference = default, TrackedPose rightReference = default, byte foregrip = 0, ulong patient = 0, Side rescueHand = Side.None, byte capButton = 0, byte movement = 0, bool strong = false)
         {
             Sequence = sequence;
             TimeMilliseconds = timeMilliseconds;
@@ -141,6 +148,7 @@ namespace RetubedCoop
             Movement = movement;
             Patient = patient;
             RescueHand = rescueHand;
+            Strong = strong;
             LeftSqueeze = leftSqueeze; RightSqueeze = rightSqueeze;
             LeftReference = leftReference; RightReference = rightReference;
         }
@@ -153,9 +161,10 @@ namespace RetubedCoop
              ((LeftReference.Empty && ValidSupport(LeftGrip) && !RightReference.Empty) ||
               (RightReference.Empty && ValidSupport(RightGrip) && !LeftReference.Empty)));
 
-        private bool ValidRescue => Patient == 0 ? RescueHand == Side.None :
-            (RescueHand == Side.Left && !LeftSqueeze && LeftGun.Item == 0 && LeftGrip.Id == 0 ||
-             RescueHand == Side.Right && !RightSqueeze && RightGun.Item == 0 && RightGrip.Id == 0);
+        private bool ValidRescue => Patient == 0 ? RescueHand == Side.None && !Strong :
+            RescueHand is Side.Left or Side.Right or BothHands &&
+            (!Rescues(Side.Left) || !LeftSqueeze && LeftGun.Item == 0 && LeftGrip.Id == 0) &&
+            (!Rescues(Side.Right) || !RightSqueeze && RightGun.Item == 0 && RightGrip.Id == 0);
 
         private bool ValidCap => CapButton == 0 || (CapButton <= 2 && Patient == 0 && Foregrip == 0 &&
             (LeftSqueeze && RightGrip.Id != 0 && RightGun.Item == 0 ||

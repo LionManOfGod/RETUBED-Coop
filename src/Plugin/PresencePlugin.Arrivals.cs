@@ -12,7 +12,7 @@ namespace RetubedCoop
         private SoundRelay sounds;
         private HubActors hubActors;
         internal static int ArrivalsShown;
-        private readonly Dictionary<ulong, List<(Vector3 At, float Amount)>> wounds = new Dictionary<ulong, List<(Vector3, float)>>();
+        private readonly Dictionary<ulong, List<(Vector3 At, float Amount, float Left)>> wounds = new Dictionary<ulong, List<(Vector3, float, float)>>();
         // Players whose arrival has not been shown yet, and until when it makes sense.
         private readonly Dictionary<ulong, long> arriving = new Dictionary<ulong, long>();
 
@@ -20,6 +20,9 @@ namespace RetubedCoop
         {
             session.Wounded += OnWound;
             session.Knocked += OnKnock;
+            session.BlueprintsReceived += OnBlueprints;
+            session.GuideShown += OnGuideShown;
+            session.GuideAsked += OnGuideAsked;
             HostUpgrades.Open(session, guest);
             if (handovers != null)
             {
@@ -27,7 +30,8 @@ namespace RetubedCoop
                 handovers.Views = viewsByPlayer;
                 handovers.Down = id => BodyFor(id) != null;
                 handovers.TakeOff = (index, content) => appearance?.TakeOff(index, content);
-                handovers.TrialHurt = id => targets[id].RecordHit(targets[id].Id, .5f);
+                Handovers.TrialHeal = (id, share) => targets[id].Member.Heal(targets[id].Member.Maximum * share);
+                handovers.TrialHurt = id => targets[id].RecordHit(targets[id].Id, targets[id].Member.Maximum * .505f);
             }
             if (gunTrial != null) gunTrial.Enemies = enemies;
             if (UnityEngine.Object.FindFirstObjectByType<HubManager>()) hubActors = new HubActors(session, enemies, guest);
@@ -44,8 +48,10 @@ namespace RetubedCoop
             sounds = null;
             hubActors?.Dispose();
             hubActors = null;
-            if (session != null) { session.Wounded -= OnWound; session.Knocked -= OnKnock; }
+            if (session != null) { session.Wounded -= OnWound; session.Knocked -= OnKnock; session.BlueprintsReceived -= OnBlueprints; session.GuideShown -= OnGuideShown; session.GuideAsked -= OnGuideAsked; }
+            CloseBlueprints();
             wounds.Clear();
+            mended.Clear();
             arriving.Clear();
         }
 
@@ -58,13 +64,51 @@ namespace RetubedCoop
 
         private void OnWound(ulong id, float x, float y, float z, float amount)
         {
+            if (amount < 0) { FadeWounds(id, 1 + amount); return; }
             var at = new Vector3(x, y, z);
-            if (!wounds.TryGetValue(id, out var list)) wounds.Add(id, list = new List<(Vector3, float)>());
+            if (!wounds.TryGetValue(id, out var list)) wounds.Add(id, list = new List<(Vector3, float, float)>());
             if (list.Count == 40) list.RemoveAt(0);
-            list.Add((at, amount));
+            list.Add((at, amount, 1));
             // A mark on a body must never end a session.
             try { ShowWound(id, at, amount); }
             catch (System.Exception error) { Logger.LogWarning("Could not show a wound. " + error); }
+        }
+
+        // Host: the health each player had, and how much of their marks should still show.
+        private readonly Dictionary<ulong, (float Health, float Left, long Next)> mended = new Dictionary<ulong, (float, float, long)>();
+
+        // Marks fade by the share of the missing health that comes back. Full health clears them.
+        private void MendWounds(ulong id, Squad.Member member, long now)
+        {
+            float health = member.Health;
+            if (!mended.TryGetValue(id, out var was)) was = (health, 1, 0);
+            float left = was.Left;
+            if (health >= member.Maximum - .01f) { if (was.Health < health) left = 0; }
+            else if (health > was.Health) left *= (member.Maximum - health) / (member.Maximum - was.Health);
+            if (!wounds.TryGetValue(id, out var list) || list.Count == 0) left = 1;
+            else if (left <= 0 || left < .96f && now >= was.Next)
+            {
+                session.PublishWound(id, 0, 0, 0, left - 1);
+                was.Next = now + 250;
+                left = 1;
+            }
+            mended[id] = (health, left, was.Next);
+        }
+
+        private void FadeWounds(ulong id, float left)
+        {
+            if (wounds.TryGetValue(id, out var list))
+            {
+                if (left <= 0) list.Clear();
+                for (int i = 0; i < list.Count; i++) list[i] = (list[i].At, list[i].Amount, list[i].Left * left);
+                list.RemoveAll(w => w.Left < .02f);
+            }
+            try
+            {
+                if (id != session.LocalId) { if (viewsByPlayer.TryGetValue(id, out var view)) view.Fade(left); }
+                else { ownBody?.Fade(left); PlayerView.FadeOwn(left); }
+            }
+            catch (System.Exception error) { Logger.LogWarning("Could not fade the wounds. " + error); }
         }
 
         private void ShowWound(ulong id, Vector3 at, float amount)
@@ -80,7 +124,7 @@ namespace RetubedCoop
 
         private void Repaint(ulong id, PlayerView view)
         {
-            if (wounds.TryGetValue(id, out var list)) foreach (var (at, amount) in list) view.Wound(at, amount, false);
+            if (wounds.TryGetValue(id, out var list)) foreach (var (at, amount, left) in list) view.Wound(at, amount, false, left);
         }
 
         // The respawner machine squeezes out a player who comes out of it in another game,

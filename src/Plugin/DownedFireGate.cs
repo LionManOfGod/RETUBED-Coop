@@ -107,8 +107,26 @@ namespace RetubedCoop
                 return;
             }
             if (owner.CharacterController) owner.CharacterController.SetMoveVector(Vector3.zero);
-            Release(owner.LeftInteractionHand);
-            Release(owner.RightInteractionHand);
+            LetFall(owner.LeftInteractionHand);
+            LetFall(owner.RightInteractionHand);
+            // A strapped item would fly back to its holster. It lies there until its owner stands again.
+            fallenItems.RemoveAll(i => !i || !i.IsHarnessed);
+            foreach (var item in fallenItems) item.suppressReharness.Set(.5f);
+        }
+
+        private readonly List<Storable> fallenItems = new List<Storable>();
+        internal static int Fell;
+
+        private void LetFall(InteractionHand hand)
+        {
+            if (!hand || !hand.IsHoldingSomething) return;
+            var held = hand.HoldingInteractable;
+            string name = held ? held.name : "something";
+            foreach (var item in new[] { held, held ? held.Root : null })
+                if (item && item.GetComponent<Storable>() is Storable storable && storable && !fallenItems.Contains(storable)) fallenItems.Add(storable);
+            Release(hand);
+            Fell++;
+            Debug.Log($"[Down] Dropped {name}.");
         }
 
         internal static void Release(InteractionHand hand)

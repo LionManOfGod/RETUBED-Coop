@@ -16,6 +16,7 @@ namespace RetubedCoop
         internal static Side TrialGrip;
         internal static Vector3? TrialPoint;
         internal Action<ulong> TrialHurt;
+        internal static Action<ulong, float> TrialHeal;
         internal int Passed { get; private set; }
         internal int Strips { get; private set; }
 

@@ -33,14 +33,16 @@ namespace RetubedCoop
             var attacker = fields.Field<DamageSource>("damageSource").Value.entity;
             float scale = fields.Field<float>("playerDamageScale").Value * Player.PlayerDamageScale;
             if (!Singleton<Platform>.I.IsDevice) scale *= 3;
-            foreach (var target in targets.Values)
+            foreach (var pair in targets)
             {
+                var target = pair.Value;
                 if (!target.Active) continue;
                 // Player.Update_TorsoTransform puts the native torso at head height.
                 // Its two half-strength overpressure samples therefore coincide.
                 var head = target.HeadPosition;
                 float distance = Vector3.Distance(origin, head);
                 if (distance >= radius.y || (checkCover && Singleton<AIManager>.I.EnvironmentLineCast(origin, head))) continue;
+                if (distance > .01f) Shove(pair.Key, head, (head - origin) / distance * (ShovePerLife * (1 - distance / radius.y)));
                 float falloff = 1 - Mathf.InverseLerp(radius.x, radius.y, distance);
                 target.RecordHit(attacker, scale * Mathf.Lerp(damage.x, damage.y, falloff * falloff), "overpressure");
             }

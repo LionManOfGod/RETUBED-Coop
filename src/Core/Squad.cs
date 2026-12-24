@@ -7,16 +7,19 @@ namespace RetubedCoop
 
     public sealed class Squad
     {
-        public const int BleedMs = 60000, ReviveMs = 3000;
+        public const int BleedMs = 60000;
+        // Blunt blows wake a downed player. Progress counts hundredths of a point of damage,
+        // and one blow alone is never enough.
+        public const int WakeFull = 4000;
+        internal const float HardestBlow = 25;
         public sealed class Member
         {
             public readonly float Maximum;
             public float Health { get; internal set; }
             public Life Phase { get; internal set; }
             public bool Connected { get; internal set; }
-            internal long Deadline, Started, LastContact;
-            internal ulong Helper;
-            internal Side HelpingHand;
+            internal long Deadline;
+            internal uint Woken;
             internal TrackedPose[] Body;
             internal uint Revision;
             // Delayed interactions must not cross a fall or disconnect, even
@@ -37,8 +40,8 @@ namespace RetubedCoop
                 Phase = Life.Standing;
                 Health = nextStage ? Maximum * .3f : Math.Min(1f, Maximum);
                 Body = null;
-                Helper = 0;
-                Started = LastContact = Deadline = 0;
+                Deadline = 0;
+                Woken = 0;
             }
 
             public void Heal(float amount)
@@ -158,8 +161,6 @@ namespace RetubedCoop
             var member = members[id];
             if (member.Connected) member.InteractionRevision++;
             member.Connected = false;
-            member.Helper = 0;
-            foreach (var m in members.Values) if (m.Helper == id) m.Helper = 0;
         }
 
         public void Track(ulong id, PoseFrame frame, long received)
@@ -177,7 +178,7 @@ namespace RetubedCoop
 
         // How close a hand has to be to take hold of somebody, and to keep hold.
         // The shown body is wider than its four joints and has arms.
-        internal const float Grab = .45f, Hold = .65f;
+        internal const float Grab = .32f, Hold = .55f, Slip = 1f;
 
         // From a hand to the line through a fallen body.
         internal static float Reach(TrackedPose hand, TrackedPose[] body)
@@ -199,28 +200,43 @@ namespace RetubedCoop
         private static bool Fresh(Member m, long now) =>
             m.Connected && m.Pose.Head.IsValid && now >= m.Seen && now - m.Seen <= 250;
 
-        private ulong FindHelper(Member patient, long now, Func<TrackedPose, TrackedPose, bool> clear)
+        // A blow on a downed player by somebody who stands. True when it wakes them.
+        internal bool Wake(ulong id, ulong by, float damage)
         {
-            if (!Fresh(patient, now) || patient.Body == null) return 0;
-            ulong candidate = 0;
+            if (!(damage > 0) || StandingMember(by) == null || !members.TryGetValue(id, out var m) ||
+                !m.Connected || m.Phase != Life.Down || m.Deadline == 0) return false;
+            m.Woken += (uint)(Math.Min(damage, HardestBlow) * 100);
+            if (m.Woken < WakeFull) return false;
+            m.Revive();
+            return true;
+        }
+
+        // Every hand that holds on to a downed player.
+        internal IEnumerable<(ulong By, Side Side, TrackedPose Hand, bool Strong)> Holders(ulong id, long now)
+        {
+            if (!members.TryGetValue(id, out var patient) || !patient.Connected || patient.Phase != Life.Down) yield break;
             foreach (var entry in members)
             {
                 var helper = entry.Value;
-                if (helper.Phase != Life.Standing || !Fresh(helper, now)) continue;
+                if (helper == patient || helper.Phase != Life.Standing || !Fresh(helper, now)) continue;
                 var p = helper.Pose;
-                if (!p.IsValid || p.Patient == 0 || !members.TryGetValue(p.Patient, out var selected) || selected != patient) continue;
-                var hand = p.RescueHand == Side.Left ? p.LeftHand : p.RightHand;
-                if (!Touch(hand, p.Head, patient.Body)) continue;
-                bool seen = clear == null;
-                foreach (var point in patient.Body) if (seen || (seen = clear(p.Head, point))) break;
-                if (!seen) continue;
-                if (entry.Key == patient.Helper) return entry.Key;
-                if (candidate == 0 || entry.Key < candidate) candidate = entry.Key;
+                if (!p.IsValid || p.Patient != id) continue;
+                if (p.Rescues(Side.Left)) yield return (entry.Key, Side.Left, p.LeftHand, p.Strong);
+                if (p.Rescues(Side.Right)) yield return (entry.Key, Side.Right, p.RightHand, p.Strong);
             }
-            return candidate;
         }
 
-        public void Tick(long now, Func<TrackedPose, TrackedPose, bool> clear = null, bool awaitingPeers = false)
+        // Taking hold needs a hand at the body and nothing in between.
+        internal bool CanHold(ulong by, TrackedPose hand, TrackedPose[] body, Func<TrackedPose, TrackedPose, bool> clear)
+        {
+            var head = members[by].Pose.Head;
+            if (body == null || !Touch(hand, head, body)) return false;
+            if (clear == null) return true;
+            foreach (var point in body) if (clear(head, point)) return true;
+            return false;
+        }
+
+        public void Tick(long now, bool awaitingPeers = false)
         {
             bool any = false, standing = false;
             foreach (var m in members.Values)
@@ -240,19 +256,8 @@ namespace RetubedCoop
                     if (now >= m.Deadline) m.Phase = Life.Out;
                     else
                     {
-                        ulong id = FindHelper(m, now, clear);
-                        var side = id == 0 ? Side.None : members[id].Pose.RescueHand;
-                        if (id != m.Helper || side != m.HelpingHand || now - m.LastContact > 250) m.Started = now;
-                        m.HelpingHand = side;
-                        m.Helper = id;
-                        m.LastContact = now;
-                        if (id != 0) progress = (uint)(now - m.Started);
-                        if (progress >= ReviveMs)
-                        {
-                            m.Revive();
-                            progress = 0;
-                        }
-                        else remaining = (uint)(m.Deadline - now);
+                        progress = Math.Min(m.Woken, WakeFull - 1);
+                        remaining = (uint)(m.Deadline - now);
                     }
                 }
                 if (m.Phase == Life.Wiped) m.Health = 0;

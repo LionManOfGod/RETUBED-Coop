@@ -805,3 +805,55 @@ guest opposite options and compares every level.
 - Leaving a level with an item in the hand can log one base-game error from
   `GrabPoint.OnDisable`. The item is saved before that and arrives.
 - Trials: `walk`, `knock` and `grip`, and `tests/CheckOwnSaves.ps1 -Late` for joining partway.
+
+## Waking, carrying and blueprints (0.13.0, protocol 82)
+
+- `Squad.Wake` counts damage in hundredths and replaces the three second hold. `Holders` lists the
+  hands on a body, up to two for each player.
+- `FallenBody` copies the capsules, joints and masses of an enemy (`Enemy.Body`). The host simulates
+  it. Guests move the same parts kinematically. Held parts follow the game's rule for a limp enemy:
+  at most 100 m/s² for each hand, 500 with the strength effect, 1 kg for each part, dropped at 1 m.
+- The body ignores layer 10. The solid copy of what a player held can be inside the body when it
+  appears, and threw it several metres up.
+- `Shove` remembers the last blow. `Fell` spreads 60% over the body and puts 40% where it hit.
+- `BodyHold` clones the grips of an enemy and lets `GrabPoint.AlignShapeOffset` wrap the glove
+  around them, moved out 9 cm for the jacket. Enemy grips have no haptic clip.
+- `Stars` copies `status_concussed`. The game always draws six, so the count is ours.
+- An enemy's links have no impact sound, so `Listen` plays the blunt hit sound from the motion.
+- `PresencePlugin.Bodies.cs`: `Trail` and `CatchUp` bring the downed player's view along.
+- A grip has to close at the body to take hold, so a closed fist can punch it.
+- `DownedFireGate` renews `Storable.suppressReharness` while its owner is down. Otherwise the game
+  puts a strapped item back in its holster a second after it falls.
+- `PresencePlugin.Blueprints.cs` hooks `UploadPanel.StartUpload` and copies the upload button.
+- Healing reads `Regeneration.Limit` from Hit Feedback 1.2.0. Older versions heal all the way.
+- Wounds are only drawn, and health does not depend on them. The host sends the share of the
+  missing health that came back as a wound packet with a negative amount. Each game multiplies
+  its damage textures by what is left, so marks stay in place, and clears them at full health.
+  The wound list keeps the same share for bodies that are drawn again later.
+- Trials: `Start-Hub.ps1 -Smoke -Pair -Revive`, `tests/CheckOwnSaves.ps1 -Blueprints` and `voice` with Hit Feedback.
+
+## Tailscale by default (0.13.0)
+
+The multiplayer screen checks Tailscale when the Hub loads and selects it. Host and Join wait for the first
+answer. If Tailscale is not ready, the screen says why, uses LAN and looks again every 15 seconds. **Use LAN**
+stops that until the game closes. `CheckOwnSaves.ps1 -Solo -Network` passed: a pretended signed-out start,
+then the real Tailscale on one PC. Two PCs have not tried it.
+
+## Guide and custom clothes (0.13.0)
+
+The two-game Hub trial (`tests/CheckOwnSaves.ps1 -Guide`) passed: the guest waved, got the four
+choices, wore the shirt, reloaded it from the save and beat the guide awake. Both games saw the
+stars go down and heard the shot and cut lines. Two generated WAV files, 16 bits mono and 24 bits stereo, played.
+A guest's own pictures (146 KB) reached the host and showed on shirt, rig, backpack and in the
+guest's mirror. The default outfit for one player and turning all custom clothes off both worked.
+
+The guide was invisible at first. `SosigSkeleton` gives bone matrices relative to its own
+transform, and the second skeleton stood at the origin.
+
+Not tested: a headset, a real wave, real fists, bullets and blades on the guide, other rigs and
+backpacks, and grabbing the shirt out of the air by hand.
+
+The shirt's back is Martin Schongauer's engraving *Saint Michael* (Met object 367021, public domain), cut
+out of its background. The front has a plain cross. The question about where the shirt is from is off: it
+needs a `shop.txt` in the build. `RETUBED_COOP_EXTRA` can name a private folder with other art; such a build
+is not for release.

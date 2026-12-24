@@ -53,10 +53,12 @@ namespace RetubedCoop
             if (!actor) return;
             if (CheckNetworkResult()) return;
             station.NetworkBusy = networkCheck != null;
-            station.NeedsRefresh = needsRefresh;
+            DefaultNetwork(now);
+            bool blocked = needsRefresh || DefaultPending;
+            station.NeedsRefresh = blocked;
             UpdateRooms(now);
             if (JoinRunningLevel(now)) return;
-            bool canRejoin = !needsRefresh && CanReturn(now);
+            bool canRejoin = !blocked && CanReturn(now);
             if ((RejoinTrial == "read" || RejoinTrial == "offline") && !canRejoin && session == null && discovery == null)
                 throw new InvalidOperationException("Missing or incompatible guest return ticket.");
             int simulate = -1;

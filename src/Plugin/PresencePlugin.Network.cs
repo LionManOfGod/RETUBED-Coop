@@ -13,6 +13,39 @@ namespace RetubedCoop
             pendingShopReturn == null && menuShopWaitUntil == 0 && station != null && station.Visible &&
             !station.Machine.Extruding && campaign?.PanelGrinding != true;
 
+        private const int DefaultRetryMs = 15000;
+        private Task<TailnetClient.Result> defaultCheck;
+        private bool networkChosen, defaultTried;
+        private long nextDefaultCheck;
+
+        // Rooms use Tailscale unless the player picks LAN. While Tailscale is not ready the
+        // station stays on LAN and looks again now and then.
+        private void DefaultNetwork(long now)
+        {
+            if (smoke || ownTrial != null && !NetworkTrial || networkChosen || privateRoom != null) return;
+            if (defaultCheck == null)
+            {
+                if (now < nextDefaultCheck || !NetworkIdle || !station.Front || !TailnetClient.Installed) return;
+                if (!defaultTried) message = "Checking Tailscale...";
+                defaultCheck = NetworkTrial && !defaultTried ? Task.FromResult(new TailnetClient.Result("Connect Tailscale first.")) :
+                    Task.Run(() => TailnetClient.Run(false,true));
+                return;
+            }
+            if (!defaultCheck.IsCompleted) return;
+            var result = defaultCheck.Status == TaskStatus.RanToCompletion ? defaultCheck.Result : null;
+            defaultCheck = null;
+            nextDefaultCheck = now + DefaultRetryMs;
+            bool first = !defaultTried;
+            defaultTried = true;
+            if (!NetworkIdle || !station.Front) return;
+            if (result?.Room != null) SelectNetwork(result.Room);
+            else if (first) message = "Using LAN. " + (result?.Message ?? "Could not check Tailscale.");
+        }
+
+        // The first answer takes a moment. Until then a room could open on the wrong network.
+        private bool DefaultPending => !smoke && (ownTrial == null || NetworkTrial) && !networkChosen && !defaultTried &&
+            privateRoom == null && TailnetClient.Installed;
+
         private void SelectNetwork(PrivateRoom room)
         {
             if (!NetworkIdle) return;
@@ -58,6 +91,7 @@ namespace RetubedCoop
             if (action == HubStation.Lan)
             {
                 checkingStation = null;
+                networkChosen = true;
                 SelectNetwork(null);
             }
             else if (networkCheck == null && (action == HubStation.RefreshTail || action == HubStation.OpenTail))

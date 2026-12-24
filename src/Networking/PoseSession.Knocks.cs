@@ -28,6 +28,8 @@ namespace RetubedCoop
             if (!Fresh(player,79,PosePacket.Read(incoming,32))) return true;
             if (knock.Victim == LocalId || host == null && knock.Kind == KnockKind.Hurt) { Knocked?.Invoke(player,knock); return true; }
             if (host != null || !routes.ContainsKey(knock.Victim)) return true;
+            // The host counts what wakes somebody, and they hear it land.
+            if (knock.Kind == KnockKind.Wake) Knocked?.Invoke(player,knock);
             var data = new byte[length];
             Buffer.BlockCopy(incoming,0,data,0,length);
             Tell(data,length,player,true);

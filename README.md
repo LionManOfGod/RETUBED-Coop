@@ -45,7 +45,7 @@ mods load as usual.
   Friends can join in the Hub or partway through a level.
 - **Joining partway** — Join from your Hub as usual, by room list or code. You arrive at the
   level's respawner with your Hub gear and a free starting kit. The host's wrist menu shows the
-  room code on the Voice tab. If the party moves on while you load, you return to your Hub
+  room code on the Co-op tab. If the party moves on while you load, you return to your Hub
   with your gear and can join again. The shooting ranges cannot be joined partway.
 - **When someone leaves** — The host can carry on. If a guest's game closes on
   a loading screen, the host waits up to 30 seconds after loading, then
@@ -66,6 +66,8 @@ Your game, not the host's, writes your save. As a guest:
 - **Large rewards ask first** — Above $5,000, 1,000 materials, 5,000 XP or 60 items in a
   visit, the Hub station asks you to add the reward or leave it with the host.
 - **Damaged items are refused** — An item that would not load stays with the host.
+- **Blueprints can be added** — Another player in the room can unlock blueprints in your save. Nobody
+  can remove any.
 - **Still up to the host** — Smaller rewards are added as reported, so a dishonest host can give you
   more or less than you earned. Purchase approvals last 15 seconds. Within that time, a host could
   charge up to the amount you agreed to and not deliver.
@@ -75,7 +77,7 @@ Your game, not the host's, writes your save. As a guest:
 - **To other players** — Position, gear, game events, a random player ID, your money
   total and, when voice is on, your microphone. There are no servers, accounts or telemetry.
 - **On your LAN** — Joining sends a broadcast on UDP port 28762. The game uses UDP 28761.
-- **Tailscale** — With Tailscale installed, the join screen runs `tailscale status` to list your
+- **Tailscale** — With Tailscale installed, the multiplayer screen runs `tailscale status` to list your
   PCs and asks each one for an open room. **Open Tailscale** starts the app.
   **Get Tailscale** opens its download page. The mod does not download or run installers.
 
@@ -92,11 +94,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of LionMan Coop and Facility Shuffle can connect.
-Version 0.12.0 uses network protocol 81.
+Version 0.13.0 uses network protocol 82.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.12.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.13.0. They still need checking on two headset PCs.
 
 - **No pausing** — In a room, the menu opens while the game keeps running, and you keep
   what you hold. Free a hand to point at the menu.
@@ -105,8 +107,27 @@ These came with versions 0.8.0 to 0.12.0. They still need checking on two headse
 - **Fighting** — A guest's punches and melee weapons hit enemies, and leaning on an enemy
   pushes it.
 - **Bodies** — Players bump into each other. A downed player sees their own body on the ground.
+- **Carrying and waking** — Grab a downed teammate as you would an enemy, with one hand or both, to drag, lift or throw them. Blunt hits wake
+  them: a few swings with a hammer or a gun, or more with your fists. Blades do not help.
+  They have 60 seconds, and wake with 1 HP.
+- **Dropping** — Going down makes you drop what is in your hands. An item strapped to a holster
+  stays on the ground too, until you are back up.
+- **The guide** — Someone in a black shirt stands beside the Hub's machine, across from the
+  multiplayer screen. Wave at them and pick what to say. **How do I revive my friends?** is a lesson: they go down, and
+  you beat them awake. **Nice shirt** gets you a shirt like theirs.
+  Its back shows *Saint Michael* by Martin Schongauer (1400s), made from the Metropolitan Museum of Art's
+  public domain scan. Everybody in the room sees the same lesson.
+- **Your own clothes** — Put `front.png` and `back.png` in `BepInEx/config/RETUBED Co-op/My clothes`
+  and your shirt shows them to everybody, and to you in a mirror. The folder has templates to draw
+  on and a short guide. Changes show within seconds. The pictures also go on your chest rig and
+  backpack. Optional `rig.png` and `backpack.png` replace them there.
+- **Other people's clothes** — On the wrist menu's **Co-op** tab, put one player in the default
+  outfit, turn all custom clothes off, or stop outfits from showing on rigs and backpacks. It
+  only changes what you see.
+- **Blueprints** — A blueprint that anybody uploads goes into everybody's save. **Share my blueprints**
+  beside the upload button gives the others all the blueprints you have.
 - **Wounds** — Hits leave damage marks on a teammate's body. A guest also sees them on the
-  figure in their wrist menu.
+  figure in their wrist menu. The marks fade as health comes back and are gone at full health.
 - **Sounds** — A guest hears enemies talk and get hit, impacts and the host's handling sounds. The
   host hears the guest's shots, reloads, grabs and impacts. Menu sounds stay private.
 - **Guns** — Your friend's gun shows the game's muzzle flash and its moving slide or bolt.
@@ -119,14 +140,14 @@ These came with versions 0.8.0 to 0.12.0. They still need checking on two headse
 - **Shared guns** — You can both hold one gun and work its slide, magazine and grips. Both of
   you steer the aim. Grab the spot your friend holds, or pull hard, and they lose their grip.
 - **Voice** — Talk to other players. Voices are faint from far away and muffled behind walls
-  and closed doors. The wrist menu's Voice tab sets your microphone and each
+  and closed doors. The wrist menu's Co-op tab sets your microphone and each
   player's volume. Heads jerk around while people talk. See [Proximity voice](#proximity-voice).
 - **Knockback** — Punches and melee weapons knock players back, from each other and from
   enemies. The options can turn it off or add a comfort vignette.
 - **Melee between players** — Punches, blades and blows with a gun hurt the other player.
   A stab hurts most. Turn off **Melee hurts you** in the options to stop it.
 - **Options** — ConfiguR, the game's options screen, has a **Co-op** page for melee damage,
-  knockback, the comfort vignette and the microphone. Each player sets their own.
+  knockback, the comfort vignette, clothes and the microphone. Each player sets their own.
 - **Packs** — A guest can grab a dropped pack by any part of it. A guest can also pull a pack or
   hat off an enemy where the game allows that.
 - **Base upgrades** — A guest gets the host's recycler efficiency and shop discount. If the host's
@@ -138,7 +159,8 @@ These came with versions 0.8.0 to 0.12.0. They still need checking on two headse
 - **Hands** — Empty hands stop at the other player's hands and body, so you can high-five.
 - **Enemy melee weapons** — A guest sees the knives, bats and shields that enemies hold.
 - **Health regeneration** — With [Hit Feedback & Regen](https://github.com/LionManOfGod/RETUBED-HitFeedback)
-  1.1.0 on the host's PC, the host's rate heals everybody.
+  1.2.0 on the host's PC, the host's rate heals everybody
+  up to the host's limit, half of full health unless changed.
 - **Hub characters** — They move as they do in the host's game, and a guest's punches reach
   them. Each player still talks and trades with them alone.
 
@@ -179,13 +201,18 @@ last commands. Keep the PowerShell window open while playing.
 At the multiplayer screen beside the central respawner, point with the
 right controller tip and squeeze the trigger. Release between selections.
 
-- **Same trusted LAN** — Leave both stations in LAN mode. The room code is six digits.
+The station uses Tailscale by default when it is installed and connected.
+Otherwise it says why and uses LAN, and looks again every 15 seconds.
+
+- **Same trusted LAN** — Without Tailscale there is nothing to set up. With it,
+  select **Network → Use LAN** on both stations. That lasts until you close the
+  game. The room code is six digits.
 - **Different networks** — On both PCs select **Network → Get Tailscale**
   or **Open Tailscale**. Sign in to your own accounts in Windows. If you
   have separate personal networks, use [Tailscale machine sharing](https://tailscale.com/docs/features/sharing)
   to share each gaming PC with the other player and accept both invitations.
-  Once the PCs can see each other, select **Network → Use Tailscale** on
-  both stations. Check for **TAILSCALE** and a 12-digit room code when hosting.
+  Once the PCs can see each other, both stations switch by themselves.
+  Check for **TAILSCALE** and a 12-digit room code when hosting.
   [Private room setup](#private-internet-rooms-with-tailscale) covers access and refresh.
 
 Only play with people you trust. Machine sharing can allow access to
@@ -425,8 +452,8 @@ these ports on your router.
    the [Windows download page](https://tailscale.com/download/windows)
    directly. If the app does not start, open it from Windows. Finish
    installation and sign in outside the game.
-3. Once both PCs can see each other in Tailscale, each player selects
-   **Use Tailscale**. Check that both stations show **TAILSCALE**.
+3. Once both PCs can see each other in Tailscale, check that both stations
+   show **TAILSCALE**. If one does not, select **Use Tailscale** there.
 4. The host selects **Host**. Guests select **Join** and choose the host's
    PC from the list of open rooms.
 
@@ -435,7 +462,7 @@ these ports on your router.
 With Tailscale installed, **Join** lists rooms open on PCs already in your
 Tailscale network or shared with you, even if your own station is in LAN mode.
 Each row shows the host's Tailscale PC name and player count. A room
-appears while its host is in the Hub with **Use Tailscale** selected and
+appears while its host is in the Hub on Tailscale and
 a free place. **Other version** means the host has a different game or mod build.
 
 The list shows three rooms. For any other, choose **Enter code** and type
@@ -1088,7 +1115,7 @@ damage state. The scripted shot and guard are confined to desktop tests.
 
 Revive runs a separate desktop pair with scripted head and hand poses. It checks
 lethal damage to the host, a guest rescue, a guest crossing a temporary death plane,
-a host rescue and a squad wipe triggered by setting host health directly to zero.
+a host rescue, both by dragging the body and hitting it with a hammer, and a squad wipe triggered by setting host health directly to zero.
 Each client checks that going down releases a held magazine, blocks another
 grab, clears movement and teleport input, and allows pickup after revival.
 The guest checks landing selection on a moving test platform, including
@@ -1220,7 +1247,7 @@ while downed. These gestures still need a headset check.
 
 ## Proximity voice
 
-Open the wrist menu and pick the **Voice** tab.
+Open the wrist menu and pick the **Co-op** tab.
 
 - **My microphone:** hold the left stick to talk (default), always on, or off.
   Always on sends only while you speak. The left stick click also sprints, so
@@ -1317,12 +1344,17 @@ muzzle devices on supported guns. Guest-local
 ammo and attachment ownership reconciliation remain pending. The headset path
 does not spawn a guard.
 
-In combat, a downed teammate collapses into a ragdoll. Grab the fallen
-body anywhere along it with an empty hand and keep the same grip for three
-seconds. The hand can be up to 45 cm from the body's middle line to take hold,
-and 65 cm to keep it. The
-red marker turns green as you hold. Releasing, losing contact or switching
-hands resets progress. A successful revive restores **1 HP**.
+In combat, a downed teammate becomes the same kind of ragdoll as an enemy, with the
+same shape, joints and weights. The hit that downs them throws the body, and it lands
+with a thud. Six stars circle their head. Grab the body anywhere with an empty hand, or
+with both, the way you grab an enemy: the glove closes on it, and you can drag it, lift
+it or throw it. A fist that arrives closed is a punch. A body that gets stuck slips out
+of the hand at 1 m, as an enemy does. Several players can carry one.
+Blunt hits wake them, from anybody and in any order, once they add up to 40 points
+of damage. One hit counts for 25 at most. Stabs and cuts do not count. The
+stars disappear on the way. Waking up restores **1 HP**, and other players'
+blows do nothing to them for the next 1.5 seconds.
+The downed player's view follows their body when it is carried off.
 Going down releases held equipment and
 disables controller locomotion, jumping, teleporting and grabbing.
 Only standing teammates can use facility exits, door buttons, recycler

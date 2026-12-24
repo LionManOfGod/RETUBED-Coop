@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.12.0")]
+    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.13.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -220,6 +220,7 @@ namespace RetubedCoop
         private void Awake()
         {
             string key = Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION");
+            GuideShirt.Open();
             try
             {
                 // The lab scripts name a session. Normal Play uses the chosen save.
@@ -237,6 +238,7 @@ namespace RetubedCoop
                 pair = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_PAIR") == "1";
                 ShuffleRequirement.Verify();
                 BindOptions();
+                Clothes.Open(smoke || ownTrial != null ? Path.Combine(expected, "My clothes") : Path.Combine(Paths.ConfigPath, "RETUBED Co-op", "My clothes"));
                 PatchBump();
                 if (smoke)
                 {
@@ -532,6 +534,9 @@ namespace RetubedCoop
         private void LateUpdate()
         {
             MoveTrialHand();
+            UpdateGuide();
+            Clothes.Update(session);
+            MirrorClothes.Update();
             try
             {
                 SceneCleanup.Drain();
@@ -790,7 +795,7 @@ namespace RetubedCoop
                         if (smoke || mode != "Menu") chosen = () => !smoke && mode == "PushToTalk" ? MicMode.HoldLeftStick : MicMode.Off;
                         voice = new ProximityVoice(session, avatars, chosen, () => microphoneDevice.Value,
                             pingTrial != null || talkTrial, guest, talkTrial);
-                        voicePage = new VoicePage(session, voice, microphone, microphoneDevice, RoomText);
+                        voicePage = new VoicePage(session, voice, microphone, microphoneDevice, printGear, customClothes, RoomText);
                         voice.SetFocused(appFocused);
                         voice.SetPaused(appPaused);
                     }
@@ -939,8 +944,8 @@ namespace RetubedCoop
                                 var lh = player.LeftInteractionHand;
                                 var rh = player.RightInteractionHand;
                                 bool active = appliedPhase == Life.Standing;
-                                bool gripLeft = active && helpingHand != Side.Left && lh.GripInput && (!lh.IsHoldingSomething || shared.HoldsStock(Side.Left));
-                                bool gripRight = active && helpingHand != Side.Right && rh.GripInput && (!rh.IsHoldingSomething || shared.HoldsStock(Side.Right));
+                                bool gripLeft = active && !PoseFrame.Covers(helpingHand, Side.Left) && lh.GripInput && (!lh.IsHoldingSomething || shared.HoldsStock(Side.Left));
+                                bool gripRight = active && !PoseFrame.Covers(helpingHand, Side.Right) && rh.GripInput && (!rh.IsHoldingSomething || shared.HoldsStock(Side.Right));
                                 if (inventoryTrial && inventoryShared != 0) { frame = InventoryPose(frame); gripRight = inventoryPressed && !(realGiveTrial && rh.IsHoldingSomething && !shared.HoldsStock(Side.Right)); gripLeft = boxPull; }
                                 if (OwnSaves.Active && !session.Sandbox)
                                     shared.Unbox(frame, ref gripLeft, ref gripRight, active && lh.TriggerInputRaw && !lh.IsHoldingSomething,
@@ -980,11 +985,11 @@ namespace RetubedCoop
                         if (revive != null)
                         {
                             frame = revive.Reach(frame, session, guest, BodyFor);
-                            SelectRescue(frame,revive.Squeezing,false);
+                            SelectRescue(frame,revive.Squeezing,revive.SqueezingRight);
                         }
                         if ((!smoke || revive != null) && combat && helping != 0)
                         {
-                            var grab = frame.GrabBody(helping, helpingHand);
+                            var grab = frame.GrabBody(helping, helpingHand, Impact.OwnStrength() > 0);
                             if (grab.IsValid) frame = grab;
                         }
                         if (combat && !guest) squad.Track(session.LocalId, frame, now);
@@ -1074,6 +1079,7 @@ namespace RetubedCoop
                     handovers?.Update(now);
                     if (!session.Playing) hubLoans?.Update(now);
                     storage?.DeliverLocal(now);
+                    UpdateBlueprints(now);
                     UpdateOwnTrial(now);
                     if (session == null) return; // The trial closed its room.
                     stores?.Update(now,stashPanel?.Verified == true);
@@ -1586,7 +1592,7 @@ namespace RetubedCoop
             {
                 float lost = Mathf.Max(0, local.Health - player.CurrentHealth);
                 local.Damage(lost);
-                if (hit.amount > 0) OnHurt(session.LocalId, player.Head, hit.position, hit.amount);
+                if (hit.amount > 0) { OnHurt(session.LocalId, player.Head, hit.position, hit.amount); Shove(session.LocalId, player.Head, hit.position, hit.direction, hit.amount); }
             }
             if (player.CurrentHealth <= 0) player.SetHealth(1);
         }
@@ -1631,7 +1637,9 @@ namespace RetubedCoop
                 SimulateBody(session.LocalId,local,now);
                 foreach (var entry in targets) SimulateBody(entry.Key,entry.Value.Member,now);
                 MendParty();
-                squad.Tick(now, ClearReach, session.WaitingForPartyPoses(now));
+                squad.Tick(now, session.WaitingForPartyPoses(now));
+                MendWounds(session.LocalId, local, now);
+                foreach (var entry in targets) MendWounds(entry.Key, entry.Value.Member, now);
                 if (revive != null && now - lastReport >= 1500)
                 {
                     lastReport = now;
@@ -1657,6 +1665,8 @@ namespace RetubedCoop
             revive?.BeforeGate(player, items, state.Phase);
             gate.Set(session.AwaitingHazard ? Life.Down : state.Phase);
             revive?.AfterGate(player, state.Phase);
+            CatchUp(now);
+            ShowHolding();
             float native = state.Phase == Life.Standing ? state.Health : 1;
             if (player.CurrentHealth != native) player.SetHealth(native);
             if (appliedRevision != state.Revision)
@@ -1664,9 +1674,11 @@ namespace RetubedCoop
                 if (state.Phase != Life.Down || appliedPhase != Life.Down)
                     Logger.LogInfo($"Applied host health revision {state.Revision}: {state.Health} ({state.Phase})");
                 appliedRevision = state.Revision;
+                if (appliedPhase == Life.Down && state.Phase == Life.Standing) wokeAt = now;
                 appliedPhase = state.Phase;
                 lastAppliedAt = now;
             }
+            ShowStars(session.LocalId, state);
             foreach (var entry in avatars)
             {
                 HealthSnapshot teammate;
@@ -1675,23 +1687,21 @@ namespace RetubedCoop
                     if (!session.HealthStates.TryGetValue(entry.Key, out teammate)) continue;
                 }
                 else teammate = targets[entry.Key].Member.State;
+                ShowStars(entry.Key, teammate);
                 var head = entry.Value[0];
                 var renderer = head.GetChild(0).GetComponent<Renderer>();
                 var color = teammate.Phase == Life.Standing ? new Color(.05f, .8f, .95f) :
-                    teammate.Phase == Life.Down ? Color.Lerp(Color.red, Color.green, teammate.Progress / (float)Squad.ReviveMs) :
+                    teammate.Phase == Life.Down ? Color.Lerp(Color.red, Color.green, teammate.Progress / (float)Squad.WakeFull) :
                     Color.gray;
                 if (viewsByPlayer.TryGetValue(entry.Key, out var avatar) && avatar.HasBody)
                 {
-                    renderer.enabled = teammate.Phase != Life.Standing;
+                    renderer.enabled = false;
                     var links = BodyFor(entry.Key);
                     if (revive != null && !revive.Captured && teammate.Progress >= 2000 && links != null)
                     {
                         avatar.CaptureFall();
                         revive.Captured = true;
                     }
-                    if (links == null) renderer.transform.localPosition = Vector3.up * .36f;
-                    else renderer.transform.position = new Vector3(links[2].X,links[2].Y+.38f,links[2].Z);
-                    renderer.transform.localScale = Vector3.one * .095f;
                 }
                 tint.SetColor("_BaseColor", color);
                 renderer.SetPropertyBlock(tint);
@@ -1824,7 +1834,7 @@ namespace RetubedCoop
                         var target = new RemoteTarget(player, markers[0], squad.Join(entry.Key, player.MaxHealth));
                         targets.Add(entry.Key, target);
                         ulong owner = entry.Key;
-                        target.Hurt = (who, at, amount) => OnHurt(owner, markers[0], at, amount);
+                        target.Hurt = (who, at, amount) => { OnHurt(owner, markers[0], at, amount); Shove(owner, markers[0], at, Vector3.zero, amount); };
                         if (combat)
                         {
                             target.AttachHitboxes(player, markers[1], markers[2]);
@@ -1862,6 +1872,7 @@ namespace RetubedCoop
                         viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers) { Owner = combat ? entry.Key : 0 });
                     if (combat && !guest) targets[entry.Key].Armor.Update(items, look);
                     view.Speech = voice?.Level(entry.Key) ?? 0;
+                    view.Wear(Clothes.For(entry.Key), Clothes.IsPlain(entry.Key));
                     view.Update(look, blend, combat ? guns[entry.Key] : null, BodyFor(entry.Key),
                         view.Emerging ? shared?.HeldBy(entry.Key) : null);
                     if (view.Wounds == 0 && view.Dressed) Repaint(entry.Key, view);
@@ -1910,7 +1921,8 @@ namespace RetubedCoop
             }
             foreach (var marker in avatars[id]) if (marker) Destroy(marker.gameObject);
             avatars.Remove(id);
-            fallen.Remove(id);
+            Forget(id);
+            if (stars.TryGetValue(id, out var ring)) { ring.Dispose(); stars.Remove(id); }
             Logger.LogInfo("Remote tracking removed.");
         }
 
@@ -2020,11 +2032,13 @@ namespace RetubedCoop
 
         private void LeaveScene()
         {
-            fallen.Clear();
+            ClearBodies();
             CloseEvents();
             HideOwnBody();
             helping = 0;
             helpingHand = Side.None;
+            leftHold.Release();
+            rightHold.Release();
             if (player && local != null) player.OnTakeDamage -= Damaged;
             deliveries?.Dispose();
             deliveries = null;
@@ -2129,6 +2143,7 @@ namespace RetubedCoop
         private void OnDestroy()
         {
             LivePause.Set(false);
+            CloseGuide();
             OptionsPage.Close();
             try { startupTrial?.UnpatchSelf(); CloseStation(); StopSession(); cleanup?.Dispose(); }
             finally

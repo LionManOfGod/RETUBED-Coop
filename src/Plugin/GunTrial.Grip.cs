@@ -20,7 +20,7 @@ namespace RetubedCoop
             (Transform)HarmonyLib.AccessTools.Field(typeof(InteractionHand), "controller").GetValue(hand);
 
         // There is no headset here, and whatever follows one would put the hands back.
-        private static void Untrack(InteractionHand hand)
+        internal static void Untrack(InteractionHand hand)
         {
             for (var part = Tracked(hand); part && !part.GetComponent<Player>(); part = part.parent)
                 foreach (var script in part.GetComponents<Behaviour>())

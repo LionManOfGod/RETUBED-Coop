@@ -101,7 +101,9 @@ namespace RetubedCoop
             session = null;
             sent = null;
             nextSend = 0;
-            if (guest) Refresh();
+            // A game that is closing has unloaded its upgrades already.
+            try { if (guest) Refresh(); }
+            catch (Exception e) { Debug.LogWarning("[Coop] Upgrades were not refreshed: " + (e.InnerException ?? e).Message); }
             guest = false;
         }
 

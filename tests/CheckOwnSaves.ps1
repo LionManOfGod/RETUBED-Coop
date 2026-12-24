@@ -36,6 +36,12 @@ param(
     [switch]$GuestLeaves,
     # A guest who joins while the host is already in the second level.
     [switch]$Late,
+    # The host uploads blueprints and the guest shares its own.
+    [switch]$Blueprints,
+    # The guide in the Hub explains how to wake a friend.
+    [switch]$Guide,
+    # With -Solo: the station falls back to LAN, then picks this PC's Tailscale by itself.
+    [switch]$Network,
     [ValidateRange(60,300)][int]$Seconds = 170
 )
 # Starts two desktop games the way the launcher's Play button does, with every
@@ -94,6 +100,9 @@ $runs = foreach ($role in $roles) {
     if ($RealGive) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'realgive' }
     if ($RealBoxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'realshop'; $Boxes = $true }
     elseif ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
+    if ($Blueprints) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'blueprints' }
+    if ($Guide) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'guide' }
+    if ($Network) { $info.Environment['RETUBED_COOP_TRIAL_NETWORK'] = '1' }
     if ($Rooms) { $info.Environment['RETUBED_COOP_TRIAL_PRIVATE'] = '1' }
     $info.Environment['RETUBED_COOP_VOICE'] = 'Off'
     $info.Environment['RETUBED_LOGS'] = $logs
@@ -165,6 +174,12 @@ foreach ($run in $runs) {
         $count = ($data.InventoryPages | ForEach-Object { @($_.items).Count } | Measure-Object -Sum).Sum + @($data.DumpQueue).Count
         "$($run.Role): $count items in the save file"
         if ("$count" -ne $said) { $failed += "$($run.Role): save file has $count items, game had '$said'" }
+    }
+    if ($Network) { $wanted = 'PASS solo falls back to LAN','PASS solo hosts on Tailscale by default' }
+    if ($Blueprints) { $wanted = 'opened the upload screen','has both uploaded blueprints','saw the share button','has every blueprint once' | ForEach-Object { "PASS $($run.Role) $_" } }
+    if ($Guide) {
+        $wanted = 'sees the guide in his shirt','heard about God','saw him go down under six stars','heard him when he was shot','heard him when he was cut','saw him get up again','can turn one player''s' | ForEach-Object { "PASS $($run.Role) $_" }
+        $wanted += if ($run.Role -eq 'guest') { 'PASS guest waved and got the choices','PASS guest wears the shirt, also after loading the save' } else { 'PASS host heard him give the shirt','PASS host sees the guest in the shirt','PASS host sees the guest''s own clothes' }
     }
     if ($Rooms -and $run.Role -eq 'guest') { $wanted += 'PASS guest sees an open room' }
     foreach ($text in $wanted) { if (!($lines -match [regex]::Escape($text))) { $failed += "$($run.Role): missing '$text'" } }

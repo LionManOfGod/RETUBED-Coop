@@ -1,0 +1,338 @@
+using System;
+using System.Linq;
+using Footlong;
+using Footlong.Content;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace RetubedCoop
+{
+    public sealed partial class PresencePlugin
+    {
+        // Two games in the real Hub. The guest waves at the guide, asks about God, takes a shirt
+        // and has the lesson. The host shoots and cuts him, and the guest beats him awake.
+        private static readonly bool GuideTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") == "guide";
+        private long guideAt, guideLimit;
+        private int guideStep, guideStars = 7;
+        private float guideLean;
+        private bool guideWaving;
+        private string guideHeard = "";
+
+        // The guide reads the hands right after this.
+        private void WaveInTrial()
+        {
+            if (!guideWaving || !Guide.Actor) return;
+            var head = Guide.Actor.body.HeadLink.transform.position;
+            var toward = (head - player.Head.position).normalized;
+            var side = Vector3.Cross(Vector3.up, toward);
+            player.RightHand.position = player.Head.position + toward * .3f + side * (.2f + .12f * Mathf.Sin(Time.unscaledTime * 16));
+            player.RightHand.rotation = Quaternion.LookRotation(Vector3.up, side) * Quaternion.identity;
+            player.RightHand.rotation = Quaternion.FromToRotation(-player.RightHand.right, toward) * player.RightHand.rotation;
+        }
+
+        // A tone instead of a voice: one line as 16 bits mono, one as 24 bits stereo.
+        private string guidePlayed = "";
+        private void RecordInTrial()
+        {
+            GuideVoice.Folder = System.IO.Path.Combine(profileFolder, "guide-voice");
+            System.IO.Directory.CreateDirectory(GuideVoice.Folder);
+            foreach (var (name, bits, channels) in new[] { ("god", 16, 1), ("shirt", 24, 2) })
+            {
+                int rate = 44100, count = rate * 2, frame = bits / 8 * channels;
+                using var file = new System.IO.BinaryWriter(System.IO.File.Create(System.IO.Path.Combine(GuideVoice.Folder, name + ".wav")));
+                file.Write(0x46464952); file.Write(36 + count * frame); file.Write(0x45564157);
+                file.Write(0x20746d66); file.Write(16); file.Write((short)1); file.Write((short)channels); file.Write(rate); file.Write(rate * frame); file.Write((short)frame); file.Write((short)bits);
+                file.Write(0x61746164); file.Write(count * frame);
+                for (int i = 0; i < count; i++)
+                    for (int c = 0; c < channels; c++)
+                    {
+                        int value = (int)(.3f * Mathf.Sin(i * .03f) * (bits == 16 ? 32767 : 8388607));
+                        file.Write((byte)value); file.Write((byte)(value >> 8));
+                        if (bits == 24) file.Write((byte)(value >> 16));
+                    }
+            }
+        }
+
+        private int guideShown, guideShop;
+        private string guidePage;
+        private static void Portrait(string name, PlayerView view)
+        {
+            var chest = view.Chest;
+            var forward = Vector3.ProjectOnPlane(chest.forward, Vector3.up).normalized;
+            StashPanel.Capture(chest.position + forward * 1.2f, chest, name + "-front.png");
+            StashPanel.Capture(chest.position - forward * 1.2f, chest, name + "-back.png");
+        }
+
+        // The template's color where it is see-through would be black, so this fills all of it.
+        private static void Paint(string name, Color low, Color high)
+        {
+            var art = new Texture2D(1024, 912, TextureFormat.RGBA32, false);
+            var colors = new Color[1024 * 912];
+            for (int y = 0; y < 912; y++)
+                for (int x = 0; x < 1024; x++)
+                    colors[y * 1024 + x] = (x / 64 + y / 64) % 2 == 0 ? Color.Lerp(low, high, y / 912f) : x < 512 ? Color.white : Color.red;
+            art.SetPixels(colors);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(Clothes.Folder, name + ".png"), art.EncodeToPNG());
+            Destroy(art);
+        }
+
+        private void PressInTrial(string label)
+        {
+            var button = guide.Box.GetComponentsInChildren<Button>().First(b => b.GetComponentInChildren<TMP_Text>().text == label);
+            button.onClick.Invoke();
+        }
+
+        private void UpdateGuideTrial(long now)
+        {
+            if (guideAt == 0) { guideAt = now + 4000; guideLimit = now + 90000; }
+            if (now > guideLimit) throw new TimeoutException($"Guide trial stalled {ownTrial} step={guideStep} guide={guide != null} words='{guide?.Words}' line={guide?.State.Line} down={guide?.State.Down} progress={guide?.State.Progress} following={HubActors.Following}");
+            if (guide != null)
+            {
+                if (guide.Speaking && !guideHeard.Contains(guide.Words)) guideHeard += guide.Words + "|";
+                if (guide.Recording != null && !guidePlayed.Contains(guide.Recording)) { guidePlayed += guide.Recording + "|"; Debug.Log("[Guide] Plays " + guide.Recording); }
+                guideLean = Mathf.Max(guideLean, guide.Leaning);
+            }
+            if (now < guideAt || guide == null || !Guide.Actor) return;
+            bool host = ownTrial == "host";
+            var body = Guide.Actor.body;
+            var chest = body.links[2].transform;
+            void Step(string what)
+            {
+                Debug.Log($"[OwnTrial] PASS {ownTrial} {what}");
+                guideStep++;
+                guideAt = now + 1500;
+                guideLimit = now + 60000;
+            }
+            bool Heard(string text) => guideHeard.Contains(text);
+            switch (guideStep)
+            {
+                case 0:
+                    if (!GuideShirt.Item || body.wearing.Count != 1 || body.wearing[0].Def.Item != GuideShirt.Item) throw new InvalidOperationException("The guide has no shirt.");
+                    var out_ = Vector3.ProjectOnPlane(station.Panel.forward, Vector3.up).normalized;
+                    var foot = body.links[0].transform.position - out_ * 1.7f + Vector3.Cross(Vector3.up, out_) * (host ? .5f : -.4f);
+                    if (Physics.Raycast(foot + Vector3.up, Vector3.down, out var floor, 5, player.CharacterController.Motor.StableGroundLayers)) foot = floor.point;
+                    player.Teleport(foot, out_);
+                    Debug.Log($"[Guide] at={chest.position} player={foot} facing={chest.forward} screen={station.Panel.position}");
+                    Step("sees the guide in his shirt");
+                    break;
+                case 1:
+                    if (host)
+                    {
+                        StashPanel.Capture(chest.position + chest.forward * 1.15f + Vector3.up * .1f, chest, "guide-front.png");
+                        StashPanel.Capture(chest.position - chest.forward * 1.15f + Vector3.up * .1f, chest, "guide-back.png");
+                        StashPanel.Capture(chest.position + chest.forward * 3.2f + chest.right * 1.4f + Vector3.up * .5f, chest, "guide-place.png");
+                        var legs = body.links[1].transform;
+                        StashPanel.Capture(legs.position + legs.forward * 1.3f, legs, "guide-legs.png");
+                        Step("took pictures");
+                        break;
+                    }
+                    guideWaving = true;
+                    if (!guide.Talking) return;
+                    guideWaving = false;
+                    int choices = guide.Box.GetComponentsInChildren<Button>().Length;
+                    if (choices != (Guide.Options.Length - (Guide.Shop == null ? 1 : 0))) throw new InvalidOperationException($"Saw {choices} choices.");
+                    Step("waved and got the choices");
+                    break;
+                case 2:
+                    if (!host)
+                    {
+                        var box = guide.Box.transform;
+                        StashPanel.Capture(box.position + box.forward * .8f, box, "guide-choices.png");
+                        PressInTrial("God");
+                    }
+                    Step("asked");
+                    break;
+                case 3:
+                    if (!Heard("the only thing God wants is your heart")) return;
+                    if (guideLean < 5 || !guidePlayed.Contains("god.wav")) return;
+                    if (Guide.Shop != null && !host && guideShop == 0)
+                    {
+                        // Nothing opens for real here.
+                        Guide.OpenPage = page => guidePage = page;
+                        PressInTrial("Where did you get that shirt?");
+                        guideShop = 1;
+                        guideAt = now + 700;
+                        return;
+                    }
+                    if (Guide.Shop != null && !Heard(Guide.ShopAnswer)) return;
+                    if (!host && guideShop == 1)
+                    {
+                        var shop = guide.Box.transform;
+                        StashPanel.Capture(shop.position + shop.forward * .8f, shop, "guide-shop.png");
+                        if (guidePage != null) throw new InvalidOperationException("The page opened by itself.");
+                        PressInTrial(Guide.OpenShop);
+                        guideShop = 2;
+                        guideAt = now + 700;
+                        return;
+                    }
+                    if (!host && guideShop == 2)
+                    {
+                        if (guidePage != Guide.Shop) throw new InvalidOperationException("Opened " + guidePage);
+                        PressInTrial(Guide.ShopOpened);
+                        PressInTrial(Guide.Back);
+                        guideAt = now + 300;
+                        guideShop = 3;
+                        return;
+                    }
+                    if (!host) PressInTrial("Nice shirt");
+                    Step($"heard about God, with his head moving {guideLean:F0} degrees");
+                    guideAt += 2000;
+                    break;
+                case 4:
+                    if (!Heard("Here, have one") || !guidePlayed.Contains("shirt.wav")) return;
+                    if (!host)
+                    {
+                        var gift = guide.Gifts.Single();
+                        StashPanel.Capture(gift.transform.position + (player.Head.position - gift.transform.position).normalized * .7f + Vector3.up * .3f, gift.transform, "guide-gift.png");
+                        var slot = player.GetSlotForWearable(GuideShirt.Item);
+                        if (slot.Occupied) Destroy(slot.RemoveFromSlot(null).gameObject);
+                        slot.Store(gift.GetComponent<Storable>(), easeIn: false, ignoreTransform: true);
+                        var rig = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d => d.HasProperty<ItemWearableDef>() && d.GetProperty<ItemWearableDef>().slot == ItemWearableDef.Slot.Chest && d.GetProperty<ItemWearableDef>().sosigWornPrefab != null);
+                        var chestSlot = player.wearableSlots.chest;
+                        if (chestSlot.Occupied) Destroy(chestSlot.RemoveFromSlot(null).gameObject);
+                        var pack = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d => d.HasProperty<ItemWearableDef>() && d.GetProperty<ItemWearableDef>().slot == ItemWearableDef.Slot.Backpack);
+                        Debug.Log($"[Guide] rig={rig.name} pack={pack.name}");
+                        var packSlot = player.wearableSlots.backpack;
+                        if (packSlot.Occupied) Destroy(packSlot.RemoveFromSlot(null).gameObject);
+                        packSlot.Store(Items.SpawnItem(pack, player.Head.position, Quaternion.identity).GetComponent<Storable>(), easeIn: false, ignoreTransform: true);
+                        chestSlot.Store(Items.SpawnItem(rig, player.Head.position, Quaternion.identity).GetComponent<Storable>(), easeIn: false, ignoreTransform: true);
+                        player.SaveCosmetics();
+                        player.LoadCosmetics();
+                        if (!slot.Worn || slot.Worn.Def.Item != GuideShirt.Item) throw new InvalidOperationException("The shirt did not come back from the save.");
+                    }
+                    Step(host ? "heard him give the shirt" : "wears the shirt, also after loading the save");
+                    guideAt += 2500;
+                    break;
+                case 5:
+                    if (host)
+                    {
+                        var view = viewsByPlayer.Values.First();
+                        if (view.GearPrinted < 2 || view.OutfitName != "Outfit_Guide") return;
+                        Portrait("friend", view);
+                        Step("sees the guest in the shirt, with its pictures on rig and pack");
+                        break;
+                    }
+                    else PressInTrial("How do I revive my friends?");
+                    Step("went on to the lesson");
+                    break;
+                case 6:
+                    if (!guide.State.Down || guide.StarsShown != Stars.Most || !Heard("Let me show you")) return;
+                    if (body.links[3].transform.position.y - body.links[0].transform.position.y > .6f) return;
+                    Step("saw him go down under six stars");
+                    guideAt += 1500;
+                    break;
+                case 7:
+                    if (!Heard("beat me up")) return;
+                    if (host)
+                    {
+                        StashPanel.Capture(chest.position + Vector3.up * 1.1f - Vector3.ProjectOnPlane(station.Panel.forward, Vector3.up).normalized * 1.9f, chest, "guide-down.png");
+                        chest.GetComponent<Footlong.AI.SosigLink>().OnHit(default);
+                    }
+                    Step("was told to beat him up");
+                    break;
+                case 8:
+                    if (!Heard("Don't shoot me")) return;
+                    if (host) chest.GetComponent<Footlong.AI.SosigLink>().StartCut(null);
+                    Step("heard him when he was shot");
+                    guideAt += 1000;
+                    break;
+                case 9:
+                    if (!Heard("don't cut me")) return;
+                    Step("heard him when he was cut");
+                    guideAt += host ? 0 : 1500;
+                    break;
+                case 10:
+                    if (guide.State.Down)
+                    {
+                        if (guide.StarsShown < guideStars) { guideStars = guide.StarsShown; Debug.Log($"[Guide] {ownTrial} sees {guideStars} stars"); }
+                        if (host) return;
+                        body.links[2].BluntHit(new BluntHitSummary
+                        {
+                            source = player.GetDamageSource(), rigidbody = player.GetComponentInChildren<Rigidbody>(true), collider = player.GetComponentInChildren<Collider>(true), hitCollider = body.links[2].collider,
+                            position = chest.position, normal = Vector3.up, relativeVelocity = Vector3.down * 5, strength = 12, soundClass = MeleeWeapon.BluntSoundClass.Punch
+                        });
+                        guideAt = now + 700;
+                        return;
+                    }
+                    if (!Heard("how you revive your friends") || guideStars > 3) return;
+                    if (body.links[3].transform.position.y - body.links[0].transform.position.y < .9f) return;
+                    if (guide.StarsShown != 0 || body.Dead) throw new InvalidOperationException("He did not recover.");
+                    Step($"saw him get up again, after {guideStars} stars");
+                    break;
+                case 11:
+                    if (!host)
+                    {
+                        if (guideShown == 0) { Paint("front", Color.blue, Color.yellow); Paint("back", new Color(.6f, 0, .5f), Color.green); guideShown = 1; }
+                        if (Clothes.Own == null) return;
+                        guideAt += 14000;
+                        Step("wears clothes from the folder");
+                        guideAt = now + 14000;
+                        break;
+                    }
+                    var other = viewsByPlayer.First();
+                    if (!other.Value.Tailored) return;
+                    if (guideShown == 0) { guideShown = 1; guideAt = now + 500; return; }
+                    Portrait("custom", other.Value);
+                    Clothes.TogglePlain(other.Key);
+                    guideShown = 0;
+                    Step("sees the guest's own clothes");
+                    break;
+                case 12:
+                    if (host)
+                    {
+                        var plain = viewsByPlayer.First();
+                        if (guideShown == 0)
+                        {
+                            if (plain.Value.Tailored || plain.Value.OutfitName != "Outfit_Handy") throw new InvalidOperationException("The guest is not in the default outfit: " + plain.Value.OutfitName);
+                            Portrait("default", plain.Value);
+                            Clothes.TogglePlain(plain.Key);
+                            Config.SaveOnConfigSet = false;
+                            customClothes.Value = false;
+                            guideShown = 1;
+                            guideAt = now + 1000;
+                            return;
+                        }
+                        if (plain.Value.Tailored || plain.Value.OutfitName != "Outfit_Guide") throw new InvalidOperationException("Custom clothes stay: " + plain.Value.OutfitName);
+                    }
+                    Step("can turn one player's and everybody's clothes off");
+                    break;
+                case 13:
+                    // The guest leaves first.
+                    if (host && session.Tracks.Count != 0) return;
+                    if (!host && guideShown < 3)
+                    {
+                        if (guideShown == 1)
+                        {
+                            var mirror = FindObjectsByType<PlayerMirrorBody>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault();
+                            Debug.Log($"[Clothes] mirrors dressed={MirrorClothes.Dressed} found={(bool)mirror} active={mirror && mirror.isActiveAndEnabled}");
+                            if (mirror)
+                            {
+                                for (var part = mirror.transform; part; part = part.parent) part.gameObject.SetActive(true);
+                                guideShown = 2;
+                                guideAt = now + 2500;
+                                return;
+                            }
+                        }
+                        foreach (var mirror in FindObjectsByType<PlayerMirrorBody>(FindObjectsSortMode.None).Take(1))
+                        {
+                            var bone = mirror.skeleton.Bone2;
+                            int layer = 1 << mirror.GetComponentInChildren<Renderer>().gameObject.layer;
+                            StashPanel.Capture(bone.position + bone.forward * 1.2f, bone, "mirror-front.png", layer);
+                            StashPanel.Capture(bone.position - bone.forward * 1.2f, bone, "mirror-back.png", layer);
+                            Debug.Log($"[Clothes] mirrors dressed={MirrorClothes.Dressed}");
+                        }
+                        foreach (var slot in new[] { player.wearableSlots.backpack, player.wearableSlots.chest })
+                            if (slot.Occupied) Destroy(slot.RemoveFromSlot(null).gameObject);
+                        Debug.Log($"[Clothes] Took the gear off. Forgotten clothes={MirrorClothes.Forgotten}");
+                        guideShown = 3;
+                        guideAt = now + 1500;
+                        return;
+                    }
+                    Application.Quit();
+                    guideStep++;
+                    break;
+            }
+        }
+    }
+}

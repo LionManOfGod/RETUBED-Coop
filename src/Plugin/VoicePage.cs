@@ -14,8 +14,8 @@ using State = Footlong.WristMenuStateHandler.WristMenuState;
 
 namespace RetubedCoop
 {
-    // A Voice tab in the wrist menu, copied from the game's own tab, page and buttons.
-    // It sets this player's microphone and how loud each other player sounds here.
+    // A Co-op tab in the wrist menu, copied from the game's own tab, page and buttons.
+    // It sets this player's microphone, what clothes show, and how loud each other player sounds here.
     internal sealed class VoicePage : IDisposable
     {
         private const State Voice = (State)40;
@@ -23,7 +23,7 @@ namespace RetubedCoop
 
         private sealed class Row
         {
-            internal TMP_Text Name, Volume, Mute;
+            internal TMP_Text Name, Volume, Mute, Clothes;
             internal GameObject[] Parts;
             internal ulong Id;
         }
@@ -32,13 +32,14 @@ namespace RetubedCoop
         private readonly ProximityVoice voice;
         private readonly ConfigEntry<MicMode> microphone;
         private readonly ConfigEntry<string> device;
+        private readonly ConfigEntry<bool> printGear, custom;
         private readonly Row[] rows = new Row[Rows];
         private WristMenuStateHandler handler;
         private WristMenuPage page;
         private WristMenuStateButton tab;
         private GameObject divider;
         private readonly Func<string> roomText;
-        private TMP_Text mic, source, note, room;
+        private TMP_Text mic, source, gear, clothes, note, room;
         private TMP_Text[] crowded = new TMP_Text[0];
         private long nextLook;
         private bool failed;
@@ -47,8 +48,10 @@ namespace RetubedCoop
         internal readonly Dictionary<string, ReactiveButton> Buttons = new Dictionary<string, ReactiveButton>();
         internal static VoicePage Current { get; private set; }
 
-        internal VoicePage(PoseSession session, ProximityVoice voice, ConfigEntry<MicMode> microphone, ConfigEntry<string> device, Func<string> roomText)
+        internal VoicePage(PoseSession session, ProximityVoice voice, ConfigEntry<MicMode> microphone, ConfigEntry<string> device, ConfigEntry<bool> printGear, ConfigEntry<bool> custom, Func<string> roomText)
         {
+            this.printGear = printGear;
+            this.custom = custom;
             this.roomText = roomText;
             this.session = session;
             this.voice = voice;
@@ -106,30 +109,35 @@ namespace RetubedCoop
                 var canvas = layout.transform.parent;
                 Object.DestroyImmediate(layout.gameObject);
 
-                mic = Press(button, canvas, "mic", 0, 37, 86, 10, NextMode);
-                source = Press(button, canvas, "device", 0, 26, 86, 10, NextDevice);
+                mic = Press(button, canvas, "mic", 0, 38.5f, 86, 7, NextMode);
+                source = Press(button, canvas, "device", 0, 31, 86, 7, NextDevice);
+                gear = Press(button, canvas, "gear", 0, 23, 86, 7, () => printGear.Value = !printGear.Value);
+                clothes = Press(button, canvas, "clothes", 0, 15.5f, 86, 7, () => custom.Value = !custom.Value);
+                gear.fontSize = clothes.fontSize = 4.6f;
                 // Windows names run long, such as "Headset Microphone (Oculus Virtual Audio Device)".
                 source.enableAutoSizing = true;
                 source.fontSizeMin = 3;
                 source.fontSizeMax = 5.5f;
                 source.textWrappingMode = TextWrappingModes.NoWrap;
                 source.overflowMode = TextOverflowModes.Ellipsis;
-                note = Label(text, canvas, "", 0, 17, 88, 6, 4, TextAlignmentOptions.Center);
+                note = Label(text, canvas, "", 0, 9.5f, 88, 4, 3.6f, TextAlignmentOptions.Center);
                 // The last row is free whenever somebody can still join.
-                room = Label(text, canvas, "", 0, 5 - (Rows - 1) * 19, 88, 8, 4.5f, TextAlignmentOptions.Center);
+                room = Label(text, canvas, "", 0, 2 - (Rows - 1) * 17.5f, 88, 8, 4.5f, TextAlignmentOptions.Center);
                 for (int i = 0; i < Rows; i++)
                 {
                     var row = rows[i] = new Row();
-                    float y = 5 - i * 19;
-                    var name = Label(text, canvas, "", 1, y + 5, 88, 7, 5, TextAlignmentOptions.Left);
+                    float y = 1 - i * 17.5f;
+                    var name = Label(text, canvas, "", -14, y + 5, 58, 7, 5, TextAlignmentOptions.Left);
                     row.Name = name;
-                    var less = Press(button, canvas, "less" + i, -36, y - 4, 14, 10, () => session.StepVoiceVolume(row.Id, -1));
+                    var less = Press(button, canvas, "less" + i, -36, y - 3.5f, 14, 9, () => session.StepVoiceVolume(row.Id, -1));
                     less.text = "-";
-                    row.Volume = Label(text, canvas, "", -15, y - 4, 26, 10, 6, TextAlignmentOptions.Center);
-                    var more = Press(button, canvas, "more" + i, 6, y - 4, 14, 10, () => session.StepVoiceVolume(row.Id, 1));
+                    row.Volume = Label(text, canvas, "", -15, y - 3.5f, 26, 9, 6, TextAlignmentOptions.Center);
+                    var more = Press(button, canvas, "more" + i, 6, y - 3.5f, 14, 9, () => session.StepVoiceVolume(row.Id, 1));
                     more.text = "+";
-                    row.Mute = Press(button, canvas, "mute" + i, 30, y - 4, 28, 10, () => session.ToggleVoiceMute(row.Id));
-                    row.Parts = new[] { name.gameObject, Buttons["less" + i].gameObject, row.Volume.gameObject,
+                    row.Mute = Press(button, canvas, "mute" + i, 30, y - 3.5f, 28, 9, () => session.ToggleVoiceMute(row.Id));
+                    row.Clothes = Press(button, canvas, "clothes" + i, 30, y + 5, 28, 7, () => Clothes.TogglePlain(row.Id));
+                    row.Clothes.fontSize = 3.8f;
+                    row.Parts = new[] { name.gameObject, Buttons["clothes" + i].gameObject, Buttons["less" + i].gameObject, row.Volume.gameObject,
                         Buttons["more" + i].gameObject, Buttons["mute" + i].gameObject };
                 }
 
@@ -140,7 +148,7 @@ namespace RetubedCoop
                 Quiet(tab.GetComponent<ReactiveButton>());
                 var label = tab.GetComponentInChildren<TMP_Text>(true);
                 Plain(label);
-                label.text = "Voice";
+                label.text = "Co-op";
                 var line = bar.Cast<Transform>().LastOrDefault(t => t.name.StartsWith("Divider"));
                 if (line) { divider = Object.Instantiate(line.gameObject, bar); divider.name = "Co-op voice divider"; }
                 // Four tabs are narrower than three. Their one-word names must not wrap.
@@ -235,6 +243,8 @@ namespace RetubedCoop
             var mode = microphone.Value;
             Show(mic, mode == MicMode.HoldLeftStick ? "Mic: hold left stick to talk" : mode == MicMode.AlwaysOn ? "Mic: always on" : "Mic: off");
             Show(source, device.Value == "" ? "Windows default microphone" : device.Value);
+            Show(gear, printGear.Value ? "Use outfit on rigs and backpacks: on" : "Use outfit on rigs and backpacks: off");
+            Show(clothes, custom.Value ? "Custom clothes: on" : "Custom clothes: off");
             Show(note, voice.Broken ? "Microphone not working. Try another." : voice.Sending ? "<color=#5CF08A>They can hear you</color>" :
                 mode == MicMode.Off ? "Nobody can hear you" : voice.DeviceMissing ? "Not connected. Using the Windows default." : "Not sending");
             Show(room, session.Tracks.Count < Rows ? roomText() : "");
@@ -249,6 +259,7 @@ namespace RetubedCoop
                 Show(row.Name, voice.Level(id) > .008f ? "<color=#5CF08A>" + name + " (talking)</color>" : name);
                 Show(row.Volume, muted ? "Muted" : session.VoiceVolume(id) + "%");
                 Show(row.Mute, muted ? "Unmute" : "Mute");
+                Show(row.Clothes, Clothes.IsPlain(id) ? "Default outfit" : "Own outfit");
             }
             for (int i = 0; i < Rows; i++)
                 foreach (var part in rows[i].Parts)

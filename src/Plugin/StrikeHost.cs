@@ -30,6 +30,7 @@ namespace RetubedCoop
 
         internal static void Apply(Sosig enemy, Strike strike, RemoteTarget guest, CombatItems items)
         {
+            if (Guide.Take(enemy, strike.Kind)) return;
             var body = enemy.body;
             var link = body.links[strike.Link];
             var at = new Vector3(strike.X, strike.Y, strike.Z);

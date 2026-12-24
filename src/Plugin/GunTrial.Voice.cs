@@ -95,6 +95,10 @@ namespace RetubedCoop
                         if (PresencePlugin.TrialDevice != expected) throw new InvalidOperationException($"Microphone step {i} chose {PresencePlugin.TrialDevice}");
                         page.Buttons["device"].DebugClick();
                     }
+                    page.Buttons["gear"].DebugClick();
+                    if (PlayerView.PrintGear) throw new InvalidOperationException("The gear switch did nothing.");
+                    page.Buttons["gear"].DebugClick();
+                    if (!PlayerView.PrintGear) throw new InvalidOperationException("The gear switch stays off.");
                     page.Draw();
                     Debug.Log($"[Talk] PASS stepped through microphones={devices.Length}");
                     var at = page.Page.transform;
@@ -153,18 +157,52 @@ namespace RetubedCoop
                 case 6:
                     if (!Reach(now)) return false;
                     if (!guest && RegenLoaded && PresencePlugin.Mended <= 0) throw new InvalidOperationException("Nobody was healed.");
+                    if (guest && RegenLoaded && Mathf.Abs(player.CurrentHealth - player.MaxHealth * .5f) > .02f) throw new InvalidOperationException($"Healing stopped at {player.CurrentHealth} of {player.MaxHealth}.");
                     if (guest && lowest < player.MaxHealth && player.CurrentHealth <= lowest) throw new InvalidOperationException("The guest did not recover.");
                     Debug.Log($"[Hand] healing mended={PresencePlugin.Mended:F2} lowest={lowest:F2} now={player.CurrentHealth:F2}/{player.MaxHealth:F0}");
                     Next("hands met");
                     return false;
                 default:
                     // The host also tests its microphone, and must be ready before the guest's next trial.
+                    if (!guest && !CheckFading(now)) return false;
                     if (now - partAt < (guest ? 7000 : 1500)) return false;
+                    if (guest && (PlayerView.Faded == 0 || player.CurrentHealth < player.MaxHealth)) throw new InvalidOperationException($"No marks faded here: {PlayerView.Faded}, health {player.CurrentHealth}.");
                     open.SetActive(false);
                     menu.enabled = true;
                     Debug.Log("[Hand] PASS voice, page and talking heads");
                     return true;
             }
+        }
+
+        private int fading;
+        private float marks;
+
+        // The host heals half of what the guest misses, then the rest, and looks at the guest's marks.
+        private bool CheckFading(long now)
+        {
+            ulong other = session.Tracks.Keys.First();
+            if (now - partAt < 1500 + fading * 900) return false;
+            float shown = View().Marks;
+            switch (fading)
+            {
+                case 0:
+                    if (shown <= 1) throw new InvalidOperationException($"The guest shows no marks: {shown}.");
+                    marks = shown;
+                    Handovers.TrialHeal(other, .25f);
+                    break;
+                case 1:
+                    if (shown > marks * .6f || shown < marks * .4f) throw new InvalidOperationException($"Half healed, the marks went from {marks} to {shown}.");
+                    Debug.Log($"[Hand] marks {marks:F1}, half healed {shown:F1}");
+                    Handovers.TrialHeal(other, 1);
+                    break;
+                case 2:
+                    if (shown != 0) throw new InvalidOperationException($"Marks are left at full health: {shown}.");
+                    Debug.Log("[Hand] PASS marks fade with healing and are gone at full health");
+                    break;
+                default: return true;
+            }
+            fading++;
+            return false;
         }
 
         private long slowest;

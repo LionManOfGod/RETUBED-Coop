@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Footlong;
 using HarmonyLib;
 using UnityEngine;
@@ -11,26 +12,176 @@ namespace RetubedCoop
         private ulong helping;
         private Side helpingHand;
 
+        // How fast each player moves, and the blows of the last moment, for the way they fall.
+        private readonly Dictionary<ulong,(Vector3 At, long Time, Vector3 Speed)> motion = new();
+        private readonly Dictionary<ulong,(Vector3 At, Vector3 Push, long Time)> shoves = new();
+        internal static Vector3 LastShove;
+
+        // Host: remembers a blow that may be the one that fells this player.
+        private void Shove(ulong id, Vector3 at, Vector3 push)
+        {
+            if (guest || clock == null) return;
+            long now = clock.ElapsedMilliseconds;
+            if (shoves.TryGetValue(id, out var before) && now - before.Time < 200) push += before.Push;
+            shoves[id] = (at, Vector3.ClampMagnitude(push, 300), now);
+        }
+
+        // A hit that only says how much it hurt. Taking somebody's whole health sends them off their feet.
+        private const float ShovePerLife = 120;
+        private void Shove(ulong id, Transform head, Vector3 at, Vector3 way, float amount)
+        {
+            if (!head) return;
+            // From the side that was hit toward the middle of the body.
+            if (way.sqrMagnitude < .01f) way = Vector3.ProjectOnPlane(head.position - at, Vector3.up);
+            if (way.sqrMagnitude < .0001f) return;
+            Shove(id, at, way.normalized * (ShovePerLife * Mathf.Clamp(amount / Mathf.Max(1, player.MaxHealth), .15f, 1)));
+        }
+
+        private void Forget(ulong id)
+        {
+            if (fallen.TryGetValue(id, out var body)) body.Dispose();
+            fallen.Remove(id);
+        }
+
         private void SimulateBody(ulong id, Squad.Member member, long now)
         {
             if (member.Phase == Life.Standing || !member.Pose.Head.IsValid)
             {
-                fallen.Remove(id);
+                Forget(id);
                 member.Body = null;
+                if (member.Phase != Life.Standing) return;
+                var head = At(member.Pose.Head);
+                if (!motion.TryGetValue(id, out var moved) || now - moved.Time > 400) motion[id] = (head, now, Vector3.zero);
+                else if (now - moved.Time >= 80) motion[id] = (head, now, Vector3.ClampMagnitude((head - moved.At) * 1000 / (now - moved.Time), 6));
                 return;
             }
-            if (!fallen.TryGetValue(id, out var body))
+            if (fallen.TryGetValue(id, out var body) && !body.Alive) { fallen.Remove(id); body = null; }
+            if (body == null)
             {
+                var speed = motion.TryGetValue(id, out var moved) && now - moved.Time < 600 ? moved.Speed : Vector3.zero;
                 // Let the victim publish a grounded pose after a lethal fall.
-                if (member.Phase == Life.Down && (member.Deadline == 0 || member.Deadline - now > Squad.BleedMs - 200)) return;
-                body = new FallenBody(member.Pose.Head, player.CharacterController.Motor.StableGroundLayers);
+                if (speed.y < -3 && member.Phase == Life.Down && (member.Deadline == 0 || member.Deadline - now > Squad.BleedMs - 200)) return;
+                if (speed.y < -3) speed = Vector3.zero;
+                body = new FallenBody(member.Pose.Head, player.CharacterController.Motor.StableGroundLayers, speed);
+                if (shoves.TryGetValue(id, out var shove) && now - shove.Time < 600)
+                {
+                    body.Fell(shove.At, shove.Push);
+                    LastShove = shove.Push;
+                    Debug.Log($"[Fall] {id} goes down at {speed.magnitude:F1} m/s with a blow of {shove.Push.magnitude:F0} Ns.");
+                }
+                shoves.Remove(id);
                 fallen.Add(id, body);
             }
+            HoldBody(id, member, body, now);
             body.Update();
             member.Body = body.Links;
             if (now < body.NextSend) return;
             session.PublishBody(id,body.Links);
             body.NextSend = now + 50;
+        }
+
+        // Guest: the solid shape of the bodies that the host moves.
+        private void FollowBodies()
+        {
+            foreach (var id in fallen.Keys.Where(k => BodyFor(k) == null || !fallen[k].Alive).ToArray()) Forget(id);
+            foreach (var pair in session.Bodies)
+            {
+                if (!fallen.TryGetValue(pair.Key, out var body)) fallen.Add(pair.Key, body = new FallenBody(pair.Value.Links));
+                body.Update();
+            }
+        }
+
+        // The stars over everybody who is down, this player included.
+        private readonly Dictionary<ulong, Stars> stars = new();
+        internal static int StarsLeft = -1;
+        private void ShowStars(ulong id, HealthSnapshot health)
+        {
+            var body = health.Phase == Life.Down ? BodyFor(id) : null;
+            if (body == null)
+            {
+                if (stars.TryGetValue(id, out var gone)) { gone.Dispose(); stars.Remove(id); }
+                return;
+            }
+            if (!stars.TryGetValue(id, out var ring)) stars.Add(id, ring = new Stars());
+            int wanted = Stars.For(health.Progress);
+            if (ring.Count != wanted) Debug.Log($"[Stars] {id} has {wanted}, drawn {ring.Drawn}.");
+            ring.Show(body[3], wanted);
+            StarsLeft = wanted;
+        }
+
+        private void ClearBodies()
+        {
+            foreach (var body in fallen.Values) body.Dispose();
+            fallen.Clear();
+            foreach (var ring in stars.Values) ring.Dispose();
+            stars.Clear();
+            motion.Clear();
+            shoves.Clear();
+        }
+
+        private readonly HashSet<(ulong, Side)> holding = new HashSet<(ulong, Side)>();
+        internal static int Carried;
+
+        // Host: a hand that grabs a downed player drags them along, or lifts them.
+        private void HoldBody(ulong id, Squad.Member member, FallenBody body, long now)
+        {
+            holding.Clear();
+            foreach (var (by, side, hand, strong) in squad.Holders(id, now))
+            {
+                if (!body.Holds(by, side))
+                {
+                    if (!squad.CanHold(by, hand, member.Body, ClearReach)) continue;
+                    body.Take(by, side, hand);
+                    Carried++;
+                    Debug.Log($"[Carry] Player {by} took hold of {id}.");
+                }
+                holding.Add((by, side));
+                body.Follow(by, side, hand, strong);
+            }
+            body.Keep(holding);
+        }
+
+        private static Vector3 At(TrackedPose pose) => new Vector3(pose.X, pose.Y, pose.Z);
+
+        // A downed player's view stays with their body when somebody carries it off.
+        private const float Leash = 1;
+        private long strayed;
+        private void Trail(ref Vector3 velocity)
+        {
+            var body = appliedPhase == Life.Down && !session.AwaitingHazard ? BodyFor(session.LocalId) : null;
+            if (body == null) return;
+            var way = (At(body[1]) + At(body[2])) * .5f - player.Head.position;
+            way.y = 0;
+            float far = way.magnitude;
+            var pace = far > Leash ? way / far * Mathf.Min(6, (far - Leash + .1f) * 5) : Vector3.zero;
+            velocity.x = pace.x;
+            velocity.z = pace.z;
+            if (pace != Vector3.zero) Moved(pace.magnitude);
+        }
+
+        // It went over a ledge, up some stairs or through a door that the view cannot follow.
+        private void CatchUp(long now)
+        {
+            var body = appliedPhase == Life.Down && !session.AwaitingHazard && player && player.Head ? BodyFor(session.LocalId) : null;
+            if (body == null) { strayed = 0; return; }
+            var middle = (At(body[1]) + At(body[2])) * .5f;
+            var way = middle - player.Head.position;
+            float below = middle.y - player.transform.position.y;
+            way.y = 0;
+            if (way.magnitude < 3 && below > -1 && below < 2.2f) { strayed = 0; return; }
+            if (strayed == 0) strayed = now;
+            if (now - strayed < 700) return;
+            strayed = now;
+            var motor = player.CharacterController.Motor;
+            foreach (var part in new[] { middle, At(body[2]), At(body[1]), At(body[3]), At(body[0]) })
+            {
+                if (!Physics.Raycast(part, Vector3.down, out var floor, 3, motor.StableGroundLayers, QueryTriggerInteraction.Ignore) || floor.normal.y < .7f) continue;
+                var feet = floor.point + Vector3.up * .04f;
+                if (Physics.CheckCapsule(feet + Vector3.up * .28f, feet + Vector3.up * 1.62f, .26f, motor.CollidableLayers, QueryTriggerInteraction.Ignore)) continue;
+                player.Teleport(feet, player.Head.forward);
+                Debug.Log("[Carry] The view caught up with this player's body.");
+                return;
+            }
         }
 
         private TrackedPose[] BodyFor(ulong id)
@@ -61,6 +212,7 @@ namespace RetubedCoop
             }
             var head = links[3];
             Move(ownMarkers[0], head, 1);
+            ownBody.Wear(Clothes.Shown ? Clothes.Own : null, false);
             ownBody.Update(appearance.Look, 1, null, links);
             if (repaint) Repaint(session.LocalId, ownBody);
         }
@@ -77,7 +229,12 @@ namespace RetubedCoop
         // two people who walk together share the push and neither is thrown around.
         private void Bump(ref Vector3 velocity)
         {
-            if (session == null || !player || !player.Head || appliedPhase != Life.Standing) { thrown = Vector3.zero; return; }
+            if (session == null || !player || !player.Head || appliedPhase != Life.Standing)
+            {
+                thrown = Vector3.zero;
+                if (session != null && player && player.Head) Trail(ref velocity);
+                return;
+            }
             velocity += TakeKnock();
             var before = velocity;
             var own = player.Head.position;
@@ -118,6 +275,7 @@ namespace RetubedCoop
                 postfix: new HarmonyMethod(typeof(PresencePlugin), nameof(AfterVelocity)));
             PatchBlows();
             PatchTouch();
+            PatchBlueprints();
             HostUpgrades.Patch(bumping);
         }
 
@@ -125,34 +283,57 @@ namespace RetubedCoop
             ? session.HealthStates.TryGetValue(id,out var healthState) && healthState.Phase == Life.Down
             : targets.TryGetValue(id,out var target) && target.Member.Phase == Life.Down;
 
+        private bool heldLeft, heldRight;
+
         private void SelectRescue(PoseFrame pose, bool left, bool right)
         {
-            if (helping != 0 && CanRescue(helping) && BodyFor(helping) is TrackedPose[] held &&
-                (helpingHand == Side.Left ? left : right))
+            // Only a hand that closes on the body takes hold. A fist that arrives closed is a punch.
+            bool newLeft = left && !heldLeft, newRight = right && !heldRight;
+            heldLeft = left;
+            heldRight = right;
+            bool keepLeft = false, keepRight = false;
+            if (helping != 0 && CanRescue(helping) && BodyFor(helping) is TrackedPose[] held)
             {
-                var wrist = helpingHand == Side.Left ? pose.LeftHand : pose.RightHand;
-                if (Squad.Reach(wrist, held) <= Squad.Hold - .05f) return;
+                keepLeft = left && PoseFrame.Covers(helpingHand, Side.Left) && Squad.Reach(pose.LeftHand, held) <= Squad.Slip;
+                keepRight = right && PoseFrame.Covers(helpingHand, Side.Right) && Squad.Reach(pose.RightHand, held) <= Squad.Slip;
             }
+            if (!keepLeft && !keepRight) helping = 0;
             float best = Squad.Grab;
-            ulong selected = 0;
-            Side hand = Side.None;
-            foreach (var id in avatars.Keys)
+            ulong selected = helping;
+            // The second hand can only join the first one's body.
+            if (selected == 0) foreach (var id in avatars.Keys)
             {
                 if (!CanRescue(id) || BodyFor(id) is not TrackedPose[] links) continue;
-                void Check(bool gripping, TrackedPose wrist, Side side)
-                {
-                    if (!gripping) return;
-                    float distance = Squad.Reach(wrist,links);
-                    if (distance > best) return;
-                    best = distance;
-                    selected = id;
-                    hand = side;
-                }
-                Check(left,pose.LeftHand,Side.Left);
-                Check(right,pose.RightHand,Side.Right);
+                float near = Mathf.Min(newLeft ? Squad.Reach(pose.LeftHand, links) : 9, newRight ? Squad.Reach(pose.RightHand, links) : 9);
+                if (near > best) continue;
+                best = near;
+                selected = id;
+            }
+            if (selected != 0 && BodyFor(selected) is TrackedPose[] body)
+            {
+                keepLeft |= newLeft && Squad.Reach(pose.LeftHand, body) <= Squad.Grab;
+                keepRight |= newRight && Squad.Reach(pose.RightHand, body) <= Squad.Grab;
             }
             helping = selected;
-            helpingHand = hand;
+            helpingHand = keepLeft ? keepRight ? PoseFrame.BothHands : Side.Left : keepRight ? Side.Right : Side.None;
+            if (helpingHand == Side.None) helping = 0;
+        }
+
+        private readonly BodyHold leftHold = new BodyHold(), rightHold = new BodyHold();
+
+        private void ShowHolding()
+        {
+            if (!player) return;
+            if (guest) FollowBodies();
+            foreach (var pair in fallen)
+            {
+                bool own = pair.Key == session.LocalId;
+                pair.Value.PassThrough(player.LeftInteractionHand, own || pair.Key == helping && PoseFrame.Covers(helpingHand, Side.Left));
+                pair.Value.PassThrough(player.RightInteractionHand, own || pair.Key == helping && PoseFrame.Covers(helpingHand, Side.Right));
+            }
+            var body = helping != 0 ? BodyFor(helping) : null;
+            leftHold.Update(player.LeftInteractionHand, PoseFrame.Covers(helpingHand, Side.Left) ? body : null);
+            rightHold.Update(player.RightInteractionHand, PoseFrame.Covers(helpingHand, Side.Right) ? body : null);
         }
     }
 }

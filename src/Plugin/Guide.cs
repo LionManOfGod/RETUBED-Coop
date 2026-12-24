@@ -1,0 +1,520 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Footlong;
+using Footlong.AI;
+using Footlong.Content;
+using HarmonyLib;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+using Random = UnityEngine.Random;
+
+namespace RetubedCoop
+{
+    // The guide in the Hub. Wave at him to talk, as with the game's own characters. He shows
+    // how to wake a friend by going down himself. Every game has its own copy of him. The host
+    // decides what he does, and each player gets their own choices.
+    internal sealed class Guide : IDisposable
+    {
+        internal enum Choice : byte { Revive, God, Shirt, Goodbye, Hello, ShirtFrom }
+        internal static readonly string[] Options = { "How do I revive my friends?", "God", "Nice shirt", "Where did you get that shirt?", "Goodbye" };
+        private static readonly Choice[] choices = { Choice.Revive, Choice.God, Choice.Shirt, Choice.ShirtFrom, Choice.Goodbye };
+        // The only page he ever opens, and only when this player presses the button.
+        // It comes from shop.txt in the build: his answer, the address and the button. Without that file nobody is asked.
+        private static readonly string[] shop = ReadShop();
+        internal static string ShopAnswer => shop?[0];
+        internal static string Shop => shop?[1];
+        internal static string OpenShop => shop?[2];
+        internal const string ShopOpened = "It's open on your desktop", Back = "Back";
+        private static string[] ReadShop()
+        {
+            var data = GuideShirt.Resource("shop.txt");
+            if (data == null) return null;
+            var lines = System.Text.Encoding.UTF8.GetString(data).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+            return lines.Length == 3 && lines[1].StartsWith("https://", StringComparison.Ordinal) ? lines : null;
+        }
+        internal static Action<string> OpenPage = Application.OpenURL;
+        // As the game does it for its own characters.
+        private const float TalkWithin = 3, LeaveBeyond = 5;
+        private const float LessonSeconds = 120, ShirtSeconds = 60;
+
+        internal static Guide Current { get; private set; }
+        internal static Sosig Actor => Current?.actor;
+        internal static bool Is(SosigBody body) => Current != null && body && body == Current.actor?.body;
+
+        private static readonly AccessTools.FieldRef<SosigBody, float> limpFor = AccessTools.FieldRefAccess<SosigBody, float>("recoveringFromBallisticTick");
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.guide");
+        private readonly Vector3 post;
+        private readonly Quaternion facing;
+        private readonly Transform stand;
+        private readonly SosigProfile profile;
+        private readonly SosigBehaviorGuard guard;
+        private readonly GestureRecognition.WaveEitherHand wave = new GestureRecognition.WaveEitherHand();
+        private readonly Chatter chatter = new Chatter();
+        private readonly Stars stars = new Stars();
+        private readonly Transform[] bones = new Transform[4];
+        private Sosig actor;
+        private GameObject figure;
+        private SosigSkeleton skeleton;
+        private readonly List<Renderer> skins = new List<Renderer>();
+        private readonly MaterialPropertyBlock matrices = new MaterialPropertyBlock();
+        private AudioSource voice;
+        private TextMeshPro words;
+        private NPCDialogBox box;
+        private bool talking, waking;
+        private GuideState state;
+        private byte heard;
+        private float speakingUntil, downUntil, nextPlea, nextSend, nextTry, quietUntil, lastBlow, lastHostWord = float.MinValue;
+        private readonly float[] window = new float[512];
+        private readonly List<(GameObject Thing, Storable Item, float Until)> gifts = new List<(GameObject, Storable, float)>();
+
+        internal bool Follows;
+        internal Action<GuideState> Publish;
+        internal Func<byte, bool> Ask;
+        internal GuideState State => state;
+        internal bool Talking => talking && box;
+        internal string Recording => voice && voice.isPlaying && voice.clip ? voice.clip.name : null;
+        internal bool Speaking => Time.unscaledTime < speakingUntil;
+        internal NPCDialogBox Box => box;
+        internal int StarsShown => stars.Count;
+        internal float Leaning => chatter.Lean.magnitude;
+        internal string Words => words && words.gameObject.activeSelf ? words.text : "";
+        internal IEnumerable<GameObject> Gifts => gifts.Select(g => g.Thing);
+        internal static int Shot, Cut, Blows;
+
+        internal Guide(HubManager hub, Player player)
+        {
+            var outlet = (Transform)AccessTools.Field(typeof(SosigExtruder), "extruderPosition").GetValue(hub.mainExtruder);
+            var forward = Vector3.ProjectOnPlane(outlet.forward, Vector3.up).normalized;
+            // On the other side of the machine from the multiplayer screen.
+            var at = outlet.position - Vector3.Cross(Vector3.up, forward) * 1.25f + forward * .75f;
+            var ground = player.CharacterController.Motor.StableGroundLayers;
+            post = Physics.Raycast(at - Vector3.up * .5f, Vector3.down, out var floor, 10, ground, QueryTriggerInteraction.Ignore) ? floor.point : at - Vector3.up * 1.9f;
+            facing = Quaternion.LookRotation(forward);
+            stand = new GameObject("Co-op guide post").transform;
+            stand.SetPositionAndRotation(post, facing);
+
+            var model = ContentLoadManager.GetAssetsOfType<SosigProfile>().First(p => p.name == "SProfile_NPC_ForeMeat");
+            profile = Object.Instantiate(model);
+            profile.name = "Co-op guide";
+            foreach (string name in new[] { "outfit", "equipment", "scannable" })
+            {
+                var field = AccessTools.Field(typeof(SosigProfile), name);
+                field.SetValue(profile, Activator.CreateInstance(field.FieldType));
+            }
+            AccessTools.Field(typeof(SosigProfile), "behaviors").SetValue(profile, Array.Empty<ExternalReference<SosigBehavior>>());
+            var other = Object.FindFirstObjectByType<SosigNPCSpawner>(FindObjectsInactive.Include);
+            guard = ((ExternalReference<SosigBehaviorGuard>)AccessTools.Field(typeof(SosigNPCSpawner), "standBehavior").GetValue(other)).GetAsset();
+            Current = this;
+            Protect();
+        }
+
+        public void Dispose()
+        {
+            patch.UnpatchSelf();
+            if (Current == this) Current = null;
+            EndTalk(false);
+            stars.Dispose();
+            foreach (var gift in gifts) Settle(gift.Item);
+            if (figure) Object.Destroy(figure);
+            if (actor) Object.Destroy(actor.gameObject);
+            if (stand) Object.Destroy(stand.gameObject);
+            if (profile) Object.Destroy(profile);
+        }
+
+        private void Spawn()
+        {
+            if (figure) Object.Destroy(figure);
+            if (actor) Object.Destroy(actor.gameObject);
+            actor = Singleton<AIManager>.I.SpawnSosig(profile, post, facing, AIManager.Team.Friendly, true, 1);
+            actor.name = "Co-op guide";
+            ((SosigBehaviorGuard)actor.brain.AddBehavior(guard)).guardPointTransform = stand;
+            if (GuideShirt.Worn) actor.body.WearWearable(Object.Instantiate(GuideShirt.Worn).GetComponent<SosigWearable>());
+
+            // His meshes follow bones of their own, so his head can move while he talks without
+            // pushing the real one.
+            figure = new GameObject("Co-op guide figure");
+            figure.SetActive(false);
+            skeleton = figure.AddComponent<SosigSkeleton>();
+            for (int i = 0; i < bones.Length; i++)
+            {
+                var field = AccessTools.Field(typeof(SosigSkeleton), "bone" + i);
+                var source = (SosigSkeleton.Bone)field.GetValue(actor.body.skeleton);
+                bones[i] = new GameObject("Bone " + i).transform;
+                bones[i].SetParent(figure.transform, false);
+                bones[i].SetPositionAndRotation(source.transform.position, source.transform.rotation);
+                field.SetValue(skeleton, new SosigSkeleton.Bone { transform = bones[i], bindPose = source.bindPose });
+            }
+            figure.SetActive(true);
+            skins.Clear();
+            foreach (var skin in actor.GetComponentsInChildren<SosigSkinner>(true))
+            {
+                // Without a skeleton it leaves the drawing to Show.
+                skin.skeleton = null;
+                skins.Add(skin.Renderer);
+            }
+
+            var mouth = new GameObject("Voice");
+            mouth.transform.SetParent(figure.transform, false);
+            voice = mouth.AddComponent<AudioSource>();
+            voice.playOnAwake = false;
+            voice.spatialBlend = 1;
+            voice.dopplerLevel = 0;
+            voice.minDistance = 2;
+            voice.maxDistance = 25;
+            words = new GameObject("Words").AddComponent<TextMeshPro>();
+            words.transform.SetParent(figure.transform, false);
+            words.transform.localScale = Vector3.one * .01f;
+            words.rectTransform.sizeDelta = new Vector2(120, 40);
+            words.alignment = TextAlignmentOptions.Bottom;
+            words.fontSize = 65;
+            words.gameObject.SetActive(false);
+            state.Down = waking = false;
+            state.Progress = 0;
+        }
+
+        private bool Ready => actor && actor.body && actor.isActiveAndEnabled && actor.body.links.All(l => l && !l.IsExploded);
+
+        internal void Update(Player player)
+        {
+            float now = Time.unscaledTime;
+            // Somebody may carry him off or drop him down a shaft.
+            if (!Ready || !Follows && (actor.body.links[1].transform.position - post).sqrMagnitude > 15 * 15)
+            {
+                if (now < nextTry) return;
+                nextTry = now + 3;
+                Spawn();
+                return;
+            }
+            // A guest shows what the host's guide does. Alone, or without word from the host, he acts by himself.
+            if (!Follows || now - lastHostWord > 4) Act(now);
+            Show(player, now);
+            if (player && player.Head) Listen(player);
+            Gifts_(now);
+        }
+
+        // What he does, where that is decided.
+        private void Act(float now)
+        {
+            var body = actor.body;
+            if (state.Line == (byte)GuideLine.ShowYou && !state.Down && downUntil < 0 && !Speaking) GoDown(now);
+            if (state.Down)
+            {
+                limpFor(body) = 2;
+                if (state.Progress >= Squad.WakeFull || now > downUntil)
+                {
+                    bool woken = state.Progress >= Squad.WakeFull;
+                    state.Down = false;
+                    state.Progress = 0;
+                    body.RecoverFromBallistic();
+                    waking = woken;
+                    nextPlea = now + 1;
+                    Tell(now);
+                }
+                else if (!Speaking && now > nextPlea) Say(GuideLine.BeatMe);
+            }
+            else if (waking && now > nextPlea) { waking = false; Say(GuideLine.Awake); }
+            if (now > nextSend) Tell(now);
+        }
+
+        private void Tell(float now)
+        {
+            nextSend = now + .5f;
+            Publish?.Invoke(state);
+        }
+
+        private void GoDown(float now)
+        {
+            state.Down = true;
+            state.Progress = 0;
+            downUntil = now + LessonSeconds;
+            nextPlea = now + 1.2f;
+            actor.body.GoBallistic(3);
+            // He drops backward, so there is an impact.
+            actor.body.links[2].rigidbody.AddForce((-(facing * Vector3.forward) + Vector3.up * .3f) * 2.2f, ForceMode.VelocityChange);
+            Tell(now);
+        }
+
+        private void Say(GuideLine line)
+        {
+            state.Line = (byte)line;
+            state.Count++;
+            Hear();
+            // The next plea comes a little after this one ends.
+            nextPlea = speakingUntil + Random.Range(1.5f, 3);
+            Tell(Time.unscaledTime);
+        }
+
+        private void Hear()
+        {
+            heard = state.Count;
+            if (!voice || state.Line == 0 || state.Line > (byte)GuideLine.ShirtFrom) return;
+            var (clip, text) = GuideVoice.Pick((GuideLine)state.Line, state.Count);
+            voice.Stop();
+            voice.clip = clip;
+            if (clip) voice.Play();
+            words.text = text;
+            speakingUntil = Time.unscaledTime + (clip ? clip.length : 1 + text.Length * .055f);
+            Debug.Log($"[Guide] Says: {text}{(clip ? "" : " (no recording yet)")}");
+        }
+
+        // Host: this player or a guest picked a sentence.
+        internal void Answer(Choice choice)
+        {
+            if (state.Down || waking) return;
+            if (choice == Choice.Revive) { downUntil = -1; Say(GuideLine.ShowYou); }
+            else Say(choice == Choice.God ? GuideLine.God : choice == Choice.Shirt ? GuideLine.Shirt : choice == Choice.Hello ? GuideLine.Hello : choice == Choice.ShirtFrom ? GuideLine.ShirtFrom : GuideLine.Goodbye);
+        }
+
+        // Guest: what the host's guide does.
+        internal void Follow(GuideState next)
+        {
+            lastHostWord = Time.unscaledTime;
+            bool first = !actor, news = next.Count != heard;
+            state = next;
+            if (first) heard = next.Count;
+            else if (news) Hear();
+        }
+
+        private void Show(Player player, float now)
+        {
+            // The game draws the meshes relative to where the skeleton stands.
+            var origin = actor.body.skeleton.transform;
+            figure.transform.SetPositionAndRotation(origin.position, origin.rotation);
+            for (int i = 0; i < bones.Length; i++)
+            {
+                var link = actor.body.links[i].transform;
+                bones[i].SetPositionAndRotation(link.position, link.rotation);
+            }
+            var head = bones[3].position;
+            voice.transform.position = head;
+            chatter.Move(bones[3], Loudness());
+            skeleton.ApplyToPropertyBlock(matrices);
+            var bounds = skeleton.GetBounds();
+            bounds.Expand(.8f);
+            foreach (var skin in skins)
+            {
+                if (!skin) continue;
+                skin.bounds = bounds;
+                skin.SetPropertyBlock(matrices);
+            }
+            if (state.Down) stars.Show(new TrackedPose(head.x, head.y, head.z, 0, 0, 0, 1), Stars.For(state.Progress));
+            else stars.Dispose();
+
+            string text = Speaking ? words.text : null;
+            if (!Speaking && !state.Down && !talking && player && player.Head && Near(player, TalkWithin)) text = "Wave at me";
+            words.gameObject.SetActive(text != null);
+            if (text == null || !player || !player.Head) return;
+            words.text = text;
+            words.transform.position = head + Vector3.up * (state.Down ? .85f : .62f);
+            var away = words.transform.position - player.Head.position;
+            if (away.sqrMagnitude > .01f) words.transform.rotation = Quaternion.LookRotation(away);
+        }
+
+        private float Loudness()
+        {
+            if (!Speaking) return 0;
+            var clip = voice.clip;
+            if (!clip || !voice.isPlaying) return clip ? 0 : .04f;
+            int from = Mathf.Clamp(voice.timeSamples, 0, Mathf.Max(0, clip.samples - window.Length));
+            if (clip.samples < window.Length || !clip.GetData(window, from)) return .04f;
+            float sum = 0;
+            foreach (float sample in window) sum += sample * sample;
+            return Mathf.Sqrt(sum / window.Length);
+        }
+
+        private bool Near(Player player, float within) => (player.transform.position - actor.body.links[0].transform.position).sqrMagnitude < within * within;
+
+        private void Listen(Player player)
+        {
+            if (talking)
+            {
+                if (state.Down || !Near(player, LeaveBeyond)) { EndTalk(false); return; }
+                if (!box) return;
+                var hips = actor.transform.position;
+                var toward = Vector3.ProjectOnPlane(player.transform.position - hips, Vector3.up).normalized;
+                if (toward.sqrMagnitude > .5f) box.transform.SetPositionAndRotation(hips + Vector3.up + toward * .4f, Quaternion.LookRotation(toward));
+                return;
+            }
+            if (state.Down || waking || Time.unscaledTime < quietUntil || !Near(player, TalkWithin)) return;
+            var head = actor.body.HeadLink.transform.position;
+            wave.Update(player.LeftHand.localPosition, player.RightHand.localPosition, head);
+            if (!GestureRecognition.Facing(player.Head.position, player.Head.forward, head) ||
+                !wave.WavingAt(player.LeftHand.position, player.LeftHand.right, player.RightHand.position, -player.RightHand.right, head) ||
+                Singleton<AIManager>.I.EnvironmentLineCast(player.Head.position, head)) return;
+            StartTalk();
+        }
+
+        private void StartTalk()
+        {
+            talking = true;
+            box = Object.Instantiate(Singleton<AIManager>.I.npcDialogBoxPrefab).GetComponent<NPCDialogBox>();
+            ShowChoices();
+            box.Visible = true;
+            Choose(Choice.Hello);
+        }
+
+        private void ShowChoices()
+        {
+            box.Clear();
+            for (int i = 0; i < Options.Length; i++)
+            {
+                var choice = choices[i];
+                if (choice == Choice.ShirtFrom && Shop == null) continue;
+                box.AddDialogButton(Options[i], () => Pick(choice), false);
+            }
+        }
+
+        private void ShowShop(bool opened)
+        {
+            box.Clear();
+            box.AddDialogButton(opened ? ShopOpened : OpenShop, () =>
+            {
+                if (opened) return;
+                OpenPage(Shop);
+                ShowShop(true);
+            }, false);
+            box.AddDialogButton(Back, ShowChoices, false);
+        }
+
+        internal void Pick(Choice choice)
+        {
+            if (state.Down || waking) return;
+            if (choice == Choice.Shirt) Give();
+            if (choice == Choice.ShirtFrom) ShowShop(false);
+            if (choice is Choice.Goodbye or Choice.Revive) EndTalk(true);
+            Choose(choice);
+        }
+
+        private void Choose(Choice choice)
+        {
+            if (!Follows) Answer(choice);
+            else Ask?.Invoke((byte)choice);
+        }
+
+        private void EndTalk(bool rest)
+        {
+            talking = false;
+            if (rest) quietUntil = Time.unscaledTime + 2;
+            if (box) Object.Destroy(box.gameObject);
+            box = null;
+        }
+
+        // The shirt waits in the air in front of him until this player takes it.
+        private void Give()
+        {
+            if (!GuideShirt.Item || gifts.Count > 0) return;
+            var toward = Vector3.ProjectOnPlane(Singleton<Player>.I.Head.position - bones[2].position, Vector3.up).normalized;
+            var place = bones[2].position + toward * .5f + Vector3.Cross(Vector3.up, toward) * .45f;
+            var thing = Items.SpawnItem(GuideShirt.Item, place, Quaternion.LookRotation(toward));
+            var item = thing.GetComponent<Storable>();
+            if (Body(thing) is { } body && body) body.isKinematic = true;
+            gifts.Add((thing, item, Time.unscaledTime + ShirtSeconds));
+            Debug.Log("[Guide] Hands out a shirt.");
+        }
+
+        private static Rigidbody Body(GameObject thing) => thing.TryGetComponent<VirtualRigidbody>(out var part) && part.LocalRigidbody ? part.LocalRigidbody : thing.GetComponent<Rigidbody>();
+
+        private static void Settle(Storable item)
+        {
+            if (item && Body(item.gameObject) is { } body && body) body.isKinematic = false;
+        }
+
+        private void Gifts_(float now)
+        {
+            for (int i = gifts.Count - 1; i >= 0; i--)
+            {
+                var (thing, item, until) = gifts[i];
+                bool taken = thing && (thing.GetComponent<Interactable>().IsBeingHeld || thing.transform.parent);
+                if (thing && !taken && now < until) continue;
+                gifts.RemoveAt(i);
+                if (taken) Settle(item);
+                else if (thing) Object.Destroy(thing);
+            }
+        }
+
+        // Where he is decided: a shot, a blade or a blow while he lies there.
+        private void Hurt(GuideLine line)
+        {
+            if (Follows && Time.unscaledTime - lastHostWord <= 4) return;
+            if (line == GuideLine.DontShoot) Shot++; else Cut++;
+            // He complains even in the middle of a plea, but does not cut himself off.
+            if (!state.Down || Speaking && state.Line == (byte)line) return;
+            Say(line);
+        }
+
+        private void Struck(BluntHitSummary hit)
+        {
+            float met = Mathf.Abs(Vector3.Dot(hit.normal, hit.relativeVelocity));
+            bool fist = hit.soundClass == MeleeWeapon.BluntSoundClass.Punch;
+            if (met < 1.5f || Time.unscaledTime - lastBlow < .12f) return;
+            lastBlow = Time.unscaledTime;
+            PresencePlugin.Thud(hit.position, hit.strength, (byte)(fist ? 3 : Mathf.Min((int)hit.soundClass, 2)));
+            if (!state.Down || Follows && Time.unscaledTime - lastHostWord <= 4) return;
+            // As much as the same blow does to a downed friend.
+            float curve = Mathf.Sqrt(met + .5f) - 1;
+            float damage = fist ? curve * 6 : Mathf.Clamp(hit.strength, 10 * Mathf.Min(1.5f, curve / 1.55f), 60);
+            state.Progress = System.Math.Min((uint)Squad.WakeFull, state.Progress + (uint)(Mathf.Min(damage, Squad.HardestBlow) * 100));
+            Blows++;
+            Debug.Log($"[Guide] Hit for {damage:F1}, {state.Progress / 100f:F0} of {Squad.WakeFull / 100}.");
+            Tell(Time.unscaledTime);
+        }
+
+        // A guest's blade, as the host hears about it.
+        internal static bool Take(Sosig enemy, StrikeKind kind)
+        {
+            if (Current == null || !enemy || enemy != Current.actor || kind is StrikeKind.Blunt or StrikeKind.Shove or StrikeKind.Lean) return false;
+            if (kind == StrikeKind.CutStart) Current.Hurt(GuideLine.DontCut);
+            return true;
+        }
+
+        // Nothing wounds or kills him, and he only says his own lines. Pushing him still works.
+        private void Protect()
+        {
+            void Hook(Type type, string prefix, params string[] names)
+            {
+                foreach (var method in type.GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                    if (names.Contains(method.Name)) patch.Patch(method, prefix: new HarmonyMethod(typeof(Guide), prefix));
+            }
+            Hook(typeof(SosigLink), nameof(OnShot), nameof(SosigLink.OnHit), nameof(SosigLink.OnWearableHit), nameof(SosigLink.ShockwaveHit));
+            Hook(typeof(SosigLink), nameof(OnBlunt), nameof(SosigLink.BluntHit));
+            Hook(typeof(SosigLink), nameof(OnCut), nameof(SosigLink.StartCut));
+            Hook(typeof(SosigLink), nameof(LinkSafe), nameof(SosigLink.UpdateCut), nameof(SosigLink.EndCut), nameof(SosigLink.DamageIntegrity),
+                nameof(SosigLink.SeverJoint), nameof(SosigLink.BreakJoint), nameof(SosigLink.PartiallySever));
+            Hook(typeof(SosigBody), nameof(BodySafe), nameof(SosigBody.TookDamage), nameof(SosigBody.AddBleeding), nameof(SosigBody.DepleteMustard), nameof(SosigBody.NeckBreak),
+                nameof(SosigBody.Hobble), nameof(SosigBody.BreakBack), nameof(SosigBody.Concuss), nameof(SosigBody.Die), nameof(SosigBody.ExplodeLink), nameof(SosigBody.SeverLink),
+                nameof(SosigBody.Stabbed), nameof(SosigBody.Sliced));
+            foreach (var method in typeof(SosigBrain).GetMethods().Where(m => m.Name == nameof(SosigBrain.Speak) && m.ReturnType == typeof(bool)))
+                patch.Patch(method, prefix: new HarmonyMethod(typeof(Guide), nameof(Hush)));
+        }
+
+        private static bool OnShot(SosigLink __instance)
+        {
+            if (!Is(__instance.body)) return true;
+            Current.Hurt(GuideLine.DontShoot);
+            return false;
+        }
+        private static bool OnBlunt(SosigLink __instance, BluntHitSummary __0)
+        {
+            if (!Is(__instance.body)) return true;
+            Current.Struck(__0);
+            return false;
+        }
+        private static bool OnCut(SosigLink __instance)
+        {
+            if (!Is(__instance.body)) return true;
+            Current.Hurt(GuideLine.DontCut);
+            return false;
+        }
+        private static bool LinkSafe(SosigLink __instance) => !Is(__instance.body);
+        private static bool BodySafe(SosigBody __instance) => !Is(__instance);
+        private static bool Hush(SosigBrain __instance, ref bool __result)
+        {
+            if (Current == null || !Current.actor || Current.actor.brain != __instance) return true;
+            __result = false;
+            return false;
+        }
+    }
+}

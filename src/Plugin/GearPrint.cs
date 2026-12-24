@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace RetubedCoop
+{
+    // Prints a picture on the front of a rig or the back of a pack, whichever one a player wears.
+    // The surfaces that face that way become a mesh of their own. Its texture is what they
+    // looked like, seen from that side, with the picture on top.
+    internal static class GearPrint
+    {
+        private const int Size = 512;
+        private const float Facing = .3f;
+
+        private sealed class Piece
+        {
+            internal Renderer Source;
+            internal Mesh Mesh;
+            internal int[] Triangles, Part;
+            internal Vector3[] At;
+            internal Vector2[] Uv;
+            internal readonly List<int> Facing = new List<int>();
+            internal Dictionary<int, byte[]> Streams;
+        }
+
+        internal static int Printed;
+
+        // Place gets each changed renderer with what is left of its mesh, the printed part and its material.
+        internal static void Apply(IEnumerable<Renderer> gear, Func<Renderer, Matrix4x4> into, Texture2D picture, bool back,
+            Action<Renderer, Mesh, Mesh, Material> place, List<Object> made)
+        {
+            var pieces = new List<Piece>();
+            Vector2 low = Vector2.one * float.MaxValue, high = Vector2.one * float.MinValue;
+            foreach (var r in gear)
+            {
+                if (!r || !r.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh || !r.sharedMaterial || !r.sharedMaterial.HasProperty("_BaseMap")) continue;
+                var piece = Read(r, filter.sharedMesh, into(r));
+                if (piece == null) continue;
+                for (int i = 0; i < piece.Triangles.Length; i += 3)
+                {
+                    Vector3 a = piece.At[piece.Triangles[i]], b = piece.At[piece.Triangles[i + 1]], c = piece.At[piece.Triangles[i + 2]];
+                    if (Vector3.Cross(b - a, c - a).normalized.z * (back ? -1 : 1) < Facing) continue;
+                    piece.Facing.Add(i);
+                    foreach (var p in new[] { a, b, c }) { low = Vector2.Min(low, p); high = Vector2.Max(high, p); }
+                }
+                if (piece.Facing.Count != 0) pieces.Add(piece);
+            }
+            var span = high - low;
+            if (pieces.Count == 0 || span.x < .02f || span.y < .02f) return;
+            Vector2 Seen(Vector3 p) => new Vector2(back ? (p.x - low.x) / span.x : (high.x - p.x) / span.x, (p.y - low.y) / span.y);
+
+            // What is nearest to the viewer is drawn last.
+            float Depth(Piece piece, int i) => (piece.At[piece.Triangles[i]].z + piece.At[piece.Triangles[i + 1]].z + piece.At[piece.Triangles[i + 2]].z) * (back ? -1 : 1);
+            var order = pieces.SelectMany(p => p.Facing.Select(i => (p, i))).OrderBy(t => Depth(t.p, t.i)).ToArray();
+            // Bumps, shine and the like move along with the colors. The vertices keep their
+            // tangents, so the bumps still point the right way.
+            var looks = new Dictionary<string, RenderTexture>();
+            var before = RenderTexture.active;
+            var copy = GuideShirt.Copier();
+            var ink = GuideShirt.Ink();
+            GL.PushMatrix();
+            try
+            {
+                GL.LoadOrtho();
+                foreach (string name in pieces.SelectMany(p => p.Source.sharedMaterial.GetTexturePropertyNames()).Distinct())
+                {
+                    var sample = pieces.Select(p => p.Source.sharedMaterial).Where(m => m.HasProperty(name)).Select(m => m.GetTexture(name)).FirstOrDefault(t => t);
+                    bool colors = name == "_BaseMap";
+                    if (!colors && !(sample is Texture2D)) continue;
+                    bool srgb = colors || UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsSRGBFormat(sample.graphicsFormat);
+                    var look = new RenderTexture(Size, Size, 0, RenderTextureFormat.ARGB32, srgb ? RenderTextureReadWrite.sRGB : RenderTextureReadWrite.Linear) { useMipMap = true, autoGenerateMips = false, anisoLevel = 8 };
+                    made.Add(look);
+                    looks[name] = look;
+                    Graphics.SetRenderTarget(look);
+                    GL.Clear(false, true, colors ? new Color(0, 0, 0, .9f) : new Color(1, .5f, 1, .5f));
+                    foreach (var (piece, i) in order)
+                    {
+                        var skins = piece.Source.sharedMaterials;
+                        var skin = skins[Mathf.Min(piece.Part[i / 3], skins.Length - 1)];
+                        var map = skin && skin.HasProperty(name) ? skin.GetTexture(name) : null;
+                        if (!map && !colors) continue;
+                        var tint = colors && skin && skin.HasProperty("_BaseColor") ? skin.GetColor("_BaseColor") : Color.white;
+                        copy.mainTexture = map ? map : Texture2D.whiteTexture;
+                        copy.SetColor("_Color", new Color(tint.r, tint.g, tint.b, 1));
+                        copy.SetPass(0);
+                        GL.Begin(GL.TRIANGLES);
+                        for (int k = 0; k < 3; k++)
+                        {
+                            int v = piece.Triangles[i + k];
+                            GL.TexCoord(piece.Uv[v]);
+                            GL.Vertex(Seen(piece.At[v]));
+                        }
+                        GL.End();
+                    }
+                    if (colors)
+                    {
+                        float shape = picture.width / (float)picture.height / (span.x / span.y), w = Mathf.Min(1, shape), h = Mathf.Min(1, 1 / shape);
+                        GuideShirt.Draw(ink, picture, new Rect((1 - w) / 2, (1 - h) / 2, w, h));
+                    }
+                    look.GenerateMips();
+                }
+            }
+            finally
+            {
+                GL.PopMatrix();
+                RenderTexture.active = before;
+                Object.Destroy(copy);
+                Object.Destroy(ink);
+            }
+
+            foreach (var piece in pieces)
+            {
+                var printed = piece.Facing.SelectMany(i => new[] { piece.Triangles[i], piece.Triangles[i + 1], piece.Triangles[i + 2] }).ToArray();
+                var facing = new HashSet<int>(piece.Facing);
+                var rest = Enumerable.Range(0, piece.Mesh.subMeshCount).Select(part => Enumerable.Range(0, piece.Triangles.Length / 3)
+                    .Where(t => piece.Part[t] == part && !facing.Contains(t * 3)).SelectMany(t => new[] { piece.Triangles[t * 3], piece.Triangles[t * 3 + 1], piece.Triangles[t * 3 + 2] }).ToArray()).ToArray();
+                var left = Copy(piece, rest, null);
+                var top = Copy(piece, new[] { printed }, v => Seen(piece.At[v]));
+                var material = new Material(piece.Source.sharedMaterial) { name = "Printed gear" };
+                foreach (var look in looks)
+                {
+                    if (!material.HasProperty(look.Key) || look.Key != "_BaseMap" && !material.GetTexture(look.Key)) continue;
+                    material.SetTexture(look.Key, look.Value);
+                    material.SetTextureScale(look.Key, Vector2.one);
+                    material.SetTextureOffset(look.Key, Vector2.zero);
+                }
+                if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+                made.Add(left);
+                made.Add(top);
+                made.Add(material);
+                place(piece.Source, left, top, material);
+                Printed++;
+            }
+        }
+
+        private static float Number(byte[] data, int at, VertexAttributeFormat format) =>
+            format == VertexAttributeFormat.Float16 ? Mathf.HalfToFloat(BitConverter.ToUInt16(data, at)) : BitConverter.ToSingle(data, at);
+
+        private static Piece Read(Renderer source, Mesh mesh, Matrix4x4 into)
+        {
+            if (!mesh.HasVertexAttribute(VertexAttribute.TexCoord0) || mesh.GetVertexAttributeFormat(VertexAttribute.Position) != VertexAttributeFormat.Float32 ||
+                !(mesh.GetVertexAttributeFormat(VertexAttribute.TexCoord0) is VertexAttributeFormat.Float16 or VertexAttributeFormat.Float32)) return null;
+            int count = mesh.vertexCount;
+            var streams = new Dictionary<int, byte[]>();
+            for (int s = 0; s < mesh.vertexBufferCount; s++)
+            {
+                using var buffer = mesh.GetVertexBuffer(s);
+                var data = new byte[count * mesh.GetVertexBufferStride(s)];
+                buffer.GetData(data);
+                streams[s] = data;
+            }
+            int[] all;
+            using (var indices = mesh.GetIndexBuffer())
+            {
+                all = new int[indices.count];
+                if (indices.stride == 4) indices.GetData(all);
+                else
+                {
+                    var small = new ushort[indices.count];
+                    indices.GetData(small);
+                    for (int i = 0; i < small.Length; i++) all[i] = small[i];
+                }
+            }
+            var triangles = new List<int>();
+            var part = new List<int>();
+            for (int p = 0; p < mesh.subMeshCount; p++)
+            {
+                var range = mesh.GetSubMesh(p);
+                if (range.topology != MeshTopology.Triangles) return null;
+                for (int i = 0; i < range.indexCount; i++) triangles.Add(all[range.indexStart + i] + range.baseVertex);
+                for (int i = 0; i < range.indexCount / 3; i++) part.Add(p);
+            }
+            var piece = new Piece { Source = source, Mesh = mesh, Streams = streams, Triangles = triangles.ToArray(), Part = part.ToArray(), At = new Vector3[count], Uv = new Vector2[count] };
+            int ps = mesh.GetVertexAttributeStream(VertexAttribute.Position), us = mesh.GetVertexAttributeStream(VertexAttribute.TexCoord0);
+            int pAt = mesh.GetVertexAttributeOffset(VertexAttribute.Position), uAt = mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord0);
+            int pStep = mesh.GetVertexBufferStride(ps), uStep = mesh.GetVertexBufferStride(us);
+            var kind = mesh.GetVertexAttributeFormat(VertexAttribute.TexCoord0);
+            int width = kind == VertexAttributeFormat.Float16 ? 2 : 4;
+            for (int v = 0; v < count; v++)
+            {
+                int p = v * pStep + pAt, u = v * uStep + uAt;
+                piece.At[v] = into.MultiplyPoint3x4(new Vector3(BitConverter.ToSingle(streams[ps], p), BitConverter.ToSingle(streams[ps], p + 4), BitConverter.ToSingle(streams[ps], p + 8)));
+                piece.Uv[v] = new Vector2(Number(streams[us], u, kind), Number(streams[us], u + width, kind));
+            }
+            return piece;
+        }
+
+        // The same vertices with other triangles, and new texture coordinates if given.
+        private static Mesh Copy(Piece piece, int[][] parts, Func<int, Vector2> uv)
+        {
+            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+            var from = piece.Mesh;
+            var mesh = new Mesh { name = from.name + (uv == null ? " rest" : " printed") };
+            mesh.SetVertexBufferParams(from.vertexCount, from.GetVertexAttributes());
+            int stream = from.GetVertexAttributeStream(VertexAttribute.TexCoord0);
+            foreach (var entry in piece.Streams)
+            {
+                var data = entry.Value;
+                if (uv != null && entry.Key == stream)
+                {
+                    data = (byte[])data.Clone();
+                    int step = from.GetVertexBufferStride(stream), at = from.GetVertexAttributeOffset(VertexAttribute.TexCoord0);
+                    bool half = from.GetVertexAttributeFormat(VertexAttribute.TexCoord0) == VertexAttributeFormat.Float16;
+                    for (int v = 0; v < from.vertexCount; v++)
+                    {
+                        var to = uv(v);
+                        for (int k = 0; k < 2; k++)
+                        {
+                            var bytes = half ? BitConverter.GetBytes(Mathf.FloatToHalf(to[k])) : BitConverter.GetBytes(to[k]);
+                            Buffer.BlockCopy(bytes, 0, data, v * step + at + k * bytes.Length, bytes.Length);
+                        }
+                    }
+                }
+                mesh.SetVertexBufferData(data, 0, 0, data.Length, entry.Key, quiet);
+            }
+            mesh.SetIndexBufferParams(parts.Sum(p => p.Length), IndexFormat.UInt32);
+            mesh.subMeshCount = parts.Length;
+            int start = 0;
+            for (int p = 0; p < parts.Length; p++)
+            {
+                mesh.SetIndexBufferData(parts[p], 0, start, parts[p].Length, quiet);
+                mesh.SetSubMesh(p, new SubMeshDescriptor(start, parts[p].Length), quiet);
+                start += parts[p].Length;
+            }
+            mesh.bounds = from.bounds;
+            return mesh;
+        }
+    }
+}

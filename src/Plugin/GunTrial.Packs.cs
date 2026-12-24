@@ -31,7 +31,7 @@ namespace RetubedCoop
             return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,left,hand),false,Handovers.Sent == 0);
         }
 
-        private static ItemDef Named(string name) => ContentLoadManager.GetAssetsOfType<ItemDef>().First(d => d && d.name == name);
+        internal static ItemDef Named(string name) => ContentLoadManager.GetAssetsOfType<ItemDef>().First(d => d && d.name == name);
         private static string[] Names(Bag bag) => SharedItems.Packed(bag.Interactable)
             .Select(i => i.GetComponent<Storable>().Def.Item.name).OrderBy(n => n,StringComparer.Ordinal).ToArray();
 

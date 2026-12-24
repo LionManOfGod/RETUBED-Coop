@@ -2,19 +2,17 @@ using UnityEngine;
 
 namespace RetubedCoop
 {
-    // A talking player's head jerks around in random directions. Only the picture moves:
-    // hits, revives and the place the voice comes from use the real head.
-    internal sealed partial class PlayerView
+    // Somebody who talks jerks their head around in random directions.
+    internal sealed class Chatter
     {
         private const float Quiet = .008f, Loud = .08f, SmallLean = 9, BigLean = 24, JerkSeconds = .055f, Neck = .2f;
-        internal float Speech { get; set; }
         private float excitement, jerkAt;
         private Vector2 lean, leanTo;
         internal Vector2 Lean => lean;
 
-        private void Chatter()
+        internal void Move(Transform head, float speech)
         {
-            float target = Speech <= Quiet ? 0 : Mathf.Lerp(SmallLean, BigLean, Mathf.InverseLerp(Quiet, Loud, Speech));
+            float target = speech <= Quiet ? 0 : Mathf.Lerp(SmallLean, BigLean, Mathf.InverseLerp(Quiet, Loud, speech));
             // Gaps between syllables are short. The head settles once the talking stops.
             excitement = target > excitement ? target : Mathf.MoveTowards(excitement, target, 150 * Time.unscaledDeltaTime);
             if (excitement <= 0) leanTo = Vector2.zero;
@@ -26,9 +24,19 @@ namespace RetubedCoop
             }
             lean = Vector2.Lerp(lean, leanTo, 1 - Mathf.Exp(-45 * Time.unscaledDeltaTime));
             if (lean.sqrMagnitude < .0004f) { lean = Vector2.zero; return; }
-            var head = bones[3];
             var axis = head.rotation * new Vector3(lean.x, 0, lean.y);
             head.RotateAround(head.position - head.up * Neck, axis, lean.magnitude);
         }
+    }
+
+    // Only the picture moves: hits, revives and the place the voice comes from use the real head.
+    internal sealed partial class PlayerView
+    {
+        internal float Speech { get; set; }
+        private readonly Chatter chatter = new Chatter();
+        internal Vector2 Lean => chatter.Lean;
+        internal Transform Chest => bones[2];
+
+        private void Chatter() => chatter.Move(bones[3], Speech);
     }
 }

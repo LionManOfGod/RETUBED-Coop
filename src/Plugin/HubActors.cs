@@ -78,6 +78,12 @@ namespace RetubedCoop
         {
             actors.Clear();
             ids.Clear();
+            if (Guide.Actor && Fit(Guide.Actor))
+            {
+                ulong own = Key("co-op guide");
+                actors.Add(own, Guide.Actor);
+                ids[Guide.Actor] = own;
+            }
             if (SosigNPCSpawner.All == null) return;
             foreach (var npc in SosigNPCSpawner.All)
             {
