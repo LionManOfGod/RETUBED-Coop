@@ -68,6 +68,7 @@ namespace RetubedCoop
         private bool CheckGrip(long now)
         {
             AvatarSource.PrepareDesktopHands(player);
+            if (ammoAt != 0) return CheckTerminal(now) && Older();
             if (thingsAt == 0)
             {
                 thingsAt = partAt = now;
@@ -89,13 +90,34 @@ namespace RetubedCoop
             Open(player.LeftInteractionHand);
             Open(player.RightInteractionHand);
             Debug.Log("[Hand] PASS two players shared one gun");
-            return Older();
+            CheckTerminal(now);
+            return false;
         }
 
         private void Went(long now, string done)
         {
             Handovers.TrialSide = Side.None;
             Part(now, done);
+        }
+
+        // A second player tips a derringer's barrel and lets go. Its owner must be able to close it.
+        private void CheckLatch()
+        {
+            var gun = Items.SpawnItem(Named("Model6Derringer"), basePoint + Vector3.up * 2, Quaternion.identity).GetComponent<BreachLoadingFirearm>();
+            var hinge = gun.breakActionHinge;
+            foreach (bool open in new[] { true, false })
+            {
+                var other = ManualGun.For(gun);
+                other.Begin();
+                other.Work(false, true, ManualGun.Anchor(gun), 0);
+                other.Set(open);
+                other.Work(false, true, ManualGun.Anchor(gun), 1);
+                other.Release();
+                if (hinge.Locked == open || Mathf.Abs(hinge.GetHingeAngle()) > 5 != open) throw new InvalidOperationException($"The barrel is stuck. open={open} latched={hinge.Locked} angle={hinge.GetHingeAngle():F0}");
+            }
+            gun.gameObject.SetActive(false);
+            UnityEngine.Object.Destroy(gun.gameObject);
+            Debug.Log("[Hand] PASS a barrel that another player tipped can be closed again");
         }
 
         private bool HostGrip(long now)
@@ -154,6 +176,7 @@ namespace RetubedCoop
                     if (Handovers.Joined != 0 && launchAt == 0) launchAt = now + 700;
                     if (launchAt == 0 || Handovers.Joined != 0) return false;
                     if (!mine || Handovers.Slipped != 2) throw new InvalidOperationException("The guest's hand came off some other way.");
+                    CheckLatch();
                     Went(now, "the host pulled the rifle free");
                     return false;
                 default:

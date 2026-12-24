@@ -188,6 +188,13 @@ static partial class Program
         }
         hit.Damage = -1;
         Check(!a.PublishKnock(hit),"negative damage");
+        var levels = new Dictionary<uint,int> { [7] = 3, [9] = 0 };
+        int changes = 0;
+        a.UpgradesChanged += () => changes++;
+        Check(!a.PublishUpgrades(levels),"a guest has no say in upgrades");
+        Check(host.PublishUpgrades(levels) && host.PublishUpgrades(levels),"host upgrades");
+        Run();
+        Check(a.Upgrades[7] == 3 && a.Upgrades[9] == 0 && b.Upgrades.Count == 2 && changes == 1 && host.Upgrades == null,"guests get the host's upgrades");
         Console.WriteLine("PASS knocks reach the struck player once, through the host, and bad ones do not");
     }
 

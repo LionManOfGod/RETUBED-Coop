@@ -16,7 +16,7 @@ namespace RetubedCoop
     public sealed partial class PresencePlugin
     {
         private static ConfigEntry<bool> knockback, comfort, friendlyMelee;
-        internal static int Dealt, Taken;
+        internal static int Dealt, Taken, Punches, Stabs, Wounded;
         internal static float TrialGained, TrialVignette;
         internal static void TrialOptions(PoseSession session, bool strike)
         {
@@ -27,15 +27,24 @@ namespace RetubedCoop
         internal static string TrialReach;
 
         private static ConfigEntry<MicMode> microphone;
+        private static ConfigEntry<string> microphoneDevice;
 
-        internal static void TrialMicrophone() => walker.Config.SaveOnConfigSet = false;
+        internal static string TrialDevice => microphoneDevice.Value;
+        internal static void TrialMicrophone()
+        {
+            walker.Config.SaveOnConfigSet = false;
+            microphoneDevice.Value = "";
+        }
 
         private void BindOptions()
         {
             microphone = Config.Bind("Voice", "Microphone", MicMode.HoldLeftStick, "When the other players hear you. AlwaysOn sends only while you speak. The Voice page of the wrist menu changes this too.");
+            microphoneDevice = Config.Bind("Voice", "Microphone device", "", "The microphone to use, by its Windows name. Empty uses the Windows default. The Voice page of the wrist menu changes this too.");
             knockback = Config.Bind("Knockback", "Knockback", true, "Punches and melee weapons knock you back, from the other player and from enemies.");
             comfort = Config.Bind("Knockback", "Comfort vignette", false, "Darkens the edges of your view while you are knocked back or pushed. For motion sickness.");
-            friendlyMelee = Config.Bind("Knockback", "Melee damage between players", false, "The other player's punches and melee weapons hurt you.");
+            // The old name was saved as off in everybody's settings.
+            friendlyMelee = Config.Bind("Knockback", "Players hurt each other in melee", true, "The other players' punches, blades and blows with a gun hurt you.");
+            OptionsPage.Open(microphone, ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Comfort vignette", comfort));
         }
 
         // What each part of an enemy weighs. A player takes off as fast as that part would.
@@ -117,7 +126,11 @@ namespace RetubedCoop
                 // Host: this guest wants to be hurt by the other player's blows.
                 if (guest || !targets.TryGetValue(attacker, out var target)) return;
                 var by = knock.Victim != session.LocalId && targets.TryGetValue(knock.Victim, out var other) ? other.Id : player.AIEntity;
-                target.RecordHit(by, knock.Damage, "melee", target.HeadPosition + new Vector3(knock.X, knock.Y, knock.Z));
+                var part = knock.Y > -.15f && target.HeadBox ? target.HeadBox : target.TorsoBox;
+                // Their armor counts, as it does against an enemy.
+                var blow = player.GetDamageSource();
+                blow.entity = by;
+                if (part) part.ReceiveMelee(new DamageSummary { amount = knock.Damage, collider = part.Collider, position = target.HeadPosition + new Vector3(knock.X, knock.Y, knock.Z), source = blow });
                 return;
             }
             if (appliedPhase != Life.Standing || !player || !player.Head) return;
@@ -126,8 +139,9 @@ namespace RetubedCoop
             var at = player.Head.position + new Vector3(knock.X, knock.Y, knock.Z);
             Thud(at, knock.Strength, knock.Sound);
             if (!friendlyMelee.Value || knock.Damage <= 0) return;
+            Wounded++;
             if (guest) { session.PublishKnock(Describe(attacker, KnockKind.Hurt, at - player.Head.position, Vector3.zero, 0, knock.Damage, 0)); return; }
-            var box = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxTorso").GetValue(player);
+            var box = (PlayerHitbox)AccessTools.Field(typeof(Player), knock.Y > -.15f ? "_hitboxHead" : "_hitboxTorso").GetValue(player);
             var source = player.GetDamageSource();
             if (targets.TryGetValue(attacker, out var striker)) source.entity = striker.Id;
             box.MeleeHit(new DamageSummary { amount = knock.Damage, collider = box.Collider, position = at, source = source });
@@ -137,6 +151,9 @@ namespace RetubedCoop
         {
             if (!knockback.Value) return;
             var push = new Vector3(knock.Ix, knock.Iy, knock.Iz) / LimbMass;
+            // Somebody who already flies that way is hit less hard, so blows do not pile up.
+            float already = Vector3.Dot(player.CharacterController.Velocity + thrown, push.normalized);
+            push = push.normalized * Mathf.Max(0, push.magnitude - Mathf.Max(0, already));
             thrown += push;
             Taken++;
             Debug.Log($"[Knock] {(enemy ? "An enemy" : "Another player")} knocked this player back at {push.magnitude:F2} m/s.");
@@ -152,6 +169,12 @@ namespace RetubedCoop
                 foreach (var (i, name) in new[] { "bluntHitSoundSmall", "bluntHitSoundMed", "bluntHitSoundLarge", "bluntHitSoundPunch" }.Select((n, i) => ((byte)i, n)))
                     thuds[i] = (FMODUnity.EventReference)AccessTools.Field(typeof(SosigBody), name).GetValue(body);
             }
+            if (kind >= Knock.Stab && !thuds.ContainsKey(kind))
+            {
+                var edge = Resources.FindObjectsOfTypeAll<AudioProfileMeleeBlade>().FirstOrDefault();
+                if (!edge) kind = 0;
+                else { thuds[Knock.Stab] = edge.Stab; thuds[Knock.Slash] = edge.Slash; }
+            }
             if (Singleton<global::Audio>.I && thuds.TryGetValue(kind, out var sound))
                 Singleton<global::Audio>.I.PlaySound(sound, new SoundParams { WorldPos = at, ExtraParameters = new[] { ("Intensity", strength / 20) } });
         }
@@ -161,7 +184,7 @@ namespace RetubedCoop
             internal Interactable Held;
             internal Rigidbody Body;
             internal Collider[] Shapes;
-            internal readonly Dictionary<ulong, float> Touching = new Dictionary<ulong, float>();
+            internal readonly Dictionary<ulong, float> Touching = new Dictionary<ulong, float>(), Landed = new Dictionary<ulong, float>();
         }
         private readonly Swing leftSwing = new Swing(), rightSwing = new Swing();
 
@@ -210,19 +233,57 @@ namespace RetubedCoop
                 middle = inside;
                 part = shape;
             }
+            // A fist that is stopped at the body has met it.
+            if (!held && Touched(victim, hand == player.LeftInteractionHand ? 0 : 1, out var touch))
+            {
+                near = -.001f;
+                at = touch.At;
+                middle = at - touch.Way * .1f;
+            }
             if (Handovers.Scripted && held) TrialReach = $"near={near:F2} at={at} head={head} speed={swing.Body.GetPointVelocity(at)} body={swing.Body.position} shapes={swing.Shapes.Length} touching={swing.Touching.ContainsKey(victim)}";
             if (near > .04f) { swing.Touching.Remove(victim); return; }
             if (near > 0 || swing.Touching.ContainsKey(victim)) return;
             swing.Touching[victim] = Time.fixedTime;
-            var speed = swing.Body.GetPointVelocity(at);
+            var speed = held ? swing.Body.GetPointVelocity(at) : FistSpeed(hand, swing.Body);
+            var swung = held ? HandSpeed(hand, at) : speed;
             var along = middle - at;
             if (along.sqrMagnitude < .0004f) along = speed;
             along.Normalize();
-            // Nobody swings faster. A hand that teleports or snap-turns seems to.
-            float met = Mathf.Min(20, Vector3.Dot(speed, along));
+            // The game drags a held item after the hand, and for a moment that is far faster
+            // than the hand itself. Only the swing counts.
+            float met = Mathf.Min(20, Mathf.Min(Vector3.Dot(speed, along), Vector3.Dot(swung, along) * 1.1f));
+            if (Handovers.Scripted) Debug.Log($"[Knock] Touch speed={speed} swung={swung} along={along} met={met:F2} near={near:F2}");
             // The game takes anything slower than this for a touch.
-            if (met < .5f || !Handovers.Scripted && hand.velocityEstimator && hand.velocityEstimator.GetVelocityEstimate().magnitude < .6f) return;
+            if (met < .5f) return;
+            // One swing is one blow. The item bounces off and is dragged back at once.
+            if (swing.Landed.TryGetValue(victim, out float last) && Time.fixedTime - last < .35f) return;
+            swing.Landed[victim] = Time.fixedTime;
             Hit(hand, swing, victim, head, at, along, met, part);
+        }
+
+        // How fast the player really moves this point, with the turn of the wrist.
+        private static Vector3 HandSpeed(InteractionHand hand, Vector3 at)
+        {
+            var estimate = hand.velocityEstimator;
+            if (!estimate) return Vector3.zero;
+            var moved = estimate.GetVelocityEstimate();
+            var turned = estimate.GetAngularVelocityEstimate();
+            if (estimate.localSpace) { moved = estimate.localSpace.TransformVector(moved); turned = estimate.localSpace.TransformDirection(turned); }
+            if (moved.magnitude < .6f && turned.magnitude < 3) return Vector3.zero;
+            return moved + Vector3.Cross(turned, at - estimate.transform.position);
+        }
+
+        // The game moves an empty hand by placing it while nothing solid is near, and then
+        // its body has no speed at all. The hand's own motion still tells.
+        private Vector3 FistSpeed(InteractionHand hand, Rigidbody body)
+        {
+            var own = body.linearVelocity;
+            if (!hand.velocityEstimator) return own;
+            var moved = hand.velocityEstimator.GetVelocityEstimate();
+            if (hand.velocityEstimator.localSpace) moved = hand.velocityEstimator.localSpace.TransformVector(moved);
+            // Walking into somebody is not a punch.
+            if (moved.sqrMagnitude < .6f * .6f) return Vector3.zero;
+            return moved.sqrMagnitude > own.sqrMagnitude ? moved : own;
         }
 
         private static Vector3 Spine(Vector3 head, float height, Vector3 near) => new Vector3(head.x, Mathf.Clamp(near.y, head.y - height + .18f, head.y), head.z);
@@ -232,7 +293,8 @@ namespace RetubedCoop
 
         private void Hit(InteractionHand hand, Swing swing, ulong victim, Vector3 head, Vector3 at, Vector3 along, float met, Collider part)
         {
-            float mass = 1 / Impact.Give(swing.Body, at, along) + (swing.Held ? HandMass : 0);
+            // The game steers how an empty hand is turned, so it cannot twist away from a blow.
+            float mass = swing.Held ? 1 / Impact.Give(swing.Body, at, along) + HandMass : swing.Body.mass;
             float impulse = met / (1 / mass + 1 / LimbMass);
             var weapon = swing.Held ? part.GetComponentInParent<MeleeWeapon>() : null;
             float scale = 1, damage = 0;
@@ -240,19 +302,44 @@ namespace RetubedCoop
             float strength = (Mathf.Sqrt(met + .5f) - 1) * 1.5f * scale;
             float muscle = Impact.OwnStrength();
             if (muscle > 0 && (!swing.Held || weapon)) impulse += LimbMass * Impact.Extra(impulse, muscle, LimbMass, swing.Body.mass);
+            var blade = weapon ? weapon.blades.FirstOrDefault(b => b && b.IsBladeCollider(part)) : null;
+            // Point first it goes in, edge first it cuts. The flat only hits.
+            bool stab = blade && Vector3.Dot(blade.transform.forward, along) > .7f;
+            bool slash = blade && !stab && blade.edges != MeleeBlade.Edges.None &&
+                (blade.edges == MeleeBlade.Edges.Double ? Mathf.Abs(Vector3.Dot(blade.transform.right, along)) : Vector3.Dot(blade.transform.right, along)) > .5f;
+            bool fist = !swing.Held && Singleton<Footlong.Input>.I.GetButton(Footlong.Input.XRKeyCode.Grip, hand.collider.hand);
             if (met > 1.5f)
             {
-                damage = 5 * Mathf.Max(1, muscle);
-                // What the same weapon does to a player in an enemy's hands.
-                if (weapon && weapon.itemDef && weapon.itemDef.TryGetProperty<ItemSosigHoldableDef>(out var def) && def.playerMeleeDamage > 0) damage = def.playerMeleeDamage * Mathf.Max(1, muscle);
+                // The game's own curve for speed, and what makes this player stronger.
+                float curve = Mathf.Sqrt(met + .5f) - 1, own = Mathf.Max(1, muscle) * player.CurrentWeightClass.MeleeDamageScale;
+                if (!swing.Held) damage = curve * 2 * (fist ? 3 : 1) * own;
+                else
+                {
+                    // What an enemy does to a player with the same item, at a good swing of 6 m/s.
+                    float usual = 10;
+                    var root = part.GetComponentInParent<SerializableObjectRoot>();
+                    var item = weapon && weapon.itemDef ? weapon.itemDef : root ? root.ItemDef.GetAsset() : null;
+                    if (item && item.TryGetProperty<ItemSosigHoldableDef>(out var def) && def.playerMeleeDamage > 0) usual = def.playerMeleeDamage;
+                    damage = usual * own * Mathf.Min(1.5f, curve / 1.55f);
+                    if (stab || slash) damage *= (stab ? 2 : 1.5f) * Mathf.Clamp(blade.bleedingMultiplier, .5f, 2);
+                    // What the game reckons for this weapon's weight and shape.
+                    else damage = Mathf.Clamp(strength, damage, 60);
+                }
             }
+            // A blade that goes in does not shove as hard.
+            if (stab) impulse *= .4f;
             byte sound = (byte)(swing.Held ? weapon ? Mathf.Min((int)weapon.bluntSoundClass, 2) : 1 : 3);
-            swing.Body.AddForceAtPosition(-along * impulse, at, ForceMode.Impulse);
+            if (met > 1.5f && (stab || slash)) sound = stab ? Knock.Stab : Knock.Slash;
+            if (swing.Held) swing.Body.AddForceAtPosition(-along * impulse, at, ForceMode.Impulse);
+            else swing.Body.AddForce(-along * impulse, ForceMode.Impulse);
             if (!session.PublishKnock(Describe(victim, KnockKind.Player, at - head, along * impulse, Mathf.Max(0, strength), damage, sound))) return;
             Dealt++;
+            if (!swing.Held) Punches++;
+            if (sound == Knock.Stab) Stabs++;
             Thud(at, strength, sound);
             hand.PlayHapticBuzz(Mathf.Clamp01(met / 6), .08f);
-            Debug.Log($"[Knock] Hit player={victim} with {(swing.Held ? swing.Held.name : "a fist")} at {met:F1} m/s, mass={mass:F2} impulse={impulse:F1}.");
+            Debug.Log($"[Knock] Hit player={victim} with {(swing.Held ? swing.Held.name : "a fist")} at {met:F1} m/s, mass={mass:F2} impulse={impulse:F1} damage={damage:F1} {(stab ? "stab" : slash ? "slash" : "blunt")}.");
+            if (Handovers.Scripted && weapon) Debug.Log($"[Knock] part={part.name} blade={(bool)blade} points={string.Join(" ", weapon.blades.Where(b => b).Select(b => Vector3.Dot(b.transform.forward, along).ToString("F2")))} hand={Vector3.Dot(hand.ControllerRefTransform().forward, along):F2}");
         }
     }
 }

@@ -21,6 +21,8 @@ namespace RetubedCoop
         private float health;
         private FirearmBase shooter;
         private Vector3 stood;
+        private HandCollider realFist;
+        private int blow;
 
         // What the physics itself says the hammer gave the enemy.
         private sealed class Probe : MonoBehaviour
@@ -81,6 +83,40 @@ namespace RetubedCoop
             launchAt = now;
         }
 
+        // Moves the whole controller, as a headset does. The game measures a swing there.
+        private static void Wave(InteractionHand hand, Vector3 at, Quaternion turn)
+        {
+            var center = hand.ControllerRefTransform();
+            var whole = hand.velocityEstimator.transform;
+            if (!center.IsChildOf(whole)) throw new InvalidOperationException($"{whole.name} does not carry the hand.");
+            whole.rotation = turn * Quaternion.Inverse(center.rotation) * whole.rotation;
+            whole.position += at - center.position;
+            // The game samples the speed at the end of a drawn frame, and a hidden test window draws none.
+            var speeds = AccessTools.FieldRefAccess<VelocityEstimator, Vector3[]>("velocitySamples")(hand.velocityEstimator);
+            ref int count = ref AccessTools.FieldRefAccess<VelocityEstimator, int>("sampleCount")(hand.velocityEstimator);
+            if (Time.time - wavedAt > .5f) { Debug.Log($"[Knock] The game took {count - sampled} hand samples in between, {count} in all."); sampled = count; }
+            else if (count == sampled && Time.deltaTime > 0) { speeds[count % speeds.Length] = (whole.position - waved) / Time.deltaTime; sampled = ++count; }
+            else sampled = count;
+            waved = whole.position;
+            // Without a headset the game's hand is switched off. This is what it does with its fist.
+            if (hand.collider && !hand.isActiveAndEnabled)
+            {
+                hand.animator.transform.SetPositionAndRotation(center.position, center.rotation);
+                hand.collider.isHoldingObject = false;
+                hand.collider.MoveTo(center.position, center.rotation);
+                hand.collider.ExecuteFixedUpdate();
+            }
+            wavedAt = Time.time;
+        }
+        private string hand0()
+        {
+            var h = player.RightInteractionHand;
+            return $"{h.collider} same={h.collider == realFist} on={h.isActiveAndEnabled}/{(realFist ? realFist.isActiveAndEnabled : false)} side={(realFist ? realFist.hand.ToString() : "")} animator={(h.animator ? h.animator.transform.position.ToString() : "none")} holding={h.HoldingInteractable} paused={Pause.IsPaused}";
+        }
+        private static Vector3 waved;
+        private static float wavedAt;
+        private static int sampled;
+
         private void Discard()
         {
             if (!club) return;
@@ -98,14 +134,20 @@ namespace RetubedCoop
                 basePoint = player.Head.position;
                 Handovers.Scripted = true;
                 PresencePlugin.TrialOptions(session, false);
-                foreach (var hand in new[] { player.LeftInteractionHand, player.RightInteractionHand }) { hand.collider = null; Untrack(hand); }
+                foreach (var hand in new[] { player.LeftInteractionHand, player.RightInteractionHand }) { if (hand == player.RightInteractionHand) realFist = hand.collider;
+                    // Nothing moves a hand that was taken off. It would hang in the hammer's way.
+                    if (hand.collider) hand.collider.gameObject.SetActive(false);
+                    hand.collider = null;
+                    Untrack(hand);
+                }
                 foreach (var pit in UnityEngine.Object.FindObjectsByType<DeathTrigger>(FindObjectsSortMode.None))
                     foreach (var volume in pit.GetComponentsInChildren<Collider>()) volume.enabled = false;
             }
             var other = session.Tracks.Values.First().Latest.Head;
-            string State() => $"part={part} at={player.Head.position} speed={player.CharacterController.Velocity} other=({other.X:F2},{other.Y:F2},{other.Z:F2}) shoves={EnemyPart.Shoves} blunts={EnemyPart.Blunts} dealt={PresencePlugin.Dealt} taken={PresencePlugin.Taken} gained={PresencePlugin.TrialGained:F2} own={ownSpeed:F2}/{ownWay:F2} top={topSpeed:F2} way={guestWay:F2} reach=[{PresencePlugin.TrialReach}] held={player.RightInteractionHand.HoldingInteractable} dummy={(dummy ? dummy.body.links[1].transform.position + " " + dummy.body.BodyState : "none")} chests=" +
+            string State() => $"part={part} at={player.Head.position} speed={player.CharacterController.Velocity} other=({other.X:F2},{other.Y:F2},{other.Z:F2}) shoves={EnemyPart.Shoves} blunts={EnemyPart.Blunts} dealt={PresencePlugin.Dealt} taken={PresencePlugin.Taken} gained={PresencePlugin.TrialGained:F2} own={ownSpeed:F2}/{ownWay:F2} top={topSpeed:F2} way={guestWay:F2} reach=[{PresencePlugin.TrialReach}] hand={player.RightInteractionHand.ControllerRefTransform().position} held={player.RightInteractionHand.HoldingInteractable} dummy={(dummy ? dummy.body.links[1].transform.position + " " + dummy.body.BodyState : "none")} chests=" +
                 string.Join(" ", UnityEngine.Object.FindObjectsByType<EnemyPart>(FindObjectsSortMode.None).Where(p => p.Link == 1).Select(p => p.Target % 1000 + p.transform.position.ToString()).Take(8));
-            if (now >= noteAt) { noteAt = now + (guest && part == 2 ? 150 : 4000); Debug.Log("[Knock] " + State()); }
+            if (now >= noteAt) { noteAt = now + (guest && (part == 2 || part == 3) ? 150 : 4000); Debug.Log("[Knock] " + State()); }
+            if (guest && part == 3 && blow == 0 && launchAt != 0 && now >= noteAt - 20) Debug.Log($"[Knock] fist={hand0()}");
             if (now - thingsAt > 60000) throw new TimeoutException("Knock trial stalled guest=" + guest + " " + State());
             if (guest ? !GuestKnocks(now, new Vector3(other.X, other.Y, other.Z)) : !HostKnocks(now)) return false;
             Discard();
@@ -133,6 +175,7 @@ namespace RetubedCoop
             return true;
         }
 
+        private int glanced;
         private bool HostKnocks(long now)
         {
             switch (part)
@@ -151,6 +194,8 @@ namespace RetubedCoop
                     ownSpeed = topSpeed;
                     Discard();
                     if (Probe.Push <= 0) throw new InvalidOperationException("The host's hammer missed.");
+                    // It can glance off an arm. That says nothing about the push.
+                    if (Probe.Push < Probe.Met * .5f && glanced++ < 5) { launchAt = 0; Probe.Push = 0; Stand(now, 1.3f); return false; }
                     Went(now, $"the host's hammer pushed with {Probe.Push:F2} at {Probe.Met:F2} m/s, mass {Probe.Mass:F2}");
                     Stand(now, 0);
                     launchAt = 0;
@@ -175,6 +220,7 @@ namespace RetubedCoop
                     if (PresencePlugin.Taken == 0) return false;
                     if (now - launchAt > 60000 || PresencePlugin.TrialGained == 0) return false;
                     if (swings++ < 20) return false;
+                    if (PresencePlugin.TrialGained > 6) throw new InvalidOperationException($"A normal swing threw the host at {PresencePlugin.TrialGained:F2} m/s.");
                     Went(now, $"the guest's punch knocked the host back at {PresencePlugin.TrialGained:F2} m/s, moved {(player.Head.position - stood).magnitude:F2} m");
                     return false;
                 case 3:
@@ -204,11 +250,51 @@ namespace RetubedCoop
                         return false;
                     }
                     if (Enemies.TrialTargets.First().Health >= health) return false;
+                    if (PresencePlugin.Wounded == 0) throw new InvalidOperationException("The guest's blows did not hurt the host.");
                     Debug.Log($"[Hand] PASS melee damage: guest {health} to {Enemies.TrialTargets.First().Health}, host {player.CurrentHealth}, comfort vignette {PresencePlugin.TrialVignette:F2}");
                     Debug.Log("[Hand] PASS the guest's muzzle effect shows on the host");
                     UnityEngine.Object.Destroy(dummy.gameObject);
                     return true;
             }
+        }
+
+        // From the front. Some rooms have something solid right behind the start.
+        // The game's own empty hand, which has no speed of its own in the open, and then a knife.
+        private bool GuestBlows(InteractionHand hand, long now, Vector3 other)
+        {
+            if (blow == 2) return true;
+            if (launchAt == 0)
+            {
+                if (now - partAt < 700) return false;
+                Wave(hand, other + Vector3.forward * .9f, Quaternion.identity);
+                if (blow == 0) { if (!realFist) throw new InvalidOperationException("There is no hand to punch with."); realFist.transform.SetParent(null, true); realFist.gameObject.SetActive(true); hand.collider = realFist; }
+                else
+                {
+                    club = Items.SpawnItem(Named(Knife), hand.ControllerRefTransform().position, Quaternion.identity).GetComponent<Interactable>();
+                    hand.ForceGrab(club);
+                }
+                launchAt = now + 900;
+                return false;
+            }
+            var turn = Quaternion.identity;
+            if (blow == 1)
+            {
+                hand.doNotDrop.Set(1);
+                // The point goes first. A hand without a headset does not turn what it holds.
+                var edge = club.GetComponentInChildren<MeleeBlade>();
+                if (!edge) throw new InvalidOperationException("The knife has no blade.");
+                if (now - launchAt < 200) club.Rigidbody.rotation = Quaternion.FromToRotation(edge.transform.forward, Vector3.back) * club.Rigidbody.rotation;
+            }
+            if (now - launchAt > 900) launchAt = now + 600;
+            Wave(hand, other + new Vector3(0, -.3f, .9f - Mathf.Clamp01((now - launchAt) / 200f) * .9f), turn);
+            if (blow == 0 ? PresencePlugin.Punches == 0 : PresencePlugin.Stabs == 0) return false;
+            Debug.Log("[Hand] PASS " + (blow == 0 ? "the guest punched the host" : "the guest stabbed the host"));
+            if (blow == 0) hand.collider = null;
+            else { Open(hand); Discard(); }
+            launchAt = 0;
+            partAt = now;
+            blow++;
+            return blow == 2;
         }
 
         private bool GuestKnocks(long now, Vector3 other)
@@ -236,7 +322,7 @@ namespace RetubedCoop
                     if (now - partAt < 3000) return false;
                     if (!club)
                     {
-                        Palm(hand, other + Vector3.back * .8f, Quaternion.identity);
+                        Wave(hand, other + Vector3.forward * .8f, Quaternion.identity);
                         club = Items.SpawnItem(Named(Club), hand.ControllerRefTransform().position, Quaternion.identity).GetComponent<Interactable>();
                         hand.ForceGrab(club);
                         launchAt = now + 700;
@@ -245,14 +331,16 @@ namespace RetubedCoop
                     hand.doNotDrop.Set(1);
                     float way = Mathf.Clamp01((now - launchAt) / 200f);
                     if (now - launchAt > 900) launchAt = now + 600;
-                    Palm(hand, other + new Vector3(0, -.3f, -.8f + way * .9f), Quaternion.identity);
+                    Wave(hand, other + new Vector3(0, -.3f, way * -.9f + .8f), Quaternion.identity);
                     if (PresencePlugin.Dealt == 0) return false;
                     Open(hand);
                     Discard();
+                    launchAt = 0;
                     Went(now, "the guest hit the host");
                     return false;
                 }
                 case 3:
+                    if (!GuestBlows(hand, now, other)) return false;
                     if (PresencePlugin.Taken == 0) return false;
                     Went(now, "an enemy knocked the guest back");
                     return false;
@@ -269,7 +357,7 @@ namespace RetubedCoop
                             handle.Release();
                         }
                         Debug.Log("[Hand] Airguns counted.");
-                        Palm(hand, player.Head.position + new Vector3(.2f, -.2f, .4f), Quaternion.identity);
+                        Wave(hand, player.Head.position + new Vector3(.2f, -.2f, .4f), Quaternion.identity);
                         shooter = Items.SpawnItem(Named(Pistol), hand.ControllerRefTransform().position, Quaternion.identity).GetComponent<FirearmBase>();
                         hand.ForceGrab(shooter.GetComponent<Interactable>());
                         launchAt = now + 1500;

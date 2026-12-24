@@ -42,11 +42,13 @@ try {
 }
 $logs = Get-ChildItem "$project\build\lab" -Recurse -Filter 'player_*.log' | Where-Object CreationTime -ge $started | Sort-Object CreationTime
 $sides = @{ host = @(); guest = @() }
+$stock = @{ host = @{}; guest = @{} }
 foreach ($log in $logs) {
     $lines = Get-Content -LiteralPath $log.FullName
     if (!(($lines -match 'SIDES (host|guest) chose')[0] -match 'SIDES (host|guest)')) { continue }
     $side = $Matches[1]
     $sides[$side] += @($lines -match 'SIDES level=' -replace '^.*SIDES ','')
+    foreach ($line in $lines) { if ($line -match 'SIDES stock=(\d+) (.*)$') { $stock[$side][$Matches[1]] = $Matches[2] } }
     $bad = @($lines -match '^\[(Error|Fatal)\s*:\s*(Facility Shuffle|LionMan Coop)')
     "$side $($log.Name): $($bad.Count) mod errors"
     $sides[$side] | Select-Object -Last 6 | ForEach-Object { "  $side $_" }
@@ -54,6 +56,11 @@ foreach ($log in $logs) {
 }
 if (!$sides.host.Count -or (Compare-Object $sides.host $sides.guest -SyncWindow 0)) { throw 'Host and guest built different levels.' }
 if ($sides.host.Count -lt $(if ($ResumedHostOff -ge 0) { 2 } else { 6 })) { throw "Only $($sides.host.Count) levels." }
+foreach ($level in @($stock.host.Keys) | Sort-Object) {
+    if (!$stock.guest.ContainsKey($level)) { continue }
+    "  stock level $level same=$($stock.host[$level] -ceq $stock.guest[$level]) chips=$(@($stock.host[$level] -split ' / ').Count)"
+    if ($stock.host[$level] -cne $stock.guest[$level]) { throw "Machines differ in level ${level}: $($stock.host[$level]) | $($stock.guest[$level])" }
+}
 $native = @($sides.host -match 'order=012345')
 if ([bool]($HostOff -band 1) -ne ($native.Count -eq $sides.host.Count)) { throw 'Wrong map order.' }
 if ($ResumedHostOff -lt 0 -and @($sides.host -match " off=$HostOff ").Count -ne $sides.host.Count) { throw "The host's options were not used." }

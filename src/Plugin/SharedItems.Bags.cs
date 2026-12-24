@@ -131,7 +131,7 @@ namespace RetubedCoop
         internal IEnumerable<(uint Id, uint Epoch)> Near(Vector3 point, float reach, int profile)
         {
             foreach (var view in views.Values)
-                if (view.State.Owner == 0 && view.Stack != 0 && view.Stack == profile && view.Root &&
+                if (view.State.Owner == 0 && !view.Shaded && view.Stack != 0 && view.Stack == profile && view.Root &&
                     (view.Root.position-point).sqrMagnitude <= reach*reach) yield return (view.State.Id,view.State.Epoch);
         }
 

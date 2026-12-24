@@ -88,12 +88,16 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of LionMan Coop and Facility Shuffle can connect.
-Version 0.9.1 uses network protocol 79.
+Version 0.10.0 uses network protocol 80.
 
 ## Playing together
 
-These came with 0.8.0, 0.9.0 and 0.9.1. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.10.0. They still need checking on two headset PCs.
 
+- **No pausing** — In a room, the menu opens while the game keeps running, and you keep
+  what you hold. Free a hand to point at the menu.
+- **Letting go** — A guest's gun, magazine, attachment or melee weapon falls and spins as
+  in the normal game, and the guest can catch it again.
 - **Fighting** — A guest's punches and melee weapons hit enemies.
 - **Bodies** — Players bump into each other. A downed player sees their own body on the ground.
 - **Wounds** — Hits leave damage marks on a teammate's body. A guest also sees them on the
@@ -109,10 +113,23 @@ These came with 0.8.0, 0.9.0 and 0.9.1. They still need checking on two headset 
 - **Voice** — Talk to nearby players. The wrist menu's Voice tab sets your microphone and each
   player's volume. Heads jerk around while people talk. See [Proximity voice](#proximity-voice).
 - **Knockback** — Punches and melee weapons knock players back, from each other and from
-  enemies. The mod's settings can turn it off, add a comfort vignette, or let your melee
-  hurt each other.
+  enemies. The options can turn it off or add a comfort vignette.
+- **Melee between players** — Punches, blades and blows with a gun hurt the other player.
+  A stab hurts most. Turn off **Melee hurts you** in the options to stop it.
+- **Options** — ConfiguR, the game's options screen, has a **Co-op** page for melee damage,
+  knockback, the comfort vignette and the microphone. Each player sets their own.
 - **Packs** — A guest can grab a dropped pack by any part of it. A guest can also pull a pack or
   hat off an enemy where the game allows that.
+- **Base upgrades** — A guest gets the host's recycler efficiency and shop discount. If the host's
+  stash upgrade is higher, the guest's own save is raised to that level and keeps it. A
+  higher guest level stays as it is.
+- **Buying** — Scan a box where it stands on the shelf, then pull its zip strip, as in solo.
+- **Ammo terminal** — Everybody uses the same machine that fills magazines.
+- **Pouches** — You see the other player's pouches and the loose rounds in them or in a hand.
+- **Hands** — Empty hands stop at the other player's hands and body, so you can high-five.
+- **Enemy melee weapons** — A guest sees the knives, bats and shields that enemies hold.
+- **Health regeneration** — With [Hit Feedback & Regen](https://github.com/LionManOfGod/RETUBED-HitFeedback)
+  1.1.0 on the host's PC, the host's rate heals everybody.
 - **Hub characters** — They move as they do in the host's game, and a guest's punches reach
   them. Each player still talks and trades with them alone.
 
@@ -283,7 +300,7 @@ See the [work and test plan](docs/Test-plan.md) for grouped checks and the [rema
 [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) changes
 the facility order each run and adds tiered loot. It is a separate download.
 
-With the normal **Play** button, add the same [1.15.0 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.15.0)
+With the normal **Play** button, add the same [1.16.0 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.16.0)
 through the launcher's mod list on **each PC**. Turn it on for everyone or off
 for everyone. A copy compiled from source has a different build ID and
 cannot join the release build.
@@ -917,12 +934,12 @@ If someone is holding a scanner during disconnect, the station waits for
 release before accepting another connection.
 
 In campaign co-op, the host supplies the stock and discounted prices.
-Hold a box with its barcode facing the counter scanner, or scan it with
-the handheld reader in your other hand. Keep holding it until checkout
-finishes. Only the holder pays. The box stays closed after the sale. Pull
-its orange tag with your other hand to open it, as in solo. The contents
-stay in the hand that held the box and other players can pick them up
-once you let go. If a sale fails, move the box away from the counter and
+Point the handheld reader at a box's barcode and pull the trigger, or hold
+the box in front of the counter scanner. The reader sells a box where it
+stands, as in solo. Whoever scans pays. Nobody else may be holding the
+box. It stays closed after the sale. Pull its orange tag to open it, on
+the shelf or in your other hand. The contents stay in the hand that held
+the box, or drop where it stood, and other players can pick them up. If a sale fails, move the box away from the counter and
 try again. Unpaid boxes cannot be stored or travel to another level. Lab
 profiles still unbox at the counter.
 
@@ -1199,13 +1216,16 @@ Open the wrist menu and pick the **Voice** tab.
 - **My microphone:** hold the left stick to talk (default), always on, or off.
   Always on sends only while you speak. The left stick click also sprints, so
   always on may suit you better.
+- **Which microphone:** press the button under it to step through the Windows
+  default and each connected microphone. The mod remembers your choice, and uses
+  the default while that microphone is not connected.
 - **Each other player:** volume from 0 to 200% and a mute button. They change
   what you hear and nobody else's game. They last until you leave the room.
 
 A player's head jerks around while they talk, even if you muted them. Voices
-fade with distance and stop at 20 m. The mod uses the default Windows
-microphone and keeps it open while you are in a room, because opening it stops
-the game for up to a second. It sends sound only while you talk. The host
+fade with distance and stop at 20 m. The mod keeps your
+microphone open while you are in a room, because opening it stops the game for
+up to a second. Changing microphones causes one such stop. It sends sound only while you talk. The host
 receives all transmitted audio and relays it. Room traffic is unencrypted.
 
 You can also mute a teammate by gesture: bring your empty right controller to
@@ -1231,7 +1251,7 @@ Actual microphone capture, audible output and button conflicts need live tests.
    `RETUBED_Data/Managed/Footlong.dll`. Record the revision and host slot.
 3. In fresh shells both players run `./scripts/Start-Hub.ps1 -Voice PushToTalk`.
    For Facility Shuffle, both add `-FacilityShuffle` and use the same
-   1.15.0 DLL. Use the respawner station and six-digit code. Once the
+   1.16.0 DLL. Use the respawner station and six-digit code. Once the
    guest emerges, start a free campaign and check voice in both directions.
 4. Keep the host in the same level. Relaunch the guest with the same
    options and select **Rejoin level**. Record the gap since last tracking,

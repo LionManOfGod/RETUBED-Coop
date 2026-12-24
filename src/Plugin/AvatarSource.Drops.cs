@@ -80,14 +80,24 @@ namespace RetubedCoop
             return true;
         }
 
-        private bool AppendStoredItem(Interactable item, ref int next, ref uint mask)
+        // Loose rounds remember whether they were fired, so they are no simple loot.
+        // They only have to be seen here. Nothing is given back on their account.
+        internal const int RoundsShown = 6;
+        private static int Shown(MultiGrabInstance stack, int room)
+        {
+            int count = stack.children.Count;
+            if (stack.children.All(c => c && c.GetComponent<Round>())) return Mathf.Min(count, RoundsShown, room);
+            return count > room ? 0 : count;
+        }
+
+        private bool AppendStoredItem(Interactable item, ref int next, ref uint mask, bool seen = false)
         {
             if (!item || next >= Appearance.Capacity || LevelRecycler.IsActivePreview(item) ||
                 System.Array.IndexOf(pocketRoots,item,0,next) >= 0 ||
                 !item.TryGetComponent<SerializableObjectRoot>(out var root) ||
                 !catalog.TryGetId(root.ItemDef.GetAsset(),out look.Items[next]) ||
                 (!item.GetComponent<Magazine>() && !item.GetComponent<FirearmBase>() &&
-                    !SimpleLoot(item.gameObject,root.ItemDef.GetAsset(),true))) return false;
+                    !(seen && item.GetComponent<Round>()) && !SimpleLoot(item.gameObject,root.ItemDef.GetAsset(),true))) return false;
             pocketRoots[next] = item;
             look.Mounts[next] = new TrackedPose(0,0,0,0,0,0,1);
             look.Scale[next] = 1;
@@ -100,14 +110,17 @@ namespace RetubedCoop
             int next = look.Count;
             uint mask = 0;
             float scale = Mathf.Abs(proxy.lossyScale.x);
-            if (stack.children.Count < 2 || stack.children.Count > Appearance.Capacity-next ||
+            // The last places are for what the hands hold.
+            int count = Shown(stack, Appearance.Capacity - next);
+            if (stack.children.All(c => c && c.GetComponent<Round>())) count = Mathf.Min(count, Appearance.Capacity - 4 - next);
+            if (count < 2 ||
                 !(scale > 0 && scale <= 3)) return;
             var origin = entry.PocketOrigin.WorldPosition(entry.transform);
             var undo = Quaternion.Inverse(entry.PocketOrigin.WorldRotation(entry.transform));
-            foreach (var child in stack.children)
+            foreach (var child in stack.children.Take(count))
             {
                 if (!child || !child.IsMultiGrabChild || child.parentMultiGrab != stack || !child.Storable ||
-                    !AppendStoredItem(child.interactable,ref next,ref mask)) return;
+                    !AppendStoredItem(child.interactable,ref next,ref mask,true)) return;
                 var point = child.Storable.PocketOrigin;
                 var local = undo * (point.WorldPosition(child.transform)-origin);
                 var offset = inv * (proxy.TransformPoint(local)-player.Head.position);

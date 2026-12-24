@@ -249,6 +249,7 @@ namespace RetubedCoop
                 else Own(item);
             }
             mine.Clear();
+            DropFalling();
             return false;
         }
         private long leftAt;

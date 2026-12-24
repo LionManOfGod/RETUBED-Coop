@@ -182,6 +182,27 @@ namespace RetubedCoop
             Hold(1);
         }
 
+        // Gives the action back to the player who holds the gun. A barrel that was only
+        // shown open stays latched, and then nobody can close it.
+        internal void Release()
+        {
+            Pressure = 0;
+            pulling = false;
+            if (!Gun || !Tips) return;
+            float shown = tilt;
+            tilt = 0;
+            if (Breaks(breech))
+            {
+                var hinge = breech.breakActionHinge;
+                if (open) hinge.Unlock();
+                hinge.SetHingeAngle(open ? hingeLimit(hinge) * OpenAngle * shown : 0);
+                return;
+            }
+            var slider = breech.derringerLinearBarrel;
+            sliderPart(slider).localPosition = sliderRest(slider);
+            if (open) slider.Unlock();
+        }
+
         // Returns true while the other hand is on the action, which blocks the trigger.
         internal bool Work(bool squeeze, bool valid, Vector3 hand, float dt)
         {

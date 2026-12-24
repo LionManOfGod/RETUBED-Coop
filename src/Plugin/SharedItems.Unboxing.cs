@@ -159,7 +159,7 @@ namespace RetubedCoop
         internal Vector3? ZipperTag(uint id) =>
             views.TryGetValue(id,out var view) && view.Box?.Strip.Shown == true ? view.Box.Strip.Tag : (Vector3?)null;
 
-        // Guests: one hand holds the sold box, the other pulls its strip.
+        // Guests: one hand pulls the strip. The other holds the sold box, or it stands free.
         internal void Unbox(PoseFrame frame,ref bool gripLeft,ref bool gripRight,bool triggerLeft,bool triggerRight,long now)
         {
             unboxNow = now;
@@ -173,9 +173,26 @@ namespace RetubedCoop
             }
             if (inside != 0 && (now >= insideUntil || !(pullHand == Side.Left ? pressRight : pressLeft) ||
                 views.TryGetValue(pullHand == Side.Left ? right.Id : left.Id,out var got) && got.State.Content == inside)) inside = 0;
+            bool loose = false;
+            var puller = Side.None;
+            if (box == null)
+            {
+                if (pulling != 0 && views.TryGetValue(pulling,out var held)) { if (held.Box?.Sold == true && held.State.Owner == 0) { box = held; puller = pullHand; } }
+                else if (pulling == 0)
+                    foreach (var view in views.Values)
+                    {
+                        if (view.Box?.Sold != true || view.State.Owner != 0 || view.State.Id == openedBox && now < insideUntil) continue;
+                        if (pressLeft && !leftDown && !player.LeftInteractionHand.IsHoldingSomething && Vector3.Distance(Position(frame.LeftHand),view.Box.Strip.Tag) < TagReach) puller = Side.Left;
+                        else if (pressRight && !rightDown && !player.RightInteractionHand.IsHoldingSomething && Vector3.Distance(Position(frame.RightHand),view.Box.Strip.Tag) < TagReach) puller = Side.Right;
+                        else continue;
+                        box = view;
+                        break;
+                    }
+                loose = box != null;
+            }
             if (box != null)
             {
-                var free = box.State.Hand == Side.Left ? Side.Right : Side.Left;
+                var free = loose ? puller : box.State.Hand == Side.Left ? Side.Right : Side.Left;
                 bool pressed = free == Side.Left ? pressLeft : pressRight, before = free == Side.Left ? leftDown : rightDown;
                 var pose = free == Side.Left ? frame.LeftHand : frame.RightHand;
                 var strip = box.Box.Strip;
@@ -197,12 +214,17 @@ namespace RetubedCoop
                     {
                         nextOpen = now+400;
                         openedBox = box.State.Id;
-                        inside = box.State.Stock.Product;
+                        // Out of a box that stands free they fall where it stood.
+                        inside = loose ? 0 : box.State.Stock.Product;
                         insideUntil = now+1500;
                     }
                 }
             }
-            else pulling = 0;
+            else
+            {
+                if (pulling != 0 && views.TryGetValue(pulling,out var left)) left.Box?.Strip.Rest();
+                pulling = 0;
+            }
             leftDown = pressLeft;
             rightDown = pressRight;
             // The pulling hand grips the strip, nothing else, until it opens.

@@ -44,7 +44,7 @@ function Write-InfectedLogs([guid]$Fresh) {
         $stageZero = !$secondStage -or $n -lt 2
         $phase = if ($n -eq 2) { 'Rejoin' } else { 'Hub' }
         $record = @(
-            '[Info   :   BepInEx] Loading [Facility Shuffle 1.15.0]'
+            '[Info   :   BepInEx] Loading [Facility Shuffle 1.16.0]'
             '[Info   :Facility Shuffle] Facility Shuffle ready.'
             "[Recomp] user data folder (-recomp-userdata): $folder"
             if (!$n) {

@@ -67,6 +67,7 @@ namespace RetubedCoop
             switch (ownStep)
             {
                 case 120: // Guest
+                    if (!HostUpgrades.Trial(now)) return;
                     // Without a headset the new level restores into hands that never woke up.
                     new HarmonyLib.Harmony("lionmanofgod.coop.trial").Patch(HarmonyLib.AccessTools.Method(typeof(Player), "RestoreHolding"),
                         prefix: new HarmonyLib.HarmonyMethod(typeof(PresencePlugin), nameof(WakeHands)));
@@ -183,6 +184,8 @@ namespace RetubedCoop
                     break;
 
                 case 140: // Host
+                    Config.SaveOnConfigSet = false;
+                    if (!HostUpgrades.Trial(now) || !OptionsPage.Trial(now)) return;
                     ApproachInventory();
                     // Away from the inventory, which stores what drifts into it.
                     var at = player.transform.position - player.transform.forward * .8f + Vector3.up * 1.3f;

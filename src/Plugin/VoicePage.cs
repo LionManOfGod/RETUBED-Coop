@@ -31,12 +31,13 @@ namespace RetubedCoop
         private readonly PoseSession session;
         private readonly ProximityVoice voice;
         private readonly ConfigEntry<MicMode> microphone;
+        private readonly ConfigEntry<string> device;
         private readonly Row[] rows = new Row[Rows];
         private WristMenuStateHandler handler;
         private WristMenuPage page;
         private WristMenuStateButton tab;
         private GameObject divider;
-        private TMP_Text mic, note;
+        private TMP_Text mic, source, note;
         private TMP_Text[] crowded = new TMP_Text[0];
         private long nextLook;
         private bool failed;
@@ -45,11 +46,12 @@ namespace RetubedCoop
         internal readonly Dictionary<string, ReactiveButton> Buttons = new Dictionary<string, ReactiveButton>();
         internal static VoicePage Current { get; private set; }
 
-        internal VoicePage(PoseSession session, ProximityVoice voice, ConfigEntry<MicMode> microphone)
+        internal VoicePage(PoseSession session, ProximityVoice voice, ConfigEntry<MicMode> microphone, ConfigEntry<string> device)
         {
             this.session = session;
             this.voice = voice;
             this.microphone = microphone;
+            this.device = device;
             Current = this;
         }
 
@@ -83,7 +85,7 @@ namespace RetubedCoop
             var pages = Field<List<WristMenuPage>>(handler, "_pages");
             var scene = pages.OfType<WristMenuScenePage>().First();
             var tabs = open.GetComponentsInChildren<WristMenuStateButton>(true);
-            var source = tabs.First(t => Field<State>(t, "_wristMenuState") == State.Scene);
+            var original = tabs.First(t => Field<State>(t, "_wristMenuState") == State.Scene);
             var button = scene.GetComponentsInChildren<ReactiveButton>(true).First();
             var text = scene.GetComponentsInChildren<TextMeshProUGUI>(true).First(t => !t.GetComponentInParent<ReactiveButton>(true));
 
@@ -102,9 +104,15 @@ namespace RetubedCoop
                 var canvas = layout.transform.parent;
                 Object.DestroyImmediate(layout.gameObject);
 
-                Label(text, canvas, "MY MICROPHONE", 0, 39, 88, 6, 5, TextAlignmentOptions.Center);
-                mic = Press(button, canvas, "mic", 0, 28, 86, 12, NextMode);
-                note = Label(text, canvas, "", 0, 17, 88, 7, 4, TextAlignmentOptions.Center);
+                mic = Press(button, canvas, "mic", 0, 37, 86, 10, NextMode);
+                source = Press(button, canvas, "device", 0, 26, 86, 10, NextDevice);
+                // Windows names run long, such as "Headset Microphone (Oculus Virtual Audio Device)".
+                source.enableAutoSizing = true;
+                source.fontSizeMin = 3;
+                source.fontSizeMax = 5.5f;
+                source.textWrappingMode = TextWrappingModes.NoWrap;
+                source.overflowMode = TextOverflowModes.Ellipsis;
+                note = Label(text, canvas, "", 0, 17, 88, 6, 4, TextAlignmentOptions.Center);
                 for (int i = 0; i < Rows; i++)
                 {
                     var row = rows[i] = new Row();
@@ -121,8 +129,8 @@ namespace RetubedCoop
                         Buttons["more" + i].gameObject, Buttons["mute" + i].gameObject };
                 }
 
-                var bar = source.transform.parent;
-                tab = Object.Instantiate(source, shelf.transform);
+                var bar = original.transform.parent;
+                tab = Object.Instantiate(original, shelf.transform);
                 tab.name = "Co-op voice tab";
                 AccessTools.Field(typeof(WristMenuStateButton), "_wristMenuState").SetValue(tab, Voice);
                 Quiet(tab.GetComponent<ReactiveButton>());
@@ -206,14 +214,25 @@ namespace RetubedCoop
                 microphone.Value == MicMode.AlwaysOn ? MicMode.Off : MicMode.HoldLeftStick;
         }
 
+        // The Windows default comes first, then each microphone Windows lists.
+        private void NextDevice()
+        {
+            // Two of the same model can share a name, which Unity cannot tell apart.
+            var devices = Microphone.devices.Distinct().ToArray();
+            int next = Array.IndexOf(devices, device.Value) + 1;
+            device.Value = next < devices.Length ? devices[next] : "";
+            voice.Retry();
+        }
+
         private static void Show(TMP_Text label, string value) { if (label.text != value) label.text = value; }
 
         internal void Draw()
         {
             var mode = microphone.Value;
-            Show(mic, mode == MicMode.HoldLeftStick ? "Hold left stick to talk" : mode == MicMode.AlwaysOn ? "Always on" : "Off");
-            Show(note, voice.Broken ? "Microphone not working" : voice.Sending ? "<color=#5CF08A>They can hear you</color>" :
-                mode == MicMode.Off ? "Nobody can hear you" : "Not sending");
+            Show(mic, mode == MicMode.HoldLeftStick ? "Mic: hold left stick to talk" : mode == MicMode.AlwaysOn ? "Mic: always on" : "Mic: off");
+            Show(source, device.Value == "" ? "Windows default microphone" : device.Value);
+            Show(note, voice.Broken ? "Microphone not working. Try another." : voice.Sending ? "<color=#5CF08A>They can hear you</color>" :
+                mode == MicMode.Off ? "Nobody can hear you" : voice.DeviceMissing ? "Not connected. Using the Windows default." : "Not sending");
             int count = 0;
             foreach (ulong id in session.Tracks.Keys.OrderBy(k => k))
             {

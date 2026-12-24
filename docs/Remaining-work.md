@@ -66,6 +66,23 @@ These changes are in the code. Check each one on two PCs with headsets.
 | Held items are solid to the other player's items | Contact while both players move |
 | Hub characters follow the host's movements (packet 77) | Punching, cutting and shoving them, and talking to one while the host moves it |
 
+## Version 0.10.0 (protocol 80)
+
+Desktop pairs passed for all of these. Check each one on two PCs with headsets.
+
+| Change | Still to check |
+| --- | --- |
+| Shelf buying, base upgrades and the raised stash level | A guest with a lower and a higher level than the host |
+| A guest's falling gun, catching it again, and the open menu | By feel, with several guns |
+| Punches, stabs and slashes between players | Damage and knockback of real swings |
+| Hands that stop at hands and bodies | High fives, and grabbing things right beside the other player |
+| Shared ammo terminal | The other player's lever does not move on screen |
+| Pouches, loose rounds and enemies' melee weapons | Placement on several belts and rigs |
+| Healing at the host's rate | Rate 0 and a downed player |
+
+Also open: a player cannot join a facility partway unless they were in the room before, and
+leaning steadily on an enemy does not push it for a guest.
+
 ## Differences from solo
 
 A December 23, 2026 review compared guest controls with game build 200599.

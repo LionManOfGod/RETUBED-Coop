@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.9.1")]
+    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.10.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -533,6 +533,7 @@ namespace RetubedCoop
             {
                 SceneCleanup.Drain();
                 long now = clock.ElapsedMilliseconds;
+                LivePause.Set(session != null);
                 CrashLeaver();
                 if (lostHubAt != 0) { VerifyLostHub(now); return; }
                 if (returningAfterFailure) return;
@@ -686,6 +687,7 @@ namespace RetubedCoop
                             return true;
                         };
                         if (!guest) nativeHealing = new NativeHealing(player, local);
+                        FindRegen();
                         if (!guest) PortGameEvents.Explosion += OnExplosion;
                         player.OnTakeDamage += Damaged;
                         items = new CombatItems();
@@ -782,9 +784,9 @@ namespace RetubedCoop
                         // Normal play follows the player's own choice in the wrist menu.
                         Func<MicMode> chosen = () => microphone.Value;
                         if (smoke || mode != "Menu") chosen = () => !smoke && mode == "PushToTalk" ? MicMode.HoldLeftStick : MicMode.Off;
-                        voice = new ProximityVoice(session, avatars, chosen,
+                        voice = new ProximityVoice(session, avatars, chosen, () => microphoneDevice.Value,
                             pingTrial != null || talkTrial, guest, talkTrial);
-                        voicePage = new VoicePage(session, voice, microphone);
+                        voicePage = new VoicePage(session, voice, microphone, microphoneDevice);
                         voice.SetFocused(appFocused);
                         voice.SetPaused(appPaused);
                     }
@@ -1034,6 +1036,7 @@ namespace RetubedCoop
                         campaign.World.Update(now);
                     }
                     enemies.Update(now);
+                    HostUpgrades.Update(now);
                     hubActors?.Update(now);
                     if (drones?.FireTrialActive == true && campaign.Doors.Verified) drones.PrepareFire(fire,targets,now);
                     drones?.Update(now);
@@ -1620,6 +1623,7 @@ namespace RetubedCoop
                     squad.Track(entry.Key, entry.Value.Latest, entry.Value.ReceivedAt);
                 SimulateBody(session.LocalId,local,now);
                 foreach (var entry in targets) SimulateBody(entry.Key,entry.Value.Member,now);
+                MendParty();
                 squad.Tick(now, ClearReach, session.WaitingForPartyPoses(now));
                 if (revive != null && now - lastReport >= 1500)
                 {
@@ -1940,6 +1944,7 @@ namespace RetubedCoop
                 var flags = hostFlags;
                 hostFlags = null;
                 discovery = null;
+                HostUpgrades.Close();
                 session = null;
                 try { flags?.Dispose(); }
                 finally
@@ -2033,6 +2038,7 @@ namespace RetubedCoop
             pings?.Dispose();
             pings = null;
             nativeHealing?.Dispose();
+            LeaveRegen();
             nativeHealing = null;
             healingTrial = null;
             effectTrial = null;
@@ -2113,6 +2119,8 @@ namespace RetubedCoop
 
         private void OnDestroy()
         {
+            LivePause.Set(false);
+            OptionsPage.Close();
             try { startupTrial?.UnpatchSelf(); CloseStation(); StopSession(); cleanup?.Dispose(); }
             finally
             {

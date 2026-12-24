@@ -24,6 +24,10 @@ namespace RetubedCoop
         private Transform weapon;
         private SosigGun gun;
         private uint weaponId;
+        private ObjectHandle<GameObject> spareHandle;
+        private Transform spare;
+        private uint spareId;
+        internal static int Blades;
         private Light flash;
         private float flashEnd;
         private uint shots;
@@ -146,7 +150,7 @@ namespace RetubedCoop
             }
         }
 
-        private static readonly System.Reflection.FieldInfo PocketIndicator =
+        internal static readonly System.Reflection.FieldInfo PocketIndicator =
             AccessTools.Field(typeof(Pocket), "pocketRenderer");
 
         private static readonly AccessTools.FieldRef<Bag,GameObject> BagOpen = AccessTools.FieldRefAccess<Bag,GameObject>("openObject");
@@ -251,8 +255,23 @@ namespace RetubedCoop
             weaponHandle = item.Prefab.GetHandle();
             weapon = Child(root.transform, "Held weapon");
             gun = weaponHandle.Object.GetComponent<SosigGun>();
-            weaponMeshes = AddRigidMeshes(weaponHandle.Object.transform, weapon);
-            Debug.Log($"[CoopTrial] Guest weapon {item.name}, meshes={weaponMeshes}");
+            weaponMeshes = AddRigidMeshes(weaponHandle.Object.transform, weapon, shownOnly: !gun);
+            if (!gun && weaponMeshes > 0) Blades++;
+            Debug.Log($"[CoopTrial] Guest weapon {item.name}, meshes={weaponMeshes} gun={(bool)gun}");
+        }
+
+        private void ChangeSpare(uint id)
+        {
+            if (spare) Object.Destroy(spare.gameObject);
+            spareHandle?.Release();
+            spareHandle = null;
+            spare = null;
+            spareId = id;
+            if (id == 0 || !items.TryGetValue(id, out var item)) return;
+            spareHandle = item.Prefab.GetHandle();
+            spare = Child(root.transform, "Held in the other hand");
+            int meshes = AddRigidMeshes(spareHandle.Object.transform, spare, shownOnly: !spareHandle.Object.GetComponent<SosigGun>());
+            Debug.Log($"[CoopTrial] Guest second weapon {item.name}, meshes={meshes}");
         }
 
         public void Apply(EnemySnapshot state)
@@ -285,6 +304,9 @@ namespace RetubedCoop
             bool snapWeapon = state.Weapon != weaponId || state.Shots != shots;
             if (state.Weapon != weaponId) ChangeWeapon(state.Weapon);
             if (weapon) PresencePlugin.Move(weapon, state.WeaponPose, snapWeapon ? 1 : blend);
+            bool snapSpare = state.Spare != spareId;
+            if (snapSpare) ChangeSpare(state.Spare);
+            if (spare) PresencePlugin.Move(spare, state.SparePose, snapSpare ? 1 : blend);
             if (state.Shots != shots)
             {
                 shots = state.Shots;
@@ -349,6 +371,7 @@ namespace RetubedCoop
             Object.Destroy(root);
             foreach (var limb in limbs) if (limb) Object.Destroy(limb.gameObject);
             weaponHandle?.Release();
+            spareHandle?.Release();
             foreach (var handle in handles) handle.Dispose();
         }
     }

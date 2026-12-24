@@ -37,7 +37,7 @@ namespace RetubedCoop
             var view = Handovers.Views.Values.FirstOrDefault();
             string name = part % 2 == 0 ? Pistol : Pack;
             bool mine = guest == part < 2;
-            if (part >= 4) return now - partAt > 3000 && Done();
+            if (part >= 4) return CheckPile(now, view);
             if (mine)
             {
                 if (Holds(hand, name))
@@ -61,6 +61,36 @@ namespace RetubedCoop
             if (view == null || !view.TrialGear(player, name == Pistol, items, name, out _)) return false;
             Went(now, $"the other player has the {name} now");
             return false;
+        }
+
+        // Both hold three loose rounds and look at the other's hand and belt.
+        private bool pileMade, pileSeen;
+        private long pileAt;
+        private bool CheckPile(long now, PlayerView view)
+        {
+            var hand = player.LeftInteractionHand;
+            if (!pileMade)
+            {
+                if (now - partAt < 1500) return false;
+                pileMade = true;
+                var rounds = Enumerable.Range(0, 3).Select(_ => Spawn("Round_357Magnum_JSP_158gr").GetComponent<Throwable>()).ToList();
+                MultiGrabInstance.Create(rounds[0].multiGrabProfile, rounds, hand, false);
+            }
+            hand.doNotDrop.Set(1);
+            int pile = view == null ? 0 : view.TrialPile(0) + shared.TrialPile(session.Tracks.Keys.First(), Side.Left);
+            if (!pileSeen)
+            {
+                if (now - partAt > 12000) throw new TimeoutException($"The other player's rounds={pile} pouches={view?.TrialPouches} are not all shown. holding={hand.HoldingInteractable}");
+                if (view == null || pile != 3 || view.TrialPouches == 0) return false;
+                pileSeen = true;
+                pileAt = now;
+                Debug.Log($"[Hand] PASS the other player's pile of rounds and {view.TrialPouches} pouches are shown");
+            }
+            // Long enough for the other one to see this hand too.
+            if (now - pileAt < 4000) return false;
+            hand.doNotDrop.Set(0);
+            Open(hand);
+            return Done();
         }
 
         private bool Done()

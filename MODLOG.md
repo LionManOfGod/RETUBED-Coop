@@ -658,3 +658,116 @@ guest opposite options and compares every level.
   loudness. A muted player is decoded at zero gain, so the head still moves.
 - Opening the microphone blocks the game for about 1 s. It used to happen at each
   press. The device now opens once per scene and is read only while talking.
+
+## Microphone choice (0.10.0, protocol 80)
+
+- The Voice tab has a button that steps through the Windows default and each
+  connected microphone. Before this the mod always used the Windows default.
+- The choice is saved by name. If it is not connected, the default is used.
+- The new device opens a second after the last press, so stepping does not stop
+  the game at each one.
+
+## Letting go as a guest (0.10.0, protocol 80)
+
+- A guest's gun was replaced by the host's copy about 0.1 s after it left the
+  hand. That copy showed an older position and had lost its spin, so it looked
+  as if the host caught it. The guest's own gun now goes on falling until it lies
+  still, and the host's copy takes over from there.
+- Catching it again keeps the same object. The host only has to agree.
+- This covers guns, magazines, attachments and melee weapons.
+- The transfer header grew by 12 bytes for the spin.
+
+## Blows between players (0.10.0, protocol 80)
+
+- Punches never landed in a headset. While nothing solid is near, the game places
+  an empty hand and sets its speed to zero, so each punch counted as a touch. The
+  speed now comes from the hand's velocity estimator. The older test swung a
+  hammer, so it missed this. It now punches with the game's own hand as well.
+- Melee damage between players is on by default, under a new setting name, because
+  the old one was saved as off.
+- A blade that lands point first stabs and one that lands edge first slashes. Both
+  hurt more than a blunt blow, and a stab pushes less.
+- Damage follows the game. A punch uses `HandCollider`'s strength, 2(sqrt(v + 0.5) - 1),
+  three times that for a closed fist. A held item does what it does to a player in an
+  enemy's hands (`playerMeleeDamage`), scaled by the same curve to 1 at 6 m/s and at
+  most 1.5, or `MeleeWeapon`'s own strength if that is more. Slashes count 1.5 times
+  and stabs twice. Muscle Meat, weight class and the victim's armor all apply.
+
+## Buying from the shelf (0.10.0)
+
+- The hand scanner sells a box that nobody holds, and its strip opens it on the shelf,
+  as in the game. `InReach` takes one empty hand for a box that stands free.
+
+## The host's base upgrades (0.10.0)
+
+- Guests use the host's recycler efficiency and shop discount. Resource limits, stash
+  pages and the extraction container use the higher of both levels. Each save keeps its own levels and stash, except the stash upgrade: a lower
+  one is raised to the host's level in the guest's save and stays. Items on
+  borrowed pages turn into the game's own overflow pages at home: out, but not in.
+- `HostUpgrades` redirects five readers of `FlagManager.GetFlagValue`, not the upgrade
+  screen. Type 80 carries the levels. `AddCurrency` no longer cuts what is over the limit.
+
+## Health regeneration (0.10.0)
+
+- Hit Feedback & Regen raised the game's own number, which co-op set back every frame.
+  The host now heals the whole party at the rate set in the host's copy of that mod.
+  Guests need no copy, and their own setting does nothing in co-op.
+
+## Hands that touch (0.10.0)
+
+- Empty hands stop at the other player's empty hands, head and body. The target that the
+  game steers its hand to is held back, so no collider is in the way of bullets, items or
+  reaching. Two hands that meet faster than 0.8 m/s clap, with a sound and a buzz.
+- More than 40 cm behind the surface, the hand is let through.
+
+## Melee weapons and shields of enemies (0.10.0)
+
+- The host only told guests about guns in an enemy's hands. Knives, bats and shields were
+  invisible to them. `EnemySnapshot` now carries what both hands hold, 300 bytes.
+
+## Rounds, pouches and holsters on the other player (0.10.0)
+
+- A pile of loose rounds was never shown, in a pouch or in a hand. Rounds save whether
+  they were fired, and the check for plain loot turns down whatever saves anything.
+  Up to six rounds of a pile are shown now.
+- Worn belts and rigs have no model for their pouches, only the game's marks. Those were
+  left out on purpose. `PlayerView.Pouches` copies them, so belts are no longer bare.
+
+## One ammo terminal for everybody (0.10.0)
+
+- The terminal that fills magazines (`TippyTerminal`) was never shared. Each PC counted
+  its own metal. A magazine a guest laid in belongs to the host's game, so the guest's
+  screen kept asking for one and the levers did nothing.
+- `Handovers.Terminals.cs`: the host runs the machine for anybody near it. Guests send
+  levers, knob turns and metal used. The host sends metal, screen text and effects.
+- A magazine in a guest's hand is filled in that guest's game and charged to the host.
+- Rounds that the machine puts out are shared at once.
+- An item that left the bay for another player's hand no longer raises errors.
+- Hub machines, if any, stay personal. The other player's lever does not move on screen.
+
+## Barrel stuck open after another player's hand (0.10.0)
+
+- `ManualGun` keeps a tipping barrel latched and only shows it open. That suits a gun
+  the host works for a guest. On a gun its owner holds, it left the barrel up but
+  latched when the second hand let go. `Release` now hands over the game's own open or
+  closed state, for hinged and sliding barrels.
+- Resting a hand on the barrel flipped it at once. The hand must now move 2.5 cm.
+
+## Knockback was too strong (0.10.0)
+
+- In a real session half of the blows read 20 m/s, the cap, and threw the player at
+  about 7 m/s. The game drags a held item after the hand by setting its velocity to
+  cover the gap in one physics step, so a lagging or bounced item looked that fast.
+  The hand's own motion, wrist turn included, now limits the speed.
+- The bounce also made one swing land several times. One swing is now one blow for
+  0.35 s, and a player who already flies that way gains only the difference.
+
+## Options page (0.10.0)
+
+- The toggles were only in the settings file and the launcher. `OptionsPage` adds a
+  Co-op page to ConfiguR through the port's own page support.
+
+## No pausing in a room (0.10.0)
+
+- The game's pause also empties both hands, which gave a guest's gun to the host.
+- `LivePause` opens the menu without pausing. Losing focus does nothing either.

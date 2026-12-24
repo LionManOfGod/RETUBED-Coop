@@ -117,6 +117,8 @@ namespace RetubedCoop
             bumping.Patch(AccessTools.Method(typeof(RaycastCharacterController), nameof(RaycastCharacterController.UpdateVelocity)),
                 postfix: new HarmonyMethod(typeof(PresencePlugin), nameof(AfterVelocity)));
             PatchBlows();
+            PatchTouch();
+            HostUpgrades.Patch(bumping);
         }
 
         private bool CanRescue(ulong id) => guest

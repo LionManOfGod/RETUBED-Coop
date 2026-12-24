@@ -21,6 +21,7 @@ namespace RetubedCoop
         private readonly Dictionary<uint, GameObject> prefabs = new Dictionary<uint, GameObject>();
         private readonly List<(uint Prefab, Vector3 At, float Time)> shown = new List<(uint, Vector3, float)>();
         private readonly List<VisualEffectDef> loading = new List<VisualEffectDef>();
+        private readonly List<ObjectHandle<GameObject>> grenades = new List<ObjectHandle<GameObject>>();
         private GameObject workshop;
         internal static int Natives, StandIns;
 
@@ -34,10 +35,19 @@ namespace RetubedCoop
                 try { effect.BeginLoadingPrefab(); loading.Add(effect); }
                 catch (Exception error) { Debug.LogWarning($"[Blast] Could not load {effect.name}. {error.Message}"); }
             }
+            // A plain grenade brings its explosion along instead.
+            foreach (var item in ContentLoadManager.GetAssetsOfType<ItemDef>())
+            {
+                if (!item || !item.name.StartsWith("Grenade_", StringComparison.Ordinal)) continue;
+                try { grenades.Add(item.Prefab.GetHandle()); }
+                catch (Exception error) { Debug.LogWarning($"[Blast] Could not load {item.name}. {error.Message}"); }
+            }
         }
 
         private void ReleaseEffects()
         {
+            foreach (var grenade in grenades) grenade.Release();
+            grenades.Clear();
             foreach (var effect in loading) if (effect) effect.ReleasePrefab();
             loading.Clear();
         }

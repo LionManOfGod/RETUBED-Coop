@@ -35,7 +35,8 @@ namespace RetubedCoop
             public uint Id;
             public Transform Mount;
             public readonly List<GameObject> Visuals = new List<GameObject>();
-            public ObjectHandle<GameObject> Asset;
+            public ObjectHandle<GameObject> Asset, Pouches;
+            public int PouchCount;
             public readonly List<(Renderer Copy, ItemWearableDef.Slot Slot)> Occlusion =
                 new List<(Renderer, ItemWearableDef.Slot)>();
         }
@@ -131,6 +132,7 @@ namespace RetubedCoop
                 Object.Destroy(obj);
             }
             part.Asset?.Release();
+            part.Pouches?.Release();
             parts[i] = null;
         }
 
@@ -244,7 +246,35 @@ namespace RetubedCoop
                 BindOcclusion(part, part.Asset.Object.transform, copies);
                 Debug.Log($"[Look] Mounted {item.name} mesh count={count}");
             }
-            Debug.Log($"[Look] Worn {item.name} parts={part.Visuals.Count}");
+            if (i >= 2 && i <= 4) Pouches(part, item, def);
+            Debug.Log($"[Look] Worn {item.name} parts={part.Visuals.Count} pouches={part.PouchCount}");
+        }
+
+        // The game marks each holster and pouch on a player's own gear. The same
+        // marks, at the same places, show what the other player wears.
+        private void Pouches(Part part, ItemDef item, ItemWearableDef def)
+        {
+            part.Pouches = def.wornPrefab != null ? def.wornPrefab.GetHandle() : item.Prefab.GetHandle();
+            var template = part.Pouches.Object;
+            if (!template) return;
+            foreach (var pocket in template.GetComponentsInChildren<Pocket>(true))
+            {
+                var mark = (Renderer)EnemyView.PocketIndicator.GetValue(pocket);
+                if (!mark || !mark.enabled || !mark.TryGetComponent<MeshFilter>(out var mesh) || !mesh.sharedMesh) continue;
+                if (!part.Mount)
+                {
+                    part.Mount = Child(root, item.name);
+                    part.Visuals.Add(part.Mount.gameObject);
+                }
+                var copy = Child(part.Mount, pocket.name);
+                var place = template.transform.worldToLocalMatrix * mark.transform.localToWorldMatrix;
+                copy.localPosition = place.GetColumn(3);
+                copy.localRotation = place.rotation;
+                copy.localScale = place.lossyScale;
+                copy.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
+                copy.gameObject.AddComponent<MeshRenderer>().sharedMaterials = mark.sharedMaterials;
+                part.PouchCount++;
+            }
         }
 
         private void Pocket(int index, Appearance state, float blend)
@@ -345,6 +375,13 @@ namespace RetubedCoop
             fingers[side] = glove.GetBones(which).Select(b => b && b != source && map.TryGetValue(b,out var copy) ? copy : null).ToArray();
             parent.GetChild(0).GetComponent<Renderer>().enabled = false;
             Debug.Log($"[Look] Glove {which} {glove.name} bones={fingers[side].Length}");
+        }
+
+        internal bool EmptyHand(int side, PoseFrame frame, Appearance look, out Transform[] joints)
+        {
+            joints = fingers[side];
+            return joints != null && look.Seen[side+1] && look.HeldItems[side] == 0 && (side == 0 ? look.LeftStack : look.RightStack) == 0 &&
+                (side == 0 ? frame.LeftGrip.Id : frame.RightGrip.Id) == 0 && (side == 0 ? frame.LeftGun.Item : frame.RightGun.Item) == 0;
         }
 
         private RemoteTarget handTarget;

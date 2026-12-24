@@ -377,6 +377,7 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == 77) return ReceiveActor(length,now);
             if (length >= 4 && incoming[3] == 78) return ReceiveWound(length);
             if (length >= 4 && incoming[3] == 79) return ReceiveKnock(source,length);
+            if (length >= 4 && incoming[3] == 80) return ReceiveUpgrades(length);
             if (length >= 4 && incoming[3] == 44) return ReceiveBody(length,now);
             if (length >= 4 && incoming[3] == 43) return ReceiveHazard(source, length, now);
             if (length >= 4 && incoming[3] == 42) return ReceiveOrders(length,now);

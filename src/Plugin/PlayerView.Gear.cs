@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Footlong;
 using Footlong.Content;
 using HarmonyLib;
@@ -92,6 +93,10 @@ namespace RetubedCoop
             }
             return content == 0 ? float.MaxValue : best;
         }
+
+        internal int TrialPouches => parts[3]?.PouchCount ?? 0;
+        internal int TrialPile(int side) => shown == null ? 0 : Enumerable.Range(0, shown.VisibleCount)
+            .Count(i => shown.StackSide(i) == side && parts[Appearance.Slots + i]?.Visuals.Count > 0);
 
         internal bool TrialGear(Player player, bool pocket, CombatItems catalog, string name, out Vector3 point)
         {

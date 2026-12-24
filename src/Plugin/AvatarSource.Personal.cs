@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Footlong;
 using Footlong.Content;
 using Footlong.Serialization;
@@ -25,23 +26,24 @@ namespace RetubedCoop
         private int AppendHandStack(InteractionHand hand, SharedItems shared)
         {
             var stack = HeldStack(hand);
-            if (!stack || stack.children.Count < 2 || stack.children.Count > Appearance.Capacity-look.Count) return 0;
+            int count = stack ? Shown(stack, Appearance.Capacity - look.Count) : 0;
+            if (count < 2) return 0;
             int next = look.Count;
             uint mask = 0;
             var anchor = hand.ControllerRefTransform();
             var inv = Quaternion.Inverse(anchor.rotation);
-            foreach (var child in stack.children)
+            foreach (var child in stack.children.Take(count))
             {
                 if (!child || !child.IsMultiGrabChild || child.parentMultiGrab != stack || !child.Storable ||
                     shared?.RegisteredItem(child.interactable) == true ||
-                    !AppendStoredItem(child.interactable,ref next,ref mask)) return 0;
+                    !AppendStoredItem(child.interactable,ref next,ref mask,true)) return 0;
                 var point = child.Storable.PocketOrigin;
                 var offset = inv * (point.WorldPosition(child.transform)-anchor.position);
                 if (offset.sqrMagnitude > 4) return 0;
                 look.Mounts[next-1] = Pose(offset,inv*point.WorldRotation(child.transform));
             }
             look.Count = next;
-            return stack.children.Count;
+            return count;
         }
 
         private static Interactable PersonalHand(InteractionHand hand) =>

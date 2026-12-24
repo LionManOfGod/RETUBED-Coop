@@ -44,7 +44,7 @@ static partial class Program
         for (int percent=0;percent<=310;percent+=10)
         {
             uint word = PoseSession.WithLevelSize(0x15,percent);
-            bool good = percent == 0 || (percent >= 50 && percent <= 200);
+            bool good = percent == 0 || (percent >= 50 && percent <= 300);
             Check(PoseSession.LevelSizeOf(word)==percent && (word & PoseSession.RoomEligibilityMask)==0x15 &&
                 PoseSession.ValidStageValue(word)==good && Valid(4,true,word)==good &&
                 Guest(4,true,word,word)==good && Guest(3,true,null,word)==good,"level size range");

@@ -117,7 +117,7 @@ namespace RetubedCoop
         private void Touch(Interactable item)
         {
             item = SharedItems.Primary(item);
-            if (!item || Real?.Borrowed(item) == true) return;
+            if (!item || Real?.Borrowed(item) == true || Handovers.Echo(item)) return;
             loose[item] = 0;
             declined.Remove(item);
         }

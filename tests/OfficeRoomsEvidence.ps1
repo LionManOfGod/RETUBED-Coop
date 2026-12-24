@@ -45,7 +45,7 @@ function Write-OfficeFixture([guid]$Fresh,[string]$Direction) {
         $p = if ($side -eq 'Host') { $b } else { 3-$b }
         if ($targetName) { $f = $p = 1 }
         $lines = @(
-            '[Info   :   BepInEx] Loading [Facility Shuffle 1.15.0]'
+            '[Info   :   BepInEx] Loading [Facility Shuffle 1.16.0]'
             '[Info   :Facility Shuffle] Facility Shuffle ready.'
             "[Recomp] user data folder (-recomp-userdata): $folder"
             "[Office] Hub role=$side fashion=$f pocket=$p"
@@ -165,7 +165,7 @@ function Write-OfficeFixture([guid]$Fresh,[string]$Direction) {
                 '^wrongHubOrder$' { $lines[3],$lines[4] = $lines[4],$lines[3] }
                 '^profile$' { $lines[2] += '-stale' }
                 '^plugin$' { $lines += '[Error  :Facility Shuffle] bad permutation' }
-                '^version$' { $lines[0] = $lines[0].Replace('1.15.0','1.11.0') }
+                '^version$' { $lines[0] = $lines[0].Replace('1.16.0','1.11.0') }
                 '^role$' { $lines = $lines -creplace 'role=Guest','role=Host' }
                 '^raw$' { $lines[-2] = $lines[-2].Replace('local=2','local=1') }
                 '^route$' { $lines = $lines -creplace 'route 1073741825','route 1073741827' }

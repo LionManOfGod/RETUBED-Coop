@@ -63,6 +63,10 @@ namespace RetubedCoop
         private readonly VoiceFocusGate focus;
         private readonly VoiceMutePrompt mute = new VoiceMutePrompt();
         private readonly Func<MicMode> mode;
+        private readonly Func<string> device;
+        private string wantedDevice, openDevice;
+        private long openAt;
+        private const int DeviceSettleMs = 1000;
         private readonly bool audible;
         private bool broken, openReady;
         private long loudUntil;
@@ -76,6 +80,9 @@ namespace RetubedCoop
         internal Func<float[], long, bool> TrialSource;
         internal int TrialFrames { get; private set; }
         internal bool TrialOpen => mic;
+        internal string TrialOpenDevice => openDevice;
+        // The chosen microphone is not connected, so the Windows default is in use.
+        internal bool DeviceMissing { get; private set; }
         // Runs the real microphone code. A trial counts the frames and sends none.
         internal void TrialMic(long now, bool speak)
         {
@@ -96,12 +103,14 @@ namespace RetubedCoop
         public bool Verified => passed;
 
         public ProximityVoice(PoseSession session, Dictionary<ulong, Transform[]> avatars,
-            Func<MicMode> mode, bool trial, bool guest, bool audible = false)
+            Func<MicMode> mode, Func<string> device, bool trial, bool guest, bool audible = false)
         {
             this.session = session;
             focus = session.BeginVoice();
             this.avatars = avatars;
             this.mode = mode;
+            this.device = device;
+            wantedDevice = device();
             this.audible = audible;
             Current = this;
             this.trial = trial;
@@ -204,12 +213,21 @@ namespace RetubedCoop
             }
             var wanted = broken ? MicMode.Off : mode();
             Sending = Sending && now < loudUntil;
+            if (wantedDevice != device())
+            {
+                // Each open stops the game for a moment, so stepping through the list opens only the last.
+                wantedDevice = device();
+                DeviceMissing = false;
+                StopMic();
+                openAt = now + DeviceSettleMs;
+            }
             if (wanted == MicMode.Off) { StopMic(); return; }
             // Opening the device stops the game for up to a second, so it happens once,
             // while the room or level comes up, and not at each press. What it hears
             // between presses is never read or sent.
             if (!mic)
             {
+                if (now < openAt) { Rest(); return; }
                 try { OpenMic(now); }
                 catch (Exception error) { Break(error); return; }
             }
@@ -238,9 +256,13 @@ namespace RetubedCoop
 
         private void OpenMic(long now)
         {
-            if (Microphone.devices.Length == 0) throw new InvalidOperationException("No recording device.");
+            var devices = Microphone.devices;
+            if (devices.Length == 0) throw new InvalidOperationException("No recording device.");
+            string chosen = device();
+            DeviceMissing = chosen != "" && Array.IndexOf(devices, chosen) < 0;
+            openDevice = chosen == "" || DeviceMissing ? null : chosen;
             encoder = new VoiceEncoder();
-            mic = Microphone.Start(null, true, 1, VoicePacket.Rate);
+            mic = Microphone.Start(openDevice, true, 1, VoicePacket.Rate);
             if (!mic || mic.channels != 1 || mic.frequency != VoicePacket.Rate)
                 throw new InvalidOperationException("Expected 16 kHz mono capture.");
             started = now;
@@ -257,8 +279,8 @@ namespace RetubedCoop
 
         private void Capture(long now, bool open)
         {
-            int position = Microphone.GetPosition(null);
-            if (position < 0 || (now - started > 1500 && !Microphone.IsRecording(null)))
+            int position = Microphone.GetPosition(openDevice);
+            if (position < 0 || (now - started > 1500 && !Microphone.IsRecording(openDevice)))
                 throw new InvalidOperationException("Recording stopped.");
             if (cursor < 0) { cursor = position % mic.samples; return; }
             int available = (position - cursor + mic.samples) % mic.samples;
@@ -308,7 +330,7 @@ namespace RetubedCoop
             mic = null;
             encoder = null;
             Array.Clear(pcm, 0, pcm.Length);
-            try { Microphone.End(null); }
+            try { Microphone.End(openDevice); }
             catch (Exception error)
             {
                 broken = true;

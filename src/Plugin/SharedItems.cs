@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Footlong;
 using Footlong.Content;
 using Footlong.Serialization;
@@ -121,7 +122,8 @@ namespace RetubedCoop
                 Asset.Release();
             }
             public BoxDisplay Box;
-            public bool Following, Manual;
+            public bool Following, Manual, Shaded;
+            public long EaseUntil;
             public int Stack; // What it gathers with in one hand.
             public GrabPoint Handle;
             public Transform Slide;
@@ -309,6 +311,10 @@ namespace RetubedCoop
             // Anything taken out of a shared pack stays shared afterwards.
             Register(held,held && packed.Contains(Primary(held)));
         }
+
+        // What the host holds is a shared item, and shown as one.
+        internal int TrialPile(ulong owner, Side side) => views.Values.Count(v => v.State.Owner == owner && v.State.Hand == side && v.Root && v.Root.gameObject.activeInHierarchy &&
+            v.Root.GetComponentsInChildren<Renderer>().Any(r => r.enabled) && items.TryGetValue(v.State.Content, out var def) && def.name.StartsWith("Round_"));
 
         internal bool HasTravelStackViews(ulong owner)
         {
@@ -767,11 +773,11 @@ namespace RetubedCoop
                     }
                     else
                     {
-                        view.Following = FollowHand(view, now, scripted);
-                        if (!view.Following)
+                        view.Following = !view.Shaded && FollowHand(view, now, scripted);
+                        if (!view.Following && !view.Shaded)
                         {
                             view.SlideGrip = null;
-                            PresencePlugin.Move(view.Root, view.State.Pose, 1 - Mathf.Exp(-Time.unscaledDeltaTime * 30));
+                            PresencePlugin.Move(view.Root, view.State.Pose, 1 - Mathf.Exp(-Time.unscaledDeltaTime * (now < view.EaseUntil ? 8 : 30)));
                         }
                         if (view.Flash) view.Flash.enabled = now < view.FlashUntil;
                     }
@@ -1097,7 +1103,7 @@ namespace RetubedCoop
             foreach (var view in views.Values)
             {
                 var state = view.State;
-                if (!allowStock && state.Stock.ForSale || Unwrapping(state.Content)) continue;
+                if (view.Shaded || !allowStock && state.Stock.ForSale || Unwrapping(state.Content)) continue;
                 bool stored = state.Owner == session.LocalId && state.Hand >= Side.LeftHip;
                 // A box pulled off the shelf, or a gift an NPC looks at, is leased to this hand already.
                 bool pulled = Wide && state.Owner == session.LocalId;

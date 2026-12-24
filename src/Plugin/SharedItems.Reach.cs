@@ -43,7 +43,7 @@ namespace RetubedCoop
             foreach (var view in views.Values)
             {
                 var state = view.State;
-                if (state.Owner != 0 || !view.Root || Unwrapping(state.Content) || state.Stock.ForSale ||
+                if (state.Owner != 0 || view.Shaded || !view.Root || Unwrapping(state.Content) || state.Stock.ForSale ||
                     (view.Root.position - point).sqrMagnitude > 1.2f * 1.2f) continue;
                 float distance = HeldSolid.Distance(view.Root, point);
                 if (distance >= within || distance >= best) continue;

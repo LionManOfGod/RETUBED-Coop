@@ -269,7 +269,8 @@ static partial class Program
         var state = new EnemySnapshot
         {
             Id = 999, Body = 101, Weapon = 102, Sequence = uint.MaxValue, Shots = 9,
-            WeaponPose = Frame(1, 0).Head, Muzzle = Frame(2, 0).Head, Hidden = 4, Severed = 3
+            WeaponPose = Frame(1, 0).Head, Muzzle = Frame(2, 0).Head, Hidden = 4, Severed = 3,
+            Spare = 103, SparePose = Frame(3, 0).Head
         };
         state.Outfit[7] = 27;
         for (int i = 0; i < state.Links.Length; i++) state.Links[i] = Frame((uint)i, 0).Head;
@@ -307,6 +308,7 @@ static partial class Program
             Check(snapshot.Sequence == 0 && snapshot.Shots == 10 && snapshot.Links[3].X == 1 &&
                 guest.Enemies[999].InitialShots == 9 && snapshot.Mustard == 30 && snapshot.HeadIntegrity == 21 &&
                 snapshot.Dead && snapshot.Outfit[7] == 27 && snapshot.Severed == 3 && snapshot.Hidden == 4 &&
+                snapshot.Weapon == 102 && snapshot.Spare == 103 && snapshot.SparePose.Equals(state.SparePose) &&
                 snapshot.WeaponPose.Equals(state.WeaponPose) && snapshot.Muzzle.Equals(state.Muzzle),
                 "enemy snapshot corruption or rollback");
             guest.Pump(3700);
@@ -1272,6 +1274,16 @@ static partial class Program
         Thread.Sleep(20);
         host.Pump(1530);
         Check(opened == 1 && scans == 2,"box opened once without another charge");
+        guest.Publish(new PoseFrame(5,1900,hand,hand,box,rightGrip:new Grip(8,2)));
+        Check(!guest.ScanOffer(7,2,250,box,1910) && guest.ScanOffer(7,2,250,hand,1910),"box on its shelf, by the empty hand");
+        Thread.Sleep(20);
+        host.Pump(1920);
+        Check(scans == 3,"box sold where it stands");
+        guest.Publish(new PoseFrame(6,2300,hand,hand,box));
+        Check(guest.OpenSold(7,2,hand,2310),"strip of a box that stands free");
+        Thread.Sleep(20);
+        host.Pump(2320);
+        Check(opened == 2,"box opened where it stands");
         Console.WriteLine("PASS checkout scanner hand, price, freshness, downed retry and Hub retirement");
     }
 

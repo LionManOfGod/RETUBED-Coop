@@ -166,15 +166,26 @@ namespace RetubedCoop
                     state.Outfit[slot++] = id;
             }
             Array.Clear(state.Outfit, slot, state.Outfit.Length - slot);
-            state.Weapon = 0;
+            state.Weapon = state.Spare = 0;
             if (!enemy.hands) return;
             var held = enemy.hands.DominantHand.Holding;
-            if (!held || !held.Gun) held = enemy.hands.NonDominantHand.Holding;
-            if (held && held.Gun && held.Def && held.Def.Item && items.TryGetId(held.Def.Item, out uint weapon))
-            {
-                state.Weapon = weapon;
-                state.WeaponPose = PresencePlugin.Capture(held.transform);
-            }
+            var other = enemy.hands.NonDominantHand.Holding;
+            // Shots come from the first one.
+            if (!held || !held.Gun && other && other.Gun) (held, other) = (other, held);
+            state.Weapon = Named(held);
+            if (state.Weapon != 0) state.WeaponPose = PresencePlugin.Capture(held.transform);
+            if (other == held) return;
+            state.Spare = Named(other);
+            if (state.Spare != 0) state.SparePose = PresencePlugin.Capture(other.transform);
+        }
+
+        // Things that were not made for enemies have no definition of that kind.
+        private uint Named(SosigHoldable held)
+        {
+            if (!held) return 0;
+            var item = held.Def ? held.Def.Item : null;
+            if (!item && held.TryGetComponent<Footlong.Serialization.SerializableObjectRoot>(out var root)) item = root.ItemDef.GetAsset();
+            return item && items.TryGetId(item, out uint id) ? id : 0;
         }
 
         private void OnShot(Vector3 position, UnityEngine.Object source)

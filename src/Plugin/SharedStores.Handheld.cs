@@ -24,7 +24,7 @@ namespace RetubedCoop
         {
             foreach (var s in shared.States())
             {
-                if (!s.Stock.ForSale || s.Owner != session.LocalId ||
+                if (!s.Stock.ForSale || s.Owner != 0 && s.Owner != session.LocalId ||
                     !Inside(scanner,shared.DisplayedBox(s.Id),pose)) continue;
                 return session.ScanOffer(s.Id,s.Epoch,s.Stock.Price,pose,now);
             }
@@ -53,6 +53,9 @@ namespace RetubedCoop
             return false;
         }
 
+        // Nobody else holds it. As in solo, the hand scanner sells a box where it stands.
+        private bool Free(Interactable item,ulong buyer) => shared.CurrentHolder(item,now) is var holder && (holder == 0 || holder == buyer);
+
         private void RemoteScan(ulong buyer,uint id,uint epoch,int amount,TrackedPose pose)
         {
             // Pump invokes us before the regular stores.Update on this frame.
@@ -64,7 +67,8 @@ namespace RetubedCoop
             var item = shared.FindBody(id);
             if (amount == PoseSession.OpenBox)
             {
-                if (item && shared.Matches(item,epoch) && shared.CurrentHolder(item,now) == buyer &&
+                if (item && shared.Matches(item,epoch) && Free(item,buyer) &&
+                    (shared.CurrentHolder(item,now) != 0 || Vector3.Distance(new Vector3(pose.X,pose.Y,pose.Z),item.transform.position) < 2) &&
                     item.TryGetComponent<StoreBox>(out var bought)) Unbox(bought);
                 return;
             }

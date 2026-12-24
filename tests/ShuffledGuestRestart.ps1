@@ -140,7 +140,7 @@ for ($i=0; $i -lt 3; $i++) {
     if ($i) { $proof += '[Campaign] Applying host route 1073741827' }
     $proof += '[Info   :Facility Shuffle] Seed -2000510018: Infected Reach -> Habs -> Stilts -> Warehouses -> Offices -> Bridge',
         '[Campaign] Facility Shuffle order=0,3,4,2,1,5'
-    if (@($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.15\.0\]$').Count -ne 1 -or
+    if (@($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.16\.0\]$').Count -ne 1 -or
         !$route.Count -or (Compare-Object $route $proof -SyncWindow 0 -CaseSensitive)) {
         throw "Incorrect Shuffle selection in $($logs[$i].Name)."
     }

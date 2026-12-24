@@ -10,7 +10,8 @@ namespace RetubedCoop
     public sealed partial class PresencePlugin
     {
         // Both players buy from the Hub with the hand scanner in normal Play.
-        // The sold box has to stay closed in the hand until its strip is torn.
+        // In the shared shop it is sold and opened where it stands, never held. In the
+        // real one the guest holds it. It has to stay closed until its strip is torn.
         private bool boxPull;
         private TrackedPose boxLeft, boxRight;
         private StoreBox boxBought;
@@ -18,6 +19,11 @@ namespace RetubedCoop
         private uint boxId, boxProduct;
         private int boxPrice;
         private Vector3 boxStart;
+
+        private Vector3 boxStood;
+        // What came out of a box that nobody held.
+        private ItemState Fallen() => shared.States().FirstOrDefault(s => s.Content == boxProduct && !s.Stock.ForSale && !s.Stock.Sold &&
+            Vector3.Distance(new Vector3(s.Pose.X, 0, s.Pose.Z), new Vector3(boxStood.x, 0, boxStood.z)) < 1.5f);
 
         private bool TryBoxTag(StoreBox box, out GameObject tag)
         {
@@ -45,13 +51,17 @@ namespace RetubedCoop
                     ownBefore = OwnTotals();
                     boxBought = stores.TrialStock.Where(b => b && b.isActiveAndEnabled && b.ContentsQuantity == 1 && b.PriceWithDiscount > 0 &&
                         b.PriceWithDiscount <= ownBefore[0] && stores.TrialTill(b.store) && shared.CurrentHolder(b.GetComponent<Interactable>(), now) == 0)
-                        .OrderBy(b => b.PriceWithDiscount).FirstOrDefault();
+                        .OrderBy(b => b.PriceWithDiscount).ThenBy(b => shared.LooseId(b.GetComponent<Interactable>())).FirstOrDefault();
                     if (!boxBought) return;
                     boxPrice = boxBought.PriceWithDiscount;
+                    boxStood = boxBought.transform.position;
                     boxProduct = shared.Catalog.TryGetId(boxBought.Contents, out var product) ? product : 0;
-                    right.doNotDrop.Set(60);
-                    right.ForceGrab(boxBought.GetComponent<Interactable>());
-                    InventoryStep(42, now, 700, $"holds a ${boxPrice} box of {boxBought.Contents.name}");
+                    if (realHub)
+                    {
+                        right.doNotDrop.Set(60);
+                        right.ForceGrab(boxBought.GetComponent<Interactable>());
+                    }
+                    InventoryStep(42, now, 700, $"{(realHub ? "holds" : "looks at")} a ${boxPrice} box of {boxBought.Contents.name}");
                     break;
                 case 42:
                     stores.TrialBuy(stores.TrialTill(boxBought.store), boxBought);
@@ -60,7 +70,7 @@ namespace RetubedCoop
                 case 43:
                     if (!boxBought || !boxBought.Purchased) throw new InvalidOperationException("The bought box did not stay in the hand.");
                     if (OwnTotals()[0] != ownBefore[0] - boxPrice) throw new InvalidOperationException($"Paid {ownBefore[0] - OwnTotals()[0]}, expected {boxPrice}.");
-                    if (right.HoldingInteractable != boxBought.GetComponent<Interactable>().Root) throw new InvalidOperationException("The hand lost the bought box.");
+                    if (realHub ? right.HoldingInteractable != boxBought.GetComponent<Interactable>().Root : right.IsHoldingSomething) throw new InvalidOperationException("The hand lost the bought box.");
                     if (!TryBoxTag(boxBought, out var tag)) throw new InvalidOperationException("The bought box shows no zipper.");
                     StashPanel.Capture(boxBought.transform.position + new Vector3(.25f, .3f, .5f), boxBought.transform, "box-host.png");
                     boxId = shared.LooseId(boxBought.GetComponent<Interactable>());
@@ -81,11 +91,11 @@ namespace RetubedCoop
                 case 45:
                     inventoryHand = null;
                     left.doNotDrop.Reset();
-                    var held = SharedItems.Primary(right.HoldingInteractable);
-                    var state = shared.States().FirstOrDefault(s => s.Id == shared.LooseId(held));
+                    var held = realHub ? SharedItems.Primary(right.HoldingInteractable) : null;
+                    var state = realHub ? shared.States().FirstOrDefault(s => s.Id == shared.LooseId(held)) : Fallen();
                     if (state.Id == 0 || state.Content != boxProduct || shared.FindBody(boxId))
                         throw new InvalidOperationException($"The hand holds {(held ? held.name : "nothing")} after opening, shared={state.Id}.");
-                    Debug.Log("[OwnTrial] PASS host pulled the zipper and holds the shared item.");
+                    Debug.Log($"[OwnTrial] PASS host pulled the zipper and {(realHub ? "holds" : "let out")} the shared item.");
                     InventoryStep(46, now, 0, "waiting for the guest");
                     break;
                 case 46:
@@ -105,7 +115,7 @@ namespace RetubedCoop
                     ownBefore = OwnTotals();
                     box = shared.States().Where(s => s.Stock.ForSale && s.Owner == 0 && s.Stock.Quantity == 1 && s.Stock.Price > 0 && s.Stock.Price <= ownBefore[0])
                         // The host takes the cheapest, the first of several.
-                        .OrderByDescending(s => s.Stock.Price).ThenByDescending(s => realHub ? s.Id : 0).FirstOrDefault();
+                        .OrderByDescending(s => s.Stock.Price).ThenByDescending(s => s.Id).FirstOrDefault();
                     if (box.Id == 0) return;
                     boxId = inventoryShared = box.Id;
                     boxPrice = box.Stock.Price;
@@ -120,13 +130,14 @@ namespace RetubedCoop
                         boxRight = new TrackedPose(box.Pose.X + way.x, box.Pose.Y, box.Pose.Z + way.z, 0, 0, 0, 1);
                     }
                     boxLeft = default;
-                    inventoryPressed = true;
+                    inventoryPressed = realHub;
+                    boxStood = new Vector3(box.Pose.X, box.Pose.Y, box.Pose.Z);
                     InventoryStep(61, now, 1500, $"reaches for a ${boxPrice} box of {shared.Catalog[boxProduct].name}");
                     break;
                 case 61:
                     if (realHub && box.Owner != session.LocalId && ownKey++ % 90 == 0)
                         FarGrab.TrialPull(player, "StoreBox", new Vector3(box.Pose.X, box.Pose.Y, box.Pose.Z));
-                    if (box.Owner != session.LocalId) return;
+                    if (box.Owner != (realHub ? session.LocalId : 0)) return;
                     if (realHub) Debug.Log("[OwnTrial] PASS guest pulled an unpaid box off the shelf from a distance.");
                     ownKey = 0;
                     var till = stores.TrialTill();
@@ -140,7 +151,7 @@ namespace RetubedCoop
                     break;
                 case 63:
                     if (box.Id == 0 || !box.Stock.Sold) { if (now < ownAt + 3000) return; throw new InvalidOperationException($"The bought box did not stay. id={box.Id} sold={box.Stock.Sold}"); }
-                    if (box.Owner != session.LocalId) throw new InvalidOperationException("The guest's hand lost the bought box.");
+                    if (box.Owner != 0) throw new InvalidOperationException("Somebody picked the bought box up.");
                     if (OwnTotals()[0] != ownBefore[0] - boxPrice) throw new InvalidOperationException($"Paid {ownBefore[0] - OwnTotals()[0]}, expected {boxPrice}.");
                     if (shared.ZipperTag(boxId) is not { } tag) throw new InvalidOperationException("The guest's box shows no zipper.");
                     var view = shared.DisplayedBox(boxId).gameObject.transform;
@@ -196,12 +207,11 @@ namespace RetubedCoop
                     FinishBoxTrial();
                     break;
                 case 65:
-                    // The grip stayed closed the whole time.
-                    var got = shared.States().FirstOrDefault(s => s.Owner == session.LocalId && s.Content == boxProduct);
-                    if (got.Id == 0) return;
-                    if (got.Hand != Side.Right) throw new InvalidOperationException("The contents went to the wrong hand.");
+                    var got = Fallen();
+                    if (got.Id == 0) { if (now < ownAt + 5000) return; throw new InvalidOperationException("The contents never came out."); }
+                    if (got.Owner != 0) throw new InvalidOperationException("The contents went to a hand.");
                     if (session.Guard.Holding || OwnTotals()[0] != ownBefore[0] - boxPrice) throw new InvalidOperationException("Opening the box changed the guest's money.");
-                    Debug.Log("[OwnTrial] PASS guest pulled the zipper and holds the item.");
+                    Debug.Log("[OwnTrial] PASS guest pulled the zipper and let out the item.");
                     FinishBoxTrial();
                     break;
             }

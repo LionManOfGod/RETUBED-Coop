@@ -32,7 +32,7 @@ namespace RetubedCoop
             __state = (___extractedLoot.Count, new HashSet<int>());
             if (__0 == null) return;
             foreach (var item in __0)
-                if (item && LevelRecycler.IsActivePreview(item.GetComponent<Interactable>()) &&
+                if (item && (LevelRecycler.IsActivePreview(item.GetComponent<Interactable>()) || Handovers.Echo(item.GetComponent<Interactable>())) &&
                     item.TryGetComponent<SerializableObjectRoot>(out var root)) __state.Previews.Add(root.InstanceSeed);
         }
 

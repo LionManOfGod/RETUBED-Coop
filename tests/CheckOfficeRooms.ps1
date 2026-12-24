@@ -124,7 +124,7 @@ function Read-OfficeProof([string]$Role,[string]$Mode,[string]$Profile,[hashtabl
     $level = 'extref://footlong.base/FLevel_Bunker2_Offices'
     $route = @($lines -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle |^\[Info\s*:\s*Facility Shuffle\] (Facility Shuffle ready|Seed )|^\[Campaign\] Applying host route ')
     if ($route.Count -ne (3 + [int]($Role -eq 'Guest')) -or
-        $route[0] -cnotmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.15\.0\]$' -or
+        $route[0] -cnotmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.16\.0\]$' -or
         $route[1] -cnotmatch '^\[Info\s*:\s*Facility Shuffle\] Facility Shuffle ready\.$' -or
         ($Role -eq 'Guest' -and $route[2] -cne '[Campaign] Applying host route 1073741825') -or
         $route[-1] -cnotmatch ('^\[Info\s*:\s*Facility Shuffle\] Seed ' + $Seed + ': Offices -> Upper Reach -> Stilts -> Warehouses -> Habs -> Bridge$')) {

@@ -5,6 +5,7 @@ using BepInEx;
 using BepInEx.Configuration;
 using Footlong;
 using HarmonyLib;
+using UnityEngine;
 
 // Lab only. Gives each player different Facility Shuffle options, then reports
 // what every level actually used. SHUFFLE_SIDES is "host,guest,resumed host".
@@ -24,14 +25,33 @@ public sealed class ShuffleSides : BaseUnityPlugin
         bool guest = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_HOST"));
         int off = sides[guest ? 1 : Environment.GetEnvironmentVariable("RETUBED_COOP_RESUME") == "1" ? 2 : 0];
         for (int i = 0; i < options.Length; ++i) mod.Config[new ConfigDefinition("Options", options[i])].BoxedValue = (off & 1 << i) == 0;
+        // Only the host's sizes count. They reach as far as the slider does.
+        int[] sizes = guest ? new[] { 100, 100, 100, 100, 100 } : new[] { 0, 200, -80, 50, 0 };
+        for (int i = 0; i < sizes.Length; ++i) mod.Config[new ConfigDefinition("Level size", $"Level {i + 1} percent")].BoxedValue = sizes[i];
+        if (guest) new Harmony(Info.Metadata.GUID).Patch(AccessTools.Method(mod.GetType(), "FillHabsMachine"), postfix: new HarmonyMethod(typeof(ShuffleSides), nameof(Spoil)));
         Logger.LogInfo($"SIDES {(guest ? "guest" : "host")} chose off={off}");
     }
 
+    // The guest's own machine starts out different, so only the host's stock can make them equal.
+    static void Spoil()
+    {
+        foreach (var chip in FindObjectsByType<CHIP>(FindObjectsSortMode.None)) if (chip.StoredItems.Count > 1) chip.StoredItems.RemoveAt(0);
+    }
+
+    float reportAt;
     void Update()
     {
+        if (reportAt > 0 && Time.unscaledTime > reportAt && last)
+        {
+            reportAt = 0;
+            var chips = FindObjectsByType<CHIPSocket>(FindObjectsSortMode.None).Where(s => s.CurrentChip)
+                .Select(s => string.Join("+", s.CurrentChip.StoredItems.Select(i => i ? i.name : "none"))).OrderBy(s => s, StringComparer.Ordinal);
+            Logger.LogInfo($"SIDES stock={Facility.Run.currentStage.stage} {string.Join(" / ", chips)}");
+        }
         var facility = Singleton<Facility>.I;
         if (!facility || facility == last || facility.State != Facility.GameState.Playing || !facility.levelGen.DoneGenerating) return;
         last = facility;
+        reportAt = Time.unscaledTime + 5;
         var layouts = (Type[])AccessTools.Field(mod.GetType(), "layouts").GetValue(null);
         var order = Facility.Run.bakedCampaign[0].levels.Select(l => Array.IndexOf(layouts, l.GetLevel().layout.GetType()));
         var rooms = facility.levelGen.level.layout.rooms;

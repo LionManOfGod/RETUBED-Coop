@@ -17,7 +17,9 @@ namespace RetubedCoop
         private SelfLoadingFirearm real;
         private int seed;
         private bool fired, unloaded, pulled, letGo;
-        private long pulledAt;
+        private long pulledAt, flewAt;
+        private int catching;
+        private Vector3 leftHandAt;
 
         internal FacilityDoors Doors;
         private int reader = -1, cardStep;
@@ -36,7 +38,7 @@ namespace RetubedCoop
             if (cardStep < 4) right.doNotDrop.Set(3);
             if (cardStep == 1)
             {
-                if (Handovers.Sent < 3) return false;
+                if (Handovers.Sent < 4) return false;
                 cardStep = 2;
                 cardAt = now;
             }
@@ -60,7 +62,7 @@ namespace RetubedCoop
                 finally { right.collider = solid; }
             }
             if (cardStep != 4 || !Doors.TrialOpen(reader)) return false;
-            if (Handovers.Returned != 3 || Handovers.Holding != 0) throw new InvalidOperationException("The used keycard was sent back.");
+            if (Handovers.Returned != 4 || Handovers.Holding != 0) throw new InvalidOperationException("The used keycard was sent back.");
             // The host sets off one of each grenade once the reader is open.
             if (BlastDisplay.Natives + BlastDisplay.StandIns != blastCount)
             {
@@ -140,6 +142,7 @@ namespace RetubedCoop
                     throw new InvalidOperationException("The real gun arrived incomplete.");
                 real.Fire(barrel.chamber,barrel);
                 Debug.Log("[Hand] Guest fired the real gun.");
+                CheckPause(right);
             }
             if (!unloaded && t > 1200)
             {
@@ -165,7 +168,7 @@ namespace RetubedCoop
             }
             if (!dropped || Handovers.Returned < 2) return false;
             if (goneAt == 0) goneAt = now;
-            if (now-goneAt < 1000) return false;
+            if (now-goneAt < 1000 || !pulled && Handovers.StillFalling != 0) return false;
             int copies = UnityEngine.Object.FindObjectsByType<SerializableObjectRoot>(FindObjectsInactive.Include,FindObjectsSortMode.None).Count(r => r.InstanceSeed == seed);
             if (!pulled)
             {
@@ -183,16 +186,81 @@ namespace RetubedCoop
                     throw new InvalidOperationException("The pulled gun is not in the guest's hand.");
                 Debug.Log("[Hand] Guest pulled the gun from a distance.");
                 letGo = true;
+                real = held.GetComponent<SelfLoadingFirearm>();
                 right.doNotDrop.Set(0);
                 var solid = right.collider;
                 try { right.collider = null; right.ForceDrop(); }
                 finally { right.collider = solid; }
+                // The desktop hand is close to the floor. Toss the gun so that there is time to catch it.
+                var tossed = held.Rigidbody;
+                tossed.position = held.transform.position = player.Head.position + player.Head.forward * .5f;
+                tossed.linearVelocity = Vector3.up * 3;
             }
-            if (Handovers.Returned < 3) return false;
+            if (!GuestCatch(right, now)) return false;
             if (reader < 0) Debug.Log("[Hand] PASS guest used the real gun and gave it back");
             if (!GuestCard(now)) return false;
             Handovers.All = false;
             return true;
+        }
+
+        // The host has the gun already, but here it goes on falling until a hand catches it.
+        private bool GuestCatch(InteractionHand right, long now)
+        {
+            if (catching == 3) return Handovers.Returned >= 4;
+            if (Handovers.Returned < 3) return false;
+            var held = SharedItems.Primary(right.HoldingInteractable);
+            if (catching == 0)
+            {
+                if (Handovers.StillFalling != 1 || !real || !real.gameObject.activeInHierarchy) throw new InvalidOperationException($"The gun stopped falling. left={Handovers.StillFalling}");
+                var body = real.GetComponent<Interactable>().Rigidbody;
+                if (flewAt == 0) { flewAt = now; leftHandAt = body.position; Debug.Log($"[Hand] Falls on at {body.linearVelocity} spin={body.angularVelocity}"); return false; }
+                if (now - flewAt < 60) return false;
+                if ((body.position - leftHandAt).sqrMagnitude < .0001f) throw new InvalidOperationException("The gun hangs in the air.");
+                AvatarSource.PrepareDesktopHands(player);
+                right.ForceGrab(real.interactable.Root, real.mainGrip, InteractionHand.GrabInput.Grip);
+                Debug.Log($"[Hand] Grabs {real.interactable.Root.name} held={real.interactable.Root.IsBeingHeld} hand={right.isActiveAndEnabled}");
+                right.doNotDrop.Set(5);
+                catching = 1;
+                flewAt = now;
+                return false;
+            }
+            if (catching == 1)
+            {
+                if (Handovers.Caught == 0) return now - flewAt > 4000 ? throw new TimeoutException("The host never let the gun be caught.") : false;
+                catching = 2;
+                flewAt = now;
+            }
+            if (now - flewAt < 1000) return false;
+            int copies = UnityEngine.Object.FindObjectsByType<SerializableObjectRoot>(FindObjectsInactive.Include,FindObjectsSortMode.None).Count(r => r.InstanceSeed == seed);
+            if (copies != 1 || Handovers.StillFalling != 0 || held != real.GetComponent<Interactable>()) throw new InvalidOperationException($"The caught gun is wrong. copies={copies} falling={Handovers.StillFalling}");
+            Debug.Log("[Hand] PASS guest caught the falling gun");
+            Open(right);
+            catching = 3;
+            return false;
+        }
+
+        // Neither the menu nor anything else stops this player's game or empties the hand.
+        private void CheckPause(InteractionHand right)
+        {
+            var held = right.HoldingInteractable;
+            void Runs(string when)
+            {
+                if (Pause.IsPaused || Time.timeScale == 0 || right.HoldingInteractable != held) throw new InvalidOperationException($"The game stopped {when}.");
+            }
+            var menu = UnityEngine.Object.FindObjectsByType<PauseMenu>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault();
+            if (!menu) throw new InvalidOperationException("There is no pause menu to test.");
+            Pause.PauseGame();
+            Runs("when it was paused");
+            menu.TogglePause();
+            if (!menu.gameObject.activeSelf) throw new InvalidOperationException("The menu did not open.");
+            Runs("when the menu opened");
+            menu.ResumeGame();
+            if (menu.gameObject.activeSelf) throw new InvalidOperationException("Resume did not close the menu.");
+            menu.TogglePause();
+            menu.TogglePause();
+            if (menu.gameObject.activeSelf) throw new InvalidOperationException("The menu button did not close the menu.");
+            Runs("when the menu closed");
+            Debug.Log("[Hand] PASS the menu opens over a running game");
         }
 
         private bool HostGun(long now)
@@ -209,7 +277,7 @@ namespace RetubedCoop
                 return false;
             }
             if (reader >= 0) return HostCard(now) && !(Handovers.All = false);
-            if (Handovers.Returned < 3 || Handovers.Sent < 2 || Handovers.Credited < 1 || GuestFire.TrialShots == 0) return false;
+            if (Handovers.Returned < 4 || Handovers.Sent < 3 || Handovers.Credited < 1 || GuestFire.TrialShots == 0) return false;
             var guns = UnityEngine.Object.FindObjectsByType<SelfLoadingFirearm>(FindObjectsInactive.Include,FindObjectsSortMode.None).Where(g => Seed(g) == seed).ToArray();
             if (guns.Length != 1 || shared.LooseId(guns[0].GetComponent<Interactable>()) == 0) throw new InvalidOperationException($"Host has {guns.Length} guns.");
             var gun = guns[0];

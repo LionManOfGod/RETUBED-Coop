@@ -5,13 +5,15 @@ namespace RetubedCoop
     // A complete state at up to 20 Hz. The last muzzle pose survives a dropped firing frame.
     public sealed class EnemySnapshot
     {
-        public const int Size = 268;
+        public const int Size = 300;
         public const int LinkCount = 4;
         public const int OutfitSlots = 8;
         public ulong Id;
         public uint Sequence;
         public uint Body;
         public uint Weapon;
+        // Whatever the other hand has, such as a shield.
+        public uint Spare;
         public uint Shots;
         public uint Severed;
         public uint Hidden;
@@ -21,6 +23,7 @@ namespace RetubedCoop
         public readonly uint[] Outfit = new uint[OutfitSlots];
         public readonly TrackedPose[] Links = new TrackedPose[LinkCount];
         public TrackedPose WeaponPose = Identity;
+        public TrackedPose SparePose = Identity;
         public TrackedPose Muzzle = Identity;
         public static readonly TrackedPose Identity = new TrackedPose(0, 0, 0, 0, 0, 0, 1);
 
@@ -29,7 +32,7 @@ namespace RetubedCoop
             if (Id == 0 || Body == 0 || Severed > 7 || Hidden > 15 ||
                 !(Mustard >= 0 && Mustard <= float.MaxValue) ||
                 !(HeadIntegrity >= 0 && HeadIntegrity <= float.MaxValue) ||
-                !WeaponPose.IsValid || !Muzzle.IsValid) return false;
+                !WeaponPose.IsValid || !SparePose.IsValid || !Muzzle.IsValid) return false;
             foreach (var link in Links) if (!link.IsValid) return false;
             return true;
         }
@@ -54,6 +57,8 @@ namespace RetubedCoop
             PosePacket.WriteFloat(buffer, 256, Mustard);
             PosePacket.WriteFloat(buffer, 260, HeadIntegrity);
             PosePacket.Write(buffer, 264, Dead ? 1u : 0u);
+            PosePacket.Write(buffer, 268, Spare);
+            PosePacket.WritePose(buffer, 272, SparePose);
             return true;
         }
 
@@ -73,6 +78,8 @@ namespace RetubedCoop
             Muzzle = PosePacket.ReadPose(buffer, 228);
             Mustard = PosePacket.ReadFloat(buffer, 256);
             HeadIntegrity = PosePacket.ReadFloat(buffer, 260);
+            Spare = PosePacket.Read(buffer, 268);
+            SparePose = PosePacket.ReadPose(buffer, 272);
             uint dead = PosePacket.Read(buffer, 264);
             if (dead > 1) return false;
             Dead = dead != 0;

@@ -183,13 +183,16 @@ namespace RetubedCoop
             var product = box.Contents;
             int quantity = box.ContentsQuantity;
             uint epoch = shared.StockEpoch(item);
-            if (epoch == 0 || price < 0 || shared.CurrentHolder(item,now) != buyer || !pending.Add(box)) yield break;
+            // A counter sells what is held up to it.
+            bool byHand = till.type == StoreCheckOut.Type.Handheld;
+            bool Offered() => byHand ? Free(item,buyer) : shared.CurrentHolder(item,now) == buyer;
+            if (epoch == 0 || price < 0 || !Offered() || !pending.Add(box)) yield break;
             try
             {
                 yield return new WaitForSeconds((float)AccessTools.Field(typeof(StoreCheckOut),"scanDelay").GetValue(till));
                 if (active != this || !BuyerAdmitted(buyer) || !session.CanInteract(buyer) || !Matches(till,box,scanner) || box.PriceWithDiscount != price ||
-                    box.Contents != product || box.ContentsQuantity != quantity || !shared.Matches(item,epoch) ||
-                    shared.CurrentHolder(item,now) != buyer || !session.ProfilesReady) yield break;
+                    box.Contents != product || box.ContentsQuantity != quantity || (byHand ? shared.StockEpoch(item) == 0 : !shared.Matches(item,epoch)) ||
+                    !Offered() || !session.ProfilesReady) yield break;
                 if (trial && funded) CheckDelayedScan(member,buyer,price,box);
                 if (member.InteractionRevision != revision || (hostMerchants != null && !HostShopLifetime.AllowsCheckout(box.store))) yield break;
                 // In normal play the buyer keeps the sold box and opens it, as in solo.

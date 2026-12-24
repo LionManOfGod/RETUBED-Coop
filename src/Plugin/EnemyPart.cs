@@ -52,6 +52,7 @@ namespace RetubedCoop
 
         internal static void ReportBlunt(ulong target, byte link, BluntHitSummary hit)
         {
+            if (Handovers.Echo(hit.collider)) return;
             var strike = At(target, link, StrikeKind.Blunt, hit.position, hit.normal, hit.relativeVelocity, hit.strength);
             strike.Style = (byte)hit.soundClass;
             if (hit.soundClass != MeleeWeapon.BluntSoundClass.Punch) strike.Weapon = WeaponId(hit.collider);
@@ -63,7 +64,7 @@ namespace RetubedCoop
         {
             if (Vector3.Dot(normal, middle - at) < 0) normal = -normal;
             float speed = Mathf.Abs(Vector3.Dot(normal, velocity));
-            if (speed < .3f || !hitter) return false;
+            if (speed < .3f || !hitter || Handovers.Echo(hitter)) return false;
             var strike = At(target, link, StrikeKind.Shove, at, normal, velocity, speed);
             strike.Push = Mathf.Clamp(1 / Impact.Give(hitter, at, normal), 0, 200);
             strike.Style = (byte)(Fist(hitter) ? 1 : 0);
@@ -88,6 +89,7 @@ namespace RetubedCoop
 
             internal void Start(MeleeBlade.Cut cut, ulong target, byte link)
             {
+                if (Handovers.Echo(cut.blade)) return;
                 float slice = cut.GetSlicePos;
                 var tally = new Tally { Depth = cut.GetStabDepth, Left = slice, Right = slice, Weapon = WeaponId(cut.blade) };
                 open[cut] = tally;

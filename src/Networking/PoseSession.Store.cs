@@ -14,11 +14,15 @@ namespace RetubedCoop
 
         private static bool InReach(PoseFrame frame,uint box,uint epoch,TrackedPose scanner)
         {
+            if (box == 0 || epoch == 0 || !scanner.IsValid || ItemLease.DistanceSquared(frame.Head,scanner) > 3.24f) return false;
+            // The box can stand on its shelf. Then one empty hand is enough.
+            if (frame.LeftGrip.Id != box && frame.RightGrip.Id != box)
+                return frame.LeftGrip.Id == 0 && ItemLease.DistanceSquared(frame.LeftHand,scanner) <= .16f ||
+                    frame.RightGrip.Id == 0 && ItemLease.DistanceSquared(frame.RightHand,scanner) <= .16f;
             bool left = frame.LeftGrip.Id == box && frame.LeftGrip.Epoch == epoch;
             var other = left ? frame.RightGrip : frame.LeftGrip;
-            return box != 0 && epoch != 0 && scanner.IsValid && other.Id == 0 &&
+            return other.Id == 0 &&
                 (left || (frame.RightGrip.Id == box && frame.RightGrip.Epoch == epoch)) &&
-                ItemLease.DistanceSquared(frame.Head,scanner) <= 3.24f &&
                 ItemLease.DistanceSquared(left ? frame.RightHand : frame.LeftHand,scanner) <= .16f;
         }
 
@@ -35,7 +39,7 @@ namespace RetubedCoop
             return true;
         }
 
-        // The other hand tore the strip off a box this player holds.
+        // The other hand tore the strip off a box this player holds or that stands free.
         internal bool OpenSold(uint box,uint epoch,TrackedPose hand,long now)
         {
             if (host == null || !CampaignEnabled || Sandbox || !CanInteract(LocalId) || now < scanUntil ||

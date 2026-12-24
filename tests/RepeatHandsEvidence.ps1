@@ -72,7 +72,7 @@ function Test-HandsArchive([string]$case, [string]$failure, [switch]$Shuffle,[st
             "[Recomp] user data folder (-recomp-userdata): $profileRoot"
             if ($Shuffle) {
                 if ($case -eq 'version' -and $i -eq 2) { '[Info   :BepInEx] Loading [Facility Shuffle 1.11.0]' }
-                else { '[Info   :BepInEx] Loading [Facility Shuffle 1.15.0]' }
+                else { '[Info   :BepInEx] Loading [Facility Shuffle 1.16.0]' }
                 if ($case -eq 'pluginError' -and !$i) { '[Error  :Facility Shuffle] Failed to select route.' }
             }
             if ($i -ge 2) {

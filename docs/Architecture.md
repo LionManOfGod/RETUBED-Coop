@@ -871,12 +871,13 @@ at up to 20 Hz. With 32 or fewer actors every actor gets a snapshot each
 tick. Above 32, the nearest 16 living actors get priority. Remaining slots
 rotate by actor ID, with at least 16 slots and enough for a full rotation
 in ten ticks for a stable roster. Native gunshots send immediately to
-every guest, independent of distance. Each snapshot is 268 bytes. Type 3 reuses the common header with an enemy ID in
+every guest, independent of distance. Each snapshot is 300 bytes. Type 3 reuses the common header with an enemy ID in
 place of a player ID. Offsets 32 through 52 contain six uint32 fields for
 sequence, body ID, held weapon ID, cumulative shots, severed joints and hidden
 links. Offset 56 holds eight uint32 outfit IDs. The four link poses begin
 at 88, weapon pose at 200 and last muzzle pose at 228. Remaining mustard and
-head integrity are floats at 256 and 260, followed by a uint32 death flag.
+head integrity are floats at 256 and 260, followed by a uint32 death flag. Whatever
+the other hand holds, such as a shield, is an item ID at 268 and a pose at 272.
 Body, weapon and outfit references are stable hashes of the installed content reference IDs.
 
 The guest accepts enemy updates only from the host. A render-only skeleton
@@ -1404,7 +1405,9 @@ The device opens once per scene, since `Microphone.Start` blocked the game for
 a second in a trial. Frames are read and sent only while the gate allows speech:
 enabled, focused and with a peer present. Release, pause, focus loss or
 incapacitation beyond downed state stops that. Turning the microphone off or
-leaving closes the device. An open microphone also needs a frame above .012 RMS
+leaving closes the device. The chosen device is kept by its Windows name. A change
+closes the old one at once and opens the new one after a second without another
+change. A name that is not connected falls back to the default. An open microphone also needs a frame above .012 RMS
 and holds for 400 ms.
 Pause and focus loss clear local speaker queues. After interruption the
 stick must be released and pressed again before capture resumes.
@@ -2124,6 +2127,16 @@ Taken, then removes it. The guest restores the item and uses native controls.
 | Nothing is heard for 30 seconds | The host's copy reappears. A late Taken is answered with a revocation and the guest's copy goes |
 | The guest lets go for 120 ms | The item returns through types 69 and 70 and is settled at once |
 | The level ends | Unfinished transfers are dropped on both sides |
+
+The guest's own gun, magazine, attachment or melee weapon keeps moving after the
+host has settled it (`Handovers.Falling`). Until it lies still, or 4 s at most, the
+host's view stays hidden and follows it, then eases to the host's position. The
+falling copy reports no hits and does not count in the extraction tube. Catching it
+sends the usual request, and the gift that answers is matched by instance seed,
+so the object in the hand stays. If nothing arrives within 2 s it is dropped.
+
+`LivePause` keeps every player's game running while a room is open. It replaces
+`PauseMenu.TogglePause`, and skips `Pause.PauseGame` and the focus events.
 
 `FarGrab` puts the game's `IDistantGrabbable` on a guest's view of a shared
 item, so the native 5 m line, highlight and pull work. Items a guest sends up

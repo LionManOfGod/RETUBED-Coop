@@ -36,7 +36,7 @@ function New-RescueSample([int]$Index,[switch]$Late) {
     $source = if ($Index -eq 2) { 'Rejoin' } else { 'Hub' }
     $folder = [IO.Path]::GetFullPath("$root/build/lab/Pair$role/profiles/$profile")
     "[Recomp] user data folder (-recomp-userdata): $folder"
-    '[Info   :   BepInEx] Loading [Facility Shuffle 1.15.0]'
+    '[Info   :   BepInEx] Loading [Facility Shuffle 1.16.0]'
     "[Rescue] $source role=$role local=1"
     if ($Index) { '[Campaign] Applying host route 1073741825' }
     '[Campaign] Facility Shuffle order=2,0,4,3,1,5'
@@ -137,7 +137,7 @@ try {
     Test-RescueMutation 1 "$original" "$fresh"
     Test-RescueMutation 2 "$fresh" "$original"
     Test-RescueMutation 0 'PairHost' 'PairGuest'
-    Test-RescueMutation 2 '1.15.0' '1.11.0'
+    Test-RescueMutation 2 '1.16.0' '1.11.0'
     Test-RescueEvidence 'plugin error' 1 ($early[1] + '[Error  :Facility Shuffle] failed')
     foreach ($i in 0..2) {
         # Every selected event must be unique and present, including each of the eight transfers.

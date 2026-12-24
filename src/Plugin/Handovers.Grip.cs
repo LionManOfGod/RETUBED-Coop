@@ -36,7 +36,7 @@ namespace RetubedCoop
             internal float Share = .5f, OwnGap, HelperGap, OwnPull, HelperPull;
             internal Vector3 Away, LastOwn, LastHelper;
             internal long OwnLost, HelperLost;
-            internal bool Moved;
+            internal bool Moved, Begun;
         }
         // Here: this player's hand on somebody else's gun.
         private sealed class Reached
@@ -318,9 +318,7 @@ namespace RetubedCoop
                 return;
             }
             joint.Manual = ManualGun.For(gun);
-            joint.Manual.Begin();
             joint.Action = ManualGun.Anchor(gun);
-            joint.Manual.Work(false, true, joint.Action, 0);
         }
 
         // As a second hand of the same player does: it turns the gun about the first,
@@ -399,6 +397,14 @@ namespace RetubedCoop
             switch (joint.Use)
             {
                 case Use.Action:
+                    if (joint.Manual != null && !joint.Begun)
+                    {
+                        // Only a hand that moves works the action. One that rests there leaves it alone.
+                        if ((local - joint.Start).sqrMagnitude < .025f * .025f) return;
+                        joint.Begun = true;
+                        joint.Manual.Begin();
+                        joint.Manual.Work(false, true, joint.Action, 0);
+                    }
                     bool working = joint.Slide != null ? joint.Slide.Pull((SelfLoadingFirearm)joint.Gun, true, true, joint.Action + local - joint.Start) :
                         joint.Manual.Work(true, true, joint.Action + local - joint.Start, dt);
                     if (working && !joint.Moved && (local - joint.Start).sqrMagnitude > .02f * .02f) { joint.Moved = true; Worked++; }
@@ -456,6 +462,7 @@ namespace RetubedCoop
             if (joint.Bent) joint.Bent.RemoveTargetPoseMod(joint.Mod);
             // The game's own spring closes a slide.
             joint.Slide?.Release();
+            if (joint.Begun && joint.Gun) joint.Manual.Release();
         }
 
         private void Yield(FirearmBase gun, ulong to, Side side, long now, bool stay = true)

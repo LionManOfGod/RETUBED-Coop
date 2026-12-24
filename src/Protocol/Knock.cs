@@ -9,15 +9,17 @@ namespace RetubedCoop
     internal struct Knock
     {
         internal const int Size = 80;
+        internal const byte Stab = 4, Slash = 5;
         internal ulong Victim;
         internal KnockKind Kind;
+        // How it sounds: small, medium, large, punch, stab, slash.
         internal byte Sound;
         // The point is relative to the victim's head.
         internal float X, Y, Z, Ix, Iy, Iz, Strength, Damage;
 
         private static bool Bound(float value, float limit) => Math.Abs(value) <= limit;
 
-        internal bool Valid => Victim != 0 && Kind <= KnockKind.Hurt && Sound <= 3 && Bound(X,4) && Bound(Y,4) && Bound(Z,4) &&
+        internal bool Valid => Victim != 0 && Kind <= KnockKind.Hurt && Sound <= Slash && Bound(X,4) && Bound(Y,4) && Bound(Z,4) &&
             Bound(Ix,500) && Bound(Iy,500) && Bound(Iz,500) && Strength >= 0 && Strength <= 2000 && Damage >= 0 && Damage <= 1000;
 
         internal void Write(byte[] b, uint sequence)

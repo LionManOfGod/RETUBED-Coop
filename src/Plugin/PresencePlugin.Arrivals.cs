@@ -20,6 +20,7 @@ namespace RetubedCoop
         {
             session.Wounded += OnWound;
             session.Knocked += OnKnock;
+            HostUpgrades.Open(session, guest);
             if (handovers != null)
             {
                 handovers.Enemies = enemies;

@@ -38,6 +38,12 @@ namespace RetubedCoop
                     prefix: Hook(prefix), postfix: Hook(postfix), finalizer: Hook(finalizer));
             }
             native.Patch(AccessTools.Method(typeof(TechGrenade), "Activate"), postfix: new HarmonyMethod(typeof(Charge), nameof(Charge.Started)));
+            Patch(typeof(TippyTerminal), "Update", nameof(BeforeTerminal));
+            Patch(typeof(TippyTerminal), "UpdatePhys", nameof(BeforeTerminalPhysics));
+            Patch(typeof(TippyTerminal), "SpawnRoundForSelectedLoadable", nameof(BeforeDispense), null, nameof(AfterDispense));
+            Patch(typeof(TippyTerminal), "RoundSelectorKnobIncrement", null, nameof(AfterKnobUp));
+            Patch(typeof(TippyTerminal), "RoundSelectorKnobDecrement", null, nameof(AfterKnobDown));
+            Patch(typeof(Items), "SpawnItem", null, nameof(Spawned), null, new[] { typeof(ItemDef), typeof(Vector3), typeof(Quaternion) });
             if (!guest) return;
             Patch(typeof(PowerupCapsule), "Crush", nameof(BeforeCrush), null, nameof(AfterCrush));
             Patch(typeof(StatusEffectCollection), "AddEffect", nameof(HereOnly));
@@ -48,7 +54,6 @@ namespace RetubedCoop
             Patch(typeof(CoinSlot), "Deposit", nameof(BeforeDeposit), null, nameof(AfterDeposit));
             Patch(typeof(CoinSlot), "DepositAnim", nameof(BeforeCoinGoes));
             Patch(typeof(StoreBox), "Open", nameof(BeforeOpen), null, nameof(AfterOpen));
-            Patch(typeof(Items), "SpawnItem", null, nameof(Spawned), null, new[] { typeof(ItemDef), typeof(Vector3), typeof(Quaternion) });
             Patch(typeof(EventTracker), "Track", nameof(NotBoughtAgain));
         }
 
@@ -245,6 +250,12 @@ namespace RetubedCoop
             {
                 session.AnswerLoan(id, LoanState.Settled);
                 Relay(owner, data, now);
+                return true;
+            }
+            if (command == TerminalAsk && data.Length == AskSize)
+            {
+                session.AnswerLoan(id, LoanState.Settled);
+                WorkTerminal(owner, data);
                 return true;
             }
             if (command is AskFrom or Stripped or AskGear)

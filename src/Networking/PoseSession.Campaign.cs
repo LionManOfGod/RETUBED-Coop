@@ -26,7 +26,7 @@ namespace RetubedCoop
         internal static bool ValidStageValue(uint stage)
         {
             uint size = stage >> LevelSizeShift & 31u;
-            return stage >> LevelOptionsShift <= LevelOptionsMask && (size == 0 || (size >= 5 && size <= 20));
+            return stage >> LevelOptionsShift <= LevelOptionsMask && (size == 0 || (size >= 5 && size <= 30));
         }
 
         // Then six bits for the Facility Shuffle options the host turned off.

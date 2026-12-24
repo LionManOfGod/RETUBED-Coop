@@ -13,8 +13,8 @@ namespace RetubedCoop
     // up receives it whole and uses the game's own controls. Letting go sends it back.
     internal sealed partial class Handovers : IDisposable
     {
-        private const int PoseSize = 28, GiftAt = PoseSize + 13;
-        // Pose, hand or command, velocity, gift and the length of the extra state.
+        private const int PoseSize = 28, GiftAt = PoseSize + 25;
+        // Pose, hand or command, velocity, spin, gift and the length of the extra state.
         internal const int HeaderSize = GiftAt + 17;
         private const long Lost = 30000;
         private const byte Tubed = 200, Wanted = 201, Swiped = 202, KeptByGuest = 203, Far = 8; // More in Handovers.Native.cs.
@@ -88,6 +88,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            DropFalling();
             tube?.Dispose();
             CloseGrip();
             UnpatchNative();
@@ -201,6 +202,7 @@ namespace RetubedCoop
             PosePacket.WritePose(data, 0, PresencePlugin.Capture(item.transform));
             data[PoseSize] = hand;
             for (int i = 0; i < 3; i++) BitConverter.GetBytes(velocity[i]).CopyTo(data, PoseSize + 1 + i * 4);
+            for (int i = 0; i < 3 && item.Rigidbody; i++) BitConverter.GetBytes(item.Rigidbody.angularVelocity[i]).CopyTo(data, SpinAt + i * 4);
             record.CopyTo(data, HeaderSize + charge.Length);
             return data;
         }
@@ -365,10 +367,10 @@ namespace RetubedCoop
                                 loans.Replace(parts);
                                 if (escrows.TryGetValue(gift, out var escrow) && escrow.Owner == owner) Leave(gift, new HashSet<int>(parts.Select(Seed).Where(s => s != 0)));
                             }
-                            if (item.Rigidbody) item.Rigidbody.linearVelocity = velocity;
+                            if (item.Rigidbody) { item.Rigidbody.linearVelocity = velocity; item.Rigidbody.angularVelocity = Spin(data); }
                             shared.ThrownBy(item, owner);
                             shared.Unpacked(item);
-                            session.AnswerLoan(id, LoanState.Settled);
+                            session.AnswerLoan(id, LoanState.Settled, shared.LooseId(item));
                             Returned++;
                             LastItem = item;
                             Debug.Log($"[Hand] Player={owner} let go of {item.name}.");
@@ -421,6 +423,12 @@ namespace RetubedCoop
                     GiveGear(data);
                     continue;
                 }
+                if (data.Length >= StateSize && data.Length <= StateSize + MaxText && data[PoseSize] == TerminalState)
+                {
+                    session.AnswerGift(id, true);
+                    HearTerminal(data);
+                    continue;
+                }
                 if (data.Length == GripSize && data[PoseSize] >= GripOn && data[PoseSize] <= LoadYes)
                 {
                     session.AnswerGift(id, true);
@@ -432,6 +440,7 @@ namespace RetubedCoop
                     bool far = (data[PoseSize] & Far) != 0;
                     var side = (Side)(data[PoseSize] & HandBits);
                     bool scoop = (data[PoseSize] & Scoop) != 0, yours = (data[PoseSize] & Yours) != 0;
+                    if (Catch(id, data, side, now)) continue;
                     var hand = side == Side.Left ? player.LeftInteractionHand : player.RightInteractionHand;
                     AvatarSource.PrepareDesktopHands(player);
                     shared.ReleaseStock(side);
@@ -485,6 +494,7 @@ namespace RetubedCoop
             ReachOut(now);
             UpdateGrip(now);
             foreach (var item in mine.Keys.ToArray()) if (mine.TryGetValue(item, out var entry)) Consider(item, entry, now);
+            UpdateFalling(now);
         }
 
         // Shared work orders count what this player sent up the tube.
@@ -517,14 +527,14 @@ namespace RetubedCoop
 
         private void Watch(Interactable item)
         {
-            if (!item || LevelRecycler.IsActivePreview(item)) return;
+            if (!item || LevelRecycler.IsActivePreview(item) || Echo(item)) return;
             if (mine.TryGetValue(item, out var entry)) entry.Declined = false;
             else if (hub) return; // This player's own things, see HubLoans.
             else if (SharedItems.Holds(item) || All && SharedItems.Fit(item)) mine.Add(item, new Mine());
             var group = All && !hub && item.virtualRigidbody ? item.virtualRigidbody.parent : null;
             if (!group) return;
             foreach (var body in group.childBodies)
-                if (body && body.TryGetComponent<Interactable>(out var part) && !mine.ContainsKey(part) && SharedItems.Movable(part))
+                if (body && body.TryGetComponent<Interactable>(out var part) && !mine.ContainsKey(part) && !Echo(part) && SharedItems.Movable(part))
                     mine.Add(part, new Mine());
         }
 
@@ -532,7 +542,7 @@ namespace RetubedCoop
         {
             if (entry.Loan != Guid.Empty)
             {
-                var state = session.Lent(entry.Loan, out _);
+                var state = session.Lent(entry.Loan, out uint there);
                 if (item && item.Root.IsBeingHeld && state == LoanState.Sending && !entry.Shown) session.AskBack(entry.Loan);
                 if (state == LoanState.Sending) return;
                 session.CloseLoan(entry.Loan);
@@ -541,8 +551,11 @@ namespace RetubedCoop
                 entry.Shown = false;
                 if (state != LoanState.Settled && entry.Own) { mine.Remove(item); return; }
                 if (state != LoanState.Settled) { entry.Declined = state == LoanState.Refused; return; }
-                if (item && item.Root.IsBeingHeld) item.Root.ForceDrop();
-                Remove(entry.Sent);
+                if (!KeepFalling(item, entry, there, now))
+                {
+                    if (item && item.Root.IsBeingHeld) item.Root.ForceDrop();
+                    Remove(entry.Sent);
+                }
                 foreach (var part in entry.Sent)
                     if (part && part.TryGetComponent<Interactable>(out var inside)) mine.Remove(inside);
                 mine.Remove(item);
