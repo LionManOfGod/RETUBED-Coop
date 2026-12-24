@@ -1398,8 +1398,9 @@ standing and downed senders. This transport provides no confidentiality.
 
 A per-speaker jitter buffer waits 60 ms, reorders frames and uses Opus loss
 concealment across small gaps. Decoding runs on the main thread. A bounded
-PCM ring feeds a mono streaming AudioClip attached to the remote head with
-linear distance attenuation and Doppler disabled. The trial reads the same
+PCM ring feeds a two-second looping clip, written 90 ms ahead of where it
+plays and low-passed by the game's occlusion value. The source sits 1 m from
+the listener towards the remote head, with Doppler disabled. The trial reads the same
 ring directly in silent mode and checks the expected remote tone frequency.
 The device opens once per scene, since `Microphone.Start` blocked the game for
 a second in a trial. Frames are read and sent only while the gate allows speech:
