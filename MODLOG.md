@@ -788,3 +788,20 @@ guest opposite options and compares every level.
 - `PlayerView.Emerge` moves the figure as `SosigExtruder` moves its characters. Hands and
   held things stay hidden until the body is out. It also runs in the Hub for the host.
 - Trial: `RETUBED_COOP_TRIAL_GUNS=walk`.
+
+## Joining partway, enemy steps, leaning and levers (0.12.0, protocol 81)
+
+- The host keeps answering room searches during a level. A newcomer connects and asks with
+  type 81. The host answers with type 82: wait, refused with a reason, or a return ticket
+  for the running level. From there it is the ordinary rejoin, with Hub gear, the saved
+  level seed and a starting kit from `Facility.GetStartingEquipment`.
+- A player whose seat is still kept gets it back. Three guests fill the party.
+- `Footfall` holds the walk curves and sound. `PlayerView.Walk` and `EnemyView.Walk` share it.
+- `EnemyShove` gathers 50 ms of steady contact and sends a `Lean` strike. `EnemyLean` on the
+  host pushes the limb toward the hand's speed on each physics step, for .12 s at most.
+  Measured: 107 N arrives of the 111 N the hand gives. A standing enemy braces itself
+  and moves about 1 cm, the same as for the host's own hand.
+- Ammo terminal requests and states carry both lever positions, one byte each.
+- Leaving a level with an item in the hand can log one base-game error from
+  `GrabPoint.OnDisable`. The item is saved before that and arrives.
+- Trials: `walk`, `knock` and `grip`, and `tests/CheckOwnSaves.ps1 -Late` for joining partway.

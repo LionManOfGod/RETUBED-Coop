@@ -63,7 +63,7 @@ namespace RetubedCoop
                 AudioListener.volume = .002f;
                 output = new float[1024];
                 if (!Object.FindFirstObjectByType<AudioListener>()) player.Head.gameObject.AddComponent<AudioListener>();
-                PlayerView.Steps = 0;
+                PlayerView.Steps = EnemyView.Steps = 0;
                 TrialArrive(other);
                 return false;
             }
@@ -103,7 +103,7 @@ namespace RetubedCoop
                 var head = session.Tracks[other].Latest.Head;
                 var at = new Vector3(head.X, head.Y, head.Z);
                 float away = Vector3.Distance(at, player.Head.position);
-                Debug.Log($"[Walk] t={t:F0} away={away:F1} speech={voice.Level(other):F3} volume={voice.TrialVolume(other):F3} muffle={voice.TrialMuffle(other):F2} output={peak:F4} quiet={quiet}/{frames} skips={voice.TrialSkips(other)} speed={view.Drift:F2} steps={PlayerView.Steps}");
+                Debug.Log($"[Walk] t={t:F0} away={away:F1} speech={voice.Level(other):F3} volume={voice.TrialVolume(other):F3} muffle={voice.TrialMuffle(other):F2} output={peak:F4} quiet={quiet}/{frames} skips={voice.TrialSkips(other)} speed={view.Drift:F2} steps={PlayerView.Steps} enemySteps={EnemyView.Steps}");
                 if (t > 2 && away < 5 && quiet * 10 > frames) choppy++;
                 if (away > 25) farPeak = peak;
                 peak = quiet = frames = 0;
@@ -115,9 +115,9 @@ namespace RetubedCoop
                 Debug.Log($"[Walk] muffling at {r} m: " + string.Join(" ", Enumerable.Range(0, 8).Select(i => ProximityVoice.Muffling(
                     player.Head.position + Quaternion.Euler(0, i * 45, 0) * Vector3.forward * r).ToString("F2"))));
             AudioListener.volume = 0;
-            string sum = $"pictures={shotsTaken} steps={PlayerView.Steps} bounce={lowBounce:F3}..{highBounce:F3} head={headSlip:F4} near={nearVolume:F2} far={farVolume:F3} heardFar={heardFar} farPeak={farPeak:F4} choppy={choppy}";
+            string sum = $"pictures={shotsTaken} enemySteps={EnemyView.Steps} steps={PlayerView.Steps} bounce={lowBounce:F3}..{highBounce:F3} head={headSlip:F4} near={nearVolume:F2} far={farVolume:F3} heardFar={heardFar} farPeak={farPeak:F4} choppy={choppy}";
             // Only the guest walks.
-            if (shotsTaken < 4 || nearVolume < .3f || choppy > 1 || !guest && (PlayerView.Steps < 5 || highBounce - lowBounce < .01f || headSlip > .001f || heardFar < 3 || farPeak < .00002f || farPeak > .01f || farVolume <= 0 || farVolume > .08f))
+            if (shotsTaken < 4 || nearVolume < .3f || choppy > 1 || (EnemyView.Steps > 0) != guest || !guest && (PlayerView.Steps < 5 || highBounce - lowBounce < .01f || headSlip > .001f || heardFar < 3 || farPeak < .00002f || farPeak > .01f || farVolume <= 0 || farVolume > .08f))
                 throw new InvalidOperationException("Walk trial " + sum);
             Debug.Log("[Walk] PASS " + sum);
             return true;

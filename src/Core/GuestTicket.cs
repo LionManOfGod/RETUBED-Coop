@@ -31,7 +31,7 @@ namespace RetubedCoop
             return Path.Combine(folder, "guest.ticket");
         }
 
-        private bool Valid()
+        internal bool Valid()
         {
             if (Profile == Guid.Empty || Session == Guid.Empty || Player == 0 || Leader == 0 || Player == Leader ||
                 RouteKey == null || RouteKey.Length != 32 || RouteKey.All(b => b == 0) ||

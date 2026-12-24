@@ -66,6 +66,17 @@ These changes are in the code. Check each one on two PCs with headsets.
 | Held items are solid to the other player's items | Contact while both players move |
 | Hub characters follow the host's movements (packet 77) | Punching, cutting and shoving them, and talking to one while the host moves it |
 
+## Version 0.12.0 (protocol 81)
+
+Desktop pairs passed for all of these. Check each one on two PCs with headsets.
+
+| Change | Still to check |
+| --- | --- |
+| Joining a running level for the first time | A crowded level, a third player, a real internet connection, and the room code in the wrist menu |
+| Enemies' footsteps for guests | Volume and distance by ear |
+| A guest who leans on an enemy pushes it | By feel, with hands and long weapons, on standing and limp enemies |
+| Ammo terminal levers move for both players | Both players at the machine at once |
+
 ## Version 0.11.0 (protocol 80)
 
 Desktop pairs passed for all of these. Check each one on two PCs with headsets.
@@ -77,8 +88,6 @@ Desktop pairs passed for all of these. Check each one on two PCs with headsets.
 | Players squeezed out of the respawner | Joining, each new level, and somebody who walks off at once |
 | Footsteps and the hopping lower body | Walking, sprinting, crouching and stairs |
 
-Also open: a guest does not hear the enemies' footsteps yet.
-
 ## Version 0.10.0 (protocol 80)
 
 Desktop pairs passed for all of these. Check each one on two PCs with headsets.
@@ -89,12 +98,9 @@ Desktop pairs passed for all of these. Check each one on two PCs with headsets.
 | A guest's falling gun, catching it again, and the open menu | By feel, with several guns |
 | Punches, stabs and slashes between players | Damage and knockback of real swings |
 | Hands that stop at hands and bodies | High fives, and grabbing things right beside the other player |
-| Shared ammo terminal | The other player's lever does not move on screen |
+| Shared ammo terminal | Filling magazines from both players |
 | Pouches, loose rounds and enemies' melee weapons | Placement on several belts and rigs |
 | Healing at the host's rate | Rate 0 and a downed player |
-
-Also open: a player cannot join a facility partway unless they were in the room before, and
-leaning steadily on an enemy does not push it for a guest.
 
 ## Differences from solo
 
@@ -127,7 +133,7 @@ Desktop trials on one PC cover these. Check each one on two PCs with headsets.
 | --- | --- |
 | Both players can hold and work one gun | The 25 cm slip distance, and aiming by feel |
 | Taking holstered and worn gear | Each holster, pack and hat, and stacks such as coins |
-| Guest shoves on enemies follow the game's physics | Several weapons. Leaning on an enemy steadily does not push it for a guest |
+| Guest shoves on enemies follow the game's physics | Several weapons |
 | Players get knocked back by each other and by enemies | Strength by feel, and going over ledges |
 | Knockback options | The comfort vignette in a headset |
 | The game's own muzzle effect on the other player's gun | Suppressed guns and several calibers |
@@ -140,7 +146,7 @@ see it. Containers with lids cannot be carried in solo either.
 
 Some differences are part of playing together and stay: one player's Slowmo
 slows everyone, difficulty and shop stock follow the host, a level's recycler
-resources are shared, and nobody can join partway through a run.
+resources are shared, and nobody can join a shooting range partway.
 
 ## Delivery and test plan
 

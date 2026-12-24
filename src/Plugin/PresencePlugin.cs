@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.11.0")]
+    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.12.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -323,6 +323,8 @@ namespace RetubedCoop
                 }
                 if (guest) session.RestorePosition = (head,height) =>
                 {
+                    // There is no last position yet. The respawner has the right one.
+                    if (campaign?.Rejoining != null && campaign.Newcomer) return;
                     var feet = new Vector3(head.X,head.Y-height,head.Z);
                     var facing = Quaternion.Euler(0,new Quaternion(head.Qx,head.Qy,head.Qz,head.Qw).eulerAngles.y,0);
                     var actor = player ? player : Singleton<Player>.I;
@@ -331,6 +333,7 @@ namespace RetubedCoop
                     Logger.LogInfo("Returned to last tracked position.");
                 };
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage) { Third = third };
+                if (!guest) session.DescribeLevel = campaign.Place;
                 var profile = CampaignAccount.Profile(data);
                 if (OwnSaves.Active)
                 {
@@ -567,6 +570,7 @@ namespace RetubedCoop
                     }
                 }
                 else if (menu && session?.CampaignSeed == null) UpdateStation(now);
+                else if (menu && !guest && session != null && discovery != null && !session.Sandbox) KeepRoom(now);
                 else CloseStation();
                 if (session == null && (!smoke || !menu)) return;
                 CheckTrialGuestFailure(now);
@@ -719,7 +723,7 @@ namespace RetubedCoop
                             {
                                 sequence = unchecked(session.RejoinSequence + 1);
                                 rejoinedAt = now;
-                                if (guest && (!smoke || handTrade) && campaign.Rejoining.Player == session.LocalId)
+                                if (guest && !campaign.Newcomer && (!smoke || handTrade) && campaign.Rejoining.Player == session.LocalId)
                                     shared.BeginHandReturn(now);
                                 Logger.LogInfo("[Rejoin] Restored guest position and health.");
                             }
@@ -786,7 +790,7 @@ namespace RetubedCoop
                         if (smoke || mode != "Menu") chosen = () => !smoke && mode == "PushToTalk" ? MicMode.HoldLeftStick : MicMode.Off;
                         voice = new ProximityVoice(session, avatars, chosen, () => microphoneDevice.Value,
                             pingTrial != null || talkTrial, guest, talkTrial);
-                        voicePage = new VoicePage(session, voice, microphone, microphoneDevice);
+                        voicePage = new VoicePage(session, voice, microphone, microphoneDevice, RoomText);
                         voice.SetFocused(appFocused);
                         voice.SetPaused(appPaused);
                     }
@@ -821,8 +825,10 @@ namespace RetubedCoop
                             var retained = session.TakeRetained();
                             if (retained != null)
                             {
-                                appearance.RestoreRetained(retained);
+                                if (campaign.Newcomer) Logger.LogInfo("[Join] In the running level.");
+                                else appearance.RestoreRetained(retained);
                                 campaign.Rejoining = null;
+                                campaign.Newcomer = false;
                             }
                             if (DisconnectTrial && !travelStacks && !AdvanceBeforeRestart && RejoinTrial != "read") appearance.EquipDisconnectTrial();
                         }

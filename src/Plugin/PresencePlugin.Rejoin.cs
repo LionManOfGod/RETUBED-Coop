@@ -45,20 +45,23 @@ namespace RetubedCoop
 
         private void AbortGuestReturn()
         {
-            bool loaded = session.RejoinConfirmed;
+            bool loaded = session.RejoinConfirmed, fresh = campaign?.Newcomer == true;
             StopSession();
-            message = "Level unavailable. Check host or retry.";
+            message = fresh ? "They moved on. Join again." : "Level unavailable. Check host or retry.";
             nextTicketCheck = 0;
             if (loaded && (FLSceneManager.IsLoadingNewScene || !UnityEngine.Object.FindFirstObjectByType<HubManager>()))
-                StartCoroutine(ReturnAfterFailedLoad());
+                StartCoroutine(ReturnAfterFailedLoad(fresh));
         }
 
-        private System.Collections.IEnumerator ReturnAfterFailedLoad()
+        private System.Collections.IEnumerator ReturnAfterFailedLoad(bool keepGear)
         {
             returningAfterFailure = true;
             while (FLSceneManager.IsLoadingNewScene) yield return null;
+            // The game saves what a player carries only once that player stands in the level.
+            for (float end = Time.realtimeSinceStartup + 60; keepGear && Time.realtimeSinceStartup < end &&
+                UnityEngine.Object.FindFirstObjectByType<Facility>() is { } level && level && level.State != Facility.GameState.Playing;) yield return null;
             if (!UnityEngine.Object.FindFirstObjectByType<HubManager>())
-                FLSceneManager.SceneTransitionAsync(CommonSceneDefs.Hub,false,false);
+                FLSceneManager.SceneTransitionAsync(CommonSceneDefs.Hub,keepGear,false);
             returningAfterFailure = false;
         }
         private bool AdvanceBeforeRestart => RejoinTrial == "write" && session.StageNumber == 0 &&

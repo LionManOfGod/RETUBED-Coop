@@ -22,7 +22,9 @@ namespace RetubedCoop
         private FirearmBase shooter;
         private Vector3 stood;
         private HandCollider realFist;
-        private int blow;
+        private int blow, shoves;
+        private Vector3 leanAt;
+        private long leanNote;
 
         // What the physics itself says the hammer gave the enemy.
         private sealed class Probe : MonoBehaviour
@@ -146,9 +148,9 @@ namespace RetubedCoop
             var other = session.Tracks.Values.First().Latest.Head;
             string State() => $"part={part} at={player.Head.position} speed={player.CharacterController.Velocity} other=({other.X:F2},{other.Y:F2},{other.Z:F2}) shoves={EnemyPart.Shoves} blunts={EnemyPart.Blunts} dealt={PresencePlugin.Dealt} taken={PresencePlugin.Taken} gained={PresencePlugin.TrialGained:F2} own={ownSpeed:F2}/{ownWay:F2} top={topSpeed:F2} way={guestWay:F2} reach=[{PresencePlugin.TrialReach}] hand={player.RightInteractionHand.ControllerRefTransform().position} held={player.RightInteractionHand.HoldingInteractable} dummy={(dummy ? dummy.body.links[1].transform.position + " " + dummy.body.BodyState : "none")} chests=" +
                 string.Join(" ", UnityEngine.Object.FindObjectsByType<EnemyPart>(FindObjectsSortMode.None).Where(p => p.Link == 1).Select(p => p.Target % 1000 + p.transform.position.ToString()).Take(8));
-            if (now >= noteAt) { noteAt = now + (guest && (part == 2 || part == 3) ? 150 : 4000); Debug.Log("[Knock] " + State()); }
-            if (guest && part == 3 && blow == 0 && launchAt != 0 && now >= noteAt - 20) Debug.Log($"[Knock] fist={hand0()}");
-            if (now - thingsAt > 60000) throw new TimeoutException("Knock trial stalled guest=" + guest + " " + State());
+            if (now >= noteAt) { noteAt = now + (guest && (part == 3 || part == 4) ? 150 : 4000); Debug.Log("[Knock] " + State()); }
+            if (guest && part == 4 && blow == 0 && launchAt != 0 && now >= noteAt - 20) Debug.Log($"[Knock] fist={hand0()}");
+            if (now - thingsAt > 100000) throw new TimeoutException("Knock trial stalled guest=" + guest + " " + State());
             if (guest ? !GuestKnocks(now, new Vector3(other.X, other.Y, other.Z)) : !HostKnocks(now)) return false;
             Discard();
             Debug.Log("[Hand] PASS blows push enemies and players");
@@ -175,6 +177,32 @@ namespace RetubedCoop
             return true;
         }
 
+        private const int LeanMs = 3000;
+        private float ownLean, leant, leanFrom;
+
+        // Presses the empty hand slowly against a limb, further than it can go. True when done.
+        private bool Press(InteractionHand hand, Transform limb, long now)
+        {
+            if (launchAt == 0)
+            {
+                leanAt = limb.position - Vector3.forward * .5f;
+                Wave(hand, leanAt, Quaternion.identity);
+                realFist.transform.SetParent(null, true);
+                realFist.gameObject.SetActive(true);
+                hand.collider = realFist;
+                launchAt = now;
+                // The hand gets ready on its first frame.
+                return false;
+            }
+            Wave(hand, leanAt + Vector3.forward * Mathf.Min(1.2f, (now - launchAt) / 1000f * .2f), Quaternion.identity);
+            if (now >= leanNote) { leanNote = now + 400; Debug.Log($"[Knock] press fist={realFist.transform.position:F2} limb={(limb ? limb.position.ToString("F2") : "")} target={hand.ControllerRefTransform().position:F2} leans={EnemyPart.Leans}"); }
+            // It meets the limb after about three quarters of a second.
+            if (now - launchAt < 750 + LeanMs + (guest ? 1500 : 0)) return false;
+            realFist.gameObject.SetActive(false);
+            hand.collider = null;
+            return true;
+        }
+
         private int glanced;
         private bool HostKnocks(long now)
         {
@@ -193,6 +221,8 @@ namespace RetubedCoop
                     if (!Measure(now, out ownWay)) return false;
                     ownSpeed = topSpeed;
                     Discard();
+                    // It can also fly past while the enemy still settles.
+                    if (Probe.Push <= 0 && glanced++ < 5) { launchAt = 0; Stand(now, 1.3f); return false; }
                     if (Probe.Push <= 0) throw new InvalidOperationException("The host's hammer missed.");
                     // It can glance off an arm. That says nothing about the push.
                     if (Probe.Push < Probe.Met * .5f && glanced++ < 5) { launchAt = 0; Probe.Push = 0; Stand(now, 1.3f); return false; }
@@ -213,17 +243,47 @@ namespace RetubedCoop
                     float mine = Probe.Push / Probe.Met, theirs = StrikeHost.LastPush / StrikeHost.LastMet;
                     if (theirs < mine * .5f || theirs > mine * 2) throw new InvalidOperationException($"The guest's hammer pushes {theirs:F2} for each m/s, the host's {mine:F2}.");
                     Went(now, $"the guest's hammer pushes {theirs:F2} for each m/s, the host's {mine:F2}");
+                    Stand(now, 1.3f);
+                    launchAt = 0;
+                    ownLean = -1;
+                    return false;
+                case 2:
+                {
+                    // How far the pressed limb gave way at most. The feet stay where they are.
+                    var at = dummy.body.links[1].transform.position;
+                    if (now - partAt < 1500) { middleAt = at; leant = 0; return false; }
+                    leant = Mathf.Max(leant, (at - middleAt).magnitude);
+                    if (ownLean < 0)
+                    {
+                        // This player's own hand first, in the game's own way.
+                        var fist = player.RightInteractionHand;
+                        if (!Press(fist, dummy.body.links[1].transform, now)) return false;
+                        ownLean = leant;
+                        Debug.Log($"[Knock] Own hand moved the enemy {ownLean:F2} m, {dummy.body.BodyState}, weight {dummy.body.links.Where(l => l && l.rigidbody).Sum(l => l.rigidbody.mass):F1}");
+                        Stand(now, 0);
+                        launchAt = 0;
+                        return false;
+                    }
+                    if (EnemyLean.Pushed == 0) { middleAt = at; leant = 0; launchAt = now; leanFrom = Time.time; return false; }
+                    if (now >= leanNote) { leanNote = now + 400; Debug.Log($"[Knock] leant={leant:F2} pushed={EnemyLean.Pushed:F1} state={dummy.body.BodyState}"); }
+                    if (now - launchAt < LeanMs) return false;
+                    // A standing enemy braces itself against either hand, so compare the force.
+                    float force = EnemyLean.Pushed / (Time.time - leanFrom), pressed = StrikeHost.LastLean / Time.fixedDeltaTime;
+                    if (force < pressed * .6f || force > pressed * 1.3f || leant > ownLean + .2f)
+                        throw new InvalidOperationException($"The enemy feels {force:F0} N of the hand's {pressed:F0} N, moved {leant:F2} m and {ownLean:F2} m by the host's own.");
+                    Went(now, $"the guest leaned on the enemy, which felt {force:F0} N of {pressed:F0} N");
                     dummy.gameObject.SetActive(false);
                     stood = player.Head.position;
                     return false;
-                case 2:
+                }
+                case 3:
                     if (PresencePlugin.Taken == 0) return false;
                     if (now - launchAt > 60000 || PresencePlugin.TrialGained == 0) return false;
                     if (swings++ < 20) return false;
                     if (PresencePlugin.TrialGained > 6) throw new InvalidOperationException($"A normal swing threw the host at {PresencePlugin.TrialGained:F2} m/s.");
                     Went(now, $"the guest's punch knocked the host back at {PresencePlugin.TrialGained:F2} m/s, moved {(player.Head.position - stood).magnitude:F2} m");
                     return false;
-                case 3:
+                case 4:
                 {
                     if (now - partAt < 1000) return false;
                     var weapon = UnityEngine.Object.FindObjectsByType<SosigHoldable>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).FirstOrDefault(w => w.Rigidbody);
@@ -315,9 +375,22 @@ namespace RetubedCoop
                     if (EnemyPart.Shoves == 0) { if (now - launchAt > 700) Fly(limb.transform.position, now); return false; }
                     Discard();
                     Went(now, "the guest's hammer met the enemy");
+                    launchAt = 0;
                     return false;
                 }
                 case 2:
+                {
+                    if (now - partAt < 2500 + LeanMs + 3500) return false;
+                    var limb = UnityEngine.Object.FindObjectsByType<EnemyPart>(FindObjectsSortMode.None).Where(p => p.Link == 1)
+                        .OrderBy(p => Aside(p.transform)).FirstOrDefault();
+                    if (launchAt == 0) { if (!limb || Aside(limb.transform) > .6f) return false; shoves = EnemyPart.Shoves; }
+                    if (!Press(hand, limb ? limb.transform : null, now)) return false;
+                    if (EnemyPart.Leans == 0) throw new InvalidOperationException("The hand did not lean on the enemy.");
+                    Went(now, $"the guest leaned on the enemy: {EnemyPart.Leans} reports, {EnemyPart.Shoves - shoves} shoves");
+                    launchAt = 0;
+                    return false;
+                }
+                case 3:
                 {
                     if (now - partAt < 3000) return false;
                     if (!club)
@@ -339,12 +412,12 @@ namespace RetubedCoop
                     Went(now, "the guest hit the host");
                     return false;
                 }
-                case 3:
+                case 4:
                     if (!GuestBlows(hand, now, other)) return false;
                     if (PresencePlugin.Taken == 0) return false;
                     Went(now, "an enemy knocked the guest back");
                     return false;
-                case 4:
+                case 5:
                 {
                     if (now - partAt < 1500) return false;
                     if (!shooter)

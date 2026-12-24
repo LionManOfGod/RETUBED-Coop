@@ -34,6 +34,8 @@ param(
     [switch]$Solo,
     # A guest whose game dies on the loading screen. The host carries on alone.
     [switch]$GuestLeaves,
+    # A guest who joins while the host is already in the second level.
+    [switch]$Late,
     [ValidateRange(60,300)][int]$Seconds = 170
 )
 # Starts two desktop games the way the launcher's Play button does, with every
@@ -62,8 +64,8 @@ function Test-Room([double]$Needed) {
     ($os.FreePhysicalMemory / 1MB) -ge $Needed -and ($os.FreeVirtualMemory / 1MB) -ge 1
 }
 $lowest = [double]::MaxValue
-$alone = $Solo -or $GuestLeaves
-$roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } else { 'host','guest' }
+$alone = $Solo -or $GuestLeaves -or $Late
+$roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } elseif ($Late) { 'late-host','late-guest' } else { 'host','guest' }
 $runs = foreach ($role in $roles) {
     $data = Join-Path $lab "OwnSaves\$role"
     if (!$Again) {
@@ -137,6 +139,8 @@ foreach ($run in $runs) {
     $wanted = @("PASS $($run.Role) save received every reward once","PASS $($run.Role) reconnect repeated nothing")
     if ($alone) { $wanted = @("PASS $($run.Role) started a level alone","PASS $($run.Role) reached the next level alone","PASS $($run.Role) returned to an open room alone") }
     if ($run.Role -eq 'leaver-host') { $wanted += 'PASS leaver-host started again alone','Continuing without a guest who stopped responding' }
+    if ($run.Role -eq 'late-host') { $wanted = @('PASS late-host let a new player into level 2','PASS late-host went on with the new player') }
+    if ($run.Role -eq 'late-guest') { $wanted = @('PASS late-guest is in the running level with its own gear','PASS late-guest went on to the next level') }
     if ($run.Role -eq 'leaver-guest') { $wanted = @('PASS leaver-guest quit while loading') }
     if ($run.Role -eq 'guest') { $wanted += 'PASS leaving co-op kept every reward','PASS guest was asked: Large reward from the host: $50,000','PASS guest kept its money after a false charge and a refused reward','PASS guest accepted the held reward','Refused a charge of 3' }
     if ($Inventory -or $Boxes -or $Travel -or $LentGuns -or $LentGunsLeave -or $Real -or $RealLeave -or $RealGive) {
@@ -176,8 +180,10 @@ foreach ($run in $runs) {
         if (($Real -or $Travel) -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
         # The same, when the old level's item goes before the hand lets go of it.
         $before = $lines[[Math]::Max(0,$n - 3)..[Math]::Max(0,$n - 1)] -join "`n"
-        if (($Real -or $Travel) -and $before -match '\[Scene\] Loading finished, activating scene' -and
+        if (($Real -or $Travel -or $Late) -and $before -match '\[Scene\] Loading finished, activating scene' -and
             $stack -match 'Footlong\.Interactable\.Dropped .*\n.*InteractionHand\.Drop .*\n.*GrabPoint\.OnDisable') { $native++; continue }
+        # The same again, with the player gone before the empty hand moves back.
+        if ($Late -and $stack -match 'Player\.GetUnoccludedPosition .*\n.*HandCollider\.TeleportTo .*\n.*InteractionHand\.Drop .*\n.*GrabPoint\.OnDisable') { $native++; continue }
         $lines[$n]
     })
     if ($native) { "$($run.Role): $native known base-game scene errors" }

@@ -95,7 +95,7 @@ static partial class Program
         Bad(s => { s.Push = -1; return s; });
         Bad(s => { s.Link = EnemySnapshot.LinkCount; return s; });
         Bad(s => { s.Target = 0; return s; });
-        Bad(s => { s.Kind = StrikeKind.Shove+1; return s; });
+        Bad(s => { s.Kind = StrikeKind.Lean+1; return s; });
         Bad(s => { s.Style = 8; return s; });
 
         var raw = new byte[Strike.Size];

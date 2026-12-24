@@ -82,7 +82,7 @@ namespace RetubedCoop
         {
             __state = restoringHand;
             restoringHand = __instance.GetInteractionHand(__0);
-            if (active?.smoke == true && AvatarSource.TravelHands && restoringHand)
+            if ((active?.smoke == true && AvatarSource.TravelHands || PresencePlugin.LateHands) && restoringHand)
             {
                 AvatarSource.PrepareDesktopHands(__instance);
                 restoringHand.doNotDrop.Set(120);
@@ -100,10 +100,27 @@ namespace RetubedCoop
         }
 
         internal GuestTicket Rejoining;
+        // Joins a running level for the first time, with what they had in the Hub.
+        internal bool Newcomer;
+
+        // Host: where the party is, for somebody who joins now.
+        internal PoseSession.LevelPlace? Place()
+        {
+            var run = Facility.Run;
+            var level = run?.GetCurrentLevel();
+            if (level == null || !generated) return null;
+            return new PoseSession.LevelPlace(run.currentStage.biome, run.currentStage.stage, level.level.RefId.ToString(), level.seed);
+        }
 
         private static void SkipReplacementLoadout(ref FacilitySpawnRoom.StartingEquipment __0)
         {
-            if (active?.Rejoining != null) __0 = null;
+            if (active?.Rejoining != null)
+            {
+                // The game hands out a kit on the first level only. Nobody starts without one.
+                if (!active.Newcomer) __0 = null;
+                else __0 ??= Facility.GetStartingEquipment(Facility.Run, active.Rejoining.LevelSeed + 100);
+                if (active.Newcomer) Debug.Log($"[Join] Kit for a player who joins partway: {__0?.lootItems?.Count ?? __0?.itemDefs?.Count ?? 0} items.");
+            }
             if (active == null || !active.LoadoutTrial || !active.client || active.currentStage != 0) return;
             int count = __0?.lootItems?.Count ?? __0?.itemDefs?.Count ?? 0;
             if (count == 0 || Facility.Run.config.GetLoadout() != active.ownLoadout) throw new InvalidOperationException("The guest did not get its loadout.");
@@ -896,7 +913,7 @@ namespace RetubedCoop
             else if (Transit.ResumeStage > 0) Transit.RestoreRun();
             // The host's machine keeps what that player holds, wears and carries.
             // A guest is loaded without it, so this has to say the same.
-            bool gear = OwnSaves.Active && mode.canBringEquipment && Rejoining == null && Transit.ResumeStage == 0;
+            bool gear = OwnSaves.Active && mode.canBringEquipment && (Rejoining == null || Newcomer) && Transit.ResumeStage == 0;
             FLSceneManager.SceneTransitionAsync(scene, gear, false);
         }
     }

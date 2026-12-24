@@ -35,7 +35,7 @@ namespace RetubedCoop
             message = "Host offline. Check connection.";
             lostHubAt = now;
             Logger.LogInfo("Host unavailable. Returning to the Hub.");
-            StartCoroutine(ReturnAfterFailedLoad());
+            StartCoroutine(ReturnAfterFailedLoad(false));
             return true;
         }
 

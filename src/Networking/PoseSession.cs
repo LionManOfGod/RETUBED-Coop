@@ -78,7 +78,7 @@ namespace RetubedCoop
                 throw new ArgumentException("Unknown private gameplay endpoint.");
             if (sessionId == Guid.Empty) throw new ArgumentException("A fresh session ID is required.");
             this.host = host;
-            this.room = room;
+            this.room = baseRoom = room;
             session = sessionId.ToByteArray();
             link = new SecureLink(session);
             LocalId = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0);
@@ -321,6 +321,7 @@ namespace RetubedCoop
             if (host != null) { RenewRoute(now); RetryShots(now); }
             RetryHazard(now);
             PublishProfile(now);
+            TickAsk(now);
             TickStash(now);
             TickDelivery(now);
             TickLoans(now);
@@ -348,6 +349,7 @@ namespace RetubedCoop
             if (length >= 4 && (incoming[3] == 52 || incoming[3] == 53)) return ReceiveProbe(source, length, now);
             if (length >= 4 && incoming[3] == 54) return ReceiveRetained(length,now);
             if (probe != null) return ReceiveAnchor(source, length, now);
+            if (length >= 4 && (incoming[3] == 81 || incoming[3] == 82)) return ReceiveJoin(source, length, now);
             if (length == TravelSize && (incoming[3] == 23 || incoming[3] == 24 || incoming[3] == 26)) return ReceiveReturn(source, length, now);
             if (Returning) return false;
             if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);

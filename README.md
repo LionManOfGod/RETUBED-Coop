@@ -42,7 +42,11 @@ mods load as usual.
   Progress on them is saved in the host's slot. Each guest's own tasks
   continue to pay that guest.
 - **Hosting alone** — You can start a level with your room open and nobody in it.
-  Friends can join when you are back in the Hub, not partway through a run.
+  Friends can join in the Hub or partway through a level.
+- **Joining partway** — Join from your Hub as usual, by room list or code. You arrive at the
+  level's respawner with your Hub gear and a free starting kit. The host's wrist menu shows the
+  room code on the Voice tab. If the party moves on while you load, you return to your Hub
+  with your gear and can join again. The shooting ranges cannot be joined partway.
 - **When someone leaves** — The host can carry on. If a guest's game closes on
   a loading screen, the host waits up to 30 seconds after loading, then
   continues without them. If a guest leaves while the start handle is pulling
@@ -88,17 +92,18 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of LionMan Coop and Facility Shuffle can connect.
-Version 0.11.0 uses network protocol 80.
+Version 0.12.0 uses network protocol 81.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.11.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.12.0. They still need checking on two headset PCs.
 
 - **No pausing** — In a room, the menu opens while the game keeps running, and you keep
   what you hold. Free a hand to point at the menu.
 - **Letting go** — A guest's gun, magazine, attachment or melee weapon falls and spins as
   in the normal game, and the guest can catch it again.
-- **Fighting** — A guest's punches and melee weapons hit enemies.
+- **Fighting** — A guest's punches and melee weapons hit enemies, and leaning on an enemy
+  pushes it.
 - **Bodies** — Players bump into each other. A downed player sees their own body on the ground.
 - **Wounds** — Hits leave damage marks on a teammate's body. A guest also sees them on the
   figure in their wrist menu.
@@ -107,8 +112,8 @@ These came with versions 0.8.0 to 0.11.0. They still need checking on two headse
 - **Guns** — Your friend's gun shows the game's muzzle flash and its moving slide or bolt.
 - **Arrivals** — The respawner squeezes the other player out feet first, with its burst and
   sound, when they join and at each new level.
-- **Footsteps** — You hear other players move, and their lower body hops along like the
-  game's characters. Their head stays where it really is.
+- **Footsteps** — You hear other players and enemies move. Players' lower bodies hop along like the
+  game's characters. Their heads stay where they really are.
 - **Items** — Take items from your friend's hands, holsters and body. A held item is solid
   to the other player's items.
 - **Shared guns** — You can both hold one gun and work its slide, magazine and grips. Both of
@@ -128,7 +133,7 @@ These came with versions 0.8.0 to 0.11.0. They still need checking on two headse
   stash upgrade is higher, the guest's own save is raised to that level and keeps it. A
   higher guest level stays as it is.
 - **Buying** — Scan a box where it stands on the shelf, then pull its zip strip, as in solo.
-- **Ammo terminal** — Everybody uses the same machine that fills magazines.
+- **Ammo terminal** — Everybody uses the same machine that fills magazines, and sees its levers move.
 - **Pouches** — You see the other player's pouches and the loose rounds in them or in a hand.
 - **Hands** — Empty hands stop at the other player's hands and body, so you can high-five.
 - **Enemy melee weapons** — A guest sees the knives, bats and shields that enemies hold.

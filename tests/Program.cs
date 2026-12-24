@@ -1349,6 +1349,7 @@ static partial class Program
         OwnSaveGuard();
         GuestTicketTests();
         GuestRejoinTests();
+        NewcomerTests();
         DownedInteractions();
         DelayedControls();
         RetainedDeadline();

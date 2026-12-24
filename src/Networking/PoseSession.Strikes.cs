@@ -21,7 +21,8 @@ namespace RetubedCoop
             PosePacket.WriteHeader(data,session,room,75,LocalId);
             strike.Write(data,++strikeSequence);
             Send(data,host,data.Length);
-            strikes.Add((data,2));
+            // The next one replaces a steady push that got lost.
+            if (strike.Kind != StrikeKind.Lean) strikes.Add((data,2));
             return true;
         }
 

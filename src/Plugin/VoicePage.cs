@@ -37,7 +37,8 @@ namespace RetubedCoop
         private WristMenuPage page;
         private WristMenuStateButton tab;
         private GameObject divider;
-        private TMP_Text mic, source, note;
+        private readonly Func<string> roomText;
+        private TMP_Text mic, source, note, room;
         private TMP_Text[] crowded = new TMP_Text[0];
         private long nextLook;
         private bool failed;
@@ -46,8 +47,9 @@ namespace RetubedCoop
         internal readonly Dictionary<string, ReactiveButton> Buttons = new Dictionary<string, ReactiveButton>();
         internal static VoicePage Current { get; private set; }
 
-        internal VoicePage(PoseSession session, ProximityVoice voice, ConfigEntry<MicMode> microphone, ConfigEntry<string> device)
+        internal VoicePage(PoseSession session, ProximityVoice voice, ConfigEntry<MicMode> microphone, ConfigEntry<string> device, Func<string> roomText)
         {
+            this.roomText = roomText;
             this.session = session;
             this.voice = voice;
             this.microphone = microphone;
@@ -113,6 +115,8 @@ namespace RetubedCoop
                 source.textWrappingMode = TextWrappingModes.NoWrap;
                 source.overflowMode = TextOverflowModes.Ellipsis;
                 note = Label(text, canvas, "", 0, 17, 88, 6, 4, TextAlignmentOptions.Center);
+                // The last row is free whenever somebody can still join.
+                room = Label(text, canvas, "", 0, 5 - (Rows - 1) * 19, 88, 8, 4.5f, TextAlignmentOptions.Center);
                 for (int i = 0; i < Rows; i++)
                 {
                     var row = rows[i] = new Row();
@@ -233,6 +237,7 @@ namespace RetubedCoop
             Show(source, device.Value == "" ? "Windows default microphone" : device.Value);
             Show(note, voice.Broken ? "Microphone not working. Try another." : voice.Sending ? "<color=#5CF08A>They can hear you</color>" :
                 mode == MicMode.Off ? "Nobody can hear you" : voice.DeviceMissing ? "Not connected. Using the Windows default." : "Not sending");
+            Show(room, session.Tracks.Count < Rows ? roomText() : "");
             int count = 0;
             foreach (ulong id in session.Tracks.Keys.OrderBy(k => k))
             {

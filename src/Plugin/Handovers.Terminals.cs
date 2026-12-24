@@ -24,7 +24,7 @@ namespace RetubedCoop
         private sealed class Asker
         {
             internal uint Epoch, Seq;
-            internal byte Levers;
+            internal byte Levers, FillAt, SpawnAt;
             internal int Knob, Spent;
             internal long At, NextSend, Again;
             internal byte[] Last;
@@ -39,6 +39,9 @@ namespace RetubedCoop
             // Guest: this player's part, and what the host last said.
             internal readonly uint Epoch = (uint)Guid.NewGuid().GetHashCode() | 1;
             internal byte Levers, Flags;
+            // Somebody else moves these two here, and where the host last had them.
+            internal bool FillMoved, SpawnMoved;
+            internal byte FillAt, SpawnAt;
             internal int Knob, Spent, Acked, Metal;
             internal bool Known, Mirror;
             internal string Text = "";
@@ -151,17 +154,45 @@ namespace RetubedCoop
             else RunShared(t, near, now);
         }
 
+        // Another player's pull moves the lever here too, unless somebody here has hold of it.
+        private static void Follow(LeverAphysical lever, byte to, ref bool moved)
+        {
+            var handle = lever.lever;
+            if (!handle || !handle.Interactable) return;
+            if (handle.Interactable.IsBeingHeld) { moved = false; return; }
+            float target = to / 255f;
+            if (target < .03f && !moved) return;
+            moved = target >= .03f || handle.position > .01f;
+            handle.position = Mathf.MoveTowards(handle.position, target, Time.deltaTime * 9);
+            handle.velocity = 0;
+        }
+
+        private static byte Where(LeverAphysical lever, bool moved) =>
+            moved || !lever.lever ? (byte)0 : (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(lever.lever.position));
+
+        internal (float Fill, float Spawn) TrialHandles(TippyTerminal machine) => (fillLever(machine).lever.position, spawnLever(machine).lever.position);
+        internal void TrialHaul(TippyTerminal machine, float to) { fillLever(machine).lever.position = to; fillLever(machine).lever.velocity = 0; }
+
         // Host.
         private void RunShared(Terminal t, bool near, long now)
         {
             var machine = t.Machine;
+            byte fillTo = 0, spawnTo = 0;
+            foreach (var asker in t.Guests.Values)
+            {
+                if (now - asker.At >= 1500) continue;
+                fillTo = System.Math.Max(fillTo, asker.FillAt);
+                spawnTo = System.Math.Max(spawnTo, asker.SpawnAt);
+            }
+            Follow(fillLever(machine), fillTo, ref t.FillMoved);
+            Follow(spawnLever(machine), spawnTo, ref t.SpawnMoved);
             showEffects(machine);
             if (near)
             {
                 byte levers = 0;
                 foreach (var asker in t.Guests.Values) if (now - asker.At < 1500) levers |= asker.Levers;
                 int metal = metalLeft(machine);
-                Interact(machine, levers);
+                Interact(t, levers);
                 if (metalLeft(machine) != metal) { t.Spawns++; Dispensed++; }
                 findLoadable(machine);
                 if (filling(machine) && selected.GetValue(machine) != null)
@@ -187,14 +218,16 @@ namespace RetubedCoop
         }
 
         // The other player's pull counts as one at this machine.
-        private static void Interact(TippyTerminal machine, byte levers)
+        private static void Interact(Terminal t, byte levers)
         {
+            var machine = t.Machine;
             LeverAphysical fill = fillLever(machine), spawn = spawnLever(machine);
             bool fillDown = fill.activated, spawnDown = spawn.activated;
             try
             {
-                if ((levers & FillLever) != 0) setLever(fill, true);
-                if ((levers & SpawnLever) != 0) setLever(spawn, true);
+                // A lever that only follows another player counts through that player alone.
+                setLever(fill, fillDown && !t.FillMoved || (levers & FillLever) != 0);
+                setLever(spawn, spawnDown && !t.SpawnMoved || (levers & SpawnLever) != 0);
                 interact(machine);
             }
             finally
@@ -217,6 +250,17 @@ namespace RetubedCoop
             data[HeaderSize + 20] = selected.GetValue(t.Machine) != null ? Occupied : (byte)0;
             data[HeaderSize + 21] = t.Fills;
             data[HeaderSize + 22] = t.Spawns;
+            // Where everybody but this guest has the levers.
+            byte fill = Where(fillLever(t.Machine), t.FillMoved), spawn = Where(spawnLever(t.Machine), t.SpawnMoved);
+            long now = (long)(Time.unscaledTimeAsDouble * 1000);
+            foreach (var other in t.Guests.Values)
+            {
+                if (other == asker || now - other.At >= 1500) continue;
+                fill = System.Math.Max(fill, other.FillAt);
+                spawn = System.Math.Max(spawn, other.SpawnAt);
+            }
+            data[HeaderSize + 23] = fill;
+            data[HeaderSize + 24] = spawn;
             words.CopyTo(data, StateSize);
             return data;
         }
@@ -246,6 +290,8 @@ namespace RetubedCoop
             }
             bool near = track.Latest.Head.IsValid && Within(t.Machine, At(track.Latest.Head), 1);
             asker.Levers = near ? data[HeaderSize + 12] : (byte)0;
+            asker.FillAt = near ? data[HeaderSize + 21] : (byte)0;
+            asker.SpawnAt = near ? data[HeaderSize + 22] : (byte)0;
             int turns = Mathf.Clamp(knob - asker.Knob, -20, 20);
             asker.Knob = knob;
             for (int i = 0; near && i < Mathf.Abs(turns); i++) (turns > 0 ? knobUp : knobDown)(t.Machine);
@@ -272,6 +318,8 @@ namespace RetubedCoop
                 int left = Mathf.Max(0, t.Metal - (t.Spent - t.Acked));
                 if (metalLeft(machine) != left) { metalLeft(machine) = left; metalMoves(machine) = true; }
             }
+            Follow(fillLever(machine), t.FillAt, ref t.FillMoved);
+            Follow(spawnLever(machine), t.SpawnAt, ref t.SpawnMoved);
             byte levers = 0;
             t.Mirror = false;
             if (near)
@@ -281,11 +329,12 @@ namespace RetubedCoop
                 bodies.RemoveAll(b => !InHand(b));
                 try
                 {
-                    bool fill = fillLever(machine).activated || (TrialLevers & FillLever) != 0, spawn = spawnLever(machine).activated || (TrialLevers & SpawnLever) != 0;
+                    bool fill = fillLever(machine).activated && !t.FillMoved || (TrialLevers & FillLever) != 0,
+                        spawn = spawnLever(machine).activated && !t.SpawnMoved || (TrialLevers & SpawnLever) != 0;
                     if (bodies.Count != 0 || selected.GetValue(machine) != null)
                     {
                         int before = metalLeft(machine);
-                        if (selected.GetValue(machine) != null) Interact(machine, TrialLevers);
+                        if (selected.GetValue(machine) != null) Interact(t, TrialLevers);
                         findLoadable(machine);
                         if (filling(machine) && selected.GetValue(machine) != null) loadRound(machine);
                         t.Spent += Mathf.Max(0, before - metalLeft(machine));
@@ -311,9 +360,11 @@ namespace RetubedCoop
             try { showEffects(machine); }
             finally { if (glow) selected.SetValue(machine, null); }
 
-            bool changed = t.Last == null ? near : t.Last[HeaderSize + 12] != levers ||
+            byte fillAt = (TrialLevers & FillLever) != 0 ? (byte)255 : Where(fillLever(machine), t.FillMoved);
+            byte spawnAt = (TrialLevers & SpawnLever) != 0 ? (byte)255 : Where(spawnLever(machine), t.SpawnMoved);
+            bool changed = t.Last == null ? near : t.Last[HeaderSize + 12] != levers || t.Last[HeaderSize + 21] != fillAt || t.Last[HeaderSize + 22] != spawnAt ||
                 BitConverter.ToInt32(t.Last, HeaderSize + 13) != t.Knob || BitConverter.ToInt32(t.Last, HeaderSize + 17) != t.Spent;
-            if (now < t.NextAsk || !changed && (levers == 0 || now < t.Again)) return;
+            if (now < t.NextAsk || !changed && (levers == 0 && fillAt == 0 && spawnAt == 0 || now < t.Again)) return;
             if (levers != 0 && levers != t.Levers) Pulled++;
             t.Levers = levers;
             var data = new byte[AskSize];
@@ -324,6 +375,8 @@ namespace RetubedCoop
             data[HeaderSize + 12] = levers;
             BitConverter.GetBytes(t.Knob).CopyTo(data, HeaderSize + 13);
             BitConverter.GetBytes(t.Spent).CopyTo(data, HeaderSize + 17);
+            data[HeaderSize + 21] = fillAt;
+            data[HeaderSize + 22] = spawnAt;
             t.Last = data;
             t.NextAsk = now + 60;
             t.Again = now + 400;
@@ -340,6 +393,8 @@ namespace RetubedCoop
             t.Metal = BitConverter.ToInt32(data, HeaderSize + 8);
             t.Acked = BitConverter.ToUInt32(data, HeaderSize + 12) == t.Epoch ? BitConverter.ToInt32(data, HeaderSize + 16) : 0;
             t.Flags = data[HeaderSize + 20];
+            t.FillAt = data[HeaderSize + 23];
+            t.SpawnAt = data[HeaderSize + 24];
             t.Text = Encoding.UTF8.GetString(data, StateSize, data.Length - StateSize);
             if (t.Known && t.Fills != data[HeaderSize + 21]) ShowFill(t.Machine);
             if (t.Known && t.Spawns != data[HeaderSize + 22])

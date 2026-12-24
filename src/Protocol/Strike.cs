@@ -2,7 +2,7 @@ using System;
 
 namespace RetubedCoop
 {
-    internal enum StrikeKind : byte { Blunt, CutStart, Cut, Sever, CutEnd, Shove }
+    internal enum StrikeKind : byte { Blunt, CutStart, Cut, Sever, CutEnd, Shove, Lean }
 
     // One contact of a guest's own fist or weapon with an enemy the host simulates.
     // The guest's game measures it with its own physics. The host's game applies it.
@@ -19,7 +19,7 @@ namespace RetubedCoop
 
         private static bool Bound(float value, float limit) => Math.Abs(value) <= limit;
 
-        internal bool Valid => Target != 0 && Link < EnemySnapshot.LinkCount && Kind <= StrikeKind.Shove && Style <= 7 &&
+        internal bool Valid => Target != 0 && Link < EnemySnapshot.LinkCount && Kind <= StrikeKind.Lean && Style <= 7 &&
             Bound(X,10000) && Bound(Y,10000) && Bound(Z,10000) && Bound(Nx,1.1f) && Bound(Ny,1.1f) && Bound(Nz,1.1f) &&
             Bound(Vx,200) && Bound(Vy,200) && Bound(Vz,200) && Amount >= 0 && Amount <= 2000 && Push >= 0 && Push <= 200;
 

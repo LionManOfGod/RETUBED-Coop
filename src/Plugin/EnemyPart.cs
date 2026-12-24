@@ -14,7 +14,7 @@ namespace RetubedCoop
     {
         internal static Func<Strike, bool> Report;
         internal static CombatItems Items;
-        internal static int Reported, Blunts, Cuts, Shoves;
+        internal static int Reported, Blunts, Cuts, Shoves, Leans;
         internal ulong Target;
         internal byte Link;
         internal float Radius;
@@ -47,7 +47,7 @@ namespace RetubedCoop
         {
             if (Report == null || !Report(strike)) return;
             Reported++;
-            if (strike.Kind == StrikeKind.Blunt) Blunts++; else if (strike.Kind == StrikeKind.Shove) Shoves++; else Cuts++;
+            if (strike.Kind == StrikeKind.Blunt) Blunts++; else if (strike.Kind == StrikeKind.Shove) Shoves++; else if (strike.Kind == StrikeKind.Lean) Leans++; else Cuts++;
         }
 
         internal static void ReportBlunt(ulong target, byte link, BluntHitSummary hit)
@@ -70,6 +70,18 @@ namespace RetubedCoop
             strike.Style = (byte)(Fist(hitter) ? 1 : 0);
             Tell(strike);
             return true;
+        }
+
+        // A hand or a held thing that keeps pressing. The speed is what it would gain if the
+        // limb were not there.
+        internal static bool Presses(Rigidbody hitter) => hitter && !Handovers.Echo(hitter) && (hitter.GetComponent<HandCollider>() ||
+            hitter.GetComponentInParent<Interactable>() is { } item && item && (item.IsBeingHeld || item.IsBeingHeldCompound));
+
+        internal static void ReportLean(ulong target, byte link, Vector3 at, Vector3 along, float speed, Rigidbody hitter)
+        {
+            var strike = At(target, link, StrikeKind.Lean, at, along, along * speed, speed);
+            strike.Push = Mathf.Clamp(1 / Impact.Give(hitter, at, along), 0, 200);
+            Tell(strike);
         }
 
         private static bool Fist(Rigidbody hitter) => hitter.GetComponent<HandCollider>() ||

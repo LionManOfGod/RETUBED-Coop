@@ -18,7 +18,7 @@ namespace RetubedCoop
             AccessTools.FieldRefAccess<SosigBody, FMODUnity.EventReference>("cutStartSound");
         private static readonly System.Reflection.MethodInfo spray = AccessTools.Method(typeof(SosigLink), "StabVFX");
 
-        internal static float LastPush, LastMet;
+        internal static float LastPush, LastMet, LastLean;
         internal static bool Reaches(Sosig enemy, Strike strike, TrackedPose head)
         {
             var link = enemy.body.links[strike.Link];
@@ -62,6 +62,11 @@ namespace RetubedCoop
                     if (Handovers.Scripted) Debug.Log($"[Knock] Shove limb={strike.Link} met={strike.Amount:F2} mass={strike.Push:F2} against {limb.mass:F1} impulse={impulse:F2}.");
                     if (strike.Style != 0 && guest.Muscle > 0)
                         limb.AddForceAtPosition(normal * Impact.Extra(impulse, guest.Muscle, limb.mass, strike.Push), at, ForceMode.VelocityChange);
+                    break;
+                case StrikeKind.Lean:
+                    if (link.IsExploded || !link.rigidbody || link.rigidbody.isKinematic || strike.Push <= 0 || normal.sqrMagnitude < .5f) return;
+                    EnemyLean.Press(link.rigidbody, at, normal.normalized, strike.Amount, strike.Push);
+                    LastLean = strike.Amount * strike.Push;
                     break;
                 case StrikeKind.CutStart:
                     blade(link, .1f, .1f, velocity, normal, at, source, out summary);

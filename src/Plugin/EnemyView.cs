@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 namespace RetubedCoop
 {
     // Use only local rendering data. No prefab behaviour, colliders or AI are instantiated.
-    internal sealed class EnemyView : IDisposable
+    internal sealed partial class EnemyView : IDisposable
     {
         private readonly CombatItems items;
         private readonly GameObject root = new GameObject("Co-op enemy");
@@ -288,6 +288,7 @@ namespace RetubedCoop
             }
             if (initial) initialHead = bones[3].position;
             if ((bones[3].position - initialHead).sqrMagnitude > .0001f) moved = true;
+            Walk(state.Dead);
             UpdateOutfit(state);
             var bounds = skeleton.GetBounds();
             bounds.Expand(.6f);

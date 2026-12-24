@@ -14,6 +14,7 @@ namespace RetubedCoop
         private Interactable ammoMagazine;
         private long ammoAt, ammoStepAt;
         private int ammoStep, ammoMetal;
+        private float farthest;
 
         private Interactable EmptyMagazine()
         {
@@ -56,7 +57,9 @@ namespace RetubedCoop
                         Step("the host laid an empty magazine in");
                         return false;
                     case 1:
+                        farthest = Mathf.Max(farthest, Handovers.TrialHandles(ammo).Fill);
                         if (Handovers.Filled < 5) return false;
+                        if (farthest < .9f) throw new InvalidOperationException($"The lever only moved to {farthest:F2} here.");
                         if (ammoMagazine.GetComponent<Magazine>().RoundCount() < 4) throw new InvalidOperationException("No rounds went in. " + State());
                         Step("the guest's lever filled the host's magazine");
                         return false;
@@ -68,7 +71,16 @@ namespace RetubedCoop
                         if (Handovers.Charged == 0) return false;
                         Step("the guest's own magazine used the shared metal");
                         return false;
-                    default: return wait > 1500;
+                    default:
+                    {
+                        // Its own half pull, then the spring takes the lever back.
+                        float at = Handovers.TrialHandles(ammo).Fill;
+                        if (wait < 1000) return false;
+                        if (wait < 3000) { Handovers.TrialHaul(ammo, .6f); return false; }
+                        if (at > .05f) return false;
+                        Debug.Log($"[Terminal] PASS the lever followed the guest to {farthest:F2} and went back.");
+                        return true;
+                    }
                 }
             }
             var hand = player.RightInteractionHand;
@@ -109,9 +121,14 @@ namespace RetubedCoop
                     Step("the guest filled a magazine in its hand");
                     return false;
                 default:
-                    if (wait < 1500) return false;
+                {
+                    float at = Handovers.TrialHandles(ammo).Fill;
+                    if (farthest < .4f) { farthest = at; return false; }
+                    if (at > .05f) return false;
+                    Debug.Log($"[Terminal] PASS the guest saw the host's lever at {farthest:F2} and go back.");
                     Open(hand);
                     return true;
+                }
             }
         }
     }
