@@ -628,3 +628,21 @@ guest opposite options and compares every level.
   Held items are solid to the other player's items.
 - Hub characters follow the host's movements, and a guest's blows reach the
   host's character (packet 77). Talking and trading stay each player's own.
+
+## Shared guns, gear and knockback (0.9.0, protocol 79)
+
+- Both players can hold one gun. Free parts can be worked, both hands steer the
+  aim, and grabbing the spot a hand is on makes that hand let go. A hand slips
+  off once the gun is 25 cm from it.
+- Players can take items from each other's holsters and body.
+- A guest's fists, weapons and thrown items push enemies by the physics engine's
+  own rule: closing speed over the two effective inverse masses. Blades push
+  too, and Muscle Meat adds its extra. In a trial the guest's hammer gave 0.9
+  per m/s and the host's own 0.6 to 1.0, depending on where it landed.
+- Punches and melee weapons knock players back, from the other player and from
+  enemies (packet 79). The player takes off as fast as the struck part of an
+  enemy would, 10 kg. A held weapon counts 5 kg more for the hand behind it.
+- Options: Knockback (on), Comfort vignette (off), Melee damage between players (off).
+- The other player's gun shows the game's own muzzle effect.
+- A guest holds a real box before it is paid for. The host's box follows it.
+- Build 200599 has no airguns. The code treats one as a break-action gun, untested.

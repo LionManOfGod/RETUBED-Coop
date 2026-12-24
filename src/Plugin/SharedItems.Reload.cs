@@ -1,4 +1,5 @@
 using Footlong;
+using Footlong.FirearmModules;
 using UnityEngine;
 
 namespace RetubedCoop
@@ -54,23 +55,45 @@ namespace RetubedCoop
         private bool LoadRounds(Interactable weapon, Body gun, Interactable item)
         {
             var manual = gun.Control.Manual;
+            float reach = float.PositiveInfinity;
+            foreach (var chamber in Chambers(gun.Gun))
+                reach = Mathf.Min(reach,(item.transform.position-chamber.transform.position).sqrMagnitude);
+            if (reach > ManualGun.LoadReach*ManualGun.LoadReach) return false;
+            int count = LoadInto(gun.Gun,manual,item,Consume);
+            if (count == 0)
+            {
+                Debug.Log($"[Coop] Gun={gun.Lease.Id} had no room for {item.name} open={manual?.CanLoad}");
+                return false;
+            }
+            nextSend = 0;
+            Debug.Log($"[Coop] Guest loaded {count} into gun={gun.Lease.Id}");
+            return true;
+        }
+
+        internal static Chamber[] Chambers(FirearmBase gun) => gun is SelfLoadingFirearm ? One(gun) : ManualGun.Chambers(gun);
+
+        internal int LoadInto(FirearmBase gun, Interactable item, System.Action<Interactable> consume)
+        {
+            var manual = ManualGun.For(gun);
+            manual?.Begin();
+            return LoadInto(gun,manual,item,consume);
+        }
+
+        private static int LoadInto(FirearmBase gun, ManualGun manual, Interactable item, System.Action<Interactable> consume)
+        {
             Magazine tube = null;
             if (manual == null)
             {
-                if (gun.Gun.GetMagazineWells().Length != 0) return false;
-                foreach (var module in gun.Gun.GetInternalMagazines()) if (module?.Magazine) tube = module.Magazine;
-                if (!tube) return false;
+                if (gun.GetMagazineWells().Length != 0) return 0;
+                foreach (var module in gun.GetInternalMagazines()) if (module?.Magazine) tube = module.Magazine;
+                if (!tube) return 0;
             }
             bool Load(RoundData data) => manual != null ? manual.Load(data) : ManualGun.Load(tube,data);
-            float reach = float.PositiveInfinity;
-            foreach (var chamber in gun.Auto ? One(gun.Gun) : ManualGun.Chambers(gun.Gun))
-                reach = Mathf.Min(reach,(item.transform.position-chamber.transform.position).sqrMagnitude);
-            if (reach > ManualGun.LoadReach*ManualGun.LoadReach) return false;
             int count = 0;
             if (item.TryGetComponent<Round>(out var round))
             {
                 if (round.roundData?.def == null || !Load(new RoundData(round.roundData.def) { fired = round.roundData.fired })) count = 0;
-                else { Consume(item); count = 1; }
+                else { consume(item); count = 1; }
             }
             else if (item.GetComponent<StripperClip>() || item.GetComponent<RevolverSpeedloader>())
             {
@@ -83,14 +106,7 @@ namespace RetubedCoop
                         count++;
                     }
             }
-            if (count == 0)
-            {
-                Debug.Log($"[Coop] Gun={gun.Lease.Id} had no room for {item.name} open={manual?.CanLoad}");
-                return false;
-            }
-            nextSend = 0;
-            Debug.Log($"[Coop] Guest loaded {count} into gun={gun.Lease.Id}");
-            return true;
+            return count;
         }
 
         private bool InstallAccessory(Interactable weapon, Body gun, Interactable item, Body spare,

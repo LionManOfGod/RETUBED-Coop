@@ -186,10 +186,10 @@ namespace RetubedCoop
             this.player = player;
             this.guest = guest;
             this.targets = targets;
+            hands = player.gameObject.AddComponent<SharedHands>();
+            hands.Bind(player);
             if (guest)
             {
-                hands = player.gameObject.AddComponent<SharedHands>();
-                hands.Bind(player);
                 session.ItemReceived += Receive;
                 session.ItemConsumed += RetireLoose;
                 session.ItemShattered += Shatter;
@@ -755,6 +755,7 @@ namespace RetubedCoop
         {
             if (guest)
             {
+                UpdateStockHold();
                 expired.Clear();
                 foreach (var pair in views)
                 {
@@ -1255,6 +1256,8 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            PutBack(0);
+            PutBack(1);
             if (muscleHost == this) muscleHost = null;
             muscleHooks?.UnpatchSelf();
             PortGameEvents.Shot -= OnShot;

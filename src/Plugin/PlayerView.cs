@@ -532,6 +532,7 @@ namespace RetubedCoop
 
         private void SyncAppearance(Appearance state, float blend, HeldGunView[] hands)
         {
+            shown = state;
             if (Changed(state))
             {
                 for (int i=0; i<Appearance.Slots; i++) Dress(i, state.Worn[i]);

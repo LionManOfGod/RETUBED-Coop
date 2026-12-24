@@ -36,6 +36,7 @@ namespace RetubedCoop
         {
             bool closed = hand && (hand.GripInput || TrialGrip == side);
             if (!closed) { fist = default; return; }
+            if (helping.Exists(h => h.Side == side) || rejoin.Exists(r => r.Side == side)) { fist.Closed = fist.Asked = true; return; }
             if (!fist.Closed) { fist.Closed = true; fist.Since = now; }
             // The game's own grip comes first, and so does the one for small items.
             if (fist.Asked || now - fist.Since < 60) return;
@@ -47,6 +48,9 @@ namespace RetubedCoop
         {
             HeldSolid held = null;
             float best = HeldReach;
+            ulong wearer = 0;
+            byte gear = 0;
+            uint gearKind = 0;
             foreach (var solid in HeldSolid.All)
             {
                 if (!solid.Shown || !solid.Shown.gameObject.activeInHierarchy) continue;
@@ -55,8 +59,11 @@ namespace RetubedCoop
                 best = distance;
                 held = solid;
             }
+            if (held && Take(held, point, side, now)) return true;
+            float worn = held ? float.MaxValue : NearGear(point, PocketReach, out wearer, out gear, out gearKind);
             if (!guest)
             {
+                if (worn < float.MaxValue) { WantGear(wearer, gear, gearKind, side, now); return true; }
                 if (!held) return false;
                 AskToLetGo(held.Owner, held.Side, session.LocalId, side, now);
                 return true;
@@ -64,6 +71,7 @@ namespace RetubedCoop
             uint loose = 0, epoch = 0;
             float away = shared.Reach(point, held ? best : LooseReach, out uint id, out uint era);
             if (away < float.MaxValue) { loose = id; epoch = era; held = null; best = away; }
+            if (worn < away) { WantGear(wearer, gear, gearKind, side, now); return true; }
             float limit = held || loose != 0 ? Mathf.Min(best, WornReach) : WornReach;
             if (Enemies != null && Enemies.Worn(point, limit, out ulong enemy, out uint content))
             {
@@ -126,6 +134,7 @@ namespace RetubedCoop
             if (at < 0 || !item) return;
             var (_, requester, side, _) = wishes[at];
             wishes.RemoveAt(at);
+            if (((byte)side & Load) != 0 && requester == session.LocalId) { Insert(item, side); Passed++; return; }
             if (requester != session.LocalId)
             {
                 if (session.Tracks.ContainsKey(requester)) Offer(item, requester, (byte)side, now);
@@ -141,7 +150,7 @@ namespace RetubedCoop
             var place = hand.HoverPosition;
             if ((item.transform.position - place).sqrMagnitude > .3f * .3f) item.Root.transform.position += place - item.transform.position;
             if (item.Rigidbody && !item.Rigidbody.isKinematic) item.Rigidbody.linearVelocity = item.Rigidbody.angularVelocity = Vector3.zero;
-            hand.ForceGrab(item.Root, null, InteractionHand.GrabInput.Grip);
+            Grasp(hand, item, side, now);
             Passed++;
             Debug.Log($"[Hand] Took {item.name} from player={owner}.");
         }
@@ -153,6 +162,11 @@ namespace RetubedCoop
             {
                 ulong from = BitConverter.ToUInt64(data, HeaderSize);
                 if (from != session.LocalId) AskToLetGo(from, (Side)data[HeaderSize + 8], owner, (Side)data[HeaderSize + 9], now);
+                return true;
+            }
+            if (command == AskGear && data.Length == HeaderSize + 14)
+            {
+                AskForGear(BitConverter.ToUInt64(data, HeaderSize), data[HeaderSize + 8], PosePacket.Read(data, HeaderSize + 9), owner, (Side)data[HeaderSize + 13], now);
                 return true;
             }
             if (command != Stripped || data.Length != HeaderSize + 13) return false;
@@ -180,6 +194,7 @@ namespace RetubedCoop
         private void UpdateReach(long now)
         {
             ReachOut(now);
+            UpdateGrip(now);
             foreach (var (item, owner) in arrived) Pass(item, owner, now);
             arrived.Clear();
             for (int i = fallen.Count - 1; i >= 0; i--)

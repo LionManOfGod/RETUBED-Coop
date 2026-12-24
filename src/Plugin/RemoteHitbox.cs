@@ -9,6 +9,7 @@ namespace RetubedCoop
     internal sealed class RemoteHitbox : PlayerHitbox, IGetHit
     {
         private RemoteTarget owner;
+        internal RemoteTarget Owner => owner;
         private float multiplier;
         private Collider hitVolume;
         private PlayerHitbox.SubHitbox[] regions;

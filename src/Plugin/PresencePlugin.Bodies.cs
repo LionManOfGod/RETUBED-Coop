@@ -77,7 +77,9 @@ namespace RetubedCoop
         // two people who walk together share the push and neither is thrown around.
         private void Bump(ref Vector3 velocity)
         {
-            if (session == null || !player || !player.Head || appliedPhase != Life.Standing) return;
+            if (session == null || !player || !player.Head || appliedPhase != Life.Standing) { thrown = Vector3.zero; return; }
+            velocity += TakeKnock();
+            var before = velocity;
             var own = player.Head.position;
             foreach (var entry in session.Tracks)
             {
@@ -85,6 +87,7 @@ namespace RetubedCoop
                 var head = entry.Value.Latest.Head;
                 velocity = Separate(velocity, own - new Vector3(head.X, head.Y, head.Z));
             }
+            Moved((velocity - before).magnitude);
         }
 
         internal const float Shoulder = .5f;
@@ -113,6 +116,7 @@ namespace RetubedCoop
             bumping = new Harmony("lionmanofgod.coop.bump");
             bumping.Patch(AccessTools.Method(typeof(RaycastCharacterController), nameof(RaycastCharacterController.UpdateVelocity)),
                 postfix: new HarmonyMethod(typeof(PresencePlugin), nameof(AfterVelocity)));
+            PatchBlows();
         }
 
         private bool CanRescue(ulong id) => guest

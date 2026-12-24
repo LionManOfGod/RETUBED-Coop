@@ -19,9 +19,13 @@ namespace RetubedCoop
         private void OpenEvents()
         {
             session.Wounded += OnWound;
+            session.Knocked += OnKnock;
             if (handovers != null)
             {
                 handovers.Enemies = enemies;
+                handovers.Views = viewsByPlayer;
+                handovers.Down = id => BodyFor(id) != null;
+                handovers.TakeOff = (index, content) => appearance?.TakeOff(index, content);
                 handovers.TrialHurt = id => targets[id].RecordHit(targets[id].Id, .5f);
             }
             if (gunTrial != null) gunTrial.Enemies = enemies;
@@ -29,7 +33,8 @@ namespace RetubedCoop
             sounds = new SoundRelay(session, player, shared, enemies, guest,
                 (id, part) => avatars.TryGetValue(id, out var markers) && part <= markers.Length ? markers[part - 1] : null,
                 (id, side) => guns.TryGetValue(id, out var pair) && session.Tracks.TryGetValue(id, out var track) &&
-                    pair[side].Fire(side == 0 ? track.Latest.LeftGun : track.Latest.RightGun));
+                    pair[side].Fire(),
+                (id, side, cue) => { if (guns.TryGetValue(id, out var pair)) pair[side].Flash(cue); });
         }
 
         private void CloseEvents()
@@ -38,7 +43,7 @@ namespace RetubedCoop
             sounds = null;
             hubActors?.Dispose();
             hubActors = null;
-            if (session != null) session.Wounded -= OnWound;
+            if (session != null) { session.Wounded -= OnWound; session.Knocked -= OnKnock; }
             wounds.Clear();
             arriving.Clear();
         }

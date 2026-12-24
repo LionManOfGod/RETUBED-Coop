@@ -31,9 +31,10 @@ namespace RetubedCoop
         internal static int Sent, Played, Skipped, Shots;
 
         internal SoundRelay(PoseSession session, Player player, SharedItems shared, EnemyReplication enemies, bool guest,
-            Func<ulong, int, Transform> part, Func<ulong, int, bool> fire)
+            Func<ulong, int, Transform> part, Func<ulong, int, bool> fire, Action<ulong, int, SoundCue> flash)
         {
             this.session = session;
+            this.flash = flash;
             this.player = player;
             this.shared = shared;
             this.enemies = enemies;
@@ -44,6 +45,8 @@ namespace RetubedCoop
             active = this;
             patch.Patch(AccessTools.Method(typeof(global::Audio), nameof(global::Audio.PlaySound), new[] { typeof(EventReference), typeof(SoundParams) }),
                 postfix: new HarmonyMethod(typeof(SoundRelay), nameof(AfterSound)));
+            patch.Patch(AccessTools.Method(typeof(MuzzleFlashManager), nameof(MuzzleFlashManager.CreateMuzzleFlash), new[] { typeof(MuzzleVFXProfile), typeof(Transform), typeof(float), typeof(float) }),
+                postfix: new HarmonyMethod(typeof(SoundRelay), nameof(Flashed)));
             session.SoundReceived += Receive;
         }
 
@@ -162,8 +165,32 @@ namespace RetubedCoop
             return true;
         }
 
+        // The effect at the muzzle, or at the end of what is screwed onto it.
+        private readonly Action<ulong, int, SoundCue> flash;
+        private static void Flashed(MuzzleVFXProfile __0, Transform __1, float __2, float __3)
+        {
+            try { active?.Flash(__0, __1, __2, __3); }
+            catch (Exception error) { Debug.LogWarning("[Sound] " + error.Message); }
+        }
+
+        private void Flash(MuzzleVFXProfile profile, Transform muzzle, float smoke, float strength)
+        {
+            if (!profile || !muzzle || session.Tracks.Count == 0) return;
+            var gun = muzzle.GetComponentInParent<FirearmBase>();
+            byte side = gun && HeldGunView.Held(player.LeftInteractionHand) == gun ? (byte)2 : gun && HeldGunView.Held(player.RightInteractionHand) == gun ? (byte)3 : (byte)0;
+            if (side == 0) return;
+            var at = gun.transform.InverseTransformPoint(muzzle.position);
+            var turn = Quaternion.Inverse(gun.transform.rotation) * muzzle.rotation;
+            session.PublishSound(new SoundCue
+            {
+                Kind = CueKind.Flash, Part = side, A = 1, X = at.x, Y = at.y, Z = at.z, First = smoke, Second = strength, Speech = profile.name,
+                Parameters = new[] { ("x", turn.x), ("y", turn.y), ("z", turn.z), ("w", turn.w) }
+            }, true);
+        }
+
         private void Receive(ulong from, SoundCue cue)
         {
+            if (cue.Kind == CueKind.Flash) { if (cue.Part >= 2) flash(from, cue.Part - 2, cue); return; }
             var id = new FMOD.GUID { Data1 = cue.A, Data2 = cue.B, Data3 = cue.C, Data4 = cue.D };
             var at = new Vector3(cue.X, cue.Y, cue.Z);
             float now = Time.unscaledTime;

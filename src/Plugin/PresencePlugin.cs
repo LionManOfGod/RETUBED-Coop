@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.8.0")]
+    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.9.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -235,6 +235,7 @@ namespace RetubedCoop
                 smoke = Environment.GetEnvironmentVariable("RETUBED_COOP_SMOKE") == "1";
                 pair = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_PAIR") == "1";
                 ShuffleRequirement.Verify();
+                BindOptions();
                 PatchBump();
                 if (smoke)
                 {
@@ -736,11 +737,11 @@ namespace RetubedCoop
                                 healingTrial = new HealingTrial(session, shared, guest, player);
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EFFECTS") == "1")
                                 effectTrial = new EffectTrial(session,shared,guest,player);
-                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs" or "handover" or "things" or "together")
+                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs" or "handover" or "things" or "together" or "grip" or "gear" or "knock")
                                 gunTrial = new GunTrial(session,shared,guest,player);
                             handovers?.Dispose();
-                            handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest, !smoke || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "handover" or "things" or "together",
-                                (id, record, at) => orders?.CreditExtraction(id, record, at, null, false), campaign.Doors, !smoke && realHub || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "things" or "together");
+                            handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest, !smoke || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "handover" or "things" or "together" or "grip" or "gear" or "knock",
+                                (id, record, at) => orders?.CreditExtraction(id, record, at, null, false), campaign.Doors, !smoke && realHub || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "things" or "together" or "grip" or "gear" or "knock");
                             if (gunTrial != null) { gunTrial.Handovers = handovers; gunTrial.Doors = campaign.Doors; }
                             storage?.BeginFacility();
                             if (smoke) FieldVendos.Census(session,items,guest);
@@ -924,9 +925,9 @@ namespace RetubedCoop
                                 var lh = player.LeftInteractionHand;
                                 var rh = player.RightInteractionHand;
                                 bool active = appliedPhase == Life.Standing;
-                                bool gripLeft = active && helpingHand != Side.Left && lh.GripInput && !lh.IsHoldingSomething;
-                                bool gripRight = active && helpingHand != Side.Right && rh.GripInput && !rh.IsHoldingSomething;
-                                if (inventoryTrial && inventoryShared != 0) { frame = InventoryPose(frame); gripRight = inventoryPressed && !(realGiveTrial && rh.IsHoldingSomething); gripLeft = boxPull; }
+                                bool gripLeft = active && helpingHand != Side.Left && lh.GripInput && (!lh.IsHoldingSomething || shared.HoldsStock(Side.Left));
+                                bool gripRight = active && helpingHand != Side.Right && rh.GripInput && (!rh.IsHoldingSomething || shared.HoldsStock(Side.Right));
+                                if (inventoryTrial && inventoryShared != 0) { frame = InventoryPose(frame); gripRight = inventoryPressed && !(realGiveTrial && rh.IsHoldingSomething && !shared.HoldsStock(Side.Right)); gripLeft = boxPull; }
                                 if (OwnSaves.Active && !session.Sandbox)
                                     shared.Unbox(frame, ref gripLeft, ref gripRight, active && lh.TriggerInputRaw && !lh.IsHoldingSomething,
                                         active && rh.TriggerInputRaw && !rh.IsHoldingSomething, now);

@@ -38,6 +38,10 @@ namespace RetubedCoop
         private static Action<T,float> Setter<T>(string name) =>
             (Action<T,float>)AccessTools.PropertySetter(typeof(T),name).CreateDelegate(typeof(Action<T,float>));
 
+        // An airgun breaks open like a shotgun.
+        private static bool Breaks(BreachLoadingFirearm gun) => gun.breachLoadingType <= BreachLoadingFirearm.BreachLoadingTypes.Derringer ||
+            gun.breachLoadingType == BreachLoadingFirearm.BreachLoadingTypes.Airgun;
+
         internal readonly FirearmBase Gun;
         private readonly Revolver revolver;
         private readonly BoltActionFirearm bolt;
@@ -50,7 +54,7 @@ namespace RetubedCoop
         internal float Pressure { get; private set; }
         internal bool Open => open;
         // Gate-loaded and top-break revolvers have no native open position.
-        private bool Tips => breech && (breech.breachLoadingType <= BreachLoadingFirearm.BreachLoadingTypes.Derringer ||
+        private bool Tips => breech && (Breaks(breech) ||
             breech.breachLoadingType == BreachLoadingFirearm.BreachLoadingTypes.DerringerLinearBarrel);
         internal float Shown => Tips ? tilt : revolver && !revolver.Cylinder.HasCrane ? (open ? 1 : 0) : Progress(Gun);
 
@@ -66,7 +70,6 @@ namespace RetubedCoop
         internal static bool Supports(FirearmBase gun)
         {
             if (!(gun is Revolver || gun is BoltActionFirearm || gun is BreachLoadingFirearm)) return false;
-            if (gun is BreachLoadingFirearm b && b.breachLoadingType == BreachLoadingFirearm.BreachLoadingTypes.Airgun) return false;
             var barrels = gun.GetBarrels();
             return barrels.Length > 0 && barrels[0]?.MuzzleTransform && Chambers(gun).All(c => c != null && c.transform);
         }
@@ -79,7 +82,7 @@ namespace RetubedCoop
         internal static VirtualRigidbody BarrelBody(FirearmBase gun)
         {
             if (!(gun is BreachLoadingFirearm b)) return null;
-            if (b.breachLoadingType <= BreachLoadingFirearm.BreachLoadingTypes.Derringer && b.breakActionHinge?.Joint)
+            if (Breaks(b) && b.breakActionHinge?.Joint)
                 return b.breakActionHinge.Joint.virtualRigidbody;
             return b.breachLoadingType == BreachLoadingFirearm.BreachLoadingTypes.DerringerLinearBarrel ?
                 sliderBody(b.derringerLinearBarrel) : null;
@@ -106,7 +109,7 @@ namespace RetubedCoop
             if (gun is Revolver r) return Mathf.Clamp01(r.Cylinder.cranePosNrm);
             if (gun is BreachLoadingFirearm g)
             {
-                if (g.breachLoadingType <= BreachLoadingFirearm.BreachLoadingTypes.Derringer && g.breakActionHinge != null)
+                if (Breaks(g) && g.breakActionHinge != null)
                     return g.breakActionHinge.Locked ? 0 : Mathf.Clamp01(g.breakActionHinge.HingePosNrm);
                 return g.IsActionOpen() ? 1 : 0;
             }
@@ -145,7 +148,7 @@ namespace RetubedCoop
                 amount = r.Cylinder.CraneRotation;
             }
             else if (gun is BreachLoadingFirearm g && g.breakActionHinge?.Joint &&
-                g.breachLoadingType <= BreachLoadingFirearm.BreachLoadingTypes.Derringer)
+                Breaks(g))
             {
                 part = g.breakActionHinge.Joint.transform;
                 var hinge = part.GetComponent<HingeJoint>();
@@ -253,6 +256,7 @@ namespace RetubedCoop
             {
                 case BreachLoadingFirearm.BreachLoadingTypes.BreakAction:
                 case BreachLoadingFirearm.BreachLoadingTypes.Derringer:
+                case BreachLoadingFirearm.BreachLoadingTypes.Airgun:
                     // An unlatched barrel is a second physics body that swings shut on
                     // a held gun. Keep the latch and only show the barrel tipped.
                     var hinge = breech.breakActionHinge;

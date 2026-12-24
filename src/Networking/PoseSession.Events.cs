@@ -61,7 +61,7 @@ namespace RetubedCoop
             if (host == null)
             {
                 Buffer.BlockCopy(incoming,0,cuePacket,0,length);
-                Tell(cuePacket,length,player,cue.Kind == CueKind.Gunshot);
+                Tell(cuePacket,length,player,cue.Kind is CueKind.Gunshot or CueKind.Flash);
             }
             SoundReceived?.Invoke(player,cue);
             return true;

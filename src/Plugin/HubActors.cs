@@ -159,6 +159,7 @@ namespace RetubedCoop
         {
             if (!Ours(__instance, out ulong id)) return true;
             EnemyPart.ReportBlunt(id, Index(__instance), __0);
+            EnemyPart.ReportShove(id, Index(__instance), __0.position, __0.normal, __instance.transform.position, __0.relativeVelocity, __0.rigidbody);
             Forwarded++;
             return false;
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Footlong;
 using Footlong.AI;
 using Footlong.Content;
@@ -14,8 +15,7 @@ namespace RetubedCoop
         private Transform root, slide;
         private float stroke;
         private Vector3 swing;
-        private Light flash;
-        private float flashEnd, kick, shown;
+        private float kick, shown;
         private bool cycles;
         internal Transform Root => root;
         // Another player's gun has a body here. This player's own reflection has none.
@@ -66,29 +66,37 @@ namespace RetubedCoop
         }
 
         // A shot is over before the next pose arrives, so the slide is thrown back here.
-        internal bool Fire(HeldGun state)
+        internal bool Fire()
         {
             if (!root) return false;
-            if (!flash)
-            {
-                flash = new GameObject("Muzzle flash").AddComponent<Light>();
-                flash.transform.SetParent(root, false);
-                flash.color = new Color(1, .62f, .18f);
-                flash.intensity = 5;
-                flash.range = 2;
-            }
-            var inverse = Quaternion.Inverse(new Quaternion(state.Root.Qx, state.Root.Qy, state.Root.Qz, state.Root.Qw));
-            flash.transform.localPosition = inverse * new Vector3(state.Muzzle.X - state.Root.X, state.Muzzle.Y - state.Root.Y, state.Muzzle.Z - state.Root.Z);
-            flash.enabled = true;
-            flashEnd = Time.unscaledTime + .065f;
             if (cycles) kick = 1;
             Shots++;
             return true;
         }
 
+        // The game's own effect, as the shooter's gun made it.
+        private Transform muzzle;
+        internal static int Flashes;
+        internal void Flash(SoundCue cue)
+        {
+            if (!root || !Singleton<MuzzleFlashManager>.I || cue.Parameters.Length != 4) return;
+            var profile = Resources.FindObjectsOfTypeAll<MuzzleVFXProfile>().FirstOrDefault(p => p.name == cue.Speech);
+            if (!profile) return;
+            if (!muzzle)
+            {
+                muzzle = new GameObject("Muzzle").transform;
+                muzzle.SetParent(root, false);
+            }
+            var turn = cue.Parameters;
+            muzzle.localPosition = Vector3.ClampMagnitude(new Vector3(cue.X, cue.Y, cue.Z), 3);
+            muzzle.localRotation = new Quaternion(turn[0].Value, turn[1].Value, turn[2].Value, turn[3].Value).normalized;
+            Singleton<MuzzleFlashManager>.I.CreateMuzzleFlash(profile, muzzle, Mathf.Clamp01(cue.First), Mathf.Clamp01(cue.Second));
+            Flashes++;
+            if (Handovers.Scripted) Debug.Log($"[Hand] Muzzle effect {profile.name} smoke={cue.First:F2} flash={cue.Second:F2}.");
+        }
+
         private void Animate(byte bolt)
         {
-            if (flash && flash.enabled && Time.unscaledTime >= flashEnd) flash.enabled = false;
             kick = Mathf.MoveTowards(kick, 0, Time.unscaledDeltaTime * 14);
             float back = Mathf.Max(kick, bolt / (float)HeldGun.BoltSteps);
             if (!slide || back == shown) return;
@@ -147,7 +155,7 @@ namespace RetubedCoop
             HeldSolid.Drop(ref solid);
             if (root) UnityEngine.Object.Destroy(root.gameObject);
             root = slide = null;
-            flash = null;
+            muzzle = null;
             kick = 0;
             shown = 0;
             handle?.Release();

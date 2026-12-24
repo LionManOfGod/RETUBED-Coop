@@ -88,11 +88,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of LionMan Coop and Facility Shuffle can connect.
-Version 0.8.0 uses network protocol 78.
+Version 0.9.0 uses network protocol 79.
 
 ## Playing together
 
-These are new in 0.8.0. They still need checking on two headset PCs.
+These came with 0.8.0 and 0.9.0. They still need checking on two headset PCs.
 
 - **Fighting** — A guest's punches and melee weapons hit enemies.
 - **Bodies** — Players bump into each other. A downed player sees their own body on the ground.
@@ -100,10 +100,15 @@ These are new in 0.8.0. They still need checking on two headset PCs.
   figure in their wrist menu.
 - **Sounds** — A guest hears enemies talk and get hit, impacts and the host's handling sounds. The
   host hears the guest's shots, reloads, grabs and impacts. Menu sounds stay private.
-- **Guns** — Your friend's gun shows a muzzle flash and its moving slide or bolt.
+- **Guns** — Your friend's gun shows the game's muzzle flash and its moving slide or bolt.
 - **Arrivals** — The respawner plays its burst and sound when the other player arrives.
-- **Items** — Grip an item in your friend's hand to take it. Holstered and worn items are off
-  limits. A held item is solid to the other player's items.
+- **Items** — Take items from your friend's hands, holsters and body. A held item is solid
+  to the other player's items.
+- **Shared guns** — You can both hold one gun and work its slide, magazine and grips. Both of
+  you steer the aim. Grab the spot your friend holds, or pull hard, and they lose their grip.
+- **Knockback** — Punches and melee weapons knock players back, from each other and from
+  enemies. The mod's settings can turn it off, add a comfort vignette, or let your melee
+  hurt each other.
 - **Packs** — A guest can grab a dropped pack by any part of it. A guest can also pull a pack or
   hat off an enemy where the game allows that.
 - **Hub characters** — They move as they do in the host's game, and a guest's punches reach

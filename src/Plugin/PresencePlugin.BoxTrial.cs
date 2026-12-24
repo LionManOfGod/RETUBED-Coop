@@ -135,6 +135,7 @@ namespace RetubedCoop
                     break;
                 case 62:
                     if (!stores.TrialScan(stores.TrialTill(), boxId, out boxLeft)) return;
+                    if (realHub && SharedItems.RealBoxes == 0) throw new InvalidOperationException("The guest never held the real unpaid box.");
                     InventoryStep(realHub ? 70 : 63, now, realHub ? 0 : 1800, "scanned the box");
                     break;
                 case 63:

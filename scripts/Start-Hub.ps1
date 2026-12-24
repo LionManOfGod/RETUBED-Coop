@@ -853,7 +853,7 @@ try {
                     !(Select-String -LiteralPath $path -SimpleMatch '[Guns] PASS guest worked ' -Quiet)) {
                     throw "Manual gun trial failed in $path"
                 }
-                if ($env:RETUBED_COOP_TRIAL_GUNS -in 'packs','handover','together' -and !(Select-String -LiteralPath $path -SimpleMatch '[Hand] PASS ' -Quiet)) {
+                if ($env:RETUBED_COOP_TRIAL_GUNS -in 'packs','handover','together','grip','gear','knock' -and !(Select-String -LiteralPath $path -SimpleMatch '[Hand] PASS ' -Quiet)) {
                     throw "Pack trial failed in $path"
                 }
                 if ($env:RETUBED_COOP_TRIAL_CARD -eq '1' -and

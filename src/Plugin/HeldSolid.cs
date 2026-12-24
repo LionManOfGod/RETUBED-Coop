@@ -18,6 +18,8 @@ namespace RetubedCoop
         // Set when the host's game has it as a shared item.
         internal uint Item, Epoch;
         internal Transform Shown { get; private set; }
+        internal Transform Template { get; private set; }
+        internal FirearmBase Gun { get; private set; }
         private Collider[] shapes;
         private readonly List<(Collider Mine, Collider Other, Interactable Item)> passing = new List<(Collider, Collider, Interactable)>();
 
@@ -28,6 +30,8 @@ namespace RetubedCoop
             foreach (var part in solid.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = Layer;
             var held = solid.gameObject.AddComponent<HeldSolid>();
             held.Shown = shown;
+            held.Template = template;
+            held.Gun = template.GetComponent<FirearmBase>();
             held.Owner = owner;
             held.Side = side;
             held.shapes = solid.GetComponentsInChildren<Collider>(true);

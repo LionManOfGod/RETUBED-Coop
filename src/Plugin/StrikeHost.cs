@@ -18,6 +18,7 @@ namespace RetubedCoop
             AccessTools.FieldRefAccess<SosigBody, FMODUnity.EventReference>("cutStartSound");
         private static readonly System.Reflection.MethodInfo spray = AccessTools.Method(typeof(SosigLink), "StabVFX");
 
+        internal static float LastPush, LastMet;
         internal static bool Reaches(Sosig enemy, Strike strike, TrackedPose head)
         {
             var link = enemy.body.links[strike.Link];
@@ -50,8 +51,17 @@ namespace RetubedCoop
                         hitCollider = link.collider, position = at, normal = normal, relativeVelocity = velocity,
                         strength = strike.Amount, soundClass = (MeleeWeapon.BluntSoundClass)Mathf.Min(strike.Style, 3)
                     });
-                    if (!link.IsExploded && link.rigidbody && !link.rigidbody.isKinematic)
-                        link.rigidbody.AddForceAtPosition(-normal * strike.Push, at, ForceMode.Impulse);
+                    break;
+                case StrikeKind.Shove:
+                    var limb = link.rigidbody;
+                    if (link.IsExploded || !limb || limb.isKinematic || strike.Push <= 0) return;
+                    float impulse = strike.Amount / (1 / strike.Push + Impact.Give(limb, at, normal));
+                    limb.AddForceAtPosition(normal * impulse, at, ForceMode.Impulse);
+                    LastPush = impulse;
+                    LastMet = strike.Amount;
+                    if (Handovers.Scripted) Debug.Log($"[Knock] Shove limb={strike.Link} met={strike.Amount:F2} mass={strike.Push:F2} against {limb.mass:F1} impulse={impulse:F2}.");
+                    if (strike.Style != 0 && guest.Muscle > 0)
+                        limb.AddForceAtPosition(normal * Impact.Extra(impulse, guest.Muscle, limb.mass, strike.Push), at, ForceMode.VelocityChange);
                     break;
                 case StrikeKind.CutStart:
                     blade(link, .1f, .1f, velocity, normal, at, source, out summary);

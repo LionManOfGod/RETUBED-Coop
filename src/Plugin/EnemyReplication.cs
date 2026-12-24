@@ -51,7 +51,11 @@ namespace RetubedCoop
             Sosig struck = null;
             foreach (var entry in sources) if (entry.Value.Id == strike.Target) { struck = entry.Key; break; }
             if (!struck) struck = Other?.Invoke(strike.Target);
-            if (!struck || !struck.body || !StrikeHost.Reaches(struck, strike, session.Tracks[player].Latest.Head)) return;
+            if (!struck || !struck.body || !StrikeHost.Reaches(struck, strike, session.Tracks[player].Latest.Head))
+            {
+                Debug.Log($"[Coop] A guest's {strike.Kind} missed. known={(bool)struck} at=({strike.X:F2},{strike.Y:F2},{strike.Z:F2}) limb={(struck && struck.body ? struck.body.links[strike.Link].transform.position : default)}");
+                return;
+            }
             StrikeHost.Apply(struck, strike, target, items);
             Struck++;
         }
@@ -80,6 +84,7 @@ namespace RetubedCoop
             }
             return enemy != 0;
         }
+        internal IEnumerable<RemoteTarget> TrialTargets => targets.Values;
         internal string TrialCount => $"{views.Count}/{sources.Count}/{string.Join(",", session.Enemies.Values.Select(v => v.Latest.Links[1].X.ToString("F0") + ":" + v.Latest.Links[1].Z.ToString("F0")))}";
         internal string TrialNear(Vector3 near)
         {

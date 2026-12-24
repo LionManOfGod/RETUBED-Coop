@@ -241,7 +241,13 @@ namespace RetubedCoop
         private bool Reported(Guid id, ulong owner, byte[] data, Guid gift, long now)
         {
             byte command = data[PoseSize];
-            if (command is AskFrom or Stripped)
+            if (command >= GripOn && command <= LoadYes && data.Length == GripSize)
+            {
+                session.AnswerLoan(id, LoanState.Settled);
+                Relay(owner, data, now);
+                return true;
+            }
+            if (command is AskFrom or Stripped or AskGear)
             {
                 session.AnswerLoan(id, LoanState.Settled);
                 Reaching(owner, data, now);

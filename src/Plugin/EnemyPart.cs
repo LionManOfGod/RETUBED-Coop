@@ -14,7 +14,7 @@ namespace RetubedCoop
     {
         internal static Func<Strike, bool> Report;
         internal static CombatItems Items;
-        internal static int Reported, Blunts, Cuts;
+        internal static int Reported, Blunts, Cuts, Shoves;
         internal ulong Target;
         internal byte Link;
         internal float Radius;
@@ -47,7 +47,7 @@ namespace RetubedCoop
         {
             if (Report == null || !Report(strike)) return;
             Reported++;
-            if (strike.Kind == StrikeKind.Blunt) Blunts++; else Cuts++;
+            if (strike.Kind == StrikeKind.Blunt) Blunts++; else if (strike.Kind == StrikeKind.Shove) Shoves++; else Cuts++;
         }
 
         internal static void ReportBlunt(ulong target, byte link, BluntHitSummary hit)
@@ -55,10 +55,24 @@ namespace RetubedCoop
             var strike = At(target, link, StrikeKind.Blunt, hit.position, hit.normal, hit.relativeVelocity, hit.strength);
             strike.Style = (byte)hit.soundClass;
             if (hit.soundClass != MeleeWeapon.BluntSoundClass.Punch) strike.Weapon = WeaponId(hit.collider);
-            // The enemy here cannot be moved, so the shove goes along.
-            strike.Push = Mathf.Clamp(Mathf.Abs(Vector3.Dot(hit.normal, hit.relativeVelocity)) * (hit.rigidbody ? hit.rigidbody.mass : 1), 0, 60);
             Tell(strike);
         }
+
+        // Which way the limb is pushed, how fast the two met, and the mass behind it.
+        internal static bool ReportShove(ulong target, byte link, Vector3 at, Vector3 normal, Vector3 middle, Vector3 velocity, Rigidbody hitter)
+        {
+            if (Vector3.Dot(normal, middle - at) < 0) normal = -normal;
+            float speed = Mathf.Abs(Vector3.Dot(normal, velocity));
+            if (speed < .3f || !hitter) return false;
+            var strike = At(target, link, StrikeKind.Shove, at, normal, velocity, speed);
+            strike.Push = Mathf.Clamp(1 / Impact.Give(hitter, at, normal), 0, 200);
+            strike.Style = (byte)(Fist(hitter) ? 1 : 0);
+            Tell(strike);
+            return true;
+        }
+
+        private static bool Fist(Rigidbody hitter) => hitter.GetComponent<HandCollider>() ||
+            hitter.TryGetComponent<Interactable>(out var item) && item.IsBeingHeld && hitter.GetComponentInChildren<MeleeWeapon>() is { } weapon && weapon && !weapon.IsCutting;
 
         // SosigLink.UpdateCut keeps the same tally of how deep and how far a blade went.
         internal sealed class CutLog

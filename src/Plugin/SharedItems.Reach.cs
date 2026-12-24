@@ -16,6 +16,19 @@ namespace RetubedCoop
             if (root && root.IsBeingHeld) root.ForceDrop();
         }
 
+        // Host: takes an item out of this player's hands so that somebody else can have it.
+        internal bool LetGo(Interactable item)
+        {
+            DropWhole(player, item);
+            Register(item, true);
+            if (!bodies.TryGetValue(item, out var body)) return false;
+            body.Lease.Release();
+            return true;
+        }
+
+        internal void RestHand(Side side, GrabPoint point, Transform template, Vector3 offset, Quaternion rotation) =>
+            hands.Hold(side, point, template, offset, rotation, 0);
+
         // A hand whose item was taken must open before it can pick anything up again.
         internal void OpenHand(Side side)
         {

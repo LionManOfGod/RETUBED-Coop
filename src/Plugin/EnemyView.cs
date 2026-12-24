@@ -122,6 +122,9 @@ namespace RetubedCoop
                 part.Target = target;
                 part.Link = (byte)i;
                 part.Radius = link.collider.radius;
+                var shove = limb.gameObject.AddComponent<EnemyShove>();
+                shove.Target = target;
+                shove.Link = (byte)i;
                 Solid.Coat(shape, Solid.Surface(link.gameObject));
                 limb.gameObject.SetActive(true);
                 limbs[i] = limb;

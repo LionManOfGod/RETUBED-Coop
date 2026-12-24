@@ -11,6 +11,7 @@ static partial class Program
     {
         BoltSteps();
         StrikeReports();
+        Knocks();
         SoundCues();
         SharedWounds();
         HostPick();
@@ -60,7 +61,7 @@ static partial class Program
         host.Pump(20);
         var sent = new Strike
         {
-            Target = 0x1122334455667788, Link = 3, Style = 7, Kind = StrikeKind.CutEnd, Weapon = 0x89abcdef,
+            Target = 0x1122334455667788, Link = 3, Style = 7, Kind = StrikeKind.Shove, Weapon = 0x89abcdef,
             X = 1, Y = -2, Z = 3, Nx = .25f, Ny = -.5f, Nz = 1, Vx = 4, Vy = -5, Vz = 6, Amount = 7.5f, Push = 8
         };
         long accepted = host.Accepted;
@@ -94,7 +95,7 @@ static partial class Program
         Bad(s => { s.Push = -1; return s; });
         Bad(s => { s.Link = EnemySnapshot.LinkCount; return s; });
         Bad(s => { s.Target = 0; return s; });
-        Bad(s => { s.Kind = StrikeKind.CutEnd+1; return s; });
+        Bad(s => { s.Kind = StrikeKind.Shove+1; return s; });
         Bad(s => { s.Style = 8; return s; });
 
         var raw = new byte[Strike.Size];
@@ -135,6 +136,59 @@ static partial class Program
         // A restart is only recognised once the old count is 512 or more ahead.
         Check(window.Admit(1) && !window.Admit(1) && window.Admit(2) && window.Admit(3),"restart from one");
         Console.WriteLine("PASS guest strikes once each, every field, bad values, source and event window");
+    }
+
+    static void Knocks()
+    {
+        var key = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(key,1,bind);
+        using var a = new PoseSession(key,1,bind,host.LocalEndpoint);
+        using var b = new PoseSession(key,1,bind,host.LocalEndpoint);
+        var all = new[] {host,a,b};
+        var got = new List<(int Who, ulong From, Knock Knock)>();
+        for (int i = 0; i < 3; i++) { int who = i; all[i].Knocked += (from,knock) => got.Add((who,from,knock)); }
+        long now = 0;
+        void Run()
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                now += 40;
+                foreach (var one in all) { one.Publish(Frame((uint)now,(uint)now)); one.Pump(now); }
+                Thread.Sleep(5);
+            }
+        }
+        Run();
+        var hit = new Knock { Victim = b.LocalId, Kind = KnockKind.Player, Sound = 3, X = 1, Y = -2, Z = .5f, Ix = 30, Iy = -4, Iz = 5, Strength = 6, Damage = 7 };
+        Check(a.PublishKnock(hit),"knock");
+        Run();
+        Check(got.Count == 1 && got[0].Who == 2 && got[0].From == a.LocalId && got[0].Knock.Equals(hit),"only the struck guest gets it, once, by way of the host");
+        got.Clear();
+        hit.Victim = host.LocalId;
+        Check(a.PublishKnock(hit),"knock on the host");
+        Run();
+        Check(got.Count == 1 && got[0].Who == 0,"the host gets its own");
+        got.Clear();
+        hit.Victim = a.LocalId;
+        hit.Kind = KnockKind.Enemy;
+        Check(host.PublishKnock(hit),"an enemy's blow");
+        Run();
+        Check(got.Count == 1 && got[0].Who == 1,"the host tells the guest");
+        got.Clear();
+        hit.Victim = b.LocalId;
+        a.PublishKnock(hit);
+        Run();
+        Check(got.Count == 0,"a guest cannot speak for an enemy");
+        hit.Kind = KnockKind.Player;
+        foreach (float value in new[] { float.NaN, float.PositiveInfinity, 100000f })
+        {
+            var bad = hit; bad.Ix = value; Check(!a.PublishKnock(bad),"bad push");
+            bad = hit; bad.Damage = value; Check(!a.PublishKnock(bad),"bad damage");
+            bad = hit; bad.X = value; Check(!a.PublishKnock(bad),"bad place");
+        }
+        hit.Damage = -1;
+        Check(!a.PublishKnock(hit),"negative damage");
+        Console.WriteLine("PASS knocks reach the struck player once, through the host, and bad ones do not");
     }
 
     static void SoundCues()

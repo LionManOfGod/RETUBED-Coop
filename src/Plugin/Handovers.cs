@@ -89,6 +89,7 @@ namespace RetubedCoop
         public void Dispose()
         {
             tube?.Dispose();
+            CloseGrip();
             UnpatchNative();
             SharedItems.Wide = false;
             shared.FarPull = null;
@@ -414,6 +415,18 @@ namespace RetubedCoop
                     Release((Side)data[PoseSize + 1]);
                     continue;
                 }
+                if (data.Length == HeaderSize + 5 && data[PoseSize] == GearOff)
+                {
+                    session.AnswerGift(id, true);
+                    GiveGear(data);
+                    continue;
+                }
+                if (data.Length == GripSize && data[PoseSize] >= GripOn && data[PoseSize] <= LoadYes)
+                {
+                    session.AnswerGift(id, true);
+                    Read(BitConverter.ToUInt64(data, HeaderSize), data, now);
+                    continue;
+                }
                 try
                 {
                     bool far = (data[PoseSize] & Far) != 0;
@@ -421,6 +434,7 @@ namespace RetubedCoop
                     bool scoop = (data[PoseSize] & Scoop) != 0, yours = (data[PoseSize] & Yours) != 0;
                     var hand = side == Side.Left ? player.LeftInteractionHand : player.RightInteractionHand;
                     AvatarSource.PrepareDesktopHands(player);
+                    shared.ReleaseStock(side);
                     item = Read(data, far && !scoop ? null : hand.transform.position, out _, out _, out _);
                     if (item)
                     {
@@ -432,9 +446,10 @@ namespace RetubedCoop
                             foreach (var part in SharedItems.Packed(item)) if (SharedItems.Primary(part)) mine[SharedItems.Primary(part)] = new Mine();
                             mine[item] = new Mine { Gift = id };
                         }
-                        if (hand.IsHoldingSomething) { if (scoop) Join(hand, item); }
+                        if ((data[PoseSize] & Load) != 0) Insert(item, side);
+                        else if (hand.IsHoldingSomething) { if (scoop) Join(hand, item); }
                         else if (far && !scoop) hand.DistanceGrab(item.Root.throwable, InteractionHand.GrabInput.Grip);
-                        else hand.ForceGrab(item.Root, null, InteractionHand.GrabInput.Grip);
+                        else Grasp(hand, item, side, now);
                         if (!scoop) { if (side == Side.Left) leftGot = now; else rightGot = now; }
                         LastItem = item;
                         Sent++;
@@ -468,6 +483,7 @@ namespace RetubedCoop
             Watch(player.RightInteractionHand);
             GatherBoth(now);
             ReachOut(now);
+            UpdateGrip(now);
             foreach (var item in mine.Keys.ToArray()) if (mine.TryGetValue(item, out var entry)) Consider(item, entry, now);
         }
 

@@ -30,7 +30,7 @@ for each one. The tasks stay open until two PCs with headsets confirm them.
 | 1 | Security alarms | An alarm from either player starts once on the host. Everyone gets its siren and timer. The host's responders are the only ones. | Responders and a second alarm in live play | A1.03 |
 | 2 | Laser grids and security power | The host owns fuses, emitters and the time a grid is disabled. A pulled fuse becomes one shared item. | A rejoin after a fuse is pulled | A1.06 |
 | 3 | Turrets | The host aims and fires. Guests see its heading, shots and disabled time. | Shots at a guest, and cleansing an infected turret | A1.07 |
-| 4 | Revolvers, bolt-action and break-action guns | A guest can take, open, load, close and fire them. Every chamber is saved for reconnects and extraction. Airguns are not included. | Reload by feel, and handing one back | G3.03, G3.08 |
+| 4 | Revolvers, bolt-action and break-action guns | A guest can take, open, load, close and fire them. Every chamber is saved for reconnects and extraction. This game build has no airguns. | Reload by feel, and handing one back | G3.03, G3.08 |
 | 5 | Breakable objects | Props, wall machines and nanite growth break once for everyone. Fuel cells, jerry cans and similar cans are shared items that shatter for both players. | Damage from each explosion | C3.04 |
 | 6 | Bags and containers | Items in cases and crates have one host copy, and lids open for both players. Packs, weapons and hats dropped by enemies are shared. A guest empties a held pack with the trigger. | Guests cannot store a pack or put items into one | G1.07 |
 | 7 | Guest items in the Hub | An item a guest puts down becomes one shared item. It returns to the guest as it is now unless somebody keeps it. | The item is not shown to others while still in the guest's hand | G1.06 |
@@ -89,29 +89,24 @@ tasks stay open until somebody plays them on headsets.
 | A guest arrived in a run without the gear they carried in the Hub | It comes along | G1.09 |
 | Guests started with the free loadout | Each guest gets the host's kind of loadout and pays for their own (0.8.0) | C4.11 |
 
-### Fix next, after 0.8.0
+### Version 0.9.0 (protocol 79)
 
-Work through these in order. Each one should match the regular game.
+Desktop trials on one PC cover these. Check each one on two PCs with headsets.
 
-- [ ] **Guns in the other player's hands** — Both players can hold one gun. Free parts (slide,
-  magazine, foregrip) can be worked. Grabbing the spot a hand is on makes that hand let go.
-  Both players' hands steer the aim, as two hands do in the regular game. The stronger pull
-  always wins, even against the firing grip: a hand slips off once the gun is about 25 cm
-  from it. Tune that distance in headsets. In 0.8.0 any grip takes the gun away.
-- [ ] **Holstered and worn gear** — Take items from the other player's holsters and body.
-- [ ] **Guest melee knockback** — Match the game's own collision, including weapons that
-  add extra knockback. 0.8.0 uses impact speed times weapon mass, up to 60.
-- [ ] **Players hit each other** — Punches and melee weapons knock the other player back,
-  over ledges too, with the game's regular knockback at full strength, as enemies get it.
-  No comfort cap. Setting: melee damage between players (off).
-- [ ] **Muzzle flash** — Show the game's own effect on the other player's gun. 0.8.0
-  shows a plain light.
-- [ ] **Airguns** — Check them for guests, then share them as working guns.
-- [ ] **Unpaid shop boxes** — Let a guest hold the real box before it is paid for.
+| Change | Still to check |
+| --- | --- |
+| Both players can hold and work one gun | The 25 cm slip distance, and aiming by feel |
+| Taking holstered and worn gear | Each holster, pack and hat, and stacks such as coins |
+| Guest shoves on enemies follow the game's physics | Several weapons. Leaning on an enemy steadily does not push it for a guest |
+| Players get knocked back by each other and by enemies | Strength by feel, and going over ledges |
+| Knockback options | The comfort vignette in a headset |
+| The game's own muzzle effect on the other player's gun | Suppressed guns and several calibers |
+| A guest holds a real unpaid box | The counter till, and throwing a box |
 
-An unpaid shop box is the one item that stays the host's while a guest holds
-it, because the till has to see it. Containers with lids cannot be carried in
-solo either.
+Build 200599 has no airguns, so there is nothing to share yet.
+
+The host's copy of an unpaid box follows the guest's, because the till has to
+see it. Containers with lids cannot be carried in solo either.
 
 Some differences are part of playing together and stay: one player's Slowmo
 slows everyone, difficulty and shop stock follow the host, a level's recycler
