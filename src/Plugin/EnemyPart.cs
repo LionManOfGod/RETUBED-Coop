@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using Footlong;
+using Footlong.AI;
+using Footlong.Content;
+using Footlong.Serialization;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    // Guest: one limb of an enemy that lives in the host's game. The guest's own fists
+    // and weapons hit it with the game's physics, and the host is told what landed.
+    internal sealed class EnemyPart : MonoBehaviour, IGetBluntHit, ICuttable
+    {
+        internal static Func<Strike, bool> Report;
+        internal static CombatItems Items;
+        internal static int Reported, Blunts, Cuts;
+        internal ulong Target;
+        internal byte Link;
+        internal float Radius;
+        private readonly CutLog cuts = new CutLog();
+
+        public void BluntHit(BluntHitSummary hit) => ReportBlunt(Target, Link, hit);
+        public void StartCut(MeleeBlade.Cut cut) => cuts.Start(cut, Target, Link);
+        public void UpdateCut(MeleeBlade.Cut cut) => cuts.Update(cut, Target, Link, transform, Radius);
+        public void EndCut(MeleeBlade.Cut cut) => cuts.End(cut, Target, Link);
+
+        private static Strike At(ulong target, byte link, StrikeKind kind, Vector3 position, Vector3 normal, Vector3 velocity, float amount)
+        {
+            velocity = Vector3.ClampMagnitude(velocity, 100);
+            return new Strike
+            {
+                Target = target, Link = link, Kind = kind, Amount = Mathf.Clamp(amount, 0, 2000),
+                X = position.x, Y = position.y, Z = position.z, Nx = normal.x, Ny = normal.y, Nz = normal.z,
+                Vx = velocity.x, Vy = velocity.y, Vz = velocity.z
+            };
+        }
+
+        private static uint WeaponId(Component part)
+        {
+            var root = part ? part.GetComponentInParent<SerializableObjectRoot>() : null;
+            var def = root ? root.ItemDef.GetAsset() : null;
+            return def && Items != null && Items.TryGetId(def, out uint id) ? id : 0;
+        }
+
+        private static void Tell(Strike strike)
+        {
+            if (Report == null || !Report(strike)) return;
+            Reported++;
+            if (strike.Kind == StrikeKind.Blunt) Blunts++; else Cuts++;
+        }
+
+        internal static void ReportBlunt(ulong target, byte link, BluntHitSummary hit)
+        {
+            var strike = At(target, link, StrikeKind.Blunt, hit.position, hit.normal, hit.relativeVelocity, hit.strength);
+            strike.Style = (byte)hit.soundClass;
+            if (hit.soundClass != MeleeWeapon.BluntSoundClass.Punch) strike.Weapon = WeaponId(hit.collider);
+            // The enemy here cannot be moved, so the shove goes along.
+            strike.Push = Mathf.Clamp(Mathf.Abs(Vector3.Dot(hit.normal, hit.relativeVelocity)) * (hit.rigidbody ? hit.rigidbody.mass : 1), 0, 60);
+            Tell(strike);
+        }
+
+        // SosigLink.UpdateCut keeps the same tally of how deep and how far a blade went.
+        internal sealed class CutLog
+        {
+            private sealed class Tally
+            {
+                internal float Depth, Left, Right, Pending, Inner, Sever;
+                internal int SeverLink = -1;
+                internal float NextSend;
+                internal uint Weapon;
+            }
+            private readonly Dictionary<MeleeBlade.Cut, Tally> open = new Dictionary<MeleeBlade.Cut, Tally>();
+
+            internal void Start(MeleeBlade.Cut cut, ulong target, byte link)
+            {
+                float slice = cut.GetSlicePos;
+                var tally = new Tally { Depth = cut.GetStabDepth, Left = slice, Right = slice, Weapon = WeaponId(cut.blade) };
+                open[cut] = tally;
+                var velocity = cut.blade.weapon.Rigidbody.linearVelocity;
+                var enter = cut.GetEnterPosition();
+                Send(StrikeKind.CutStart, cut, tally, target, link, enter, velocity, Strength(cut));
+            }
+
+            internal void Update(MeleeBlade.Cut cut, ulong target, byte link, Transform limb, float radius)
+            {
+                if (!open.TryGetValue(cut, out var tally)) return;
+                float reach = cut.GetStabDepth, depth = reach > 0 ? Mathf.Min(Mathf.Sqrt(reach * .5f), .35f) : 0;
+                float power = cut.blade.weapon.GetBladeDamageMultiplier(), gain = 0;
+                if (tally.Depth < depth) { gain += depth - tally.Depth; tally.Depth = depth; }
+                if (cut.blade.edges != MeleeBlade.Edges.None)
+                {
+                    float slice = cut.GetSlicePos, moved = 0;
+                    if (tally.Right < slice) { moved += slice - tally.Right; tally.Right = slice; }
+                    if (slice < tally.Left) { moved += tally.Left - slice; tally.Left = slice; }
+                    gain += moved;
+                    if (moved > 0 && cut.blade.canSeverSosig) Sever(cut, tally, link, limb, radius, moved * power);
+                }
+                float inside = Mathf.Max(0, cut.ExitDepthClamped - cut.EnterDepthClamped);
+                if (gain > 0) tally.Pending += power * gain * inside;
+                if (Time.unscaledTime < tally.NextSend) return;
+                Flush(cut, tally, target, link);
+            }
+
+            private void Flush(MeleeBlade.Cut cut, Tally tally, ulong target, byte link)
+            {
+                tally.NextSend = Time.unscaledTime + .05f;
+                var velocity = cut.blade.weapon.Rigidbody.linearVelocity;
+                if (tally.Pending > .00001f)
+                {
+                    tally.Inner += tally.Pending;
+                    Send(StrikeKind.Cut, cut, tally, target, link, cut.GetEnterPosition(), velocity,
+                        tally.Pending * 900 * cut.blade.bleedingMultiplier);
+                    tally.Pending = 0;
+                }
+                if (tally.Sever > .001f && tally.SeverLink >= 0)
+                {
+                    Send(StrikeKind.Sever, cut, tally, target, (byte)tally.SeverLink, cut.GetCutCenter(), velocity, tally.Sever);
+                    tally.Sever = 0;
+                }
+            }
+
+            private static void Sever(MeleeBlade.Cut cut, Tally tally, byte link, Transform limb, float radius, float amount)
+            {
+                var offset = cut.GetCutCenter() - limb.position;
+                bool above = Vector3.Dot(offset, limb.up) > 0;
+                if (above && link == 3 || !above && link == 0) return;
+                radius = Mathf.Max(.01f, radius);
+                float share = Mathf.Clamp01((cut.ExitDepthClamped - cut.EnterDepthClamped) / radius);
+                tally.SeverLink = above ? link + 1 : link;
+                tally.Sever += share * amount * (1 - Mathf.Abs(Vector3.Dot(limb.up, cut.blade.transform.right))) / radius * .5f;
+            }
+
+            internal void End(MeleeBlade.Cut cut, ulong target, byte link)
+            {
+                if (!open.TryGetValue(cut, out var tally)) return;
+                open.Remove(cut);
+                if (!cut.blade || !cut.blade.weapon || !cut.blade.weapon.Rigidbody) return;
+                Flush(cut, tally, target, link);
+                Send(StrikeKind.CutEnd, cut, tally, target, link, cut.GetEnterPosition(), cut.blade.weapon.Rigidbody.linearVelocity,
+                    tally.Inner * 300 * cut.blade.bleedingMultiplier);
+            }
+
+            private static void Send(StrikeKind kind, MeleeBlade.Cut cut, Tally tally, ulong target, byte link, Vector3 at, Vector3 velocity, float amount)
+            {
+                var strike = At(target, link, kind, at, (at - cut.GetCutCenter()).normalized, velocity, amount);
+                strike.Weapon = tally.Weapon;
+                strike.Style = (byte)cut.type;
+                Tell(strike);
+            }
+
+            private static float Strength(MeleeBlade.Cut cut) =>
+                (cut.blade.weapon.Rigidbody.linearVelocity.magnitude / 5f + .2f) * Mathf.Sqrt(cut.blade.length);
+        }
+    }
+}

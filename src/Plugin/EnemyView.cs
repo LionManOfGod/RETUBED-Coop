@@ -39,8 +39,13 @@ namespace RetubedCoop
         public bool Verified => moved && FiredWithWeapon && bodyMeshes > 0 &&
             skins[0].enabled && skins[0].gameObject.activeInHierarchy && skins[0].bounds.size.sqrMagnitude > 0;
 
-        public EnemyView(CombatItems items, uint initialShots)
+        private readonly ulong target;
+        private readonly Solid[] limbs = new Solid[EnemySnapshot.LinkCount];
+        private readonly List<GameObject> armor = new List<GameObject>();
+
+        public EnemyView(CombatItems items, uint initialShots, ulong target)
         {
+            this.target = target;
             this.items = items;
             shots = initialShots;
             root.SetActive(false);
@@ -73,10 +78,54 @@ namespace RetubedCoop
                 field.SetValue(skeleton, new SosigSkeleton.Bone { transform = bones[i], bindPose = source.bindPose });
             }
             AddSkins(handle.Object, false);
+            for (int i = 0; i < bones.Length; i++) PresencePlugin.Move(bones[i], state.Links[i], 1);
+            AddLimbs(handle.Object.GetComponent<Sosig>().body);
             bodyMeshes = skins.Count;
             if (bodyMeshes == 0) throw new InvalidOperationException("Missing enemy body mesh.");
             root.SetActive(true);
             Debug.Log($"[CoopTrial] Guest enemy body {items[state.Body].name}, meshes={bodyMeshes}");
+        }
+
+        internal Transform Limb(int i) => bones[i];
+
+        // Packs and hats that the game lets a player pull off an enemy.
+        private readonly List<(uint Id, Transform Shown)> loot = new List<(uint, Transform)>();
+        internal Vector3? TrialLoot => loot.Count == 0 ? null : HeldSolid.Middle(loot[0].Shown);
+        internal float Worn(Vector3 point, float within, out uint id)
+        {
+            id = 0;
+            if ((bones[1].position - point).sqrMagnitude > 1.5f * 1.5f) return float.MaxValue;
+            foreach (var (item, shown) in loot)
+            {
+                if (!shown || !shown.gameObject.activeInHierarchy) continue;
+                float distance = HeldSolid.Distance(shown, point);
+                if (distance >= within) continue;
+                within = distance;
+                id = item;
+            }
+            return id == 0 ? float.MaxValue : within;
+        }
+
+        // Something for this player's hands, weapons and bullets to meet.
+        private void AddLimbs(Footlong.AI.SosigBody body)
+        {
+            for (int i = 0; i < limbs.Length; i++)
+            {
+                var link = body.links[i];
+                if (!link || !link.collider) continue;
+                var limb = Solid.Follow(bones[i], "Co-op enemy limb", link.gameObject.layer);
+                limb.gameObject.AddComponent<VirtualRigidbody>().IsKinematic = true;
+                var shape = new GameObject("Shape") { layer = link.collider.gameObject.layer };
+                Solid.Copy(link.collider, shape);
+                shape.transform.SetParent(limb.transform, false);
+                var part = shape.AddComponent<EnemyPart>();
+                part.Target = target;
+                part.Link = (byte)i;
+                part.Radius = link.collider.radius;
+                Solid.Coat(shape, Solid.Surface(link.gameObject));
+                limb.gameObject.SetActive(true);
+                limbs[i] = limb;
+            }
         }
 
         private void AddSkins(GameObject prefab, bool wearable)
@@ -148,6 +197,9 @@ namespace RetubedCoop
             if (!changed) return;
             foreach (var part in clothing) Object.Destroy(part);
             clothing.Clear();
+            foreach (var part in armor) Object.Destroy(part);
+            armor.Clear();
+            loot.Clear();
             skins.RemoveRange(bodyMeshes, skins.Count - bodyMeshes);
             meshes.RemoveRange(bodyMeshes, meshes.Count - bodyMeshes);
             while (handles.Count > 1)
@@ -170,6 +222,13 @@ namespace RetubedCoop
                     var mount = Child(bones[(int)part.link], item.name);
                     clothing.Add(mount.gameObject);
                     AddRigidMeshes(part.attachObject.transform, mount);
+                    if (item.TryGetProperty<ItemSosigWearableDef>(out var worn) && worn.canPlayerSteal) loot.Add((id, mount));
+                    if (!limbs[(int)part.link]) continue;
+                    // A helmet takes the blow, as it does for the host.
+                    var plate = new GameObject("Armor");
+                    plate.transform.SetParent(limbs[(int)part.link].transform, false);
+                    Solid.CopyColliders(part.attachObject.transform, plate.transform, true);
+                    armor.Add(plate);
                 }
             }
             severed = uint.MaxValue;
@@ -201,7 +260,9 @@ namespace RetubedCoop
             for (int i = 0; i < bones.Length; i++)
             {
                 PresencePlugin.Move(bones[i], state.Links[i], blend);
-                bones[i].gameObject.SetActive((state.Hidden & (1u << i)) == 0);
+                bool here = (state.Hidden & (1u << i)) == 0;
+                bones[i].gameObject.SetActive(here);
+                if (limbs[i] && limbs[i].gameObject.activeSelf != here) limbs[i].gameObject.SetActive(here);
             }
             if (initial) initialHead = bones[3].position;
             if ((bones[3].position - initialHead).sqrMagnitude > .0001f) moved = true;
@@ -283,6 +344,7 @@ namespace RetubedCoop
         {
             root.SetActive(false);
             Object.Destroy(root);
+            foreach (var limb in limbs) if (limb) Object.Destroy(limb.gameObject);
             weaponHandle?.Release();
             foreach (var handle in handles) handle.Dispose();
         }

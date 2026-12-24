@@ -22,7 +22,7 @@ namespace RetubedCoop
         private int lendRound;
         private bool lendSeen;
         private Vector3? inventoryHand;
-        private Vector3 handHome;
+        private Vector3 handHome, trialFeet;
 
         private static int StoredItems() => OwnSaves.Inventory.DumpQueue.Count + OwnSaves.Inventory.InventoryPages.Sum(p => p.items.Count);
 
@@ -40,7 +40,7 @@ namespace RetubedCoop
 
         private void UpdateInventoryTrial(long now)
         {
-            if (now > ownAt + 25000) throw new TimeoutException($"{ownTrial} inventory step {ownStep} stalled. stored={StoredItems()} target={inventoryShared} refused={hubInventory?.Refused} shared={string.Join(";", shared.States().Select(s => $"{s.Id}/{shared.Catalog[s.Content].name}/{s.Stock.Product}/{s.Owner}/{s.Hand}/{s.Pose.Y:n1}"))}");
+            if (now > ownAt + 25000) throw new TimeoutException($"{ownTrial} inventory step {ownStep} stalled. stored={StoredItems()} target={inventoryShared} refused={hubInventory?.Refused} moved={(player.transform.position - trialFeet).magnitude:F2} ready={HubInventory.Grid(invento)?.canPlayerRemoveItems} shared={string.Join(";", shared.States().Select(s => $"{s.Id}/{shared.Catalog[s.Content].name}/{s.Stock.Product}/{s.Owner}/{s.Hand}/{s.Pose.Y:n1}"))}");
             if (now < ownAt) return;
             if (ownStep == 20)
             {
@@ -305,13 +305,18 @@ namespace RetubedCoop
             {
                 var area = (Volume)volume.GetValue(station);
                 var center = HubInventory.Grid(station).transform.position;
+                Vector3? first = null;
                 for (float away = .45f; away < 1.2f; away += .15f)
                     for (int turn = 0; turn < 360; turn += 45)
                     {
                         var out_ = Quaternion.Euler(0, turn, 0) * Vector3.forward * away;
                         if (!Physics.Raycast(center + out_ + Vector3.up * .3f, Vector3.down, out var floor, 3)) continue;
                         if (!area.ContainsPoint(floor.point + Vector3.up * height)) continue;
+                        // The guest stands beside the host. Players push each other apart.
+                        if (!first.HasValue) first = floor.point;
+                        if (guest && (floor.point - first.Value).sqrMagnitude < .6f * .6f) continue;
                         invento = station;
+                        trialFeet = floor.point;
                         player.Teleport(floor.point, -out_.normalized);
                         Debug.Log($"[OwnTrial] inventory {station.name} grid={center} feet={floor.point} head height={height}");
                         return;

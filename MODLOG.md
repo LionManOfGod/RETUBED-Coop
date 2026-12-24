@@ -605,3 +605,26 @@ level size. The seventh, map order, is the route's existing Shuffled flag: clear
 now means the run kept the game's order, not that Shuffle is missing. A resumed
 run takes the order from its saved route. CheckShuffleOptions.ps1 gives host and
 guest opposite options and compares every level.
+
+## Fighting, bodies and sounds (0.8.0, protocol 78)
+
+- A guest's punches and melee weapons now hurt enemies. Earlier notes said
+  melee was covered. Since 0.7.0 guests hold real items locally, so it was not.
+  The guest's game measures each hit and the host applies it (packet 75).
+- Reviving works anywhere along the fallen body: 45 cm to take hold and 65 cm
+  to keep it. Before, it took 25 cm from one of four hidden points.
+- A downed player sees their own body. Players bump into each other.
+- Hits leave the game's damage marks on teammates and in the guest's wrist menu
+  (packet 78).
+- Players hear each other's world sounds (packet 76). Menu sounds stay private.
+  The other player's gun shows its slide or bolt and a muzzle flash.
+- The respawner plays its burst and sound when another player arrives.
+- Guests get the kind of loadout the host picked, with their own items. Before,
+  they got whatever their own campaign panel had last selected. A paid loadout
+  is charged to each player, and a guest who cannot pay gets the free one.
+- A guest can grab a dropped pack anywhere and pull packs or hats off enemies
+  where the game allows it.
+- Players can take held items from each other, except holstered and worn ones.
+  Held items are solid to the other player's items.
+- Hub characters follow the host's movements, and a guest's blows reach the
+  host's character (packet 77). Talking and trading stay each player's own.

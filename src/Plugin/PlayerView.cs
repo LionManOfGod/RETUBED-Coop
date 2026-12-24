@@ -275,13 +275,16 @@ namespace RetubedCoop
         public bool HasLooseMagazine => parts[FirstHeld]?.Mount &&
             parts[FirstHeld].Mount.childCount > 0 && parts[FirstHeld].Asset.Object.GetComponent<Magazine>();
 
+        internal ulong Owner;
+        private readonly HeldSolid[] solids = new HeldSolid[2];
         private void PersonalItem(int side, Appearance state, float blend)
         {
             int index = FirstHeld + side;
             uint id = (side == 0 ? state.LeftStack : state.RightStack) > 0 ? 0 : state.HeldItems[side];
-            if (id == 0) { Remove(index); return; }
+            if (id == 0) { HeldSolid.Drop(ref solids[side]); Remove(index); return; }
             if (parts[index]?.Id != id)
             {
+                HeldSolid.Drop(ref solids[side]);
                 Remove(index);
                 if (!items.TryGetValue(id, out var item) || !item.HasProperty<ItemStorableDef>() ||
                     item.HasProperty<ItemFirearmDef>()) return;
@@ -292,6 +295,7 @@ namespace RetubedCoop
                 blend = 1;
             }
             Local(parts[index].Mount, state.HeldOffsets[side], blend);
+            if (Owner != 0 && !solids[side]) solids[side] = HeldSolid.Add(parts[index].Mount, parts[index].Asset.Object.transform, Owner, side == 0 ? Side.Left : Side.Right);
         }
 
         private void Glove(int side, Part part)
@@ -574,6 +578,7 @@ namespace RetubedCoop
                     if (joints[b]) Local(joints[b], poses[b+1], blend);
             }
             skeleton.ApplyToPropertyBlock(matrices);
+            ShowWounds();
             var bounds = skeleton.GetBounds();
             bounds.Expand(.8f);
             foreach (var r in skins)
@@ -638,6 +643,9 @@ namespace RetubedCoop
         public void Dispose()
         {
             for (int i=0; i<parts.Length; i++) Remove(i);
+            DropWounds();
+            HeldSolid.Drop(ref solids[0]);
+            HeldSolid.Drop(ref solids[1]);
             if (root) Object.Destroy(root.gameObject);
         }
 

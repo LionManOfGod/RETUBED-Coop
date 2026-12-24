@@ -112,6 +112,7 @@ namespace RetubedCoop
             public readonly List<MountedVisual> Mounted = new List<MountedVisual>();
             public void Dispose()
             {
+                HeldSolid.Drop(ref Solid);
                 foreach (var part in Mounted) part.Dispose();
                 if (Box != null) Box.Dispose();
                 if (Root) Object.Destroy(Root.gameObject);
@@ -140,6 +141,7 @@ namespace RetubedCoop
             public List<RoundDisplay> Displays;
             public Transform Magazine;
             public ObjectHandle<GameObject> MagazineAsset;
+            public HeldSolid Solid;
         }
 
         private sealed class Body
@@ -1076,6 +1078,7 @@ namespace RetubedCoop
             CheckReturnedView(state);
             view.State = Last = state;
             view.Seen = now;
+            Harden(view);
         }
 
         private Grip Select(PoseFrame frame, TrackedPose hand, bool pressed, Grip current, Grip other, bool allowStock)

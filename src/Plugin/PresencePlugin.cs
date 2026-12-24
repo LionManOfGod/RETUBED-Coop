@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.7.2")]
+    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.8.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -235,6 +235,7 @@ namespace RetubedCoop
                 smoke = Environment.GetEnvironmentVariable("RETUBED_COOP_SMOKE") == "1";
                 pair = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_PAIR") == "1";
                 ShuffleRequirement.Verify();
+                PatchBump();
                 if (smoke)
                 {
                     Application.runInBackground = true;
@@ -735,11 +736,11 @@ namespace RetubedCoop
                                 healingTrial = new HealingTrial(session, shared, guest, player);
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EFFECTS") == "1")
                                 effectTrial = new EffectTrial(session,shared,guest,player);
-                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs" or "handover" or "things")
+                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs" or "handover" or "things" or "together")
                                 gunTrial = new GunTrial(session,shared,guest,player);
                             handovers?.Dispose();
-                            handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest, !smoke || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "handover" or "things",
-                                (id, record, at) => orders?.CreditExtraction(id, record, at, null, false), campaign.Doors, !smoke && realHub || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") == "things");
+                            handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest, !smoke || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "handover" or "things" or "together",
+                                (id, record, at) => orders?.CreditExtraction(id, record, at, null, false), campaign.Doors, !smoke && realHub || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "things" or "together");
                             if (gunTrial != null) { gunTrial.Handovers = handovers; gunTrial.Doors = campaign.Doors; }
                             storage?.BeginFacility();
                             if (smoke) FieldVendos.Census(session,items,guest);
@@ -767,9 +768,10 @@ namespace RetubedCoop
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
                             id => (id == session.LocalId || session.ProfilesReady) && session.CanInteract(id),
                             guest, bankingTrial || CashRestart, stores);
-                        enemies = new EnemyReplication(session, guest, items);
+                        enemies = new EnemyReplication(session, guest, items, targets);
                         fire = new GuestFire(session, items, targets, clock, guest, smoke && reply != null, gun => appearance?.GunToken(gun,recycler) ?? 0);
                         if (!guest && reply != null) reply.ObserveRequests(session,fire);
+                        OpenEvents();
                     }
                     string mode = Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE");
                     if (pingTrial != null || (!smoke && mode != "Off"))
@@ -1008,6 +1010,7 @@ namespace RetubedCoop
                     }
                 }
                 Render();
+                if (combat) { ShowOwnBody(); ShowArrivals(now); }
                 if (campaign != null && !session.Sandbox) orderCredit?.VisitAreas(player,session,clock.ElapsedMilliseconds);
                 if (markerMaterial && player.Head)
                 {
@@ -1024,6 +1027,7 @@ namespace RetubedCoop
                         campaign.World.Update(now);
                     }
                     enemies.Update(now);
+                    hubActors?.Update(now);
                     if (drones?.FireTrialActive == true && campaign.Doors.Verified) drones.PrepareFire(fire,targets,now);
                     drones?.Update(now);
                     if (guest && combatTest && !captured)
@@ -1560,7 +1564,11 @@ namespace RetubedCoop
                 return;
             }
             if (!guest && local.Phase == Life.Standing)
-                local.Damage(Mathf.Max(0, local.Health - player.CurrentHealth));
+            {
+                float lost = Mathf.Max(0, local.Health - player.CurrentHealth);
+                local.Damage(lost);
+                if (hit.amount > 0) OnHurt(session.LocalId, player.Head, hit.position, hit.amount);
+            }
             if (player.CurrentHealth <= 0) player.SetHealth(1);
         }
 
@@ -1790,11 +1798,13 @@ namespace RetubedCoop
                 {
                     markers = new[] { Marker("head", .2f), Marker("left", .09f), Marker("right", .09f) };
                     avatars.Add(entry.Key, markers);
-                    if (combat) guns.Add(entry.Key, new[] { new HeldGunView(), new HeldGunView() });
+                    if (combat) guns.Add(entry.Key, new[] { new HeldGunView { Owner = entry.Key, Side = Side.Left }, new HeldGunView { Owner = entry.Key, Side = Side.Right } });
                     if (!guest)
                     {
                         var target = new RemoteTarget(player, markers[0], squad.Join(entry.Key, player.MaxHealth));
                         targets.Add(entry.Key, target);
+                        ulong owner = entry.Key;
+                        target.Hurt = (who, at, amount) => OnHurt(owner, markers[0], at, amount);
                         if (combat)
                         {
                             target.AttachHitboxes(player, markers[1], markers[2]);
@@ -1802,6 +1812,7 @@ namespace RetubedCoop
                     }
                     blend = 1;
                     Logger.LogInfo("Remote tracking connected.");
+                    if (combat) arriving[entry.Key] = clock.ElapsedMilliseconds + 8000;
                 }
                 PoseFrame frame = entry.Value.Latest;
                 Move(markers[0], frame.Head, blend);
@@ -1827,9 +1838,10 @@ namespace RetubedCoop
                 if (session.Looks.TryGetValue(entry.Key, out var look) && look.Seen[0])
                 {
                     if (!viewsByPlayer.TryGetValue(entry.Key, out var view))
-                        viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers));
+                        viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers) { Owner = combat ? entry.Key : 0 });
                     if (combat && !guest) targets[entry.Key].Armor.Update(items, look);
                     view.Update(look, blend, combat ? guns[entry.Key] : null, BodyFor(entry.Key));
+                    if (view.Wounds == 0 && view.Dressed) Repaint(entry.Key, view);
                     if (smoke && RejoinTrial == "write" && AvatarSource.TravelHands)
                         view.CheckRemoteStacks(look,session.StageNumber,shared,entry.Key,guest);
                     if (combat && !guest) view.AlignHands(targets[entry.Key], frame, look, shared.SupportHand(entry.Key,frame));
@@ -1985,6 +1997,8 @@ namespace RetubedCoop
         private void LeaveScene()
         {
             fallen.Clear();
+            CloseEvents();
+            HideOwnBody();
             helping = 0;
             helpingHand = Side.None;
             if (player && local != null) player.OnTakeDamage -= Damaged;

@@ -334,6 +334,8 @@ namespace RetubedCoop
             RetryGreeting(now);
             RetryAssignment(now);
             RetryPress(now);
+            RetryStrikes(now);
+            RepeatEvents(now);
             TickTravel(now);
             TickBay(now);
             TickPings(now);
@@ -370,6 +372,10 @@ namespace RetubedCoop
             if (length >= 4 && (incoming[3] == 48 || incoming[3] == 49)) return ReceiveRoute(source,length,now);
             if (length >= 4 && (incoming[3] == 46 || incoming[3] == 47 || incoming[3] == 55)) return ReceiveResume(source,length);
             if (length >= 4 && incoming[3] == 45) return ReceiveBlast(length);
+            if (length >= 4 && incoming[3] == 75) return ReceiveStrike(source,length);
+            if (length >= 4 && incoming[3] == 76) return ReceiveSound(source,length);
+            if (length >= 4 && incoming[3] == 77) return ReceiveActor(length,now);
+            if (length >= 4 && incoming[3] == 78) return ReceiveWound(length);
             if (length >= 4 && incoming[3] == 44) return ReceiveBody(length,now);
             if (length >= 4 && incoming[3] == 43) return ReceiveHazard(source, length, now);
             if (length >= 4 && incoming[3] == 42) return ReceiveOrders(length,now);

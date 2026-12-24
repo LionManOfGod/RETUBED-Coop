@@ -21,13 +21,15 @@ namespace RetubedCoop
             PosePacket.WriteHeader(bodyPacket, session, room, 44, id);
             PosePacket.Write(bodyPacket,32,++bodySequence);
             for (int i=0; i<4; i++) PosePacket.WritePose(bodyPacket,36+i*28,links[i]);
-            Broadcast(bodyPacket, id, bodyPacket.Length);
+            // The fallen player sees their own body lying there too.
+            Broadcast(bodyPacket, 0, bodyPacket.Length);
         }
 
         private bool ReceiveBody(int length, long now)
         {
             if (host == null || !PosePacket.ReadHeader(incoming,length,session,room,44,bodyPacket.Length,out var id) ||
-                !tracks.ContainsKey(id) || !healthStates.TryGetValue(id,out var state) || state.Phase == Life.Standing) return false;
+                (id == LocalId ? !LocalHealth.HasValue || LocalHealth.Value.Phase == Life.Standing :
+                    !tracks.ContainsKey(id) || !healthStates.TryGetValue(id,out var state) || state.Phase == Life.Standing)) return false;
             uint sequence = PosePacket.Read(incoming,32);
             if (Bodies.TryGetValue(id,out var existing) && unchecked((int)(sequence-existing.Sequence)) <= 0) return false;
             var last = default(TrackedPose);

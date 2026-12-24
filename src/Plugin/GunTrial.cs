@@ -44,7 +44,7 @@ namespace RetubedCoop
             this.guest = guest;
             this.player = player;
             items = shared.Catalog;
-            if (things) return;
+            if (things || together) return;
             Census();
             if (packs) cases.Clear();
             else if (cases.Count < 4) throw new InvalidOperationException("Too few manual guns to test.");
@@ -77,7 +77,7 @@ namespace RetubedCoop
 
         internal PoseFrame Reach(PoseFrame frame, long now)
         {
-            if (things) return frame;
+            if (things || together) return frame;
             if (index >= cases.Count) return packs ? ReachPack(frame,now) : shared.Request(frame,false,false);
             if (gunId == 0)
             {
@@ -177,17 +177,21 @@ namespace RetubedCoop
                 stalled = true;
                 Debug.Log($"[Guns] Guest stalled on {cases[index]} step={step} owner={gun.Owner} shots={gun.Shots} bolt={gun.Bolt} chamber={gun.Chamber} rounds={gun.Rounds} spare={spare.Owner} contact={shared.TrialContact}");
             }
-            var head = new TrackedPose(hand.X-.3f,hand.Y+.35f,hand.Z+.1f,0,0,0,1);
+            // Across the gun from the host. Players push each other apart.
+            var head = new TrackedPose(hand.X+.3f,hand.Y+.35f,hand.Z+.1f,0,0,0,1);
             return shared.Request(new PoseFrame(frame.Sequence,frame.TimeMilliseconds,head,left,hand),
                 squeeze,step != Step.Done,leftTrigger,trigger);
         }
 
+        private Vector3 spawnedAt, stoodAt;
         private int Live() => ManualGun.Rounds(gun.GetComponent<FirearmBase>()).Count(r => r != null && !r.fired);
 
         private void Spawn()
         {
             var point = player.Head.position+Vector3.up*.3f+Vector3.right*.35f;
             var def = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d => d && d.name == cases[index] && d.HasProperty<ItemFirearmDef>());
+            spawnedAt = point;
+            stoodAt = player.Head.position;
             var obj = Items.SpawnItem(def,point,Quaternion.identity);
             gun = obj.GetComponent<Interactable>();
             var arm = obj.GetComponent<FirearmBase>();
@@ -268,6 +272,7 @@ namespace RetubedCoop
         internal bool Check(long now, RemoteTarget remote)
         {
             if (things) return CheckThings(now);
+            if (together) return CheckTogether(now);
             if (index >= cases.Count)
             {
                 if (failed.Count > 0) throw new InvalidOperationException("Manual guns failed: " + string.Join("; ",failed));
@@ -295,7 +300,7 @@ namespace RetubedCoop
             try
             {
                 if (late || s.Shots != 2 || Live() != live-1 || round)
-                    throw new InvalidOperationException($"{cases[index]} late={late} shots={s.Shots} live={Live()}/{live} bolt={s.Bolt} chamber={s.Chamber} owner={s.Owner} loose={(bool)round}");
+                    throw new InvalidOperationException($"{cases[index]} late={late} shots={s.Shots} live={Live()}/{live} bolt={s.Bolt} chamber={s.Chamber} owner={s.Owner} loose={(bool)round} gunMoved={(gun.transform.position-spawnedAt).magnitude:F2} hostMoved={(player.Head.position-stoodAt).magnitude:F2} speed={gun.Rigidbody.linearVelocity.magnitude:F2}");
                 Copy();
                 Debug.Log($"[Guns] PASS {cases[index]} fired, reloaded and fired by the guest");
             }

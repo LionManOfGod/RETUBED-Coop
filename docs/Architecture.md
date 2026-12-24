@@ -379,7 +379,7 @@ Header offsets are in bytes.
 | Offset | Field |
 | --- | --- |
 | 0 | ASCII RC |
-| 2 | Version 72 |
+| 2 | Version 78 |
 | 3 | Pose type 1 or host pose with difficulty 62 |
 | 4 | Session GUID in .NET ToByteArray order |
 | 20 | 32-bit room and build fingerprint |
@@ -769,11 +769,14 @@ hosts resume discovery using the same six-digit code.
 The host simulates four linked body sections under gravity with distance
 and bend constraints, sweeping each section against the level. Type 44
 sends the fallen player's ID, sequence and four world poses (148 bytes)
-to other participants every 50 ms. The mirror skeleton follows these links.
+to every guest every 50 ms, including the fallen player, who sees their own
+body. The mirror skeleton follows these links.
 The downed player's headset remains under local tracking.
 
-To revive, hold grip on any section with a free hand for three seconds.
-The host checks the selected player, 25 cm contact, 1.5 m arm reach,
+To revive, hold grip anywhere along the body with a free hand for three seconds.
+The host measures from the hand to the line through the four sections. It takes
+hold within 45 cm and keeps hold within 65 cm. It also checks the selected
+player, 1.5 m arm reach,
 line of sight and fresh tracking within 250 ms. Only one helper counts.
 Releasing, switching hands or helpers, losing contact or stale tracking
 resets progress. Revival gives 1 HP. The original bleed deadline continues
@@ -2196,3 +2199,42 @@ asks, and gets the same answer again. When a run starts, the guest waits up
 to four seconds for the host to decide about every item. If the connection
 ends in the moment between a host storing the copy and the guest hearing it,
 both can keep one. A copy is marked so the game never stores it for the host.
+
+## Protocol 78
+
+### Guest melee
+
+A guest's game gives each enemy it draws solid limbs, and worn armor its
+colliders. It measures each contact of the guest's own fist or weapon with
+them and sends it as type 75, 100 bytes: target, limb, kind (blunt, cut start,
+cut, sever or cut end), weapon, position, normal, velocity, damage and push. A
+strike is sent three times over 60 ms. The host accepts each number once and
+applies the damage, cuts and shove to its enemy.
+
+### Sounds
+
+Type 76 is one sound that a player's game made and the others have no cause
+for, at most 480 bytes. It carries the sound ID, position, the enemy or player
+part it follows and its parameters or speech. The host relays a guest's sounds.
+Gunshots are sent twice. A shot also flashes the muzzle and throws back the
+slide on the shown gun. Menu sounds are not sent.
+
+### Wounds
+
+The host sends type 78, 52 bytes, for each hit on a player: the player, a point
+relative to the head and the damage. Guests paint the mark on that player's
+body with the game's own damage painter and spawn its damage effect. A wounded
+guest also paints the figure in their wrist menu. Each PC keeps the last 40
+wounds per player to paint again on a rebuilt body.
+
+### Other changes
+
+- A held gun's token field keeps the token in its low 12 bits. The upper four
+  give how far back the slide or bolt is.
+- A guest's type 73 with loadout and price both zero asks which loadout the
+  host picked. Type 74 with status 2 answers with its hash. The guest rolls the
+  items with its own seed and then pays as before.
+- Each game pushes only its own player away from a standing teammate closer
+  than 50 cm.
+- Each game plays the respawner's burst and sound when another player appears
+  near it, on joining and on each level.

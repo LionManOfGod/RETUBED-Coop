@@ -1,0 +1,341 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
+using RetubedCoop;
+
+static partial class Program
+{
+    static void PlayTogether()
+    {
+        BoltSteps();
+        StrikeReports();
+        SoundCues();
+        SharedWounds();
+        HostPick();
+        BodyReach();
+    }
+
+    static void BoltSteps()
+    {
+        var session = Guid.NewGuid().ToByteArray();
+        var bytes = new byte[PosePacket.Maximum];
+        var plain = Frame(3,4);
+        HeldGun Gun(uint token, int bolt) => new HeldGun(42,plain.Head,plain.Head,token,(byte)bolt);
+        PoseFrame Armed(HeldGun left, HeldGun right) => new PoseFrame(3,4,plain.Head,plain.LeftHand,plain.RightHand,left,right);
+        foreach (var (left,right) in new[] { (0u,0u), (1024u,0u), (0u,1024u) })
+            for (int bolt = 0; bolt <= 15; bolt++)
+            {
+                // Different steps on the two hands show they do not mix.
+                var frame = Armed(Gun(left,bolt),Gun(right,15-bolt));
+                var packet = new PosePacket(7,frame);
+                Check(packet.Encode(bytes,session,45) && PosePacket.TryDecode(bytes,packet.Length,session,45,out var back) &&
+                    back.Frame.LeftGun.Bolt == bolt && back.Frame.RightGun.Bolt == 15-bolt &&
+                    back.Frame.LeftGun.Token == left && back.Frame.RightGun.Token == right,"bolt round trip");
+            }
+        var loose = new HeldGun(0,default,default,0,1);
+        foreach (var bad in new[] { Armed(Gun(0,16),default), Armed(default,Gun(1024,16)), Armed(loose,default), Armed(default,loose) })
+            Check(!bad.IsValid && !new PosePacket(7,bad).Encode(bytes,session,45),"invalid bolt");
+        // The step also has to be refused when it arrives over the wire.
+        foreach (int offset in new[] { 328, 330 })
+        {
+            Check(new PosePacket(7,plain).Encode(bytes,session,45),"empty hands");
+            bytes[offset] |= 0x10;
+            Check(!PosePacket.TryDecode(bytes,PosePacket.Size,session,45,out _),"bolt without an item on the wire");
+        }
+        Console.WriteLine("PASS slide and bolt steps on both hands");
+    }
+
+    static void StrikeReports()
+    {
+        var key = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(key,1,bind);
+        using var guest = new PoseSession(key,1,bind,host.LocalEndpoint);
+        var got = new List<(ulong Player, Strike Strike)>();
+        host.StrikeReceived += (player,strike) => got.Add((player,strike));
+        guest.Publish(Frame(1,10));
+        Thread.Sleep(20);
+        host.Pump(20);
+        var sent = new Strike
+        {
+            Target = 0x1122334455667788, Link = 3, Style = 7, Kind = StrikeKind.CutEnd, Weapon = 0x89abcdef,
+            X = 1, Y = -2, Z = 3, Nx = .25f, Ny = -.5f, Nz = 1, Vx = 4, Vy = -5, Vz = 6, Amount = 7.5f, Push = 8
+        };
+        long accepted = host.Accepted;
+        Check(guest.ReportStrike(sent),"report");
+        for (int now = 100; now <= 250; now += 50)
+        {
+            guest.Pump(now);
+            Thread.Sleep(10);
+            host.Pump(now);
+        }
+        Check(host.Accepted-accepted == 3,$"sent three times ({host.Accepted-accepted})");
+        Check(got.Count == 1 && got[0].Player == guest.LocalId && got[0].Strike.Equals(sent),"arrives once with every field");
+
+        var bad = new List<Strike>();
+        void Bad(Func<Strike,Strike> change) => bad.Add(change(sent));
+        foreach (float value in new[] { float.NaN, float.PositiveInfinity, 100000f })
+        {
+            Bad(s => { s.X = value; return s; });
+            Bad(s => { s.Y = value; return s; });
+            Bad(s => { s.Z = value; return s; });
+            Bad(s => { s.Nx = value; return s; });
+            Bad(s => { s.Ny = value; return s; });
+            Bad(s => { s.Nz = value; return s; });
+            Bad(s => { s.Vx = value; return s; });
+            Bad(s => { s.Vy = value; return s; });
+            Bad(s => { s.Vz = value; return s; });
+            Bad(s => { s.Amount = value; return s; });
+            Bad(s => { s.Push = value; return s; });
+        }
+        Bad(s => { s.Amount = -1; return s; });
+        Bad(s => { s.Push = -1; return s; });
+        Bad(s => { s.Link = EnemySnapshot.LinkCount; return s; });
+        Bad(s => { s.Target = 0; return s; });
+        Bad(s => { s.Kind = StrikeKind.CutEnd+1; return s; });
+        Bad(s => { s.Style = 8; return s; });
+
+        var raw = new byte[Strike.Size];
+        using var other = new UdpClient(bind);
+        void Forge(Strike strike, uint sequence)
+        {
+            PosePacket.WriteHeader(raw,key.ToByteArray(),1,75,guest.LocalId);
+            strike.Write(raw,sequence);
+            other.Send(raw,raw.Length,host.LocalEndpoint);
+        }
+        long rejected = host.Rejected;
+        Forge(sent,50);
+        Thread.Sleep(20);
+        host.Pump(300);
+        Check(got.Count == 1 && host.Rejected == rejected+1,"another address cannot strike for a guest");
+
+        foreach (var strike in bad)
+        {
+            Check(!strike.Valid && !guest.ReportStrike(strike),"invalid strike is not sent");
+            // Sent past the guest's own check, from the guest's address.
+            var socket = (Socket)typeof(PoseSession).GetField("socket",
+                System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(guest);
+            PosePacket.WriteHeader(raw,key.ToByteArray(),1,75,guest.LocalId);
+            strike.Write(raw,100);
+            rejected = host.Rejected;
+            socket.SendTo(raw,host.LocalEndpoint);
+            Thread.Sleep(2);
+            host.Pump(310);
+            Check(got.Count == 1 && host.Rejected == rejected+1,"host refuses an invalid strike");
+        }
+        Check(!host.ReportStrike(sent),"the host does not report to itself");
+
+        var window = new EventWindow();
+        foreach (uint number in new uint[] { 5,3,4,1,2,70,69,7 })
+            Check(window.Admit(number) && !window.Admit(number),$"admitted once, out of order ({number})");
+        Check(!window.Admit(6),"64 behind is too old to repeat");
+        for (uint number = 71; number <= 600; number++) Check(window.Admit(number),"in order");
+        // A restart is only recognised once the old count is 512 or more ahead.
+        Check(window.Admit(1) && !window.Admit(1) && window.Admit(2) && window.Admit(3),"restart from one");
+        Console.WriteLine("PASS guest strikes once each, every field, bad values, source and event window");
+    }
+
+    static void SoundCues()
+    {
+        var cue = new SoundCue
+        {
+            A = 1, B = -2, C = 3, D = int.MinValue, X = 4, Y = -5, Z = 6, Enemy = 0x99aabbccddeeff00,
+            Kind = CueKind.Gunshot, Part = 3, Occlusion = 2, First = 7, Second = -8, Third = 9,
+            Speech = "Hold on, I am coming \u00e9",
+            Parameters = new[] { ("volume",.5f), ("pitch",-2f), ("distance",300f), (new string('p',32),100000f) }
+        };
+        var bytes = new byte[SoundCue.MaxSize+1];
+        int length = cue.Write(bytes,9);
+        var back = SoundCue.Read(bytes,length);
+        Check(back != null && back.A == cue.A && back.B == cue.B && back.C == cue.C && back.D == cue.D &&
+            back.X == cue.X && back.Y == cue.Y && back.Z == cue.Z && back.Enemy == cue.Enemy && back.Kind == cue.Kind &&
+            back.Part == cue.Part && back.Occlusion == cue.Occlusion && back.First == cue.First &&
+            back.Second == cue.Second && back.Third == cue.Third && back.Speech == cue.Speech &&
+            back.Parameters.Length == 4,"cue round trip");
+        for (int i = 0; i < 4; i++) Check(back.Parameters[i] == cue.Parameters[i],"cue parameter");
+        for (int count = 0; count < length; count++) Check(SoundCue.Read(bytes,count) == null,$"truncated cue ({count})");
+        Check(SoundCue.Read(bytes,length+1) == null && SoundCue.Read(bytes,SoundCue.MaxSize+1) == null,"overlong cue");
+
+        var key = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(key,1,bind);
+        using var a = new PoseSession(key,1,bind,host.LocalEndpoint);
+        using var b = new PoseSession(key,1,bind,host.LocalEndpoint);
+        var all = new[] {host,a,b};
+        var heard = new int[3];
+        var from = new ulong[3];
+        for (int i = 0; i < 3; i++)
+        {
+            int slot = i;
+            all[i].SoundReceived += (player,got) =>
+            {
+                Check(got.Speech == cue.Speech && got.Parameters.Length == 4,"relayed cue content");
+                heard[slot]++;
+                from[slot] = player;
+            };
+        }
+        long now = 0;
+        void Pump()
+        {
+            now += 40;
+            Thread.Sleep(10);
+            host.Pump(now);
+            Thread.Sleep(10);
+            a.Pump(now); b.Pump(now);
+        }
+        for (uint i = 1; i <= 4; i++)
+        {
+            foreach (var session in all) session.Publish(Frame(i,i*40));
+            Pump();
+        }
+        // A gunshot is repeated. Everything else is sent once.
+        foreach (var kind in new[] { CueKind.Gunshot, CueKind.Plain })
+        {
+            cue.Kind = kind;
+            Array.Clear(heard);
+            Check(a.PublishSound(cue,kind == CueKind.Gunshot),"guest publishes");
+            for (int i = 0; i < 6; i++) Pump();
+            Check(heard[0] == 1 && heard[1] == 0 && heard[2] == 1 && from[0] == a.LocalId && from[2] == a.LocalId,
+                $"guest cue relayed, not echoed ({heard[0]},{heard[1]},{heard[2]})");
+            Array.Clear(heard);
+            Check(host.PublishSound(cue,true),"host publishes");
+            for (int i = 0; i < 6; i++) Pump();
+            Check(heard[0] == 0 && heard[1] == 1 && heard[2] == 1 && from[1] == host.LocalId && from[2] == host.LocalId,
+                $"host cue reaches guests once ({heard[0]},{heard[1]},{heard[2]})");
+        }
+        Console.WriteLine("PASS sound cues, packet lengths and relay");
+    }
+
+    static void SharedWounds()
+    {
+        var key = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(key,1,bind);
+        using var hurt = new PoseSession(key,1,bind,host.LocalEndpoint);
+        using var friend = new PoseSession(key,1,bind,host.LocalEndpoint);
+        var all = new[] {host,hurt,friend};
+        var seen = new int[3];
+        for (int i = 0; i < 3; i++)
+        {
+            int slot = i;
+            all[i].Wounded += (player,x,y,z,amount) =>
+            {
+                Check(player == hurt.LocalId && x == .5f && y == -1 && z == 4 && amount == 25,"wound content");
+                seen[slot]++;
+            };
+        }
+        long now = 0;
+        void Pump()
+        {
+            now += 40;
+            Thread.Sleep(10);
+            host.Pump(now);
+            Thread.Sleep(10);
+            hurt.Pump(now); friend.Pump(now);
+        }
+        hurt.Publish(Frame(1,10));
+        friend.Publish(Frame(1,10));
+        Pump();
+        ulong id = hurt.LocalId;
+        hurt.PublishWound(id,.5f,-1,4,25);
+        friend.PublishWound(id,.5f,-1,4,25);
+        foreach (float value in new[] { float.NaN, float.PositiveInfinity, 4.5f, -4.5f })
+        {
+            host.PublishWound(id,value,0,0,1);
+            host.PublishWound(id,0,value,0,1);
+            host.PublishWound(id,0,0,value,1);
+        }
+        foreach (float amount in new[] { float.NaN, float.PositiveInfinity, 0, -1, 100001 })
+            host.PublishWound(id,0,0,0,amount);
+        for (int i = 0; i < 4; i++) Pump();
+        Check(seen[0] == 0 && seen[1] == 0 && seen[2] == 0,"guests cannot publish and bad wounds are dropped");
+        host.PublishWound(id,.5f,-1,4,25);
+        for (int i = 0; i < 6; i++) Pump();
+        Check(seen[0] == 1 && seen[1] == 1 && seen[2] == 1,$"wound reaches all once ({seen[0]},{seen[1]},{seen[2]})");
+        Console.WriteLine("PASS wounds from the host, once each, hurt guest included");
+    }
+
+    static void HostPick()
+    {
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        var room = Guid.NewGuid();
+        using var host = new PoseSession(room,1,bind) { CampaignEnabled = true };
+        using var guest = new PoseSession(room,1,bind,host.LocalEndpoint) { CampaignEnabled = true };
+        uint picked = 0, sequence = 0;
+        long now = 0;
+        host.PickedLoadout = () => picked;
+        void Step()
+        {
+            now += 50;
+            guest.Publish(Frame(++sequence,(uint)now));
+            guest.Pump(now);
+            Thread.Sleep(2);
+            host.Publish(Frame(sequence,(uint)now));
+            host.Pump(now);
+            Thread.Sleep(2);
+            guest.Pump(now);
+        }
+        bool Ask()
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                if (guest.AskHostLoadout(now)) return true;
+                Step();
+            }
+            return false;
+        }
+        Step(); Step();
+        host.StartCampaign(501,now);
+        for (int i = 0; i < 100 && !guest.CampaignSeed.HasValue; i++) Step();
+        Check(guest.CampaignSeed == 501 && !Ask() && guest.HostLoadout == 0,"nothing picked yet");
+        picked = 0x80000009;
+        Check(Ask() && guest.HostLoadout == picked,"guest learns the pick");
+        uint first = picked;
+        picked = 12;
+        for (int i = 0; i < 6; i++) Step();
+        Check(guest.AskHostLoadout(now) && guest.HostLoadout == first,"the answer is kept for the run");
+        // One session never changes its seed through the public calls, so set it here.
+        var seed = typeof(PoseSession).GetProperty("CampaignSeed");
+        seed.SetValue(host,502);
+        seed.SetValue(guest,502);
+        now += 200;
+        Check(!guest.AskHostLoadout(now) && guest.HostLoadout == 0,"a new seed asks again");
+        Check(Ask() && guest.HostLoadout == 12,"new pick for the new seed");
+        Console.WriteLine("PASS guest learns the host's loadout pick");
+    }
+
+    static void BodyReach()
+    {
+        var body = new TrackedPose[4];
+        for (int i = 0; i < 4; i++) body[i] = new TrackedPose(.4f*i,.15f,1,0,0,0,1);
+        TrackedPose At(float x, float y, float z) => new TrackedPose(x,y,z,0,0,0,1);
+        void Near(float got, float want) => Check(Math.Abs(got-want) < .001f,$"reach {got}, expected {want}");
+        Near(Squad.Reach(At(.6f,.15f,1.5f),body),.5f);
+        Near(Squad.Reach(At(.6f,.15f,1.8f),body),.8f);
+        // Past the last joint the distance is to that joint, not the line carried on.
+        Near(Squad.Reach(At(1.7f,.15f,1),body),.5f);
+
+        bool Revived(TrackedPose head, TrackedPose hand)
+        {
+            var squad = new Squad();
+            var patient = squad.Join(1,10);
+            squad.Join(2,10);
+            patient.Damage(10);
+            patient.Body = body;
+            for (long now = 0; now <= Squad.ReviveMs+200; now += 100)
+            {
+                squad.Track(1,Frame(1,10),now);
+                squad.Track(2,new PoseFrame(1,10,head,hand,hand).GrabBody(1,Side.Right),now);
+                squad.Tick(now);
+            }
+            return patient.Phase == Life.Standing;
+        }
+        var above = At(.6f,1.2f,1.5f);
+        Check(Revived(above,At(.6f,.15f,1.5f)),"0.5 m beside the body and between joints revives");
+        Check(!Revived(above,At(.6f,.15f,1.8f)),"0.8 m is too far");
+        Check(!Revived(At(.6f,1.8f,1.5f),At(.6f,.15f,1.5f)),"hand over 1.5 m from the head");
+        Console.WriteLine("PASS revive reach along a fallen body");
+    }
+}

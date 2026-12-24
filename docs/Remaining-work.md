@@ -37,10 +37,34 @@ for each one. The tasks stay open until two PCs with headsets confirm them.
 | 8 | Gravity and time storms | Guests follow the host's strength and speed. | Three full bursts of each type | C3.05 |
 
 Checked and covered: poses, voice, pings, enemies, hostile drones, generated
-loose loot, magazine-fed guns and the Model 37, melee, grenades, capsules, money, sealed
+loose loot, magazine-fed guns and the Model 37, grenades, capsules, money, sealed
 boxes, doors, card and coin locks, shops, ATMs, vending stock, work orders,
 health, revival, travel and rewards. The sections below list what still
 needs two PCs or headsets.
+
+Earlier versions of this list counted melee as covered. That was wrong for
+guests. Since 0.7.0 a guest holds real items locally, and their punches and
+weapons did not hurt enemies until 0.8.0.
+
+## Version 0.8.0 (protocol 78)
+
+These changes are in the code. Check each one on two PCs with headsets.
+
+| Change | Still to check |
+| --- | --- |
+| Guest punches and melee weapons hurt enemies | Damage, cuts and shove with several weapons and bare hands |
+| Revive grab anywhere along the body | Grabbing and keeping hold by feel |
+| A downed player sees their own body | Its position from the fallen player's view |
+| Players bump into each other | Doorways and tight rooms, with no one thrown around |
+| Wounds on teammates and in the guest's wrist menu | Placement of the marks, including over clothes |
+| Relayed speech, hit, impact, handling, shot and reload sounds | Volume and position on both PCs, and that menu sounds stay private |
+| Slide or bolt movement and muzzle flash | Several gun types |
+| Respawner burst and sound on arrival | Joining and each new level |
+| Guests get the host's kind of loadout with their own items | A free pick, a paid pick and a guest who cannot pay |
+| Grabbing dropped packs and pulling packs or hats off enemies | Each pack and hat type |
+| Taking an item from the other player's hand | No duplicate or loss, and holstered and worn items stay put |
+| Held items are solid to the other player's items | Contact while both players move |
+| Hub characters follow the host's movements (packet 77) | Punching, cutting and shoving them, and talking to one while the host moves it |
 
 ## Differences from solo
 
@@ -63,7 +87,27 @@ tasks stay open until somebody plays them on headsets.
 | Explosions used stand-in sparks and sound | The game's own effects | A1.08 |
 | Coins, capsules, grenades, bought boxes and fuel cells stayed with the host | The guest holds the real one. The host repeats what it does to the level | G1.09 |
 | A guest arrived in a run without the gear they carried in the Hub | It comes along | G1.09 |
-| Guests started with the free loadout | Each guest buys their own | C4.11 |
+| Guests started with the free loadout | Each guest gets the host's kind of loadout and pays for their own (0.8.0) | C4.11 |
+
+### Fix next, after 0.8.0
+
+Work through these in order. Each one should match the regular game.
+
+- [ ] **Guns in the other player's hands** — Both players can hold one gun. Free parts (slide,
+  magazine, foregrip) can be worked. Grabbing the spot a hand is on makes that hand let go.
+  Both players' hands steer the aim, as two hands do in the regular game. The stronger pull
+  always wins, even against the firing grip: a hand slips off once the gun is about 25 cm
+  from it. Tune that distance in headsets. In 0.8.0 any grip takes the gun away.
+- [ ] **Holstered and worn gear** — Take items from the other player's holsters and body.
+- [ ] **Guest melee knockback** — Match the game's own collision, including weapons that
+  add extra knockback. 0.8.0 uses impact speed times weapon mass, up to 60.
+- [ ] **Players hit each other** — Punches and melee weapons knock the other player back,
+  over ledges too, using the same push as for enemies. The push is short and capped for
+  comfort in VR. Settings: knockback strength, and melee damage between players (off).
+- [ ] **Muzzle flash** — Show the game's own effect on the other player's gun. 0.8.0
+  shows a plain light.
+- [ ] **Airguns** — Check them for guests, then share them as working guns.
+- [ ] **Unpaid shop boxes** — Let a guest hold the real box before it is paid for.
 
 An unpaid shop box is the one item that stays the host's while a guest holds
 it, because the till has to see it. Containers with lids cannot be carried in

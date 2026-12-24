@@ -83,7 +83,8 @@ namespace RetubedCoop
         {
             grenades ??= new Queue<ItemDef>(ContentLoadManager.GetAssetsOfType<ItemDef>().Where(d =>
             {
-                if (!d) return false;
+                // Opening every prefab in the game fills the graphics memory.
+                if (!d || !d.name.StartsWith("Grenade_", StringComparison.Ordinal)) return false;
                 var handle = d.Prefab.GetHandle();
                 try { return handle.Object && handle.Object.GetComponent<HandGrenade>(); }
                 finally { handle.Release(); }

@@ -1352,6 +1352,7 @@ static partial class Program
         Revives();
         FallenBodies();
         BlastCues();
+        PlayTogether();
         RouteRecovery();
         Greetings();
         Assignments();

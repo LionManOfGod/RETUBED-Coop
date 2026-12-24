@@ -12,6 +12,7 @@ namespace RetubedCoop
         private static readonly System.Reflection.FieldInfo Proxy = AccessTools.Field(typeof(Pocket), "proxyRenderer");
         private static readonly System.Reflection.FieldInfo WornPrefab = AccessTools.Field(typeof(WearableSlot), "wearingPrefabInst");
         private readonly Appearance look = new Appearance();
+        internal Appearance Look => look;
         private readonly CombatItems catalog;
         private readonly Player player;
         private readonly WearableSlot[] slots;

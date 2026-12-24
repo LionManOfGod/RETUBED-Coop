@@ -37,6 +37,14 @@ namespace RetubedCoop
             internal string State;
         }
         private readonly Dictionary<Interactable, long> loose = new Dictionary<Interactable, long>();
+        // Host: an item that a guest was asked to let go of has arrived.
+        internal Action<Interactable, ulong> Arrived;
+        private readonly HashSet<Interactable> rushed = new HashSet<Interactable>();
+        internal void Rush(Interactable item)
+        {
+            Touch(item);
+            rushed.Add(item);
+        }
         private readonly HashSet<Interactable> declined = new HashSet<Interactable>();
         private readonly Dictionary<Interactable, Lent> lent = new Dictionary<Interactable, Lent>();
         private readonly Dictionary<Guid, Copy> copies = new Dictionary<Guid, Copy>();
@@ -123,10 +131,10 @@ namespace RetubedCoop
                 if (item.Root.IsBeingHeld && !open.Hidden.On) session.AskBack(open.Id);
                 return;
             }
-            if (item.Root.IsBeingHeld || !Offerable(item)) { loose[item] = 0; return; }
+            if (item.Root.IsBeingHeld || !Offerable(item)) { loose[item] = 0; rushed.Remove(item); return; }
             if (loose[item] == 0) { loose[item] = now; return; }
             long rest = now - loose[item];
-            if (rest < 400 || rest < 2500 && item.Rigidbody && item.Rigidbody.linearVelocity.sqrMagnitude > .1f ||
+            if (!rushed.Contains(item) && (rest < 400 || rest < 2500 && item.Rigidbody && item.Rigidbody.linearVelocity.sqrMagnitude > .1f) ||
                 session.CampaignSeed.HasValue || Sensed(item)) return;
             var saved = ObjectSerialization.SaveObjectState(item.gameObject);
             if (saved == null || saved.GridSize == Vector2Int.zero) { declined.Add(item); return; }
@@ -136,6 +144,7 @@ namespace RetubedCoop
             var q = item.transform.rotation;
             PosePacket.WritePose(data, 0, new TrackedPose(p.x, p.y, p.z, q.x, q.y, q.z, q.w));
             data[PoseSize] = Handovers.OwnItem;
+            data[PoseSize + 1] = rushed.Remove(item) ? (byte)1 : (byte)0;
             record.CopyTo(data, HeaderSize);
             var id = Guid.NewGuid();
             if (session.Lend(id, data)) lent.Add(item, new Lent { Id = id, Members = Members(item) });
@@ -281,6 +290,7 @@ namespace RetubedCoop
                             Placed++;
                             session.AnswerLoan(id, LoanState.Placed, shared.LooseId(item));
                             Debug.Log($"[Loan] Placed {item.name} from player={owner} parts={objects.Length}");
+                            if (data[PoseSize + 1] == 1) Arrived?.Invoke(item, owner);
                             return;
                         }
                         if (shared.RegisteredItem(item)) { shared.ConsumeAssembly(item); objects = null; }

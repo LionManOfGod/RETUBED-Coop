@@ -30,8 +30,12 @@ namespace RetubedCoop
         public readonly uint Item, Token;
         public readonly TrackedPose Root, Muzzle;
 
-        public HeldGun(uint item, TrackedPose root, TrackedPose muzzle, uint token = 0)
+        public const byte BoltSteps = 15;
+        public readonly byte Bolt;
+
+        public HeldGun(uint item, TrackedPose root, TrackedPose muzzle, uint token = 0, byte bolt = 0)
         {
+            Bolt = bolt;
             Item = item;
             Token = token;
             Root = root;
@@ -45,8 +49,8 @@ namespace RetubedCoop
         }
 
         public bool ValidFor(TrackedPose head) => Item == 0
-            ? Token == 0 && Root.Empty && Muzzle.Empty
-            : Token <= 1024 && Root.IsValid && Muzzle.IsValid && Near(Root, head) && Near(Muzzle, head);
+            ? Token == 0 && Bolt == 0 && Root.Empty && Muzzle.Empty
+            : Token <= 1024 && Bolt <= BoltSteps && Root.IsValid && Muzzle.IsValid && Near(Root, head) && Near(Muzzle, head);
     }
 
     public readonly struct Holster

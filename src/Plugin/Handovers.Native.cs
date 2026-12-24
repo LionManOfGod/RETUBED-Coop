@@ -241,6 +241,12 @@ namespace RetubedCoop
         private bool Reported(Guid id, ulong owner, byte[] data, Guid gift, long now)
         {
             byte command = data[PoseSize];
+            if (command is AskFrom or Stripped)
+            {
+                session.AnswerLoan(id, LoanState.Settled);
+                Reaching(owner, data, now);
+                return true;
+            }
             if (command is not (Used or Blown or Broken or Paid or Shown)) return false;
             if (command == Shown) { ShowItem(id, owner, data, gift, now); return true; }
             session.AnswerLoan(id, LoanState.Settled);

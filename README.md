@@ -88,6 +88,26 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of LionMan Coop and Facility Shuffle can connect.
+Version 0.8.0 uses network protocol 78.
+
+## Playing together
+
+These are new in 0.8.0. They still need checking on two headset PCs.
+
+- **Fighting** — A guest's punches and melee weapons hit enemies.
+- **Bodies** — Players bump into each other. A downed player sees their own body on the ground.
+- **Wounds** — Hits leave damage marks on a teammate's body. A guest also sees them on the
+  figure in their wrist menu.
+- **Sounds** — A guest hears enemies talk and get hit, impacts and the host's handling sounds. The
+  host hears the guest's shots, reloads, grabs and impacts. Menu sounds stay private.
+- **Guns** — Your friend's gun shows a muzzle flash and its moving slide or bolt.
+- **Arrivals** — The respawner plays its burst and sound when the other player arrives.
+- **Items** — Grip an item in your friend's hand to take it. Holstered and worn items are off
+  limits. A held item is solid to the other player's items.
+- **Packs** — A guest can grab a dropped pack by any part of it. A guest can also pull a pack or
+  hat off an enemy where the game allows that.
+- **Hub characters** — They move as they do in the host's game, and a guest's punches reach
+  them. Each player still talks and trades with them alone.
 
 [Support LionManOfGod on Ko-fi](https://ko-fi.com/lionmanofgod) · [Test results](docs/Test-history.md) · [Known gaps](docs/Remaining-work.md) · [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle)
 
@@ -484,13 +504,11 @@ Hub exit is available, either player can use it to end the run and
 return everyone through the extraction scoreboard. Finish sending
 loot through your own extraction grid before leaving.
 
-Each player can buy an unlocked starting loadout with their own money.
-The campaign panel shows the available balance. Pulling the lever reserves
-the price until the party enters the facility. A guest picks a loadout on
-the campaign panel in their own game before the host pulls the lever, and
-pays for it when the run starts. The panel shows the game's last choice when
-it opens, so check it. A guest who picks nothing or cannot pay gets the free
-starting option. To test a paid start, use
+The host picks the kind of starting loadout on the campaign panel. Every guest
+gets that kind, with their own roll of items. A paid loadout is charged to each
+player from their own money. Pulling the lever reserves the price until the
+party enters the facility. A guest who cannot pay gets the free starting
+option. To test a paid start, have the host pick a paid loadout and use
 `RETUBED_COOP_TRIAL_LOADOUT=1` with seed `-2000510018` in the paired
 desktop campaign trial. It unlocks and funds an offer on both disposable profiles.
 
@@ -1254,7 +1272,9 @@ ammo and attachment ownership reconciliation remain pending. The headset path
 does not spawn a guard.
 
 In combat, a downed teammate collapses into a ragdoll. Grab the fallen
-body with an empty hand and keep the same grip for three seconds. The
+body anywhere along it with an empty hand and keep the same grip for three
+seconds. The hand can be up to 45 cm from the body's middle line to take hold,
+and 65 cm to keep it. The
 red marker turns green as you hold. Releasing, losing contact or switching
 hands resets progress. A successful revive restores **1 HP**.
 Going down releases held equipment and

@@ -169,14 +169,31 @@ namespace RetubedCoop
             m.Seen = received;
         }
 
-        private static bool Touch(TrackedPose hand, TrackedPose head, TrackedPose patient)
+        private static bool Touch(TrackedPose hand, TrackedPose head, TrackedPose[] body)
         {
             float x = hand.X - head.X, y = hand.Y - head.Y, z = hand.Z - head.Z;
-            if (x*x + y*y + z*z > 2.25f) return false;
-            x = hand.X - patient.X;
-            y = hand.Y - patient.Y;
-            z = hand.Z - patient.Z;
-            return x*x + y*y + z*z <= .25f * .25f;
+            return x*x + y*y + z*z <= 2.25f && Reach(hand, body) <= Hold;
+        }
+
+        // How close a hand has to be to take hold of somebody, and to keep hold.
+        // The shown body is wider than its four joints and has arms.
+        internal const float Grab = .45f, Hold = .65f;
+
+        // From a hand to the line through a fallen body.
+        internal static float Reach(TrackedPose hand, TrackedPose[] body)
+        {
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < body.Length; i++)
+            {
+                var a = body[i];
+                var b = body[Math.Min(i + 1, body.Length - 1)];
+                float x = b.X - a.X, y = b.Y - a.Y, z = b.Z - a.Z, length = x*x + y*y + z*z;
+                float t = length < 1e-6f ? 0 : ((hand.X - a.X)*x + (hand.Y - a.Y)*y + (hand.Z - a.Z)*z) / length;
+                t = Math.Max(0, Math.Min(1, t));
+                x = hand.X - a.X - x*t; y = hand.Y - a.Y - y*t; z = hand.Z - a.Z - z*t;
+                best = Math.Min(best, x*x + y*y + z*z);
+            }
+            return (float)Math.Sqrt(best);
         }
 
         private static bool Fresh(Member m, long now) =>
@@ -193,11 +210,10 @@ namespace RetubedCoop
                 var p = helper.Pose;
                 if (!p.IsValid || p.Patient == 0 || !members.TryGetValue(p.Patient, out var selected) || selected != patient) continue;
                 var hand = p.RescueHand == Side.Left ? p.LeftHand : p.RightHand;
-                bool touching = false;
-                foreach (var point in patient.Body)
-                    if (Touch(hand, p.Head, point) && (clear == null || clear(p.Head, point)))
-                    { touching = true; break; }
-                if (!touching) continue;
+                if (!Touch(hand, p.Head, patient.Body)) continue;
+                bool seen = clear == null;
+                foreach (var point in patient.Body) if (seen || (seen = clear(p.Head, point))) break;
+                if (!seen) continue;
                 if (entry.Key == patient.Helper) return entry.Key;
                 if (candidate == 0 || entry.Key < candidate) candidate = entry.Key;
             }

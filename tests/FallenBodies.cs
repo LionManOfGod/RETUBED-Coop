@@ -32,7 +32,7 @@ static partial class Program
         host.PublishHealth(id,new HealthSnapshot(1,0,Life.Down,60000));
         host.PublishBody(id,links);
         Pump(200);
-        Check(!patient.Bodies.ContainsKey(id) && helper.Bodies[id].Links[3].X == links[3].X &&
+        Check(patient.Bodies[id].Links[3].X == links[3].X && helper.Bodies[id].Links[3].X == links[3].X &&
             observer.Bodies[id].Links[2].X == links[2].X,"both other guests receive host physics");
         var pose = Frame(5,240).GrabBody(id,Side.Right);
         helper.Publish(pose);

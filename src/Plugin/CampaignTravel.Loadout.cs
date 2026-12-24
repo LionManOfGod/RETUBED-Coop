@@ -21,6 +21,9 @@ namespace RetubedCoop
 
         private void PatchLoadout()
         {
+            network.PickedLoadout = PickedLoadout;
+            patch.Patch(AccessTools.Method(typeof(Facility), nameof(Facility.GetStartingEquipment)),
+                prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(OwnRoll)));
             patch.Patch(AccessTools.Method(typeof(FacilityCampaignScreen), "OnEnable"),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(ClearDisplay)));
             patch.Patch(AccessTools.Method(typeof(FacilityCampaignScreen), nameof(FacilityCampaignScreen.ReadyToGrind)),
@@ -30,7 +33,7 @@ namespace RetubedCoop
         }
 
         private FacilityLoadout ownLoadout;
-        private long loadoutUntil, soldUntil, soldNext;
+        private long loadoutUntil, soldUntil, soldNext, pickUntil;
         private bool soldLoadout;
 
         // Balances do not arrive while a guest is loading.
@@ -63,24 +66,41 @@ namespace RetubedCoop
             return true;
         }
 
-        // Guest: the loadout picked on this player's own campaign panel, as in solo.
-        // True while the host has not answered about the money.
+        // Every player rolls items of their own from the kind the host picked.
+        private static void OwnRoll(ref int seed)
+        {
+            if (active == null || !active.client) return;
+            ulong id = active.network.LocalId;
+            seed = unchecked((seed ^ (int)id ^ (int)(id >> 32)) * 16777619);
+        }
+
+        private static uint PickedLoadout()
+        {
+            var item = Facility.Run?.config?.GetLoadout();
+            return item ? LoadoutId(item) : 0;
+        }
+
+        // Guest: the kind of loadout the host picked for this run.
+        // True while the host has not answered about it or about the money.
         private bool ChoosingLoadout(long now)
         {
             if (!client || Rejoining != null || Transit.ResumeStage > 0) return false;
             if (loadoutUntil == 0)
             {
-                var screen = UnityEngine.Object.FindFirstObjectByType<FacilityCampaignScreen>(FindObjectsInactive.Include);
-                var picked = screen ? (FacilityLoadout)AccessTools.Field(typeof(FacilityCampaignScreen), "_loadout").GetValue(screen) : null;
+                if (pickUntil == 0) pickUntil = now + 8000;
+                if (!network.AskHostLoadout(now) && now < pickUntil) return true;
+                uint kind = network.HostLoadout;
+                var picked = kind == 0 ? null : ContentLoadManager.GetAssetsOfType<FacilityLoadout>().FirstOrDefault(x => x && LoadoutId(x) == kind);
                 var mode = CampaignMode();
                 loadoutUntil = now;
                 if (LoadoutTrial)
                 {
-                    picked = mode.GetLoadouts().Select(x => x.GetAsset()).First(x => x && x.paid && x.cost > 0);
+                    if (!picked || !picked.paid) throw new InvalidOperationException("The guest did not learn the host's loadout.");
                     if (!picked.IsUnlocked()) FlagManager.SetFlagValue(picked.unlockFlag.GetAsset(), 1);
                     soloBefore = network.LocalBalance;
                 }
-                if (!picked || !picked.IsUnlocked() || !picked.IsForGameMode(mode) && !mode.GetLoadouts().Any(x => x.GetAsset() == picked)) return false;
+                Debug.Log($"[Loadout] The host picked {(picked ? picked.name : "nothing known")}.");
+                if (!picked) return false;
                 int price = Price(picked, mode);
                 if (price > 0 && !network.AskLoadout(LoadoutId(picked), price, now))
                 {

@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using Footlong;
@@ -23,13 +24,79 @@ namespace RetubedCoop
         public int Count => guest ? views.Count : sources.Count;
         public bool Verified { get; private set; }
 
-        public EnemyReplication(PoseSession session, bool guest, CombatItems items)
+        private readonly Dictionary<ulong, RemoteTarget> targets;
+
+        public EnemyReplication(PoseSession session, bool guest, CombatItems items, Dictionary<ulong, RemoteTarget> targets)
         {
+            this.targets = targets;
             this.session = session;
             this.guest = guest;
             this.items = items;
-            if (!guest) PortGameEvents.Shot += OnShot;
+            if (guest)
+            {
+                EnemyPart.Items = items;
+                EnemyPart.Report = session.ReportStrike;
+            }
+            else
+            {
+                PortGameEvents.Shot += OnShot;
+                session.StrikeReceived += OnStrike;
+            }
         }
+
+        // Host: a guest's fist or weapon met an enemy in the guest's own game.
+        private void OnStrike(ulong player, Strike strike)
+        {
+            if (!targets.TryGetValue(player, out var target) || !target.Active) return;
+            Sosig struck = null;
+            foreach (var entry in sources) if (entry.Value.Id == strike.Target) { struck = entry.Key; break; }
+            if (!struck) struck = Other?.Invoke(strike.Target);
+            if (!struck || !struck.body || !StrikeHost.Reaches(struck, strike, session.Tracks[player].Latest.Head)) return;
+            StrikeHost.Apply(struck, strike, target, items);
+            Struck++;
+        }
+
+        internal Func<ulong, Sosig> Other;
+        internal Func<Sosig, ulong> OtherId;
+        internal Func<ulong, int, Transform> OtherLimb;
+        internal int Struck { get; private set; }
+        internal ulong IdOf(Sosig actor) => sources.TryGetValue(actor, out var state) ? state.Id : OtherId?.Invoke(actor) ?? 0;
+        internal Sosig Find(ulong id)
+        {
+            foreach (var entry in sources) if (entry.Value.Id == id) return entry.Key;
+            return null;
+        }
+        internal bool Worn(Vector3 point, float within, out ulong enemy, out uint content)
+        {
+            enemy = 0;
+            content = 0;
+            foreach (var pair in views)
+            {
+                float distance = pair.Value.Worn(point, within, out uint id);
+                if (id == 0) continue;
+                within = distance;
+                enemy = pair.Key;
+                content = id;
+            }
+            return enemy != 0;
+        }
+        internal string TrialCount => $"{views.Count}/{sources.Count}/{string.Join(",", session.Enemies.Values.Select(v => v.Latest.Links[1].X.ToString("F0") + ":" + v.Latest.Links[1].Z.ToString("F0")))}";
+        internal string TrialNear(Vector3 near)
+        {
+            string text = "";
+            foreach (var view in views.Values)
+                if (view.Limb(1) && (view.Limb(1).position - near).magnitude < 12) text += $"{(view.Limb(1).position - near).magnitude:F1}/{(view.TrialLoot.HasValue ? (view.TrialLoot.Value - near).magnitude : -1):F1} ";
+            return text;
+        }
+        internal bool TrialLoot(Vector3 near, out Vector3 point)
+        {
+            point = default;
+            float best = 9;
+            foreach (var view in views.Values)
+                if (view.TrialLoot is { } shown && (shown - near).sqrMagnitude < best) { best = (shown - near).sqrMagnitude; point = shown; }
+            return best < 9;
+        }
+        internal Transform LimbOf(ulong id, int limb) => views.TryGetValue(id, out var view) ? view.Limb(limb) : OtherLimb?.Invoke(id, limb);
 
         public void Update(long now)
         {
@@ -134,7 +201,7 @@ namespace RetubedCoop
                 var snapshot = entry.Value.Latest;
                 if (!views.TryGetValue(entry.Key, out var view))
                 {
-                    view = new EnemyView(items, entry.Value.InitialShots);
+                    view = new EnemyView(items, entry.Value.InitialShots, entry.Key);
                     views.Add(entry.Key, view);
                 }
                 view.Apply(snapshot);
@@ -159,7 +226,12 @@ namespace RetubedCoop
 
         public void Dispose()
         {
-            if (!guest) PortGameEvents.Shot -= OnShot;
+            if (guest) EnemyPart.Report = null;
+            else
+            {
+                PortGameEvents.Shot -= OnShot;
+                session.StrikeReceived -= OnStrike;
+            }
             foreach (var view in views.Values) view.Dispose();
             views.Clear();
             sources.Clear();

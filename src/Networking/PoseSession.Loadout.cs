@@ -17,6 +17,22 @@ namespace RetubedCoop
         // Null while the host has not answered.
         internal bool? LoadoutPaid { get; private set; }
         internal Func<ulong, uint, int, bool> ChargeLoadout;
+        // What the host picked for this run. Everybody gets that kind.
+        internal Func<uint> PickedLoadout;
+        internal uint HostLoadout { get; private set; }
+        private long nextPickAsk;
+        private int pickSeed;
+
+        internal bool AskHostLoadout(long now)
+        {
+            if (host == null || !CampaignSeed.HasValue) return true;
+            if (pickSeed != CampaignSeed.Value) { HostLoadout = 0; pickSeed = CampaignSeed.Value; }
+            if (HostLoadout != 0) return true;
+            if (now < nextPickAsk) return false;
+            nextPickAsk = now + 100;
+            WriteLoadout(73, LocalId, CampaignSeed.Value, 0, 0, host);
+            return false;
+        }
 
         internal bool AskLoadout(uint loadout, int price, long now)
         {
@@ -57,6 +73,12 @@ namespace RetubedCoop
                 if (!PosePacket.ReadHeader(incoming, length, session, room, 73, LoadoutAskSize, out var player) ||
                     !party.TryGetValue(player, out var route) || !route.Equals(source)) return false;
                 uint loadout = PosePacket.Read(incoming, 36), price = PosePacket.Read(incoming, 40);
+                if (loadout == 0 && price == 0 && unchecked((int)PosePacket.Read(incoming, 32)) == seed)
+                {
+                    uint picked = PickedLoadout?.Invoke() ?? 0;
+                    if (picked != 0) WriteLoadout(74, player, seed, picked, 2, route);
+                    return true;
+                }
                 if (unchecked((int)PosePacket.Read(incoming, 32)) != seed || loadout == 0 || price == 0 || price > int.MaxValue) return false;
                 if (!loadoutAnswers.TryGetValue(player, out var answer) || answer.Seed != seed)
                 {
@@ -68,7 +90,13 @@ namespace RetubedCoop
                 return true;
             }
             if (!PosePacket.ReadHeader(incoming, length, session, room, 74, LoadoutAnswerSize, out var to) || to != LocalId ||
-                unchecked((int)PosePacket.Read(incoming, 32)) != seed || askedLoadout == 0 ||
+                unchecked((int)PosePacket.Read(incoming, 32)) != seed) return false;
+            if (PosePacket.Read(incoming, 40) == 2)
+            {
+                if (pickSeed == seed && HostLoadout == 0) HostLoadout = PosePacket.Read(incoming, 36);
+                return HostLoadout != 0;
+            }
+            if (askedLoadout == 0 ||
                 PosePacket.Read(incoming, 36) != askedLoadout || PosePacket.Read(incoming, 40) > 1) return false;
             LoadoutPaid ??= PosePacket.Read(incoming, 40) == 1;
             return true;

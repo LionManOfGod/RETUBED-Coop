@@ -1,0 +1,82 @@
+using Footlong;
+using Footlong.AI;
+using Footlong.Content;
+using Footlong.Damage;
+using HarmonyLib;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    // Host: what a guest's blow does to the real enemy, through the game's own damage code.
+    internal static class StrikeHost
+    {
+        private delegate void BladeDamage(SosigLink link, float loss, float bleed, Vector3 direction, Vector3 normal,
+            Vector3 position, DamageSource source, out DamageSummary summary);
+        private static readonly BladeDamage blade = (BladeDamage)System.Delegate.CreateDelegate(typeof(BladeDamage),
+            AccessTools.Method(typeof(SosigLink), "RecordBladeDamage"));
+        private static readonly AccessTools.FieldRef<SosigBody, FMODUnity.EventReference> cutSound =
+            AccessTools.FieldRefAccess<SosigBody, FMODUnity.EventReference>("cutStartSound");
+        private static readonly System.Reflection.MethodInfo spray = AccessTools.Method(typeof(SosigLink), "StabVFX");
+
+        internal static bool Reaches(Sosig enemy, Strike strike, TrackedPose head)
+        {
+            var link = enemy.body.links[strike.Link];
+            if (!link || link.IsExploded) return false;
+            var at = new Vector3(strike.X, strike.Y, strike.Z);
+            return (at - new Vector3(head.X, head.Y, head.Z)).sqrMagnitude <= 3.5f * 3.5f &&
+                (at - link.transform.position).sqrMagnitude <= 2.5f * 2.5f;
+        }
+
+        internal static void Apply(Sosig enemy, Strike strike, RemoteTarget guest, CombatItems items)
+        {
+            var body = enemy.body;
+            var link = body.links[strike.Link];
+            var at = new Vector3(strike.X, strike.Y, strike.Z);
+            var normal = new Vector3(strike.Nx, strike.Ny, strike.Nz);
+            var velocity = new Vector3(strike.Vx, strike.Vy, strike.Vz);
+            var source = Singleton<Player>.I.GetDamageSource();
+            source.entity = guest.Id;
+            source.weaponName = strike.Weapon != 0 && items.TryGetValue(strike.Weapon, out var weapon) ?
+                DamageSourceUtility.GetWeaponName(weapon) : "Hands";
+            DamageSummary summary;
+            switch (strike.Kind)
+            {
+                case StrikeKind.Blunt:
+                    var hand = guest.RightBox ? guest.RightBox : guest.HeadBox;
+                    if (!hand) return;
+                    link.BluntHit(new BluntHitSummary
+                    {
+                        source = source, rigidbody = hand.GetComponent<Rigidbody>(), collider = hand.GetComponent<Collider>(),
+                        hitCollider = link.collider, position = at, normal = normal, relativeVelocity = velocity,
+                        strength = strike.Amount, soundClass = (MeleeWeapon.BluntSoundClass)Mathf.Min(strike.Style, 3)
+                    });
+                    if (!link.IsExploded && link.rigidbody && !link.rigidbody.isKinematic)
+                        link.rigidbody.AddForceAtPosition(-normal * strike.Push, at, ForceMode.Impulse);
+                    break;
+                case StrikeKind.CutStart:
+                    blade(link, .1f, .1f, velocity, normal, at, source, out summary);
+                    spray.Invoke(link, new object[] { at, velocity.sqrMagnitude > .01f ? -velocity : Vector3.up, strike.Amount });
+                    Sound(link, cutSound(body), strike.Amount);
+                    if (strike.Style == (byte)MeleeBlade.Cut.Type.Stab) body.Stabbed(); else body.Sliced();
+                    break;
+                case StrikeKind.Cut:
+                    blade(link, strike.Amount, 0, velocity, normal, at, source, out summary);
+                    body.DepleteMustard(strike.Amount, summary);
+                    break;
+                case StrikeKind.Sever:
+                    if (!link.IsJointSevered) link.PartiallySever(strike.Amount, source);
+                    break;
+                case StrikeKind.CutEnd:
+                    body.AddBleeding(strike.Amount, at, velocity, link.transform);
+                    blade(link, 0, strike.Amount, velocity, normal, at, source, out summary);
+                    break;
+            }
+        }
+
+        private static void Sound(SosigLink link, FMODUnity.EventReference sound, float strength)
+        {
+            if (Singleton<global::Audio>.I)
+                Singleton<global::Audio>.I.PlaySound(sound, new SoundParams { Transform = link.transform, ExtraParameters = new[] { ("Intensity", strength) } });
+        }
+    }
+}

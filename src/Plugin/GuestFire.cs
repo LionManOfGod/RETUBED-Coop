@@ -163,7 +163,8 @@ namespace RetubedCoop
             if (!(speed > 0 && speed < float.MaxValue)) return;
 
             // Prevent firing through the wall between a tracked player and the muzzle.
-            if (Physics.Linecast(eye, muzzle, Physics.DefaultRaycastLayers & ~(1 << 11),
+            // Neither a body nor a held item is a wall. The shot's own gun lies on this line.
+            if (Physics.Linecast(eye, muzzle, Physics.DefaultRaycastLayers & ~(1 << 11 | 1 << HeldSolid.Layer),
                 QueryTriggerInteraction.Ignore)) return;
 
             var source = Singleton<Player>.I.GetDamageSource();
@@ -178,6 +179,7 @@ namespace RetubedCoop
             }
             var prefab = round.ProjectileDef.Baked();
             LastVelocity = forward * speed;
+            HeldSolid.Fired(shot.Player);
             for (int i = 0; i < shot.Count; i++)
             {
                 var direction = forward;

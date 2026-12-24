@@ -65,11 +65,13 @@ namespace RetubedCoop
             if (RightBox) RightBox.gameObject.SetActive(connected);
         }
 
-        public void RecordHit(Entity attacker, float damage, string kind = "ballistic")
+        internal Action<RemoteTarget, Vector3, float> Hurt;
+        public void RecordHit(Entity attacker, float damage, string kind = "ballistic", Vector3? at = null)
         {
             if (!Active || !(damage > 0) || float.IsInfinity(damage)) return;
             damage *= 1f - Resistance;
             Member.Damage(damage);
+            Hurt?.Invoke(this, at ?? head.position - Vector3.up * .4f, damage);
             LastAttacker = attacker;
             HitCount++;
             Debug.Log($"[CoopTrial] Remote {kind} hit from {attacker}, damage={damage}, health={Health}");

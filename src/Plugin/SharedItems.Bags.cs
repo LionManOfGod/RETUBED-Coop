@@ -144,6 +144,10 @@ namespace RetubedCoop
 
         internal void ThrownBy(Interactable item, ulong owner)
         {
+            // A thrown knife or hatchet earns its kill for the one who threw it.
+            if (item.Rigidbody && item.Rigidbody.linearVelocity.sqrMagnitude >= .1f && bodies.TryGetValue(item,out var body) && targets.TryGetValue(owner,out var target))
+                body.Thrower = target;
+            if (!Charge.Live(item.gameObject)) return;
             if (item.TryGetComponent<HandGrenade>(out var grenade)) grenade.SetDamageSource(SourceOf(owner));
             else if (item.TryGetComponent<TechGrenade>(out var tech)) tech.SetDamageSource(SourceOf(owner));
         }

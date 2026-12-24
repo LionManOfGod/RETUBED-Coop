@@ -174,6 +174,10 @@ foreach ($run in $runs) {
             $stack -match 'Footlong\.Throwable\.Throw .*\n.*MultiGrabInstance\.Dissolve')) { $native++; continue }
         # The game destroys the old hands before it drops what they hold.
         if (($Real -or $Travel) -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
+        # The same, when the old level's item goes before the hand lets go of it.
+        $before = $lines[[Math]::Max(0,$n - 3)..[Math]::Max(0,$n - 1)] -join "`n"
+        if (($Real -or $Travel) -and $before -match '\[Scene\] Loading finished, activating scene' -and
+            $stack -match 'Footlong\.Interactable\.Dropped .*\n.*InteractionHand\.Drop .*\n.*GrabPoint\.OnDisable') { $native++; continue }
         $lines[$n]
     })
     if ($native) { "$($run.Role): $native known base-game scene errors" }
