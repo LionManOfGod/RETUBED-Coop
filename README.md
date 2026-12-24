@@ -75,7 +75,7 @@ Your game, not the host's, writes your save. As a guest:
 ## What the mod sends
 
 - **To other players** — Position, gear, game events, a random player ID, your money
-  total and, when voice is on, your microphone. There are no servers, accounts or telemetry.
+  total, the pictures in your My clothes folder and, when voice is on, your microphone. There are no servers, accounts or telemetry.
 - **On your LAN** — Joining sends a broadcast on UDP port 28762. The game uses UDP 28761.
 - **Tailscale** — With Tailscale installed, the multiplayer screen runs `tailscale status` to list your
   PCs and asks each one for an open room. **Open Tailscale** starts the app.
