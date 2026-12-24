@@ -88,11 +88,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of LionMan Coop and Facility Shuffle can connect.
-Version 0.9.0 uses network protocol 79.
+Version 0.9.1 uses network protocol 79.
 
 ## Playing together
 
-These came with 0.8.0 and 0.9.0. They still need checking on two headset PCs.
+These came with 0.8.0, 0.9.0 and 0.9.1. They still need checking on two headset PCs.
 
 - **Fighting** — A guest's punches and melee weapons hit enemies.
 - **Bodies** — Players bump into each other. A downed player sees their own body on the ground.
@@ -106,6 +106,8 @@ These came with 0.8.0 and 0.9.0. They still need checking on two headset PCs.
   to the other player's items.
 - **Shared guns** — You can both hold one gun and work its slide, magazine and grips. Both of
   you steer the aim. Grab the spot your friend holds, or pull hard, and they lose their grip.
+- **Voice** — Talk to nearby players. The wrist menu's Voice tab sets your microphone and each
+  player's volume. Heads jerk around while people talk. See [Proximity voice](#proximity-voice).
 - **Knockback** — Punches and melee weapons knock players back, from each other and from
   enemies. The mod's settings can turn it off, add a comfort vignette, or let your melee
   hurt each other.
@@ -1192,16 +1194,25 @@ while downed. These gestures still need a headset check.
 
 ## Proximity voice
 
-The default is listen-only. On a trusted LAN, add `-Voice PushToTalk` to
-the launcher and hold the left stick button to send the default microphone.
-Release to stop. Use `-Voice Off` to disable local playback and capture.
-A host still relays guest audio. The host receives all transmitted audio.
-Other guests receive it within 20 m. Room traffic is unencrypted.
+Open the wrist menu and pick the **Voice** tab.
 
-To mute one teammate, bring your empty right controller to your right ear,
-look at their head and press the right primary button when the prompt
-appears. Repeat to unmute. The setting applies only to your playback for
-this session. Muting someone as host leaves their voice audible to others.
+- **My microphone:** hold the left stick to talk (default), always on, or off.
+  Always on sends only while you speak. The left stick click also sprints, so
+  always on may suit you better.
+- **Each other player:** volume from 0 to 200% and a mute button. They change
+  what you hear and nobody else's game. They last until you leave the room.
+
+A player's head jerks around while they talk, even if you muted them. Voices
+fade with distance and stop at 20 m. The mod uses the default Windows
+microphone and keeps it open while you are in a room, because opening it stops
+the game for up to a second. It sends sound only while you talk. The host
+receives all transmitted audio and relays it. Room traffic is unencrypted.
+
+You can also mute a teammate by gesture: bring your empty right controller to
+your right ear, look at their head and press the right primary button.
+
+The lab scripts are listen-only. Add `-Voice PushToTalk` to talk, or
+`-Voice Off` to disable playback and capture.
 
 Plain Pair exchanges synthetic tones without microphone access or playback.
 On two headsets check that speech follows the speaker's head, fades with

@@ -646,3 +646,15 @@ guest opposite options and compares every level.
 - The other player's gun shows the game's own muzzle effect.
 - A guest holds a real box before it is paid for. The host's box follows it.
 - Build 200599 has no airguns. The code treats one as a break-action gun, untested.
+
+## Voice page and talking heads (0.9.1, protocol 79)
+
+- Before this, normal Play set voice to listen-only, so nobody could talk. Only
+  the lab scripts could turn the microphone on.
+- The wrist menu has a Voice tab, copied from the game's own tab and buttons. It
+  sets the microphone (hold left stick, always on, off) and each player's volume
+  (0 to 200%) and mute.
+- A talking player's head leans in random directions, 9 to 24 degrees by
+  loudness. A muted player is decoded at zero gain, so the head still moves.
+- Opening the microphone blocks the game for about 1 s. It used to happen at each
+  press. The device now opens once per scene and is read only while talking.

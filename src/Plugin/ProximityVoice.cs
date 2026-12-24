@@ -7,6 +7,8 @@ using Input = Footlong.Input;
 
 namespace RetubedCoop
 {
+    internal enum MicMode { Off, HoldLeftStick, AlwaysOn }
+
     internal sealed class ProximityVoice : IDisposable
     {
         private sealed class Speaker : IDisposable
@@ -60,7 +62,28 @@ namespace RetubedCoop
         private readonly bool trial, guest;
         private readonly VoiceFocusGate focus;
         private readonly VoiceMutePrompt mute = new VoiceMutePrompt();
-        private bool pushToTalk;
+        private readonly Func<MicMode> mode;
+        private readonly bool audible;
+        private bool broken, openReady;
+        private long loudUntil;
+        // An open microphone sends nothing until somebody speaks, and a little longer.
+        private const float SpeechLevel = .012f;
+        private const int SpeechHoldMs = 400;
+        internal static ProximityVoice Current { get; private set; }
+        internal bool Broken => broken;
+        internal void Retry() => broken = false;
+        internal bool Sending { get; private set; }
+        internal Func<float[], long, bool> TrialSource;
+        internal int TrialFrames { get; private set; }
+        internal bool TrialOpen => mic;
+        // Runs the real microphone code. A trial counts the frames and sends none.
+        internal void TrialMic(long now, bool speak)
+        {
+            if (!mic) OpenMic(now);
+            if (speak) Capture(now, false); else Rest();
+        }
+        internal float Level(ulong id) => speakers.TryGetValue(id, out var speaker) ? speaker.Stream.Level : 0;
+        internal float TrialGain(ulong id) => speakers.TryGetValue(id, out var speaker) ? speaker.Stream.Gain : -1;
         private readonly float[] pcm = new float[VoicePacket.Samples];
         private VoiceEncoder encoder;
         private AudioClip mic;
@@ -73,12 +96,14 @@ namespace RetubedCoop
         public bool Verified => passed;
 
         public ProximityVoice(PoseSession session, Dictionary<ulong, Transform[]> avatars,
-            bool pushToTalk, bool trial, bool guest)
+            Func<MicMode> mode, bool trial, bool guest, bool audible = false)
         {
             this.session = session;
             focus = session.BeginVoice();
             this.avatars = avatars;
-            this.pushToTalk = pushToTalk;
+            this.mode = mode;
+            this.audible = audible;
+            Current = this;
             this.trial = trial;
             this.guest = guest;
             session.VoiceReceived += Receive;
@@ -104,7 +129,7 @@ namespace RetubedCoop
             if (!avatars.TryGetValue(id, out var avatar)) return;
             if (!speakers.TryGetValue(id, out var speaker))
             {
-                speaker = new Speaker(avatar[0], trial);
+                speaker = new Speaker(avatar[0], trial && !audible);
                 speakers.Add(id, speaker);
             }
             speaker.Last = now;
@@ -128,7 +153,7 @@ namespace RetubedCoop
             removed.Clear();
             foreach (var pair in speakers)
             {
-                if (session.IsVoiceMuted(pair.Key) || !session.Tracks.TryGetValue(pair.Key, out var track) ||
+                if (!session.Tracks.TryGetValue(pair.Key, out var track) ||
                     now - pair.Value.Last > 1000 ||
                     !VoicePacket.Audible(PresencePlugin.Capture(head), track.Latest.Head))
                 {
@@ -137,8 +162,9 @@ namespace RetubedCoop
                     continue;
                 }
                 var stream = pair.Value.Stream;
+                stream.Gain = session.VoiceGain(pair.Key);
                 stream.Update(now);
-                if (trial && !passed)
+                if (trial && !audible && !passed)
                 {
                     stream.Read(pcm);
                     int crossings = 0;
@@ -163,6 +189,12 @@ namespace RetubedCoop
                 while (now >= nextTone && session.Tracks.Count > 0)
                 {
                     if (encoder == null) encoder = new VoiceEncoder();
+                    if (TrialSource != null)
+                    {
+                        if (TrialSource(pcm, now)) session.SendVoice(encoder.Encode(pcm), now);
+                        nextTone += VoicePacket.Milliseconds;
+                        continue;
+                    }
                     for (int i = 0; i < pcm.Length; i++)
                         pcm[i] = .2f * Mathf.Sin(2 * Mathf.PI * (guest ? 700 : 400) * i / VoicePacket.Rate);
                     session.SendVoice(encoder.Encode(pcm), now);
@@ -170,40 +202,65 @@ namespace RetubedCoop
                 }
                 return;
             }
-            if (!pushToTalk) return;
-            var input = Singleton<Input>.I;
-            bool eligible = allowed && head && input;
-            if (!session.CanCaptureVoice(focus, Application.isFocused, eligible,
-                eligible && input.GetButton(Input.XRKeyCode.StickButton, Input.XRHand.Left), now))
-            {
-                StopMic();
-                return;
-            }
-            try { Capture(now); }
-            catch (Exception error)
-            {
-                pushToTalk = false;
-                StopMic();
-                Debug.LogWarning("Co-op microphone disabled. " + error.Message);
-            }
-        }
-
-        private void Capture(long now)
-        {
+            var wanted = broken ? MicMode.Off : mode();
+            Sending = Sending && now < loudUntil;
+            if (wanted == MicMode.Off) { StopMic(); return; }
+            // Opening the device stops the game for up to a second, so it happens once,
+            // while the room or level comes up, and not at each press. What it hears
+            // between presses is never read or sent.
             if (!mic)
             {
-                if (Microphone.devices.Length == 0) throw new InvalidOperationException("No recording device.");
-                encoder = new VoiceEncoder();
-                mic = Microphone.Start(null, true, 1, VoicePacket.Rate);
-                if (!mic || mic.channels != 1 || mic.frequency != VoicePacket.Rate)
-                    throw new InvalidOperationException("Expected 16 kHz mono capture.");
-                cursor = 0;
-                started = now;
+                try { OpenMic(now); }
+                catch (Exception error) { Break(error); return; }
+            }
+            var input = Singleton<Input>.I;
+            bool eligible = allowed && head && input;
+            bool open = wanted == MicMode.AlwaysOn;
+            bool speak = session.CanCaptureVoice(focus, Application.isFocused, eligible, open ? openReady :
+                eligible && input.GetButton(Input.XRKeyCode.StickButton, Input.XRHand.Left), now);
+            // The gate wants a release before each press. An open microphone supplies both.
+            openReady = open && (speak || !openReady);
+            if (!speak)
+            {
+                Rest();
                 return;
             }
+            try { Capture(now, open); }
+            catch (Exception error) { Break(error); }
+        }
+
+        private void Break(Exception error)
+        {
+            broken = true;
+            StopMic();
+            Debug.LogWarning("Co-op microphone disabled. " + error.Message);
+        }
+
+        private void OpenMic(long now)
+        {
+            if (Microphone.devices.Length == 0) throw new InvalidOperationException("No recording device.");
+            encoder = new VoiceEncoder();
+            mic = Microphone.Start(null, true, 1, VoicePacket.Rate);
+            if (!mic || mic.channels != 1 || mic.frequency != VoicePacket.Rate)
+                throw new InvalidOperationException("Expected 16 kHz mono capture.");
+            started = now;
+            Rest();
+        }
+
+        // The next press starts with what is said after it.
+        private void Rest()
+        {
+            Sending = false;
+            loudUntil = 0;
+            cursor = -1;
+        }
+
+        private void Capture(long now, bool open)
+        {
             int position = Microphone.GetPosition(null);
             if (position < 0 || (now - started > 1500 && !Microphone.IsRecording(null)))
                 throw new InvalidOperationException("Recording stopped.");
+            if (cursor < 0) { cursor = position % mic.samples; return; }
             int available = (position - cursor + mic.samples) % mic.samples;
             if (available > pcm.Length * 5)
             {
@@ -213,7 +270,10 @@ namespace RetubedCoop
             while (available >= pcm.Length)
             {
                 if (!mic.GetData(pcm, cursor)) throw new InvalidOperationException("Microphone read failed.");
-                session.SendVoice(encoder.Encode(pcm), now);
+                if (!open || VoiceStream.Loudness(pcm) >= SpeechLevel) loudUntil = now + SpeechHoldMs;
+                Sending = now < loudUntil;
+                TrialFrames++;
+                if (Sending && !trial) session.SendVoice(encoder.Encode(pcm), now);
                 cursor = (cursor + pcm.Length) % mic.samples;
                 available -= pcm.Length;
             }
@@ -234,7 +294,7 @@ namespace RetubedCoop
         private void Suspend()
         {
             focus.Disarm();
-            StopMic();
+            Rest();
             mute.Hide();
             foreach (var speaker in speakers.Values) speaker.Dispose();
             speakers.Clear();
@@ -242,6 +302,7 @@ namespace RetubedCoop
 
         private void StopMic()
         {
+            Sending = false;
             if (ReferenceEquals(mic,null)) return;
             var clip = mic;
             mic = null;
@@ -250,7 +311,7 @@ namespace RetubedCoop
             try { Microphone.End(null); }
             catch (Exception error)
             {
-                pushToTalk = false;
+                broken = true;
                 Debug.LogWarning("Co-op voice transmission disabled after microphone shutdown failed. " + error.Message);
             }
             finally { if (clip) Object.Destroy(clip); }
@@ -258,8 +319,10 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            if (Current == this) Current = null;
             session.VoiceReceived -= Receive;
             Suspend();
+            StopMic();
             mute.Dispose();
             if (listener) Object.Destroy(listener);
         }

@@ -44,7 +44,7 @@ namespace RetubedCoop
             this.guest = guest;
             this.player = player;
             items = shared.Catalog;
-            if (things || together || gripping || geared || knocks) return;
+            if (things || together || gripping || geared || knocks || talks) return;
             Census();
             if (packs) cases.Clear();
             else if (cases.Count < 4) throw new InvalidOperationException("Too few manual guns to test.");
@@ -77,7 +77,7 @@ namespace RetubedCoop
 
         internal PoseFrame Reach(PoseFrame frame, long now)
         {
-            if (things || together || gripping || geared || knocks) return frame;
+            if (things || together || gripping || geared || knocks || talks) return frame;
             if (index >= cases.Count) return packs ? ReachPack(frame,now) : shared.Request(frame,false,false);
             if (gunId == 0)
             {
@@ -276,6 +276,7 @@ namespace RetubedCoop
             if (gripping) return CheckGrip(now);
             if (geared) return CheckGear(now);
             if (knocks) return CheckKnocks(now);
+            if (talks) return CheckVoice(now);
             if (index >= cases.Count)
             {
                 if (failed.Count > 0) throw new InvalidOperationException("Manual guns failed: " + string.Join("; ",failed));

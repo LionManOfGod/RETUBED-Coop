@@ -26,8 +26,13 @@ namespace RetubedCoop
         }
         internal static string TrialReach;
 
+        private static ConfigEntry<MicMode> microphone;
+
+        internal static void TrialMicrophone() => walker.Config.SaveOnConfigSet = false;
+
         private void BindOptions()
         {
+            microphone = Config.Bind("Voice", "Microphone", MicMode.HoldLeftStick, "When the other players hear you. AlwaysOn sends only while you speak. The Voice page of the wrist menu changes this too.");
             knockback = Config.Bind("Knockback", "Knockback", true, "Punches and melee weapons knock you back, from the other player and from enemies.");
             comfort = Config.Bind("Knockback", "Comfort vignette", false, "Darkens the edges of your view while you are knocked back or pushed. For motion sickness.");
             friendlyMelee = Config.Bind("Knockback", "Melee damage between players", false, "The other player's punches and melee weapons hurt you.");

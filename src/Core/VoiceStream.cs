@@ -42,6 +42,11 @@ namespace RetubedCoop
         private uint next;
         private long playAt, lastPacket;
         private bool active, playing;
+        private volatile float gain = 1;
+        // Zero for a muted voice. Decoding goes on, so Level still follows the speech.
+        public float Gain { get => gain; set => gain = value; }
+        // Loudness of the newest decoded frame, before the gain.
+        public float Level { get; private set; }
         public int Decoded { get; private set; }
         public int Concealed { get; private set; }
         public int Invalid { get; private set; }
@@ -76,6 +81,7 @@ namespace RetubedCoop
         public void Reset()
         {
             active = playing = false;
+            Level = 0;
             Array.Clear(filled, 0, Slots);
             decoder.ResetState();
             lock (ring) read = queued = 0;
@@ -89,7 +95,7 @@ namespace RetubedCoop
             {
                 int slot = (int)(next % Slots);
                 bool present = filled[slot] && keys[slot] == next;
-                if (!present && playAt - lastPacket >= 100 && Array.IndexOf(filled, true) < 0) { active = false; break; }
+                if (!present && playAt - lastPacket >= 100 && Array.IndexOf(filled, true) < 0) { active = false; Level = 0; break; }
                 playing = true;
                 try
                 {
@@ -105,6 +111,7 @@ namespace RetubedCoop
                     decoder.ResetState();
                     Array.Clear(frame, 0, frame.Length);
                 }
+                Level = Loudness(frame);
                 filled[slot] = false;
                 next++;
                 playAt += VoicePacket.Milliseconds;
@@ -121,8 +128,23 @@ namespace RetubedCoop
             }
         }
 
+        private static float Loudness(short[] samples)
+        {
+            double sum = 0;
+            foreach (short sample in samples) sum += (double)sample * sample;
+            return (float)Math.Sqrt(sum / samples.Length) / 32768f;
+        }
+
+        public static float Loudness(float[] samples)
+        {
+            double sum = 0;
+            foreach (float sample in samples) sum += (double)sample * sample;
+            return (float)Math.Sqrt(sum / samples.Length);
+        }
+
         public void Read(float[] output)
         {
+            float gain = this.gain;
             lock (ring)
             {
                 int n = Math.Min(output.Length, queued);
@@ -132,6 +154,8 @@ namespace RetubedCoop
                 read = (read + n) % ring.Length;
                 queued -= n;
                 Array.Clear(output, n, output.Length - n);
+                if (gain != 1)
+                    for (int i = 0; i < n; i++) output[i] = Math.Max(-1f, Math.Min(1f, output[i] * gain));
             }
         }
     }

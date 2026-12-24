@@ -36,9 +36,15 @@ static partial class Program
             b.Publish(frame);
             Pump(i * 20);
         }
-        int hostA = 0, hostB = 0, guestA = 0;
-        host.VoiceReceived += (id, _, _, _, _) => { if (id == a.LocalId) hostA++; if (id == b.LocalId) hostB++; };
-        b.VoiceReceived += (id, _, _, _, _) => { if (id == a.LocalId) guestA++; };
+        // A muted voice still arrives for the talking animation, at zero gain.
+        int hostA = 0, hostB = 0, guestA = 0, seenByHost = 0;
+        host.VoiceReceived += (id, _, _, _, _) =>
+        {
+            if (id == a.LocalId) seenByHost++;
+            if (host.VoiceGain(id) == 0) return;
+            if (id == a.LocalId) hostA++; if (id == b.LocalId) hostB++;
+        };
+        b.VoiceReceived += (id, _, _, _, _) => { if (id == a.LocalId && b.VoiceGain(id) > 0) guestA++; };
         var payload = new byte[VoicePacket.Payload];
         var original = host.BeginVoice();
         Check(!original.CanSpeak(true,true,false,60) && original.CanSpeak(true,true,true,61),
@@ -66,12 +72,37 @@ static partial class Program
         Check(host.IsVoiceMuted(a.LocalId) && !b.IsVoiceMuted(a.LocalId), "mute stays local across audio recreation");
         Check(a.SendVoice(payload, 80) && b.SendVoice(payload, 80), "two active speakers");
         Pump(80);
+        Check(seenByHost == 1, "muted speech still reaches the talking animation");
         Check(hostA == 0 && hostB == 1 && guestA == 1, "host mute preserves other voices and guest relay");
         host.ToggleVoiceMute(a.LocalId);
         b.ToggleVoiceMute(a.LocalId);
         Check(a.SendVoice(payload, 100), "transmitter unaffected by listener mute");
         Pump(100);
         Check(hostA == 1 && guestA == 1, "host unmute and guest mute are independent");
+        host.StepVoiceVolume(a.LocalId, 1);
+        Check(host.VoiceVolume(a.LocalId) == 125 && host.VoiceGain(a.LocalId) == 1.25f && host.VoiceVolume(b.LocalId) == 100 &&
+            a.VoiceVolume(b.LocalId) == 100, "volume belongs to one listener and one speaker");
+        host.StepVoiceVolume(a.LocalId, 9);
+        Check(host.VoiceVolume(a.LocalId) == 200, "volume stops at 200");
+        host.StepVoiceVolume(a.LocalId, -20);
+        Check(host.VoiceVolume(a.LocalId) == 0 && host.VoiceGain(a.LocalId) == 0, "volume stops at zero");
+
+        var encoder = new VoiceEncoder();
+        var tone = new float[VoicePacket.Samples];
+        for (int i = 0; i < tone.Length; i++) tone[i] = .2f * (float)Math.Sin(2 * Math.PI * 400 * i / VoicePacket.Rate);
+        float Peak(float gain, out float level)
+        {
+            var stream = new VoiceStream { Gain = gain };
+            var heard = new float[VoicePacket.Samples];
+            for (uint i = 0; i < 12; i++) { stream.Insert(i, encoder.Encode(tone), 0, i * 20); stream.Update(i * 20); if (i < 11) stream.Read(heard); }
+            level = stream.Level;
+            float peak = 0;
+            foreach (float sample in heard) peak = Math.Max(peak, sample);
+            return peak;
+        }
+        float full = Peak(1, out float open), half = Peak(.5f, out _), none = Peak(0, out float shut);
+        Check(full > .1f && Math.Abs(half / full - .5f) < .1f && none == 0, "gain scales playback " + full + " " + half);
+        Check(open > .08f && Math.Abs(open - shut) < .03f, "a muted voice keeps its loudness " + open + " " + shut);
         Console.WriteLine("PASS local per-player voice mute, fresh press and relay independence");
     }
 }

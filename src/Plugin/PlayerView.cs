@@ -527,6 +527,7 @@ namespace RetubedCoop
                         at.rotation * Quaternion.Euler(90,0,0));
                 }
             }
+            Chatter();
             SyncAppearance(state,blend,hands);
         }
 

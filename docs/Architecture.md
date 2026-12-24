@@ -1374,8 +1374,9 @@ ignore snapshots with the wrong reader count.
 ## Proximity voice
 
 Each session keeps a local set of muted player IDs. The host relays
-eligible voice before applying its own mute filter. Muting discards queued
-playback. The right-ear gesture selects the closest head to the direction
+eligible voice whatever its own mute says. A muted voice is still received and
+decoded at zero gain, because its loudness moves the speaker's head. The wrist
+menu's Voice page sets mute and a volume of 0 to 200% per player. The right-ear gesture selects the closest head to the direction
 of gaze within ten degrees. A button release on that target arms the next
 press. Moving away, changing targets or losing focus disarms the control.
 
@@ -1399,15 +1400,22 @@ concealment across small gaps. Decoding runs on the main thread. A bounded
 PCM ring feeds a mono streaming AudioClip attached to the remote head with
 linear distance attenuation and Doppler disabled. The trial reads the same
 ring directly in silent mode and checks the expected remote tone frequency.
-Playback and microphone hardware remain unverified. Push-to-talk starts
-capture only when enabled and focused with a peer present. Release, pause,
-focus loss, incapacitation beyond downed state or session disposal ends it.
+The device opens once per scene, since `Microphone.Start` blocked the game for
+a second in a trial. Frames are read and sent only while the gate allows speech:
+enabled, focused and with a peer present. Release, pause, focus loss or
+incapacitation beyond downed state stops that. Turning the microphone off or
+leaving closes the device. An open microphone also needs a frame above .012 RMS
+and holds for 400 ms.
 Pause and focus loss clear local speaker queues. After interruption the
 stick must be released and pressed again before capture resumes.
 The plugin remembers focus and pause across voice recreation. A gap of
 500 ms or more between input samples disarms the microphone on the next
-poll and discards buffered capture. A microphone shutdown error disables
-transmission for that voice instance.
+poll and discards buffered capture. A microphone error disables transmission
+until the player picks a microphone setting again.
+
+The talking head is drawn only. `PlayerView.Talk` leans the head link 9 to 24
+degrees by loudness, in a new random direction about every 55 ms. Hitboxes,
+revives and the sound source keep the real head.
 
 ## Teammate pings
 

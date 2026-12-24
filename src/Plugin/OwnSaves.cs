@@ -37,7 +37,7 @@ namespace RetubedCoop
             Set("SLOT", "1");
             Set("RESUME", "0");
             Set("CAMPAIGN", "0");
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE"))) Set("VOICE", "Listen");
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE"))) Set("VOICE", "Menu");
             Active = true;
             return id;
         }

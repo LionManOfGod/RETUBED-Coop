@@ -49,6 +49,17 @@ namespace RetubedCoop
             if (!tracks.ContainsKey(id)) return;
             if (!mutedVoices.Add(id)) mutedVoices.Remove(id);
         }
+
+        // How loud this player hears each other player, on this computer only.
+        internal const int VolumeStep = 25, MaxVolume = 200;
+        private readonly Dictionary<ulong, int> voiceVolumes = new Dictionary<ulong, int>();
+        internal int VoiceVolume(ulong id) => voiceVolumes.TryGetValue(id, out int percent) ? percent : 100;
+        internal void StepVoiceVolume(ulong id, int steps)
+        {
+            if (tracks.ContainsKey(id))
+                voiceVolumes[id] = Math.Max(0, Math.Min(MaxVolume, VoiceVolume(id) + steps * VolumeStep));
+        }
+        internal float VoiceGain(ulong id) => IsVoiceMuted(id) ? 0 : VoiceVolume(id) / 100f;
         // Payload is borrowed from the receive buffer until the callback returns.
         public event Action<ulong, uint, byte[], int, long> VoiceReceived;
         public Func<ulong, bool> AllowVoice { get; set; }
@@ -85,8 +96,9 @@ namespace RetubedCoop
             if (age < -250 || age > VoiceFreshMs || track.PredatesResume(stamp) ||
                 !track.Voice.Accept(sequence, now)) return false;
             if (host == null) RelayVoice(incoming, id, track.Latest.Head, now);
-            // A host's personal mute must never silence a speaker for other guests.
-            if (!IsVoiceMuted(id) && VoicePacket.Audible(localFrame.Head, track.Latest.Head))
+            // A muted voice still arrives, so that the speaker's head keeps moving.
+            // Playback applies VoiceGain. The host's own mute never reaches other guests.
+            if (VoicePacket.Audible(localFrame.Head, track.Latest.Head))
                 VoiceReceived?.Invoke(id, sequence, incoming, VoicePacket.Offset, now);
             return true;
         }

@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.9.0")]
+    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.9.1")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -67,6 +67,7 @@ namespace RetubedCoop
         private bool guest;
         private readonly Dictionary<ulong, RemoteTarget> targets = new Dictionary<ulong, RemoteTarget>();
         private ProximityVoice voice;
+        private VoicePage voicePage;
         private bool appFocused = true, appPaused;
         private PingTrial pingTrial;
         private PingDisplay pings;
@@ -737,12 +738,12 @@ namespace RetubedCoop
                                 healingTrial = new HealingTrial(session, shared, guest, player);
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EFFECTS") == "1")
                                 effectTrial = new EffectTrial(session,shared,guest,player);
-                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs" or "handover" or "things" or "together" or "grip" or "gear" or "knock")
+                            if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs" or "handover" or "things" or "together" or "grip" or "gear" or "knock" or "voice")
                                 gunTrial = new GunTrial(session,shared,guest,player);
                             handovers?.Dispose();
                             handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest, !smoke || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "handover" or "things" or "together" or "grip" or "gear" or "knock",
                                 (id, record, at) => orders?.CreditExtraction(id, record, at, null, false), campaign.Doors, !smoke && realHub || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "things" or "together" or "grip" or "gear" or "knock");
-                            if (gunTrial != null) { gunTrial.Handovers = handovers; gunTrial.Doors = campaign.Doors; }
+                            if (gunTrial != null) { gunTrial.Handovers = handovers; gunTrial.Doors = campaign.Doors; gunTrial.View = () => viewsByPlayer.Values.FirstOrDefault(v => v.Dressed); }
                             storage?.BeginFacility();
                             if (smoke) FieldVendos.Census(session,items,guest);
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && !PassiveObserver && !lostHostTrial && session.StageNumber == 0, storage);
@@ -775,10 +776,15 @@ namespace RetubedCoop
                         OpenEvents();
                     }
                     string mode = Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE");
-                    if (pingTrial != null || (!smoke && mode != "Off"))
+                    bool talkTrial = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") == "voice";
+                    if (pingTrial != null || talkTrial || (!smoke && mode != "Off"))
                     {
-                        voice = new ProximityVoice(session, avatars, !smoke && mode == "PushToTalk",
-                            pingTrial != null, guest);
+                        // Normal play follows the player's own choice in the wrist menu.
+                        Func<MicMode> chosen = () => microphone.Value;
+                        if (smoke || mode != "Menu") chosen = () => !smoke && mode == "PushToTalk" ? MicMode.HoldLeftStick : MicMode.Off;
+                        voice = new ProximityVoice(session, avatars, chosen,
+                            pingTrial != null || talkTrial, guest, talkTrial);
+                        voicePage = new VoicePage(session, voice, microphone);
                         voice.SetFocused(appFocused);
                         voice.SetPaused(appPaused);
                     }
@@ -1076,10 +1082,12 @@ namespace RetubedCoop
                 if (publishAppearance) appearance.Publish(session, now, shared, recycler);
                 if (voice != null && player.Head)
                 {
-                    try { voice.Update(player.Head, appliedPhase <= Life.Down, now, player.RightInteractionHand); }
+                    try { voice.Update(player.Head, appliedPhase <= Life.Down, now, player.RightInteractionHand); voicePage?.Update(now); }
                     catch (Exception error) when (!smoke)
                     {
                         Logger.LogWarning("Voice unavailable. " + error.Message);
+                        voicePage?.Dispose();
+                        voicePage = null;
                         voice.Dispose();
                         voice = null;
                     }
@@ -1841,6 +1849,7 @@ namespace RetubedCoop
                     if (!viewsByPlayer.TryGetValue(entry.Key, out var view))
                         viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers) { Owner = combat ? entry.Key : 0 });
                     if (combat && !guest) targets[entry.Key].Armor.Update(items, look);
+                    view.Speech = voice?.Level(entry.Key) ?? 0;
                     view.Update(look, blend, combat ? guns[entry.Key] : null, BodyFor(entry.Key));
                     if (view.Wounds == 0 && view.Dressed) Repaint(entry.Key, view);
                     if (smoke && RejoinTrial == "write" && AvatarSource.TravelHands)
@@ -2015,6 +2024,8 @@ namespace RetubedCoop
             wrist = null;
             campaign?.Doors?.Dispose();
             campaign?.World?.Dispose();
+            voicePage?.Dispose();
+            voicePage = null;
             voice?.Dispose();
             voice = null;
             blasts?.Dispose();
