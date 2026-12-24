@@ -102,8 +102,8 @@ Work through these in order. Each one should match the regular game.
 - [ ] **Guest melee knockback** — Match the game's own collision, including weapons that
   add extra knockback. 0.8.0 uses impact speed times weapon mass, up to 60.
 - [ ] **Players hit each other** — Punches and melee weapons knock the other player back,
-  over ledges too, using the same push as for enemies. The push is short and capped for
-  comfort in VR. Settings: knockback strength, and melee damage between players (off).
+  over ledges too, with the game's regular knockback at full strength, as enemies get it.
+  No comfort cap. Setting: melee damage between players (off).
 - [ ] **Muzzle flash** — Show the game's own effect on the other player's gun. 0.8.0
   shows a plain light.
 - [ ] **Airguns** — Check them for guests, then share them as working guns.
