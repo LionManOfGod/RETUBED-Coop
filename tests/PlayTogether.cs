@@ -147,6 +147,7 @@ static partial class Program
         using var a = new PoseSession(key,1,bind,host.LocalEndpoint);
         using var b = new PoseSession(key,1,bind,host.LocalEndpoint);
         var all = new[] {host,a,b};
+        foreach (var one in all) one.Bundling = true;
         var got = new List<(int Who, ulong From, Knock Knock)>();
         for (int i = 0; i < 3; i++) { int who = i; all[i].Knocked += (from,knock) => got.Add((who,from,knock)); }
         long now = 0;
@@ -155,7 +156,7 @@ static partial class Program
             for (int i = 0; i < 6; i++)
             {
                 now += 40;
-                foreach (var one in all) { one.Publish(Frame((uint)now,(uint)now)); one.Pump(now); }
+                foreach (var one in all) { one.Publish(Frame((uint)now,(uint)now)); one.Pump(now); one.Flush(); }
                 Thread.Sleep(5);
             }
         }
@@ -288,6 +289,8 @@ static partial class Program
         host.Call(a.LocalId,new byte[] { 1 },data => refused = data != null && data.Length == 1 && data[0] == 0,Environment.TickCount64);
         for (int i = 0; i < 100 && !refused; i++) { Run(); System.Threading.Thread.Sleep(20); }
         Check(refused && answered == 2,"no is an answer too");
+        foreach (var one in all) Console.WriteLine($"  {one.Sent.Sum(kind => kind.Packets)} messages in {one.WirePackets} packets, accepted {one.Accepted}, refused {one.Rejected}");
+        Check(all.All(one => one.WirePackets > 0 && one.WirePackets < one.Sent.Sum(kind => kind.Packets)),"messages of one frame travel together");
         Console.WriteLine("PASS stations and their questions");
         string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(),"coop-proof-"+Guid.NewGuid().ToString("N"));
         using (var mine = FriendIdentity.Open(System.IO.Path.Combine(folder,"a")))

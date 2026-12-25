@@ -111,12 +111,13 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.19.0 uses network protocol 88.
+Version 0.20.0 uses network protocol 89.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.19.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.20.0. They still need checking on two headset PCs.
 
+- **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
   - *Friendly fire*: whether teammates can hurt each other. The host decides, and everybody sees a 10-second countdown first.
     Other squads in a raid always can, and blunt hits still wake a downed teammate.
@@ -361,14 +362,13 @@ magazine in the guest’s left hand.
 
 On each PC, launch `./scripts/Start-Hub.ps1` with matching builds. The
 isolated Hub starts offline. Find the multiplayer screen beside the
-central respawner. Touch a button with the right controller tip and
-squeeze the trigger. In a room it shows the code, the players and **Disconnect**. The game's own
+central respawner. Point at a button and pull the trigger. In a room it shows the code, the players and **Disconnect**. The game's own
 levers start everything: the facility's for campaign and raids, the range machines' for ranges and sandboxes.
 
 For a trusted LAN, leave the station in **LAN** mode.
 
 1. Choose **Host** and share the six-digit code with friends.
-2. Friends choose **Join**, enter that code, then touch **Join** again.
+2. Friends choose **Join**, enter that code, then select **Join** again.
    Back deletes a digit or closes the empty keypad. Once admitted, each
    guest emerges from the central respawner.
 3. Choose **Disconnect** to leave the room. If the host disconnects,

@@ -29,7 +29,7 @@ namespace RetubedCoop
         }
         public readonly Fitting[] Fittings = new Fitting[MaxFittings];
         public int FittingCount;
-        public const int HandSize = 40 + 28 * (Fingers + 1);
+        public const int HandSize = 40 + PosePacket.SmallPose * (Fingers + 1);
         public readonly uint[] HeldItems = new uint[2];
         public readonly TrackedPose[] HeldOffsets = new TrackedPose[2];
         public readonly uint[] Worn = new uint[Slots];
@@ -61,7 +61,7 @@ namespace RetubedCoop
             PosePacket.Write(b, 36, stamp);
             if (part != 0)
             {
-                for (int i = 0; i <= Fingers; i++) PosePacket.WritePose(b, 40 + 28*i, Hands[part-1][i]);
+                for (int i = 0; i <= Fingers; i++) PosePacket.WriteSmallPose(b, 40 + PosePacket.SmallPose*i, Hands[part-1][i]);
                 if (HeldItems[part-1] == 0) return HandSize;
                 PosePacket.Write(b, HandSize, HeldItems[part-1]);
                 PosePacket.WritePose(b, HandSize+4, HeldOffsets[part-1]);
@@ -161,10 +161,10 @@ namespace RetubedCoop
                 var offset = length == HandSize ? default : PosePacket.ReadPose(b, HandSize+4);
                 if (length != HandSize && (held == 0 || !Local(offset, 2f))) return false;
                 for (int i = 0; i <= Fingers; i++)
-                    if (!Local(PosePacket.ReadPose(b, 40 + 28*i), i == 0 ? 1f : .6f)) return false;
+                    if (!Local(PosePacket.ReadSmallPose(b, 40 + PosePacket.SmallPose*i), i == 0 ? 1f : .6f)) return false;
                 HeldItems[part-1] = held;
                 HeldOffsets[part-1] = offset;
-                for (int i = 0; i <= Fingers; i++) Hands[part-1][i] = PosePacket.ReadPose(b, 40 + 28*i);
+                for (int i = 0; i <= Fingers; i++) Hands[part-1][i] = PosePacket.ReadSmallPose(b, 40 + PosePacket.SmallPose*i);
             }
             else
             {

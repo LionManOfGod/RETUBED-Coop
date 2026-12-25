@@ -255,13 +255,14 @@ namespace RetubedCoop
             if (length > 3)
             {
                 Sent[buffer[3]].Packets++;
-                Sent[buffer[3]].Bytes += length + SecureLink.Overhead;
+                Sent[buffer[3]].Bytes += length;
             }
-            if (!socket.TrySend(sealedOut, link.Seal(buffer, length, sealedOut), target)) Dropped++;
+            Queue(buffer, length, target);
         }
 
         public void Pump(long now)
         {
+            Flush();
             expired.Clear();
             foreach (var entry in tracks)
                 if (entry.Value.Expired(now)) expired.Add(entry.Key);
@@ -295,13 +296,7 @@ namespace RetubedCoop
                 var arrival = socket.Take(sealedIn, out int length, out var sender);
                 if (arrival == Arrival.None) break;
                 if (arrival == Arrival.Dropped) { Dropped++; continue; }
-                length = link.Open(sealedIn, length, incoming);
-                if (length >= 0 && Process(sender, length, now)) Accepted++;
-                else
-                {
-                    Rejected++;
-                    Refused[length > 3 ? incoming[3] : 0]++;
-                }
+                Take(sender, link.Open(sealedIn, length, incoming), now);
             }
             TickGridExit(now,false);
             TickHostLink(now);
@@ -539,6 +534,7 @@ namespace RetubedCoop
         {
             AssignmentResult = null;
             ClearConversation();
+            Flush();
             socket.Dispose();
             link.Dispose();
         }

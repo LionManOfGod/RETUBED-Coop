@@ -107,6 +107,7 @@ namespace RetubedCoop
             nextRenewal = now + 15000;
             var replacement = socket.Reopen();
             if (replacement == null) return false;
+            Flush();
             var previous = socket;
             socket = replacement;
             previous.Dispose();

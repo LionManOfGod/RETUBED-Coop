@@ -108,4 +108,24 @@ static partial class Program
         Check(heard.Seen > 1800 && heard.Seen < 2000 && Math.Abs(seenBody[3].X - heard.Seen * .004f) < .01f, $"the host knows what the guest saw: {heard.Seen} {seenBody[3].X}");
         Console.WriteLine("PASS even movement, shots at what was seen and slower news of still things");
     }
+
+    static void SmallPoses()
+    {
+        var random = new Random(4);
+        var data = new byte[12];
+        for (int i = 0; i < 20000; i++)
+        {
+            double[] q = Enumerable.Range(0, 4).Select(_ => random.NextDouble() * 2 - 1).ToArray();
+            if (i < 8) q = Enumerable.Range(0, 4).Select(n => n == i / 2 ? (i % 2 == 0 ? 1.0 : -1.0) : 0).ToArray();
+            double size = Math.Sqrt(q.Sum(v => v * v));
+            if (size < .01) continue;
+            float[] t = q.Select(v => (float)(v / size)).ToArray();
+            var pose = new TrackedPose((float)random.NextDouble() * 2 - 1, (float)random.NextDouble() - .5f, -.3f, t[0], t[1], t[2], t[3]);
+            PosePacket.WriteSmallPose(data, 1, pose);
+            var back = PosePacket.ReadSmallPose(data, 1);
+            double same = Math.Abs((double)back.Qx * t[0] + (double)back.Qy * t[1] + (double)back.Qz * t[2] + (double)back.Qw * t[3]);
+            Check(back.IsValid && Math.Abs(back.X - pose.X) < .00003f && Math.Abs(back.Y - pose.Y) < .00003f && Math.Abs(back.Z - pose.Z) < .00003f && 2 * Math.Acos(Math.Min(1, same)) * 180 / Math.PI < .25, "a finger's place survives packing");
+        }
+        Console.WriteLine("PASS packed finger poses");
+    }
 }

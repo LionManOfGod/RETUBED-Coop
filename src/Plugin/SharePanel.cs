@@ -1,4 +1,3 @@
-using Footlong;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,7 +13,7 @@ namespace RetubedCoop
         private readonly Image[] buttons = new Image[Sharing.Uses * 3];
         private readonly TextMeshProUGUI title, note;
         private readonly bool mine;
-        private bool leftPressed = true, rightPressed = true;
+        private readonly ScreenPointer pointer;
 
         internal Transform Panel => root;
         // What it shows, for trials.
@@ -25,6 +24,8 @@ namespace RetubedCoop
             this.mine = mine;
             root = HubStyle.Screen("Sharing");
             root.SetParent(parent, false);
+            // The ray only stops at what can be pressed.
+            if (mine) pointer = ScreenPointer.On(root);
             root.localScale = Vector3.one * Scale;
             root.sizeDelta = new Vector2(480, 430);
             // The neighbours look at its back.
@@ -44,6 +45,7 @@ namespace RetubedCoop
                 for (int choice = 0; choice < 3; choice++)
                 {
                     var button = buttons[use * 3 + choice] = HubStyle.Box(root, Choices[choice], 3 + choice * 88, y, 84, 50, HubStyle.Row);
+                    pointer?.Add(button, use * 3 + choice);
                     HubStyle.Label(button.transform, 0, 0, 80, 44, Choices[choice], 20, Color.white);
                 }
             }
@@ -74,15 +76,11 @@ namespace RetubedCoop
             title.text = mine ? "Who may use my things?" : name;
             note.text = mine ? "Only you can change this. In a run everybody shares." : "Who may use this player's things. Only they can change it.";
             for (int i = 0; i < buttons.Length; i++)
-                buttons[i].color = (packed >> i / 3 * 2 & 3) == i % 3 ? HubStyle.Go : mine ? HubStyle.Row : HubStyle.Off;
+                buttons[i].color = (packed >> i / 3 * 2 & 3) == i % 3 ? HubStyle.Go : pointer == null ? HubStyle.Off : pointer.Over(i) ? HubStyle.Hover : HubStyle.Row;
         }
 
         // Which button its owner pressed, or -1.
-        internal int Input(Player player)
-        {
-            if (!mine) return -1;
-            int left = HubStyle.Touch(buttons, null, player.LeftInteractionHand, ref leftPressed), right = HubStyle.Touch(buttons, null, player.RightInteractionHand, ref rightPressed);
-            return left >= 0 ? left : right;
-        }
+        internal int Input() => pointer?.Take() ?? -1;
+        internal bool TrialClick(int button) => ScreenPointer.TrialClick(buttons[button]);
     }
 }

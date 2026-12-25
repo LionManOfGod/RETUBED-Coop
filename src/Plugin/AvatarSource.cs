@@ -18,6 +18,9 @@ namespace RetubedCoop
         private readonly WearableSlot[] slots;
         private readonly HashSet<Pocket> pockets = new HashSet<Pocket>();
         private long gearAt, handsAt;
+        // Fingers that keep their grip are sent less often.
+        private readonly Pace[] handPaces = { new Pace(Appearance.Fingers + 2), new Pace(Appearance.Fingers + 2) };
+        private readonly TrackedPose[] handPlaces = new TrackedPose[Appearance.Fingers + 2];
         private Pocket leftHolster, rightHolster;
         private readonly Pocket[] mounts = new Pocket[Holster.Count];
 
@@ -185,7 +188,9 @@ namespace RetubedCoop
                     look.HeldOffsets[side] = Pose(offset, inv * stored.transform.rotation);
                 }
             }
-            session.PublishLook(look, side+1);
+            values.CopyTo(handPlaces, 0);
+            handPlaces[Appearance.Fingers + 1] = look.HeldItems[side] == 0 ? default : look.HeldOffsets[side];
+            if (handPaces[side].Due(handsAt, handPlaces, (int)look.HeldItems[side])) session.PublishLook(look, side+1);
         }
 
         private Pocket trialPocket;

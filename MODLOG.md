@@ -952,3 +952,9 @@ Drawing the newest packet and easing towards it made speeds vary by a third on a
 fixed moment late is even, and costs about the same delay, because the easing itself was slow. "Send again in 33 ms" sent 22
 poses a second, since each wait ended at the next frame; add 33 to the planned time instead.
 A copy of a machine has to be made in `sceneLoaded`: after that its screens hold entries that would appear twice.
+
+## Bundles and the game's pointer (0.20.0, protocol 89)
+
+Message types 28 and 29 are the fingers of each hand, not clothes. They were two thirds of what a guest sent in the Hub.
+The game's ray is the XR toolkit's Near-Far Interactor. It finds canvases that carry a `TrackedDeviceGraphicRaycaster`, on layers
+0 and 5, up to 10 m away. A canvas without one is invisible to it.

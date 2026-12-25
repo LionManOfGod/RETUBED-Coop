@@ -23,6 +23,16 @@ namespace RetubedCoop
 
         private static string V(Vector3 v) => $"{v.x:0.00},{v.y:0.00},{v.z:0.00}";
 
+        private static string Fields(Component part)
+        {
+            var found = new List<string>();
+            for (var type = part.GetType(); type != null && type != typeof(MonoBehaviour); type = type.BaseType)
+                foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                    if (field.FieldType.IsPrimitive || field.FieldType.IsEnum || field.FieldType == typeof(LayerMask))
+                        found.Add(field.Name.Replace("m_", "") + "=" + (field.GetValue(part) is LayerMask mask ? mask.value.ToString() : field.GetValue(part)));
+            return part.GetType().Name + (part is Behaviour b && !b.enabled ? "(off)" : "") + "{" + string.Join(" ", found.Take(60)) + "}";
+        }
+
         internal static void Write()
         {
             var text = new StringBuilder();
@@ -38,6 +48,11 @@ namespace RetubedCoop
                 text.AppendLine($"C\t{V(c.bounds.center)}\t{V(c.bounds.size)}\t{c.GetType().Name}\t{c.isTrigger}\t{c.gameObject.layer}\t{PathOf(c.transform)}");
             foreach (var l in Object.FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 text.AppendLine($"L\t{V(l.transform.position)}\t{l.type} {l.range:0.0} {l.intensity:0.0} {l.enabled}\t{PathOf(l.transform)}");
+            foreach (var canvas in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                text.AppendLine($"UI\t{canvas.gameObject.activeInHierarchy}\tlayer={canvas.gameObject.layer}\tcamera={(canvas.worldCamera ? canvas.worldCamera.name : "none")}\t{V(canvas.transform.position)}\t{string.Join(",", canvas.GetComponents<UnityEngine.EventSystems.BaseRaycaster>().Select(Fields))}\t{PathOf(canvas.transform)}");
+            foreach (var part in Object.FindObjectsByType<Component>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (part && (part.GetType().FullName.Contains("Interaction.Toolkit") && !(part is UnityEngine.EventSystems.BaseRaycaster) || part is UnityEngine.EventSystems.BaseInputModule || part is UnityEngine.EventSystems.EventSystem || part.GetType().Name.Contains("Pointer")))
+                    text.AppendLine($"XR\t{part.gameObject.activeInHierarchy}\t{Fields(part)}\t{PathOf(part.transform)}");
             File.WriteAllText(Path.Combine(RecompPaths.PersistentDataPath, "hub-map.txt"), text.ToString());
             var at = new GameObject("Look").transform;
             int shot = 0;

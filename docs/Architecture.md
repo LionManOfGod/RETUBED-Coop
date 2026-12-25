@@ -2073,6 +2073,17 @@ since. The projectile, its speed, the walls and the damage stay native. No shift
 `RETUBED_COOP_TRIAL_NET=delay,jitter,loss` (ms, ms, percent) makes a trial's connection bad in both games, and
 trials log what they send every 10 seconds.
 
+## Protocol 89
+
+`PoseSession.Queue` collects what goes to one player in one frame and sends it as one sealed packet of type 98, up to 1,080 bytes. The
+first 24 bytes of the header are shared, and each message adds its length and type. `Flush` runs when the plugin's frame ends, so
+nothing waits. The receiver takes a bundle apart and judges each message by itself. Larger messages travel alone, as before.
+
+A hand message packs each finger joint into 10 bytes instead of 28. Fingers that keep their grip are sent every 250 ms.
+
+`ScreenPointer` gives the mod's screens the raycasters that the game's screens have. The XR toolkit's ray and finger then find
+the buttons, and a click arrives as it does on any Unity button. Trials click through the same raycaster.
+
 ## Remaining gates
 
 The [prioritized work list](Remaining-work.md) tracks acceptance criteria and release evidence.

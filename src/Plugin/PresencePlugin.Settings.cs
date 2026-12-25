@@ -15,7 +15,7 @@ namespace RetubedCoop
             settings.FireLocked = joined;
             settings.Fire = joined ? session.HostFriendlyFire ?? true : friendlyFire.Value;
             settings.Taken = TakenItems.Own.Entries;
-            int action = settings.Input(actor, SettingsTrial());
+            int action = settings.Input(SettingsTrial());
             if (action == HubSettings.FriendlyFire && !joined) friendlyFire.Value = !friendlyFire.Value;
             else if (settings.At(action) is { } entry)
                 settings.Message = TakenItems.TakeBack(entry) ? entry.Name + " is in your inventory." : "That did not work. It is still listed here.";

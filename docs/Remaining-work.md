@@ -18,6 +18,15 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.20.0 (protocol 89)
+
+In the code. Desktop test games passed.
+
+| Change | Still to check |
+| --- | --- |
+| The game's ray on the mod's menus | Pointing and selecting with real controllers, from near and far |
+| Bundled messages and smaller finger poses | A real internet connection between two houses, three or more players |
+
 ## Version 0.19.0 (protocol 88)
 
 In the code. Desktop test games passed.

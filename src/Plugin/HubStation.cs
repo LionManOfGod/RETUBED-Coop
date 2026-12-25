@@ -14,7 +14,8 @@ namespace RetubedCoop
         private readonly RectTransform root;
         private readonly Image[] buttons = new Image[HostFriends + 1];
         private readonly TextMeshProUGUI status, header, networkLabel, openLabel, trust, nameLabel;
-        private bool pressed, keypad;
+        private bool keypad;
+        private readonly ScreenPointer pointer;
         private string digits = "";
         public const int Host = 12, Join = 13, Disconnect = 14, Rejoin = 15;
         public const int Network = 16, OpenTail = 17, RefreshTail = 18, Lan = 19;
@@ -81,6 +82,7 @@ namespace RetubedCoop
             if (Physics.Raycast(outlet.position - Vector3.up, Vector3.down, out var hit, 10f,
                 player.CharacterController.Motor.StableGroundLayers)) floor = hit.point;
             root = HubStyle.Screen("Hub multiplayer");
+            pointer = ScreenPointer.On(root);
             root.SetPositionAndRotation(floor + Vector3.up * 1.32f + Vector3.Cross(Vector3.up, forward) * 1.05f +
                 forward * .45f, Quaternion.LookRotation(-forward));
             header = Text(-1, 0, 191, 440, 50, "", 30);
@@ -153,6 +155,8 @@ namespace RetubedCoop
             label.alignment = TextAlignmentOptions.Center;
             label.fontSize = size * 1.12f; // The game's type is narrower.
             label.text = value;
+            label.raycastTarget = false;
+            if (index >= 0) pointer.Add(buttons[index], index);
             return label;
         }
 
@@ -165,7 +169,7 @@ namespace RetubedCoop
             NetworkMessage = null;
             digits = "";
             Code = null;
-            pressed = true;
+            pointer.Clear();
             Draw(false, "");
         }
 
@@ -321,7 +325,7 @@ namespace RetubedCoop
 
         internal void ShowShopWait(string text)
         {
-            pressed = true; // Require a release before accepting a post-drain click.
+            pointer.Clear();
             status.text = text;
             foreach (var button in buttons) if (button) button.gameObject.SetActive(false);
         }
@@ -330,22 +334,14 @@ namespace RetubedCoop
         {
             Draw(online, message, canRejoin);
             if (simulate >= 0 && !buttons[simulate].gameObject.activeSelf) return -1;
-            var hand = player.RightInteractionHand;
-            if (!hand) return -1;
-            var tip = hand.ControllerRefTransform(InteractionHand.ReferenceTransform.Tip);
-            if (!tip) return -1;
-            bool trigger = simulate >= 0 || hand.TriggerInputRaw;
-            bool click = simulate >= 0 || (trigger && !pressed);
-            pressed = trigger;
-            Vector3 point = simulate >= 0 ? buttons[simulate].transform.position : tip.position;
+            if (simulate >= 0 && Enabled(simulate, online) && !ScreenPointer.TrialClick(buttons[simulate])) throw new InvalidOperationException("The ray missed the multiplayer screen.");
+            int taken = pointer.Take();
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
                 if (!b.gameObject.activeSelf || !Enabled(i, online)) continue;
-                var p = b.rectTransform.InverseTransformPoint(point);
-                if (Mathf.Abs(p.z) > 48 || !b.rectTransform.rect.Contains(p)) continue;
-                b.color = HubStyle.Hover;
-                if (!click) break;
+                if (pointer.Over(i)) b.color = HubStyle.Hover;
+                if (i != taken) continue;
                 if (i == Friends) { friendPage = true; friendsPage = 0; break; }
                 if (i == FriendBack) { friendPage = false; break; }
                 if (i == FriendsNewer || i == FriendsOlder) { friendsPage += i == FriendsOlder ? 1 : -1; armed = -1; break; }

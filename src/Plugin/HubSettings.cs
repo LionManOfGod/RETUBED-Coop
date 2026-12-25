@@ -20,7 +20,8 @@ namespace RetubedCoop
         private readonly TextMeshProUGUI[] names = new TextMeshProUGUI[Rows], from = new TextMeshProUGUI[Rows];
         private readonly TextMeshProUGUI title, count, hint, scope;
         private int page;
-        private bool list, leftPressed = true, rightPressed = true;
+        private bool list;
+        private readonly ScreenPointer pointer;
 
         internal bool Fire, FireLocked;
         internal IReadOnlyList<TakenItems.Entry> Taken = Array.Empty<TakenItems.Entry>();
@@ -37,6 +38,7 @@ namespace RetubedCoop
         internal HubSettings(Transform station)
         {
             root = HubStyle.Screen("Co-op settings");
+            pointer = ScreenPointer.On(root);
             // On the left of the multiplayer screen, turned a little towards whoever stands there.
             float half = 240 * root.localScale.x;
             root.rotation = station.rotation * Quaternion.Euler(0, -16, 0);
@@ -61,6 +63,7 @@ namespace RetubedCoop
             back.text = "Back";
             newer.text = "Newer";
             older.text = "Older";
+            for (int i = 0; i < buttons.Length; i++) pointer.Add(buttons[i], i);
             Draw();
         }
 
@@ -106,7 +109,7 @@ namespace RetubedCoop
             {
                 var entry = At(i);
                 buttons[i].gameObject.SetActive(i < GetBack ? !list : i == GetBack ? !list && Taken.Count != 0 : list && (i == Back || (i == Newer ? page > 0 : i == Older ? page < pages - 1 : entry != null)));
-                buttons[i].color = !Enabled(i) ? HubStyle.Off : HubStyle.Row;
+                buttons[i].color = !Enabled(i) ? HubStyle.Off : pointer.Over(i) ? HubStyle.Hover : HubStyle.Row;
                 if (i < FirstItem || entry == null) continue;
                 names[i - FirstItem].text = entry.Name;
                 from[i - FirstItem].text = entry.With;
@@ -114,17 +117,12 @@ namespace RetubedCoop
         }
 
         // What was pressed, or -1. Turning pages is done here.
-        internal int Input(Player player, int simulate = -1)
+        internal int Input(int simulate = -1)
         {
             Draw();
-            int result = -1;
-            if (simulate >= 0) { if (buttons[simulate].gameObject.activeSelf && Enabled(simulate)) result = Press(simulate); }
-            else
-            {
-                int left = HubStyle.Touch(buttons, Enabled, player.LeftInteractionHand, ref leftPressed), right = HubStyle.Touch(buttons, Enabled, player.RightInteractionHand, ref rightPressed);
-                if (left >= 0 || right >= 0) result = Press(left >= 0 ? left : right);
-            }
-            return result;
+            if (simulate >= 0 && buttons[simulate].gameObject.activeSelf && !ScreenPointer.TrialClick(buttons[simulate])) throw new InvalidOperationException("The ray missed the co-op settings.");
+            int press = pointer.Take();
+            return press >= 0 && buttons[press].gameObject.activeSelf && Enabled(press) ? Press(press) : -1;
         }
 
         private int Press(int index)

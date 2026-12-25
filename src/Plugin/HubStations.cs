@@ -186,8 +186,9 @@ namespace RetubedCoop
             if (ownSharing != null)
             {
                 ownSharing.Show("", SharePanel.Pack());
-                int press = TrialPress >= 0 ? TrialPress : ownSharing.Input(player);
+                if (TrialPress >= 0 && !ownSharing.TrialClick(TrialPress)) throw new InvalidOperationException("The ray missed the sharing panel.");
                 TrialPress = -1;
+                int press = ownSharing.Input();
                 if (press >= 0) Choose?.Invoke(press / 3, (Sharing.Who)(press % 3));
             }
             var here = new Dictionary<int, ulong>();

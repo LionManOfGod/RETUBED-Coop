@@ -8,7 +8,7 @@ namespace RetubedCoop
     {
         public const int Size = 331;
         public const int Maximum = Size + Holster.Count * 29 + 56;
-        public const byte Version = 88;
+        public const byte Version = 89;
         public int Length
         {
             get
@@ -76,6 +76,50 @@ namespace RetubedCoop
                 ReadFloat(buffer, offset + 8), ReadFloat(buffer, offset + 12),
                 ReadFloat(buffer, offset + 16), ReadFloat(buffer, offset + 20),
                 ReadFloat(buffer, offset + 24));
+        }
+
+        // Ten bytes for a place within a meter: 0.03 mm, and a turn to about 0.1 degrees.
+        internal const int SmallPose = 10;
+        private const float SmallRange = 1.01f, SmallTurn = 0.7072f;
+
+        internal static void WriteSmallPose(byte[] buffer, int offset, TrackedPose pose)
+        {
+            void Place(int at, float value)
+            {
+                short units = (short)System.Math.Round(System.Math.Max(-1f, System.Math.Min(1f, value / SmallRange)) * 32767);
+                buffer[at] = (byte)units;
+                buffer[at + 1] = (byte)(units >> 8);
+            }
+            Place(offset, pose.X);
+            Place(offset + 2, pose.Y);
+            Place(offset + 4, pose.Z);
+            // The largest of the four follows from the others.
+            float Part(int i) => i == 0 ? pose.Qx : i == 1 ? pose.Qy : i == 2 ? pose.Qz : pose.Qw;
+            int largest = 3;
+            for (int i = 0; i < 3; i++) if (System.Math.Abs(Part(i)) > System.Math.Abs(Part(largest))) largest = i;
+            float sign = Part(largest) < 0 ? -1 : 1;
+            uint packed = (uint)largest;
+            for (int i = 0; i < 4; i++)
+                if (i != largest) packed = packed << 10 | (uint)(511 + System.Math.Round(System.Math.Max(-1f, System.Math.Min(1f, Part(i) * sign / SmallTurn)) * 511));
+            Write(buffer, offset + 6, packed);
+        }
+
+        internal static TrackedPose ReadSmallPose(byte[] buffer, int offset)
+        {
+            float Place(int at) => (short)(buffer[at] | buffer[at + 1] << 8) / 32767f * SmallRange;
+            uint packed = Read(buffer, offset + 6);
+            int largest = (int)(packed >> 30);
+            float left = 1;
+            float Small(int shift)
+            {
+                float value = ((int)(packed >> shift & 1023) - 511) / 511f * SmallTurn;
+                left -= value * value;
+                return value;
+            }
+            float a = Small(20), b = Small(10), c = Small(0), most = (float)System.Math.Sqrt(System.Math.Max(0, left));
+            return new TrackedPose(Place(offset), Place(offset + 2), Place(offset + 4),
+                largest == 0 ? most : a, largest == 1 ? most : largest == 0 ? a : b,
+                largest == 2 ? most : largest == 3 ? c : b, largest == 3 ? most : c);
         }
 
         private static void WriteGun(byte[] buffer, int offset, HeldGun gun)

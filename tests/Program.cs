@@ -1156,7 +1156,7 @@ static partial class Program
         Thread.Sleep(20);
         b.Pump(30);
         Check(b.Looks.TryGetValue(a.LocalId, out var peer) && peer.Count == 1 && peer.Items[0] == 72 &&
-            peer.Worn[7] == 41 && peer.Worn[8] == 42 && peer.Hands[0][26].Equals(joint), "glove and holster relay");
+            peer.Worn[7] == 41 && peer.Worn[8] == 42 && Math.Abs(peer.Hands[0][26].X-joint.X) < .0001f && Math.Abs(peer.Hands[0][26].Y-joint.Y) < .0001f && peer.Hands[0][26].Qw > .9999f, "glove and holster relay");
         Check(peer.FittingCount == 2 && peer.Fittings[0].Item == 73 && peer.Fittings[0].Pose.Equals(joint) &&
             peer.Fittings[1].Parent == Appearance.Capacity+1 && peer.Fittings[1].ParentId == 86, "weapon fitting relay");
         Check(peer.HeldItems[0] == 95 && peer.HeldOffsets[0].Equals(joint) &&
@@ -1433,6 +1433,7 @@ static partial class Program
         FrozenGunIdentity();
         ExitRecovery();
         PlaybackTests();
+        SmallPoses();
         Rest();
     }
 }

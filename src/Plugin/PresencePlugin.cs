@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.19.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.20.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -295,6 +295,7 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Shop trial needs one fresh pair.");
             uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
             session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom, internet ? EpicNet.Link(false, host == null) : null);
+            session.Bundling = true;
             session.Strangers = Clothes.Strangers = internet && EpicNet.Listed;
             session.SetName(playerName.Value);
             session.Identity = Friendship.Me;
@@ -549,6 +550,13 @@ namespace RetubedCoop
         }
 
         private void LateUpdate()
+        {
+            // The frame can end anywhere below. What it has to say goes out now.
+            try { UpdateFrame(); }
+            finally { session?.Flush(); }
+        }
+
+        private void UpdateFrame()
         {
             RaidMode.ReleaseFiles();
             MoveTrialHand();

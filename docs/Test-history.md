@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.20.0, protocol 89 (2026-12-25)
+
+- Unit tests pass, with new checks of bundled messages and packed finger poses.
+- Stations passed in 87 s and the friends room over Epic in 91 s. Both click the menus through the game's raycaster.
+- Sharing (185 s), lent guns (89 s) and a raid with bots (256 s) passed over a simulated network with 50 ms delay, 40 ms jitter and 5 % loss.
+- A guest sends 21 to 22 kB/s and 34 to 39 packets/s. It sent 37 kB/s before. A host in a level sends 120 to 235 packets/s for 600 to 1,140 messages/s.
+- Not tested: a headset, real controllers, two PCs and three or more players.
+
 ## Protocol 88 sharing panel (0.19.0)
 
 On December 25, 2026, two desktop games on one PC with scripted players: `-Stations` and `-Share`.
