@@ -230,7 +230,8 @@ namespace RetubedCoop
             if (answer != null && answer[0] == StationDesk.Ok)
             {
                 foreach (var part in Out(taken)) if (part.TryGetComponent<DoNotAutoStore>(out var mark)) UnityEngine.Object.Destroy(mark);
-                TakenItems.Home(taken);
+                Reclaims.Took(taken);
+                TakenItems.Home(gone.Where(i => StationDesk.Seeds(i).Any(taken.Contains)).SelectMany(i => ItemParts.Seeds(ItemParts.Json(i.contents))));
             }
             else
             {

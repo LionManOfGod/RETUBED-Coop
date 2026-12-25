@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.21.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.22.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -299,6 +299,8 @@ namespace RetubedCoop
             session.Strangers = Clothes.Strangers = internet && EpicNet.Listed;
             session.SetName(playerName.Value);
             session.Identity = Friendship.Me;
+            Reclaims.Begin(session);
+            Reclaims.Said = said => message = said;
             var joined = session;
             Sharing.IsFriend = id => Friendship.Is(joined, id);
             session.SetFriendlyFire(friendlyFire.Value, clock.ElapsedMilliseconds, true);
@@ -561,6 +563,7 @@ namespace RetubedCoop
             RaidMode.ReleaseFiles();
             MoveTrialHand();
             UpdateLanding();
+            Reclaims.Update(session, clock.ElapsedMilliseconds);
             ShowCount(clock.ElapsedMilliseconds);
             LogTraffic(clock.ElapsedMilliseconds);
             UpdateGuide();

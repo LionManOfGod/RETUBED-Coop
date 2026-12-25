@@ -46,13 +46,15 @@ namespace RetubedCoop
             this.catalog = catalog;
             this.vendo = vendo;
             this.guest = guest;
-            session.Answering = Answer;
+            session.Answering = (from, data) => Reclaims.Answer(session, from, data) ?? Answer(from, data);
+            current = this;
             session.StationError = error => Debug.LogWarning("[Station] " + error);
         }
 
         internal void Dispose()
         {
-            session.Answering = null;
+            session.Answering = (from, data) => Reclaims.Answer(session, from, data);
+            if (current == this) current = null;
             session.SetCard(new StationCard());
         }
 
@@ -138,6 +140,19 @@ namespace RetubedCoop
                 case Take: return new[] { Sharing.May(Sharing.Spawner, from) && data.Length == 13 ? Money(from, data) : No };
                 default: return null;
             }
+        }
+
+        private static StationDesk current;
+        // No page is on its way in or out.
+        internal static bool Still() => current != null && current.screens != null && !Singleton<InventoryManager>.I.isDumping &&
+            !current.screens.Any(s => s && (bool)isChanging.GetValue(changing.GetValue(s)));
+
+        // Shows a page again after its contents changed.
+        internal static void Reload(int page)
+        {
+            foreach (var screen in current.screens)
+                if (screen && (int)shown.GetValue(screen) == page) turn.Invoke(screen, new object[] { page, false });
+            current.nextCard = 0;
         }
 
         private byte Apply(ulong from, ChangeOf change)

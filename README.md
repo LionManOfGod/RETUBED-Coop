@@ -69,7 +69,10 @@ Your game, not the host's, writes your save. As a guest:
   nothing proves it, so a dishonest host can take what you put down. In the Hub this is only possible with a host you allow:
   a friend, unless you change **Use dropped items** beside your vendo. In a run, what you put down is always there for everybody. An item of yours stays while it is in your hand.
 - **Get back** — Your save keeps a record of the last 60 items that went this way. Take them again from
-  **Get back** in the Hub's co-op settings. If you die in a run, what you put down in it is lost, as usual.
+  **Get back** in the Hub's co-op settings. The other player's game then removes theirs, from their hands, bags or stash.
+  If they are not there, you get yours at once and theirs goes the next time you are both in a Hub. A changed game could
+  refuse that and keep a copy.
+- **What is lost for good** — What you put down in a run you die in, and everything you lose in a raid with enemy squads.
 - **Your stash and vendo** — Whoever you allow can take from your stash and spend your resources on your upgrades or your
   spawner. Your game does each of these itself, checks your setting first, and lists stash items under **Get back**.
 - **Large rewards ask first** — Above $5,000, 1,000 materials, 5,000 XP or 60 items in a
@@ -111,11 +114,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.21.0 uses network protocol 90.
+Version 0.22.0 uses network protocol 91.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.21.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.22.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.

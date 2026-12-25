@@ -102,7 +102,7 @@ namespace RetubedCoop
             title.rectTransform.anchoredPosition = new Vector2(6, list ? 236 : 100);
             note.text = FireLocked ? "The host decides this." : Fire ? "Players can hurt each other." : "Teammates cannot hurt each other.";
             count.text = $"Get back   ({Taken.Count})";
-            hint.text = Message ?? "Others kept these. You can have them again.";
+            hint.text = Message ?? "Others kept these. Take them back, and they lose them.";
             hint.gameObject.SetActive(list);
             scope.gameObject.SetActive(!list);
             for (int i = 0; i < buttons.Length; i++)

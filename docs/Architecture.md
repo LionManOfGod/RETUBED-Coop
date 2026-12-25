@@ -2279,7 +2279,17 @@ Nothing proves a Settled answer, so the guest's game limits what it costs.
 - A Settled answer for an item that is in the hand and was never placed is ignored.
 - `TakenItems`, a component in the guest's own profile, gets the packed item in the same save that removes it. Parts
   that come home are crossed off by seed. **Get back** puts a record in the inventory's queue and removes it in one save.
-  Records made in a run are dropped when the owner dies there.
+  Records made in a run are dropped when the owner dies there. A raid with another squad makes none (`RaidFoes`).
+
+`Reclaims` (0.22.0, protocol 91) leaves one item after Get back. It uses the calls of type 97:
+
+- Command 8, Claim: when a record is made, the owner's game tells everybody in the room the seeds of its parts. Each game saves
+  them under the owner's proven friend code, except seeds that were in its own save when the room opened.
+- Command 9, Fetch: after Get back, the owner's game asks each player in a Hub for these seeds until they are found. The list `Wanted`
+  is in the save, so it lasts until both meet again. A game gives up only seeds that the same friend code claimed. It removes them from
+  the scene, its stash pages and the queue. Its own parts on or in them go back to its inventory (`ItemParts`).
+- The returned item gets new seeds, so an old copy cannot be mistaken for it.
+- Nobody keeps a record of another player's claimed item, so putting it back or passing it on gives no second one.
 
 Type 93 tells guests the host's rules once a second: bit 0 is friendly fire. The host applies it in
 `RemoteTarget.RecordHit` and before its own `Player.Damage`, unless the two are in different raid squads.

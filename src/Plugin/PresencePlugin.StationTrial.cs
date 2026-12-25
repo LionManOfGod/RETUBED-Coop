@@ -94,6 +94,44 @@ namespace RetubedCoop
                     // The game wakes a vendo's screen when somebody is close.
                     HubLanding.Place(0, false, out var front, out var facing);
                     player.Teleport(front + facing * Vector3.forward * 1.1f, facing * Vector3.back);
+                    InventoryStep(270, now, 500, "takes something for good");
+                    break;
+                case 270:
+                    StationNeed(TakenItems.Own.Entries.Count == 0, "the host's own item is listed as the guest's");
+                    Still(stash.Ready && stash.Grid.canPlayerRemoveItems, "The stash is not ready: " + stash.Note);
+                    if (!stash.Ready || !stash.Grid.canPlayerRemoveItems) return;
+                    stationItem = stash.Grid.GetStored().First();
+                    stationStored = StoredItems();
+                    stationSeed = stationItem.GetComponent<Footlong.Serialization.SerializableObjectRoot>().InstanceSeed;
+                    stash.Grid.Remove(stationItem);
+                    stash.Grid.onPlayerStoreOrRemove();
+                    InventoryStep(271, now, 0, "takes " + stationItem.name);
+                    break;
+                case 271: // The host takes it back as soon as its game has the record.
+                    Still(!stationItem && Reclaims.Given == 1, "The host never took it back.");
+                    if (stationItem || Reclaims.Given != 1) return;
+                    StationNeed(!Reclaims.Theirs(stationSeed), "the claim is still there");
+                    NeedStored(stationStored);
+                    Debug.Log("[OwnTrial] PASS guest lost what the host took back.");
+                    InventoryStep(272, now, 1500, "takes another");
+                    break;
+                case 272:
+                    Still(stash.Ready && stash.Grid.canPlayerRemoveItems, "The stash is not ready: " + stash.Note);
+                    if (!stash.Ready || !stash.Grid.canPlayerRemoveItems) return;
+                    stationItem = stash.Grid.GetStored().First();
+                    stash.Grid.Remove(stationItem);
+                    stash.Grid.onPlayerStoreOrRemove();
+                    var kept = stationItem.gameObject;
+                    OwnSaves.Store(Guid.NewGuid(), Footlong.Serialization.ObjectSerialization.SaveObjectState(kept));
+                    kept.SetActive(false);
+                    Destroy(kept);
+                    InventoryStep(273, now, 0, "stores it in its own stash");
+                    break;
+                case 273:
+                    Still(Reclaims.Given == 2, "The host never took it out of the stash.");
+                    if (Reclaims.Given != 2) return;
+                    NeedStored(stationStored);
+                    Debug.Log("[OwnTrial] PASS guest stash gave up what the host took back.");
                     InventoryStep(252, now, 1500, "walks to the vendo");
                     break;
                 case 252:
@@ -195,10 +233,18 @@ namespace RetubedCoop
                     InventoryStep(262, now, 0, "allows everything");
                     break;
                 case 262:
+                    if (TakenItems.Own.Entries.Count == 1 && desk.Changes is 3 or 4)
+                    {
+                        stationWait = stationWait == 0 ? now : stationWait;
+                        if (now - stationWait < 4000) return; // The guest has it in its own stash by then.
+                        stationWait = 0;
+                        StationNeed(TakenItems.TakeBack(TakenItems.Own.Entries[0]), "it did not come back");
+                        Debug.Log("[OwnTrial] PASS host took an item back.");
+                    }
                     // The upgrade cost everything.
-                    if (desk.Changes == 3 && EconomyManager.CurrentMetal < 100) EconomyManager.AddCurrency(new Currencies { Meat = 400, Metal = 400, Mustard = 400 });
-                    Still(desk.Changes == 6, $"Only {desk.Changes} of 6 changes came.");
-                    if (desk.Changes != 6) return;
+                    if (desk.Changes == 5 && EconomyManager.CurrentMetal < 100) EconomyManager.AddCurrency(new Currencies { Meat = 400, Metal = 400, Mustard = 400 });
+                    Still(desk.Changes == 8, $"Only {desk.Changes} of 8 changes came.");
+                    if (desk.Changes != 8) return;
                     foreach (var use in sharing) use.Value = Sharing.Who.NoOne;
                     NeedStored(ownBefore[5]);
                     StationNeed(TakenItems.Own.Entries.Count == 0, "the item that came back is still listed");
@@ -219,5 +265,7 @@ namespace RetubedCoop
             }
         }
         private byte[] stationSaid;
+        private long stationWait;
+        private int stationStored, stationSeed;
     }
 }

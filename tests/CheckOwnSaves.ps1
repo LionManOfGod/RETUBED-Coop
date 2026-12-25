@@ -233,8 +233,8 @@ foreach ($run in $runs) {
         $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
     }
     if ($Stations) {
-        $wanted = if ($run.Role -eq 'guest') { 'may only look until the host allows more','took an item out of the host''s stash','put it back','bought an upgrade for the host','spawned an item at the host''s vendo','saw friendly fire count down and go off','finished with stored=' }
-            else { 'has everything back and paid for the rest','finished with stored=' }
+        $wanted = if ($run.Role -eq 'guest') { 'may only look until the host allows more','took an item out of the host''s stash','put it back','lost what the host took back','stash gave up what the host took back','bought an upgrade for the host','spawned an item at the host''s vendo','saw friendly fire count down and go off','finished with stored=' }
+            else { 'took an item back','has everything back and paid for the rest','finished with stored=' }
         $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
     }
     if ($Rooms -and $run.Role -eq 'guest') { $wanted += 'PASS guest sees an open room' }

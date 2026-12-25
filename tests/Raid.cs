@@ -32,13 +32,14 @@ static partial class Program
             }
         }
         Turn(6);
-        Check(host.Tracks.Count == 2, "three players meet");
+        Check(host.Tracks.Count == 2 && !all.Any(s => s.RaidFoes), "three players meet");
         host.NextRaid = PoseSession.RaidSquads.Alone;
         host.StartCampaign(9, clock);
         Turn(12);
         foreach (var s in all) { Check(s.CampaignSeed == 9 && s.Raid, "everybody knows it is a raid"); s.ConfirmLayout(5); }
         Turn(20);
         Check(all.All(s => s.Playing) && host.NextRaid == PoseSession.RaidSquads.Off, "the raid runs");
+        Check(all.All(s => s.RaidFoes), "nobody gets back what enemies may have");
         Check(all.Select(s => s.OwnSquad).OrderBy(s => s).SequenceEqual(new[] { 1, 2, 3 }), "one squad each");
         Check(one.SquadOf(two.LocalId) == two.OwnSquad && !one.Teammate(two.LocalId) && one.Teammate(one.LocalId), "guests know the squads");
         host.RaidHostile = (viewer, other) => viewer == one.LocalId && other == two.LocalId;
@@ -51,6 +52,7 @@ static partial class Program
         Turn(20);
         Check(one.Returning && one.Extracted && !host.Returning && host.Playing && two.Playing && !two.Returning, "one player leaves alone");
         Check(!host.ReleasesPending(clock) && !host.Tracks.ContainsKey(one.LocalId) && !host.Parked(one.LocalId) && !two.Tracks.ContainsKey(one.LocalId), "nothing stays behind");
+        Check(host.RaidFoes && two.RaidFoes, "an enemy who left was there all the same");
         Check(host.ReleaseRaider(two.LocalId, false, clock), "a dead player goes too");
         Turn(20);
         Check(two.Returning && !two.Extracted && host.Parked(two.LocalId) && !host.StillInRaid.Any(), "the body stays");

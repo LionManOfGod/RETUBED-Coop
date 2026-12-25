@@ -387,7 +387,7 @@ namespace RetubedCoop
 
         // An item with its parts and, for a pack, everything inside. The game keeps
         // packed items as separate hidden objects that outlive the pack.
-        private static List<GameObject> Everything(Interactable item, List<GameObject> found = null)
+        internal static List<GameObject> Everything(Interactable item, List<GameObject> found = null)
         {
             found ??= new List<GameObject>();
             if (!item || found.Contains(item.gameObject)) return found;
@@ -551,7 +551,8 @@ namespace RetubedCoop
         // Guest: these parts are about to go because the host said so. Their owner keeps a record.
         private void Record(List<GameObject> parts, Interactable root)
         {
-            if (!guest || session.Sandbox || parts == null) return;
+            // Enemy players may keep what they get, so there is no way back.
+            if (!guest || session.Sandbox || parts == null || session.RaidFoes) return;
             bool whole = root && IsOwn(root.gameObject);
             foreach (var part in whole ? new List<GameObject> { root.gameObject } : parts)
             {

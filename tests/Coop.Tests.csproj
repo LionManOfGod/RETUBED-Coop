@@ -9,6 +9,7 @@
     <Compile Remove="MenuExercise72/**/*.cs" />
     <Reference Include="Concentus" HintPath="../build/Concentus.dll" />
     <Compile Remove="RaidProbe.cs" />
-    <Compile Include="../src/PoseFrame.cs;../src/Core/**/*.cs;../src/Protocol/**/*.cs;../src/Networking/**/*.cs" />
+    <Compile Include="../src/PoseFrame.cs;../src/Core/**/*.cs;../src/Protocol/**/*.cs;../src/Networking/**/*.cs;../src/Plugin/ItemParts.cs" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(RETUBED_ROOT)/recompdata/game/RETUBED_Data/Managed/Newtonsoft.Json.dll" />
   </ItemGroup>
 </Project>

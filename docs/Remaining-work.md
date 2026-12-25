@@ -18,6 +18,15 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.22.0 (protocol 91)
+
+| Change | Still to check |
+| --- | --- |
+| Get back removes the other player's copy | Guns with attachments in real play, and taking an item back after the other player left and returned |
+| Nothing lost in a raid with enemy squads can be had back | A raid with two real squads |
+
+Known gap: if a friend borrows an item and loses it to an enemy in a raid, the owner can still get it back, and the enemy keeps theirs.
+
 ## Version 0.21.0 (protocol 90)
 
 | Change | Still to check |
@@ -74,7 +83,7 @@ In the code. Desktop test games passed.
 | Co-op settings beside the multiplayer screen | Pressing the switches in a headset, and whether the angle is comfortable |
 | The question before the first join | In a headset |
 | Raid on the facility's screen | Pressing the card with the laser and pulling the real lever |
-| Get back | Several items, and guns with attachments. Someone can take back what they gave away, and then both have one |
+| Get back | Several items, and guns with attachments |
 
 ## Version 0.15.0 (protocol 84)
 

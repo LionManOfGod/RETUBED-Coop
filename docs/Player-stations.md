@@ -29,7 +29,7 @@ Requested by the owner on 2026-12-25. In the code since 0.17.0. Desktop test gam
 - The three-way settings replace the on/off switches for items and for holsters and backpack in the Hub. In a run
   everything stays shared, as decided on 2026-12-24.
 - A stash that another player uses must stay safe: its owner's game approves each item that goes in or out, saves it, and can
-  refuse. An item is never in two saves. Get back stays.
+  refuse. An item is never in two saves. Get back stays, and takes the item from whoever has it.
 - A player who leaves takes their stash with them, including while somebody else has it open.
 - Rooms have four places today. Twelve is the goal for raids, so the landing should have room for twelve stations.
 - The landing is part of the game's Hub scene. The mod would extend it with copies of the game's own floor and rail

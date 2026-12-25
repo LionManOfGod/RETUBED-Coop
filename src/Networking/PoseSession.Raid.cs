@@ -37,6 +37,8 @@ namespace RetubedCoop
         // Outside a raid everybody is on the same side.
         internal bool SameSquad(ulong a, ulong b) => !Raid || a == b || (SquadOf(a) != 0 && SquadOf(a) == SquadOf(b));
         internal bool Teammate(ulong id) => SameSquad(LocalId, id);
+        // Somebody from another squad is or was in this raid. What is lost in it stays lost.
+        internal bool RaidFoes => Raid && (squads.Count == 0 || squads.Values.Any(s => s != OwnSquad));
         internal RaidMark MarkOf(ulong id) => marks.TryGetValue(id, out var mark) ? mark : RaidMark.None;
         internal IEnumerable<ulong> Raiders => squads.Keys;
 

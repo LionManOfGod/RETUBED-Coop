@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.22.0, protocol 91 (2026-12-25)
+
+- Unit tests pass. New ones take parts out of guns, packs and stash pages, and check which raids keep no records.
+- Stations passed in 97 s: the host took back a knife from the guest's hand and a magazine from the guest's stash. Sharing passed too.
+- Not tested: a headset, two PCs, taking an item back after a player left and returned, and a raid with two real squads.
+
 ## 0.21.0, protocol 90 (2026-12-25)
 
 - Unit tests pass, with packed turns in enemy and drone messages.
