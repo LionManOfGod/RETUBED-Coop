@@ -192,18 +192,40 @@ const warn = () => { if (inApp && !target) page.append($('section', { className:
   $('p', { textContent: 'You are inside another app, such as Messenger. You may not be able to save or send your recordings from here. Open the menu in the corner and choose "Open in browser", or copy the address into Chrome or Safari. Then start recording there.' }),
   $('p', { className: 'dim', textContent: 'Already recorded here? Those lines are only in this app. Try Share or Save file before you leave.' }))); };
 
+// What others have sent in and is on this page to hear.
+let heard = [];
+const hearing = fetch('heard/list.json').then(a => a.ok ? a.json() : []).then(l => { heard = l; }).catch(() => { });
+let tape = null;
+function listen(button, take) {
+  const same = tape && tape.button === button && !tape.paused;
+  if (tape) { tape.pause(); tape.button.textContent = 'Play'; tape = null; }
+  quiet();
+  if (same) return;
+  tape = new Audio('heard/' + take.file); tape.button = button; button.textContent = 'Stop';
+  tape.onended = () => button.textContent = 'Play';
+  tape.play().catch(() => { button.textContent = 'Play'; say('That recording could not be played.'); });
+}
+function others(c, e) {
+  const list = heard.filter(t => t.who === c.id && t.event === e.key);
+  if (!list.length) return null;
+  return $('div', { className: 'take' }, $('div', { className: 'small done', textContent: `Recorded by others: ${list.length}` }),
+    ...list.map(t => { const b = $('button', { textContent: 'Play' }); b.onclick = () => listen(b, t);
+      b.setAttribute('aria-label', `Play ${t.text || e.title}${t.by ? ', by ' + t.by : ''}`);
+      return $('div', { className: 'row' }, b, $('span', { textContent: `${t.text || e.title}${t.by ? ' (' + t.by + ')' : ''}` })); }));
+}
+
 function home() {
   now && now.stop(); quiet(); foot.hidden = true; page.replaceChildren(); scrollTo(0, 0);
   warn();
   page.append($('h1', { textContent: 'Hot dog voice booth' }),
     $('p', { textContent: 'Lend your voice to a talking hot dog in H3VR2 RETUBED Multiplayer, a free fan-made game mod. Pick your character, tap record and act it out. Any phone, computer or headset browser works.' }),
-    $('p', { className: 'dim small', textContent: 'Nothing is uploaded. Your recordings stay on this device until you send them yourself. What you send may go into the mod, where anybody can hear it. Children, please ask a parent first.' }));
+    $('p', { className: 'dim small', textContent: 'Nothing is uploaded. Your recordings stay on this device until you send them yourself. What you send may go on this page and into the mod, with the name you give, where anybody can hear it. Children, please ask a parent first.' }));
   for (const [id, s] of Object.entries(DATA.squads)) {
     page.append($('h2', { textContent: s.count > 1 ? s.name + ' squad' : s.name }), $('p', { className: 'dim', textContent: s.about }));
     for (const c of cast.filter(c => c.squad === id)) {
       const goal = eventsOf(c).reduce((n, e) => n + e.takes, 0), has = counted(c), bar = $('i');
       bar.style.width = Math.min(100, has / goal * 100) + '%';
-      page.append($('button', { className: 'who', onclick: () => go(c.id) }, $('b', { textContent: c.name }), $('span', { className: 'dim', textContent: `${c.about} ${has ? has + ' of ' : ''}${goal} lines.` }), $('div', { className: 'bar' }, bar)));
+      page.append($('button', { className: 'who', onclick: () => go(c.id) }, $('b', { textContent: c.name }), $('span', { className: 'dim', textContent: `${c.about} ${has ? has + ' of ' : ''}${goal} lines.${heard.some(t => t.who === c.id) ? ` ${heard.filter(t => t.who === c.id).length} recorded by others, tap to listen.` : ''}` }), $('div', { className: 'bar' }, bar)));
     }
   }
 }
@@ -225,7 +247,7 @@ function booth(c) {
   };
   for (const e of eventsOf(c)) {
     const box = $('section', { className: 'event' }), list = $('div'), ideas = e.say[c.squad];
-    box.append($('h3', { textContent: e.title }, ...(e.first ? [$('span', { className: 'tag', textContent: 'First' })] : [])), $('p', { className: 'dim', textContent: e.when }), list);
+    box.append($('h3', { textContent: e.title }, ...(e.first ? [$('span', { className: 'tag', textContent: 'First' })] : [])), $('p', { className: 'dim', textContent: e.when }), ...[others(c, e)].filter(Boolean), list);
     const add = n => {
       const key = slot(c, e, n), had = memory.get(key), text = $('input', { value: had ? had.text : ideas[n - 1] || '', placeholder: 'What do you say?', maxLength: 160 });
       text.setAttribute('aria-label', `${e.title}, take ${n}, words`);
@@ -288,6 +310,6 @@ function booth(c) {
 const go = id => { if (location.hash.slice(1) === id) route(); else location.hash = id; };
 const route = () => { const c = cast.find(c => c.id === location.hash.slice(1)); c ? booth(c) : home(); };
 addEventListener('hashchange', route);
-load().catch(() => say('Earlier recordings could not be opened.')).then(route);
+Promise.all([load().catch(() => say('Earlier recordings could not be opened.')), Promise.race([hearing, new Promise(r => setTimeout(r, 4000))])]).then(route);
 </script>
 </html>
