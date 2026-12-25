@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 88 sharing panel (0.19.0)
+
+On December 25, 2026, two desktop games on one PC with scripted players: `-Stations` and `-Share`.
+
+- **Panel** — The guest read the host's choices beside the host's vendo, and they followed when the host changed them.
+- **Own panel** — A press there changed what the guest shares. A scripted press, not a hand in a headset.
+
 ## Protocol 87 even movement, shot correction and vendos (0.18.0)
 
 On December 25, 2026, two desktop games on one PC with scripted players. The connection was made bad on purpose: 50 ms each way,

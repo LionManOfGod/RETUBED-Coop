@@ -31,7 +31,7 @@ namespace RetubedCoop
             try
             {
                 FriendVendo.Now ??= () => Clock;
-                stations ??= new HubStations(landing);
+                stations ??= new HubStations(landing) { Choose = (use, who) => sharing[use].Value = who };
                 var room = session != null && !session.Playing && session.LocalId != 0 ? session : null;
                 if (room != deskSession || desk == null && room != null && shared != null)
                 {

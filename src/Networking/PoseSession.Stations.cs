@@ -15,6 +15,8 @@ namespace RetubedCoop
         // Stash pages, how many of them take new items, and a number that changes with their contents.
         internal byte Pages, Open;
         internal uint Revision;
+        // What its owner chose for each use, two bits each. Only for reading. The masks above decide.
+        internal ushort Choices;
         internal bool InHub;
 
         internal bool Allows(int use, int station) => station >= 0 && station < 16 &&
@@ -103,6 +105,7 @@ namespace RetubedCoop
             PosePacket.Write(data,68,(uint)card.Money);
             PosePacket.Write(data,72,card.Revision);
             PosePacket.Write(data,76,card.Open);
+            PosePacket.Write(data,80,card.Choices);
             if (host != null) { Send(data,host,data.Length); return; }
             // Everybody hears their own station's number with each card.
             foreach (var route in routes)
@@ -139,7 +142,7 @@ namespace RetubedCoop
                 Stash = (ushort)low, Items = (ushort)(low >> 16), Upgrades = (ushort)high, Spawner = (ushort)(high >> 16),
                 Meat = (int)PosePacket.Read(incoming,56), Metal = (int)PosePacket.Read(incoming,60),
                 Mustard = (int)PosePacket.Read(incoming,64), Money = (int)PosePacket.Read(incoming,68),
-                Revision = PosePacket.Read(incoming,72), Pages = incoming[47], Open = (byte)PosePacket.Read(incoming,76), InHub = incoming[46] == 1
+                Revision = PosePacket.Read(incoming,72), Pages = incoming[47], Open = (byte)PosePacket.Read(incoming,76), Choices = (ushort)PosePacket.Read(incoming,80), InHub = incoming[46] == 1
             };
             return true;
         }

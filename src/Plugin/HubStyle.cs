@@ -64,6 +64,24 @@ namespace RetubedCoop
             return label;
         }
 
+        // The button that this hand presses with the trigger, or -1. The one it points at lights up.
+        internal static int Touch(Image[] buttons, System.Func<int, bool> enabled, Footlong.InteractionHand hand, ref bool pressed)
+        {
+            var tip = hand ? hand.ControllerRefTransform(Footlong.InteractionHand.ReferenceTransform.Tip) : null;
+            if (!tip) return -1;
+            bool trigger = hand.TriggerInputRaw, click = trigger && !pressed && !hand.IsHoldingSomething;
+            pressed = trigger;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (!buttons[i].gameObject.activeSelf || enabled?.Invoke(i) == false) continue;
+                var p = buttons[i].rectTransform.InverseTransformPoint(tip.position);
+                if (Mathf.Abs(p.z) > 48 || !buttons[i].rectTransform.rect.Contains(p)) continue;
+                buttons[i].color = Hover;
+                return click ? i : -1;
+            }
+            return -1;
+        }
+
         internal static RectTransform Screen(string name)
         {
             Find();

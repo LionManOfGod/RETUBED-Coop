@@ -62,7 +62,7 @@ namespace RetubedCoop
                 (Sharing.Gear, "Take from my holsters", "take things from your holsters, backpack and body in the Hub")
             })
             {
-                sharing[use] = Config.Bind("Sharing", name, Sharing.Who.Friends, "Who may " + what + ". Friends are the players on your friends list. This is for the Hub. In a run everybody shares what is there. The co-op settings in the Hub change this too.");
+                sharing[use] = Config.Bind("Sharing", name, Sharing.Who.Friends, "Who may " + what + ". Friends are the players on your friends list. This is for the Hub. In a run everybody shares what is there. The panel beside your vendo in the Hub changes this too.");
                 int index = use;
                 void Set() => Sharing.Allowed[index] = smoke ? Sharing.Who.Anyone : sharing[index].Value;
                 sharing[use].SettingChanged += (sender, change) => Set();

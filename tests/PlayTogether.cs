@@ -270,13 +270,13 @@ static partial class Program
         Check(b.LevelsOf(a.LocalId)[9] == 5 && b.LevelsOf(host.LocalId)[7] == 3 && a.LevelsOf(a.LocalId) == null && heard == 2,"everybody hears everybody's own levels");
         Check(host.BestLevel(9) == 5 && host.BestLevel(7) == 1 && b.BestLevel(7) == 3 && b.BestLevel(8) == 0,"the best level counts");
         host.SetCard(new StationCard { Meat = 5, Stash = 6 });
-        a.SetCard(new StationCard { Money = 70000, Pages = 3, Open = 2, Revision = 9, Stash = 5, Items = 1, Upgrades = 4, Spawner = 2, InHub = true });
+        a.SetCard(new StationCard { Money = 70000, Pages = 3, Open = 2, Revision = 9, Choices = 0x2A6, Stash = 5, Items = 1, Upgrades = 4, Spawner = 2, InHub = true });
         b.SetCard(new StationCard { Metal = 1 });
         for (int i = 0; i < 100 && (b.CardOf(a.LocalId) == null || a.CardOf(b.LocalId) == null || b.CardOf(host.LocalId) == null || a.Station < 0 || b.Station < 0 ||
             b.StationOf(a.LocalId) < 0 || a.StationOf(host.LocalId) < 0); i++) { Run(); System.Threading.Thread.Sleep(50); }
         Check(host.Station == 0 && a.Station + b.Station == 3 && a.Station != b.Station && b.StationOf(a.LocalId) == a.Station && a.StationOf(host.LocalId) == 0 && host.StationOf(b.LocalId) == b.Station,"everybody agrees who stands where");
         var card = b.CardOf(a.LocalId).Value;
-        Check(card.Money == 70000 && card.Pages == 3 && card.Open == 2 && card.Revision == 9 && card.InHub && card.Allows(0,0) && !card.Allows(0,1) && card.Allows(0,2) && card.Allows(1,0) &&
+        Check(card.Money == 70000 && card.Pages == 3 && card.Open == 2 && card.Revision == 9 && card.Choices == 0x2A6 && card.InHub && card.Allows(0,0) && !card.Allows(0,1) && card.Allows(0,2) && card.Allows(1,0) &&
             card.Allows(2,2) && card.Allows(3,1) && !card.Allows(3,0) && !card.Allows(0,-1),"a station's card arrives whole");
         int answered = 0; byte[] big = new byte[150000], reply = null; bool refused = false;
         new Random(6).NextBytes(big);

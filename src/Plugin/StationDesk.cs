@@ -84,7 +84,7 @@ namespace RetubedCoop
             }
             session.SetCard(new StationCard
             {
-                InHub = true, Stash = Mask(Sharing.Stash), Items = Mask(Sharing.Items), Upgrades = Mask(Sharing.Upgrades), Spawner = Mask(Sharing.Spawner),
+                InHub = true, Choices = (ushort)SharePanel.Pack(), Stash = Mask(Sharing.Stash), Items = Mask(Sharing.Items), Upgrades = Mask(Sharing.Upgrades), Spawner = Mask(Sharing.Spawner),
                 Meat = money.Meat, Metal = money.Metal, Mustard = money.Mustard, Money = money.Money,
                 Pages = (byte)Mathf.Min(Pages.Count, 255), Open = (byte)Mathf.Min(Open, 255), Revision = revision
             });

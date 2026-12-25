@@ -64,6 +64,13 @@ namespace RetubedCoop
                 case 243:
                     Still(stash.Ready && stash.Grid.canPlayerRemoveItems, "It is still locked: " + stash.Note);
                     if (!stash.Ready || !stash.Grid.canPlayerRemoveItems) return;
+                    var panel = stations.SharingOf(other);
+                    StationNeed(panel.Shown == 0x2AA, "the host's panel shows " + panel.Shown);
+                    StashPanel.Capture(panel.Panel.position - panel.Panel.forward * .75f, panel.Panel, "station-sharing.png", 0, 2, 50);
+                    panel = stations.SharingOf(0);
+                    StashPanel.Capture(panel.Panel.position - panel.Panel.forward * .75f, panel.Panel, "station-sharing-own.png", 0, 2, 50);
+                    HubLanding.Place(0, false, out var near, out var toward);
+                    StashPanel.Capture(near + toward * Vector3.forward * 2.3f + Vector3.up * 1.6f, stations.VendoOf(other).Machine.transform.Find("Look") ?? stations.SharingOf(other).Panel, "station-sharing-wide.png", 0, 2, 75);
                     stationItem = stash.Grid.GetStored().First();
                     ownBefore[5] = stash.Grid.StoredCount;
                     stash.Grid.Remove(stationItem);
@@ -157,6 +164,7 @@ namespace RetubedCoop
                     Still(session.HostFriendlyFire == false, "Friendly fire stayed on.");
                     if (session.HostFriendlyFire != false) return;
                     StationNeed(session.FireIn(now) == 0, "it still counts");
+                    StationNeed(stations.SharingOf(other).Shown == 0, "the panel did not follow");
                     StationNeed(vendo.Screen.GetComponentsInChildren<Footlong.VendOS.UpgradR.UpgradePanel>().All(p => !((UnityEngine.UI.Button)HarmonyLib.AccessTools.Field(p.GetType(), "_upgradeButton").GetValue(p)).interactable), "a locked vendo still sells");
                     StationPhoto("station-locked.png", false);
                     Debug.Log("[OwnTrial] PASS guest saw friendly fire count down and go off.");

@@ -65,7 +65,7 @@ namespace RetubedCoop
                     Debug.Log("[OwnTrial] PASS guest kept what it put down.");
                     ShareCapture(settings.Panel, "settings.png", 1.15f);
                     StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.7f - station.Panel.right * .3f, settings.Panel, "settings-wide.png", 0, 2, 60);
-                    settingsPress = Sharing.Items * 3 + (int)Sharing.Who.Anyone;
+                    stations.TrialPress = Sharing.Items * 3 + (int)Sharing.Who.Anyone;
                     InventoryStep(202, now, 500, "turns sharing on");
                     break;
                 case 202:
@@ -116,7 +116,7 @@ namespace RetubedCoop
                     if (session.HostFriendlyFire != false) return;
                     ShareNeed(settings.FireLocked && !settings.Fire, "the panel shows something else");
                     Debug.Log("[OwnTrial] PASS guest sees the host's friendly fire setting.");
-                    settingsPress = Sharing.Gear * 3 + (int)Sharing.Who.NoOne;
+                    stations.TrialPress = Sharing.Gear * 3 + (int)Sharing.Who.NoOne;
                     InventoryStep(209, now, 500, "turns gear sharing off");
                     break;
                 case 209:

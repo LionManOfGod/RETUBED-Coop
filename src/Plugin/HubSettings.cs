@@ -11,12 +11,10 @@ namespace RetubedCoop
     // players kept of this player's things.
     internal sealed class HubSettings : IDisposable
     {
-        internal const int FriendlyFire = 15, GetBack = 16, Back = 17, Newer = 18, Older = 19, FirstItem = 20, Rows = 4; // First three choices for each of the five uses.
-        private static readonly string[] Uses = { "My stash", "What I put down", "My upgrades", "My spawner", "My holsters" }, Choices = { "No one", "Friends", "Anyone" };
+        internal const int FriendlyFire = 0, GetBack = 1, Back = 2, Newer = 3, Older = 4, FirstItem = 5, Rows = 4;
         private const float Gap = 14;
         private readonly RectTransform root;
         private readonly Image[] buttons = new Image[FirstItem + Rows];
-        private readonly GameObject[] uses = new GameObject[Sharing.Uses];
         private GameObject check;
         private TextMeshProUGUI note;
         private readonly TextMeshProUGUI[] names = new TextMeshProUGUI[Rows], from = new TextMeshProUGUI[Rows];
@@ -24,7 +22,6 @@ namespace RetubedCoop
         private int page;
         private bool list, leftPressed = true, rightPressed = true;
 
-        internal readonly Sharing.Who[] Allowed = new Sharing.Who[Sharing.Uses];
         internal bool Fire, FireLocked;
         internal IReadOnlyList<TakenItems.Entry> Taken = Array.Empty<TakenItems.Entry>();
         internal bool List => list;
@@ -45,22 +42,9 @@ namespace RetubedCoop
             root.rotation = station.rotation * Quaternion.Euler(0, -16, 0);
             root.position = station.position - station.right * (half + Gap * root.localScale.x) - root.right * half;
             title = HubStyle.Label(root, 6, 236, 430, 50, "", 34, Color.white, false, TextAlignmentOptions.Left);
-            scope = HubStyle.Label(root, 0, 197, 440, 30, "Who may use these in the Hub? In a run everybody shares.", 18, HubStyle.Soft, false, TextAlignmentOptions.Left);
-            for (int use = 0; use < Sharing.Uses; use++)
-            {
-                float y = 151 - use * 62;
-                var row = HubStyle.Box(root, Uses[use], 0, y, 448, 56, HubStyle.Off).transform;
-                uses[use] = row.gameObject;
-                HubStyle.Label(row, -134, 0, 164, 50, Uses[use], 23, Color.white, false, TextAlignmentOptions.Left);
-                for (int choice = 0; choice < 3; choice++)
-                {
-                    Button(use * 3 + choice, -1 + choice * 90, y, 86, 46, out var label);
-                    label.text = Choices[choice];
-                    label.fontSizeMax = 20;
-                }
-            }
-            Switch(-168, "Friendly fire");
-            Button(GetBack, 0, -236, 448, 50, out count);
+            scope = HubStyle.Label(root, 0, 60, 440, 30, "Who may use your things? Choose beside your vendo.", 19, HubStyle.Soft, false, TextAlignmentOptions.Left);
+            Switch(-4, "Friendly fire");
+            Button(GetBack, 0, -78, 448, 50, out count);
             for (int i = 0; i < Rows; i++)
             {
                 Button(FirstItem + i, 0, 150 - i * 78, 448, 70, out names[i]);
@@ -111,7 +95,8 @@ namespace RetubedCoop
             if (Taken.Count == 0) list = false;
             title.text = list ? "Get back" : "Co-op settings";
             check.SetActive(Fire);
-            foreach (var use in uses) use.SetActive(!list);
+            root.sizeDelta = new Vector2(480, list ? 540 : 270);
+            title.rectTransform.anchoredPosition = new Vector2(6, list ? 236 : 100);
             note.text = FireLocked ? "The host decides this." : Fire ? "Players can hurt each other." : "Teammates cannot hurt each other.";
             count.text = $"Get back   ({Taken.Count})";
             hint.text = Message ?? "Others kept these. You can have them again.";
@@ -121,7 +106,7 @@ namespace RetubedCoop
             {
                 var entry = At(i);
                 buttons[i].gameObject.SetActive(i < GetBack ? !list : i == GetBack ? !list && Taken.Count != 0 : list && (i == Back || (i == Newer ? page > 0 : i == Older ? page < pages - 1 : entry != null)));
-                buttons[i].color = !Enabled(i) ? HubStyle.Off : i < FriendlyFire && (int)Allowed[i / 3] == i % 3 ? HubStyle.Go : HubStyle.Row;
+                buttons[i].color = !Enabled(i) ? HubStyle.Off : HubStyle.Row;
                 if (i < FirstItem || entry == null) continue;
                 names[i - FirstItem].text = entry.Name;
                 from[i - FirstItem].text = entry.With;
@@ -136,27 +121,10 @@ namespace RetubedCoop
             if (simulate >= 0) { if (buttons[simulate].gameObject.activeSelf && Enabled(simulate)) result = Press(simulate); }
             else
             {
-                int left = Touch(player.LeftInteractionHand, ref leftPressed), right = Touch(player.RightInteractionHand, ref rightPressed);
+                int left = HubStyle.Touch(buttons, Enabled, player.LeftInteractionHand, ref leftPressed), right = HubStyle.Touch(buttons, Enabled, player.RightInteractionHand, ref rightPressed);
                 if (left >= 0 || right >= 0) result = Press(left >= 0 ? left : right);
             }
             return result;
-        }
-
-        private int Touch(InteractionHand hand, ref bool pressed)
-        {
-            var tip = hand ? hand.ControllerRefTransform(InteractionHand.ReferenceTransform.Tip) : null;
-            if (!tip) return -1;
-            bool trigger = hand.TriggerInputRaw, click = trigger && !pressed && !hand.IsHoldingSomething;
-            pressed = trigger;
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                if (!buttons[i].gameObject.activeSelf || !Enabled(i)) continue;
-                var p = buttons[i].rectTransform.InverseTransformPoint(tip.position);
-                if (Mathf.Abs(p.z) > 48 || !buttons[i].rectTransform.rect.Contains(p)) continue;
-                buttons[i].color = HubStyle.Hover;
-                return click ? i : -1;
-            }
-            return -1;
         }
 
         private int Press(int index)

@@ -67,7 +67,7 @@ Your game, not the host's, writes your save. As a guest:
   a withdrawal or a trade. Any other charge is refused. A host cannot remove materials or XP.
 - **Items you put down can go** — Others can use and keep them. The host's game says when that happened, and
   nothing proves it, so a dishonest host can take what you put down. In the Hub this is only possible with a host you allow:
-  a friend, unless you change **What I put down** in the co-op settings. In a run, what you put down is always there for everybody. An item in your hand stays.
+  a friend, unless you change **Use dropped items** beside your vendo. In a run, what you put down is always there for everybody. An item in your hand stays.
 - **Get back** — Your save keeps a record of the last 60 items that went this way. Take them again from
   **Get back** in the Hub's co-op settings. If you die in a run, what you put down in it is lost, as usual.
 - **Your stash and vendo** — Whoever you allow can take from your stash and spend your resources on your upgrades or your
@@ -111,18 +111,19 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.18.0 uses network protocol 87.
+Version 0.19.0 uses network protocol 88.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.18.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.19.0. They still need checking on two headset PCs.
 
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
-  - Choose **No one**, **Friends** or **Anyone** for each of these in the Hub: your stash, what you put down, your upgrades, your
-    spawner and your holsters. **Friends** is the default, so [add each other](#friends) first.
   - *Friendly fire*: whether teammates can hurt each other. The host decides, and everybody sees a 10-second countdown first.
     Other squads in a raid always can, and blunt hits still wake a downed teammate.
   - In a run, items, holsters and backpacks are always shared.
+- **Who may use your things** — A panel beside your vendo. Choose **No one**, **Friends** or **Anyone** for each of these in the Hub: your
+  stash, items you drop, your upgrades, your spawner and your holsters. Everybody can read it, and only you can change it.
+  **Friends** is the default, so [add each other](#friends) first.
 - **A station for each player** — The landing in front of the facility machine reaches over the train tracks, with
   12 places for an inventory and a vendo side by side. They are dark until a player joins, then show the player's name. Everybody can
   look at the stash and the upgrades. If the owner allows it, take things out or put them in, buy upgrades or use the

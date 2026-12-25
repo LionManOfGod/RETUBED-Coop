@@ -12,13 +12,11 @@ namespace RetubedCoop
         {
             if (settings == null || !settings.Visible) return;
             bool joined = session != null && guest;
-            for (int i = 0; i < Sharing.Uses; i++) settings.Allowed[i] = sharing[i].Value;
             settings.FireLocked = joined;
             settings.Fire = joined ? session.HostFriendlyFire ?? true : friendlyFire.Value;
             settings.Taken = TakenItems.Own.Entries;
             int action = settings.Input(actor, SettingsTrial());
-            if (action >= 0 && action < HubSettings.FriendlyFire) sharing[action / 3].Value = (Sharing.Who)(action % 3);
-            else if (action == HubSettings.FriendlyFire && !joined) friendlyFire.Value = !friendlyFire.Value;
+            if (action == HubSettings.FriendlyFire && !joined) friendlyFire.Value = !friendlyFire.Value;
             else if (settings.At(action) is { } entry)
                 settings.Message = TakenItems.TakeBack(entry) ? entry.Name + " is in your inventory." : "That did not work. It is still listed here.";
         }
