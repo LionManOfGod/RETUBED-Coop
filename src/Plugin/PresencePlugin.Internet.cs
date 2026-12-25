@@ -18,6 +18,7 @@ namespace RetubedCoop
             EpicNet.Tick(now);
             Friendship.Update();
             CheckFriends(now);
+            TrackMatch(now);
             if (EpicNet.Entry == EpicNet.Step.Idle) return;
             if (EpicNet.Hosting) EpicNet.Place(session == null || !session.Playing ? "In the Hub" : session.Raid ? "In a raid" : "In a run");
             // Between two scenes, or on the way into a running level, there is no session for a moment.
@@ -35,7 +36,8 @@ namespace RetubedCoop
             nextFriendCheck = now + 500;
             session.Identity ??= Friendship.Me;
             Friendship.Seen(session);
-            if (!EpicNet.FriendsOnly) { unproven.Clear(); return; }
+            // Strangers in a raid are no friends, and leave after it.
+            if (!EpicNet.FriendsOnly || matching || matched) { unproven.Clear(); return; }
             foreach (ulong id in session.Tracks.Keys)
             {
                 if (Friendship.Is(session, id)) { unproven.Remove(id); continue; }
@@ -105,8 +107,8 @@ namespace RetubedCoop
         {
             if (!entering)
             {
-                if (action != HubStation.Join && action != HubStation.HostPublic && action != HubStation.HostCode && action != HubStation.HostFriends) return false;
-                if (action != HubStation.Join) EpicNet.Host(PlayerName.Clean(playerName.Value), RoomFingerprint(), action == HubStation.HostPublic, action == HubStation.HostFriends ? Friendship.RoomTag(Friendship.Me.Code) : null);
+                if (action != HubStation.Join && action != HubStation.HostPublic && action != HubStation.HostCode && action != HubStation.HostFriends && action != HubStation.HostMatch) return false;
+                if (action != HubStation.Join) EpicNet.Host(PlayerName.Clean(playerName.Value), RoomFingerprint(), action == HubStation.HostPublic || action == HubStation.HostMatch, action == HubStation.HostFriends ? Friendship.RoomTag(Friendship.Me.Code) : null, action == HubStation.HostMatch);
                 else if (picked != null) EpicNet.Enter(picked);
                 else if (EpicNet.Read(station.Code, out uint lookup, out uint selector)) EpicNet.Enter(lookup, selector, RoomFingerprint());
                 else { message = "That code is not right."; return true; }

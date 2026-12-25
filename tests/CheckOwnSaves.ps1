@@ -53,6 +53,9 @@ param(
     [switch]$Epic,
     # With -Epic: friend codes and a room only for friends.
     [switch]$Friends,
+    # With -Epic: both pull the lever for a raid against strangers and find each other.
+    # room: the host takes the stranger into a room it already has. With -Solo: nobody comes.
+    [ValidateSet('open','room')][string]$Match,
     # With -Epic: go to a range with this machine's lever, such as GrinderTerminal_Sandboxes#2 for its third place.
     [ValidatePattern('^GrinderTerminal_(Challenges|Sandboxes)(#\d)?$')][string]$Lever,
     # The guide in the Hub explains how to wake a friend.
@@ -125,6 +128,7 @@ $runs = foreach ($role in $roles) {
     if ($Blueprints) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'blueprints' }
     if ($Raid) { $info.Environment['RETUBED_COOP_TRIAL_RAID'] = $Raid; if ($RaidSeed) { $info.Environment['RETUBED_COOP_TRIAL_RAID_SEED'] = "$RaidSeed" } }
     if ($Lever) { $info.Environment['RETUBED_COOP_TRIAL_LEVER'] = $Lever }
+    if ($Match) { $info.Environment['RETUBED_COOP_TRIAL_MATCH'] = $Match }
     if ($Friends) { $info.Environment['RETUBED_COOP_TRIAL_FRIENDS'] = '1' }
     if ($Epic) { $info.Environment['RETUBED_COOP_TRIAL_EPIC'] = $role }
     if ($Stations) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'stations' }
@@ -217,7 +221,11 @@ foreach ($run in $runs) {
         $wanted = 'sees the guide in his shirt','heard about God','saw him go down under six stars','heard him when he was shot','heard him when he was cut','saw him get up again','can turn one player''s' | ForEach-Object { "PASS $($run.Role) $_" }
         $wanted += if ($run.Role -eq 'guest') { 'PASS guest waved and got the choices','PASS guest wears the shirt, also after loading the save' } else { 'PASS host saw him without his shirt','PASS host sees the guest in the shirt','PASS host sees the guest''s own clothes' }
     }
-    if ($Friends) {
+    if ($Match) {
+        $wanted = if ($Solo) { 'was refused with an unknown mod','plays against bots because nobody came','pulled the lever for a raid against bots','is in a raid against bots' } else { 'pulled the lever and looks for players','is in the raid as squad','is alone in the Hub again' }
+        $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
+    }
+    elseif ($Friends) {
         $wanted = if ($run.Role -eq 'host') { 'turned away somebody','keeps the friend, Trial Guest' } else { 'had to leave: Only friends','may stay' }
         $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
     }
@@ -247,6 +255,8 @@ foreach ($run in $runs) {
         $stack = $lines[($n + 1)..[Math]::Min($n + 5,$lines.Count - 1)] -join "`n"
         if ($alone -and ($stack -match 'Footlong\.GridStorage\.RestoreStateAsync' -or
             $stack -match 'Footlong\.Throwable\.Throw .*\n.*MultiGrabInstance\.Dissolve')) { $native++; continue }
+        # The game lists an enemy that it does not have.
+        if ($stack -match 'Parameter name: profile' -and $stack -match 'Footlong\.SosigSpawner\.SpawnAsync') { $native++; continue }
         # The game destroys the old hands before it drops what they hold.
         if (($Real -or $Travel -or $Late) -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
         # The same, when the old level's item goes before the hand lets go of it.

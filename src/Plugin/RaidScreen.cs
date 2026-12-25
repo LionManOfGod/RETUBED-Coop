@@ -14,11 +14,11 @@ namespace RetubedCoop
     internal sealed class RaidScreen : FacilityPanelScreen
     {
         internal static Func<string> Problem = () => "Host a room on the multiplayer screen first.";
-        internal static Func<string> Squads = () => "", Bots = () => "";
-        internal static Action NextSquads, NextBots;
+        internal static Func<string> Kind = () => "", Choice = () => "", About = () => "", Status = () => null;
+        internal static Action NextKind, NextChoice;
         internal static Func<bool> Launch;
         private static Harmony patch;
-        private TMP_Text squads, bots, start;
+        private TMP_Text kind, choice, about, start;
         private FacilityPanel panel;
         internal static RaidScreen Shown { get; private set; }
 
@@ -103,11 +103,9 @@ namespace RetubedCoop
             back.anchorMax = Vector2.one;
             back.offsetMin = new Vector2(20, 20);
             back.offsetMax = new Vector2(-20, -72);
-            HubStyle.Label(back, 0, 208, 1340, 110,
-                "Up to four squads start in different corners of one large facility and fight over what is in it. Leave through an exit to keep what you carry. Die and it stays behind.",
-                32, HubStyle.Soft);
-            squads = Button(back, -345, 40, 660, 120, () => { NextSquads?.Invoke(); Write(); });
-            bots = Button(back, 345, 40, 660, 120, () => { NextBots?.Invoke(); Write(); });
+            about = HubStyle.Label(back, 0, 208, 1340, 120, "", 32, HubStyle.Soft);
+            kind = Button(back, -345, 40, 660, 120, () => { NextKind?.Invoke(); Write(); });
+            choice = Button(back, 345, 40, 660, 120, () => { NextChoice?.Invoke(); Write(); });
             var bar = HubStyle.Box(back, "Start", 0, -246, 1350, 64, new Color(0, .533f, 1, .255f));
             start = HubStyle.Label(bar.transform, 0, 0, 1330, 60, "", 36, Color.white);
         }
@@ -155,9 +153,10 @@ namespace RetubedCoop
 
         private void Write()
         {
-            squads.text = Squads();
-            bots.text = Bots();
-            start.text = Problem() ?? "PULL LEVER TO BEGIN";
+            kind.text = Kind();
+            choice.text = Choice();
+            about.text = About();
+            start.text = Problem() ?? Status() ?? "PULL LEVER TO BEGIN";
         }
 
         // Never asked for: the lever goes through Launch.

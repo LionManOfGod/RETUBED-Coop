@@ -21,30 +21,18 @@ namespace RetubedCoop
                 settings.Message = TakenItems.TakeBack(entry) ? entry.Name + " is in your inventory." : "That did not work. It is still listed here.";
         }
 
-        private string SquadChoice => "Squads: " + (raidSquads == PoseSession.RaidSquads.Together ? "together" : raidSquads == PoseSession.RaidSquads.Pairs ? "pairs" : "alone");
-        private void NextSquads() => raidSquads = raidSquads == PoseSession.RaidSquads.Alone ? PoseSession.RaidSquads.Together : raidSquads + 1;
-
-        private bool StartRaid()
-        {
-            RaidMode.WithBots = raidBots.Value;
-            return campaign.LaunchRaid(raidSquads);
-        }
-
-        private string RaidProblem()
-        {
-            if (session != null && guest) return "The host starts the raid.";
-            if (session == null || campaign == null) return "Host a room on the multiplayer screen first.";
-            return !session.PartyReady ? "Waiting for a player to connect..." : session.CampaignSeed.HasValue || campaign.PanelGrinding || campaign.Counting ? "Starting..." : null;
-        }
+        private string SquadChoice => "Squads: " + (raidSquads != PoseSession.RaidSquads.Alone ? "pairs" : "alone");
 
         private void AttachRaidScreen()
         {
             if (!OwnSaves.Active) return;
             RaidScreen.Problem = RaidProblem;
-            RaidScreen.Squads = () => SquadChoice;
-            RaidScreen.Bots = () => raidBots.Value ? "Bots: on" : "Bots: off";
-            RaidScreen.NextSquads = NextSquads;
-            RaidScreen.NextBots = () => raidBots.Value = !raidBots.Value;
+            RaidScreen.Kind = KindText;
+            RaidScreen.Choice = ChoiceText;
+            RaidScreen.About = AboutText;
+            RaidScreen.Status = RaidStatus;
+            RaidScreen.NextKind = NextKind;
+            RaidScreen.NextChoice = NextChoice;
             RaidScreen.Launch = StartRaid;
             try
             {

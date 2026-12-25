@@ -58,7 +58,8 @@ namespace RetubedCoop
 
         private int EpicPress(long now)
         {
-            if (!internet || (EpicRun || LeverMachine != null) && epicStep != 0) return -1;
+            if (!internet && !MatchTrial || (EpicRun || LeverMachine != null) && epicStep != 0) return -1;
+            if (MatchTrial) return MatchPress(now);
             if (FriendTrial) return FriendPress(now);
             if (epicAt == 0) { epicAt = now; Config.SaveOnConfigSet = false; playerName.Value = EpicRole.EndsWith("host") ? "Trial Host" : "Trial Guest"; }
             if (now - epicAt > 120000) throw new TimeoutException($"Epic trial {EpicRole} step {epicStep}: {message} / {EpicNet.Problem}");

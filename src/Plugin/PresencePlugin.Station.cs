@@ -13,7 +13,7 @@ namespace RetubedCoop
         private static readonly int[] PrivateJoin = { HubStation.Join, 10, 10, 10, 10, 10, 10, 0, 0, 1, 2, 3, 4, 11 };
         private bool menu, trialGuest, spawning, arrived;
         private long deadline, nextLookup;
-        private PoseSession.RaidSquads raidSquads = PoseSession.RaidSquads.Together;
+        private PoseSession.RaidSquads raidSquads = PoseSession.RaidSquads.Pairs;
         private string message = "Touch a button and pull the trigger", profileFolder;
         private Guid launchId;
         private uint roomCode;
@@ -135,6 +135,7 @@ namespace RetubedCoop
                     Debug.Log("[Hub] Guest pressed Disconnect.");
                 }
                 bool closed = session?.HubClosed == true;
+                if (!closed && (matching || autoHost)) EndMatch("Cancelled.");
                 if (!closed) session?.DisconnectHub();
                 StopSession();
                 message = closed ? "Host disconnected" : "Disconnected";
@@ -147,9 +148,10 @@ namespace RetubedCoop
                 if (picked == null) return;
                 action = HubStation.Join;
             }
+            action = MatchAction(now, action, ref picked);
             var bind = privateRoom?.Bind ?? (internet || smoke || ownTrial != null ? IPAddress.Loopback : IPAddress.Any);
             if (OwnSaves.Active && session == null && discovery == null && !entering &&
-                (action == HubStation.Host || action == HubStation.HostPublic || action == HubStation.HostCode || action == HubStation.HostFriends || action == HubStation.Join || action == HubStation.Rejoin))
+                (action == HubStation.Host || action == HubStation.HostPublic || action == HubStation.HostCode || action == HubStation.HostFriends || action == HubStation.HostMatch || action == HubStation.Join || action == HubStation.Rejoin))
             {
                 try { OwnSaves.Backup(); }
                 catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)

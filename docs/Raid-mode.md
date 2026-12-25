@@ -27,7 +27,7 @@ Coded but not played: the boss card exit, looting a downed player, revives withi
 squad, coming back after a disconnect, shooting between players with real guns,
 more than two players.
 
-Not coded: more than 4 players, matchmaking (needs Epic), host migration. If the host
+Not coded: more than 4 players, two parties meeting online, host migration. If the host
 quits, the raid ends. The other three mods are not merged into co-op. Raids use their
 own copy of the gear tiers, ammunition and healing rules.
 
@@ -286,10 +286,33 @@ Dispenser Ammo is installed. Outside raids that mod works as before.
 - Ammunition from the own stash is not changed.
 - How frangible does against armor and flesh has not been measured.
 
-## Matchmaking, after Epic works
+## Matchmaking, built 2026-12-25
 
-A **Find raid** button joins a public raid that is still filling, or opens one. It starts
-when full or after a wait. Late joining is off.
+Code: `PresencePlugin.Matchmaking.cs`, `PoseSession.Match.cs`, `RaidMods.cs`, `Core/MotionCheck.cs`.
+
+- The facility screen has three modes: PvE, PvP online and PvP in your room.
+- PvP online looks for waiting rooms on Epic (`open` = 3), joins the fullest, or opens one. Two hosts who wait alone
+  look again every six seconds, and the one with the later lobby name goes to the other.
+- The host's own room is squad 1. Up to two strangers become squads 2 and 3, because the map has three starts. The raid begins
+  when those are filled or the time is up. Bots start where no squad does.
+- Late joining is off. A room made only for the raid closes after it. A room of friends goes back to what it was.
+- Message 99: guests report mods that are not known, the host reports the time left and who the strangers are.
+- A stranger with a changed mod could come back to the room of friends they were in, since they know its code. Host again for a new one.
+- Two rooms of friends cannot meet. That needs a whole party to move to another host.
+
+### Cheating
+
+| Cheat | What happens |
+| --- | --- |
+| Unknown mods | The own game refuses to look for players, and the host puts out who reports one or nothing for 10 s |
+| Health, damage dealt | The host keeps both. A guest only sends where the barrel points |
+| Fire rate | At most 40 shots a second, muzzle within 2 m of the head, no shooting through walls next to the player |
+| Flying across the map | Three impossible moves (over 25 m at once or 20 m/s for 4 s) end the raid for that guest |
+| A changed copy of this mod, a changed save, seeing through walls | Not noticed |
+| A cheating host | Not noticed. The host's game decides everything |
+
+Only a server that no player runs could fix the last two rows, see Dedicated servers. Easy Anti-Cheat is made for the
+game's own developer to build in, and this is a mod of somebody else's game.
 
 ## 12 players: one mixed map (chosen; one lane built)
 

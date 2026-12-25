@@ -147,6 +147,7 @@ namespace RetubedCoop
 
         private void UpdateOwnTrial(long now)
         {
+            if (MatchTrial) { UpdateMatchTrial(now); return; }
             if (EpicTrial && !EpicRun) { UpdateLevers(now); return; }
             if (raidTrial != null && ownTrial != null) { if (session != null) UpdateRaidTrial(now); return; }
             if (LateTrial) { if (session != null) UpdateLateTrial(now); return; }

@@ -89,13 +89,14 @@ Your game, not the host's, writes your save. As a guest:
 - **To other players** — Position, gear, game events, a random player ID, your money
   total, the pictures in your My clothes folder and, when voice is on, your microphone. Also your friend code, your resources, your upgrade
   levels and what is in your stash, which everybody in the room can look at. There are no accounts or telemetry of ours.
+  Guests also send the names of mods that PvP online does not allow. In PvP online the other players are strangers.
 - **To Epic Online Services** — The mod signs in with a random device ID that Epic keeps for your Windows
   user. Epic sees your IP address. For a room it gets the host's chosen name, whether it is public, the first seven
   digits of the code, the mod build, the number of players and whether the party is in the Hub, a run or a raid.
   Game traffic between players goes straight from PC to PC, or through Epic's relay when that fails. It is encrypted by
   the mod either way. Epic's [privacy policy](https://www.epicgames.com/site/privacypolicy) applies to what Epic gets.
 - **Your IP address and other players** — In a public room everything goes through the relay, so
-  strangers do not see your address. In a private room the players with the code can.
+  strangers do not see your address. PvP online works the same way. In a private room the players with the code can.
 - **On your LAN** — Joining sends a broadcast on UDP port 28762. The game uses UDP 28761.
 - **Tailscale** — With Tailscale installed, the multiplayer screen runs `tailscale status` to list your
   PCs and asks each one for an open room. **Open Tailscale** starts the app.
@@ -114,11 +115,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.23.0 uses network protocol 92.
+Version 0.24.0 uses network protocol 93.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.23.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.24.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -1300,17 +1301,23 @@ while downed. These gestures still need a headset check.
 
 ## Raids (early test)
 
-After hosting a room, pick **Raid** on the facility's own screen, next to Campaign, Free Play and Daily Run, and pull
-the lever. One large
-map joins three facilities, with better loot deeper in. A button on that page puts you in one squad, in pairs or
-each alone. Players in other squads are enemies. Get out through any of three exits: a hidden one, one
+Pick **Raid** on the facility's own screen, next to Campaign, Free Play and Daily Run, choose a mode and pull the lever.
+One large map joins three facilities, with better loot deeper in. Players in other squads are enemies. Get out through any of three exits: a hidden one, one
 opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each player leaves on their own.
 
+- **PvE** — Your room is one squad against bots. Without a room, the lever opens one.
+- **PvP online** — The lever looks for other players over the internet for 30 to 180 seconds. Bots take the places that
+  nobody fills. If you host an internet room, everybody in it stays one squad. Pull the lever again to cancel. Strangers
+  start muted and in plain clothes, and leave when the raid ends. Two rooms of friends cannot meet each other yet.
+- **PvP in your room** — The players in your room fight each other, in pairs or each alone, with or without bots.
+- **Mods in PvP online** — Only this author's mods may be on. The screen names the others, and you turn them off in the
+  launcher. Sprint Bob's extra speed is off during such a raid.
+- **Cheating** — The host keeps everybody's health, limits how fast guests shoot and puts out guests who cross the map in no
+  time. This stops simple cheats. Nothing stops a host who cheats, or somebody who changed this mod or their save.
 - **Rules** — Enemies are on Normal. Damage to players is 35%, with full damage for shots to the
   head by other players. Health comes back at 1% a second, up to half. Loot is limited. Terminals give frangible rounds,
   except for small derringers.
-- **Bots** — Up to two squads of bots start where no player does. **Bots: on** beside the raid buttons turns
-  them off. They carry real guns with that gun's own fire rate, bullet speed, magazine and sound, and drop them when they fall.
+- **Bots** — Up to two squads of bots start where no player does. They carry real guns with that gun's own fire rate, bullet speed, magazine and sound, and drop them when they fall.
   - *Timmies*: three or four in yellow shirts. Full-auto, terrible aim, easily scared.
   - *Wardens*: three. Slow, quiet, short aimed bursts.
   - *Breakers*: three. Straight through the door together.

@@ -18,6 +18,16 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.24.0 (protocol 93)
+
+| Change | Still to check |
+| --- | --- |
+| Raid modes PvE, PvP online and PvP in your room | Real players in different houses, three and four players, two friends against a stranger |
+| Only known mods in PvP online | A real unknown mod, and the message on the screen in a headset |
+| Guests who fly across the map are put out | Whether teleport movement or a bad connection is ever taken for cheating |
+
+To do: let two rooms of friends meet each other.
+
 ## Version 0.23.0 (protocol 92)
 
 | Change | Still to check |

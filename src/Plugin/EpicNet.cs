@@ -24,6 +24,8 @@ namespace RetubedCoop
         internal enum Step { Idle, Working, Ready, Failed }
 
         // Guests look in Rooms. The code of a room that is not listed stays with its host.
+        // Rooms that wait for players for a raid. Null while the search runs.
+        internal static List<RoomBrowser.Room> Matches { get; private set; }
         internal static readonly List<RoomBrowser.Room> Rooms = new List<RoomBrowser.Room>();
         internal static Step SignIn { get; private set; }
         // Opening, finding or entering a room.
@@ -55,15 +57,19 @@ namespace RetubedCoop
         internal static bool Included => false;
         internal static void Start(string name, bool again = false) { }
         internal static void Tick(long now) { }
-        internal static void Host(string title, uint build, bool listed, string friends = null) { }
+        internal static void Host(string title, uint build, bool listed, string friends = null, bool strangers = false) { }
         internal static void Enter(uint lookup, uint selector, uint build) { }
         internal static void Enter(RoomBrowser.Room room) { }
         internal static void Search(uint build) { }
         internal static void Place(string where) { }
+        internal static void FindMatches(uint build) { }
+        internal static void OpenToStrangers(bool open) { }
+        internal static void CloseMatch() { }
         internal static void Leave() { }
         internal static void Remove(IPEndPoint player) { }
         internal static void Close() { }
         internal static IPAddress Owner => null;
+        internal static string LobbyId => null;
         internal static IDatagramLink Link(bool finding, bool host) => null;
 #else
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadLibrary(string path);
@@ -276,7 +282,7 @@ namespace RetubedCoop
             peers.SetRelayControl(ref relay);
         }
 
-        internal static void Host(string title, uint build, bool listed, string friends = null)
+        internal static void Host(string title, uint build, bool listed, string friends = null, bool strangers = false)
         {
             Leave();
             var random = new System.Random(BitConverter.ToInt32(RoomExchange.Random(4), 0));
@@ -302,7 +308,7 @@ namespace RetubedCoop
                 owner = me;
                 socket = new SocketId { SocketName = wire };
                 Hide(listed);
-                var values = new Dictionary<string, AttributeDataValue> { ["code"] = Lookup.ToString(), ["build"] = build.ToString(), ["wire"] = wire, ["open"] = listed ? "1" : friends != null ? "2" : "0" };
+                var values = new Dictionary<string, AttributeDataValue> { ["code"] = Lookup.ToString(), ["build"] = build.ToString(), ["wire"] = wire, ["open"] = ownOpen = strangers ? MatchOpen : listed ? "1" : friends != null ? "2" : "0" };
                 if (friends != null) values["friend"] = friends;
                 if (listed || friends != null)
                 {
@@ -335,6 +341,51 @@ namespace RetubedCoop
             var update = new UpdateLobbyOptions { LobbyModificationHandle = change };
             lobbies.UpdateLobby(ref update, null, (ref UpdateLobbyCallbackInfo info) => { if (info.ResultCode != Result.OperationWillRetry) done(info.ResultCode); });
             change.Release();
+        }
+
+        // Rooms that wait for a raid are found by their own word, so the room list never shows them.
+        private static readonly string MatchOpen = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EPIC") == null ? "3" : "3trial";
+        private static string ownOpen = "0";
+        private static bool looking;
+        internal static string LobbyId => lobby;
+        private static string OwnTitle => name;
+
+        internal static void FindMatches(uint build)
+        {
+            if (looking || SignIn != Step.Ready) return;
+            looking = true;
+            Matches = null;
+            Query("open", MatchOpen, build, 50, (found, result) =>
+            {
+                looking = false;
+                Matches = new List<RoomBrowser.Room>();
+                if (result != Result.Success) { Debug.LogWarning($"[Epic] Could not look for raids. {result}"); return; }
+                foreach (var (room, wire) in found)
+                {
+                    if (players[room.Address].Equals(me)) continue;
+                    Matches.Add(room);
+                    sockets[room.Lobby] = wire;
+                }
+            });
+        }
+
+        // Host: a room of friends takes in strangers for one raid, then becomes what it was.
+        internal static void OpenToStrangers(bool open)
+        {
+            if (!Hosting || lobby == null || Entry != Step.Ready) return;
+            Hide(open || Listed);
+            Change(new Dictionary<string, AttributeDataValue>
+            {
+                ["open"] = open ? MatchOpen : ownOpen, ["title"] = open || Listed || FriendsOnly ? OwnTitle : "",
+                ["selector"] = open || Listed || FriendsOnly ? Selector.ToString() : "0"
+            }, result => { if (result != Result.Success) Debug.LogWarning($"[Epic] Could not change the room. {result}"); });
+        }
+
+        // Nobody else comes in once the raid starts.
+        internal static void CloseMatch()
+        {
+            if (!Hosting || lobby == null) return;
+            Change(new Dictionary<string, AttributeDataValue> { ["open"] = "4" }, result => { if (result != Result.Success) Debug.LogWarning($"[Epic] Could not close the room. {result}"); });
         }
 
         // Where the host is, for the list.

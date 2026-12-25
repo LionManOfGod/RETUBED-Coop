@@ -2,6 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.24.0, protocol 93 (2026-12-25)
+
+- `-Epic -Match open`: two games pulled the lever, found each other through Epic's servers and played one raid as enemies, with one
+  squad of bots. The guest then jumped 90 m three times, and the host put it out. Both were alone in the Hub afterwards. Its only
+  errors were three from the game, which lists an enemy it does not have.
+- `-Epic -Match room` passed in 241 s: the same with a host who already had a private room, which was private again afterwards.
+- `-Solo -Epic -Match open` passed in 197 s: refused with a made-up unknown mod, cancelled, then nobody came and two squads of bots
+  did. Then PvE without a room.
+- Sharing passed in 215 s and started a raid with the new buttons. Unit tests pass, with new ones for squads and impossible movement.
+- Not tested: a headset, strangers in other houses, more than two players, two friends against a stranger, a real unknown mod.
+
 ## 0.23.0, protocol 92 (2026-12-25)
 
 - Unit tests pass, with random and broken packed messages. Sharing passed.

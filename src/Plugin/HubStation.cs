@@ -25,7 +25,7 @@ namespace RetubedCoop
         private const string Keys = "1234567890QWERTYUIOPASDFGHJKL-ZXCVBNM_.'";
         public const int CancelName = 69, ClearName = 70, ShiftKey = 71, SpaceKey = 72, DeleteKey = 73, SaveName = 74;
         public const int Newer = 75, Older = 76, Internet = 77, HostPublic = 78, HostCode = 79, HostBack = 80, Refresh = 81;
-        public const int Friends = 82, FirstFriend = 83, FriendBack = 87, FriendsNewer = 88, FriendsOlder = 89, AddFriend = 90, HostFriends = 91, FriendCode = 92;
+        public const int Friends = 82, FirstFriend = 83, FriendBack = 87, FriendsNewer = 88, FriendsOlder = 89, AddFriend = 90, HostFriends = 91, FriendCode = 92, HostMatch = 93;
         internal bool HasFriends { get; set; }
         private bool friendPage, codeTyping;
         internal bool FriendPage => friendPage;

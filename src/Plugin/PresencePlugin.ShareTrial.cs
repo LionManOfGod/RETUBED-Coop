@@ -241,9 +241,13 @@ namespace RetubedCoop
                     var card = panel.GetComponentsInChildren<UnityEngine.UI.Button>().First(b => b.transform.parent.name == "Raid");
                     card.onClick.Invoke();
                     ShareNeed(RaidScreen.Shown && RaidScreen.Shown.ReadyToGrind(), "the raid page is not ready: " + RaidProblem());
-                    bool had = raidBots.Value;
+                    raidKind.Value = RaidKind.PvE;
+                    RaidScreen.NextKind(); RaidScreen.NextKind();
+                    ShareNeed(raidKind.Value == RaidKind.Room, "the modes do not change");
+                    raidKind.Value = RaidKind.Online;
+                    raidBots.Value = true;
                     foreach (var option in RaidScreen.Shown.GetComponentsInChildren<UnityEngine.UI.Button>()) option.onClick.Invoke();
-                    ShareNeed(raidBots.Value != had && raidSquads == PoseSession.RaidSquads.Pairs, "the options do nothing");
+                    ShareNeed(raidKind.Value == RaidKind.Room && !raidBots.Value && raidSquads == PoseSession.RaidSquads.Pairs, "the options do nothing");
                     raidBots.Value = false;
                     InventoryStep(228, now, 700, "chose the raid");
                     break;
