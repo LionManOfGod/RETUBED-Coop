@@ -27,7 +27,7 @@ Coded but not played: the boss card exit, looting a downed player, revives withi
 squad, coming back after a disconnect, shooting between players with real guns,
 more than two players.
 
-Not coded: more than 4 players, two parties meeting online, host migration. If the host
+Not coded: more than 4 players, host migration. If the host
 quits, the raid ends. The other three mods are not merged into co-op. Raids use their
 own copy of the gear tiers, ammunition and healing rules.
 
@@ -298,7 +298,11 @@ Code: `PresencePlugin.Matchmaking.cs`, `PoseSession.Match.cs`, `RaidMods.cs`, `C
 - Late joining is off. A room made only for the raid closes after it. A room of friends goes back to what it was.
 - Message 99: guests report mods that are not known, the host reports the time left and who the strangers are.
 - A stranger with a changed mod could come back to the room of friends they were in, since they know its code. Host again for a new one.
-- Two rooms of friends cannot meet. That needs a whole party to move to another host.
+- Two rooms of friends can meet (0.26.0, protocol 95). The smaller room goes, or the one with the later lobby name. Its host
+  tells the guests with message 100: the other room, a random mark, how many they are, and the code of the room they meet in
+  afterwards. The guests go first, the host last. In the other room everybody reports the mark with message 99. The raid waits
+  until each group is complete, and a group that is not after 45 s has to leave. One mark is one squad, and its members do not mute each other.
+- After the raid the old host opens a room with that code, and the friends look for it every 8 s for up to 20 minutes.
 
 ### Cheating
 

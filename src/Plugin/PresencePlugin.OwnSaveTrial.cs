@@ -27,7 +27,7 @@ namespace RetubedCoop
             ownTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OWNSAVE");
             if (string.IsNullOrEmpty(ownTrial)) { ownTrial = null; return; }
             var folder = new DirectoryInfo(RecompPaths.PersistentDataPath);
-            if (!RecompPaths.Redirected || !(ownTrial is "host" or "guest" or "solo" or "leaver-host" or "leaver-guest" or "late-host" or "late-guest") ||
+            if (!RecompPaths.Redirected || !(ownTrial is "host" or "guest" or "solo" or "leaver-host" or "leaver-guest" or "late-host" or "late-guest" or "third-guest") ||
                 folder.Parent?.Name != "OwnSaves" || folder.Parent.Parent?.Name != "lab")
                 throw new InvalidOperationException("Own-save trial requires a disposable save copy.");
             if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PRIVATE") == "1") privateRoom = PrivateRoom.LoopbackTrial();

@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.26.0, protocol 95 (2026-12-25)
+
+- `-Epic -Match group` passed in 308 s with three games on one PC over Epic's servers: two friends in a private room pulled the
+  lever, moved together to a player who waited alone, fought as one squad with one squad of bots besides, and met in a room of
+  their own again. The third player was alone in the Hub afterwards.
+- `-Epic -Match open` passed in 211 s, and `-Epic -Match room` passed too. Unit tests pass, with new ones for groups.
+- Not tested: a headset, four players, two pairs, a group that breaks up on the way, separate houses.
+
 ## 0.25.0, protocol 94 (2026-12-25)
 
 - Over 50 ms delay, 40 ms jitter and 5 % loss: a raid with bots passed in 249 s and sharing in 227 s. Lent guns and unit tests passed too.

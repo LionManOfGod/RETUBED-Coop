@@ -394,6 +394,7 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == 88) return ReceiveShirtPiece(source,length);
             if (length >= 4 && incoming[3] == 89) return ReceiveName(source,length);
             if (length >= 4 && incoming[3] == MatchPacket) return ReceiveMatch(source, length, now);
+            if (length >= 4 && incoming[3] == MovePacket) return ReceiveMove(source, length);
             if (length >= 4 && incoming[3] == RaidPacket) return ReceiveRaid(length);
             if (length >= 4 && incoming[3] == RulesPacket) return ReceiveRules(length, now);
             if (length >= 4 && incoming[3] == CardPacket) return ReceiveCard(source,length,now);

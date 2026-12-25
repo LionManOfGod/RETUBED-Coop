@@ -54,8 +54,9 @@ param(
     # With -Epic: friend codes and a room only for friends.
     [switch]$Friends,
     # With -Epic: both pull the lever for a raid against strangers and find each other.
+    # group: three games. Two friends go to a third player's room and come back to their own.
     # room: the host takes the stranger into a room it already has. With -Solo: nobody comes.
-    [ValidateSet('open','room')][string]$Match,
+    [ValidateSet('open','room','group')][string]$Match,
     # With -Epic: go to a range with this machine's lever, such as GrinderTerminal_Sandboxes#2 for its third place.
     [ValidatePattern('^GrinderTerminal_(Challenges|Sandboxes)(#\d)?$')][string]$Lever,
     # The guide in the Hub explains how to wake a friend.
@@ -94,7 +95,7 @@ function Test-Room([double]$Needed) {
 }
 $lowest = [double]::MaxValue
 $alone = $Solo -or $GuestLeaves -or $Late
-$roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } elseif ($Late) { 'late-host','late-guest' } else { 'host','guest' }
+$roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } elseif ($Late) { 'late-host','late-guest' } elseif ($Match -eq 'group') { 'host','guest','third-guest' } else { 'host','guest' }
 $runs = foreach ($role in $roles) {
     $data = Join-Path $lab "OwnSaves\$role"
     if (!$Again) {
@@ -223,6 +224,7 @@ foreach ($run in $runs) {
     }
     if ($Match) {
         $wanted = if ($Solo) { 'was refused with an unknown mod','plays against bots because nobody came','pulled the lever for a raid against bots','is in a raid against bots' } else { 'pulled the lever and looks for players','is in the raid as squad','is alone in the Hub again' }
+        if ($Match -eq 'group') { $wanted = if ($run.Role -eq 'third-guest') { 'pulled the lever and looks for players','is in the raid as squad 1 with 0 friends','is alone in the Hub again' } else { 'went to the other room together','is in the raid as squad 2 with 1 friends','is with the friend in their own room again' } }
         $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
     }
     elseif ($Friends) {

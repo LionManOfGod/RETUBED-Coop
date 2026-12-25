@@ -43,6 +43,10 @@ namespace RetubedCoop
 
         // 7 digits find the room. The other 5 never reach Epic, except for a listed room.
         internal static string Code => (Lookup.ToString("D7") + Selector.ToString("D5"));
+        // The code for the next room of this host, when its friends know it already.
+        internal static (uint Lookup, uint Selector)? NextCode;
+        internal static (uint Lookup, uint Selector) NewCode() =>
+            (1000000 + BitConverter.ToUInt32(RoomExchange.Random(4), 0) % 9000000, 10000 + BitConverter.ToUInt32(RoomExchange.Random(4), 0) % 90000);
         internal static bool Read(string digits, out uint lookup, out uint selector)
         {
             lookup = selector = 0;
@@ -70,6 +74,7 @@ namespace RetubedCoop
         internal static void Close() { }
         internal static IPAddress Owner => null;
         internal static string LobbyId => null;
+        internal static int OwnKind => HubStation.HostCode;
         internal static IDatagramLink Link(bool finding, bool host) => null;
 #else
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadLibrary(string path);
@@ -286,8 +291,8 @@ namespace RetubedCoop
         {
             Leave();
             var random = new System.Random(BitConverter.ToInt32(RoomExchange.Random(4), 0));
-            Lookup = 1000000 + BitConverter.ToUInt32(RoomExchange.Random(4), 0) % 9000000;
-            Selector = 10000 + BitConverter.ToUInt32(RoomExchange.Random(4), 0) % 90000;
+            (Lookup, Selector) = NextCode ?? NewCode();
+            NextCode = null;
             Hosting = true;
             Listed = listed;
             FriendsOnly = friends != null;
@@ -348,6 +353,8 @@ namespace RetubedCoop
         private static string ownOpen = "0";
         private static bool looking;
         internal static string LobbyId => lobby;
+        // The button that makes a room like this one.
+        internal static int OwnKind => ownOpen == "1" ? HubStation.HostPublic : ownOpen == "2" ? HubStation.HostFriends : HubStation.HostCode;
         private static string OwnTitle => name;
 
         internal static void FindMatches(uint build)

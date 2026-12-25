@@ -8,12 +8,17 @@ static partial class Program
     static void MatchTest()
     {
         void Need(bool good, string what) { if (!good) throw new InvalidOperationException("Match: " + what); }
+        Func<ulong, ulong> mark = id => id;
         string Squads(ulong[] others, params ulong[] strangers) =>
-            string.Join(" ", PoseSession.MatchedSquads(9, others, new HashSet<ulong>(strangers)).OrderBy(p => p.Key).Select(p => p.Key + ":" + p.Value));
+            string.Join(" ", PoseSession.MatchedSquads(9, others, new HashSet<ulong>(strangers), mark).OrderBy(p => p.Key).Select(p => p.Key + ":" + p.Value));
         Need(Squads(new ulong[0]) == "9:1", "alone");
         Need(Squads(new ulong[] { 5, 3 }, 5, 3) == "3:2 5:3 9:1", "two strangers");
         Need(Squads(new ulong[] { 5, 3, 7 }, 5, 3) == "3:2 5:3 7:1 9:1", "a friend and two strangers");
         Need(Squads(new ulong[] { 5, 3, 7 }, 5, 3, 7) == "3:2 5:3 7:2 9:1", "one stranger too many");
+        mark = id => id == 5 || id == 3 ? 100 : id;
+        Need(Squads(new ulong[] { 5, 3, 7 }, 5, 3, 7) == "3:2 5:2 7:3 9:1", "two who came together and one alone");
+        mark = id => 100;
+        Need(Squads(new ulong[] { 5, 3, 7 }, 5, 3, 7) == "3:2 5:2 7:2 9:1", "three who came together");
 
         // An honest player at twice the sprint speed, over a connection that stalls now and then.
         var random = new Random(3);

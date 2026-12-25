@@ -21,7 +21,8 @@ namespace RetubedCoop
         private int MatchPress(long now)
         {
             if (matchAt == 0) { matchAt = now; Config.SaveOnConfigSet = false; playerName.Value = ownTrial == "host" ? "Trial One" : "Trial Two"; }
-            if (now - matchAt > 150000) throw new TimeoutException($"Match trial step {matchStep}: {RaidProblem()} / {RaidStatus()} / {message} / {EpicNet.Problem}");
+            if (now - matchAt > (MatchKind == "group" ? 280000 : 150000)) throw new TimeoutException($"Match trial step {matchStep}: {RaidProblem()} / {RaidStatus()} / {message} / {EpicNet.Problem}");
+            if (MatchKind == "group") return MatchGroup(now);
             if (ownTrial == "solo") return MatchAlone(now);
             if (matchStep == 0 && MatchRoom && session == null) return internet && !entering && discovery == null && now - matchAt > 8000 ? station.HostPage ? HubStation.HostCode : HubStation.Host : -1;
             if (matchStep == 0)
@@ -53,6 +54,106 @@ namespace RetubedCoop
                 FinishAloneTrial();
             }
             return -1;
+        }
+
+        // Two friends in a room, and one player who waits alone. The friends move there together,
+        // fight as one squad, and meet in a room of their own again.
+        private static string LonerFile => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "retubed-coop-loner-trial.txt");
+        private bool Loner => ownTrial == "third-guest";
+        private ulong groupFriend;
+        private int groupTry;
+        private bool trialJoins;
+
+        private int MatchGroup(long now)
+        {
+            if (Loner)
+            {
+                if (matchStep == 0)
+                {
+                    playerName.Value = "Trial Loner";
+                    if (now - matchAt < 8000) return -1;
+                    raidKind.Value = RaidKind.Online;
+                    raidWait.Value = 120;
+                    if (RaidProblem() != null) return -1;
+                    MatchLever();
+                    MatchPass("pulled the lever and looks for players", now);
+                }
+                else if (matchStep == 1 && session != null && !guest && session.HasPage && now - matchAt > 5000 && groupTry++ == 0)
+                    System.IO.File.WriteAllText(LonerFile, "ready");
+                else if (matchStep == 3 && session == null && now - matchAt > 5000)
+                {
+                    MatchNeed(!matched && !soloMatch && !matching && !Regrouping, "the search goes on");
+                    MatchPass("is alone in the Hub again: " + message, now);
+                    FinishAloneTrial();
+                }
+                return -1;
+            }
+            if (matchStep == 0 && ownTrial == "host")
+            {
+                if (session == null) return internet && !entering && discovery == null && now - matchAt > 8000 ? station.HostPage ? HubStation.HostCode : HubStation.Host : -1;
+                if (groupTry++ == 60) System.IO.File.WriteAllText(EpicFile, EpicNet.Code);
+                if (session.Tracks.Count != 1 || !session.PartyReady || !System.IO.File.Exists(LonerFile)) return -1;
+                if (session.ModsOf(session.Tracks.Keys.First()) != "") return -1;
+                raidKind.Value = RaidKind.Online;
+                raidWait.Value = 60;
+                if (RaidProblem() != null) return -1;
+                MatchLever();
+                MatchNeed(matching, "the lever did nothing");
+                MatchPass("pulled the lever with a friend in the room", now);
+            }
+            else if (matchStep == 0 && session == null)
+            {
+                if (!internet || entering || discovery != null || now - matchAt < 8000 || now < raidSaidAt || !System.IO.File.Exists(EpicFile)) return -1;
+                raidSaidAt = now + 5000;
+                groupCode = System.IO.File.ReadAllText(EpicFile).Trim();
+                trialJoins = true;
+                return -1;
+            }
+            else if (matchStep == 0 && session.Tracks.Count == 1) { groupCode = null; MatchPass("is in the friend's room", now); }
+            else if (matchStep == 1 && guest && session != null && home != null && session.HeardMatch != null && session.Tracks.Count == 2)
+            {
+                if (session.Newcoming.Count(session.CameWith) != 1) return -1;
+                groupFriend = session.Newcoming.First(session.CameWith);
+                ulong other = session.Tracks.Keys.First(k => k != groupFriend);
+                if (session.IsVoiceMuted(groupFriend) || !session.IsVoiceMuted(other)) return -1;
+                MatchPass("went to the other room together with the friend", now);
+            }
+            else if (matchStep == 3 && session != null && !session.CampaignSeed.HasValue && !soloMatch && session.Tracks.Count == 1 && (guest || session.PartyReady) && now - matchAt > 5000)
+            {
+                MatchNeed(!matched && !matching && home == null && !RaidMods.Even, "the search goes on");
+                MatchNeed(guest == (ownTrial == "guest"), "the wrong one hosts");
+                MatchNeed(!session.IsVoiceMuted(session.Tracks.Keys.First()), "the friend is muted");
+                MatchPass("is with the friend in their own room again", now);
+            }
+            else if (matchStep == 4 && now - matchAt > (guest ? 4000 : 9000)) FinishAloneTrial();
+            return -1;
+        }
+
+        private void MatchGroupPlays(long now)
+        {
+            if (Loner && matchStep == 1) matchStep = 2;
+            if (matchStep == 3)
+            {
+                // The squad falls, and the loner a little later. Only the host's game deals damage.
+                if (!Loner || now - matchAt < 2000 || now < raidSaidAt) return;
+                raidSaidAt = now + 3000;
+                foreach (var pair in targets) if (!session.Released(pair.Key)) pair.Value.Member.Damage(9999);
+                if (now - matchAt > 25000 && !session.ReleasesPending(now)) local.Damage(9999);
+                return;
+            }
+            if (matchStep != 2 || matchPlays == 0 && session.Tracks.Count != 2) return;
+            if (matchPlays == 0) matchPlays = now;
+            if (now - matchPlays < 15000) return;
+            MatchNeed(session.Raid && matched && RaidMods.Even, "this is the wrong kind of raid");
+            var mates = session.Tracks.Keys.Where(session.Teammate).ToArray();
+            if (Loner)
+            {
+                MatchNeed(mates.Length == 0, "a stranger is in the squad");
+                MatchNeed(campaign.Raid.Bots.Count == 1, $"{campaign.Raid.Bots.Count} squads of bots for one empty place");
+                foreach (var pair in motions) MatchNeed(pair.Value.Strikes == 0, "an honest player is suspected");
+            }
+            else MatchNeed(mates.Length == 1 && mates[0] == groupFriend, "the friends are not one squad");
+            MatchPass($"is in the raid as squad {session.OwnSquad} with {mates.Length} friends", now);
         }
 
         private FacilityPanel MatchLever()
@@ -112,6 +213,7 @@ namespace RetubedCoop
         {
             if (session == null || !session.CampaignSeed.HasValue || !session.Playing || !player) { if (matchStep == 2 || matchStep == 3) RaidTrialClock(now); return; }
             RaidTrialClock(now);
+            if (MatchKind == "group") { MatchGroupPlays(now); return; }
             if (ownTrial == "solo") { MatchAlonePlays(now); return; }
             if (matchStep == 2)
             {
@@ -154,7 +256,7 @@ namespace RetubedCoop
         // The guest's session ends when it is put out.
         private void RaidTrialClock(long now)
         {
-            if (matchStep == 2 && now - matchAt > 240000 || matchStep == 3 && now - matchAt > 120000) throw new TimeoutException("Match trial stalled at " + matchStep);
+            if (matchStep == 2 && now - matchAt > (MatchKind == "group" ? 330000 : 240000) || matchStep == 3 && now - matchAt > 120000) throw new TimeoutException("Match trial stalled at " + matchStep);
         }
     }
 }

@@ -115,11 +115,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.25.0 uses network protocol 94.
+Version 0.26.0 uses network protocol 95.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.25.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.26.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -1308,7 +1308,9 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
 - **PvE** — Your room is one squad against bots. Without a room, the lever opens one.
 - **PvP online** — The lever looks for other players over the internet for 30 to 180 seconds. Bots take the places that
   nobody fills. If you host an internet room, everybody in it stays one squad. Pull the lever again to cancel. Strangers
-  start muted and in plain clothes, and leave when the raid ends. Two rooms of friends cannot meet each other yet.
+  start muted and in plain clothes, and leave when the raid ends.
+  When two rooms of friends find each other, the smaller one moves to the other for that raid as one squad, then goes back
+  to a room of its own.
 - **PvP in your room** — The players in your room fight each other, in pairs or each alone, with or without bots.
 - **Mods in PvP online** — Only this author's mods may be on. The screen names the others, and you turn them off in the
   launcher. Sprint Bob's extra speed is off during such a raid.

@@ -53,7 +53,7 @@ namespace RetubedCoop
             raidKey = Guid.NewGuid();
             if (NextRaid == RaidSquads.Matched)
             {
-                foreach (var pair in MatchedSquads(LocalId, party.Keys, Newcoming)) squads[pair.Key] = pair.Value;
+                foreach (var pair in MatchedSquads(LocalId, party.Keys, Newcoming, id => PartyOf(id).Mark)) squads[pair.Key] = pair.Value;
                 return;
             }
             int index = 0;

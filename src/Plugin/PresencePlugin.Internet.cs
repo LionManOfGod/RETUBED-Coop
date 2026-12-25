@@ -110,7 +110,7 @@ namespace RetubedCoop
                 if (action != HubStation.Join && action != HubStation.HostPublic && action != HubStation.HostCode && action != HubStation.HostFriends && action != HubStation.HostMatch) return false;
                 if (action != HubStation.Join) EpicNet.Host(PlayerName.Clean(playerName.Value), RoomFingerprint(), action == HubStation.HostPublic || action == HubStation.HostMatch, action == HubStation.HostFriends ? Friendship.RoomTag(Friendship.Me.Code) : null, action == HubStation.HostMatch);
                 else if (picked != null) EpicNet.Enter(picked);
-                else if (EpicNet.Read(station.Code, out uint lookup, out uint selector)) EpicNet.Enter(lookup, selector, RoomFingerprint());
+                else if (EpicNet.Read(groupCode ?? station.Code, out uint lookup, out uint selector)) EpicNet.Enter(lookup, selector, RoomFingerprint());
                 else { message = "That code is not right."; return true; }
                 entering = true;
                 deadline = now + EnterMs;

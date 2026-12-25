@@ -21,11 +21,22 @@ namespace RetubedCoop
         private long matchUntil, nextMatchSearch, autoUntil, launchedAt;
         private string matchNote;
         private readonly HashSet<string> triedRooms = new HashSet<string>();
-        private readonly HashSet<ulong> ownSquad = new HashSet<ulong>(), hushed = new HashSet<ulong>();
+        private readonly HashSet<ulong> ownSquad = new HashSet<ulong>(), hushed = new HashSet<ulong>(), greeted = new HashSet<ulong>();
         private readonly Dictionary<ulong, long> silent = new Dictionary<ulong, long>();
         private readonly Dictionary<ulong, MotionCheck> motions = new Dictionary<ulong, MotionCheck>();
         private PoseSession hushedIn;
         private readonly List<System.Net.IPEndPoint> strangerRoutes = new List<System.Net.IPEndPoint>();
+
+        // A group that goes to another room: how it finds together again, and where it goes.
+        private sealed class Home { internal bool Leads; internal int Kind; internal uint Lookup, Selector; internal ulong Mark; internal int Size; }
+        private Home home;
+        private string target, groupCode;
+        private int targetTries;
+        private bool sawGroup;
+        private long moveUntil, regroupUntil, nextRegroup, groupLostAt;
+        private RoomBrowser.Room moveTo;
+        private readonly Dictionary<ulong, long> incomplete = new Dictionary<ulong, long>();
+        private bool Regrouping => home != null && !matching && !matched && regroupUntil != 0;
 
         private void BindMatchmaking()
         {
@@ -42,7 +53,7 @@ namespace RetubedCoop
             ? "The lever looks for other players over the internet. Your room stays one squad. Bots take the places that nobody fills. Unknown mods have to be off."
             : "The players in your room fight each other. Leave through an exit to keep what you carry. Die and it stays behind.";
 
-        private bool RaidBusy => matching || autoHost || matched || campaign?.Counting == true;
+        private bool RaidBusy => matching || autoHost || matched || Regrouping || campaign?.Counting == true;
         private void NextKind() { if (!RaidBusy) raidKind.Value = raidKind.Value == RaidKind.Room ? RaidKind.PvE : raidKind.Value + 1; }
         private void NextChoice()
         {
@@ -62,6 +73,7 @@ namespace RetubedCoop
         private string RaidProblem()
         {
             if (matching && !guest || autoHost && session == null) return null;
+            if (Regrouping) return "Going back to your group...";
             if (session != null && guest) return soloMatch ? null : "The host starts the raid.";
             if (session != null && campaign == null) return "One moment...";
             if (session != null && (session.CampaignSeed.HasValue || campaign.PanelGrinding || campaign.Counting)) return "Starting...";
@@ -98,6 +110,8 @@ namespace RetubedCoop
         {
             long now = clock.ElapsedMilliseconds;
             matchNote = null;
+            // The friends are on their way already.
+            if (moveTo != null) return true;
             if (matching || autoHost || guest && soloMatch) { EndMatch("Cancelled."); return true; }
             RaidMode.WithBots = raidKind.Value != RaidKind.Room || raidBots.Value;
             if (raidKind.Value == RaidKind.Room) return campaign.LaunchRaid(raidSquads);
@@ -113,6 +127,10 @@ namespace RetubedCoop
             nextMatchSearch = signInSince = 0;
             triedRooms.Clear();
             silent.Clear();
+            home = null;
+            target = null;
+            moveTo = null;
+            incomplete.Clear();
             ownSquad.Clear();
             if (session != null)
             {
@@ -139,6 +157,10 @@ namespace RetubedCoop
             RaidMods.SetEven(false);
             motions.Clear();
             if (session != null && !guest) { session.Matching = null; session.Newcoming.Clear(); }
+            incomplete.Clear();
+            moveTo = null;
+            target = null;
+            if (session != null) session.Moving = null;
             if (!open && !solo) return;
             Debug.Log("[Match] Over: " + note);
             if (solo)
@@ -149,6 +171,10 @@ namespace RetubedCoop
                 entering = false;
                 EpicNet.Leave();
                 message = note;
+                if (home == null) return;
+                // The group meets in a new room of its own.
+                regroupUntil = clock.ElapsedMilliseconds + (home.Leads ? 60000 : 1200000);
+                nextRegroup = clock.ElapsedMilliseconds + (home.Leads ? 1000 : 6000);
                 return;
             }
             if (session == null || guest) return;
@@ -159,6 +185,10 @@ namespace RetubedCoop
         // The Hub's screen asks what to do next. Everything goes the way a press on it would.
         private int MatchAction(long now, int action, ref RoomBrowser.Room picked)
         {
+            if (trialJoins) { trialJoins = false; return HubStation.Join; }
+            if (Regrouping) return Regroup(now, action);
+            if (moveTo != null && session != null) return HostMatch(now, ref picked);
+            if (guest && session?.Moving != null && !matching && !matched) { FollowGroup(now); return -1; }
             if (!matching && !autoHost)
             {
                 if (matched && session == null) { EndMatch("The raid is over."); return action; }
@@ -182,8 +212,14 @@ namespace RetubedCoop
                 autoHosted = true;
                 return internet ? HubStation.HostCode : HubStation.Host;
             }
-            if (session != null) return guest ? -1 : HostMatch(now, ref picked);
+            if (session != null)
+            {
+                if (!guest) return HostMatch(now, ref picked);
+                KeepTogether(now);
+                return -1;
+            }
             if (!idle || !NetworkIdle) return -1;
+            if (home != null) return EnterTarget(now, ref picked);
             if (!internet)
             {
                 if (signInSince == 0) signInSince = now;
@@ -206,16 +242,112 @@ namespace RetubedCoop
 
         private RoomBrowser.Room BestMatch(bool hosting)
         {
-            var room = EpicNet.Matches?.Where(r => r.Compatible && r.Players <= PoseSession.MaxPeers && !triedRooms.Contains(r.Lobby))
-                // Two who wait alone must not run to each other: only one of them goes.
-                .Where(r => !hosting || r.Players > 1 || string.CompareOrdinal(r.Lobby, EpicNet.LobbyId) < 0)
+            int size = hosting ? 1 + session.Tracks.Count : 1;
+            var room = EpicNet.Matches?.Where(r => r.Compatible && r.Players + size <= PoseSession.MaxPeers + 1 && !triedRooms.Contains(r.Lobby))
+                // Two rooms must not run to each other: the smaller one goes.
+                .Where(r => !hosting || GoesTo(size, r))
                 .OrderByDescending(r => r.Players).ThenBy(r => r.Lobby, StringComparer.Ordinal).FirstOrDefault();
             if (room != null) { triedRooms.Add(room.Lobby); Debug.Log($"[Match] Found a room with {room.Players} of 4."); }
             return room;
         }
 
+        private static bool GoesTo(int size, RoomBrowser.Room room)
+        {
+            // The trial has only three games, so its group goes to the one who is alone.
+            if (MatchKind == "group") return room.Players < size;
+            return room.Players > size || room.Players == size && string.CompareOrdinal(room.Lobby, EpicNet.LobbyId) < 0;
+        }
+
+        // Host with friends: everybody goes to the other room. This player goes last.
+        private void MoveGroup(RoomBrowser.Room room, long now)
+        {
+            var code = EpicNet.NewCode();
+            home = new Home { Leads = true, Kind = EpicNet.OwnKind, Lookup = code.Lookup, Selector = code.Selector, Mark = BitConverter.ToUInt64(RoomExchange.Random(8), 0) | 1, Size = 1 + session.Tracks.Count };
+            session.Moving = new PoseSession.Move { Lobby = room.Lobby, Mark = home.Mark, Size = home.Size, Lookup = home.Lookup, Selector = home.Selector };
+            moveTo = room;
+            moveUntil = now + 6000;
+            sawGroup = false;
+            groupLostAt = 0;
+            Debug.Log($"[Match] The group of {home.Size} goes to another room.");
+        }
+
+        // Friend of a host who goes to another room.
+        private void FollowGroup(long now)
+        {
+            var move = session.Moving;
+            home = new Home { Lookup = move.Lookup, Selector = move.Selector, Mark = move.Mark, Size = move.Size };
+            target = move.Lobby;
+            targetTries = 0;
+            sawGroup = false;
+            groupLostAt = 0;
+            matching = soloMatch = true;
+            matchNote = null;
+            matchUntil = now + 90000;
+            nextMatchSearch = 0;
+            Debug.Log("[Match] Goes along with the group.");
+            session.DisconnectHub();
+            StopSession();
+        }
+
+        private int EnterTarget(long now, ref RoomBrowser.Room picked)
+        {
+            if (target == null || targetTries >= 4) { EndMatch("Your group could not get into that raid."); return -1; }
+            if (now < nextMatchSearch) return -1;
+            picked = EpicNet.Matches?.FirstOrDefault(r => r.Lobby == target && r.Compatible);
+            nextMatchSearch = now + 3000;
+            if (picked != null) { targetTries++; return HubStation.Join; }
+            if (EpicNet.Matches != null) targetTries++;
+            EpicNet.FindMatches(RoomFingerprint());
+            return -1;
+        }
+
+        // Guest: the group stays together. If one goes before the raid, all go.
+        private void KeepTogether(long now)
+        {
+            if (home == null || session.HeardMatch == null || session.CampaignSeed.HasValue) return;
+            int here = 1 + session.Newcoming.Count(session.CameWith);
+            if (here >= home.Size) { sawGroup = true; groupLostAt = 0; return; }
+            if (groupLostAt == 0) groupLostAt = now;
+            if (now - groupLostAt > (sawGroup ? 5000 : 45000)) EndMatch("Your group is not complete.");
+        }
+
+        // After the raid, or when it did not come to one.
+        private int Regroup(long now, int action)
+        {
+            if (session != null || action >= 0 || now > regroupUntil)
+            {
+                bool failed = session == null && action < 0;
+                home = null;
+                groupCode = null;
+                regroupUntil = 0;
+                if (failed) message = "Your group did not come back.";
+                return action;
+            }
+            if (discovery != null || entering || !NetworkIdle) return -1;
+            message = home.Leads ? "Opening your group's room..." : "Waiting for your group's room. Any button here stops that.";
+            if (now < nextRegroup) return -1;
+            nextRegroup = now + 8000;
+            groupCode = null;
+            if (home.Leads) { EpicNet.NextCode = (home.Lookup, home.Selector); return home.Kind; }
+            groupCode = home.Lookup.ToString("D7") + home.Selector.ToString("D5");
+            return HubStation.Join;
+        }
+
         private int HostMatch(long now, ref RoomBrowser.Room picked)
         {
+            if (moveTo != null)
+            {
+                if (session.Tracks.Count != 0 && now < moveUntil) return -1;
+                target = moveTo.Lobby;
+                picked = moveTo;
+                moveTo = null;
+                targetTries = 1;
+                nextMatchSearch = now + 3000;
+                soloMatch = true;
+                session.DisconnectHub();
+                StopSession();
+                return HubStation.Join;
+            }
             var strangers = session.Tracks.Keys.Where(k => !ownSquad.Contains(k)).ToArray();
             session.Newcoming.Clear();
             foreach (ulong id in strangers) session.Newcoming.Add(id);
@@ -232,23 +364,42 @@ namespace RetubedCoop
                 silent.Remove(id);
                 EpicNet.Remove(session.RouteOf(id));
             }
-            if (soloMatch && strangers.Length == 0 && matchUntil - now > 8000 && now >= nextMatchSearch)
+            // Friends who came together wait for each other.
+            var marks = strangers.GroupBy(id => session.PartyOf(id).Mark).ToArray();
+            foreach (var group in marks)
+            {
+                if (group.Count() >= group.Max(id => session.PartyOf(id).Size)) { incomplete.Remove(group.Key); continue; }
+                cleared = false;
+                if (!incomplete.TryGetValue(group.Key, out long since)) incomplete[group.Key] = since = now;
+                if (now - since < 45000) continue;
+                incomplete.Remove(group.Key);
+                Debug.Log("[Match] A group did not arrive in full and had to leave.");
+                foreach (ulong id in group) EpicNet.Remove(session.RouteOf(id), false);
+            }
+            if (strangers.Length == 0 && matchUntil - now > 8000 && now >= nextMatchSearch)
             {
                 nextMatchSearch = now + MatchSearchMs + Math.Abs(EpicNet.LobbyId?.GetHashCode() ?? 0) % 2000;
                 picked = BestMatch(true);
+                if (picked != null && session.Tracks.Count != 0)
+                {
+                    MoveGroup(picked, now);
+                    picked = null;
+                    return -1;
+                }
                 if (picked != null)
                 {
+                    soloMatch = true;
                     session.DisconnectHub();
                     StopSession();
                     return HubStation.Join;
                 }
                 EpicNet.FindMatches(RoomFingerprint());
             }
-            bool full = strangers.Length >= MostStrangers || session.Tracks.Count >= PoseSession.MaxPeers;
+            bool full = marks.Length >= MostStrangers || session.Tracks.Count >= PoseSession.MaxPeers;
             if (!full && now < matchUntil) return -1;
             if (!cleared || !session.HasPage || !session.PartyReady || campaign == null)
             {
-                if (now > matchUntil + MatchGraceMs) EndMatch("The players did not connect. Pull the lever again.");
+                if (now > matchUntil + (incomplete.Count != 0 ? 60000 : MatchGraceMs)) EndMatch("The players did not connect. Pull the lever again.");
                 return -1;
             }
             strangerRoutes.Clear();
@@ -273,16 +424,20 @@ namespace RetubedCoop
                 return;
             }
             session.OwnMods ??= RaidMods.Unknown();
+            session.OwnParty = home != null && soloMatch ? (home.Mark, home.Size) : (0ul, 1);
             if (guest && session.HeardMatch != null && session.CampaignSeed.HasValue) { matching = false; matched = true; }
             bool playing = matched && session.Raid;
             if (playing || RaidMods.Even) RaidMods.SetEven(playing);
             // Whoever comes in from outside starts without a voice and without pictures.
-            if (hushedIn != session) { hushedIn = session; hushed.Clear(); }
+            if (hushedIn != session) { hushedIn = session; hushed.Clear(); greeted.Clear(); }
+            // Friends who came along from the old room keep theirs. The first news may not know them yet.
             foreach (ulong id in session.Newcoming)
             {
-                if (id == session.LocalId || !session.Tracks.ContainsKey(id) || !hushed.Add(id)) continue;
-                if (!session.IsVoiceMuted(id)) session.ToggleVoiceMute(id);
-                if (!Clothes.IsPlain(id)) Clothes.TogglePlain(id);
+                if (id == session.LocalId || !session.Tracks.ContainsKey(id)) continue;
+                bool quiet = !session.CameWith(id);
+                if (!(quiet ? !greeted.Contains(id) && hushed.Add(id) : greeted.Add(id))) continue;
+                if (session.IsVoiceMuted(id) != quiet) session.ToggleVoiceMute(id);
+                if (Clothes.IsPlain(id) != quiet) Clothes.TogglePlain(id);
             }
             if (playing && !guest) WatchMotion(now);
         }
