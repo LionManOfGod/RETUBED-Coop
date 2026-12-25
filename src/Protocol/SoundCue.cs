@@ -3,7 +3,7 @@ using System.Text;
 
 namespace RetubedCoop
 {
-    internal enum CueKind : byte { Plain, Gunshot, ObjectImpact, ProjectileImpact, Flash }
+    internal enum CueKind : byte { Plain, Gunshot, ObjectImpact, ProjectileImpact, Flash, Voice }
 
     // A sound that one player's game made and the others have no cause for.
     internal sealed class SoundCue
@@ -24,7 +24,7 @@ namespace RetubedCoop
         {
             get
             {
-                if ((A | B | C | D) == 0 || Kind > CueKind.Flash || Occlusion > 3 || Part > 3 || Parameters.Length > MaxParameters ||
+                if ((A | B | C | D) == 0 || Kind > CueKind.Voice || Occlusion > 3 || Part > 3 || Parameters.Length > MaxParameters ||
                     !Bound(X,10000) || !Bound(Y,10000) || !Bound(Z,10000) || !Bound(First,1000) || !Bound(Second,1000) || !Bound(Third,1000) ||
                     Encoding.UTF8.GetByteCount(Speech) > MaxText) return false;
                 foreach (var entry in Parameters)

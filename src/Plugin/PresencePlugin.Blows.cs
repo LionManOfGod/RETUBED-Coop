@@ -26,7 +26,7 @@ namespace RetubedCoop
         }
         internal static string TrialReach;
 
-        private static ConfigEntry<bool> printGear, customClothes, nameTags, raidBots;
+        private static ConfigEntry<bool> printGear, customClothes, nameTags, raidBots, ownFigure;
         private static ConfigEntry<MicMode> microphone;
         private static ConfigEntry<string> microphoneDevice, playerName;
 
@@ -49,9 +49,14 @@ namespace RetubedCoop
             customClothes = Config.Bind("Looks", "Show custom clothes", true, "Shows the pictures that players put on their own clothes. Off shows everybody in the game's clothes. The Co-op page of the wrist menu changes this too.");
             raidBots = Config.Bind("Raid", "Bots", true, "When you host a raid, squads of bots start where no player does. The multiplayer screen in the Hub changes this too.");
             nameTags = Config.Bind("Looks", "Name tags", true, "Shows the other players' names in green on their foreheads. The Co-op page of the wrist menu changes this too.");
+            ownFigure = Config.Bind("Looks", "See your own body", true, "Shows your own body and clothes when you look down, without the head. The Co-op page of the wrist menu changes this too.");
+            OwnFigure.Shown = ownFigure.Value;
+            ownFigure.SettingChanged += (sender, change) => OwnFigure.Shown = ownFigure.Value;
+            OwnFigure.Repaint = view => { if (session != null) Repaint(session.LocalId, view); };
+            OwnFigure.Start();
             // The old name was saved as off in everybody's settings.
             friendlyMelee = Config.Bind("Knockback", "Players hurt each other in melee", true, "The other players' punches, blades and blows with a gun hurt you.");
-            OptionsPage.Open(microphone, ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes), ("Name tags", nameTags));
+            OptionsPage.Open(microphone, ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure));
             PlayerView.Tags = nameTags.Value;
             nameTags.SettingChanged += (sender, change) => PlayerView.Tags = nameTags.Value;
             Clothes.Shown = customClothes.Value;

@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hot dog voice booth</title>
+<style>
+:root{--bg:#1c1512;--card:#2a201b;--line:#46372f;--ink:#fbf1e6;--dim:#c5b1a2;--mustard:#ffc42e;--red:#e4472d;--ok:#7ed694;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:0 0 7.5rem}
+main{max-width:42rem;margin:0 auto;padding:1.2rem 1rem}
+h1{font-size:2rem;line-height:1.1;margin:.4rem 0 .6rem;letter-spacing:-.02em}
+h2{font-size:1.25rem;margin:2rem 0 .3rem}
+p{margin:.4rem 0}
+.dim{color:var(--dim)}
+.small{font-size:.92rem}
+button,.file{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:.8rem;min-height:3rem;padding:.6rem 1rem;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--mustard);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.main{background:var(--mustard);color:#221600;border-color:var(--mustard);font-weight:700}
+.who{display:block;width:100%;text-align:left;margin:.5rem 0}
+.who b{display:block;font-size:1.1rem}
+.who .bar{height:.4rem;border-radius:1rem;background:var(--line);margin-top:.55rem;overflow:hidden}
+.who .bar i{display:block;height:100%;background:var(--ok)}
+.event{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:1rem;margin:1rem 0}
+.event h3{margin:0;font-size:1.15rem}
+.tag{font-size:.8rem;background:var(--mustard);color:#221600;border-radius:1rem;padding:.1rem .6rem;margin-left:.4rem;font-weight:700;vertical-align:.12em}
+.take{border-top:1px solid var(--line);padding-top:.8rem;margin-top:.8rem}
+.take input{width:100%;font:inherit;font-size:1.1rem;background:transparent;color:var(--ink);border:0;border-bottom:1px dashed var(--line);padding:.35rem 0;border-radius:0}
+.row{display:flex;gap:.6rem;margin-top:.7rem;flex-wrap:wrap}
+.rec{flex:1;min-width:9rem;min-height:3.6rem;font-weight:700}
+.rec::before{content:"";display:inline-block;width:.85rem;height:.85rem;border-radius:50%;background:var(--red);margin-right:.6rem;vertical-align:-.05em}
+.rec.on{background:var(--red);border-color:var(--red)}
+.rec.on::before{background:#fff;border-radius:.15rem}
+.meter{height:.45rem;border-radius:1rem;background:var(--line);overflow:hidden;margin-top:.7rem}
+.meter i{display:block;height:100%;width:0;background:var(--mustard)}
+.done{color:var(--ok);font-weight:700}
+.more{margin-top:.9rem;width:100%;border-style:dashed}
+footer{position:fixed;left:0;right:0;bottom:0;background:#120d0bf2;border-top:1px solid var(--line);padding:.8rem 1rem calc(.8rem + env(safe-area-inset-bottom))}
+footer>div{max-width:42rem;margin:0 auto;display:flex;gap:.7rem;align-items:center;justify-content:space-between}
+#say{position:sticky;top:0;z-index:2;background:var(--red);padding:.8rem 1rem;font-weight:600}
+[hidden]{display:none!important}
+</style>
+<div id="say" role="alert" hidden></div>
+<main id="page"></main>
+<footer id="foot" hidden><div><span id="sum"></span><button class="main" id="send">Send them</button></div></footer>
+<script>
+const DATA = {"max": 20, "squads": {"timmy": {"name": "Timmy", "count": 4, "about": "Scared beginners. They talk too much, panic at every sound and hold the trigger down.", "voices": ["The one who thinks he is in charge. Bossy, until something moves.", "Cheerful and hopeful. Sure that it will go well this time.", "Complains about everything: his feet, the smell, the pay.", "Quiet and jumpy. Whispers, then suddenly screams."]}, "warden": {"name": "Warden", "count": 3, "about": "Trained guards. Calm, short, over the radio. They never shout without a reason.", "voices": ["The leader. Gives orders in as few words as possible.", "Dry and bored. Has done this a hundred times.", "By the book. Reports everything."]}, "breaker": {"name": "Breaker", "count": 3, "about": "They kick the door in and enjoy it. Loud, rough, in gas masks.", "voices": ["The loud one. Every sentence is a battle cry.", "Laughs at everything, also when he is hit.", "Deep and slow. Says little, means all of it."]}, "magpie": {"name": "Magpie", "count": 2, "about": "Two thieves. They are here for the loot and argue about it.", "voices": ["The greedy one. Already counting the money.", "The nervous one. Wants to go home with what they have."]}, "stalker": {"name": "Stalker", "count": 1, "about": "Alone. Follows people, strikes from behind and runs when he is seen. Mostly whispers.", "voices": ["Close to the microphone, quiet and patient."]}, "guide": {"name": "The guide", "count": 1, "about": "The friendly one in the Hub who shows new players how to revive their friends. Talks to one person, right in front of him.", "voices": ["Your own voice, relaxed and warm."]}}, "events": [{"key": "pain", "title": "Gets hit", "when": "A bullet or a blow hits him. Plays more than anything else, so more takes help.", "takes": 6, "first": true, "who": ["timmy", "warden", "breaker", "magpie", "stalker"], "say": {"timmy": ["Ow!", "Ow, ow, ow!", "That really hurt!", "Not the bun!", "(a yelp)", "I'm hit! I'm hit!"], "warden": ["(a short grunt)", "Hit.", "I'm hit.", "(breath through the teeth)", "Still up.", "Took one."], "breaker": ["(an angry growl)", "Is that all?", "Do it again!", "(a roar)", "That tickles!", "You'll pay for that!"], "magpie": ["Ow! Hey!", "Watch the merchandise!", "(a squeal)", "Not my good side!", "Ow! Rude!", "I'm leaking!"], "stalker": ["(a quiet hiss)", "(a held-back groan)", "Tch.", "(a sharp breath)", "Lucky.", "(a low growl)"]}}, {"key": "death", "title": "Dies", "when": "His last words. Cuts off anything else he says.", "takes": 3, "first": true, "who": ["timmy", "warden", "breaker", "magpie", "stalker"], "say": {"timmy": ["Tell my mom... I was brave...", "I didn't even want to come...", "(a long, silly death scream)"], "warden": ["Man down...", "Hold... the line...", "(a last breath)"], "breaker": ["Worth it...", "(a roar that fades out)", "See you... in the grill..."], "magpie": ["My loot...", "Split it... without me...", "Oh, come on..."], "stalker": ["You... saw me...", "(a long breath out)", "Well done..."]}}, {"key": "stunned", "title": "Dazed", "when": "A blow to the head or a flash has knocked him silly.", "takes": 2, "who": ["timmy", "warden", "breaker", "magpie", "stalker"], "say": {"timmy": ["Why are there two of you?", "Is it bedtime?"], "warden": ["Can't... focus.", "Give me a second."], "breaker": ["Whoa. Good one.", "Who turned the room?"], "magpie": ["I see coins...", "What day is it?"], "stalker": ["(a confused mumble)", "Where...?"]}}, {"key": "broken", "title": "Something breaks", "when": "A joint, his back or his neck breaks, or a part comes off.", "takes": 2, "who": ["timmy", "warden", "breaker", "magpie", "stalker"], "say": {"timmy": ["That's not supposed to bend!", "I need that part!"], "warden": ["I'm out of action.", "Can't move."], "breaker": ["I've got more where that came from!", "(a loud scream of rage)"], "magpie": ["That was expensive!", "Put it back! Put it back!"], "stalker": ["(a muffled scream)", "No... no..."]}}, {"key": "cut", "title": "Stabbed or cut", "when": "A blade goes in.", "takes": 2, "who": ["timmy", "warden", "breaker", "magpie", "stalker"], "say": {"timmy": ["He's slicing me!", "I'm not sandwich meat!"], "warden": ["Blade! He's got a blade!", "(a sharp gasp)"], "breaker": ["Mine's bigger!", "Get that out of me!"], "magpie": ["Hey! That's stealing... from me!", "Take it out! Take it out!"], "stalker": ["(a sharp hiss)", "Close. I like it."]}}, {"key": "spotted", "title": "Sees an enemy", "when": "He notices a player or another squad and the fight starts.", "takes": 3, "first": true, "who": ["timmy", "warden", "breaker", "magpie"], "say": {"timmy": ["There! There! There!", "Somebody's here!", "Oh no, a real one!"], "warden": ["Contact.", "Target, front.", "Eyes on."], "breaker": ["Found one!", "Fresh meat!", "Get him!"], "magpie": ["Company!", "He's got nice stuff!", "Somebody's after our loot!"]}}, {"key": "fight", "title": "While fighting", "when": "Now and then during a fight. One of the squad at a time.", "takes": 5, "first": true, "who": ["timmy", "warden", "breaker", "magpie"], "say": {"timmy": ["Am I hitting anything?", "Take that! And that!", "Why won't he fall over?", "I'm doing it! I'm doing it!", "Go away, go away!"], "warden": ["Keep pressure on.", "Watch your fire.", "He's moving.", "Cover left.", "Steady."], "breaker": ["Come on out!", "Push! Push!", "Is that the best you've got?", "Louder!", "Nowhere to run!"], "magpie": ["Don't hit his backpack!", "I call the gun!", "Just give us your things!", "You go first!", "This wasn't the plan!"]}}, {"key": "suppressed", "title": "Under fire", "when": "Bullets fly past close by.", "takes": 3, "who": ["timmy", "warden", "breaker", "magpie"], "say": {"timmy": ["Stop shooting at me!", "I want to go home!", "They're everywhere!"], "warden": ["Taking fire.", "Pinned.", "Stay low."], "breaker": ["You missed!", "More! More!", "Now I'm awake!"], "magpie": ["Nothing's worth this!", "Heads down!", "He's wasting good bullets!"]}}, {"key": "reload", "title": "Reloads", "when": "He puts in a new magazine.", "takes": 3, "who": ["timmy", "warden", "breaker", "magpie"], "say": {"timmy": ["It's empty! Again!", "How does this go in?", "Wait, wait, not yet!"], "warden": ["Reloading.", "Changing mags.", "Cover me."], "breaker": ["Don't go anywhere!", "Seconds!", "Feeding her!"], "magpie": ["That was my good mag!", "Cover me, cover me!", "Reloading, don't look!"]}}, {"key": "lost-gun", "title": "Loses his gun", "when": "The gun falls or is knocked out of his hands.", "takes": 2, "who": ["timmy", "warden", "breaker", "magpie", "stalker"], "say": {"timmy": ["Where did it go?", "Time out! I dropped it!"], "warden": ["Weapon down.", "Lost my rifle."], "breaker": ["I don't need it!", "Fists, then!"], "magpie": ["That was mine!", "Nobody touch that!"], "stalker": ["(an annoyed breath)", "No matter."]}}, {"key": "friend-down", "title": "A friend falls", "when": "Somebody in his own squad has just been killed near him.", "takes": 3, "first": true, "who": ["timmy", "warden", "breaker", "magpie"], "say": {"timmy": ["Timmy! No!", "They got Timmy! The other one!", "Is he sleeping?"], "warden": ["Man down.", "We lost one.", "Close the gap."], "breaker": ["You'll pay for him!", "He was my favorite!", "One less to share with!"], "magpie": ["More for me... I mean, no!", "Partner? Partner!", "Who gets his half?"]}}, {"key": "got-one", "title": "Brings somebody down", "when": "He has just put a player on the ground.", "takes": 2, "who": ["timmy", "warden", "breaker", "magpie", "stalker"], "say": {"timmy": ["I got one! Did you see that?", "Sorry! Sorry!"], "warden": ["Target down.", "One down."], "breaker": ["Next!", "Stay down!"], "magpie": ["Dibs!", "Check his pockets!"], "stalker": ["Sleep.", "That was easy."]}}, {"key": "run", "title": "Runs away", "when": "He gets frightened and runs.", "takes": 4, "first": true, "who": ["timmy", "magpie"], "say": {"timmy": ["Run! Run! Run!", "Nope, nope, nope!", "Every Timmy for himself!", "(a long scream while running)"], "magpie": ["Time to go!", "Leave it! Leave it!", "I'm too rich to die!", "Back to the van!"]}}, {"key": "help", "title": "Comes to help", "when": "Another one of the squad is fighting, and he moves in from the side.", "takes": 2, "who": ["warden", "breaker"], "say": {"warden": ["Moving up on the flank.", "On my way."], "breaker": ["Leave some for me!", "Coming in!"]}}, {"key": "wander", "title": "Walks around", "when": "Nothing is going on. About every half minute, one of them talks. Longer lines are fine here.", "takes": 4, "first": true, "who": ["timmy", "warden", "breaker", "magpie"], "say": {"timmy": ["Are we lost? I think we're lost.", "Does anybody else smell mustard?", "My mom packed me two magazines.", "I spy with my little eye... a wall."], "warden": ["Nothing here.", "Keep moving.", "Check your corners.", "Quiet. Too quiet."], "breaker": ["I'm bored. Find me a door.", "Who wants to bet on the next room?", "This place needs more holes.", "Anybody home?"], "magpie": ["Ooh, is that worth something?", "Sixty for me, forty for you.", "Check behind the crates.", "One more room. Just one more."]}}, {"key": "door", "title": "Lines up at a door", "when": "They take their places at a closed door. Quiet.", "takes": 2, "who": ["timmy", "warden", "breaker", "magpie"], "say": {"timmy": ["You open it. No, you open it.", "Okay, on three. Is it three or go?"], "warden": ["Stack up.", "On the door."], "breaker": ["Ooh, a door!", "Stand back."], "magpie": ["Shh. I'll listen.", "Whatever's in there, I saw it first."]}}, {"key": "noise", "title": "Hears something", "when": "They hear a sound behind the door, and then shoot through it.", "takes": 2, "who": ["timmy", "magpie"], "say": {"timmy": ["What was that? Shoot it!", "Something's in there!"], "magpie": ["That's not a chest!", "Somebody's in there with our stuff!"]}}, {"key": "breach", "title": "Goes in", "when": "The door is open, and they go in.", "takes": 2, "who": ["timmy", "warden", "breaker", "magpie"], "say": {"timmy": ["Go, go... you go!", "Please be empty, please be empty!"], "warden": ["Go.", "Entering."], "breaker": ["Knock knock!", "Party time!"], "magpie": ["Grab everything!", "In and out, in and out!"]}}, {"key": "clear", "title": "The room is empty", "when": "They are through the door and nobody is there.", "takes": 2, "who": ["timmy", "warden", "breaker", "magpie"], "say": {"timmy": ["We did it! We beat the room!", "Clear! I think. Is it?"], "warden": ["Clear.", "Room secure."], "breaker": ["Boring!", "Nobody? Come on!"], "magpie": ["Clear. Start looking.", "Finders keepers."]}}, {"key": "stalk", "title": "Follows somebody", "when": "He is close, and the player does not know. Whisper. This is the only warning they get.", "takes": 6, "first": true, "who": ["stalker"], "say": {"stalker": ["I can hear you breathing.", "Don't turn around.", "(a quiet laugh)", "So close...", "You left the door open.", "(humming, very soft)"]}}, {"key": "strike", "title": "Strikes", "when": "He comes out and starts to shoot.", "takes": 3, "first": true, "who": ["stalker"], "say": {"stalker": ["Behind you.", "Now.", "Found you."]}}, {"key": "seen", "title": "Is seen", "when": "Somebody looks right at him, and he runs.", "takes": 3, "first": true, "who": ["stalker"], "say": {"stalker": ["Not yet...", "You weren't supposed to look!", "Another time."]}}, {"key": "near", "title": "Calls somebody over", "when": "A player stands near him and has not waved yet.", "takes": 3, "who": ["guide"], "say": {"guide": ["Hey, over here! Wave at me!", "You look like you have questions. Wave at me!", "Psst! New here? Wave!"]}}, {"key": "hello", "title": "Says hello", "when": "Somebody waves at him, and the choices open. He waves back.", "takes": 3, "first": true, "who": ["guide"], "say": {"guide": ["Hey! What do you want to know?", "Hi there! What's up?", "Good to see you! Need anything?"]}}, {"key": "show-you", "title": "Starts the lesson", "when": "They ask how to revive a friend. Right after this he punches himself in the head and falls over.", "takes": 2, "first": true, "who": ["guide"], "say": {"guide": ["Like this.", "Like this!"]}}, {"key": "beat-me", "title": "Asks to be hit", "when": "He lies on the ground and says one of these every few seconds until he is up again.", "takes": 5, "first": true, "who": ["guide"], "say": {"guide": ["Now beat me up until I wake up!", "Come on, hit me!", "Keep hitting me! Fists, a hammer, anything blunt!", "Harder! I can take it!", "See the stars? Knock them all out!"]}}, {"key": "almost", "title": "Nearly awake", "when": "More than half of the stars are gone. Once per lesson.", "takes": 2, "who": ["guide"], "say": {"guide": ["Almost! A little more!", "Yes! Keep going!"]}}, {"key": "awake", "title": "Is awake again", "when": "He gets up. The lesson worked.", "takes": 2, "first": true, "who": ["guide"], "say": {"guide": ["I'm up! That's how you revive your friends.", "There we go! Do that when a friend goes down."]}}, {"key": "gave-up", "title": "Nobody helped", "when": "Two minutes went by and nobody woke him up.", "takes": 2, "who": ["guide"], "say": {"guide": ["Fine, I'll get up by myself.", "Remind me not to go into the tubes with you."]}}, {"key": "dont-shoot", "title": "Is shot in the lesson", "when": "Somebody shoots him while he lies there.", "takes": 3, "first": true, "who": ["guide"], "say": {"guide": ["No, don't! Don't shoot me!", "Not with a gun! Hit me!", "Bullets don't wake people up!"]}}, {"key": "dont-cut", "title": "Is cut in the lesson", "when": "Somebody uses a blade on him while he lies there.", "takes": 3, "first": true, "who": ["guide"], "say": {"guide": ["No, don't cut me!", "Blunt! I said blunt!", "Put the knife away!"]}}, {"key": "ow", "title": "Is hit for no reason", "when": "Somebody hits, shoots or cuts him while he just stands there.", "takes": 3, "who": ["guide"], "say": {"guide": ["Hey! What was that for?", "Ow! I'm on your side!", "Save it for the sosigs!"]}}, {"key": "god", "title": "God", "when": "They pick \"God\". He puts a hand on his heart.", "takes": 1, "first": true, "who": ["guide"], "say": {"guide": ["Did you know the only thing God wants is your heart?"]}}, {"key": "shirt", "title": "Offers his shirt", "when": "They like his shirt. He has just pulled it off and holds it out to them.", "takes": 2, "first": true, "who": ["guide"], "say": {"guide": ["Here. You want it?", "Take it! You want it?"]}}, {"key": "huh", "title": "What shirt?", "when": "They say \"Nice shirt\", but he is not wearing one any more.", "takes": 2, "first": true, "who": ["guide"], "say": {"guide": ["Huh?", "Huh? What shirt?"]}}, {"key": "goodbye", "title": "Says goodbye", "when": "They pick \"Goodbye\". He waves.", "takes": 3, "first": true, "who": ["guide"], "say": {"guide": ["See you!", "Take care out there!", "God bless!"]}}]};
+const RATE = 24000, LONGEST = 20;
+const $ = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const page = document.getElementById('page'), foot = document.getElementById('foot'), sayBox = document.getElementById('say');
+const cast = Object.entries(DATA.squads).flatMap(([squad, s]) => s.voices.map((about, i) => ({
+  id: squad + (s.count > 1 ? '-' + (i + 1) : ''), squad, name: s.name + (s.count > 1 ? ' ' + (i + 1) : ''), about, squadAbout: s.about })));
+const eventsOf = c => DATA.events.filter(e => e.who.includes(c.squad)).sort((a, b) => (b.first ? 1 : 0) - (a.first ? 1 : 0));
+let sayTimer;
+function say(text) { sayBox.textContent = text; sayBox.hidden = !text; clearTimeout(sayTimer); if (text) sayTimer = setTimeout(() => sayBox.hidden = true, 9000); }
+
+// Recordings stay on this device until somebody sends them.
+let db = null; const memory = new Map();
+const opened = new Promise(done => {
+  try {
+    const ask = indexedDB.open('voice-booth', 1);
+    ask.onupgradeneeded = () => ask.result.createObjectStore('takes');
+    ask.onsuccess = () => { db = ask.result; done(); };
+    ask.onerror = ask.onblocked = () => done();
+  } catch { done(); }
+});
+const work = (mode, act) => new Promise((good, bad) => { const t = db.transaction('takes', mode), r = act(t.objectStore('takes')); t.oncomplete = () => good(r && r.result); t.onerror = t.onabort = () => bad(t.error); });
+async function load() {
+  await opened;
+  if (!db) return;
+  const keys = await work('readonly', s => s.getAllKeys()), values = await work('readonly', s => s.getAll());
+  keys.forEach((k, i) => memory.set(k, values[i]));
+}
+async function keep(key, take) {
+  memory.set(key, take);
+  if (db) try { await work('readwrite', s => s.put(take, key)); return; } catch { }
+  say('This browser cannot save. Send your lines before you close the page.');
+}
+async function drop(key) { memory.delete(key); if (db) try { await work('readwrite', s => s.delete(key)); } catch { } }
+const slot = (c, e, n) => `${c.id}/${e.key}/${n}`;
+const takesOf = (c, e) => { const list = []; for (let n = 1; n <= DATA.max; n++) if (memory.has(slot(c, e, n))) list.push(n); return list; };
+
+let audio = null, now = null, player = null;
+const context = () => { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); return audio; };
+const quiet = () => { if (player) { try { player.stop(); } catch { } player = null; } };
+
+// One channel, without the silence at both ends, at an even loudness.
+async function clean(blob) {
+  const raw = await context().decodeAudioData(await blob.arrayBuffer());
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(raw.duration * RATE)), RATE), from = off.createBufferSource(), low = off.createBiquadFilter();
+  low.type = 'highpass'; low.frequency.value = 70;
+  from.buffer = raw; from.connect(low).connect(off.destination); from.start();
+  const all = (await off.startRendering()).getChannelData(0), step = 240, loud = [];
+  for (let i = 0; i + step <= all.length; i += step) { let sum = 0; for (let k = i; k < i + step; k++) sum += all[k] * all[k]; loud.push(Math.sqrt(sum / step)); }
+  const top = loud.reduce((a, b) => Math.max(a, b), 0);
+  if (top < .004) return null;
+  const floor = [...loud].sort((a, b) => a - b)[Math.floor(loud.length * .1)] || 0, gate = Math.max(top * .05, Math.min(floor * 2.5, top * .3));
+  let a = loud.findIndex(v => v > gate), b = loud.length - 1; while (b > a && loud[b] <= gate) b--;
+  const part = all.slice(Math.max(0, (a - 8) * step), Math.min(all.length, (b + 16) * step));
+  let peak = 0; for (const v of part) peak = Math.max(peak, Math.abs(v));
+  const gain = Math.min(12, .8 / peak), edge = Math.min(360, part.length >> 1), out = new Int16Array(part.length);
+  for (let i = 0; i < part.length; i++) out[i] = Math.round(32767 * Math.max(-1, Math.min(1, part[i] * gain * Math.min(1, i / edge, (part.length - 1 - i) / edge))));
+  return out;
+}
+
+async function record(button, meter, done) {
+  if (now) { now.stop(); return; }
+  quiet();
+  if (!navigator.mediaDevices || !window.MediaRecorder) { say('This browser cannot record. Open the page in Chrome or Safari.'); return; }
+  context();
+  let stream;
+  now = { stop() { this.early = true; } };
+  const me = now;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
+  catch (e) { now = null; say(e.name === 'NotFoundError' ? 'No microphone found.' : 'The microphone is blocked. Allow it for this page in the browser\'s settings and try again.'); return; }
+  const end = () => stream.getTracks().forEach(t => t.stop());
+  if (me.early) { now = null; end(); return; }
+  try {
+    const parts = [], tape = new MediaRecorder(stream), ear = context().createAnalyser(), src = context().createMediaStreamSource(stream), wave = new Float32Array(1024);
+    ear.fftSize = 1024; src.connect(ear);
+    tape.ondataavailable = e => e.data.size && parts.push(e.data);
+    tape.start();
+    const label = button.textContent, limit = setTimeout(() => me.stop(), LONGEST * 1000);
+    button.classList.add('on'); button.textContent = 'Stop'; meter.hidden = false;
+    let run = true;
+    (function draw() { if (!run) return; ear.getFloatTimeDomainData(wave); let m = 0; for (const v of wave) m = Math.max(m, Math.abs(v)); meter.firstChild.style.width = Math.min(100, m * 130) + '%'; requestAnimationFrame(draw); })();
+    me.stop = () => { if (tape.state !== 'inactive') tape.stop(); };
+    // A phone call or a pulled headset ends the track.
+    stream.getTracks()[0].onended = () => me.stop();
+    tape.onstop = async () => {
+      run = false; clearTimeout(limit); src.disconnect(); end();
+      button.classList.remove('on'); button.textContent = 'One moment'; button.disabled = true;
+      try {
+        const pcm = await clean(new Blob(parts, { type: tape.mimeType }));
+        if (pcm) await done(pcm); else say('That was silent. Is the right microphone on?');
+      } catch { say('That recording did not work. Please try it again.'); }
+      now = null; button.disabled = false; button.textContent = label; meter.hidden = true;
+      if (button.isConnected) button.dispatchEvent(new Event('recorded'));
+    };
+  } catch { now = null; end(); say('This browser cannot record. Open the page in Chrome or Safari.'); }
+}
+function play(pcm) {
+  quiet();
+  const c = context(), b = c.createBuffer(1, pcm.length, RATE), d = b.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) d[i] = pcm[i] / 32768;
+  player = c.createBufferSource(); player.buffer = b; player.connect(c.destination); player.start();
+}
+
+function wav(pcm) {
+  const b = new DataView(new ArrayBuffer(44 + pcm.length * 2)), t = (at, s) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)));
+  t(0, 'RIFF'); b.setUint32(4, 36 + pcm.length * 2, true); t(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, RATE, true); b.setUint32(28, RATE * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); t(36, 'data'); b.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) b.setInt16(44 + i * 2, pcm[i], true);
+  return new Uint8Array(b.buffer);
+}
+const table = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
+function crc(d) { let c = ~0; for (let i = 0; i < d.length; i++) c = table[(c ^ d[i]) & 255] ^ c >>> 8; return ~c >>> 0; }
+function zip(files) {
+  const parts = [], index = []; let at = 0, size = 0;
+  for (const [name, data] of files) {
+    const n = new TextEncoder().encode(name), sum = crc(data), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(12, 0x5c21, true); h.setUint32(14, sum, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, n.length, true);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true); c.setUint16(14, 0x5c21, true); c.setUint32(16, sum, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, n.length, true); c.setUint32(42, at, true);
+    parts.push(h, n, data); index.push(c, n); at += 30 + n.length + data.length; size += 46 + n.length;
+  }
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, at, true);
+  return new Blob([...parts, ...index, e], { type: 'application/zip' });
+}
+function pack(c) {
+  const files = [], words = [];
+  for (const e of eventsOf(c)) takesOf(c, e).forEach((n, i) => {
+    const take = memory.get(slot(c, e, n)), name = e.key + (i ? '-' + (i + 1) : '');
+    files.push([`${c.id}/${name}.wav`, wav(take.pcm)]);
+    if (take.text) words.push(`${name}: ${take.text.replace(/[\r\n]+/g, ' ')}`);
+  });
+  const by = nameOf().trim();
+  files.push([`${c.id}/lines.txt`, new TextEncoder().encode(words.join('\n') + '\n')]);
+  if (by) files.push([`${c.id}/credits.txt`, new TextEncoder().encode(by + '\n')]);
+  const tail = by.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return new File([zip(files)], `${c.id}${tail ? '-by-' + tail : ''}.zip`, { type: 'application/zip' });
+}
+const nameOf = () => { try { return localStorage.getItem('voice-name') || ''; } catch { return ''; } };
+const counted = c => eventsOf(c).reduce((n, e) => n + takesOf(c, e).length, 0);
+
+function home() {
+  now && now.stop(); quiet(); foot.hidden = true; page.replaceChildren(); scrollTo(0, 0);
+  page.append($('h1', { textContent: 'Hot dog voice booth' }),
+    $('p', { textContent: 'Lend your voice to a talking hot dog in H3VR2 RETUBED Multiplayer, a free fan-made game mod. Pick your character, tap record and act it out. Any phone, computer or headset browser works.' }),
+    $('p', { className: 'dim small', textContent: 'Nothing is uploaded. Your recordings stay on this device until you send them yourself. What you send may go into the mod, where anybody can hear it. Children, please ask a parent first.' }));
+  for (const [id, s] of Object.entries(DATA.squads)) {
+    page.append($('h2', { textContent: s.count > 1 ? s.name + ' squad' : s.name }), $('p', { className: 'dim', textContent: s.about }));
+    for (const c of cast.filter(c => c.squad === id)) {
+      const goal = eventsOf(c).reduce((n, e) => n + e.takes, 0), has = counted(c), bar = $('i');
+      bar.style.width = Math.min(100, has / goal * 100) + '%';
+      page.append($('button', { className: 'who', onclick: () => go(c.id) }, $('b', { textContent: c.name }), $('span', { className: 'dim', textContent: `${c.about} ${has ? has + ' of ' : ''}${goal} lines.` }), $('div', { className: 'bar' }, bar)));
+    }
+  }
+}
+
+function booth(c) {
+  now && now.stop(); quiet(); page.replaceChildren(); scrollTo(0, 0);
+  const name = $('input', { value: nameOf(), placeholder: 'Name for the credits (optional)', maxLength: 40 });
+  name.setAttribute('aria-label', 'Name for the credits, optional');
+  name.oninput = () => { try { localStorage.setItem('voice-name', name.value); } catch { } };
+  page.append($('button', { textContent: 'All characters', onclick: () => go('') }), $('h1', { textContent: c.name }), $('p', { textContent: `${c.squadAbout} ${c.about}` }),
+    $('p', { className: 'dim', textContent: `The words are suggestions. Change them or make up your own. One take is enough for a moment, ${DATA.max} is the most. Skip whatever you like and start with the ones marked "First".` }),
+    $('div', { className: 'take' }, name));
+  const update = () => {
+    const n = counted(c);
+    foot.hidden = false;
+    document.getElementById('sum').textContent = n === 1 ? '1 line recorded' : `${n} lines recorded`;
+    document.getElementById('send').disabled = !n;
+  };
+  for (const e of eventsOf(c)) {
+    const box = $('section', { className: 'event' }), list = $('div'), ideas = e.say[c.squad];
+    box.append($('h3', { textContent: e.title }, ...(e.first ? [$('span', { className: 'tag', textContent: 'First' })] : [])), $('p', { className: 'dim', textContent: e.when }), list);
+    const add = n => {
+      const key = slot(c, e, n), had = memory.get(key), text = $('input', { value: had ? had.text : ideas[n - 1] || '', placeholder: 'What do you say?', maxLength: 160 });
+      text.setAttribute('aria-label', `${e.title}, take ${n}, words`);
+      const rec = $('button', { className: 'rec' }), hear = $('button', { textContent: 'Play' }), away = $('button', { textContent: 'Delete' }), meter = $('div', { className: 'meter', hidden: true }, $('i')), state = $('span', { className: 'done small' });
+      const show = () => { const t = memory.get(key); rec.textContent = t ? 'Record again' : 'Record'; hear.hidden = away.hidden = !t; state.textContent = t ? `Saved, ${(t.pcm.length / RATE).toFixed(1)} s` : ''; update(); };
+      rec.onclick = () => record(rec, meter, async pcm => { await keep(key, { pcm, text: text.value }); play(pcm); });
+      rec.addEventListener('recorded', show);
+      hear.onclick = () => play(memory.get(key).pcm);
+      away.onclick = async () => { quiet(); await drop(key); show(); };
+      text.onchange = () => { const t = memory.get(key); if (t) keep(key, { ...t, text: text.value }); };
+      list.append($('div', { className: 'take' }, text, $('div', { className: 'row' }, rec, hear, away), meter, state));
+      show();
+    };
+    let shown = Math.max(e.takes, ...takesOf(c, e), 1);
+    for (let n = 1; n <= shown; n++) add(n);
+    const more = $('button', { className: 'more', textContent: 'Add another take', onclick: () => { add(++shown); more.hidden = shown >= DATA.max; } });
+    more.hidden = shown >= DATA.max;
+    box.append(more); page.append(box);
+  }
+  update();
+  document.getElementById('send').onclick = async () => {
+    if (now) { say('Stop the recording first.'); return; }
+    const file = pack(c);
+    if (navigator.canShare && navigator.canShare({ files: [file] }))
+      try { await navigator.share({ files: [file], title: `Voice lines for ${c.name}` }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    const link = $('a', { href: URL.createObjectURL(file), download: file.name });
+    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    say(`Saved as ${file.name} in your downloads. Send that file to whoever asked you, by message or email.`);
+  };
+}
+// A link can point at one character: index.html#timmy-1
+const go = id => { if (location.hash.slice(1) === id) route(); else location.hash = id; };
+const route = () => { const c = cast.find(c => c.id === location.hash.slice(1)); c ? booth(c) : home(); };
+addEventListener('hashchange', route);
+load().catch(() => say('Earlier recordings could not be opened.')).then(route);
+</script>
+</html>

@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.14.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.15.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -237,8 +237,11 @@ namespace RetubedCoop
                 smoke = Environment.GetEnvironmentVariable("RETUBED_COOP_SMOKE") == "1";
                 pair = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_PAIR") == "1";
                 ShuffleRequirement.Verify();
+                if ((raidTrial == "bots" && ownTrial == "guest") || GuideTrial && ownTrial == "host") OwnFigure.TrialHeight = 1.65f;
                 BindOptions();
                 Clothes.Open(smoke || ownTrial != null ? Path.Combine(expected, "My clothes") : Path.Combine(Paths.ConfigPath, "RETUBED Co-op", "My clothes"));
+                VoiceBank.Open(smoke || ownTrial != null ? Path.Combine(expected, "Voices") : Path.Combine(Paths.ConfigPath, "RETUBED Co-op", "Voices"));
+                if (raidTrial == "bots") VoicesInTrial();
                 PatchBump();
                 if (smoke)
                 {
@@ -543,6 +546,7 @@ namespace RetubedCoop
             UpdateGuide();
             Clothes.Update(session);
             MirrorClothes.Update();
+            BotVoice.Update();
             try
             {
                 SceneCleanup.Drain();
@@ -550,6 +554,7 @@ namespace RetubedCoop
                 LivePause.Set(session != null);
                 if (session != null) OwnGear.Start();
                 OwnGear.On = session != null && appliedPhase == Life.Standing;
+                OwnFigure.Fallen = session != null && appliedPhase != Life.Standing;
                 CrashLeaver();
                 if (lostHubAt != 0) { VerifyLostHub(now); return; }
                 if (returningAfterFailure) return;
@@ -804,7 +809,7 @@ namespace RetubedCoop
                         if (smoke || mode != "Menu") chosen = () => !smoke && mode == "PushToTalk" ? MicMode.HoldLeftStick : MicMode.Off;
                         voice = new ProximityVoice(session, avatars, chosen, () => microphoneDevice.Value,
                             pingTrial != null || talkTrial, guest, talkTrial);
-                        voicePage = new VoicePage(session, voice, microphone, microphoneDevice, printGear, customClothes, nameTags, RoomText);
+                        voicePage = new VoicePage(session, voice, microphone, microphoneDevice, printGear, customClothes, nameTags, ownFigure, RoomText);
                         voice.SetFocused(appFocused);
                         voice.SetPaused(appPaused);
                     }
@@ -2175,6 +2180,8 @@ namespace RetubedCoop
         {
             LivePause.Set(false);
             OwnGear.Stop();
+            OwnFigure.Stop();
+            BotVoice.Stop();
             CloseGuide();
             OptionsPage.Close();
             try { startupTrial?.UnpatchSelf(); CloseStation(); StopSession(); cleanup?.Dispose(); }

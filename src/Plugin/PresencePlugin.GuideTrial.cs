@@ -14,7 +14,7 @@ namespace RetubedCoop
         // and has the lesson. The host shoots and cuts him, and the guest beats him awake.
         private static readonly bool GuideTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") == "guide";
         private long guideAt, guideLimit;
-        private int guideStep, guideStars = 7;
+        private int guideOffer, guideStep, guideStars = 7;
         private float guideLean;
         private bool guideWaving;
         private string guideHeard = "";
@@ -35,12 +35,12 @@ namespace RetubedCoop
         private string guidePlayed = "";
         private void RecordInTrial()
         {
-            GuideVoice.Folder = System.IO.Path.Combine(profileFolder, "guide-voice");
-            System.IO.Directory.CreateDirectory(GuideVoice.Folder);
+            string folder = System.IO.Path.Combine(VoiceBank.Folder, "guide");
+            System.IO.Directory.CreateDirectory(folder);
             foreach (var (name, bits, channels) in new[] { ("god", 16, 1), ("shirt", 24, 2) })
             {
                 int rate = 44100, count = rate * 2, frame = bits / 8 * channels;
-                using var file = new System.IO.BinaryWriter(System.IO.File.Create(System.IO.Path.Combine(GuideVoice.Folder, name + ".wav")));
+                using var file = new System.IO.BinaryWriter(System.IO.File.Create(System.IO.Path.Combine(folder, name + ".wav")));
                 file.Write(0x46464952); file.Write(36 + count * frame); file.Write(0x45564157);
                 file.Write(0x20746d66); file.Write(16); file.Write((short)1); file.Write((short)channels); file.Write(rate); file.Write(rate * frame); file.Write((short)frame); file.Write((short)bits);
                 file.Write(0x61746164); file.Write(count * frame);
@@ -77,6 +77,47 @@ namespace RetubedCoop
             Destroy(art);
         }
 
+        private readonly System.Collections.Generic.HashSet<string> handsSeen = new System.Collections.Generic.HashSet<string>();
+        private float handsSince;
+        private string handsNow = "";
+        private void HandsInTrial()
+        {
+            if (guide.Punch is >= 0 and < 1.3f || guide.Pulled is > 0 and < 1)
+            {
+                string moment = guide.Punch >= 0 ? $"punch-{(guide.Punch < .9f ? (int)(guide.Punch / .15f) : (int)(guide.Punch / .04f)):D2}" : $"pull-{guide.State.Shirt}-{(int)(guide.Pulled * 8)}";
+                if (!handsSeen.Add(moment)) return;
+                var middle = guide.Middle;
+                StashPanel.Capture(middle.position + Vector3.ProjectOnPlane(middle.forward, Vector3.up).normalized * 2.1f + Vector3.up * .3f, middle, "act-" + moment + ".png");
+                return;
+            }
+            string now = guide.State.Down && !guide.Speaking ? "Down" : guide.Speaking ? ((GuideLine)guide.State.Line).ToString() : "Rest";
+            if (now != handsNow) { handsNow = now; handsSince = Time.unscaledTime; }
+            if (Time.unscaledTime - handsSince < .6f || !handsSeen.Add(now)) return;
+            var chest = guide.Middle;
+            StashPanel.Capture(chest.position + Vector3.ProjectOnPlane(chest.forward, Vector3.up).normalized * 1.5f + Vector3.up * (guide.State.Down ? 1.2f : .25f), chest, "hands-" + now + ".png", 0, 2);
+            Debug.Log($"[Guide] Hands={guide.HandsShown} while {now}.");
+            if (guide.HandsShown != 2) throw new InvalidOperationException("The guide has no hands.");
+        }
+
+        // Looks down at this player's own body, and at it from outside.
+        private void OwnBodyInTrial(string name)
+        {
+            if (OwnFigure.View == null || !OwnFigure.View.Alive) throw new InvalidOperationException("This player does not see their own body.");
+            var eye = player.Head.position;
+            var turn = Quaternion.Euler(0, player.Torso.eulerAngles.y, 0);
+            var focus = new GameObject("Trial focus").transform;
+            foreach (int down in new[] { 25, 50, 75 })
+            {
+                focus.position = eye + turn * Quaternion.Euler(down, 0, 0) * Vector3.forward;
+                StashPanel.Capture(eye, focus, $"own-{name}-{down}.png", 0, 1, 90);
+            }
+            Debug.Log($"[Body] eye={eye:F3} {OwnFigure.View.TrialSkins()}");
+            focus.position = eye + Vector3.down * .7f;
+            StashPanel.Capture(focus.position + turn * new Vector3(1.3f, .3f, 1.5f), focus, $"own-{name}-outside.png");
+            OwnFigure.TrialHeight = 0;
+            Destroy(focus.gameObject);
+        }
+
         private void PressInTrial(string label)
         {
             var button = guide.Box.GetComponentsInChildren<Button>().First(b => b.GetComponentInChildren<TMP_Text>().text == label);
@@ -92,6 +133,7 @@ namespace RetubedCoop
                 if (guide.Speaking && !guideHeard.Contains(guide.Words)) guideHeard += guide.Words + "|";
                 if (guide.Recording != null && !guidePlayed.Contains(guide.Recording)) { guidePlayed += guide.Recording + "|"; Debug.Log("[Guide] Plays " + guide.Recording); }
                 guideLean = Mathf.Max(guideLean, guide.Leaning);
+                if (ownTrial == "host" && Guide.Actor && now > guideAt) HandsInTrial();
             }
             if (now < guideAt || guide == null || !Guide.Actor) return;
             bool host = ownTrial == "host";
@@ -119,12 +161,14 @@ namespace RetubedCoop
                 case 1:
                     if (host)
                     {
+                        if (OwnFigure.View == null) return;
                         StashPanel.Capture(chest.position + chest.forward * 1.15f + Vector3.up * .1f, chest, "guide-front.png");
                         StashPanel.Capture(chest.position - chest.forward * 1.15f + Vector3.up * .1f, chest, "guide-back.png");
                         StashPanel.Capture(chest.position + chest.forward * 3.2f + chest.right * 1.4f + Vector3.up * .5f, chest, "guide-place.png");
                         var legs = body.links[1].transform;
                         StashPanel.Capture(legs.position + legs.forward * 1.3f, legs, "guide-legs.png");
-                        Step("took pictures");
+                        OwnBodyInTrial("stand");
+                        Step("took pictures of the guide and of their own body");
                         break;
                     }
                     guideWaving = true;
@@ -145,7 +189,7 @@ namespace RetubedCoop
                     break;
                 case 3:
                     if (!Heard("the only thing God wants is your heart")) return;
-                    if (guideLean < 5 || !guidePlayed.Contains("god.wav")) return;
+                    if (guideLean < 5 || !guidePlayed.Contains("guide/god")) return;
                     if (Guide.Shop != null && !host && guideShop == 0)
                     {
                         // Nothing opens for real here.
@@ -180,7 +224,48 @@ namespace RetubedCoop
                     guideAt += 2000;
                     break;
                 case 4:
-                    if (!Heard("Here, have one") || !guidePlayed.Contains("shirt.wav")) return;
+                    if (guideOffer == 0)
+                    {
+                        // Nobody takes it the first time.
+                        Guide.OfferSeconds = 2;
+                        if (guide.State.Shirt != Guide.ShirtOffered || guide.Pulled < 1 || guide.ShirtShown || !guide.Speaking) return;
+                        if (!host && guide.Gifts.Count() != 1 || host && guide.Gifts.Any()) throw new InvalidOperationException("The wrong player gets the shirt.");
+                        guideOffer = 1;
+                        return;
+                    }
+                    if (guideOffer == 1)
+                    {
+                        if (guide.Pulled > 0) return;
+                        if (guide.Gifts.Any() || !guide.ShirtShown || guide.State.Shirt != Guide.ShirtOn) throw new InvalidOperationException("He did not put his shirt back on.");
+                        Guide.OfferSeconds = 15;
+                        if (!host) PressInTrial("Nice shirt");
+                        Debug.Log($"[OwnTrial] PASS {ownTrial} saw him put his shirt back on");
+                        guideOffer = 2;
+                        return;
+                    }
+                    if (host && guideOffer == 2)
+                    {
+                        if (guide.State.Shirt != Guide.ShirtGone) return;
+                        guideOffer = 3;
+                        guideAt = now + 700;
+                        return;
+                    }
+                    if (guideOffer == 2 && (guide.State.Shirt != Guide.ShirtOffered || !guide.Gifts.Any())) return;
+                    if (!host && guideOffer == 3)
+                    {
+                        if (guide.State.Shirt != Guide.ShirtGone) return;
+                        PressInTrial("Nice shirt");
+                        guideOffer = 4;
+                    }
+                    if (guideOffer >= 3)
+                    {
+                        if (!Heard("Huh?")) return;
+                        if (guide.ShirtShown || guide.Gifts.Any() || !guidePlayed.Contains("guide/shirt")) throw new InvalidOperationException("He still has a shirt.");
+                        if (body.wearing.Count != 1) throw new InvalidOperationException("His trousers are gone.");
+                        Step("saw him without his shirt, and heard him wonder");
+                        guideAt += 2500;
+                        break;
+                    }
                     if (!host)
                     {
                         var gift = guide.Gifts.Single();
@@ -201,8 +286,9 @@ namespace RetubedCoop
                         player.LoadCosmetics();
                         if (!slot.Worn || slot.Worn.Def.Item != GuideShirt.Item) throw new InvalidOperationException("The shirt did not come back from the save.");
                     }
-                    Step(host ? "heard him give the shirt" : "wears the shirt, also after loading the save");
-                    guideAt += 2500;
+                    Debug.Log("[OwnTrial] PASS guest wears the shirt, also after loading the save");
+                    guideOffer = 3;
+                    guideAt = now + 1000;
                     break;
                 case 5:
                     if (host)
@@ -217,7 +303,7 @@ namespace RetubedCoop
                     Step("went on to the lesson");
                     break;
                 case 6:
-                    if (!guide.State.Down || guide.StarsShown != Stars.Most || !Heard("Let me show you")) return;
+                    if (!guide.State.Down || guide.StarsShown != Stars.Most || !Heard("Like this")) return;
                     if (body.links[3].transform.position.y - body.links[0].transform.position.y > .6f) return;
                     Step("saw him go down under six stars");
                     guideAt += 1500;

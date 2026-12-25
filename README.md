@@ -95,11 +95,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.14.0 uses network protocol 83.
+Version 0.15.0 uses network protocol 84.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.14.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.15.0. They still need checking on two headset PCs.
 
 - **No pausing** — In a room, the menu opens while the game keeps running, and you keep
   what you hold. Free a hand to point at the menu.
@@ -117,8 +117,8 @@ These came with versions 0.8.0 to 0.14.0. They still need checking on two headse
 - **Dropping** — Going down makes you drop what is in your hands. An item strapped to a holster
   stays on the ground too, until you are back up.
 - **The guide** — Someone in a black shirt stands beside the Hub's machine, across from the
-  multiplayer screen. Wave at them and pick what to say. **How do I revive my friends?** is a lesson: they go down, and
-  you beat them awake. **Nice shirt** gets you a shirt like theirs.
+  multiplayer screen. Wave at them and pick what to say. **How do I revive my friends?** is a lesson: they
+  knock themselves out, and you beat them awake. Say **Nice shirt** and they take it off and offer it to you.
   Its back shows *Saint Michael* by Martin Schongauer (1400s), made from the Metropolitan Museum of Art's
   public domain scan. Everybody in the room sees the same lesson.
 - **Your own clothes** — Put `front.png` and `back.png` in `BepInEx/config/RETUBED Co-op/My clothes`
@@ -149,6 +149,11 @@ These came with versions 0.8.0 to 0.14.0. They still need checking on two headse
 - **Voice** — Talk to other players. Voices are faint from far away and muffled behind walls
   and closed doors. The wrist menu's Co-op tab sets your microphone and each
   player's volume. Heads jerk around while people talk. See [Proximity voice](#proximity-voice).
+- **Your own body** — Look down and you see yourself, in what you wear. The options can turn it off.
+- **Recorded voices** — The guide and every member of the bot squads can have their own voice.
+  Record lines in the [voice booth](https://lionmanofgod.github.io/RETUBED-Coop/voices/). The
+  [script](docs/Voice-lines.md) lists every moment. Recordings go in
+  `BepInEx/config/RETUBED Co-op/Voices`.
 - **Knockback** — Punches and melee weapons knock players back, from each other and from
   enemies. The options can turn it off or add a comfort vignette.
 - **Melee between players** — Punches, blades and blows with a gun hurt the other player.

@@ -18,6 +18,17 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.15.0 (protocol 84)
+
+In the code. Desktop test games passed.
+
+| Change | Still to check |
+| --- | --- |
+| Your own body in first person | In a headset: its place under the head, crouching, lying down, and gear on it |
+| The guide's hands, punch and shirt | By eye, and grabbing the shirt with a real hand |
+| Recorded voices | Real recordings: loudness, and how often each moment plays |
+| Voice booth page | A real phone and a headset browser, and sending the file from them |
+
 ## Version 0.14.0 (protocol 83)
 
 In the code. Desktop test games passed. Check each one on two PCs with headsets.

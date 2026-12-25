@@ -1,0 +1,19 @@
+VOICES
+
+Put voice recordings in this folder. The easiest way is the zip from the recorder page:
+copy the whole zip in here. You don't have to unpack it.
+
+You can also use plain WAV files, one folder per character:
+  timmy-1\pain.wav
+  timmy-1\pain-2.wav
+  guide\hello.wav
+
+Characters: timmy-1 to timmy-4, warden-1 to warden-3, breaker-1 to breaker-3,
+magpie-1, magpie-2, stalker and guide.
+
+Each moment can have up to 20 takes. The game picks one at random.
+A character without a recording for a moment keeps the game's own voice.
+New files are used the next time you enter the Hub or start a raid.
+
+Everybody who plays with you needs the same files here to hear them.
+Voices that come with the mod are heard by everybody.

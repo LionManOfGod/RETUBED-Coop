@@ -27,6 +27,7 @@ namespace RetubedCoop
         private static Transform shelf;
         internal static ItemDef Item { get; private set; }
         internal static GameObject Worn { get; private set; }
+        internal static MeshRenderer Folded { get; private set; }
         internal static ItemDef Default { get; private set; }
         internal static Mesh ShirtMesh { get; private set; }
         internal static Mesh LegsMesh { get; private set; }
@@ -120,6 +121,7 @@ namespace RetubedCoop
                 (back, (at, normal) => normal.z > -.5f ? (Vector2?)null : On(back, at.x, at.y, .19f))));
             fold.SetColor("_BaseColor", Color.white);
             pile.sharedMaterial = fold;
+            Folded = pile;
 
             AccessTools.Field(typeof(ItemDef), "_prefab").SetValue(item, Register(FoldedKey, folded));
             item.GetProperty<ItemWearableDef>().sosigWornPrefab = Register(WornKey, Worn);

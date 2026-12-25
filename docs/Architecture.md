@@ -2291,9 +2291,32 @@ His meshes follow a second `SosigSkeleton`, so `Chatter` can shake the shown hea
 the real one. The skeleton must stand where the native one does, because bone matrices are
 relative to it.
 
-`GuideVoice` reads `guide-voice/<line>.wav` beside the plugin, then the recordings inside it. A
-line can have takes `-2` to `-9`. Without a recording only the text shows. Automatic updates
-may replace the plugin's folder, so finished recordings belong in `assets/guide`.
+`GuideVoice` takes his recordings from `VoiceBank`, character `guide`. Without a recording only the
+text shows.
+
+`Guide.Acts` has his two stunts. The host only decides the state, and every PC moves its own copy.
+After "Like this" he winds up and punches his head, and at that moment the host lets his body drop.
+Message 84 also carries the shirt (worn, offered, gone) and the player it is offered to. The shirt's
+mesh follows a third skeleton, so it can slide over his head. The player who asked gets the real
+item on his hand, and the others see a picture of it. Taking it sends choice `Take`. After 15
+seconds, or when he starts the lesson, he puts it back on. A new copy of him is dressed again.
+
+`Guide.Hands` places the game's gloves beside his body and moves them by line and loudness.
+
+### Recorded voices
+
+`VoiceBank` reads `character/moment[-n].wav` and `character/lines.txt` from embedded zips, then from
+the folder `BepInEx/config/RETUBED Co-op/Voices`, zips included. Up to 20 takes per moment. `BotVoice`
+maps the native `SosigVoice.Line` and our own bot events to moments. The host picks the take and
+sends its name as a `SoundCue`, and guests play their own copy. Without a recording the native voice
+stays. `tools/voices/lines.json` is the one source for the script and the recorder page. After a
+change run `tools/voices/make.py`, which also checks the names against the plugin.
+
+### Your own body
+
+`OwnFigure` shows this player's body with the same `PlayerView` as for others, after the game has
+placed the gear. The head bone sits inside the chest, so its round top closes the neck. The game's
+mirrors use bodies of their own and still show the head.
 
 The question about the shirt is off. It needs a `shop.txt` in the build with an answer, an address and a
 button text. The button then calls `Application.OpenURL` on the PC of the player who pressed it.

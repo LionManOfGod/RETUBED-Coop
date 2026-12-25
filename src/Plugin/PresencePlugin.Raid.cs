@@ -36,6 +36,9 @@ namespace RetubedCoop
             session.RaidHostile = Hostile;
             RaidMode.IsPlayer = entity => session != null && PlayerOf(entity) != 0;
             RaidBots.Preys = RaidPreys;
+            VoiceBank.Refresh();
+            BotVoice.Start();
+            BotVoice.Spoken = SoundRelay.Speak;
             RaidBots.Share = item => { if (item) shared?.Register(item, true); };
             squad.SameSide = null;
         }
@@ -49,6 +52,9 @@ namespace RetubedCoop
             RaidMode.IsPlayer = null;
             RaidBots.Share = null;
             RaidBots.Preys = null;
+            BotVoice.Spoken = null;
+            BotVoice.Stop();
+            standing.Clear();
             foreach (var tag in botTags.Values) tag.Dispose();
             botTags.Clear();
             grudges.Clear();
@@ -129,6 +135,8 @@ namespace RetubedCoop
             foreach (var pair in targets)
                 if (pair.Value.Member.Phase == Life.Out && !session.Released(pair.Key) && session.ReleaseRaider(pair.Key, false, now))
                     Debug.Log($"[Raid] Player {pair.Key} is dead.");
+            Boast(session.LocalId, local.Phase);
+            foreach (var pair in targets) Boast(pair.Key, pair.Value.Member.Phase);
             if (!hostOut && local.Phase == Life.Out)
             {
                 hostOut = true;
@@ -140,6 +148,15 @@ namespace RetubedCoop
             if (!hostOut || session.StillInRaid.Any(id => !session.Parked(id)) || session.ReleasesPending(now)) return false;
             Debug.Log("[Raid] Everybody has left.");
             return session.EndRaid(now, hostExtracted);
+        }
+
+        // A bot who hurt somebody a moment ago has brought them down.
+        private readonly HashSet<ulong> standing = new HashSet<ulong>();
+        private void Boast(ulong id, Life phase)
+        {
+            if (phase == Life.Standing) { standing.Add(id); return; }
+            if (!standing.Remove(id) || campaign?.Raid == null) return;
+            foreach (var bots in campaign.Raid.Bots) bots.Boast(session.SquadOf(id));
         }
 
         private void MendRaider(Squad.Member member, long now)

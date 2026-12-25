@@ -172,7 +172,7 @@ namespace RetubedCoop
             }
         }
 
-        internal static void Capture(Vector3 eye, Transform panel, string filename, int mask = 0, int sharp = 1)
+        internal static void Capture(Vector3 eye, Transform panel, string filename, int mask = 0, int sharp = 1, float fov = 48)
         {
             var camera = new GameObject("Trial panel view").AddComponent<Camera>();
             camera.enabled = false;
@@ -182,7 +182,7 @@ namespace RetubedCoop
             try
             {
                 camera.nearClipPlane = .04f;
-                camera.fieldOfView = 48;
+                camera.fieldOfView = fov;
                 camera.useOcclusionCulling = false;
                 camera.targetTexture = texture;
                 camera.transform.position = eye;

@@ -70,6 +70,9 @@ namespace RetubedCoop
             }
         }
 
+        internal string TrialSkins() => string.Join(" ", bones.Select(b => b.position.ToString("F3"))) + " " + string.Join("; ", skins.Select(r => $"{r.name} on={r.enabled} {r.bounds.min:F2}..{r.bounds.max:F2} mesh={r.GetComponent<MeshFilter>().sharedMesh.bounds}"));
+        internal static bool BodyKnown => bodyMesh && bodyMaterials[0];
+        internal bool Alive => root;
         public static void CacheMirror()
         {
             if (bodyMesh && bodyMaterials[0]) return;
@@ -573,6 +576,35 @@ namespace RetubedCoop
             Chatter();
             SyncAppearance(state,blend,hands);
             Cover(hands,held);
+        }
+
+        // Through the player's own eyes: the body and what it wears, without a head and without the gear
+        // that the game itself shows on them.
+        internal void ShowOwn(Appearance state, Pose[] limbs, Vector3 head, Quaternion turn)
+        {
+            shown = state;
+            root.SetPositionAndRotation(head, turn);
+            for (int i = 0; i < 4; i++) bones[i].SetPositionAndRotation(limbs[i].position, limbs[i].rotation);
+            // The head sits inside the chest. Its round top closes the neck. A hidden one would leave a hole to look through.
+            bones[3].SetPositionAndRotation(limbs[2].position - limbs[2].up * .12f, limbs[2].rotation);
+            if (Refit() || Changed(state))
+            {
+                Dress(Outfit, state.Worn[Outfit]);
+                foreach (var rule in parts[Outfit].Occlusion) rule.Copy.enabled = !Occupied(state, rule.Slot);
+                foreach (var r in bones[3].GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                last = state.Sequence[0];
+                built = true;
+            }
+            skeleton.ApplyToPropertyBlock(matrices);
+            ShowWounds();
+            var bounds = skeleton.GetBounds();
+            bounds.Expand(.8f);
+            foreach (var r in skins)
+            {
+                r.bounds = bounds;
+                r.SetPropertyBlock(matrices);
+            }
         }
 
         private void SyncAppearance(Appearance state, float blend, HeldGunView[] hands)

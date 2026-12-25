@@ -6,55 +6,40 @@ using Random = UnityEngine.Random;
 
 namespace RetubedCoop
 {
-    internal enum GuideLine : byte { None, Hello, ShowYou, BeatMe, DontShoot, DontCut, Awake, God, Shirt, Goodbye, ShirtFrom }
+    internal enum GuideLine : byte { None, Hello, ShowYou, BeatMe, DontShoot, DontCut, Awake, God, Shirt, Goodbye, ShirtFrom, Near, Almost, Ow, GaveUp, Huh }
 
     // The guide's lines. Each one is a recording, or only its text until there is one. A line
-    // can have several recordings: hello.wav, hello-2.wav and so on.
+    // can have several recordings: guide/hello.wav, guide/hello-2.wav and so on.
     internal static class GuideVoice
     {
-        private const int MaxTakes = 9;
         internal static readonly Dictionary<GuideLine, (string File, string[] Text)> Lines = new Dictionary<GuideLine, (string, string[])>
         {
             [GuideLine.Hello] = ("hello", new[] { "Hey! What do you want to know?" }),
-            [GuideLine.ShowYou] = ("show-you", new[] { "Let me show you." }),
+            [GuideLine.ShowYou] = ("show-you", new[] { "Like this." }),
             [GuideLine.BeatMe] = ("beat-me", new[] { "Now beat me up until I wake up!", "Come on, hit me!", "Keep hitting me! Fists, a hammer, anything blunt!" }),
             [GuideLine.DontShoot] = ("dont-shoot", new[] { "No, don't! Don't shoot me!" }),
             [GuideLine.DontCut] = ("dont-cut", new[] { "No, don't cut me!" }),
             [GuideLine.Awake] = ("awake", new[] { "I'm up! That's how you revive your friends." }),
             [GuideLine.God] = ("god", new[] { "Did you know the only thing God wants is your heart?" }),
-            [GuideLine.Shirt] = ("shirt", new[] { "Thanks! Here, have one." }),
+            [GuideLine.Shirt] = ("shirt", new[] { "Here. You want it?" }),
             [GuideLine.Goodbye] = ("goodbye", new[] { "See you!" }),
+            [GuideLine.Near] = ("near", new[] { "Hey, over here! Wave at me!", "You look like you have questions. Wave at me!" }),
+            [GuideLine.Almost] = ("almost", new[] { "Almost! A little more!", "Yes! Keep going!" }),
+            [GuideLine.Ow] = ("ow", new[] { "Hey! What was that for?", "Ow! I'm on your side!" }),
+            [GuideLine.GaveUp] = ("gave-up", new[] { "Fine, I'll get up by myself." }),
+            [GuideLine.Huh] = ("huh", new[] { "Huh?" }),
             [GuideLine.ShirtFrom] = ("shirt-from", new[] { Guide.ShopAnswer ?? "" })
         };
-        private static readonly Dictionary<GuideLine, List<AudioClip>> takes = new Dictionary<GuideLine, List<AudioClip>>();
-        internal static string Folder;
-
-        internal static int Takes(GuideLine line) => Recordings(line).Count;
+        internal static int Takes(GuideLine line) => VoiceBank.Takes("guide", Lines[line].File).Count;
 
         // The number picks the same take for everybody.
         internal static (AudioClip Clip, string Text) Pick(GuideLine line, byte number)
         {
-            var clips = Recordings(line);
-            var text = Lines[line].Text;
-            return (clips.Count == 0 ? null : clips[number % clips.Count], text[number % text.Length]);
-        }
-
-        private static List<AudioClip> Recordings(GuideLine line)
-        {
-            if (takes.TryGetValue(line, out var list)) return list;
-            takes[line] = list = new List<AudioClip>();
-            for (int i = 1; i <= MaxTakes; i++)
-            {
-                string name = Lines[line].File + (i == 1 ? "" : "-" + i) + ".wav";
-                try
-                {
-                    string path = Folder == null ? null : Path.Combine(Folder, name);
-                    byte[] data = path != null && File.Exists(path) ? File.ReadAllBytes(path) : GuideShirt.Resource(name);
-                    if (data != null) list.Add(Clip(name, data));
-                }
-                catch (Exception error) { Debug.LogWarning($"[Guide] Cannot use {name}: {error.Message}"); }
-            }
-            return list;
+            var (file, text) = Lines[line];
+            var takes = VoiceBank.Takes("guide", file);
+            if (takes.Count == 0) return (null, text[number % text.Length]);
+            var take = takes[number % takes.Count];
+            return (take.Clip, take.Text ?? text[(take.Number - 1) % text.Length]);
         }
 
         internal static AudioClip Clip(string name, byte[] data)

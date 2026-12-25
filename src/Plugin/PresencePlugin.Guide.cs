@@ -27,12 +27,13 @@ namespace RetubedCoop
                     var hub = FindFirstObjectByType<HubManager>();
                     var here = Singleton<Player>.I;
                     if (!hub || !hub.mainExtruder || !here || !Singleton<AIManager>.I || FLSceneManager.IsLoadingNewScene) return;
-                    GuideVoice.Folder = Path.Combine(Path.GetDirectoryName(Info.Location), "guide-voice");
                     if (GuideTrial) RecordInTrial();
+                    VoiceBank.Refresh();
                     guideHub = hub;
                     guide = new Guide(hub, here);
                 }
                 guide.Follows = session != null && guest;
+                guide.Me = session != null ? session.LocalId : 0;
                 guide.Publish = state => session?.PublishGuide(state);
                 guide.Ask = choice => session != null && session.AskGuide(choice);
                 if (GuideTrial) WaveInTrial();
@@ -56,6 +57,6 @@ namespace RetubedCoop
         }
 
         private void OnGuideShown(GuideState state) => guide?.Follow(state);
-        private void OnGuideAsked(byte choice) => guide?.Answer((Guide.Choice)choice);
+        private void OnGuideAsked(ulong who, byte choice) => guide?.Answer(who, (Guide.Choice)choice);
     }
 }

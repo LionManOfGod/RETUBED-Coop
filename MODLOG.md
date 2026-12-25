@@ -921,3 +921,13 @@ the play space. Leaving there is tested with `CheckOwnSaves.ps1 -Late -RestLeave
 Unloading took 9.9 s in the join test. Every sliding door tells physics to ignore the shapes around it, and
 that list is searched for each shape that goes. `RaidMode.CloseLevel` removes the doors' shapes first.
 It used to run for raids only. With that, unloading took about 0.4 s in the same test.
+
+## Own body, the guide's stunts and voices (0.15.0, protocol 84)
+
+A hidden head bone gives a zero matrix and pulls the neck into a spike, with a hollow collar under it. The
+own body therefore keeps the head bone inside the chest. Without a headset the head height is zero, so the
+trials lift the head before the game places the torso.
+
+The host only sends which state the guide's shirt is in and whom it is for. Every PC runs the movement by
+itself, so nothing about it has to arrive on time. A shirt that was stored and saved in the same frame is
+already destroyed when he looks, which counts as taken. See docs/Architecture.md for the voices.

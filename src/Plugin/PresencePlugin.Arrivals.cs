@@ -106,7 +106,7 @@ namespace RetubedCoop
             try
             {
                 if (id != session.LocalId) { if (viewsByPlayer.TryGetValue(id, out var view)) view.Fade(left); }
-                else { ownBody?.Fade(left); PlayerView.FadeOwn(left); }
+                else { ownBody?.Fade(left); OwnFigure.View?.Fade(left); PlayerView.FadeOwn(left); }
             }
             catch (System.Exception error) { Logger.LogWarning("Could not fade the wounds. " + error); }
         }
@@ -117,6 +117,7 @@ namespace RetubedCoop
             else
             {
                 ownBody?.Wound(at, amount);
+                OwnFigure.View?.Wound(at, amount, false);
                 // The host's own game has painted its figure itself.
                 if (guest && player && player.Head) PlayerView.WoundOwn(player.Head.TransformPoint(at), amount);
             }

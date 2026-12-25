@@ -143,15 +143,17 @@ namespace RetubedCoop
         }
 
         private static Gloves gloves;
+        internal static Gloves PlainGloves()
+        {
+            if (gloves) return gloves;
+            var closet = Singleton<Player>.I ? Singleton<Player>.I.GetComponentInChildren<GloveSwitcher>(true) : null;
+            return gloves = closet ? (Gloves)AccessTools.Field(typeof(GloveSwitcher), "defaultGloves").GetValue(closet) : null;
+        }
+
         private static void Hold(Figure made, Transform gun, GrabPoint point, Hand which)
         {
             if (!point.mainPose) return;
-            if (!gloves)
-            {
-                var closet = Singleton<Player>.I.GetComponentInChildren<GloveSwitcher>(true);
-                if (closet) gloves = (Gloves)AccessTools.Field(typeof(GloveSwitcher), "defaultGloves").GetValue(closet);
-            }
-            if (!gloves) return;
+            if (!PlainGloves()) return;
             var hand = Child(made.Root, "Bot " + which);
             var joints = PlayerView.CopyGlove(gloves, which, hand);
             var pose = point.mainPose.GetHandPose(which);

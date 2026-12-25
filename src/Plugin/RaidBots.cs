@@ -35,6 +35,10 @@ namespace RetubedCoop
             internal uint GunId;
             internal bool Gone;
             internal readonly float[] Marks = new float[8];
+            internal RaidBots Mates;
+            internal readonly Dictionary<string, float> SaysAgain = new Dictionary<string, float>();
+            // Has said his last words.
+            internal bool Silent, Fights;
             internal bool Alive => Body && !Body.Dead;
             internal string Name => NameOf(KindNumber, Number);
             // Number in the squad, then who was hurt lately, one bit for each squad.
@@ -141,7 +145,7 @@ namespace RetubedCoop
         private Bot Spawn(int number, Vector3 at, BotGear.Arm arm)
         {
             var body = Singleton<AIManager>.I.SpawnSosig(profile, at, Quaternion.Euler(0, random.Next(360), 0), Team, true, random.Next());
-            var bot = new Bot { Number = number, KindNumber = (int)Squad, Body = body, Arm = arm };
+            var bot = new Bot { Number = number, KindNumber = (int)Squad, Mates = this, Body = body, Arm = arm };
             known[body] = bot;
             body.name = "Co-op " + bot.Name;
             body.stats = stats;
@@ -252,6 +256,8 @@ namespace RetubedCoop
         private void Fell(Bot bot)
         {
             Debug.Log($"[Bots] {bot.Name} is dead.");
+            var mate = Members.Where(m => m != bot && m.Alive && m.Body.isActiveAndEnabled).OrderBy(m => (m.Body.transform.position - bot.Body.transform.position).sqrMagnitude).FirstOrDefault();
+            if (mate != null) Later(.7f, mate, "friend-down");
             if (!style.Skittish) return;
             var from = Place(bot.Body.brain.memory.lastHit.damage.source.entity) ?? bot.Body.transform.position;
             Fright(from, 5, bot);
@@ -294,6 +300,7 @@ namespace RetubedCoop
             bool seated = well && well.TryInsertMagazine(mag, 1, true);
             bot.DroppedAt = Time.timeSinceLevelLoad;
             Drops++;
+            if (bot.Alive) BotVoice.Say(bot, "lost-gun");
             Share?.Invoke(bot.Dropped.GetComponent<Interactable>());
             if (!seated) Share?.Invoke(mag.GetComponent<Interactable>());
             Debug.Log($"[Bots] {bot.Name} dropped {bot.Arm.Gun.name}, rounds={rounds} loaded={mag.RoundCount()} seated={seated}.");
@@ -345,6 +352,7 @@ namespace RetubedCoop
             foreach (var bot in Members) if (!bot.Gone) { if (bot.Body) Hands(bot, now); else { bot.Figure?.Dispose(); bot.Gone = true; } }
             var up = Members.Where(m => m.Alive && m.Body.isActiveAndEnabled).ToList();
             if (up.Count == 0) return;
+            Talk(up, now);
             if (Squad == Kind.Stalker) { Stalk(up[0], now); return; }
             foreach (var bot in up)
                 if (bot.Body.brain.IsDemoralized && bot.Body.brain.HasMainThreat) bot.Mind.Scare(bot.Body.brain.MainThreat.lastSeenPosition, 4);
@@ -358,6 +366,43 @@ namespace RetubedCoop
             // The first one who still has a gun leads.
             var leader = up.FirstOrDefault(m => m.Held) ?? up[0];
             if (step == Step.Roam) Roam(up, leader, now); else Breach(up, now);
+        }
+
+        internal float QuietUntil;
+        private float chatAt;
+        private readonly List<(float At, Bot Bot, string Line)> later = new List<(float, Bot, string)>();
+        private void Later(float seconds, Bot bot, string line) => later.Add((Time.timeSinceLevelLoad + seconds, bot, line));
+
+        // What the game itself has no moment for.
+        private void Talk(List<Bot> up, float now)
+        {
+            for (int i = later.Count - 1; i >= 0; i--)
+            {
+                var (at, bot, line) = later[i];
+                if (now < at) continue;
+                later.RemoveAt(i);
+                if (bot.Alive) BotVoice.Say(bot, line);
+            }
+            foreach (var bot in up)
+            {
+                bool fights = bot.Body.brain.HasMainThreat;
+                if (fights && !bot.Fights && now > fightUntil) BotVoice.Say(bot, "spotted");
+                bot.Fights = fights;
+            }
+            if (now < chatAt) return;
+            bool first = chatAt == 0;
+            chatAt = now + 18 + 22 * (float)random.NextDouble();
+            if (first || Squad == Kind.Stalker || step != Step.Roam || now < fightUntil) return;
+            BotVoice.Say(up[random.Next(up.Count)], "wander");
+        }
+
+        // One of this squad brought down a player of that squad.
+        internal void Boast(int victims)
+        {
+            if (victims <= 0 || victims >= 8) return;
+            // A mark lasts two minutes. This one is fresh.
+            var bot = Members.FirstOrDefault(m => m.Alive && m.Marks[victims] > Time.timeSinceLevelLoad + 116);
+            if (bot != null) Later(.8f, bot, "got-one");
         }
 
         private bool Away(Bot bot) => !bot.Held && bot.Dropped;
@@ -379,7 +424,7 @@ namespace RetubedCoop
                 }
                 if (path.status != NavMeshPathStatus.PathComplete) return;
             }
-            if (now > fightUntil && Ahead(here, now)) { Begin(now); Breach(up, now); return; }
+            if (now > fightUntil && Ahead(here, now)) { Begin(now); BotVoice.Say(leader, "door"); Breach(up, now); return; }
             foreach (var bot in up)
             {
                 if (Away(bot)) continue;
@@ -479,7 +524,7 @@ namespace RetubedCoop
                     for (int i = 0; i < up.Count; i++) Go(up[i], Post(i), true, i >= 2, beyond);
                     // Something moved in there.
                     if (style.Skittish && !sprayed && up.Any(m => m.Body.brain.memory.lastSound.time > stepAt && Vector3.Dot(m.Body.brain.memory.lastSound.position - doorAt, through) > .5f &&
-                        (m.Body.brain.memory.lastSound.position - doorAt).sqrMagnitude < 20 * 20)) { sprayed = true; Debug.Log($"[Bots] {They} heard something."); To(Step.Spray); }
+                        (m.Body.brain.memory.lastSound.position - doorAt).sqrMagnitude < 20 * 20)) { sprayed = true; Debug.Log($"[Bots] {They} heard something."); BotVoice.Say(up[random.Next(up.Count)], "noise"); To(Step.Spray); }
                     else if (now >= openAt) { if (!door.IsOpen) door.AgentOpen(); openAt = now + style.Door * .5f * (1 + (float)random.NextDouble()); To(Step.Open); }
                     break;
                 case Step.Spray:
@@ -494,7 +539,7 @@ namespace RetubedCoop
                     break;
                 case Step.Open:
                     for (int i = 0; i < up.Count; i++) Go(up[i], Post(i), true, i >= 2, beyond);
-                    if (now >= openAt) To(Step.Enter);
+                    if (now >= openAt) { BotVoice.Say(up[0], "breach"); To(Step.Enter); }
                     break;
                 case Step.Enter:
                     // One after the other, each into his own corner.
@@ -507,6 +552,7 @@ namespace RetubedCoop
                     if (spent < up.Count * style.Gap + 2) break;
                     cleared[door] = now + 45;
                     Breached++;
+                    BotVoice.Say(up[up.Count - 1], "clear");
                     foreach (var bot in up) bot.Mind.Look = null;
                     Debug.Log($"[Bots] {They} are through the door.");
                     step = Step.Roam;

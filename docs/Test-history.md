@@ -2,6 +2,18 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 84 own body, guide and voices (0.15.0)
+
+On December 24, 2026, two desktop games on one PC with scripted players.
+
+- **Guide** — `CheckOwnSaves.ps1 -Guide`: he took his shirt off and put it back on when nobody took it. The
+  second time the guest took it, and he answered "Huh?" to the next compliment. He punched himself down and
+  was beaten awake. The first tries showed that a very quick grab was missed, and that the host heard no punch.
+- **Own body** — Pictures in the Hub and in a raid, from the eyes and from outside.
+- **Recorded voices** — `-Raid bots -RaidSeed 6 -Squad Timmy` and `Stalker` with tones as recordings: both
+  games played the same takes.
+- **Voice booth** — At phone size with a tone as the microphone: record, reload the page, and unpack the zip.
+
 ## Protocol 83 intermission, raids and bots (0.14.0)
 
 On December 24, 2026, two desktop games on one PC with scripted players. Nothing here was checked on two PCs,

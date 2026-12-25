@@ -60,7 +60,7 @@ namespace RetubedCoop
         // Alone. Follows somebody out of sight, strikes at a good moment and runs when he is looked at.
         internal enum Hunt { Follow, Strike, Flee }
         internal Hunt Hunting { get; private set; }
-        private float seenFor, goodFor, huntAt, moveAt;
+        private float seenFor, goodFor, huntAt, moveAt, whisperAt;
         internal int Strikes, Flights;
 
         private static bool Sees(Vector3 from, Vector3 to)
@@ -88,6 +88,7 @@ namespace RetubedCoop
             if (Hunting != Hunt.Flee && seenFor >= .5f && !(Hunting == Hunt.Strike && away < 5))
             {
                 Flights++;
+                BotVoice.Say(bot, "seen");
                 To(Hunt.Flee);
             }
             switch (Hunting)
@@ -113,10 +114,15 @@ namespace RetubedCoop
                         moveAt = now + 4;
                         mind.Goal = Hide(bot, preys, prey.Eye, away > 45 ? 30 : 20, away > 45 ? away : 40, false) ?? mind.Goal;
                     }
+                    if (away < 25 && now > whisperAt)
+                    {
+                        if (whisperAt > 0) BotVoice.Say(bot, "stalk");
+                        whisperAt = now + 20 + 20 * (float)random.NextDouble();
+                    }
                     bool unaware = Vector3.Angle(prey.Look, way) > 65;
                     bool alone = !preys.Any(p => p.Eye != prey.Eye && (p.Eye - prey.Eye).sqrMagnitude < 15 * 15);
                     goodFor = away < 42 && unaware && (prey.Weak || alone) ? goodFor + .2f : 0;
-                    if (goodFor >= 2 && now > huntAt + 8 && bot.Held) { goodFor = 0; Strikes++; bot.ShotsAtStrike = mind.Sprayed; To(Hunt.Strike); }
+                    if (goodFor >= 2 && now > huntAt + 8 && bot.Held) { goodFor = 0; Strikes++; bot.ShotsAtStrike = mind.Sprayed; To(Hunt.Strike); BotVoice.Say(bot, "strike"); }
                     break;
                 case Hunt.Strike:
                     mind.Walk = away < 9;
@@ -147,6 +153,7 @@ namespace RetubedCoop
             if (fighter == null) return false;
             var threat = fighter.Body.brain.MainThreat.lastSeenPosition;
             bool fresh = now >= helpAt;
+            if (fresh && now > helpAt + 6 && up.FirstOrDefault(m => m != fighter && !m.Body.brain.HasMainThreat) is { } comes) BotVoice.Say(comes, "help");
             if (fresh) helpAt = now + 1.5f;
             int side = 1;
             foreach (var bot in up)

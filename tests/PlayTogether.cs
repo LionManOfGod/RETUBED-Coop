@@ -214,15 +214,15 @@ static partial class Program
             Check(learned.Count(l => l.Who == who) == 3 && learned.Where(l => l.Who == who).SelectMany(l => l.Items).OrderBy(i => i).SequenceEqual(many),"a long list arrives whole");
         Console.WriteLine("PASS blueprints and waking blows reach everybody once");
         var guideSeen = new List<(int Who, GuideState State)>();
-        var guideAsked = new List<(int Who, byte Choice)>();
-        for (int i = 0; i < 3; i++) { int who = i; all[i].GuideShown += state => guideSeen.Add((who,state)); all[i].GuideAsked += choice => guideAsked.Add((who,choice)); }
-        var lesson = new GuideState { Line = 3, Count = 200, Down = true, Progress = 2500 };
+        var guideAsked = new List<(int Who, ulong From, byte Choice)>();
+        for (int i = 0; i < 3; i++) { int who = i; all[i].GuideShown += state => guideSeen.Add((who,state)); all[i].GuideAsked += (from,choice) => guideAsked.Add((who,from,choice)); }
+        var lesson = new GuideState { Line = 3, Count = 200, Down = true, Progress = 2500, Shirt = 1, For = ulong.MaxValue - 5 };
         host.PublishGuide(lesson);
         a.PublishGuide(lesson);
         Check(a.AskGuide(2) && !a.AskGuide(PoseSession.GuideChoices) && !host.AskGuide(1),"only guests ask, and only what exists");
         Run();
         Check(guideSeen.Count == 2 && guideSeen.Select(g => g.Who).OrderBy(w => w).SequenceEqual(new[] { 1, 2 }) && guideSeen.All(g => g.State.Equals(lesson)),"both guests see the host's guide once");
-        Check(guideAsked.Count == 1 && guideAsked[0] == (0,(byte)2),"the host hears a guest's choice once");
+        Check(guideAsked.Count == 1 && guideAsked[0] == (0,a.LocalId,(byte)2),"the host hears a guest's choice once");
         Console.WriteLine("PASS the guide does the same for everybody");
         var dressed = new List<(int Who, ulong From, byte[] Picture)>();
         for (int i = 0; i < 3; i++) { int who = i; all[i].ShirtChanged += (from,data) => dressed.Add((who,from,data)); }

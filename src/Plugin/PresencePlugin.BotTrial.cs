@@ -14,6 +14,31 @@ namespace RetubedCoop
         private float botClosest = float.MaxValue;
         private long botMoved;
         private int botShots, botScares, botPictures;
+        // A short tone for every line of every bot, in a zip as the recorder page makes it.
+        internal static void VoicesInTrial()
+        {
+            using var zip = new System.IO.Compression.ZipArchive(System.IO.File.Create(System.IO.Path.Combine(VoiceBank.Folder, "trial (1).zip")), System.IO.Compression.ZipArchiveMode.Create);
+            for (int kind = 0; kind < RaidBots.Kinds; kind++)
+                for (int number = 1; number <= RaidBots.StyleOf(kind).Most; number++)
+                    foreach (string line in BotVoice.Moments.Keys)
+                    {
+                        // One that falls back to another moment.
+                        if (line == "cut") continue;
+                        using var to = new System.IO.BinaryWriter(zip.CreateEntry("voices/" + BotVoice.Character(kind, number) + "/" + line + "-2.wav").Open());
+                        int count = 12000;
+                        to.Write(0x46464952); to.Write(36 + count * 2); to.Write(0x45564157);
+                        to.Write(0x20746d66); to.Write(16); to.Write((short)1); to.Write((short)1); to.Write(24000); to.Write(48000); to.Write((short)2); to.Write((short)16);
+                        to.Write(0x61746164); to.Write(count * 2);
+                        for (int i = 0; i < count; i++) to.Write((short)(8000 * Mathf.Sin(i * .1f)));
+                    }
+        }
+
+        private void VoicesHeard(int least)
+        {
+            RaidNeed(BotVoice.Heard.Count >= least, $"only {BotVoice.Heard.Count} recordings were played");
+            RaidPass($"heard {BotVoice.Said} recorded lines, {BotVoice.Heard.Count} different: {string.Join(" ", BotVoice.Heard)}");
+        }
+
         private void UpdateBotTrial(long now, RaidMode raid)
         {
             if (guest) { BotGuest(now); return; }
@@ -86,7 +111,7 @@ namespace RetubedCoop
                 raidStep = 6;
                 raidAt = now + 12000;
             }
-            else if (raidStep == 6 && now >= raidAt) { raidStep = 7; Debug.Log("[Bots] " + bots.State); FinishAloneTrial(); }
+            else if (raidStep == 6 && now >= raidAt) { raidStep = 7; Debug.Log("[Bots] " + bots.State); VoicesHeard(5); FinishAloneTrial(); }
         }
 
         // The host turns his back until he is shot at, and then looks at the Stalker.
@@ -145,6 +170,7 @@ namespace RetubedCoop
                 PortGameEvents.Shot -= CountBotShot;
                 raidStep = 15;
                 Debug.Log("[Bots] " + bots.State);
+                VoicesHeard(3);
                 FinishAloneTrial();
             }
         }
@@ -161,6 +187,7 @@ namespace RetubedCoop
             {
                 if (seen.Length < 1 || now < raidAt + 6000 || seen.Any(b => b.Figure == null)) return;
                 RaidNeed(seen.All(b => b.OwnShirt && b.Figure.Hands == 2), "a bot looks wrong here");
+                OwnBodyInTrial("raid");
                 RaidPass($"sees {seen.Length} bots in their shirts with hands on their guns");
                 raidStep = 2;
                 raidAt = now + 4000;
@@ -183,7 +210,7 @@ namespace RetubedCoop
                 raidStep = 3;
                 raidAt = now + 45000;
             }
-            else if (raidStep == 3 && now > raidAt) { raidStep = 4; FinishAloneTrial(); }
+            else if (raidStep == 3 && now > raidAt) { raidStep = 4; VoicesHeard(3); FinishAloneTrial(); }
         }
     }
 }

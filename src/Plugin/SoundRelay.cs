@@ -188,8 +188,17 @@ namespace RetubedCoop
             }, true);
         }
 
+        // Host: a bot plays a recording that every game has.
+        internal static void Speak(Sosig actor, string take)
+        {
+            if (active == null || active.guest || active.enemies == null || active.session.Tracks.Count == 0) return;
+            ulong id = active.enemies.IdOf(actor);
+            if (id != 0 && active.session.PublishSound(new SoundCue { Kind = CueKind.Voice, A = 1, Enemy = id, Part = 3, Speech = take }, true)) Sent++;
+        }
+
         private void Receive(ulong from, SoundCue cue)
         {
+            if (cue.Kind == CueKind.Voice) { if (guest && enemies != null) BotVoice.Hear(enemies.LimbOf(cue.Enemy, 3), cue.Speech); return; }
             if (cue.Kind == CueKind.Flash) { if (cue.Part >= 2) flash(from, cue.Part - 2, cue); return; }
             var id = new FMOD.GUID { Data1 = cue.A, Data2 = cue.B, Data3 = cue.C, Data4 = cue.D };
             var at = new Vector3(cue.X, cue.Y, cue.Z);
