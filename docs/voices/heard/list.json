@@ -3278,5 +3278,381 @@
   "text": "Nobody. And no chair, either.",
   "by": "",
   "seconds": 8.9
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-59be3e79ea.wav",
+  "text": "Lovely.",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-a97be3a8d6.wav",
+  "text": "Ow. Noted.",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-ed16128fd6.wav",
+  "text": "There goes the vest.",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-b2b79a1676.wav",
+  "text": "(a tired sigh)",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-eef72431df.wav",
+  "text": "Every single shift.",
+  "by": "",
+  "seconds": 4.0
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-f55568050a.wav",
+  "text": "That'll itch tomorrow.",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "warden-2",
+  "event": "death",
+  "file": "warden-2/death-b60f5e6fa7.wav",
+  "text": "Finally... a day off...",
+  "by": "",
+  "seconds": 3.8
+ },
+ {
+  "who": "warden-2",
+  "event": "death",
+  "file": "warden-2/death-7f2a8957e2.wav",
+  "text": "Two weeks... from my pension...",
+  "by": "",
+  "seconds": 3.6
+ },
+ {
+  "who": "warden-2",
+  "event": "death",
+  "file": "warden-2/death-38ee538b61.wav",
+  "text": "Someone... finish my coffee...",
+  "by": "",
+  "seconds": 3.9
+ },
+ {
+  "who": "warden-2",
+  "event": "spotted",
+  "file": "warden-2/spotted-c51d95d289.wav",
+  "text": "Here we go again.",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-2",
+  "event": "spotted",
+  "file": "warden-2/spotted-e89549ce8e.wav",
+  "text": "Oh look. Another one.",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "warden-2",
+  "event": "spotted",
+  "file": "warden-2/spotted-e71fa41593.wav",
+  "text": "There goes my break.",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "warden-2",
+  "event": "fight",
+  "file": "warden-2/fight-0cf8048edb.wav",
+  "text": "Any time you like, lads.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "warden-2",
+  "event": "fight",
+  "file": "warden-2/fight-e6a50dafdb.wav",
+  "text": "I've seen better aim.",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "warden-2",
+  "event": "fight",
+  "file": "warden-2/fight-9ccb37c2d2.wav",
+  "text": "My coffee's getting cold.",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "warden-2",
+  "event": "fight",
+  "file": "warden-2/fight-b58ed35364.wav",
+  "text": "Yes, yes, very scary.",
+  "by": "",
+  "seconds": 3.3
+ },
+ {
+  "who": "warden-2",
+  "event": "fight",
+  "file": "warden-2/fight-b0c6cfb245.wav",
+  "text": "Can we wrap this up?",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "warden-2",
+  "event": "friend-down",
+  "file": "warden-2/friend-down-7370a91c18.wav",
+  "text": "He still had my mug.",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "warden-2",
+  "event": "friend-down",
+  "file": "warden-2/friend-down-0d713136e1.wav",
+  "text": "Well, he's off early.",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-2",
+  "event": "friend-down",
+  "file": "warden-2/friend-down-31a33d324b.wav",
+  "text": "He owed me a night shift.",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "warden-2",
+  "event": "wander",
+  "file": "warden-2/wander-2c9a7348f5.wav",
+  "text": "Twenty years, and it's always corridors.",
+  "by": "",
+  "seconds": 5.7
+ },
+ {
+  "who": "warden-2",
+  "event": "wander",
+  "file": "warden-2/wander-d95365aa5f.wav",
+  "text": "I had a hot coffee once. Good times.",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "warden-2",
+  "event": "wander",
+  "file": "warden-2/wander-c3b61c305f.wav",
+  "text": "If anyone finds a chair, it's mine.",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "warden-2",
+  "event": "wander",
+  "file": "warden-2/wander-04d5692365.wav",
+  "text": "Four hours left. Not that I'm counting.",
+  "by": "",
+  "seconds": 4.2
+ },
+ {
+  "who": "warden-2",
+  "event": "stunned",
+  "file": "warden-2/stunned-8abdce1678.wav",
+  "text": "Oh, good. Two of everything.",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "warden-2",
+  "event": "stunned",
+  "file": "warden-2/stunned-e4314907ac.wav",
+  "text": "I need a coffee.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "warden-2",
+  "event": "broken",
+  "file": "warden-2/broken-842d6b645d.wav",
+  "text": "Well, that's not going back.",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "warden-2",
+  "event": "cut",
+  "file": "warden-2/cut-0640b49fe3.wav",
+  "text": "A knife. How old-fashioned.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "warden-2",
+  "event": "cut",
+  "file": "warden-2/cut-964b48386d.wav",
+  "text": "Mind the uniform.",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "warden-2",
+  "event": "suppressed",
+  "file": "warden-2/suppressed-d3a1dfb3af.wav",
+  "text": "He's awake, then.",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "warden-2",
+  "event": "suppressed",
+  "file": "warden-2/suppressed-02f8571ee6.wav",
+  "text": "Bit rude.",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "warden-2",
+  "event": "suppressed",
+  "file": "warden-2/suppressed-d43ae3d187.wav",
+  "text": "I'll just wait here.",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "warden-2",
+  "event": "reload",
+  "file": "warden-2/reload-f77cd9ee1e.wav",
+  "text": "Out. Give me a moment.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "warden-2",
+  "event": "reload",
+  "file": "warden-2/reload-8fa3225ee7.wav",
+  "text": "Empty. Like my cup.",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "warden-2",
+  "event": "reload",
+  "file": "warden-2/reload-ed9ab4ef65.wav",
+  "text": "Hold on. New mag.",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "warden-2",
+  "event": "lost-gun",
+  "file": "warden-2/lost-gun-196ccad01a.wav",
+  "text": "Dropped it. Wonderful.",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-2",
+  "event": "lost-gun",
+  "file": "warden-2/lost-gun-475542c155.wav",
+  "text": "There goes the rifle. Again.",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "warden-2",
+  "event": "got-one",
+  "file": "warden-2/got-one-419282253b.wav",
+  "text": "That's him sorted.",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "warden-2",
+  "event": "got-one",
+  "file": "warden-2/got-one-220b983d1d.wav",
+  "text": "Down he goes. Kettle on.",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "warden-2",
+  "event": "help",
+  "file": "warden-2/help-e0e9764d77.wav",
+  "text": "Fine. I'll go round the side.",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "warden-2",
+  "event": "help",
+  "file": "warden-2/help-fa9f6d66e8.wav",
+  "text": "Hold on, I'm coming. Slowly.",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "warden-2",
+  "event": "door",
+  "file": "warden-2/door-aab4639cfb.wav",
+  "text": "Door number nine thousand.",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-2",
+  "event": "door",
+  "file": "warden-2/door-bc7034fdda.wav",
+  "text": "Usual places. Try to look awake.",
+  "by": "",
+  "seconds": 3.4
+ },
+ {
+  "who": "warden-2",
+  "event": "breach",
+  "file": "warden-2/breach-45440472f0.wav",
+  "text": "In we go. Hooray.",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "warden-2",
+  "event": "breach",
+  "file": "warden-2/breach-b1ada388af.wav",
+  "text": "After you. No? Fine.",
+  "by": "",
+  "seconds": 3.5
+ },
+ {
+  "who": "warden-2",
+  "event": "clear",
+  "file": "warden-2/clear-3c2c30a372.wav",
+  "text": "Empty. My favorite kind.",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "warden-2",
+  "event": "clear",
+  "file": "warden-2/clear-2643b1162c.wav",
+  "text": "Nobody. Not even a kettle.",
+  "by": "",
+  "seconds": 3.1
  }
 ]
