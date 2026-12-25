@@ -670,5 +670,853 @@
   "text": "Room secure.",
   "by": "",
   "seconds": 1.4
+ },
+ {
+  "who": "timmy-1",
+  "event": "pain",
+  "file": "timmy-1/pain-425b22c6d7.wav",
+  "text": "Ow!",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "timmy-1",
+  "event": "pain",
+  "file": "timmy-1/pain-802501ee1b.wav",
+  "text": "Ow, ow, ow!",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "timmy-1",
+  "event": "pain",
+  "file": "timmy-1/pain-a1dbe6a048.wav",
+  "text": "That really hurt!",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "timmy-1",
+  "event": "pain",
+  "file": "timmy-1/pain-1e0becdb84.wav",
+  "text": "Not the bun!",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "timmy-1",
+  "event": "pain",
+  "file": "timmy-1/pain-490087cfb3.wav",
+  "text": "(a yelp)",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "timmy-1",
+  "event": "pain",
+  "file": "timmy-1/pain-e084b08100.wav",
+  "text": "I'm hit! I'm hit!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "timmy-1",
+  "event": "death",
+  "file": "timmy-1/death-c928e16ef3.wav",
+  "text": "Tell my mom... I was brave...",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "timmy-1",
+  "event": "death",
+  "file": "timmy-1/death-d5d5b17c93.wav",
+  "text": "I didn't even want to come...",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "timmy-1",
+  "event": "death",
+  "file": "timmy-1/death-65eb50eb81.wav",
+  "text": "(a long, silly death scream)",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "timmy-1",
+  "event": "spotted",
+  "file": "timmy-1/spotted-18d668419b.wav",
+  "text": "There! There! There!",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "timmy-1",
+  "event": "spotted",
+  "file": "timmy-1/spotted-94b5ab0de3.wav",
+  "text": "Somebody's here!",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "timmy-1",
+  "event": "spotted",
+  "file": "timmy-1/spotted-3620c0a187.wav",
+  "text": "Oh no, a real one!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-1",
+  "event": "fight",
+  "file": "timmy-1/fight-b7876f522d.wav",
+  "text": "Am I hitting anything?",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-1",
+  "event": "fight",
+  "file": "timmy-1/fight-697df04109.wav",
+  "text": "Take that! And that!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "timmy-1",
+  "event": "fight",
+  "file": "timmy-1/fight-65cb841f53.wav",
+  "text": "Why won't he fall over?",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "timmy-1",
+  "event": "fight",
+  "file": "timmy-1/fight-fb10e0c7b3.wav",
+  "text": "I'm doing it! I'm doing it!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "timmy-1",
+  "event": "fight",
+  "file": "timmy-1/fight-c0f93146b9.wav",
+  "text": "Go away, go away!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-1",
+  "event": "friend-down",
+  "file": "timmy-1/friend-down-599cc620fc.wav",
+  "text": "Timmy! No!",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "timmy-1",
+  "event": "friend-down",
+  "file": "timmy-1/friend-down-ff7c9c118a.wav",
+  "text": "They got Timmy! The other one!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-1",
+  "event": "friend-down",
+  "file": "timmy-1/friend-down-60ff7a4199.wav",
+  "text": "Is he sleeping?",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "timmy-1",
+  "event": "run",
+  "file": "timmy-1/run-c5a0536973.wav",
+  "text": "Run! Run! Run!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "timmy-1",
+  "event": "run",
+  "file": "timmy-1/run-4e0874fb58.wav",
+  "text": "Nope, nope, nope!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "timmy-1",
+  "event": "run",
+  "file": "timmy-1/run-06e49fab4b.wav",
+  "text": "Every Timmy for himself!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-1",
+  "event": "run",
+  "file": "timmy-1/run-480ee0d9a2.wav",
+  "text": "(a long scream while running)",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-1",
+  "event": "wander",
+  "file": "timmy-1/wander-074e35a72e.wav",
+  "text": "Are we lost? I think we're lost.",
+  "by": "",
+  "seconds": 3.1
+ },
+ {
+  "who": "timmy-1",
+  "event": "wander",
+  "file": "timmy-1/wander-4b6f28395b.wav",
+  "text": "Does anybody else smell mustard?",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "timmy-1",
+  "event": "wander",
+  "file": "timmy-1/wander-b7d8e36bc9.wav",
+  "text": "My mom packed me two magazines.",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "timmy-1",
+  "event": "wander",
+  "file": "timmy-1/wander-45ad6ce7b0.wav",
+  "text": "I spy with my little eye... a wall.",
+  "by": "",
+  "seconds": 3.6
+ },
+ {
+  "who": "timmy-1",
+  "event": "stunned",
+  "file": "timmy-1/stunned-a709ba41b0.wav",
+  "text": "Why are there two of you?",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "timmy-1",
+  "event": "stunned",
+  "file": "timmy-1/stunned-d372b167a9.wav",
+  "text": "Is it bedtime?",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-1",
+  "event": "stunned",
+  "file": "timmy-1/stunned-c9731f2563.wav",
+  "text": "are you my mom",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-1",
+  "event": "stunned",
+  "file": "timmy-1/stunned-08d540a1c4.wav",
+  "text": "mooom",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "timmy-1",
+  "event": "stunned",
+  "file": "timmy-1/stunned-7ebc3b274d.wav",
+  "text": "I would like a glass of milk",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "timmy-1",
+  "event": "broken",
+  "file": "timmy-1/broken-7c918ad5f5.wav",
+  "text": "That's not supposed to bend!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "timmy-1",
+  "event": "broken",
+  "file": "timmy-1/broken-01edc85201.wav",
+  "text": "I need that part!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "timmy-1",
+  "event": "cut",
+  "file": "timmy-1/cut-84f1dd652e.wav",
+  "text": "He's slicing me!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "timmy-1",
+  "event": "cut",
+  "file": "timmy-1/cut-611a6cbd3f.wav",
+  "text": "I'm not sandwich meat!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-1",
+  "event": "suppressed",
+  "file": "timmy-1/suppressed-503b4a4901.wav",
+  "text": "Stop shooting at me!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-1",
+  "event": "suppressed",
+  "file": "timmy-1/suppressed-580e6f4808.wav",
+  "text": "I want to go home!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "timmy-1",
+  "event": "suppressed",
+  "file": "timmy-1/suppressed-21681251b6.wav",
+  "text": "They're everywhere!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "timmy-1",
+  "event": "reload",
+  "file": "timmy-1/reload-43da39624c.wav",
+  "text": "It's empty! Again!",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "timmy-1",
+  "event": "reload",
+  "file": "timmy-1/reload-b67dad9be4.wav",
+  "text": "How does this go in?",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "timmy-1",
+  "event": "reload",
+  "file": "timmy-1/reload-f97b20924c.wav",
+  "text": "Wait, wait, not yet!",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "timmy-1",
+  "event": "lost-gun",
+  "file": "timmy-1/lost-gun-f1152736c1.wav",
+  "text": "Where did it go?",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "timmy-1",
+  "event": "lost-gun",
+  "file": "timmy-1/lost-gun-df1713b05b.wav",
+  "text": "Time out! I dropped it!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "timmy-1",
+  "event": "got-one",
+  "file": "timmy-1/got-one-ea43be2592.wav",
+  "text": "I got one! Did you see that?",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "timmy-1",
+  "event": "got-one",
+  "file": "timmy-1/got-one-bde83fd531.wav",
+  "text": "Sorry! Sorry!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "timmy-1",
+  "event": "door",
+  "file": "timmy-1/door-a789f5ef8a.wav",
+  "text": "You open it. No, you open it.",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-1",
+  "event": "door",
+  "file": "timmy-1/door-0055d7364b.wav",
+  "text": "Okay, on three. Is it three or go?",
+  "by": "",
+  "seconds": 4.7
+ },
+ {
+  "who": "timmy-1",
+  "event": "noise",
+  "file": "timmy-1/noise-0b450e4470.wav",
+  "text": "What was that? Shoot it!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-1",
+  "event": "noise",
+  "file": "timmy-1/noise-15bb6d0db5.wav",
+  "text": "Something's in there!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "timmy-1",
+  "event": "breach",
+  "file": "timmy-1/breach-afc931a45a.wav",
+  "text": "Go, go... you go!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "timmy-1",
+  "event": "breach",
+  "file": "timmy-1/breach-5f91bc9cae.wav",
+  "text": "Please be empty, please be empty!",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "timmy-1",
+  "event": "clear",
+  "file": "timmy-1/clear-964ad67b0e.wav",
+  "text": "We did it! We beat the room!",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "timmy-1",
+  "event": "clear",
+  "file": "timmy-1/clear-6891c6c2c6.wav",
+  "text": "Clear! I think. Is it?",
+  "by": "",
+  "seconds": 3.7
+ },
+ {
+  "who": "timmy-1",
+  "event": "clear",
+  "file": "timmy-1/clear-b2737be851.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "breaker-2",
+  "event": "pain",
+  "file": "breaker-2/pain-b7d3271183.wav",
+  "text": "(an angry growl)",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "breaker-2",
+  "event": "pain",
+  "file": "breaker-2/pain-f625ba328a.wav",
+  "text": "Is that all?",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "breaker-2",
+  "event": "pain",
+  "file": "breaker-2/pain-b789235b99.wav",
+  "text": "Do it again!",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "breaker-2",
+  "event": "pain",
+  "file": "breaker-2/pain-944c666bbc.wav",
+  "text": "(a roar)",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "breaker-2",
+  "event": "pain",
+  "file": "breaker-2/pain-9786306fd3.wav",
+  "text": "That tickles!",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "breaker-2",
+  "event": "pain",
+  "file": "breaker-2/pain-fd7a071ef0.wav",
+  "text": "You'll pay for that!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "breaker-2",
+  "event": "death",
+  "file": "breaker-2/death-402479afe0.wav",
+  "text": "Worth it...",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "breaker-2",
+  "event": "death",
+  "file": "breaker-2/death-3890c9b36b.wav",
+  "text": "(a roar that fades out)",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "breaker-2",
+  "event": "death",
+  "file": "breaker-2/death-c78ecd0407.wav",
+  "text": "See you... in the grill...",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "breaker-2",
+  "event": "spotted",
+  "file": "breaker-2/spotted-6eef21a593.wav",
+  "text": "Found one!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "breaker-2",
+  "event": "spotted",
+  "file": "breaker-2/spotted-322c469ef9.wav",
+  "text": "Fresh meat!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "breaker-2",
+  "event": "spotted",
+  "file": "breaker-2/spotted-4c4dbb4b0f.wav",
+  "text": "Get him!",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "breaker-2",
+  "event": "fight",
+  "file": "breaker-2/fight-08ffcdb404.wav",
+  "text": "Come on out!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "breaker-2",
+  "event": "fight",
+  "file": "breaker-2/fight-57ba666e5b.wav",
+  "text": "Push! Push!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "breaker-2",
+  "event": "fight",
+  "file": "breaker-2/fight-70c024965d.wav",
+  "text": "Is that the best you've got?",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "breaker-2",
+  "event": "fight",
+  "file": "breaker-2/fight-9293ed9637.wav",
+  "text": "Louder!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "breaker-2",
+  "event": "fight",
+  "file": "breaker-2/fight-a3bbb05aff.wav",
+  "text": "Nowhere to run!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "breaker-2",
+  "event": "friend-down",
+  "file": "breaker-2/friend-down-f5713e8e81.wav",
+  "text": "You'll pay for him!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "breaker-2",
+  "event": "friend-down",
+  "file": "breaker-2/friend-down-a138e538b9.wav",
+  "text": "He was my favorite!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "breaker-2",
+  "event": "friend-down",
+  "file": "breaker-2/friend-down-5772d64ad4.wav",
+  "text": "One less to share with!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "breaker-2",
+  "event": "wander",
+  "file": "breaker-2/wander-22fd728723.wav",
+  "text": "I'm bored. Find me a door.",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "breaker-2",
+  "event": "wander",
+  "file": "breaker-2/wander-d781e910a4.wav",
+  "text": "Who wants to bet on the next room?",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "breaker-2",
+  "event": "wander",
+  "file": "breaker-2/wander-147bc7193c.wav",
+  "text": "This place needs more holes.",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "breaker-2",
+  "event": "wander",
+  "file": "breaker-2/wander-e093a470fc.wav",
+  "text": "Anybody home?",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "breaker-2",
+  "event": "stunned",
+  "file": "breaker-2/stunned-fe01ebdef1.wav",
+  "text": "Whoa. Good one.",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "breaker-2",
+  "event": "stunned",
+  "file": "breaker-2/stunned-5b71ac369b.wav",
+  "text": "Who turned the room?",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "breaker-2",
+  "event": "stunned",
+  "file": "breaker-2/stunned-09588c5769.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "breaker-2",
+  "event": "broken",
+  "file": "breaker-2/broken-b337d8c799.wav",
+  "text": "I've got more where that came from!",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "breaker-2",
+  "event": "broken",
+  "file": "breaker-2/broken-8c96f8cbe1.wav",
+  "text": "(a loud scream of rage)",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "breaker-2",
+  "event": "cut",
+  "file": "breaker-2/cut-38c6bc45d4.wav",
+  "text": "Mine's bigger!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "breaker-2",
+  "event": "cut",
+  "file": "breaker-2/cut-4bbe1931c5.wav",
+  "text": "Get that out of me!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "breaker-2",
+  "event": "suppressed",
+  "file": "breaker-2/suppressed-e4275b5345.wav",
+  "text": "You missed!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-2",
+  "event": "suppressed",
+  "file": "breaker-2/suppressed-28eda38ecf.wav",
+  "text": "More! More!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "breaker-2",
+  "event": "suppressed",
+  "file": "breaker-2/suppressed-7b403668e4.wav",
+  "text": "Now I'm awake!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "breaker-2",
+  "event": "reload",
+  "file": "breaker-2/reload-eeb8b6ca3a.wav",
+  "text": "Don't go anywhere!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "breaker-2",
+  "event": "reload",
+  "file": "breaker-2/reload-9f1d6a5bcb.wav",
+  "text": "Seconds!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "breaker-2",
+  "event": "reload",
+  "file": "breaker-2/reload-f3dd7d4379.wav",
+  "text": "Feeding her!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-2",
+  "event": "lost-gun",
+  "file": "breaker-2/lost-gun-f8a744a404.wav",
+  "text": "I don't need it!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "breaker-2",
+  "event": "lost-gun",
+  "file": "breaker-2/lost-gun-6e282825a3.wav",
+  "text": "Fists, then!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "breaker-2",
+  "event": "got-one",
+  "file": "breaker-2/got-one-2939214447.wav",
+  "text": "Next!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-2",
+  "event": "got-one",
+  "file": "breaker-2/got-one-2e62b6dadf.wav",
+  "text": "Stay down!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "breaker-2",
+  "event": "got-one",
+  "file": "breaker-2/got-one-4f263990d9.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "breaker-2",
+  "event": "help",
+  "file": "breaker-2/help-72006b717b.wav",
+  "text": "Leave some for me!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "breaker-2",
+  "event": "help",
+  "file": "breaker-2/help-488fe4cc0e.wav",
+  "text": "Coming in!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "breaker-2",
+  "event": "door",
+  "file": "breaker-2/door-619d14a46c.wav",
+  "text": "Ooh, a door!",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "breaker-2",
+  "event": "door",
+  "file": "breaker-2/door-61b0022601.wav",
+  "text": "Stand back.",
+  "by": "",
+  "seconds": 3.3
+ },
+ {
+  "who": "breaker-2",
+  "event": "breach",
+  "file": "breaker-2/breach-444cf7136f.wav",
+  "text": "Knock knock!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "breaker-2",
+  "event": "breach",
+  "file": "breaker-2/breach-813120d352.wav",
+  "text": "Party time!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-2",
+  "event": "clear",
+  "file": "breaker-2/clear-4598b9b0bd.wav",
+  "text": "Boring!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "breaker-2",
+  "event": "clear",
+  "file": "breaker-2/clear-affe199dad.wav",
+  "text": "Nobody? Come on!",
+  "by": "",
+  "seconds": 2.8
  }
 ]

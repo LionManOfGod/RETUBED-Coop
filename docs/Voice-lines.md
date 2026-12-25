@@ -65,10 +65,9 @@ Every moment can have up to **20 recordings** for each character. One is enough.
 
 Scared beginners. They talk too much, panic at every sound and hold the trigger down.
 
-- **Timmy 1:** The one who thinks he is in charge. Bossy, until something moves.
-- **Timmy 2:** Cheerful and hopeful. Sure that it will go well this time.
-- **Timmy 3:** Complains about everything: his feet, the smell, the pay.
-- **Timmy 4:** Quiet and jumpy. Whispers, then suddenly screams.
+### Timmy 1
+
+The one who thinks he is in charge. Bossy, until something moves.
 
 **Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
 
@@ -176,14 +175,344 @@ Scared beginners. They talk too much, panic at every sound and hold the trigger 
 1. We did it! We beat the room!
 2. Clear! I think. Is it?
 
+### Timmy 2
+
+Cheerful and hopeful. Sure that it will go well this time.
+
+**Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
+
+1. Oof! Still smiling!
+2. Ooh! That's a big one!
+3. I'm okay! I'm okay!
+4. (a hiccup, then a giggle)
+5. Ouch! Good shot, though!
+6. Just a little mustard!
+
+**Dies.** His last words. Cuts off anything else he says.
+
+1. Best day... ever...
+2. I think... I nearly won...
+3. Somebody... feed my goldfish...
+
+**Dazed.** A blow to the head or a flash has knocked him silly.
+
+1. Ooh, pretty lights!
+2. Hello, little birdies!
+
+**Something breaks.** A joint, his back or his neck breaks, or a part comes off.
+
+1. Grandma can sew that back!
+2. Ooh! I didn't know it did that!
+
+**Stabbed or cut.** A blade goes in.
+
+1. Oh! That's a very sharp hug!
+2. Wow, cold! Cold, cold!
+
+**Sees an enemy.** He notices a player or another squad and the fight starts.
+
+1. Oh, hi! I mean, bang!
+2. Yay, it's starting!
+3. Look, team! A visitor!
+
+**While fighting.** Now and then during a fight. One of the squad at a time.
+
+1. We're so good at this!
+2. Nearly got him that time!
+3. Go, team Timmy!
+4. This is my lucky sock day!
+5. Good try, me!
+
+**Under fire.** Bullets fly past close by.
+
+1. Missed me! Thank you!
+2. Ooh, they whistle!
+3. Lucky sock, lucky sock!
+
+**Reloads.** He puts in a new magazine.
+
+1. All gone! More, please!
+2. New bullets! I love new bullets!
+3. This one's the lucky one!
+
+**Loses his gun.** The gun falls or is knocked out of his hands.
+
+1. Whoops! Butterfingers!
+2. It'll come back! It always does!
+
+**A friend falls.** Somebody in his own squad has just been killed near him.
+
+1. You did great, buddy!
+2. He can have my sticker!
+3. Don't worry, we'll win it for you!
+
+**Brings somebody down.** He has just put a player on the ground.
+
+1. Grandma will be so proud!
+2. Yay! Good game! Good game!
+
+**Runs away.** He gets frightened and runs.
+
+1. We're winning... over there!
+2. Happy thoughts! Happy thoughts!
+3. It's just a little jog!
+4. Don't fail me now, lucky sock!
+
+**Walks around.** Nothing is going on. About every half minute, one of them talks. Longer lines are fine here.
+
+1. I've got a really good feeling about today.
+2. When we win, I'm buying everybody a balloon.
+3. I wore my lucky sock. Just the one.
+4. We only lost nine times. Ten is our number!
+
+**Lines up at a door.** They take their places at a closed door. Quiet.
+
+1. Ooh, maybe it's a surprise party.
+2. Lucky sock says this is the good one.
+
+**Hears something.** They hear a sound behind the door, and then shoot through it.
+
+1. Someone's home! Say hello, everybody!
+2. Ooh, I heard a friend! Fire!
+
+**Goes in.** The door is open, and they go in.
+
+1. Here we go! Big smiles!
+2. Hello, room! It's us!
+
+**The room is empty.** They are through the door and nobody is there.
+
+1. Nobody here! That's a win!
+2. Empty! Sticker for everybody!
+
+### Timmy 3
+
+Complains about everything: his feet, the smell, the pay.
+
+**Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
+
+1. Oh, great. Just great.
+2. Right in my bad side!
+3. I just washed this!
+4. (a long, fed-up groan)
+5. They don't pay me for this!
+6. Ow! And my feet hurt too!
+
+**Dies.** His last words. Cuts off anything else he says.
+
+1. They still... owe me... for Tuesday...
+2. Finally... I can sit down...
+3. Worst job... I ever had...
+
+**Dazed.** A blow to the head or a flash has knocked him silly.
+
+1. Now my head hurts as well.
+2. Stop spinning. I hate spinning.
+
+**Something breaks.** A joint, his back or his neck breaks, or a part comes off.
+
+1. Oh, now that's broken too!
+2. And who's paying for this?
+
+**Stabbed or cut.** A blade goes in.
+
+1. That knife isn't even clean!
+2. You put a hole in my good shirt!
+
+**Sees an enemy.** He notices a player or another squad and the fight starts.
+
+1. Oh, not now!
+2. I was about to sit down!
+3. Ugh. There's one.
+
+**While fighting.** Now and then during a fight. One of the squad at a time.
+
+1. This gun smells funny!
+2. Too loud! It's all too loud!
+3. Can we do this sitting down?
+4. I want a raise!
+5. My finger's getting tired!
+
+**Under fire.** Bullets fly past close by.
+
+1. Do you mind?
+2. That was nearly my ear!
+3. I'm telling the boss about this!
+
+**Reloads.** He puts in a new magazine.
+
+1. Empty. Of course it's empty.
+2. Who packed these? They're all sticky!
+3. Now I have to reload. Typical.
+
+**Loses his gun.** The gun falls or is knocked out of his hands.
+
+1. Now I have to bend down!
+2. Fine! It was too heavy anyway!
+
+**A friend falls.** Somebody in his own squad has just been killed near him.
+
+1. Great, now I carry his bag!
+2. He gets to lie down?
+3. Now who do I complain to?
+
+**Brings somebody down.** He has just put a player on the ground.
+
+1. Do I get paid extra for that?
+2. There. Can I sit down now?
+
+**Runs away.** He gets frightened and runs.
+
+1. That's it, I quit!
+2. Not in these boots!
+3. I don't get paid to stay!
+4. Ow, my feet! Ow, my feet!
+
+**Walks around.** Nothing is going on. About every half minute, one of them talks. Longer lines are fine here.
+
+1. These boots are two sizes too small.
+2. It smells like old onions in here.
+3. They pay us in ketchup. I don't even like ketchup.
+4. Is it lunch yet? It should be lunch.
+
+**Lines up at a door.** They take their places at a closed door. Quiet.
+
+1. Why do I always stand on the smelly side?
+2. Another door. My feet are killing me.
+
+**Hears something.** They hear a sound behind the door, and then shoot through it.
+
+1. Oi! Keep it down in there!
+2. Somebody's making a racket. Make it stop!
+
+**Goes in.** The door is open, and they go in.
+
+1. Fine, fine, I'm going!
+2. This had better have a chair!
+
+**The room is empty.** They are through the door and nobody is there.
+
+1. All that, and it's empty!
+2. Nobody. And no chair, either.
+
+### Timmy 4
+
+Quiet and jumpy. Whispers, then suddenly screams.
+
+**Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
+
+1. (a tiny squeak)
+2. Eep!
+3. It got me... IT GOT ME!
+4. Oh. Oh no. OH NO!
+5. Mustard... that's MY mustard!
+6. Please don't... OW!
+
+**Dies.** His last words. Cuts off anything else he says.
+
+1. It's... so quiet now...
+2. It was... the shadows...
+3. Shh... I'm hiding...
+
+**Dazed.** A blow to the head or a flash has knocked him silly.
+
+1. Who said that? Was that me?
+2. The walls are whispering...
+
+**Something breaks.** A joint, his back or his neck breaks, or a part comes off.
+
+1. Something snapped... I SNAPPED!
+2. I heard a crack... I AM THE CRACK!
+
+**Stabbed or cut.** A blade goes in.
+
+1. It's in me... IT'S IN ME!
+2. Cold... sharp... GET IT OUT!
+
+**Sees an enemy.** He notices a player or another squad and the fight starts.
+
+1. Um... guys? GUYS!
+2. It moved. IT MOVED!
+3. He's looking at me!
+
+**While fighting.** Now and then during a fight. One of the squad at a time.
+
+1. Don't look at me, don't look at me!
+2. Is it dead? IT'S NOT DEAD!
+3. My eyes are closed!
+4. Shh... shh... AAAH!
+5. I can't stop squeezing!
+
+**Under fire.** Bullets fly past close by.
+
+1. I'm small. I'm very small.
+2. Too close! TOO CLOSE!
+3. (a whimper with chattering teeth)
+
+**Reloads.** He puts in a new magazine.
+
+1. Click? Why did it go CLICK?
+2. Um... mine stopped working...
+3. New bullets... shaky hands...
+
+**Loses his gun.** The gun falls or is knocked out of his hands.
+
+1. It jumped! It JUMPED!
+2. Um... I don't have a gun anymore...
+
+**A friend falls.** Somebody in his own squad has just been killed near him.
+
+1. He stopped talking... WHY DID HE STOP?
+2. I'm next. I'm next, aren't I?
+3. Wake up... please... WAKE UP!
+
+**Brings somebody down.** He has just put a player on the ground.
+
+1. He fell... HE FELL! I only blinked!
+2. Is he pretending? He's pretending.
+
+**Runs away.** He gets frightened and runs.
+
+1. (fast, squeaky breathing)
+2. Don't follow me! DON'T FOLLOW ME!
+3. Hide... hide... HIDE!
+4. The shadows are chasing me!
+
+**Walks around.** Nothing is going on. About every half minute, one of them talks. Longer lines are fine here.
+
+1. Shh. That shadow wasn't there before.
+2. I counted us. I got one too many.
+3. If I whisper, they can't find me... right?
+4. Something touched me. Oh. It was my own hand.
+
+**Lines up at a door.** They take their places at a closed door. Quiet.
+
+1. What if the door opens us?
+2. Shh... I think the handle blinked.
+
+**Hears something.** They hear a sound behind the door, and then shoot through it.
+
+1. It breathed. THE DOOR BREATHED!
+2. Did you hear... THERE IT IS AGAIN!
+
+**Goes in.** The door is open, and they go in.
+
+1. Lights on, lights on, LIGHTS ON!
+2. I'm not looking... I'M GOING IN!
+
+**The room is empty.** They are through the door and nobody is there.
+
+1. Nobody... that's even worse...
+2. It's empty. Why is it so EMPTY?
+
 
 ## Warden
 
 Trained guards. Calm, short, over the radio. They never shout without a reason.
 
-- **Warden 1:** The leader. Gives orders in as few words as possible.
-- **Warden 2:** Dry and bored. Has done this a hundred times.
-- **Warden 3:** By the book. Reports everything.
+### Warden 1
+
+The leader. Gives orders in as few words as possible.
 
 **Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
 
@@ -284,14 +613,323 @@ Trained guards. Calm, short, over the radio. They never shout without a reason.
 1. Clear.
 2. Room secure.
 
+### Warden 2
+
+Dry and bored. Has done this a hundred times.
+
+**Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
+
+1. Lovely.
+2. Ow. Noted.
+3. There goes the vest.
+4. (a tired sigh)
+5. Every single shift.
+6. That'll itch tomorrow.
+
+**Dies.** His last words. Cuts off anything else he says.
+
+1. Finally... a day off...
+2. Two weeks... from my pension...
+3. Someone... finish my coffee...
+
+**Dazed.** A blow to the head or a flash has knocked him silly.
+
+1. Oh, good. Two of everything.
+2. I need a coffee.
+
+**Something breaks.** A joint, his back or his neck breaks, or a part comes off.
+
+1. Well, that's not going back.
+2. I was using that.
+
+**Stabbed or cut.** A blade goes in.
+
+1. A knife. How old-fashioned.
+2. Mind the uniform.
+
+**Sees an enemy.** He notices a player or another squad and the fight starts.
+
+1. Here we go again.
+2. Oh look. Another one.
+3. There goes my break.
+
+**While fighting.** Now and then during a fight. One of the squad at a time.
+
+1. Any time you like, lads.
+2. I've seen better aim.
+3. My coffee's getting cold.
+4. Yes, yes, very scary.
+5. Can we wrap this up?
+
+**Under fire.** Bullets fly past close by.
+
+1. He's awake, then.
+2. Bit rude.
+3. I'll just wait here.
+
+**Reloads.** He puts in a new magazine.
+
+1. Out. Give me a moment.
+2. Empty. Like my cup.
+3. Hold on. New mag.
+
+**Loses his gun.** The gun falls or is knocked out of his hands.
+
+1. Dropped it. Wonderful.
+2. There goes the rifle. Again.
+
+**A friend falls.** Somebody in his own squad has just been killed near him.
+
+1. He still had my mug.
+2. Well, he's off early.
+3. He owed me a night shift.
+
+**Brings somebody down.** He has just put a player on the ground.
+
+1. That's him sorted.
+2. Down he goes. Kettle on.
+
+**Comes to help.** Another one of the squad is fighting, and he moves in from the side.
+
+1. Fine. I'll go round the side.
+2. Hold on, I'm coming. Slowly.
+
+**Walks around.** Nothing is going on. About every half minute, one of them talks. Longer lines are fine here.
+
+1. Twenty years, and it's always corridors.
+2. I had a hot coffee once. Good times.
+3. If anyone finds a chair, it's mine.
+4. Four hours left. Not that I'm counting.
+
+**Lines up at a door.** They take their places at a closed door. Quiet.
+
+1. Door number nine thousand.
+2. Usual places. Try to look awake.
+
+**Goes in.** The door is open, and they go in.
+
+1. In we go. Hooray.
+2. After you. No? Fine.
+
+**The room is empty.** They are through the door and nobody is there.
+
+1. Empty. My favorite kind.
+2. Nobody. Not even a kettle.
+
+### Warden 3
+
+By the book. Reports everything.
+
+**Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
+
+1. Injury, minor.
+2. Reporting one hit.
+3. Correction. Two hits.
+4. (a stiff cough)
+5. Damage to bun. Logging it.
+6. Still fit for duty.
+
+**Dies.** His last words. Cuts off anything else he says.
+
+1. End... of report...
+2. Please file... my form...
+3. Requesting... permission... to fall...
+
+**Dazed.** A blow to the head or a flash has knocked him silly.
+
+1. Report... unclear. Say again?
+2. Which way is north, please?
+
+**Something breaks.** A joint, his back or his neck breaks, or a part comes off.
+
+1. Reporting one part missing.
+2. That is not regulation shape.
+
+**Stabbed or cut.** A blade goes in.
+
+1. Stab wound. One. Deep.
+2. Knives must be signed in!
+
+**Sees an enemy.** He notices a player or another squad and the fight starts.
+
+1. Reporting one intruder.
+2. Contact, no visitor badge.
+3. Control, we have company.
+
+**While fighting.** Now and then during a fight. One of the squad at a time.
+
+1. Shots fired. Many.
+2. Intruder still not cooperating.
+3. Aim, breathe, squeeze. Page four.
+4. Control, fight still in progress.
+5. Sir, you must sign in!
+
+**Under fire.** Bullets fly past close by.
+
+1. Incoming rounds. Lost count.
+2. Near miss. Logging it.
+3. Keeping head down, as trained.
+
+**Reloads.** He puts in a new magazine.
+
+1. Magazine empty. Replacing.
+2. Thirty used. Thirty more.
+3. Reload, step one. Step two.
+
+**Loses his gun.** The gun falls or is knocked out of his hands.
+
+1. Reporting one rifle, missing.
+2. I signed for that rifle!
+
+**A friend falls.** Somebody in his own squad has just been killed near him.
+
+1. Control, we are one short.
+2. Officer lost. Noting the time.
+3. His badge number was seven.
+
+**Brings somebody down.** He has just put a player on the ground.
+
+1. Intruder on the floor. Logged.
+2. Control, one arrest. Sort of.
+
+**Comes to help.** Another one of the squad is fighting, and he moves in from the side.
+
+1. Leaving my post to assist.
+2. Backup coming from the side, as planned.
+
+**Walks around.** Nothing is going on. About every half minute, one of them talks. Longer lines are fine here.
+
+1. Control, nothing to report. I repeat, nothing.
+2. That light is out. I'm writing that down.
+3. Patrol is two minutes late. I'll need a reason.
+4. Reminder: buns must be buttoned on duty.
+
+**Lines up at a door.** They take their places at a closed door. Quiet.
+
+1. Door closed. Team in position.
+2. Checklist. Door, yes. Team, yes.
+
+**Goes in.** The door is open, and they go in.
+
+1. Control, we are going in.
+2. Entry, by the numbers. One, two.
+
+**The room is empty.** They are through the door and nobody is there.
+
+1. Zero persons found. Room checked.
+2. All corners checked. All four.
+
 
 ## Breaker
 
 They kick the door in and enjoy it. Loud, rough, in gas masks.
 
-- **Breaker 1:** The loud one. Every sentence is a battle cry.
-- **Breaker 2:** Laughs at everything, also when he is hit.
-- **Breaker 3:** Deep and slow. Says little, means all of it.
+### Breaker 1
+
+The loud one. Every sentence is a battle cry.
+
+**Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
+
+1. PAIN IS BREAKFAST!
+2. HIT ME LIKE YOU MEAN IT!
+3. (a war cry, cut short)
+4. I'VE HAD WORSE FROM DOORS!
+5. MY MUSTARD IS WAR PAINT!
+6. RAAAH! NOT ENOUGH!
+
+**Dies.** His last words. Cuts off anything else he says.
+
+1. TELL THE DOORS... I WON!
+2. I DIE... LOUD!
+3. ONE... LAST... CHARGE...
+
+**Dazed.** A blow to the head or a flash has knocked him silly.
+
+1. WHO RANG THAT BELL?
+2. I'LL FIGHT ALL THREE OF YOU!
+
+**Something breaks.** A joint, his back or his neck breaks, or a part comes off.
+
+1. I'LL HIT YOU WITH THE LOOSE BIT!
+2. BREAK THE REST! I DARE YOU!
+
+**Stabbed or cut.** A blade goes in.
+
+1. YOU CALL THAT A KNIFE WOUND?
+2. I'LL KEEP THE BLADE! THANK YOU!
+
+**Sees an enemy.** He notices a player or another squad and the fight starts.
+
+1. ENEMY! GLORIOUS ENEMY!
+2. CHAAARGE!
+3. YOU! YES, YOU!
+
+**While fighting.** Now and then during a fight. One of the squad at a time.
+
+1. FOR THE BUN!
+2. TASTE MY BOOT!
+3. FORWARD! ALWAYS FORWARD!
+4. I EAT WALLS LIKE YOU!
+5. NO GRILL CAN HOLD ME!
+
+**Under fire.** Bullets fly past close by.
+
+1. BULLETS FEAR ME!
+2. SHOOT STRAIGHT, COWARD!
+3. I LOVE THAT SOUND!
+
+**Reloads.** He puts in a new magazine.
+
+1. EMPTY! FEED THE BEAST!
+2. MORE BULLETS! MORE GLORY!
+3. THE GUN IS HUNGRY!
+
+**Loses his gun.** The gun falls or is knocked out of his hands.
+
+1. THEN I'LL USE MY BOOT!
+2. GO, GUN! FIGHT WITHOUT ME!
+
+**A friend falls.** Somebody in his own squad has just been killed near him.
+
+1. SING FOR OUR BROTHER!
+2. I'LL BREAK TEN DOORS FOR HIM!
+3. HIS BOOTS WILL MARCH AGAIN!
+
+**Brings somebody down.** He has just put a player on the ground.
+
+1. VICTORY! VICTORY!
+2. FLATTER THAN A DOOR!
+
+**Comes to help.** Another one of the squad is fighting, and he moves in from the side.
+
+1. HOLD ON, BROTHER! I BRING BOOTS!
+2. ROUND THE SIDE! FOR GLORY!
+
+**Walks around.** Nothing is going on. About every half minute, one of them talks. Longer lines are fine here.
+
+1. I SMELL A DOOR! A BIG ONE!
+2. MY LEFT BOOT IS CALLED THUNDER!
+3. I AM WHISPERING! THIS IS WHISPERING!
+4. WHO WANTS TO MARCH LOUDER?
+
+**Lines up at a door.** They take their places at a closed door. Quiet.
+
+1. Thunder is ready! Is the door ready?
+2. Say goodbye to your hinges!
+
+**Goes in.** The door is open, and they go in.
+
+1. THUNDER SAYS HELLO!
+2. DOWN GOES THE DOOR! IN! IN!
+
+**The room is empty.** They are through the door and nobody is there.
+
+1. THE ROOM SURRENDERED!
+2. COWARDS! THEY HEARD MY BOOTS!
+
+### Breaker 2
+
+Laughs at everything, also when he is hit.
 
 **Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
 
@@ -392,119 +1030,333 @@ They kick the door in and enjoy it. Loud, rough, in gas masks.
 1. Boring!
 2. Nobody? Come on!
 
+### Breaker 3
+
+Deep and slow. Says little, means all of it.
+
+**Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
+
+1. No.
+2. Mosquito.
+3. (one deep, low hum)
+4. Mother hits harder.
+5. I felt that. Barely.
+6. Your turn is ending.
+
+**Dies.** His last words. Cuts off anything else he says.
+
+1. Good... fight.
+2. Now... I rest.
+3. Mother... I am coming home.
+
+**Dazed.** A blow to the head or a flash has knocked him silly.
+
+1. Hm. The floor is moving.
+2. Wait. I am... thinking.
+
+**Something breaks.** A joint, his back or his neck breaks, or a part comes off.
+
+1. I did not need it.
+2. Hm. That was attached.
+
+**Stabbed or cut.** A blade goes in.
+
+1. Small knife.
+2. You will want that back.
+
+**Sees an enemy.** He notices a player or another squad and the fight starts.
+
+1. You.
+2. There you are.
+3. Bad day for you.
+
+**While fighting.** Now and then during a fight. One of the squad at a time.
+
+1. I am not in a hurry.
+2. Stand still.
+3. You are small.
+4. Walls do not help.
+5. I keep coming.
+
+**Under fire.** Bullets fly past close by.
+
+1. Noisy flies.
+2. Rain.
+3. You waste metal.
+
+**Reloads.** He puts in a new magazine.
+
+1. Empty. Not for long.
+2. One moment. Then you.
+3. Empty again. Patience.
+
+**Loses his gun.** The gun falls or is knocked out of his hands.
+
+1. I have hands.
+2. Guns come. Guns go.
+
+**A friend falls.** Somebody in his own squad has just been killed near him.
+
+1. He was my friend.
+2. I will remember this.
+3. Sleep, little brother.
+
+**Brings somebody down.** He has just put a player on the ground.
+
+1. Told you.
+2. Lie there. Think.
+
+**Comes to help.** Another one of the squad is fighting, and he moves in from the side.
+
+1. Brother. I am here.
+2. I walk. You hold.
+
+**Walks around.** Nothing is going on. About every half minute, one of them talks. Longer lines are fine here.
+
+1. Mother makes good soup.
+2. Silence is nice. Keep it.
+3. I once met a strong door. I respect it still.
+4. I water my plant on Sundays. Its name is Little Tree.
+
+**Lines up at a door.** They take their places at a closed door. Quiet.
+
+1. Sorry, door.
+2. It is only wood.
+
+**Goes in.** The door is open, and they go in.
+
+1. We are inside now.
+2. Nobody leaves.
+
+**The room is empty.** They are through the door and nobody is there.
+
+1. Empty. Poor door.
+2. No one. I will wait.
+
 
 ## Magpie
 
 Two thieves. They are here for the loot and argue about it.
 
-- **Magpie 1:** The greedy one. Already counting the money.
-- **Magpie 2:** The nervous one. Wants to go home with what they have.
+### Magpie 1
+
+The greedy one. Already counting the money.
 
 **Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
 
-1. Ow! Hey!
-2. Watch the merchandise!
-3. (a squeal)
-4. Not my good side!
-5. Ow! Rude!
-6. I'm leaking!
+1. That's coming out of your pocket!
+2. Do you know what I'm worth?
+3. (a gasp, like seeing a big bill)
+4. You'll get a bill for that!
+5. Not the gold tooth!
+6. Ow! Ten coins for that!
 
 **Dies.** His last words. Cuts off anything else he says.
 
-1. My loot...
-2. Split it... without me...
-3. Oh, come on...
+1. Bury me... with the money...
+2. My boat... I never bought... my boat...
+3. Did we... at least... make a profit?
 
 **Dazed.** A blow to the head or a flash has knocked him silly.
 
-1. I see coins...
-2. What day is it?
+1. Forty, sixty... a hundred and banana...
+2. Who's holding my wallet?
 
 **Something breaks.** A joint, his back or his neck breaks, or a part comes off.
 
-1. That was expensive!
-2. Put it back! Put it back!
+1. That was my counting side!
+2. I'll sell you that piece!
 
 **Stabbed or cut.** A blade goes in.
 
-1. Hey! That's stealing... from me!
-2. Take it out! Take it out!
+1. Nice knife! How much?
+2. It's in me, so it's mine!
 
 **Sees an enemy.** He notices a player or another squad and the fight starts.
 
-1. Company!
-2. He's got nice stuff!
-3. Somebody's after our loot!
+1. Ooh! A walking wallet!
+2. Customer! Customer!
+3. Those boots are worth a fortune!
 
 **While fighting.** Now and then during a fight. One of the squad at a time.
 
-1. Don't hit his backpack!
-2. I call the gun!
-3. Just give us your things!
-4. You go first!
-5. This wasn't the plan!
+1. Not the helmet, I can sell that!
+2. Your money AND your life!
+3. Think of the boat!
+4. Every bullet costs me money!
+5. Hand over the watch!
 
 **Under fire.** Bullets fly past close by.
 
-1. Nothing's worth this!
-2. Heads down!
-3. He's wasting good bullets!
+1. Careful! That wall's worth money!
+2. You can't afford to hit me!
+3. Keep shooting, I'll sell the shells!
 
 **Reloads.** He puts in a new magazine.
 
-1. That was my good mag!
-2. Cover me, cover me!
-3. Reloading, don't look!
+1. Empty! There goes my profit!
+2. Another mag? They cost a fortune!
+3. Empty gun, empty wallet!
 
 **Loses his gun.** The gun falls or is knocked out of his hands.
 
-1. That was mine!
-2. Nobody touch that!
+1. I hadn't finished paying for that!
+2. Finder's fee! Finder's fee!
 
 **A friend falls.** Somebody in his own squad has just been killed near him.
 
-1. More for me... I mean, no!
-2. Partner? Partner!
-3. Who gets his half?
+1. I'll look after his share!
+2. He owed me twenty!
+3. A hundred percent for me? Oh. Oh no.
 
 **Brings somebody down.** He has just put a player on the ground.
 
-1. Dibs!
-2. Check his pockets!
+1. Ka-ching!
+2. Everything he's got is half price!
 
 **Runs away.** He gets frightened and runs.
 
-1. Time to go!
-2. Leave it! Leave it!
-3. I'm too rich to die!
-4. Back to the van!
+1. Save the money! Then me!
+2. I can't spend it if I'm dead!
+3. Sale's over! Shop's closed!
+4. Not my pockets! They're full!
 
 **Walks around.** Nothing is going on. About every half minute, one of them talks. Longer lines are fine here.
 
-1. Ooh, is that worth something?
-2. Sixty for me, forty for you.
-3. Check behind the crates.
-4. One more room. Just one more.
+1. Two more rooms and I can buy the boat.
+2. I counted the money again. It's still not enough.
+3. How much for that lamp, do you think?
+4. You carry it, I'll own it. That's teamwork.
 
 **Lines up at a door.** They take their places at a closed door. Quiet.
 
-1. Shh. I'll listen.
-2. Whatever's in there, I saw it first.
+1. I can smell gold behind this one.
+2. Locked doors mean good stuff. Get ready.
 
 **Hears something.** They hear a sound behind the door, and then shoot through it.
 
-1. That's not a chest!
-2. Somebody's in there with our stuff!
+1. Something's rattling! It'd better be coins!
+2. Hands off my treasure, whoever you are!
 
 **Goes in.** The door is open, and they go in.
 
-1. Grab everything!
-2. In and out, in and out!
+1. Mine! Mine! All mine!
+2. Open for business!
 
 **The room is empty.** They are through the door and nobody is there.
 
-1. Clear. Start looking.
-2. Finders keepers.
+1. No people. Just prices.
+2. All ours! Well, all mine.
+
+### Magpie 2
+
+The nervous one. Wants to go home with what they have.
+
+**Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
+
+1. I knew this would happen!
+2. (a shaky whine)
+3. I said let's go home!
+4. Ow! Take the bag, take it!
+5. Oh, that's bad, that's bad!
+6. I bruise easily!
+
+**Dies.** His last words. Cuts off anything else he says.
+
+1. I left... the soup on...
+2. We had... enough...
+3. Told you... one room... too many...
+
+**Dazed.** A blow to the head or a flash has knocked him silly.
+
+1. Are we home yet?
+2. Mittens? Is that you, kitty?
+
+**Something breaks.** A joint, his back or his neck breaks, or a part comes off.
+
+1. I can't go home like this!
+2. Oh no, oh no, that's off!
+
+**Stabbed or cut.** A blade goes in.
+
+1. You can have it all, just stop poking!
+2. I faint when I see mustard!
+
+**Sees an enemy.** He notices a player or another squad and the fight starts.
+
+1. I told you someone lived here!
+2. Oh no. He saw us!
+3. We were just leaving!
+
+**While fighting.** Now and then during a fight. One of the squad at a time.
+
+1. Can we give it back?
+2. Is it too late to say sorry?
+3. We've got enough! We've got enough!
+4. Who's going to feed my cat?
+5. Please just let us leave!
+
+**Under fire.** Bullets fly past close by.
+
+1. I'm too nervous for this!
+2. That one had my name on it!
+3. Home, home, I want my sofa!
+
+**Reloads.** He puts in a new magazine.
+
+1. I'm out! Oh, why am I out?
+2. Don't rush me, I'll drop it!
+3. Empty! Is that a sign? It's a sign!
+
+**Loses his gun.** The gun falls or is knocked out of his hands.
+
+1. Good! I never liked it!
+2. I'm not holding anything! See? See?
+
+**A friend falls.** Somebody in his own squad has just been killed near him.
+
+1. No, no, you had the van keys!
+2. I can't do this on my own!
+3. One more room, he said!
+
+**Brings somebody down.** He has just put a player on the ground.
+
+1. Oh no, is he all right?
+2. Quick, let's leave before he's up!
+
+**Runs away.** He gets frightened and runs.
+
+1. I'm going home! Right now!
+2. Keep the bag! Keep the bag!
+3. Mittens, I'm coming!
+4. I've got a cat! I've got a cat!
+
+**Walks around.** Nothing is going on. About every half minute, one of them talks. Longer lines are fine here.
+
+1. We've got a lamp and two spoons. Let's call it a night.
+2. Did I leave the stove on? I left the stove on.
+3. My cat gets worried if I'm late.
+4. What if the owner comes back?
+
+**Lines up at a door.** They take their places at a closed door. Quiet.
+
+1. We could just... not open it.
+2. Last one, all right? You promised.
+
+**Hears something.** They hear a sound behind the door, and then shoot through it.
+
+1. The owner's home! Shoot! No, sorry! Shoot!
+2. That was a footstep! I know footsteps!
+
+**Goes in.** The door is open, and they go in.
+
+1. Quick look, then home!
+2. Sorry! Sorry to bother you!
+
+**The room is empty.** They are through the door and nobody is there.
+
+1. Nobody. Good. Can we go now?
+2. Oh, thank goodness. It's empty.
 
 
 ## Stalker

@@ -246,7 +246,7 @@ function booth(c) {
     document.getElementById('send').disabled = !n;
   };
   for (const e of eventsOf(c)) {
-    const box = $('section', { className: 'event' }), list = $('div'), ideas = e.say[c.squad];
+    const box = $('section', { className: 'event' }), list = $('div'), ideas = (DATA.members[c.id] || {})[e.key] || e.say[c.squad];
     box.append($('h3', { textContent: e.title }, ...(e.first ? [$('span', { className: 'tag', textContent: 'First' })] : [])), $('p', { className: 'dim', textContent: e.when }), ...[others(c, e)].filter(Boolean), list);
     const add = n => {
       const key = slot(c, e, n), had = memory.get(key), text = $('input', { value: had ? had.text : ideas[n - 1] || '', placeholder: 'What do you say?', maxLength: 160 });

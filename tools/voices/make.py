@@ -1,4 +1,5 @@
-# Makes the script (docs/Voice-lines.md, docs/voices/script.html) and the recorder page (docs/voices/index.html) from lines.json.
+# Makes the script (docs/Voice-lines.md, docs/voices/script.html) and the recorder page (docs/voices/index.html) from lines.json
+# and members.json, which has the words of everybody in a squad who does not say the squad's own ones from lines.json.
 import json, os, re, sys, html
 here = os.path.dirname(os.path.abspath(sys.argv[0])); root = os.path.join(here, '..', '..')
 read = lambda *p: open(os.path.join(root, *p), encoding='utf-8').read()
@@ -10,6 +11,18 @@ for e in events:
     e['who'] = who(e)
     assert set(e['who']) == set(e['say']), e['key']
     for s, lines in e['say'].items(): assert len(lines) == e['takes'], (e['key'], s)
+path = os.path.join(here, 'members.json')
+data['members'] = members = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
+def says(s, i, e): return members.get(key(s, i), {}).get(e['key'], e['say'][s])
+def key(s, i): return s + (f'-{i + 1}' if squads[s]['count'] > 1 else '')
+for s, v in squads.items():
+    for i in range(v['count']):
+        own = members.get(key(s, i))
+        if own is None: continue
+        assert set(own) == {e['key'] for e in events if s in e['who']}, key(s, i)
+        for e in events:
+            if s in e['who']: assert len(own[e['key']]) == e['takes'] and all(t.strip() and len(t) <= 160 for t in own[e['key']]), (key(s, i), e['key'])
+assert set(members) <= {key(s, i) for s, v in squads.items() for i in range(v['count'])}
 # The plugin has to know every moment, and nothing may be missing here.
 bots = {e['key'] for e in events if e['who'] != ['guide']}
 assert bots == set(re.findall(r'\["([a-z-]+)"\] = new Moment', read('src', 'Plugin', 'BotVoice.cs')))
@@ -19,7 +32,6 @@ mine = lambda s: [e for e in events if s in e['who']]
 count = lambda s: sum(e['takes'] for e in mine(s))
 short = lambda s: sum(e['takes'] for e in mine(s) if e.get('first'))
 def names(s, i): return squads[s]['name'] + (f' {i + 1}' if squads[s]['count'] > 1 else '')
-def key(s, i): return s + (f'-{i + 1}' if squads[s]['count'] > 1 else '')
 
 md = ['# Voice lines', '', 'Made by `tools/voices/make.py` from `tools/voices/lines.json`. Change that file, not this one.', '',
       f'Every moment can have up to **{data["max"]} recordings** for each character. One is enough. The game picks one at random and never the same one twice in a row. A moment without a recording keeps the game\'s own voice, so nobody has to do all of them. The words are only suggestions.', '',
@@ -29,22 +41,24 @@ md += ['', '## What can be recorded', '', '| Moment | When it plays | Good numbe
 md += [f'| {"**" + e["title"] + "**" if e.get("first") else e["title"]} (`{e["key"]}`) | {e["when"]} | {e["takes"]} | {", ".join(squads[s]["name"] for s in e["who"])} |' for e in events]
 for s in squads:
     md += ['', f'## {squads[s]["name"]}', '', squads[s]['about'], '']
-    if squads[s]['count'] > 1: md += [f'- **{names(s, i)}:** {v}' for i, v in enumerate(squads[s]['voices'])] + ['']
-    for e in mine(s): md += [f'**{e["title"]}.** {e["when"]}', ''] + [f'{n}. {t}' for n, t in enumerate(e['say'][s], 1)] + ['']
+    for i, v in enumerate(squads[s]['voices']):
+        if squads[s]['count'] > 1: md += [f'### {names(s, i)}', '', v, '']
+        for e in mine(s): md += [f'**{e["title"]}.** {e["when"]}', ''] + [f'{n}. {t}' for n, t in enumerate(says(s, i, e), 1)] + ['']
 open(os.path.join(root, 'docs', 'Voice-lines.md'), 'w', encoding='utf-8', newline='\n').write('\n'.join(md).rstrip() + '\n')
 
 q = html.escape
 page = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voice lines</title><style>',
- ':root{color-scheme:light dark}body{font:17px/1.5 system-ui,sans-serif;max-width:44rem;margin:0 auto;padding:1rem 1.1rem 4rem}h1{line-height:1.15}h2{margin-top:2.6rem;border-top:3px solid #d99a00;padding-top:.7rem}h3{margin:1.6rem 0 .1rem}ol{margin:.4rem 0;padding-left:1.6rem}li{margin:.2rem 0}.w{opacity:.72;margin:0}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem .5rem .4rem 0;border-bottom:1px solid #8885}a{color:inherit}',
+ ':root{color-scheme:light dark}body{font:17px/1.5 system-ui,sans-serif;max-width:44rem;margin:0 auto;padding:1rem 1.1rem 4rem}h1{line-height:1.15}h2{margin-top:2.6rem;border-top:3px solid #d99a00;padding-top:.7rem}h3{margin:2rem 0 .1rem;font-size:1.35rem}h4{margin:1.6rem 0 .1rem}ol{margin:.4rem 0;padding-left:1.6rem}li{margin:.2rem 0}.w{opacity:.72;margin:0}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem .5rem .4rem 0;border-bottom:1px solid #8885}a{color:inherit}',
  '</style><h1>Voice lines</h1>',
  f'<p>Every moment can have up to <b>{data["max"]} recordings</b> per character, and one is enough. The game picks one at random. Without a recording the game\'s own voice stays. The words are suggestions: say it your way. A star marks the moments to do first.</p>',
  '<table><tr><th>Character<th>Suggested lines<th>First ones']
-page += [f'<tr><td><a href="#{s}">{names(s, i)}</a><td>{count(s)}<td>{short(s)}' for s in squads for i in range(squads[s]['count'])]
+page += [f'<tr><td><a href="#{key(s, i)}">{names(s, i)}</a><td>{count(s)}<td>{short(s)}' for s in squads for i in range(squads[s]['count'])]
 page += ['</table>']
 for s in squads:
     page += [f'<h2 id="{s}">{squads[s]["name"]}</h2><p>{q(squads[s]["about"])}</p>']
-    if squads[s]['count'] > 1: page += ['<ul>'] + [f'<li><b>{names(s, i)}:</b> {q(v)}' for i, v in enumerate(squads[s]['voices'])] + ['</ul>']
-    for e in mine(s): page += [f'<h3>{"★ " if e.get("first") else ""}{q(e["title"])}</h3><p class="w">{q(e["when"])}</p><ol>'] + [f'<li>{q(t)}' for t in e['say'][s]] + ['</ol>']
+    for i, v in enumerate(squads[s]['voices']):
+        if squads[s]['count'] > 1: page += [f'<h3 id="{key(s, i)}">{names(s, i)}</h3><p>{q(v)}</p>']
+        for e in mine(s): page += [f'<h4>{"★ " if e.get("first") else ""}{q(e["title"])}</h4><p class="w">{q(e["when"])}</p><ol>'] + [f'<li>{q(t)}' for t in says(s, i, e)] + ['</ol>']
 os.makedirs(os.path.join(root, 'docs', 'voices'), exist_ok=True)
 open(os.path.join(root, 'docs', 'voices', 'script.html'), 'w', encoding='utf-8', newline='\n').write('\n'.join(page) + '\n')
 source = open(os.path.join(here, 'recorder.html'), encoding='utf-8').read()
