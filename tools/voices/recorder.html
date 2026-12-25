@@ -42,7 +42,7 @@ footer>div{max-width:42rem;margin:0 auto;display:flex;gap:.7rem;align-items:cent
 </style>
 <div id="say" role="alert" hidden></div>
 <main id="page"></main>
-<footer id="foot" hidden><div><span id="sum"></span><button class="main" id="send">Send them</button></div></footer>
+<footer id="foot" hidden><div><span id="sum"></span><button id="share" hidden>Share</button><button class="main" id="send">Save file</button></div></footer>
 <script>
 const DATA = /*DATA*/null;
 const RATE = 24000, LONGEST = 20;
@@ -183,8 +183,15 @@ function pack(c) {
 const nameOf = () => { try { return localStorage.getItem('voice-name') || ''; } catch { return ''; } };
 const counted = c => eventsOf(c).reduce((n, e) => n + takesOf(c, e).length, 0);
 
+// Browsers inside other apps often cannot save files, and what is recorded there cannot be moved to a real one.
+const inApp = /FBAN|FBAV|FB_IAB|MessengerForiOS|Instagram|Discord|Snapchat|TikTok|musical_ly|Line\/|; wv\)/i.test(navigator.userAgent);
+const warn = () => { if (inApp) page.append($('section', { className: 'event' }, $('h3', { textContent: 'Open this page in Chrome or Safari first' }),
+  $('p', { textContent: 'You are inside another app, such as Messenger. You may not be able to save or send your recordings from here. Open the menu in the corner and choose "Open in browser", or copy the address into Chrome or Safari. Then start recording there.' }),
+  $('p', { className: 'dim', textContent: 'Already recorded here? Those lines are only in this app. Try Share or Save file before you leave.' }))); };
+
 function home() {
   now && now.stop(); quiet(); foot.hidden = true; page.replaceChildren(); scrollTo(0, 0);
+  warn();
   page.append($('h1', { textContent: 'Hot dog voice booth' }),
     $('p', { textContent: 'Lend your voice to a talking hot dog in H3VR2 RETUBED Multiplayer, a free fan-made game mod. Pick your character, tap record and act it out. Any phone, computer or headset browser works.' }),
     $('p', { className: 'dim small', textContent: 'Nothing is uploaded. Your recordings stay on this device until you send them yourself. What you send may go into the mod, where anybody can hear it. Children, please ask a parent first.' }));
@@ -203,6 +210,7 @@ function booth(c) {
   const name = $('input', { value: nameOf(), placeholder: 'Name for the credits (optional)', maxLength: 40 });
   name.setAttribute('aria-label', 'Name for the credits, optional');
   name.oninput = () => { try { localStorage.setItem('voice-name', name.value); } catch { } };
+  warn();
   page.append($('button', { textContent: 'All characters', onclick: () => go('') }), $('h1', { textContent: c.name }), $('p', { textContent: `${c.squadAbout} ${c.about}` }),
     $('p', { className: 'dim', textContent: `The words are suggestions. Change them or make up your own. One take is enough for a moment, ${DATA.max} is the most. Skip whatever you like and start with the ones marked "First".` }),
     $('div', { className: 'take' }, name));
@@ -235,14 +243,30 @@ function booth(c) {
     box.append(more); page.append(box);
   }
   update();
-  document.getElementById('send').onclick = async () => {
-    if (now) { say('Stop the recording first.'); return; }
+  const ready = $('section', { className: 'event', hidden: true });
+  page.append(ready);
+  // The link stays on the page, because some browsers ignore a download that the page starts itself.
+  let link = null;
+  const offer = () => {
+    if (now) { say('Stop the recording first.'); return null; }
     const file = pack(c);
-    if (navigator.canShare && navigator.canShare({ files: [file] }))
-      try { await navigator.share({ files: [file], title: `Voice lines for ${c.name}` }); return; } catch (e) { if (e.name === 'AbortError') return; }
-    const link = $('a', { href: URL.createObjectURL(file), download: file.name });
-    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-    say(`Saved as ${file.name} in your downloads. Send that file to whoever asked you, by message or email.`);
+    if (link) URL.revokeObjectURL(link.href);
+    link = $('a', { href: URL.createObjectURL(file), download: file.name, textContent: file.name });
+    ready.replaceChildren($('h3', { textContent: 'Your recordings are ready' }), $('p', {}, link),
+      $('p', { textContent: 'Look for this file in your downloads. If it is not there, tap its name above, or hold it and choose Download.' }),
+      $('p', { textContent: 'Then send the file to whoever asked you, by message or email. It does not go to them by itself.' }),
+      $('p', { className: 'dim', textContent: 'Nothing happens? Pages opened inside another app, such as Messenger or Discord, often cannot save files. Use Share there, if you see it. Your recordings are only in the browser you made them in.' }));
+    ready.hidden = false;
+    return file;
+  };
+  document.getElementById('send').onclick = () => { if (offer()) { link.click(); ready.scrollIntoView({ block: 'center' }); } };
+  const share = document.getElementById('share'), probe = new File(['x'], 'x.zip', { type: 'application/zip' });
+  share.hidden = !(navigator.canShare && navigator.canShare({ files: [probe] }));
+  share.onclick = async () => {
+    const file = offer();
+    if (!file) return;
+    try { await navigator.share({ files: [file], title: `Voice lines for ${c.name}` }); }
+    catch (e) { say('Nothing was sent. Try again, or use Save file.'); }
   };
 }
 // A link can point at one character: index.html#timmy-1
