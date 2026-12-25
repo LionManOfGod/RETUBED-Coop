@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Footlong;
+using Footlong.AI;
 using Footlong.Content;
 using HarmonyLib;
 using UnityEngine;
@@ -21,6 +22,11 @@ namespace RetubedCoop
         private readonly uint[] outfit = new uint[EnemySnapshot.OutfitSlots];
         private readonly List<GameObject> clothing = new List<GameObject>();
         private SosigSkeleton skeleton;
+        private WoundPainter wounds;
+        private SosigBody template;
+        internal int Wounds { get; private set; }
+        internal float Marks => wounds?.Marks ?? 0;
+        internal string TrialWounds => $"wounds={Wounds} marks={Marks:F1} skin={(skins.Count > 0 ? skins[0].name : "none")} {wounds?.TrialState}";
         private ObjectHandle<GameObject> weaponHandle;
         private Transform weapon;
         private SosigGun gun;
@@ -79,7 +85,8 @@ namespace RetubedCoop
         {
             var handle = items[state.Body].Prefab.GetHandle();
             handles.Add(handle);
-            var template = handle.Object.GetComponent<Sosig>().body.skeleton;
+            this.template = handle.Object.GetComponent<Sosig>().body;
+            var template = this.template.skeleton;
             skeleton = root.AddComponent<SosigSkeleton>();
             for (int i = 0; i < bones.Length; i++)
             {
@@ -91,12 +98,22 @@ namespace RetubedCoop
             for (int i = 0; i < bones.Length; i++) PresencePlugin.Move(bones[i], state.Links[i], 1);
             AddLimbs(handle.Object.GetComponent<Sosig>().body);
             bodyMeshes = skins.Count;
+            WoundPainter.Prepare();
             if (bodyMeshes == 0) throw new InvalidOperationException("Missing enemy body mesh.");
             root.SetActive(true);
             Debug.Log($"[CoopTrial] Guest enemy body {items[state.Body].name}, meshes={bodyMeshes}");
         }
 
         internal Transform Limb(int i) => bones[i];
+
+        // What the host's game painted on the real one.
+        internal void Wound(Gash gash, bool fresh)
+        {
+            if (!skeleton || bodyMeshes == 0 || !Singleton<Settings>.I) return;
+            wounds ??= new WoundPainter(skins[0].gameObject, skeleton, template);
+            wounds.Paint(gash, bones, fresh);
+            Wounds++;
+        }
 
         // Packs and hats that the game lets a player pull off an enemy.
         private readonly List<(uint Id, Transform Shown)> loot = new List<(uint, Transform)>();
@@ -316,6 +333,7 @@ namespace RetubedCoop
             var bounds = skeleton.GetBounds();
             bounds.Expand(.6f);
             skeleton.ApplyToPropertyBlock(matrices);
+            if (wounds != null) { wounds.Show(skins, matrices); wounds.Tick(state.Mustard <= 0); }
             for (int i = 0; i < skins.Count; i++)
             {
                 if (state.Severed != severed)
@@ -409,6 +427,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            wounds?.Dispose();
             root.SetActive(false);
             Object.Destroy(root);
             foreach (var limb in limbs) if (limb) Object.Destroy(limb.gameObject);

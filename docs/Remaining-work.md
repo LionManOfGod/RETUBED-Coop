@@ -18,6 +18,13 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.28.0 (protocol 97)
+
+| Change | Still to check |
+| --- | --- |
+| Guests see wounds and mustard on enemies | Real shots, stabs and blows from both sides, long fights, a guest who joins after the shooting (earlier wounds are missing) |
+| The guide shows wounds and bleeds | The same, and how long he should stay hurt |
+
 ## Version 0.27.0 (protocol 96)
 
 | Change | Still to check |
@@ -44,8 +51,6 @@ restart scenario uses a direct handover for normal play.
 | Raid modes PvE, PvP online and PvP in your room | Real players in different houses, three and four players, two friends against a stranger |
 | Only known mods in PvP online | A real unknown mod, and the message on the screen in a headset |
 | Guests who fly across the map are put out | Whether teleport movement or a bad connection is ever taken for cheating |
-
-To do: let two rooms of friends meet each other.
 
 ## Version 0.23.0 (protocol 92)
 

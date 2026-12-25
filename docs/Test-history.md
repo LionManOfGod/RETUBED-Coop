@@ -2,6 +2,16 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.28.0, protocol 97 (2026-12-25)
+
+- `-Guide` passed in 149 s. The trial shot him through the game's own damage code and cut him as a guest's blade does. Both
+  games counted 16 wounds on him, with the same marks in the same places. He lost no part and no mustard.
+- A raid against Breakers passed in 229 s. The host shot one twice, and the guest saw both holes and the mustard. Breaker 2 spoke
+  with recorded lines. In a raid against Timmys, Timmy 1 did.
+- With the connection cut for 8 s in every 45 s, sharing passed in 233 s. A raid went on without anybody losing the room.
+  That raid's trial stopped on a check of the bots' fear, which later passed without cuts.
+- Not tested: a headset, two PCs, real shots or blades from a guest.
+
 ## 0.27.0, protocol 96 (2026-12-25)
 
 - `-Guide` passed in 151 s with two games and the owner's recordings. After the lesson the host's trial shot him. In both games he

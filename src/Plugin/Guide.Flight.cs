@@ -46,9 +46,10 @@ namespace RetubedCoop
             {
                 stats = Object.Instantiate(actor.stats);
                 stats.Alacrity = stats.Reflex = stats.Coordination = stats.Brawn = stats.Grit = stats.Nerve = 10;
-                // Nothing wounds him anyway, see Protect. Should the game ever find a way, this much is in him.
-                AccessTools.Field(typeof(SosigStatsProfile), "_damageResistance").SetValue(stats, 1f);
-                AccessTools.Field(typeof(SosigStatsProfile), "_bleedingMultiplier").SetValue(stats, 0f);
+                // Hits mark him and make him bleed in full, but take nothing from him, see Protect. Should the game
+                // ever find a way, this much is in him.
+                AccessTools.Field(typeof(SosigStatsProfile), "_damageResistance").SetValue(stats, 0f);
+                AccessTools.Field(typeof(SosigStatsProfile), "_bleedingMultiplier").SetValue(stats, 1f);
                 AccessTools.Field(typeof(SosigStatsProfile), "_mustardVolume").SetValue(stats, 100000f);
             }
             actor.stats = stats;

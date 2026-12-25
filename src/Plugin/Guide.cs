@@ -121,6 +121,7 @@ namespace RetubedCoop
             if (figure) Object.Destroy(figure);
             if (actor) Object.Destroy(actor.gameObject);
             if (stand) Object.Destroy(stand.gameObject);
+            wounds?.Dispose();
             if (profile) Object.Destroy(profile);
             if (stats) Object.Destroy(stats);
         }
@@ -172,6 +173,9 @@ namespace RetubedCoop
             MakeHands();
             MakeShirt();
             MakeAgile();
+            wounds?.Dispose();
+            wounds = actor.body.damageRenderer ? new WoundPainter(actor.body.damageRenderer) : null;
+            cuts.Clear();
         }
 
         private bool Ready => actor && actor.body && actor.isActiveAndEnabled && actor.body.links.All(l => l && !l.IsExploded);
@@ -330,6 +334,7 @@ namespace RetubedCoop
             MoveShirt(now);
             skeleton.ApplyToPropertyBlock(matrices);
             clothSkeleton.ApplyToPropertyBlock(clothMatrices);
+            ShowWounds(now);
             var bounds = skeleton.GetBounds();
             bounds.Expand(.8f);
             foreach (var skin in skins)
@@ -464,6 +469,36 @@ namespace RetubedCoop
             }
         }
 
+        // Wounds, dents and mustard. They stay for a minute after the last one, and then he is as good as new.
+        private const float WoundSeconds = 60;
+        private WoundPainter wounds;
+        private float woundedAt = -1;
+        internal static int Wounds;
+        internal float Marks => wounds?.Marks ?? 0;
+        internal static void Wounded() { if (Current != null) { Current.woundedAt = Time.unscaledTime; Wounds++; } }
+
+        // Guest: the host's game says where.
+        internal static void Wound(Gash gash)
+        {
+            if (Current == null || !Current.actor || Current.wounds == null) return;
+            Wounded();
+            var body = Current.actor.body;
+            var links = new Transform[EnemySnapshot.LinkCount];
+            for (int i = 0; i < links.Length; i++) links[i] = body.links[i].transform;
+            if (gash.Kind == GashKind.Bleed) body.AddBleeding(gash.Damage, WoundPainter.At(links[gash.Link], gash.X, gash.Y, gash.Z), links[gash.Link].rotation * new Vector3(gash.EndX, gash.EndY, gash.EndZ), links[gash.Link]);
+            else Current.wounds.Paint(gash, links, true);
+        }
+
+        private void ShowWounds(float now)
+        {
+            if (wounds == null) return;
+            wounds.Show(skins.Where(s => s != shirt), matrices);
+            wounds.Show(skins.Where(s => s == shirt), clothMatrices);
+            if (woundedAt < 0 || now - woundedAt < WoundSeconds || state.Down) return;
+            woundedAt = -1;
+            actor.body.damageRenderer.ResetDamage();
+        }
+
         // Where he is decided: a shot, a blade or a blow while he lies there.
         private void Hurt(GuideLine line)
         {
@@ -481,7 +516,8 @@ namespace RetubedCoop
             bool fist = hit.soundClass == MeleeWeapon.BluntSoundClass.Punch;
             if (met < 1.5f || Time.unscaledTime - lastBlow < .12f) return;
             lastBlow = Time.unscaledTime;
-            PresencePlugin.Thud(hit.position, hit.strength, (byte)(fist ? 3 : Mathf.Min((int)hit.soundClass, 2)));
+            // The game makes the sound of a hard blow itself where it also makes the dent.
+            if (Echoes || hit.strength <= 3) PresencePlugin.Thud(hit.position, hit.strength, (byte)(fist ? 3 : Mathf.Min((int)hit.soundClass, 2)));
             if (Follows && Time.unscaledTime - lastHostWord <= 4) return;
             if (!state.Down) { if (met < HardEnough) Complain(); else Flee(); return; }
             // As much as the same blow does to a downed friend.
@@ -498,10 +534,12 @@ namespace RetubedCoop
         {
             if (Current == null || !enemy || enemy != Current.actor || kind is StrikeKind.Blunt or StrikeKind.Shove or StrikeKind.Lean) return false;
             if (kind == StrikeKind.CutStart) Current.Hurt(GuideLine.DontCut);
-            return true;
+            // It marks him like any blade, but nothing comes off.
+            return kind == StrikeKind.Sever;
         }
 
-        // Nothing wounds or kills him, and he only says his own lines. Pushing him still works.
+        // Hits look as they do on everybody else, but nothing breaks, comes off or kills him, and he only says
+        // his own lines. Pushing him still works.
         private void Protect()
         {
             void Hook(Type type, string prefix, params string[] names)
@@ -512,9 +550,11 @@ namespace RetubedCoop
             Hook(typeof(SosigLink), nameof(OnShot), nameof(SosigLink.OnHit), nameof(SosigLink.OnWearableHit), nameof(SosigLink.ShockwaveHit));
             Hook(typeof(SosigLink), nameof(OnBlunt), nameof(SosigLink.BluntHit));
             Hook(typeof(SosigLink), nameof(OnCut), nameof(SosigLink.StartCut));
-            Hook(typeof(SosigLink), nameof(LinkSafe), nameof(SosigLink.UpdateCut), nameof(SosigLink.EndCut), nameof(SosigLink.DamageIntegrity),
+            Hook(typeof(SosigLink), nameof(OnCutting), nameof(SosigLink.UpdateCut));
+            Hook(typeof(SosigLink), nameof(OnCutEnd), nameof(SosigLink.EndCut));
+            Hook(typeof(SosigLink), nameof(LinkSafe), nameof(SosigLink.DamageIntegrity),
                 nameof(SosigLink.SeverJoint), nameof(SosigLink.BreakJoint), nameof(SosigLink.PartiallySever));
-            Hook(typeof(SosigBody), nameof(BodySafe), nameof(SosigBody.TookDamage), nameof(SosigBody.AddBleeding), nameof(SosigBody.DepleteMustard), nameof(SosigBody.NeckBreak),
+            Hook(typeof(SosigBody), nameof(BodySafe), nameof(SosigBody.TookDamage), nameof(SosigBody.DepleteMustard), nameof(SosigBody.NeckBreak),
                 nameof(SosigBody.Hobble), nameof(SosigBody.BreakBack), nameof(SosigBody.Concuss), nameof(SosigBody.Die), nameof(SosigBody.ExplodeLink), nameof(SosigBody.SeverLink),
                 nameof(SosigBody.Stabbed), nameof(SosigBody.Sliced));
             foreach (var method in typeof(SosigBrain).GetMethods().Where(m => m.Name == nameof(SosigBrain.Speak) && m.ReturnType == typeof(bool)))
@@ -525,20 +565,35 @@ namespace RetubedCoop
         {
             if (!Is(__instance.body)) return true;
             Current.Hurt(GuideLine.DontShoot);
-            return false;
+            return Marks_(__instance);
         }
         private static bool OnBlunt(SosigLink __instance, BluntHitSummary __0)
         {
             if (!Is(__instance.body)) return true;
             Current.Struck(__0);
-            return false;
+            return Marks_(__instance);
         }
-        private static bool OnCut(SosigLink __instance)
+        // With a host, only his game makes the marks and tells the others.
+        private bool Echoes => Follows && Time.unscaledTime - lastHostWord <= 4;
+        private static bool Marks_(SosigLink link)
+        {
+            if (Current.Echoes) return false;
+            link.body.PainShudder(.5f, link.linkIndex);
+            return true;
+        }
+
+        // A blade that the game did not see go in must not go on or come out either.
+        private readonly HashSet<(SosigLink, MeleeBlade.Cut)> cuts = new HashSet<(SosigLink, MeleeBlade.Cut)>();
+        private static bool OnCut(SosigLink __instance, MeleeBlade.Cut __0)
         {
             if (!Is(__instance.body)) return true;
             Current.Hurt(GuideLine.DontCut);
-            return false;
+            if (__0 == null || !Marks_(__instance)) return false;
+            Current.cuts.Add((__instance, __0));
+            return true;
         }
+        private static bool OnCutting(SosigLink __instance, MeleeBlade.Cut __0) => !Is(__instance.body) || Current.cuts.Contains((__instance, __0));
+        private static bool OnCutEnd(SosigLink __instance, MeleeBlade.Cut __0) => !Is(__instance.body) || Current.cuts.Remove((__instance, __0));
         private static bool LinkSafe(SosigLink __instance) => !Is(__instance.body);
         private static bool BodySafe(SosigBody __instance) => !Is(__instance);
         private static bool Hush(SosigBrain __instance, ref bool __result)

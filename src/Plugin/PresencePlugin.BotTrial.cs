@@ -92,6 +92,9 @@ namespace RetubedCoop
                 RaidNeed(botShots > 5, "they did not shoot: " + bots.State);
                 RaidPass($"was shot at {botShots} times in {(now - raidAt) / 1000} s");
                 botScares = bots.Members.Sum(b => b.Mind.Scares);
+                var hurt = bots.Members.Last(b => b.Alive).Body.body;
+                foreach (int part in new[] { 2, 1 }) ShootInTrial(hurt.links[part], -hurt.links[part].transform.forward);
+                Debug.Log($"[Wounds] Host passed on {WoundRelay.Sent}.");
                 bots.Members.First(b => b.Alive).Body.body.Die(new Footlong.Damage.DamageSummary { source = player.GetDamageSource() });
                 raidStep = 5;
                 raidAt = now;
@@ -211,7 +214,11 @@ namespace RetubedCoop
                 raidStep = 3;
                 raidAt = now + 45000;
             }
-            else if (raidStep == 3 && now > raidAt) { raidStep = 4; VoicesHeard(3); FinishAloneTrial(); }
+            else if (raidStep == 3 && now > raidAt) {
+                raidStep = 4;
+                RaidNeed(woundMarks > 0, $"no wounds are shown, heard of {EnemyReplication.Gashes}");
+                RaidPass($"sees wounds: {EnemyReplication.Gashes} heard, {WoundPainter.Painted} painted, {WoundPainter.Bleeding} bleeding, {woundMarks:F0} on one body");
+                VoicesHeard(3); FinishAloneTrial(); }
         }
     }
 }

@@ -10,6 +10,8 @@
     <Reference Include="Concentus" HintPath="../build/Concentus.dll" />
     <Compile Remove="RaidProbe.cs" />
     <Compile Include="../src/PoseFrame.cs;../src/Core/**/*.cs;../src/Protocol/**/*.cs;../src/Networking/**/*.cs;../src/Plugin/ItemParts.cs" />
-    <Reference Include="Newtonsoft.Json" HintPath="$(RETUBED_ROOT)/recompdata/game/RETUBED_Data/Managed/Newtonsoft.Json.dll" />
+    <!-- The game brings this one. Without the game, as on GitHub, the public package does. -->
+    <Reference Condition="'$(RETUBED_ROOT)' != ''" Include="Newtonsoft.Json" HintPath="$(RETUBED_ROOT)/recompdata/game/RETUBED_Data/Managed/Newtonsoft.Json.dll" />
+    <PackageReference Condition="'$(RETUBED_ROOT)' == ''" Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 </Project>

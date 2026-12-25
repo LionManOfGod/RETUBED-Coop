@@ -342,13 +342,16 @@ namespace RetubedCoop
                     if (host)
                     {
                         StashPanel.Capture(chest.position + Vector3.up * 1.1f - Vector3.ProjectOnPlane(station.Panel.forward, Vector3.up).normalized * 1.9f, chest, "guide-down.png");
-                        chest.GetComponent<Footlong.AI.SosigLink>().OnHit(default);
+                        ShootInTrial(body.links[2], chest.position - player.Head.position);
                     }
                     Step("was told to beat him up");
                     break;
                 case 8:
                     if (!Said(GuideLine.DontShoot)) return;
-                    if (host) chest.GetComponent<Footlong.AI.SosigLink>().StartCut(null);
+                    // A guest's blade, as the host hears about it.
+                    if (host)
+                        foreach (var kind in new[] { StrikeKind.CutStart, StrikeKind.Cut, StrikeKind.CutEnd })
+                            StrikeHost.Apply(Guide.Actor, new Strike { Link = 1, Kind = kind, X = body.links[1].transform.position.x, Y = body.links[1].transform.position.y + .15f, Z = body.links[1].transform.position.z, Ny = 1, Vx = 1, Amount = .5f }, targets.Values.First(), items);
                     Step("heard him when he was shot");
                     guideAt += 1000;
                     break;
@@ -381,7 +384,7 @@ namespace RetubedCoop
                         if (host && (guide.Speaking || guide.State.Flight != GuideFlight.None)) return;
                         Guide.HideSeconds = 6;
                         guideFled = 1;
-                        if (host) chest.GetComponent<Footlong.AI.SosigLink>().OnHit(default);
+                        if (host) foreach (int part in new[] { 2, 3, 1 }) ShootInTrial(body.links[part], body.links[part].transform.position - player.Head.position);
                         guideAt = now + 500;
                         return;
                     }
@@ -390,6 +393,12 @@ namespace RetubedCoop
                     if (!Said(GuideLine.Ow) || !Said(GuideLine.Scream) || flightHigh < .9f || flightLow > -3 || guide.TopSpeed < 5) throw new InvalidOperationException("He did not flee as he should.");
                     if (Vector3.Distance(body.links[0].transform.position, guideStood) > 3) throw new InvalidOperationException("He is not back.");
                     Debug.Log($"[Guide] Mustard={body.Mustard:F0}");
+                    float marks = guide.Marks;
+                    Debug.Log($"[Guide] Wounds={Guide.Wounds} marks={marks:F0} bleeding={(float)HarmonyLib.AccessTools.Field(typeof(Footlong.AI.SosigBody), "bleedRate").GetValue(body):F1}");
+                    StashPanel.Capture(chest.position + chest.forward * 1.15f + Vector3.up * .1f, chest, "guide-hurt-front.png");
+                    StashPanel.Capture(chest.position - chest.forward * 1.15f + Vector3.up * .1f, chest, "guide-hurt-back.png");
+                    if (Guide.Wounds < 4 || marks <= 0) throw new InvalidOperationException("His wounds do not show.");
+                    if (body.links.Any(l => l.IsExploded || l.IsJointSevered)) throw new InvalidOperationException("He came apart.");
                     if (body.Mustard < 99999 || body.Dead) throw new InvalidOperationException("He was hurt.");
                     Step("saw him run, jump over the railing, hide and come back");
                     break;

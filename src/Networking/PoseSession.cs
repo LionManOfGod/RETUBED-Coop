@@ -385,6 +385,7 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == 76) return ReceiveSound(source,length);
             if (length >= 4 && incoming[3] == 77) return ReceiveActor(length,now);
             if (length >= 4 && incoming[3] == 78) return ReceiveWound(length);
+            if (length >= 4 && incoming[3] == 101) return ReceiveGash(source,length);
             if (length >= 4 && incoming[3] == 79) return ReceiveKnock(source,length);
             if (length >= 4 && incoming[3] == 83) return ReceiveBlueprints(source,length);
             if (length >= 4 && incoming[3] == 84) return ReceiveGuide(length);

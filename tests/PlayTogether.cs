@@ -225,6 +225,17 @@ static partial class Program
         Check(guideSeen.Count == 2 && guideSeen.Select(g => g.Who).OrderBy(w => w).SequenceEqual(new[] { 1, 2 }) && guideSeen.All(g => g.State.Equals(lesson)),"both guests see the host's guide once");
         Check(guideAsked.Count == 1 && guideAsked[0] == (0,a.LocalId,(byte)2),"the host hears a guest's choice once");
         Console.WriteLine("PASS the guide does the same for everybody");
+        var gashes = new List<(int Who, Gash Gash)>();
+        for (int i = 0; i < 3; i++) { int who = i; all[i].Gashed += gash => gashes.Add((who,gash)); }
+        var mark = new Gash { Target = 39, Kind = GashKind.Mark, Link = 2, EndLink = 1, Line = true, X = .1f, Y = -.2f, Z = .15f, EndX = 1, EndY = .5f, EndZ = -1, Radius = .06f, EndRadius = .05f, Damage = .7f, Deform = .6f, Char = .1f };
+        var bleed = new Gash { Target = 39, Kind = GashKind.Bleed, Link = 1, Spray = true, EndZ = 1, Damage = 3 };
+        Check(host.PublishGash(mark) && host.PublishGash(bleed),"the host sends wounds");
+        var broken = mark; broken.X = float.NaN;
+        var worse = mark; worse.Link = EnemySnapshot.LinkCount;
+        Check(!a.PublishGash(mark) && !host.PublishGash(broken) && !host.PublishGash(worse),"guests and broken wounds are refused");
+        Run();
+        Check(gashes.Count == 4 && new[] { 1, 2 }.All(w => gashes.Where(g => g.Who == w).Select(g => g.Gash).SequenceEqual(new[] { mark, bleed })),"both guests get every wound once");
+        Console.WriteLine("PASS wounds reach everybody once");
         var dressed = new List<(int Who, ulong From, byte[] Picture)>();
         for (int i = 0; i < 3; i++) { int who = i; all[i].ShirtChanged += (from,data) => dressed.Add((who,from,data)); }
         var picture = new byte[45678];

@@ -41,6 +41,8 @@ namespace RetubedCoop
             source.weaponName = strike.Weapon != 0 && items.TryGetValue(strike.Weapon, out var weapon) ?
                 DamageSourceUtility.GetWeaponName(weapon) : "Hands";
             DamageSummary summary;
+            // The blade itself is in the guest's game, so its marks are made here.
+            if (strike.Kind is StrikeKind.CutStart or StrikeKind.Cut && body.damageRenderer) body.damageRenderer.AddDamage(at, .06f, .2f, .1f, 0);
             switch (strike.Kind)
             {
                 case StrikeKind.Blunt:

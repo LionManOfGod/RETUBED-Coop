@@ -26,6 +26,7 @@ namespace RetubedCoop
         public bool Verified { get; private set; }
 
         private readonly Dictionary<ulong, RemoteTarget> targets;
+        internal IEnumerable<EnemyView> TrialViews => views.Values;
         internal IEnumerable<EnemyView> Bots => views.Values.Where(v => v.BotNumber != 0);
 
         public EnemyReplication(PoseSession session, bool guest, CombatItems items, Dictionary<ulong, RemoteTarget> targets, System.Diagnostics.Stopwatch clock)
@@ -39,12 +40,50 @@ namespace RetubedCoop
             {
                 EnemyPart.Items = items;
                 EnemyPart.Report = session.ReportStrike;
+                session.Gashed += OnGash;
             }
             else
             {
                 PortGameEvents.Shot += OnShot;
                 session.StrikeReceived += OnStrike;
+                WoundRelay.Start(OnWound);
             }
+        }
+
+        // Host: every wound that the game paints shows for the guests as well.
+        private void OnWound(Sosig owner, Gash gash)
+        {
+            if (owner == Guide.Actor) Guide.Wounded();
+            if (session.Tracks.Count == 0 || (gash.Target = IdOf(owner)) == 0) return;
+            session.PublishGash(gash);
+        }
+
+        // Guest: an enemy that comes into view later still shows its wounds.
+        private readonly Dictionary<ulong, List<Gash>> gashes = new Dictionary<ulong, List<Gash>>();
+        private const int MostGashes = 60;
+        internal static int Gashes;
+        private static readonly bool Told = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OWNSAVE") != null;
+        private void OnGash(Gash gash)
+        {
+            Gashes++;
+            if (Other?.Invoke(gash.Target) is { } actor && actor)
+            {
+                if (actor == Guide.Actor) Guide.Wound(gash);
+                return;
+            }
+            if (gash.Kind == GashKind.Mark)
+            {
+                if (!gashes.TryGetValue(gash.Target, out var list))
+                {
+                    if (gashes.Count >= 300) gashes.Clear();
+                    gashes.Add(gash.Target, list = new List<Gash>());
+                }
+                if (list.Count >= MostGashes) list.RemoveAt(0);
+                list.Add(gash);
+            }
+            bool known = views.TryGetValue(gash.Target, out var view);
+            if (known) view.Wound(gash, true);
+            if (Told) Debug.Log($"[Wounds] {gash.Kind} on {gash.Target} known={known} link={gash.Link} at=({gash.X:F2},{gash.Y:F2},{gash.Z:F2}) line={gash.Line} radius={gash.Radius:F3} damage={gash.Damage:F2} deform={gash.Deform:F2} {view?.TrialWounds}");
         }
 
         // Host: a guest's fist or weapon met an enemy in the guest's own game.
@@ -304,13 +343,16 @@ namespace RetubedCoop
             foreach (var entry in session.Enemies)
             {
                 var snapshot = entry.Value.Latest;
+                bool fresh = false;
                 if (!views.TryGetValue(entry.Key, out var view))
                 {
                     view = new EnemyView(items, entry.Value.InitialShots, entry.Key);
                     views.Add(entry.Key, view);
+                    fresh = true;
                 }
                 if (!entry.Value.Motion.Sample(moment, shown)) EnemyTrack.Fill(shown, snapshot);
                 view.Apply(snapshot, shown);
+                if (fresh && gashes.TryGetValue(entry.Key, out var old)) foreach (var gash in old) view.Wound(gash, false);
                 if (!Verified && view.Verified)
                 {
                     Verified = true;
@@ -332,11 +374,12 @@ namespace RetubedCoop
 
         public void Dispose()
         {
-            if (guest) EnemyPart.Report = null;
+            if (guest) { EnemyPart.Report = null; session.Gashed -= OnGash; }
             else
             {
                 PortGameEvents.Shot -= OnShot;
                 session.StrikeReceived -= OnStrike;
+                WoundRelay.Stop();
             }
             foreach (var view in views.Values) view.Dispose();
             views.Clear();

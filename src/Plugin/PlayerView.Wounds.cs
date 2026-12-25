@@ -141,6 +141,10 @@ namespace RetubedCoop
                 foreach (var material in skin.materials)
                 {
                     paintedMaterials.Add(material);
+                    // The game's shaders read it from here while it draws in batches.
+                    material.SetTexture(damageMap, damage.DamageMap);
+                    material.SetColor(bloodColor, (Color)AccessTools.Field(typeof(SosigDamageRenderer), "bloodColor").GetValue(damage));
+                    if (material.HasProperty(enableBlood)) material.SetFloat(enableBlood, damage.enableBlood ? 1 : 0);
                     if (on) material.EnableKeyword("_ENABLE_DAMAGE"); else material.DisableKeyword("_ENABLE_DAMAGE");
                 }
             }

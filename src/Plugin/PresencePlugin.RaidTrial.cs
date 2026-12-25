@@ -23,6 +23,7 @@ namespace RetubedCoop
         private int raidFrames;
         private void UpdateRaidTrial(long now)
         {
+            if (guest && enemies != null) WoundsInTrial();
             raidFrames++;
             if (now > raidSaidAt + 10000)
             {
