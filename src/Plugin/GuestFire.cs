@@ -31,6 +31,8 @@ namespace RetubedCoop
             internal int Count;
         }
 
+        // Host: the way to an enemy's place now from the one the guest saw.
+        internal Func<TrackedPose, Vector3, uint, Vector3> Shift;
         private readonly bool trace = Environment.GetEnvironmentVariable("RETUBED_COOP_REPLY") == "1";
         public int LastCount { get; private set; }
         public Vector3 LastVelocity { get; private set; }
@@ -177,6 +179,7 @@ namespace RetubedCoop
                 var d = shot.Additional(i);
                 if (Vector3.Dot(forward, new Vector3(d.X, d.Y, d.Z)) <= 0) return;
             }
+            if (Shift != null) muzzle += Shift(pose, forward, shot.Seen);
             var prefab = round.ProjectileDef.Baked();
             LastVelocity = forward * speed;
             HeldSolid.Fired(shot.Player);

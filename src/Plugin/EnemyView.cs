@@ -293,17 +293,18 @@ namespace RetubedCoop
             Debug.Log($"[CoopTrial] Guest second weapon {item.name}, meshes={meshes}");
         }
 
-        public void Apply(EnemySnapshot state)
+        // The state is the newest one. The places are from a moment before, between two that came.
+        public void Apply(EnemySnapshot state, TrackedPose[] places)
         {
             bool initial = !skeleton;
             BotLook = state.Bot;
             BotNumber = state.BotNumber;
             BotKind = state.BotKind;
             if (initial) CreateBody(state);
-            float blend = initial ? 1 : 1 - Mathf.Exp(-Time.unscaledDeltaTime * 25);
+            float blend = initial ? 1 : 1 - Mathf.Exp(-Time.unscaledDeltaTime * 70);
             for (int i = 0; i < bones.Length; i++)
             {
-                PresencePlugin.Move(bones[i], state.Links[i], blend);
+                PresencePlugin.Move(bones[i], places[i], blend);
                 bool here = (state.Hidden & (1u << i)) == 0;
                 bones[i].gameObject.SetActive(here);
                 if (limbs[i] && limbs[i].gameObject.activeSelf != here) limbs[i].gameObject.SetActive(here);
@@ -324,16 +325,23 @@ namespace RetubedCoop
                 skins[i].SetPropertyBlock(matrices);
             }
             severed = state.Severed;
-            bool snapWeapon = state.Weapon != weaponId || state.Shots != shots;
+            bool snapWeapon = state.Weapon != weaponId;
             if (state.Weapon != weaponId) ChangeWeapon(state.Weapon);
-            if (weapon) PresencePlugin.Move(weapon, state.WeaponPose, snapWeapon ? 1 : blend);
+            if (weapon) PresencePlugin.Move(weapon, places[EnemySnapshot.LinkCount], snapWeapon ? 1 : blend);
             bool snapSpare = state.Spare != spareId;
             if (snapSpare) ChangeSpare(state.Spare);
-            if (spare) PresencePlugin.Move(spare, state.SparePose, snapSpare ? 1 : blend);
+            if (spare) PresencePlugin.Move(spare, places[EnemySnapshot.LinkCount + 1], snapSpare ? 1 : blend);
             if (state.Shots != shots)
             {
                 shots = state.Shots;
                 PresencePlugin.Move(flash.transform, state.Muzzle, 1);
+                if (weapon && state.WeaponPose.IsValid)
+                {
+                    // On the gun as it is shown here, which is a moment behind.
+                    var turn = weapon.rotation * Quaternion.Inverse(new Quaternion(state.WeaponPose.Qx, state.WeaponPose.Qy, state.WeaponPose.Qz, state.WeaponPose.Qw));
+                    var at = weapon.position + turn * (flash.transform.position - new Vector3(state.WeaponPose.X, state.WeaponPose.Y, state.WeaponPose.Z));
+                    if ((at - flash.transform.position).sqrMagnitude < 4) flash.transform.SetPositionAndRotation(at, turn * flash.transform.rotation);
+                }
                 flashEnd = Time.unscaledTime + .065f;
                 if ((gun || Figure != null) && Singleton<global::Audio>.I)
                     Singleton<global::Audio>.I.PlaySound(gun ? gun.ShotSound : Figure.Shot,

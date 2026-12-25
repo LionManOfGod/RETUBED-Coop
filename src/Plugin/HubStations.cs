@@ -75,7 +75,7 @@ namespace RetubedCoop
             return dark[source] = made;
         }
 
-        private GameObject Copy(List<(Mesh Mesh, Material[] Materials, Matrix4x4 At)> shape, int station, bool stashSide, bool lit, Transform parent)
+        private GameObject Copy(List<(Mesh Mesh, Material[] Materials, Matrix4x4 At)> shape, int station, bool stashSide, Transform parent)
         {
             HubLanding.Place(station, stashSide, out var at, out var turn);
             var copy = new GameObject(stashSide ? "Stash" : "Vendo").transform;
@@ -89,7 +89,7 @@ namespace RetubedCoop
                 part.transform.localRotation = place.rotation;
                 part.transform.localScale = place.lossyScale;
                 part.GetComponent<MeshFilter>().sharedMesh = mesh;
-                part.GetComponent<MeshRenderer>().sharedMaterials = lit ? materials : materials.Select(Dark).ToArray();
+                part.GetComponent<MeshRenderer>().sharedMaterials = materials.Select(Dark).ToArray();
             }
             var solid = copy.gameObject.AddComponent<BoxCollider>();
             solid.center = new Vector3(0, 1.05f, 0);
@@ -143,8 +143,8 @@ namespace RetubedCoop
             if (spot.Dark) { spot.Dark.SetActive(true); return; }
             spot.Dark = new GameObject("Free station " + (station + 1));
             spot.Dark.transform.SetParent(root, false);
-            Copy(vendo, station, false, false, spot.Dark.transform);
-            Copy(stash, station, true, false, spot.Dark.transform);
+            Copy(vendo, station, false, spot.Dark.transform);
+            Copy(stash, station, true, spot.Dark.transform);
         }
 
         private void Light(int station, ulong owner, PoseSession session, CombatItems catalog, Func<Interactable, bool> borrowed)
@@ -155,32 +155,13 @@ namespace RetubedCoop
             spot.Dark.SetActive(false);
             spot.Lit = new GameObject("Station " + (station + 1));
             spot.Lit.transform.SetParent(root, false);
-            var body = Copy(vendo, station, false, true, spot.Lit.transform).transform;
-            // The shelf slides out for what somebody spawns.
-            var shelf = body.gameObject.AddComponent<BoxCollider>();
-            shelf.center = new Vector3(0, .93f, .45f);
-            shelf.size = new Vector3(1.8f, .04f, .4f);
-            foreach (var part in body.GetComponentsInChildren<MeshFilter>())
-                if (part.sharedMesh.name.StartsWith("Vendo_SpawnPlate")) part.transform.position += body.forward * .36f;
+            HubLanding.Place(station, false, out var front, out var facing);
+            spot.Vendo = new FriendVendo(session, catalog, owner, VendoTemplate.Make(spot.Lit.transform, front, facing));
             HubLanding.Place(station, true, out var at, out var turn);
             spot.Stash = new FriendStash(template, session, owner, at, turn, spot.Lit.transform, borrowed);
-            spot.Vendo = new FriendVendo(session, catalog, owner, StationDesk.Upgrades(machine), body, item => Arrive(item, body));
-            spot.Vendo.Panel.localPosition = new Vector3(0, 1.45f, .335f);
-            spot.Vendo.Panel.localRotation = Quaternion.Euler(0, 180, 0);
             var sign = Sign(station, out spot.Name, out spot.Note);
             sign.transform.SetParent(spot.Lit.transform, true);
             Debug.Log($"[Station] Station {station + 1} belongs to player={owner}.");
-        }
-
-        internal static GameObject LastSpawned { get; private set; }
-        private static async void Arrive(ItemDef item, Transform body)
-        {
-            try
-            {
-                var turn = body.rotation * item.SpawnUpAxis.AsRotation();
-                LastSpawned = await Items.SpawnItemAsync(item, body.TransformPoint(new Vector3(UnityEngine.Random.Range(-.5f, .5f), 1.06f, .45f)) - turn * item.Bounds.center, turn);
-            }
-            catch (Exception error) { Debug.LogWarning("[Station] Could not spawn an item. " + error.Message); }
         }
 
         internal bool TrialOpen;
@@ -203,8 +184,8 @@ namespace RetubedCoop
                 if (spot.Owner == 0) continue;
                 spot.Name.text = session.NameOf(owner) ?? "Player " + (i + 1);
                 spot.Stash.Update(player, now, TrialOpen);
-                spot.Note.text = spot.Stash.Note;
-                spot.Vendo.Update(player, now, TrialOpen || (player.Head.position - spot.Vendo.Panel.position).sqrMagnitude < 2.5f * 2.5f);
+                spot.Note.text = spot.Vendo.Message != "" ? spot.Vendo.Message : spot.Stash.Note;
+                spot.Vendo.Update(now, TrialOpen || (player.Head.position - spot.Vendo.Machine.transform.position).sqrMagnitude < 3.5f * 3.5f);
             }
         }
 

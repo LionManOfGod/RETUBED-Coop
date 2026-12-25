@@ -18,13 +18,24 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.18.0 (protocol 87)
+
+In the code. Desktop test games passed, also over a simulated bad connection.
+
+| Change | Still to check |
+| --- | --- |
+| Even movement of players and enemies | How it looks and feels in a headset, over a real internet connection |
+| Guest shots at moving enemies | Hitting running enemies from two houses. Punches and blades are not corrected |
+| The game's own vendo for each friend | Pressing it in a headset, filling magazines on its shelf, recycling a real item in it |
+| Less traffic for things that stand still | A run with four players |
+
 ## Version 0.17.0 (protocol 86)
 
 In the code. Desktop test games passed.
 
 | Change | Still to check |
 | --- | --- |
-| [Stash and vendo for each player](Player-stations.md) | In a headset: pressing a friend's vendo, taking and storing by hand. Three or more players. Losing the connection in the middle of a change |
+| [Stash and vendo for each player](Player-stations.md) | In a headset: taking and storing by hand. Three or more players. Losing the connection in the middle of a change |
 | Permissions and friends | Two PCs in different houses |
 | Longer landing and ladder | Walking it and climbing the ladder in a headset |
 | Shared upgrades | A stash that shrinks when the other player leaves, with things on the extra page |
@@ -356,7 +367,7 @@ The host stays online. A lost connection with the guest process still running al
 | ID | State | Work and acceptance test |
 | --- | --- | --- |
 | N2 | Open | Harden room admission and compatibility checks for builds, content and settings. Protect player identity and persistent profiles. Reject stale invitations and give explicit full-room feedback. Verify Hub timeout recovery with a new stream ID and the original room key across two machines. Room codes are proved without sending them and session traffic is encrypted. An outside security review is still missing. |
-| N3 | Open | Finish clock synchronization, buffered poses and latency compensation. Exercise packet loss, jitter, duplication and reordering while moving, firing, using shared machines and changing levels. |
+| N3 | Verify | Clocks, buffered poses and shot compensation are in since protocol 87. Exercise packet loss, jitter, duplication and reordering while moving, firing, using shared machines and changing levels. |
 | N4 | Verify | Test private codes on separate networks with free Tailscale accounts and no forwarded ports. Measure direct and relayed play. Track built-in internet matchmaking separately as a follow-up if Tailscale-free play is required. |
 | V1 | Open | Check the right-ear mute gesture on two headsets and resolve controller conflicts. Automated tracking loss, focus, input-stall and [audio replacement](Test-history.md#protocol-61-sequential-steps-and-recovery) tests passed. Verify fresh push-to-talk presses after interruptions and pause during reconnect with real microphones. Verify microphone privacy, spatial attenuation, ping selection and resuming after focus loss on two headsets. |
 | S1 | Open | [Interleaved shots](Sandbox-trials.md#combined-large-range-checks) passed in both kit directions. Verify live muzzle movement and player boundaries in VR. [Score reset and handback](Test-history.md#protocol-71-range-reset-and-handback) passed with a moving hit and unchanged accounts in one small-range pair. Repeat with physical controls. [Small range](Test-history.md#protocol-64-moving-range) passed a moving bullseye shot and a bay restart on desktop. [Late first shots](Test-history.md#protocol-63-round-boundaries-and-personal-state) and retries across a round change passed loopback tests. [Fixed kits](Test-history.md#protocol-54-fixed-kits) passed on two desktop clients and full pages passed on loopback. [Same-course restart](Sandbox-trials.md) passed on desktop in both directions with one player equipped and simulated snapshot loss. Repeat over a lossy network. [Guest penalties and shared pistol](Sandbox-trials.md) passed on desktop with unchanged accounts. Verify physical triggers, handback, separate equipment and score resets on two headsets. |

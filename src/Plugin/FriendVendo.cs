@@ -1,196 +1,304 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Footlong;
 using Footlong.Content;
+using Footlong.VendOS;
+using Footlong.VendOS.ItemSpawner;
+using Footlong.VendOS.RecyclR;
+using Footlong.VendOS.UpgradR;
+using HarmonyLib;
 using TMPro;
 using UnityEngine;
-using ItemType = Footlong.Content.ItemSpawnerDef.ItemType;
+using UnityEngine.UI;
+using VendOsApp = Footlong.VendOS.VendOS;
 
 namespace RetubedCoop
 {
-    // The screen on another player's vendo: what they have, their upgrades and their spawner.
-    internal sealed class FriendVendo : TouchScreen
+    // Another player's vendo: the game's own machine and screens, which show that player's resources, upgrades
+    // and items. Whatever is bought, taken or recycled here is asked of that player's game first.
+    internal sealed class FriendVendo
     {
-        private const int UpgradeRows = 7, ItemRows = 12;
-        private static readonly (string Name, ItemType Kind)[] kinds =
-        {
-            ("Guns", ItemType.Firearm | ItemType.SosigWeapon), ("Magazines", ItemType.RoundContainer), ("Ammo", ItemType.Round), ("Parts", ItemType.Attachment | ItemType.Module),
-            ("Explosives", ItemType.Explosive), ("Melee", ItemType.MeleeWeapon), ("Other", ItemType.Tool | ItemType.Misc)
-        };
-
+        private static readonly Dictionary<VendOsApp, FriendVendo> all = new Dictionary<VendOsApp, FriendVendo>();
         private readonly PoseSession session;
         private readonly CombatItems catalog;
         private readonly ulong owner;
-        private readonly List<BaseUpgradeDef> upgrades;
-        private readonly Action<ItemDef> arrive;
-        private List<ItemDef> items;
-        private bool spawner, waiting;
-        private int page, kind;
-        private uint version;
-        private string message = "";
-        private long nextAsk;
+        private readonly VendOsApp os;
+        private readonly HashSet<uint> known = new HashSet<uint>();
         private StationCard card;
-        private string who;
-        internal int Items => items?.Count ?? -1;
-        internal string Message => message;
+        private Currencies used;
+        private long usedUntil, nextAsk, messageUntil;
+        private bool ready;
+        private string levels;
+        internal Vendo Machine { get; }
+        internal VendOsApp Screen => os;
+        internal int Items => ready ? known.Count : -1;
+        internal string Message { get; private set; } = "";
+        internal static Func<long> Now;
+        internal static GameObject LastSpawned { get; private set; }
 
-        internal FriendVendo(PoseSession session, CombatItems catalog, ulong owner, List<BaseUpgradeDef> upgrades, Transform parent, Action<ItemDef> arrive) : base("Friend's vendo", 1500, 750, parent)
+        internal FriendVendo(PoseSession session, CombatItems catalog, ulong owner, Vendo machine)
         {
             this.session = session;
             this.catalog = catalog;
             this.owner = owner;
-            this.upgrades = upgrades;
-            this.arrive = arrive;
+            Machine = machine;
+            os = (VendOsApp)VendoTemplate.Screen.GetValue(machine);
+            card = session.CardOf(owner) ?? default;
+            all.Add(os, this);
         }
 
-        internal void Update(Player player, long now, bool near)
+        internal void Dispose()
         {
-            if (!(session.CardOf(owner) is { } latest)) return;
-            card = latest;
-            who = session.NameOf(owner) ?? "This player";
-            if (near && spawner && items == null && now > nextAsk)
+            all.Remove(os);
+            if (all.Count == 0) words.Clear();
+        }
+
+        private static FriendVendo Of(VendOsApp screen) => all.Count != 0 && screen && all.TryGetValue(screen, out var found) ? found : null;
+        internal bool May(int use) => card.Allows(use, session.Station);
+        private string Who => session.NameOf(owner) ?? "This player";
+
+        internal void Update(long now, bool near)
+        {
+            card = session.CardOf(owner) ?? card;
+            if (now > usedUntil) used = default;
+            if (now > messageUntil) Message = "";
+            if (os.SaveData == null) return;
+            string latest = session.LevelsOf(owner) is { } list ? string.Join(",", list.Values) : "";
+            if (latest != levels)
             {
-                nextAsk = now + 4000;
-                Ask(new[] { StationDesk.List }, answer =>
-                {
-                    if (answer == null || answer[0] != StationDesk.Ok) return;
-                    items = new List<ItemDef>();
-                    for (int i = 1; i + 4 <= answer.Length; i += 4) if (catalog.TryGetValue(PosePacket.Read(answer, i), out var item)) items.Add(item);
-                    items = items.OrderBy(NameOf).ToList();
-                }, now);
+                levels = latest;
+                foreach (var app in os.GetComponentsInChildren<UpgradR>(true)) Redraw(app);
             }
-            Refresh();
-            if (near && !waiting) Touch(player);
-        }
-
-        private void Ask(byte[] question, Action<byte[]> done, long now)
-        {
-            waiting = true;
-            version++;
-            if (session.Call(owner, question, answer => { waiting = false; version++; done(answer); }, now)) return;
-            waiting = false;
-            message = "They are not here right now.";
-        }
-
-        private static string NameOf(ItemDef item) => item.TryGetProperty<ItemSpawnerDef>(out var entry) && !string.IsNullOrEmpty(entry.ItemName) ? entry.ItemName : item.name;
-
-        private static string Price(Currencies cost)
-        {
-            var parts = new List<string>();
-            if (cost.Meat != 0) parts.Add(cost.Meat + " meat");
-            if (cost.Metal != 0) parts.Add(cost.Metal + " metal");
-            if (cost.Mustard != 0) parts.Add(cost.Mustard + " mustard");
-            if (cost.Money != 0) parts.Add("$" + cost.Money);
-            return parts.Count == 0 ? "Free" : string.Join("   ", parts);
-        }
-
-        protected override string State()
-        {
-            var levels = session.LevelsOf(owner);
-            return string.Join("|", who, card.Meat, card.Metal, card.Mustard, card.Money, card.Upgrades, card.Spawner, session.Station, spawner, page, kind, version, message, items?.Count,
-                levels == null ? "" : string.Join(",", levels.Values));
-        }
-
-        protected override void Draw()
-        {
-            Text(-370, 330, 700, 60, who, 46, Color.white, TextAlignmentOptions.Left, true);
-            Text(330, 330, 780, 50, $"{card.Meat} meat    {card.Metal} metal    {card.Mustard} mustard    ${card.Money}", 30, HubStyle.Soft, TextAlignmentOptions.Right);
-            Button("Upgrades", -600, 262, 260, 62, 30, () => Turn(false), !spawner);
-            Button("Spawner", -326, 262, 260, 62, 30, () => Turn(true), spawner);
-            bool may = card.Allows(spawner ? Sharing.Spawner : Sharing.Upgrades, session.Station);
-            int pages = spawner ? DrawItems(may) : DrawUpgrades(may);
-            page = Mathf.Clamp(page, 0, pages - 1);
-            Text(-230, -335, 1000, 54, waiting ? "Asking..." : message != "" ? message : may ? "What you buy here uses " + who + "'s resources." : "Look only. " + who + " has not allowed you to use this.", 25, HubStyle.Soft);
-            if (pages < 2) return;
-            Button("<", 400, -335, 100, 58, 34, page > 0 ? () => { page--; version++; } : null);
-            Text(530, -335, 140, 50, $"{page + 1} / {pages}", 26, Color.white, TextAlignmentOptions.Center);
-            Button(">", 660, -335, 100, 58, 34, page < pages - 1 ? () => { page++; version++; } : null);
-        }
-
-        private void Turn(bool to) { spawner = to; page = 0; message = ""; version++; }
-
-        private int DrawUpgrades(bool may)
-        {
-            var levels = session.LevelsOf(owner);
-            for (int i = 0; i < UpgradeRows && page * UpgradeRows + i < upgrades.Count; i++)
+            if (!near || now < nextAsk) return;
+            nextAsk = now + (ready ? 20000 : 4000);
+            session.Call(owner, new[] { StationDesk.List }, answer =>
             {
-                var def = upgrades[page * UpgradeRows + i];
-                float y = 185 - i * 70;
-                uint id = RoomUpgrades.Id(def.Flag);
-                int level = levels != null && levels.TryGetValue(id, out int known) ? known : def.Flag.MinValue, at = level - def.Flag.MinValue, top = def.Flag.MaxValue - def.Flag.MinValue;
-                HubStyle.Box(root, "Row", 0, y, 1460, 64, HubStyle.Off);
-                Text(-420, y, 580, 54, def.Title.ToString(), 30, Color.white);
-                Text(-20, y, 180, 54, $"Level {at} / {top}", 27, HubStyle.Soft, TextAlignmentOptions.Center);
-                if (at < 0 || at >= def.Levels.Count || level >= def.Flag.MaxValue) { Text(610, y, 180, 54, "Done", 27, HubStyle.Soft, TextAlignmentOptions.Center); continue; }
-                Text(300, y, 420, 54, Price(def.Levels[at].Cost), 25, HubStyle.Soft, TextAlignmentOptions.Center);
-                var name = def.Title.ToString();
-                Button("Buy", 620, y, 180, 54, 28, may ? () => Buy(name, id, level) : null);
-            }
-            return Mathf.Max(1, (upgrades.Count + UpgradeRows - 1) / UpgradeRows);
+                if (answer == null || answer[0] != StationDesk.Ok || !os) return;
+                var ids = new HashSet<uint>();
+                for (int i = 1; i + 4 <= answer.Length; i += 4) ids.Add(PosePacket.Read(answer, i));
+                if (ready && ids.SetEquals(known)) return;
+                ready = true;
+                known.Clear();
+                known.UnionWith(ids);
+                os.SaveData.UploadedItems.Clear();
+                foreach (uint id in ids) if (catalog.TryGetValue(id, out var item)) os.SaveData.UploadedItems.Add(item.RefId);
+                foreach (var app in os.GetComponentsInChildren<ItemSpawner>(true)) if (app.IsCurrentApp) refresh.Invoke(app, null);
+            }, now);
         }
 
-        internal void TrialBuy(BaseUpgradeDef def, int level) => Buy(def.Title.ToString(), RoomUpgrades.Id(def.Flag), level);
-
-        private void Buy(string name, uint id, int level)
+        private void Say(string text)
         {
-            var question = new byte[6];
-            question[0] = StationDesk.Buy;
-            PosePacket.Write(question, 1, id);
-            question[5] = (byte)level;
-            Ask(question, answer => message = Said(answer, name + " is upgraded."), Now());
+            Message = text;
+            messageUntil = Now() + 5000;
         }
 
-        internal static Func<long> Now;
-
-        private string Said(byte[] answer, string good) => answer == null ? "No answer from " + who + "." : answer[0] switch
+        private bool Told(byte[] answer)
         {
-            StationDesk.Ok => good,
-            StationDesk.Poor => who + " does not have enough resources.",
-            StationDesk.Gone => "That has changed. Please try again.",
-            _ => who + "'s game said no."
-        };
-
-        private int DrawItems(bool may)
-        {
-            for (int i = 0; i < kinds.Length; i++)
-            {
-                int to = i;
-                Button(kinds[i].Name, -640 + i * 200, 190, 192, 54, 25, () => { kind = to; page = 0; version++; }, kind == i);
-            }
-            if (items == null) { Text(0, 0, 1000, 60, "Loading...", 30, HubStyle.Soft, TextAlignmentOptions.Center); return 1; }
-            var list = items.Where(i => i.TryGetProperty<ItemSpawnerDef>(out var entry) && (entry.Type & kinds[kind].Kind) != 0).ToList();
-            if (list.Count == 0) Text(0, 0, 1000, 60, "Nothing unlocked here yet.", 30, HubStyle.Soft, TextAlignmentOptions.Center);
-            for (int i = 0; i < ItemRows && page * ItemRows + i < list.Count; i++)
-            {
-                var item = list[page * ItemRows + i];
-                float x = i % 2 == 0 ? -368 : 368, y = 122 - i / 2 * 70;
-                HubStyle.Box(root, "Row", x, y, 724, 64, HubStyle.Off);
-                Text(x - 160, y + 13, 390, 34, NameOf(item), 27, Color.white);
-                Text(x - 160, y - 17, 390, 26, Price(item.TryGetProperty<ItemVendableDef>(out var price) ? price.Currencies : default), 19, HubStyle.Soft);
-                Button("Spawn", x + 270, y, 170, 54, 28, may ? () => Spawn(item) : null);
-            }
-            return Mathf.Max(1, (list.Count + ItemRows - 1) / ItemRows);
+            if (answer != null && answer[0] == StationDesk.Ok) return true;
+            Say(answer == null ? "No answer from " + Who + "." : answer[0] == StationDesk.Poor ? Who + " does not have enough resources." :
+                answer[0] == StationDesk.Gone ? "That has changed. Please try again." : Who + "'s game said no.");
+            return false;
         }
 
-        internal ItemDef TrialSpawn()
+        private Currencies Has()
         {
-            var item = items.First(i => i.TryGetProperty<ItemSpawnerDef>(out var entry) && (entry.Type & ItemType.RoundContainer) != 0);
-            Spawn(item);
-            return item;
+            Currencies have = default;
+            have.Meat = Mathf.Max(0, card.Meat - used.Meat);
+            have.Metal = Mathf.Max(0, card.Metal - used.Metal);
+            have.Mustard = Mathf.Max(0, card.Mustard - used.Mustard);
+            have.Money = Mathf.Max(0, card.Money - used.Money);
+            return have;
         }
 
-        private void Spawn(ItemDef item)
+        // Shown at once, until the owner's own numbers arrive.
+        private void Use(Currencies cost, int sign)
+        {
+            used.Meat += cost.Meat * sign;
+            used.Metal += cost.Metal * sign;
+            used.Mustard += cost.Mustard * sign;
+            used.Money += cost.Money * sign;
+            usedUntil = Now() + 1500;
+        }
+
+        private void Move(Currencies amount, bool give)
+        {
+            var question = new byte[13];
+            question[0] = give ? StationDesk.Give : StationDesk.Take;
+            PosePacket.Write(question, 1, (uint)amount.Meat);
+            PosePacket.Write(question, 5, (uint)amount.Metal);
+            PosePacket.Write(question, 9, (uint)amount.Mustard);
+            Use(amount, give ? -1 : 1);
+            session.Call(owner, question, answer => Told(answer), Now());
+        }
+
+        // The game's screens, for a friend's machine.
+
+        private static FriendVendo paid, scope;
+        private static readonly MethodInfo refresh = AccessTools.Method(typeof(ItemSpawner), "Refresh");
+        private static readonly FieldInfo categories = AccessTools.Field(typeof(UpgradR), "_categories"),
+            sound = AccessTools.Field(typeof(UpgradR), "_upgradeCompleteEvent"), save = AccessTools.Field(typeof(VendOsApp), "<SaveData>k__BackingField");
+
+        internal static void Patch(Harmony patch)
+        {
+            HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(FriendVendo), name);
+            void Before(Type type, string method, string hook) => patch.Patch(AccessTools.Method(type, method) ?? throw new MissingMethodException(type.Name, method), prefix: Hook(hook));
+            Before(typeof(VendOsApp), nameof(VendOsApp.GetCurrency), nameof(Shows));
+            Before(typeof(VendOsApp), nameof(VendOsApp.TrySubtractCurrency), nameof(TryTake));
+            Before(typeof(VendOsApp), nameof(VendOsApp.SubtractCurrency), nameof(Takes));
+            Before(typeof(VendOsApp), nameof(VendOsApp.AddCurrency), nameof(Gives));
+            patch.Patch(AccessTools.Method(typeof(VendOsApp), "Start"), postfix: Hook(nameof(Started)));
+            Before(typeof(ItemSpawner), "UpdateLevelUpRewards", nameof(OwnRewards));
+            Before(typeof(ItemSpawner), nameof(ItemSpawner.SpawnItem), nameof(Spawns));
+            Before(typeof(UpgradeModal), nameof(UpgradeModal.DoUpgrade), nameof(Upgrades));
+            Before(typeof(RecyclR), nameof(RecyclR.DoRecycle), nameof(Recycles));
+            patch.Patch(AccessTools.Method(typeof(UpgradePanel), nameof(UpgradePanel.UpdatePrice)), postfix: Hook(nameof(Priced)));
+            patch.Patch(AccessTools.Method(typeof(PlayerResources), nameof(PlayerResources.SetItem)), postfix: Hook(nameof(Offered)));
+            // The levels on the upgrade screens are its owner's.
+            foreach (var (type, name, hook) in new[] { (typeof(UpgradableItem), "UpdateLevel", nameof(OnItem)), (typeof(UpgradePanel), "SetNextLevel", nameof(OnPanel)),
+                (typeof(UpgradeModal), "Show", nameof(OnModal)), (typeof(UpgradableCategory), "UpdateCount", nameof(OnCategory)) })
+                patch.Patch(AccessTools.Method(type, name), prefix: Hook(hook), finalizer: Hook(nameof(Leave)), transpiler: Hook(nameof(OwnerLevel)));
+        }
+
+        private static IEnumerable<CodeInstruction> OwnerLevel(IEnumerable<CodeInstruction> code) =>
+            RoomUpgrades.Redirect(code, RoomUpgrades.read, AccessTools.Method(typeof(FriendVendo), nameof(Level)), 1);
+
+        private static int Level(FacilityFlagDef flag) => scope == null ? FlagManager.GetFlagValue(flag) : scope.LevelOf(flag);
+        private int LevelOf(FacilityFlagDef flag) => session.LevelsOf(owner) is { } list && list.TryGetValue(RoomUpgrades.Id(flag), out int level) ? Mathf.Clamp(level, flag.MinValue, flag.MaxValue) : flag.MinValue;
+
+        private static void OnItem(UpgradableItem __instance, out FriendVendo __state) => Enter(__instance.UpgradR, out __state);
+        private static void OnPanel(UpgradableItem ____upgradable, out FriendVendo __state) => Enter(____upgradable ? ____upgradable.UpgradR : null, out __state);
+        private static void OnModal(UpgradableItem upgradable, out FriendVendo __state) => Enter(upgradable ? upgradable.UpgradR : null, out __state);
+        private static void OnCategory(UpgradR ____upgradR, out FriendVendo __state) => Enter(____upgradR, out __state);
+        private static void Enter(UpgradR app, out FriendVendo before) { before = scope; scope = Of(app ? app.VendOS : null); }
+        private static void Leave(FriendVendo __state) => scope = __state;
+
+        private static bool Shows(VendOsApp __instance, ref Currencies __result)
+        {
+            if (!(Of(__instance) is { } it)) return true;
+            __result = it.Has();
+            return false;
+        }
+
+        private static bool TryTake(VendOsApp __instance, Currencies total, ref bool __result)
+        {
+            if (!(Of(__instance) is { } it)) return true;
+            // Its owner has paid for this item already. The game spawns it either way.
+            __result = paid != it && it.May(Sharing.Spawner) && !(it.Has() < total);
+            if (__result) it.Move(total, false);
+            return false;
+        }
+
+        private static bool Takes(VendOsApp __instance, Currencies total)
+        {
+            if (!(Of(__instance) is { } it)) return true;
+            it.Move(total, false);
+            return false;
+        }
+
+        private static bool Gives(VendOsApp __instance, Currencies total)
+        {
+            if (!(Of(__instance) is { } it)) return true;
+            it.Move(total, true);
+            return false;
+        }
+
+        // Not this player's uploads. Nothing here goes into a save.
+        private static void Started(VendOsApp __instance) { if (Of(__instance) != null) save.SetValue(__instance, new VendOsApp.VendOsSaveData()); }
+        private static bool OwnRewards(ItemSpawner __instance) => Of(__instance.VendOS) == null;
+
+        private static bool Recycles(RecyclR __instance)
+        {
+            if (!(Of(__instance.VendOS) is { } it) || it.May(Sharing.Spawner)) return true;
+            it.Say("Look only. " + it.Who + " has not allowed you to use this.");
+            return false;
+        }
+
+        private static bool Spawns(ItemSpawner __instance, ItemDef item, Action<GameObject> configureItem, ref Awaitable __result)
+        {
+            if (!(Of(__instance.VendOS) is { } it) || paid == it) return true;
+            __result = it.Buy(__instance, item, configureItem);
+            return false;
+        }
+
+        private async Awaitable Buy(ItemSpawner app, ItemDef item, Action<GameObject> configure)
         {
             if (!catalog.TryGetId(item, out uint id)) return;
             var question = new byte[5];
             question[0] = StationDesk.Spawn;
             PosePacket.Write(question, 1, id);
-            Ask(question, answer =>
-            {
-                message = Said(answer, NameOf(item) + " is on the shelf.");
-                if (answer != null && answer[0] == StationDesk.Ok) arrive(item);
-            }, Now());
+            bool done = false, good = false;
+            if (!session.Call(owner, question, answer => { done = true; good = Told(answer); }, Now())) { Told(null); return; }
+            while (!done && app) await Awaitable.NextFrameAsync();
+            if (!good || !app) return;
+            if (item.TryGetProperty<ItemVendableDef>(out var price)) Use(price.Currencies, 1);
+            Awaitable spawning;
+            paid = this;
+            try { spawning = app.SpawnItem(item, made => { LastSpawned = made; configure?.Invoke(made); }); }
+            finally { paid = null; }
+            await spawning;
         }
+
+        private static bool Upgrades(UpgradeModal __instance, UpgradableItem ____upgradable, ref Coroutine ____upgradeCoroutine, Image ____upgradeButtonFill)
+        {
+            if (!____upgradable || !(Of(____upgradable.UpgradR.VendOS) is { } it)) return true;
+            if (____upgradeCoroutine != null) return false;
+            ____upgradeCoroutine = __instance.StartCoroutine(it.Purchase(__instance, ____upgradable, ____upgradeButtonFill));
+            return false;
+        }
+
+        // The button fills as it always does. The pop-up closes when the owner's game has answered.
+        private IEnumerator Purchase(UpgradeModal modal, UpgradableItem item, Image fill)
+        {
+            var flag = item.UpgradeDefinition.Flag;
+            int level = LevelOf(flag);
+            var question = new byte[6];
+            question[0] = StationDesk.Buy;
+            PosePacket.Write(question, 1, RoomUpgrades.Id(flag));
+            question[5] = (byte)level;
+            bool done = false, good = false;
+            if (level < flag.MaxValue && !session.Call(owner, question, answer => { done = true; good = Told(answer); }, Now())) done = true;
+            for (float t = 0; t < 1 || !done; t += Time.deltaTime * 4) { fill.fillAmount = Mathf.Clamp01(t); yield return null; }
+            // The new level comes with the owner's next word.
+            for (float until = Time.time + 2; good && LevelOf(flag) == level && Time.time < until;) yield return null;
+            running.SetValue(modal, null);
+            fill.fillAmount = 0;
+            modal.Hide();
+            Redraw(item.UpgradR);
+            if (good && sound.GetValue(item.UpgradR) is FMODUnity.EventReference tone && !tone.IsNull) Singleton<Audio>.I.PlaySound(tone, item.UpgradR.transform);
+        }
+
+        private static void Redraw(UpgradR app)
+        {
+            if (!app.VendOS) return;
+            foreach (var category in (HashSet<UpgradableCategory>)categories.GetValue(app)) category.UpdateCount();
+            foreach (var item in app.GetComponentsInChildren<UpgradableItem>(true)) if (item.UpgradeDefinition) item.UpdateLevel();
+        }
+
+        // Buttons that would only be refused.
+        private static readonly Dictionary<TMP_Text, string> words = new Dictionary<TMP_Text, string>();
+        private static void Priced(UpgradableItem ____upgradable, Button ____upgradeButton, GameObject ____upgradeButtonDisabledText, GameObject ____upgradeButtonEnabledText, BaseUpgradeDef.Level ____levelDef)
+        {
+            if (!____upgradable || ____levelDef == null || !(Of(____upgradable.UpgradR.VendOS) is { } it)) return;
+            bool may = it.May(Sharing.Upgrades), can = may && !(it.Has() < ____levelDef.Cost);
+            ____upgradeButton.interactable = can;
+            ____upgradeButtonEnabledText.SetActive(can);
+            ____upgradeButtonDisabledText.SetActive(!can);
+            var text = ____upgradeButtonDisabledText.GetComponentInChildren<TMP_Text>(true);
+            if (!text) return;
+            if (!words.TryGetValue(text, out string poor)) words.Add(text, poor = text.text);
+            string wanted = may ? poor : "Look only";
+            if (text.text != wanted) text.text = wanted;
+        }
+
+        private static void Offered(ItemSpawner itemSpawner, Button ____buyButton)
+        {
+            if (!(Of(itemSpawner.VendOS) is { } it) || it.May(Sharing.Spawner)) return;
+            ____buyButton.interactable = false;
+            it.Say("Look only. " + it.Who + " has not allowed you to use this.");
+        }
+        private static readonly FieldInfo running = AccessTools.Field(typeof(UpgradeModal), "_upgradeCoroutine");
     }
 }

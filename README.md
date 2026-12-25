@@ -111,11 +111,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.17.0 uses network protocol 86.
+Version 0.18.0 uses network protocol 87.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.17.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.18.0. They still need checking on two headset PCs.
 
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
   - Choose **No one**, **Friends** or **Anyone** for each of these in the Hub: your stash, what you put down, your upgrades, your
@@ -127,6 +127,10 @@ These came with versions 0.8.0 to 0.17.0. They still need checking on two headse
   12 places for an inventory and a vendo side by side. They are dark until a player joins, then show the player's name. Everybody can
   look at the stash and the upgrades. If the owner allows it, take things out or put them in, buy upgrades or use the
   spawner. That uses the owner's resources. The stash by the mirror is always your own.
+- **Vendos are the game's own** — A friend's vendo has the same screens, shelf and recycler as yours, with their resources,
+  upgrades and items on it. What you recycle there goes to them. Only ChipR is left out: upload blueprints at your own.
+- **Smoother over the internet** — Other players and enemies move evenly when the connection does not. When a guest
+  shoots a moving enemy, the shot counts for where the guest saw it, up to half a second back.
 - **Shared upgrades** — Everybody plays with the best level that anyone in the room has of each base upgrade. Each save
   keeps its own levels. When the others leave, items on stash pages you do not own can still be taken out.
 - **Countdown** — When the host starts a level from the Hub, everybody sees 10 seconds count down first.

@@ -19,6 +19,7 @@ namespace RetubedCoop
         private readonly List<Sosig> gone = new List<Sosig>();
         private readonly List<ulong> expired = new List<ulong>();
         private readonly CombatItems items;
+        private readonly System.Diagnostics.Stopwatch clock;
         private ulong nextId = 1;
         private long nextUpdate;
         public int Count => guest ? views.Count : sources.Count;
@@ -27,8 +28,9 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, RemoteTarget> targets;
         internal IEnumerable<EnemyView> Bots => views.Values.Where(v => v.BotNumber != 0);
 
-        public EnemyReplication(PoseSession session, bool guest, CombatItems items, Dictionary<ulong, RemoteTarget> targets)
+        public EnemyReplication(PoseSession session, bool guest, CombatItems items, Dictionary<ulong, RemoteTarget> targets, System.Diagnostics.Stopwatch clock)
         {
+            this.clock = clock;
             this.targets = targets;
             this.session = session;
             this.guest = guest;
@@ -104,8 +106,74 @@ namespace RetubedCoop
         }
         internal Transform LimbOf(ulong id, int limb) => views.TryGetValue(id, out var view) ? view.Limb(limb) : OtherLimb?.Invoke(id, limb);
 
+        private long time;
+        private readonly TrackedPose[] shown = new TrackedPose[EnemyTrack.Things];
+        // Host: where each enemy was in the last moments.
+        private readonly Dictionary<EnemySnapshot, Motion> past = new Dictionary<EnemySnapshot, Motion>();
+        private readonly TrackedPose[] then = new TrackedPose[EnemyTrack.Things], thenLinks = new TrackedPose[EnemySnapshot.LinkCount];
+        private readonly Dictionary<EnemySnapshot, Pace> paces = new Dictionary<EnemySnapshot, Pace>();
+        private static int Mark(EnemySnapshot state)
+        {
+            int mark = (state.Weapon, state.Spare, state.Shots, state.Bot, state.Severed, state.Hidden, state.Dead, (state.Mustard, state.HeadIntegrity)).GetHashCode();
+            foreach (uint worn in state.Outfit) mark = mark * 31 + (int)worn;
+            return mark;
+        }
+
+        // Own trials: a shot at where a running enemy was 200 ms ago has to end up on where it is.
+        internal bool TrialShift()
+        {
+            foreach (var entry in sources)
+            {
+                if (!entry.Key || !entry.Key.body || entry.Value.Dead || !past.TryGetValue(entry.Value, out var motion) || time < 400 || !motion.Sample(time - 200, then)) continue;
+                var was = then[1];
+                var old = new Vector3(was.X, was.Y, was.Z);
+                var way = entry.Key.body.links[1].transform.position - old;
+                way.y = 0;
+                if (way.magnitude < .25f || way.magnitude > 1) continue;
+                var aim = Vector3.Cross(way.normalized, Vector3.up);
+                var from = old - aim * 3;
+                if (Physics.Linecast(from, from + way, Physics.DefaultRaycastLayers & ~(1 << 11 | 1 << HeldSolid.Layer), QueryTriggerInteraction.Ignore)) continue;
+                var shift = Shift(new TrackedPose(from.x, from.y, from.z, 0, 0, 0, 1), aim, (uint)(time - 200));
+                float missed = way.magnitude, misses = Vector3.ProjectOnPlane(entry.Key.body.links[1].transform.position - from - shift, aim).magnitude;
+                Debug.Log($"[OwnTrial] {(misses < missed * .4f ? "PASS" : "FAIL")} a late shot at a running enemy: {missed:F2} m beside it became {misses:F2} m.");
+                return true;
+            }
+            return false;
+        }
+
+        internal static int Moved { get; private set; }
+
+        // Host: how far to move a guest's shot, because the enemy it aimed at has gone on since.
+        internal Vector3 Shift(TrackedPose muzzle, Vector3 way, uint seen)
+        {
+            int age = unchecked((int)((uint)time - seen));
+            if (seen == 0 || age <= 0 || age > Rewind.Oldest) return Vector3.zero;
+            Sosig target = null;
+            int link = 0;
+            float near = float.PositiveInfinity;
+            var from = default(TrackedPose);
+            foreach (var entry in sources)
+            {
+                if (!entry.Key || !entry.Key.body || !past.TryGetValue(entry.Value, out var motion) || !motion.Sample(time - age, then)) continue;
+                System.Array.Copy(then, thenLinks, thenLinks.Length);
+                if (float.IsInfinity(Rewind.Miss(muzzle, way.x, way.y, way.z, thenLinks, out int part, out float along)) || along >= near) continue;
+                near = along;
+                target = entry.Key;
+                link = part;
+                from = then[part];
+            }
+            if (!target || !target.body.links[link]) return Vector3.zero;
+            var (x, y, z) = Rewind.Shift(from, PresencePlugin.Capture(target.body.links[link].transform), way.x, way.y, way.z);
+            var shift = new Vector3(x, y, z);
+            var start = new Vector3(muzzle.X, muzzle.Y, muzzle.Z);
+            if (shift.sqrMagnitude < .0004f || Physics.Linecast(start, start + shift, Physics.DefaultRaycastLayers & ~(1 << 11 | 1 << HeldSolid.Layer), QueryTriggerInteraction.Ignore)) return Vector3.zero;
+            Moved++;
+            return shift;
+        }
+
         public void Update(long now)
         {
+            time = now;
             if (guest)
             {
                 Render();
@@ -122,12 +190,21 @@ namespace RetubedCoop
             {
                 if (!TrySource(enemy, out var state) || !active.Add(enemy)) continue;
                 Capture(enemy, state);
-                batch.Add(state);
+                if (!past.TryGetValue(state, out var motion)) past.Add(state, motion = new Motion(EnemyTrack.Things));
+                EnemyTrack.Fill(then, state);
+                if (motion.Add(now) is { } place) System.Array.Copy(then, place, then.Length);
+                if (!paces.TryGetValue(state, out var pace)) paces.Add(state, pace = new Pace(EnemyTrack.Things));
+                if (pace.Due(now, then, Mark(state))) batch.Add(state);
             }
             gone.Clear();
             foreach (var actor in sources.Keys)
                 if (!active.Contains(actor)) gone.Add(actor);
-            foreach (var enemy in gone) sources.Remove(enemy);
+            foreach (var enemy in gone)
+            {
+                past.Remove(sources[enemy]);
+                paces.Remove(sources[enemy]);
+                sources.Remove(enemy);
+            }
             session.PublishEnemies(batch);
         }
 
@@ -147,6 +224,7 @@ namespace RetubedCoop
         private void Capture(Sosig enemy, EnemySnapshot state)
         {
             state.Sequence++;
+            state.Time = (uint)time;
             state.Mustard = Mathf.Max(0, enemy.body.Mustard);
             state.HeadIntegrity = enemy.body.HeadLink ? Mathf.Max(0, enemy.body.HeadLink.Integrity) : 0;
             state.Dead = enemy.Dead;
@@ -222,6 +300,7 @@ namespace RetubedCoop
                 views[id].Dispose();
                 views.Remove(id);
             }
+            double moment = session.EnemyClock.At(clock.Elapsed.TotalMilliseconds);
             foreach (var entry in session.Enemies)
             {
                 var snapshot = entry.Value.Latest;
@@ -230,7 +309,8 @@ namespace RetubedCoop
                     view = new EnemyView(items, entry.Value.InitialShots, entry.Key);
                     views.Add(entry.Key, view);
                 }
-                view.Apply(snapshot);
+                if (!entry.Value.Motion.Sample(moment, shown)) EnemyTrack.Fill(shown, snapshot);
+                view.Apply(snapshot, shown);
                 if (!Verified && view.Verified)
                 {
                     Verified = true;

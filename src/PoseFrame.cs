@@ -42,6 +42,9 @@ namespace RetubedCoop
             Muzzle = muzzle;
         }
 
+        internal HeldGun At(TrackedPose root, TrackedPose muzzle) =>
+            Item == 0 || !root.IsValid || !muzzle.IsValid ? this : new HeldGun(Item, root, muzzle, Token, Bolt);
+
         private static bool Near(TrackedPose point, TrackedPose head)
         {
             float x = point.X - head.X, y = point.Y - head.Y, z = point.Z - head.Z;

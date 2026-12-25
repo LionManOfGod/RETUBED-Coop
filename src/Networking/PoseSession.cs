@@ -80,7 +80,7 @@ namespace RetubedCoop
             session = sessionId.ToByteArray();
             link = new SecureLink(session);
             LocalId = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0);
-            socket = carrier ?? new UdpLink(bind);
+            socket = RoughLink.Wrap(carrier ?? new UdpLink(bind));
         }
 
         public void Publish(PoseFrame frame)
@@ -107,7 +107,7 @@ namespace RetubedCoop
         {
             if (host == null || pending.Count >= 32) return false;
             var shot = new ShotRequest(LocalId, unchecked(++shotSequence), PacketTime(now), weapon, round, muzzle, modifiers, barrel, additional, token,
-                LocalHealth?.Revision ?? 0, Sandbox ? SandboxGeneration : 0u);
+                LocalHealth?.Revision ?? 0, Sandbox ? SandboxGeneration : 0u, EnemyClock.Shown);
             if (!shot.Valid) return false;
             pending.Add(new PendingShot { Request = shot, Started = now, LastSent = now });
             SendShot(shot);
@@ -221,6 +221,9 @@ namespace RetubedCoop
             return true;
         }
 
+        // Guest: all enemies are shown at the same moment of the host's clock.
+        internal readonly Playback EnemyClock = new Playback();
+
         public bool PublishEnemy(EnemySnapshot state)
         {
             if (host != null || !state.Encode(enemyBuffer, session, room)) return false;
@@ -238,12 +241,21 @@ namespace RetubedCoop
         internal bool SuppressHostTrafficForTrial { get; set; }
         internal long SuppressedHostPackets { get; private set; }
 
+        // What went out, for each kind of message.
+        internal readonly long[] Refused = new long[256];
+        internal readonly (long Packets, long Bytes)[] Sent = new (long, long)[256];
+
         private void Send(byte[] buffer, IPEndPoint target, int length = PosePacket.Size)
         {
             if (host == null && SuppressHostTrafficForTrial)
             {
                 SuppressedHostPackets++;
                 return;
+            }
+            if (length > 3)
+            {
+                Sent[buffer[3]].Packets++;
+                Sent[buffer[3]].Bytes += length + SecureLink.Overhead;
             }
             if (!socket.TrySend(sealedOut, link.Seal(buffer, length, sealedOut), target)) Dropped++;
         }
@@ -285,7 +297,11 @@ namespace RetubedCoop
                 if (arrival == Arrival.Dropped) { Dropped++; continue; }
                 length = link.Open(sealedIn, length, incoming);
                 if (length >= 0 && Process(sender, length, now)) Accepted++;
-                else Rejected++;
+                else
+                {
+                    Rejected++;
+                    Refused[length > 3 ? incoming[3] : 0]++;
+                }
             }
             TickGridExit(now,false);
             TickHostLink(now);
@@ -426,7 +442,7 @@ namespace RetubedCoop
                     enemy = new EnemyTrack();
                     enemies.Add(scratch.Id, enemy);
                 }
-                return enemy.Accept(ref scratch, now);
+                return enemy.Accept(ref scratch, now, EnemyClock);
             }
             if (host != null && length == HealthSnapshot.Size)
             {

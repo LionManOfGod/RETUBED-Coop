@@ -2,6 +2,19 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 87 even movement, shot correction and vendos (0.18.0)
+
+On December 25, 2026, two desktop games on one PC with scripted players. The connection was made bad on purpose: 50 ms each way,
+up to 40 ms uneven and 5 % lost.
+
+- **Trials** — `-Real`, `-LentGuns`, `-Stations`, `-Share` and `-Raid bots -RaidSeed 6 -Squad Timmy` passed. The first `-Share` and raid runs failed. The
+  test pulled a pistol 77 m away, and a bot fired while the raid was being closed. Both are fixed.
+- **Vendo** — The guest used the game's own screens at the host's vendo: an upgrade, a magazine, resources added and taken, and
+  look-only buttons. The host's numbers matched. Recycling a real item and filling a magazine there were not tried.
+- **Late shots** — A shot aimed at where a running enemy was 200 ms before went from 0.25 m beside it to 0.00 m, in four runs.
+- **Movement** — Simulated, for a walk at 2 m/s: on the bad connection the shown speed varies by 9 % instead of 30 %, 11 ms later.
+- **Traffic** — A guest sends 37 kB/s. The host sends 57 kB/s in the Hub and 110–240 kB/s in a level, for one guest.
+
 ## Protocol 86 stations, permissions and countdowns (0.17.0)
 
 On December 25, 2026, two desktop games on one PC with scripted players.

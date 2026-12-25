@@ -273,6 +273,12 @@ namespace RetubedCoop
         public long ReceivedAt { get; private set; }
         public bool Initialized { get; private set; }
 
+        // What to draw: head, hands, then root and muzzle of both guns. A little behind Latest, and even.
+        private readonly Playback clock = new Playback();
+        private readonly Motion motion = new Motion(7);
+        internal double ShownDelay => clock.Delay;
+        internal bool Show(double now, TrackedPose[] into) => motion.Sample(clock.At(now), into);
+
         public bool Expired(long now) => Initialized && now - ReceivedAt >= TimeoutMs;
 
         private static bool HasGameplayInput(PoseFrame frame) =>
@@ -312,6 +318,16 @@ namespace RetubedCoop
             MissingOutfit = null;
             RememberHead(frame, now);
             Latest = frame;
+            if (motion.Add(clock.Observe(frame.TimeMilliseconds, now)) is { } place)
+            {
+                place[0] = frame.Head;
+                place[1] = frame.LeftHand;
+                place[2] = frame.RightHand;
+                place[3] = frame.LeftGun.Root;
+                place[4] = frame.LeftGun.Muzzle;
+                place[5] = frame.RightGun.Root;
+                place[6] = frame.RightGun.Muzzle;
+            }
             ReceivedAt = now;
             Initialized = true;
             return true;

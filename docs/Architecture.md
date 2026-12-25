@@ -2055,8 +2055,23 @@ overrides, added barrel length, downstream velocity factors and accelerator
 momentum using cached host catalog data. Incompatible chains are rejected.
 The native projectile attributes damage to the remote AI entity. The guest
 supplies no victim, speed or damage. Mount compatibility does not prove
-ownership. Full inventory ownership, magazine reconciliation,
-and latency compensation are pending.
+ownership. Full inventory ownership and magazine reconciliation are pending.
+
+## Protocol 87
+
+`Playback` maps a sender's clock to local time from its quickest packets and shows its state 20–140 ms late, depending on
+the packet interval and on how uneven they arrive. `Motion` keeps the last 16 places and interpolates between two, but not
+across a jump of more than 1.5 m. Poses carried a sender time already; `EnemySnapshot` gained the host's time at byte 304.
+All enemies share one clock, so a guest sees them all at one moment. A shot request carries that moment at byte 106.
+
+The host keeps the same history for its enemies. `EnemyReplication.Shift` finds the enemy that the shot's line passed
+within 0.35 m of at that moment, at most 500 ms ago, and moves the muzzle sideways by as much as that body part has moved
+since. The projectile, its speed, the walls and the damage stay native. No shift goes through a wall or exceeds 1.5 m.
+
+`Pace` sends enemies and drones that have not changed every 250 ms instead of every 50 ms. Poses keep a steady 30 per second.
+
+`RETUBED_COOP_TRIAL_NET=delay,jitter,loss` (ms, ms, percent) makes a trial's connection bad in both games, and
+trials log what they send every 10 seconds.
 
 ## Remaining gates
 

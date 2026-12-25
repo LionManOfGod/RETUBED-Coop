@@ -26,6 +26,8 @@ namespace RetubedCoop
             {
                 Blocking = false;
                 EnableBroadcast = broadcast;
+                // The game stops for a moment while it loads. What arrives in that time has to wait here.
+                ReceiveBufferSize = 1 << 20;
                 Bind(bind);
             }
             catch { Dispose(); throw; }

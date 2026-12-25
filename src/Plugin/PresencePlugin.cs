@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.17.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.18.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -554,6 +554,7 @@ namespace RetubedCoop
             MoveTrialHand();
             UpdateLanding();
             ShowCount(clock.ElapsedMilliseconds);
+            LogTraffic(clock.ElapsedMilliseconds);
             UpdateGuide();
             Clothes.Update(session);
             MirrorClothes.Update();
@@ -808,8 +809,8 @@ namespace RetubedCoop
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
                             id => (id == session.LocalId || session.ProfilesReady) && session.CanInteract(id),
                             guest, bankingTrial || CashRestart, stores);
-                        enemies = new EnemyReplication(session, guest, items, targets);
-                        fire = new GuestFire(session, items, targets, clock, guest, smoke && reply != null, gun => appearance?.GunToken(gun,recycler) ?? 0);
+                        enemies = new EnemyReplication(session, guest, items, targets, clock);
+                        fire = new GuestFire(session, items, targets, clock, guest, smoke && reply != null, gun => appearance?.GunToken(gun,recycler) ?? 0) { Shift = guest ? null : enemies.Shift };
                         if (!guest && reply != null) reply.ObserveRequests(session,fire);
                         OpenEvents();
                     }
@@ -1053,7 +1054,8 @@ namespace RetubedCoop
                             simulated.Publish(new PoseFrame(frame.Sequence, frame.TimeMilliseconds,
                                 Offset(frame.Head), Offset(frame.LeftHand), Offset(frame.RightHand)));
                         }
-                        nextSend = now + 33;
+                        // Keep the beat: waiting for the next frame each time would make 30 a second into 22.
+                        nextSend = now - nextSend > 33 ? now + 33 : nextSend + 33;
                     }
                 }
                 Render();
@@ -1803,6 +1805,7 @@ namespace RetubedCoop
                 Quaternion.Slerp(marker.rotation, rotation, blend));
         }
 
+        private readonly TrackedPose[] shownPlaces = new TrackedPose[7];
         private void Render()
         {
             removed.Clear();
@@ -1888,14 +1891,16 @@ namespace RetubedCoop
                     if (combat || !guest) arriving[entry.Key] = clock.ElapsedMilliseconds + 12000;
                 }
                 PoseFrame frame = entry.Value.Latest;
-                Move(markers[0], frame.Head, blend);
-                Move(markers[1], frame.LeftHand, blend);
-                Move(markers[2], frame.RightHand, blend);
+                bool even = entry.Value.Show(clock.Elapsed.TotalMilliseconds, shownPlaces);
+                float follow = blend == 1 ? 1 : 1 - Mathf.Exp(-Time.unscaledDeltaTime * (even ? 70 : 20));
+                Move(markers[0], even ? shownPlaces[0] : frame.Head, follow);
+                Move(markers[1], even ? shownPlaces[1] : frame.LeftHand, follow);
+                Move(markers[2], even ? shownPlaces[2] : frame.RightHand, follow);
                 if (combat)
                 {
                     var pairViews = guns[entry.Key];
-                    var left = pairViews[0].Render(items, session.VisibleGun(entry.Key,frame.LeftGun), blend);
-                    var right = pairViews[1].Render(items, session.VisibleGun(entry.Key,frame.RightGun), blend);
+                    var left = pairViews[0].Render(items, even ? session.VisibleGun(entry.Key,frame.LeftGun).At(shownPlaces[3], shownPlaces[4]) : session.VisibleGun(entry.Key,frame.LeftGun), follow);
+                    var right = pairViews[1].Render(items, even ? session.VisibleGun(entry.Key,frame.RightGun).At(shownPlaces[5], shownPlaces[6]) : session.VisibleGun(entry.Key,frame.RightGun), follow);
                     if (!guest)
                     {
                         var actor = targets[entry.Key];

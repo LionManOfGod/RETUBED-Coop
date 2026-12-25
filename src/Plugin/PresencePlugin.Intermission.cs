@@ -116,7 +116,7 @@ namespace RetubedCoop
             session.AllowVoice = null;
             if (now >= rest.NextPose)
             {
-                rest.NextPose = now + 33;
+                rest.NextPose = now - rest.NextPose > 33 ? now + 33 : rest.NextPose + 33;
                 var frame = new PoseFrame(unchecked(++sequence), (uint)now, Capture(rest.Player.Head),
                     Capture(rest.Player.LeftInteractionHand.transform), Capture(rest.Player.RightInteractionHand.transform));
                 session.Publish(rest.Look.Mounts(frame));

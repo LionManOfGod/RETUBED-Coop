@@ -942,6 +942,13 @@ Some raid maps never started, because the boss exit shared a door with its neigh
 
 ## Stations, friends and countdowns (0.17.0, protocol 86)
 
-The Hub's vendo keeps its screen elsewhere in the scene, so looking below the machine finds nothing. Ask its `_vendOS` field.
+The Hub's vendo switches its screen off when nobody is close, so its apps are not found then. Ask its `_vendOS` field.
 A lever that has to wait is refused and pulled again by the mod ten seconds later, so the game's own checks and
 charges run once, at the real start. The friend check signs a fresh number together with both player IDs and the room.
+
+## Even movement, fair shots and real vendos (0.18.0, protocol 87)
+
+Drawing the newest packet and easing towards it made speeds vary by a third on an uneven connection. Showing everything a
+fixed moment late is even, and costs about the same delay, because the easing itself was slow. "Send again in 33 ms" sent 22
+poses a second, since each wait ended at the next frame; add 33 to the planned time instead.
+A copy of a machine has to be made in `sceneLoaded`: after that its screens hold entries that would appear twice.

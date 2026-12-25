@@ -130,6 +130,8 @@ namespace RetubedCoop
             sources.Add(unit,(id,content));
         }
 
+        private readonly Dictionary<uint,Pace> paces = new Dictionary<uint,Pace>();
+        private readonly TrackedPose[] place = new TrackedPose[1];
         internal void Update(long now)
         {
             DrainRetired();
@@ -142,7 +144,7 @@ namespace RetubedCoop
                 {
                     var view = pair.Value;
                     if (view.Fresh) { view.Seen = now; view.Fresh = false; }
-                    if (now-view.Seen >= 1000) expired.Add(pair.Key);
+                    if (now-view.Seen >= 1500) expired.Add(pair.Key);
                     else PresencePlugin.Move(view.Root.transform,view.Pose,1-Mathf.Exp(-Time.unscaledDeltaTime*25));
                 }
                 foreach (uint id in expired) RemoveView(id);
@@ -163,7 +165,9 @@ namespace RetubedCoop
                 // Start runs once. A disabled actor may return with the same
                 // identity, so let its view expire without a terminal receipt.
                 if (!unit.isActiveAndEnabled) continue;
-                session.PublishDrone(pair.Value.Id,pair.Value.Content,PresencePlugin.Capture(unit.transform));
+                place[0] = PresencePlugin.Capture(unit.transform);
+                if (!paces.TryGetValue(pair.Value.Id,out var pace)) paces.Add(pair.Value.Id,pace = new Pace(1));
+                if (pace.Due(now,place,0)) session.PublishDrone(pair.Value.Id,pair.Value.Content,place[0]);
             }
             foreach (var unit in gone) sources.Remove(unit);
         }

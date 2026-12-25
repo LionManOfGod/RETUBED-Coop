@@ -83,13 +83,29 @@ namespace RetubedCoop
                     if (!stash.Ready || stash.Grid.StoredCount != ownBefore[5]) return;
                     StationNeed(!FindFirstObjectByType<AutoStoreLooseItems>().SerializeLooseItems().Any(), "this save keeps the item too");
                     Debug.Log("[OwnTrial] PASS guest put it back.");
-                    StationPhoto("station-upgrades.png", false);
                     StationPhoto("station-wide.png", true);
+                    // The game wakes a vendo's screen when somebody is close.
+                    HubLanding.Place(0, false, out var front, out var facing);
+                    player.Teleport(front + facing * Vector3.forward * 1.1f, facing * Vector3.back);
+                    InventoryStep(252, now, 1500, "walks to the vendo");
+                    break;
+                case 252:
+                    Still(vendo.Screen.CurrentApp && vendo.Items > 0, "The vendo's screen never came on.");
+                    if (!vendo.Screen.CurrentApp || vendo.Items <= 0) return;
                     var levels = session.LevelsOf(other);
                     var def = StationDesk.Upgrades(stations.Machine).First(u => u.Levels.Count != 0 && u.Levels[0].BlockingFlags.Count == 0);
                     stationUpgrade = def.name;
                     stationLevel = levels[RoomUpgrades.Id(def.Flag)];
-                    vendo.TrialBuy(def, stationLevel);
+                    var upgradR = vendo.Screen.GetComponentInChildren<Footlong.VendOS.UpgradR.UpgradR>(true);
+                    StationPhoto("station-home.png", false);
+                    vendo.Screen.NavigateAppState(upgradR, null);
+                    upgradR.LoadCategory(def.Category);
+                    var entry = upgradR.GetComponentsInChildren<Footlong.VendOS.UpgradR.UpgradableItem>(true).First(i => i.UpgradeDefinition == def);
+                    var buy = entry.GetComponentInChildren<Footlong.VendOS.UpgradR.UpgradePanel>(true);
+                    StationNeed(HarmonyLib.AccessTools.Field(buy.GetType(), "_upgradeButton").GetValue(buy) is UnityEngine.UI.Button { interactable: true }, "the upgrade button is off");
+                    StationPhoto("station-upgrades.png", false);
+                    buy.Upgrade();
+                    ((Footlong.VendOS.UpgradR.UpgradeModal)HarmonyLib.AccessTools.Field(typeof(Footlong.VendOS.UpgradR.UpgradR), "_upgradeModal").GetValue(upgradR)).DoUpgrade();
                     InventoryStep(246, now, 1500, "buys " + def.name);
                     break;
                 case 246:
@@ -99,26 +115,35 @@ namespace RetubedCoop
                     if (!higher) return;
                     StationNeed(FlagManager.GetFlagValue(def.Flag) == stationLevel, "the guest got it too");
                     Debug.Log("[OwnTrial] PASS guest bought an upgrade for the host: " + vendo.Message);
-                    StationNeed(vendo.TrialPress("Spawner"), "there is no spawner");
+                    StationPhoto("station-bought.png", false);
+                    vendo.Screen.NavigateAppState(vendo.Screen.GetComponentInChildren<Footlong.VendOS.ItemSpawner.ItemSpawner>(true), null);
                     InventoryStep(247, now, 1500, "opens the spawner");
                     break;
                 case 247:
                     Still(vendo.Items > 0, "The list never came: " + vendo.Items);
                     if (vendo.Items <= 0) return;
-                    vendo.TrialPress("Magazines");
+                    StationPhoto("station-spawner.png", false);
+                    vendo.Screen.GetComponentInChildren<Footlong.VendOS.ItemSpawner.ItemSpawner>(true).GoToItem(items.TrialItem("extref://footlong.base/M1911A1_7rd_Magazine"));
                     InventoryStep(248, now, 500, $"sees {vendo.Items} items");
                     break;
                 case 248:
-                    StationPhoto("station-spawner.png", false);
-                    vendo.TrialSpawn();
+                    StationPhoto("station-item.png", false);
+                    var page = vendo.Screen.GetComponentInChildren<Footlong.VendOS.ItemSpawner.ItemItemSpawnerPage>(true);
+                    ((UnityEngine.UI.Button)HarmonyLib.AccessTools.Field(page.GetType(), "_spawnButton").GetValue(page)).onClick.Invoke();
+                    vendo.Screen.GetComponentInChildren<Footlong.VendOS.ItemSpawner.ItemSpawner>(true).SpawnModal.DoSpawn();
                     InventoryStep(249, now, 2500, "spawns one");
                     break;
                 case 249:
-                    Still(HubStations.LastSpawned, "Nothing came: " + vendo.Message);
-                    if (!HubStations.LastSpawned) return;
-                    StationNeed(HubStations.LastSpawned.transform.position.y > 3.7f, "it fell to the floor");
+                    Still(FriendVendo.LastSpawned, "Nothing came: " + vendo.Message);
+                    if (!FriendVendo.LastSpawned) return;
+                    StationNeed(FriendVendo.LastSpawned.transform.position.y > 3.7f, "it fell to the floor");
                     StationPhoto("station-spawned.png", false);
                     Debug.Log("[OwnTrial] PASS guest spawned an item at the host's vendo.");
+                    // What the recycler and the resource dispenser do.
+                    vendo.Screen.AddCurrency(new Currencies { Metal = 25 });
+                    StationNeed(vendo.Screen.TrySubtractCurrency(new Currencies { Mustard = 10 }), "nothing can be taken out");
+                    StationNeed(!vendo.Screen.TrySubtractCurrency(new Currencies { Mustard = 100000 }), "more can be taken out than there is");
+                    vendo.Screen.NavigateAppState(vendo.Screen.GetComponentInChildren<Footlong.VendOS.UpgradR.UpgradR>(true), null);
                     InventoryStep(250, now, 4000, "waits for the host");
                     break;
                 case 250:
@@ -132,6 +157,8 @@ namespace RetubedCoop
                     Still(session.HostFriendlyFire == false, "Friendly fire stayed on.");
                     if (session.HostFriendlyFire != false) return;
                     StationNeed(session.FireIn(now) == 0, "it still counts");
+                    StationNeed(vendo.Screen.GetComponentsInChildren<Footlong.VendOS.UpgradR.UpgradePanel>().All(p => !((UnityEngine.UI.Button)HarmonyLib.AccessTools.Field(p.GetType(), "_upgradeButton").GetValue(p)).interactable), "a locked vendo still sells");
+                    StationPhoto("station-locked.png", false);
                     Debug.Log("[OwnTrial] PASS guest saw friendly fire count down and go off.");
                     Debug.Log($"[OwnTrial] PASS guest finished with stored={StoredItems()}");
                     FinishAloneTrial();
@@ -162,8 +189,9 @@ namespace RetubedCoop
                 case 262:
                     // The upgrade cost everything.
                     if (desk.Changes == 3 && EconomyManager.CurrentMetal < 100) EconomyManager.AddCurrency(new Currencies { Meat = 400, Metal = 400, Mustard = 400 });
-                    Still(desk.Changes == 4, $"Only {desk.Changes} of 4 changes came.");
-                    if (desk.Changes != 4) return;
+                    Still(desk.Changes == 6, $"Only {desk.Changes} of 6 changes came.");
+                    if (desk.Changes != 6) return;
+                    foreach (var use in sharing) use.Value = Sharing.Who.NoOne;
                     NeedStored(ownBefore[5]);
                     StationNeed(TakenItems.Own.Entries.Count == 0, "the item that came back is still listed");
                     var cash = EconomyManager.GetCurrencies();

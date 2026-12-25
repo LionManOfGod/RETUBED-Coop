@@ -19,7 +19,7 @@ namespace RetubedCoop
     // change is made here, in its owner's game, which checks it, saves it and may say no.
     internal sealed class StationDesk
     {
-        internal const byte Page = 1, Change = 2, Buy = 3, List = 4, Spawn = 5;
+        internal const byte Page = 1, Change = 2, Buy = 3, List = 4, Spawn = 5, Give = 6, Take = 7;
         internal const byte No = 0, Ok = 1, Busy = 2, Poor = 3, Full = 4, Gone = 5;
 
         internal sealed class ChangeOf
@@ -134,6 +134,8 @@ namespace RetubedCoop
                 case Buy: return new[] { Sharing.May(Sharing.Upgrades, from) && data.Length == 6 ? Upgrade(from, PosePacket.Read(data, 1), data[5]) : No };
                 case List: return Unlocked();
                 case Spawn: return new[] { Sharing.May(Sharing.Spawner, from) && data.Length == 5 ? Pay(from, PosePacket.Read(data, 1)) : No };
+                case Give:
+                case Take: return new[] { Sharing.May(Sharing.Spawner, from) && data.Length == 13 ? Money(from, data) : No };
                 default: return null;
             }
         }
@@ -203,6 +205,21 @@ namespace RetubedCoop
             nextCard = 0;
             Changes++;
             Debug.Log($"[Station] Player={from} bought {def.name} level {own + 1} here.");
+            return Ok;
+        }
+
+        // Something was recycled here, or resources were taken out or used to fill something.
+        private byte Money(ulong from, byte[] data)
+        {
+            uint meat = PosePacket.Read(data, 1), metal = PosePacket.Read(data, 5), mustard = PosePacket.Read(data, 9);
+            if (meat > 1000000 || metal > 1000000 || mustard > 1000000) return No;
+            var amount = new Currencies { Meat = (int)meat, Metal = (int)metal, Mustard = (int)mustard };
+            if (data[0] == Take && !Covers(EconomyManager.GetCurrencies(), amount)) return Poor;
+            if (data[0] == Take) EconomyManager.SubtractCurrency(amount); else EconomyManager.AddCurrency(amount);
+            SaveManager.CurrentProfile.Save(true);
+            nextCard = 0;
+            Changes++;
+            Debug.Log($"[Station] Player={from} {(data[0] == Take ? "took" : "added")} {amount} here.");
             return Ok;
         }
 

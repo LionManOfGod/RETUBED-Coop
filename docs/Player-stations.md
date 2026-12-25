@@ -39,7 +39,10 @@ Requested by the owner on 2026-12-25. In the code since 0.17.0. Desktop test gam
 
 - `HubLanding` builds the longer floor, walls and ladder and moves the machine. `HubStations` fills the 12 places.
 - Each player's game publishes a card (type 96) with what it allows whom, its resources and a stash revision.
-  Everything else is a call (type 97) that the owner's game answers: read a page, change a page, buy, list and spawn.
+  Everything else is a call (type 97) that the owner's game answers: read a page, change a page, buy, list, spawn, add and take resources.
+- `VendoTemplate` copies the Hub's vendo while the scene loads, before its screens start. `FriendVendo` is made from that copy, so
+  the screens, shelf, recycler and resource dispenser are the game's. Its `VendOS` calls for money, levels and items are answered with the
+  owner's card, and each change is a call to the owner's game. ChipR and the chip sockets are off there.
 - `StationDesk` is the owner's side. It checks the permission again, changes the page in one go, records what went
   out for Get back and saves before it answers. `FriendStash` holds the visitor's copy and undoes a refused change. If no
   answer comes, the item is listed under Get back on the visitor's side.

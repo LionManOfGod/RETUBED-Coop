@@ -566,6 +566,8 @@ namespace RetubedCoop
             {
                 bot.Figure?.Dispose();
                 known.Remove(bot.Body);
+                // It may be shooting, and what it shoots with is gone after this.
+                if (bot.Body) bot.Body.gameObject.SetActive(false);
             }
             if (profile) Object.Destroy(profile);
             if (stats) Object.Destroy(stats);

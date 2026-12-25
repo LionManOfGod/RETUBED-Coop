@@ -64,7 +64,7 @@ namespace RetubedCoop
             if (!tried)
             {
                 foreach (var page in UnityEngine.Object.FindObjectsByType<ConfigPage>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                    if (page.GetComponentInParent<Footlong.VendOS.VendOS>(true) && page.GetComponentInParent<Footlong.Vendo>(true)) { tried = page; break; }
+                    if (page.GetComponentInParent<Footlong.VendOS.VendOS>(true) && page.GetComponentInParent<Footlong.Vendo>(true) is { } machine && !machine.name.StartsWith("Friend's vendo")) { tried = page; break; }
                 if (!tried) throw new InvalidOperationException("No options screen in the Hub.");
                 triedAt = now;
                 for (var part = tried.GetComponentInParent<Footlong.VendOS.VendOS>(true).transform; part; part = part.parent) part.gameObject.SetActive(true);

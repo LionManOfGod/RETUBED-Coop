@@ -1432,6 +1432,7 @@ static partial class Program
         ShotScoring();
         FrozenGunIdentity();
         ExitRecovery();
+        PlaybackTests();
         Rest();
     }
 }

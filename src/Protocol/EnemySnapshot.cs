@@ -5,11 +5,13 @@ namespace RetubedCoop
     // A complete state at up to 20 Hz. The last muzzle pose survives a dropped firing frame.
     public sealed class EnemySnapshot
     {
-        public const int Size = 304;
+        public const int Size = 308;
         public const int LinkCount = 4;
         public const int OutfitSlots = 8;
         public ulong Id;
         public uint Sequence;
+        // The host's clock when this was so.
+        public uint Time;
         public uint Body;
         public uint Weapon;
         // Whatever the other hand has, such as a shield.
@@ -66,6 +68,7 @@ namespace RetubedCoop
             PosePacket.Write(buffer, 268, Spare);
             PosePacket.WritePose(buffer, 272, SparePose);
             PosePacket.Write(buffer, 300, Bot);
+            PosePacket.Write(buffer, 304, Time);
             return true;
         }
 
@@ -88,6 +91,7 @@ namespace RetubedCoop
             Spare = PosePacket.Read(buffer, 268);
             SparePose = PosePacket.ReadPose(buffer, 272);
             Bot = PosePacket.Read(buffer, 300);
+            Time = PosePacket.Read(buffer, 304);
             uint dead = PosePacket.Read(buffer, 264);
             if (dead > 1) return false;
             Dead = dead != 0;
@@ -101,7 +105,18 @@ namespace RetubedCoop
         public long ReceivedAt { get; private set; }
         public uint InitialShots { get; private set; }
 
-        internal bool Accept(ref EnemySnapshot next, long now)
+        // Links, weapon and the other hand's thing.
+        internal const int Things = EnemySnapshot.LinkCount + 2;
+        internal readonly Motion Motion = new Motion(Things);
+
+        internal static void Fill(TrackedPose[] place, EnemySnapshot state)
+        {
+            Array.Copy(state.Links, place, EnemySnapshot.LinkCount);
+            place[EnemySnapshot.LinkCount] = state.WeaponPose;
+            place[EnemySnapshot.LinkCount + 1] = state.SparePose;
+        }
+
+        internal bool Accept(ref EnemySnapshot next, long now, Playback clock = null)
         {
             if (Latest.Id != 0 && (next.Body != Latest.Body ||
                 unchecked((int)(next.Sequence - Latest.Sequence)) <= 0 ||
@@ -111,6 +126,7 @@ namespace RetubedCoop
             Latest = next;
             next = previous;
             ReceivedAt = now;
+            if (clock != null && Motion.Add(clock.Observe(Latest.Time, now)) is { } place) Fill(place, Latest);
             return true;
         }
     }

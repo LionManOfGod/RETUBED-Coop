@@ -277,6 +277,8 @@ namespace RetubedCoop
             PatchTouch();
             PatchBlueprints();
             RoomUpgrades.Patch(bumping);
+            FriendVendo.Patch(bumping);
+            VendoTemplate.Watch();
         }
 
         private bool CanRescue(ulong id) => guest

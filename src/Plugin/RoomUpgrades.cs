@@ -38,18 +38,20 @@ namespace RetubedCoop
             patch.Patch(AccessTools.Method(typeof(EconomyManager), nameof(EconomyManager.AddCurrency)), transpiler: Hook(nameof(KeepFull)));
         }
 
-        private static IEnumerable<CodeInstruction> Redirect(IEnumerable<CodeInstruction> code, MethodInfo from, string to, int least)
+        private static IEnumerable<CodeInstruction> Redirect(IEnumerable<CodeInstruction> code, MethodInfo from, string to, int least) =>
+            Redirect(code, from, AccessTools.Method(typeof(RoomUpgrades), to), least);
+        internal static IEnumerable<CodeInstruction> Redirect(IEnumerable<CodeInstruction> code, MethodInfo from, MethodInfo to, int least)
         {
             int count = 0;
             foreach (var step in code)
             {
-                if (step.Calls(from)) { step.opcode = OpCodes.Call; step.operand = AccessTools.Method(typeof(RoomUpgrades), to); count++; }
+                if (step.Calls(from)) { step.opcode = OpCodes.Call; step.operand = to; count++; }
                 yield return step;
             }
-            if (count < least) throw new InvalidOperationException("The game reads its upgrades in another way now: " + to);
+            if (count < least) throw new InvalidOperationException("The game reads its upgrades in another way now: " + to.Name);
         }
 
-        private static readonly MethodInfo read = AccessTools.Method(typeof(FlagManager), nameof(FlagManager.GetFlagValue));
+        internal static readonly MethodInfo read = AccessTools.Method(typeof(FlagManager), nameof(FlagManager.GetFlagValue));
         private static IEnumerable<CodeInstruction> RoomLevel(IEnumerable<CodeInstruction> code) => Redirect(code, read, nameof(OfRoom), 1);
         private static IEnumerable<CodeInstruction> KeepFull(IEnumerable<CodeInstruction> code) =>
             Redirect(code, AccessTools.Method(typeof(EconomyManager), nameof(EconomyManager.GetCurrencyCaps)), nameof(RoomFor), 1);

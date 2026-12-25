@@ -40,8 +40,8 @@ namespace RetubedCoop
     // A guest submits a muzzle pose, never a victim, damage value or velocity.
     public readonly struct ShotRequest
     {
-        public const int Size = 106;
-        public const int MaxProjectiles = 92;
+        public const int Size = 110;
+        public const int MaxProjectiles = 91;
         public const int Maximum = Size + 12 * (MaxProjectiles - 1);
         public readonly byte Barrel;
         private readonly PelletDirection[] extra;
@@ -54,12 +54,15 @@ namespace RetubedCoop
         public readonly uint TimeMilliseconds;
         public readonly uint Weapon, Token, HealthRevision, Generation;
         public readonly uint Round;
+        // The host's clock at the moment the guest was looking at. 0: it saw no enemy.
+        public readonly uint Seen;
         public readonly TrackedPose Muzzle;
         public readonly ShotModifiers Modifiers;
 
         public ShotRequest(ulong player, uint sequence, uint time, uint weapon, uint round, TrackedPose muzzle, ShotModifiers modifiers = default,
-            byte barrel = 0, PelletDirection[] additional = null, uint token = 0, uint healthRevision = 0, uint generation = 0)
+            byte barrel = 0, PelletDirection[] additional = null, uint token = 0, uint healthRevision = 0, uint generation = 0, uint seen = 0)
         {
+            Seen = seen;
             Player = player;
             Sequence = sequence;
             TimeMilliseconds = time;
@@ -99,6 +102,7 @@ namespace RetubedCoop
             buffer[97] = (byte)Count;
             PosePacket.Write(buffer, 98, Token | (Generation << 11));
             PosePacket.Write(buffer, 102, HealthRevision);
+            PosePacket.Write(buffer, 106, Seen);
             for (int i = 0; i < Count - 1; i++)
             {
                 int at = Size + 12*i;
@@ -122,7 +126,7 @@ namespace RetubedCoop
                 PosePacket.Read(buffer, 40), PosePacket.Read(buffer, 44), PosePacket.ReadPose(buffer, 48),
                 new ShotModifiers(PosePacket.ReadFloat(buffer, 76), PosePacket.Read(buffer, 80),
                     PosePacket.Read(buffer, 84), PosePacket.Read(buffer, 88), PosePacket.Read(buffer, 92)), buffer[96], directions,
-                PosePacket.Read(buffer, 98) & 2047u, PosePacket.Read(buffer, 102), PosePacket.Read(buffer, 98) >> 11);
+                PosePacket.Read(buffer, 98) & 2047u, PosePacket.Read(buffer, 102), PosePacket.Read(buffer, 98) >> 11, PosePacket.Read(buffer, 106));
             return shot.Valid;
         }
     }

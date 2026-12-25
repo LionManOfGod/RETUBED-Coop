@@ -36,7 +36,7 @@ namespace RetubedCoop
         private void Again(string name, bool done)
         {
             if (done || ownKey % 150 != 149) return;
-            ApproachInventory();
+            if (!session.Playing) ApproachInventory();
             FarGrab.TrialPull(player, name);
         }
 

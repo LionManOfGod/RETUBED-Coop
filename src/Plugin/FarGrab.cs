@@ -67,7 +67,7 @@ namespace RetubedCoop
             var hand = player.RightInteractionHand;
             foreach (var target in FindObjectsByType<FarGrab>(FindObjectsSortMode.None).OrderBy(t => (t.transform.position - (near ?? player.Head.position)).sqrMagnitude))
             {
-                if (target.name != "Shared " + name || !target.free()) continue;
+                if (target.name != "Shared " + name || !target.free() || (target.transform.position - player.Head.position).sqrMagnitude > 20 * 20) continue;
                 var center = target.GetComponentInChildren<Collider>().bounds.center;
                 var from = center + Vector3.up * 1.2f;
                 bool seen = false;
