@@ -2870,5 +2870,413 @@
   "text": "Empty! Sticker for everybody!",
   "by": "",
   "seconds": 3.4
+ },
+ {
+  "who": "timmy-3",
+  "event": "pain",
+  "file": "timmy-3/pain-0eface5df2.wav",
+  "text": "Ow! And my feet hurt too!",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "timmy-3",
+  "event": "death",
+  "file": "timmy-3/death-228bda5163.wav",
+  "text": "Finally... I can sit down...",
+  "by": "",
+  "seconds": 4.4
+ },
+ {
+  "who": "timmy-3",
+  "event": "death",
+  "file": "timmy-3/death-58b4d56132.wav",
+  "text": "Worst job... I ever had...",
+  "by": "",
+  "seconds": 3.9
+ },
+ {
+  "who": "timmy-3",
+  "event": "death",
+  "file": "timmy-3/death-6fc8af1e37.wav",
+  "text": "",
+  "by": "",
+  "seconds": 8.3
+ },
+ {
+  "who": "timmy-3",
+  "event": "death",
+  "file": "timmy-3/death-de44a7f092.wav",
+  "text": "",
+  "by": "",
+  "seconds": 5.4
+ },
+ {
+  "who": "timmy-3",
+  "event": "spotted",
+  "file": "timmy-3/spotted-76358f9afe.wav",
+  "text": "Oh, not now!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "timmy-3",
+  "event": "spotted",
+  "file": "timmy-3/spotted-0401a1ddd3.wav",
+  "text": "I was about to sit down!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "timmy-3",
+  "event": "spotted",
+  "file": "timmy-3/spotted-01821f8eed.wav",
+  "text": "Ugh. There's one.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "timmy-3",
+  "event": "fight",
+  "file": "timmy-3/fight-a78a196268.wav",
+  "text": "This gun smells funny!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "timmy-3",
+  "event": "fight",
+  "file": "timmy-3/fight-e50bfe10d5.wav",
+  "text": "Too loud! It's all too loud!",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "timmy-3",
+  "event": "fight",
+  "file": "timmy-3/fight-e6d2e5eabc.wav",
+  "text": "Can we do this sitting down?",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "timmy-3",
+  "event": "fight",
+  "file": "timmy-3/fight-153a2a9a2d.wav",
+  "text": "I want a raise!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-3",
+  "event": "fight",
+  "file": "timmy-3/fight-44c0078424.wav",
+  "text": "My finger's getting tired!",
+  "by": "",
+  "seconds": 5.6
+ },
+ {
+  "who": "timmy-3",
+  "event": "friend-down",
+  "file": "timmy-3/friend-down-6e661a69b5.wav",
+  "text": "Great, now I carry his bag!",
+  "by": "",
+  "seconds": 5.2
+ },
+ {
+  "who": "timmy-3",
+  "event": "friend-down",
+  "file": "timmy-3/friend-down-070fc0aefd.wav",
+  "text": "He gets to lie down?",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "timmy-3",
+  "event": "friend-down",
+  "file": "timmy-3/friend-down-bcfdaf654c.wav",
+  "text": "Now who do I complain to?",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "timmy-3",
+  "event": "run",
+  "file": "timmy-3/run-ef2d7aac80.wav",
+  "text": "That's it, I quit!",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "timmy-3",
+  "event": "run",
+  "file": "timmy-3/run-eb4024db49.wav",
+  "text": "Not in these boots!",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "timmy-3",
+  "event": "run",
+  "file": "timmy-3/run-520c176cf2.wav",
+  "text": "I don't get paid to stay!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-3",
+  "event": "run",
+  "file": "timmy-3/run-b77401cafb.wav",
+  "text": "Ow, my feet! Ow, my feet!",
+  "by": "",
+  "seconds": 3.1
+ },
+ {
+  "who": "timmy-3",
+  "event": "wander",
+  "file": "timmy-3/wander-acfc826399.wav",
+  "text": "These boots are two sizes too small.",
+  "by": "",
+  "seconds": 3.1
+ },
+ {
+  "who": "timmy-3",
+  "event": "wander",
+  "file": "timmy-3/wander-4545969e22.wav",
+  "text": "It smells like old onions in here.",
+  "by": "",
+  "seconds": 5.3
+ },
+ {
+  "who": "timmy-3",
+  "event": "wander",
+  "file": "timmy-3/wander-385b52eeb2.wav",
+  "text": "They pay us in ketchup. I don't even like ketchup.",
+  "by": "",
+  "seconds": 5.2
+ },
+ {
+  "who": "timmy-3",
+  "event": "wander",
+  "file": "timmy-3/wander-6525079218.wav",
+  "text": "Is it lunch yet? It should be lunch.",
+  "by": "",
+  "seconds": 4.4
+ },
+ {
+  "who": "timmy-3",
+  "event": "stunned",
+  "file": "timmy-3/stunned-3819aa53e2.wav",
+  "text": "Now my head hurts as well.",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "timmy-3",
+  "event": "stunned",
+  "file": "timmy-3/stunned-e62522c058.wav",
+  "text": "Stop spinning. I hate spinning.",
+  "by": "",
+  "seconds": 4.4
+ },
+ {
+  "who": "timmy-3",
+  "event": "stunned",
+  "file": "timmy-3/stunned-d54c047ff3.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.4
+ },
+ {
+  "who": "timmy-3",
+  "event": "broken",
+  "file": "timmy-3/broken-5dafa86e73.wav",
+  "text": "Oh, now that's broken too!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "timmy-3",
+  "event": "broken",
+  "file": "timmy-3/broken-60472a435a.wav",
+  "text": "And who's paying for this?",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "timmy-3",
+  "event": "cut",
+  "file": "timmy-3/cut-def906b19b.wav",
+  "text": "That knife isn't even clean!",
+  "by": "",
+  "seconds": 3.3
+ },
+ {
+  "who": "timmy-3",
+  "event": "cut",
+  "file": "timmy-3/cut-22547b8908.wav",
+  "text": "You put a hole in my good shirt!",
+  "by": "",
+  "seconds": 4.3
+ },
+ {
+  "who": "timmy-3",
+  "event": "suppressed",
+  "file": "timmy-3/suppressed-b1f0b54cff.wav",
+  "text": "Do you mind?",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-3",
+  "event": "suppressed",
+  "file": "timmy-3/suppressed-da7b88f36f.wav",
+  "text": "That was nearly my ear!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-3",
+  "event": "suppressed",
+  "file": "timmy-3/suppressed-84fabe05e7.wav",
+  "text": "I'm telling the boss about this!",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "timmy-3",
+  "event": "suppressed",
+  "file": "timmy-3/suppressed-0fe22af767.wav",
+  "text": "",
+  "by": "",
+  "seconds": 6.6
+ },
+ {
+  "who": "timmy-3",
+  "event": "reload",
+  "file": "timmy-3/reload-c7e2bbc458.wav",
+  "text": "Empty. Of course it's empty.",
+  "by": "",
+  "seconds": 4.7
+ },
+ {
+  "who": "timmy-3",
+  "event": "reload",
+  "file": "timmy-3/reload-db340437cf.wav",
+  "text": "Who packed these? They're all sticky!",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "timmy-3",
+  "event": "reload",
+  "file": "timmy-3/reload-2abd097872.wav",
+  "text": "Now I have to reload. Typical.",
+  "by": "",
+  "seconds": 3.5
+ },
+ {
+  "who": "timmy-3",
+  "event": "lost-gun",
+  "file": "timmy-3/lost-gun-4909aca271.wav",
+  "text": "Now I have to bend down!",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "timmy-3",
+  "event": "lost-gun",
+  "file": "timmy-3/lost-gun-47e42e461e.wav",
+  "text": "Fine! It was too heavy anyway!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "timmy-3",
+  "event": "got-one",
+  "file": "timmy-3/got-one-fdfdc2a7fa.wav",
+  "text": "Do I get paid extra for that?",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "timmy-3",
+  "event": "got-one",
+  "file": "timmy-3/got-one-08131824be.wav",
+  "text": "There. Can I sit down now?",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "timmy-3",
+  "event": "door",
+  "file": "timmy-3/door-e46757fc83.wav",
+  "text": "Why do I always stand on the smelly side?",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-3",
+  "event": "door",
+  "file": "timmy-3/door-b32f7440b4.wav",
+  "text": "Another door. My feet are killing me.",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "timmy-3",
+  "event": "door",
+  "file": "timmy-3/door-6a08f59371.wav",
+  "text": "",
+  "by": "",
+  "seconds": 4.9
+ },
+ {
+  "who": "timmy-3",
+  "event": "noise",
+  "file": "timmy-3/noise-1b57eddda1.wav",
+  "text": "Oi! Keep it down in there!",
+  "by": "",
+  "seconds": 4.9
+ },
+ {
+  "who": "timmy-3",
+  "event": "noise",
+  "file": "timmy-3/noise-58aab68425.wav",
+  "text": "Somebody's making a racket. Make it stop!",
+  "by": "",
+  "seconds": 5.4
+ },
+ {
+  "who": "timmy-3",
+  "event": "breach",
+  "file": "timmy-3/breach-c4bed7b05f.wav",
+  "text": "Fine, fine, I'm going!",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "timmy-3",
+  "event": "breach",
+  "file": "timmy-3/breach-0c7b9e8aad.wav",
+  "text": "This had better have a chair!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-3",
+  "event": "clear",
+  "file": "timmy-3/clear-e01ba33e69.wav",
+  "text": "All that, and it's empty!",
+  "by": "",
+  "seconds": 4.7
+ },
+ {
+  "who": "timmy-3",
+  "event": "clear",
+  "file": "timmy-3/clear-a4f1f8a2db.wav",
+  "text": "Nobody. And no chair, either.",
+  "by": "",
+  "seconds": 8.9
  }
 ]
