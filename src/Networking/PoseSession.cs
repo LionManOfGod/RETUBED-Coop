@@ -429,7 +429,7 @@ namespace RetubedCoop
             if (length == VoicePacket.Size) return ReceiveVoice(source, length, now);
             if (length == WorldPing.Size) return ReceivePing(source, length, now);
             if (host != null && length == ShotRequest.AckSize) return ReceiveReceipt(length);
-            if (host != null && length == EnemySnapshot.Size)
+            if (host != null && length == EnemySnapshot.Size && incoming[3] == 3)
             {
                 if (!scratch.Decode(incoming, length, session, room)) return false;
                 if (!enemies.TryGetValue(scratch.Id, out var enemy))

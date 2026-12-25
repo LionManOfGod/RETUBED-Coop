@@ -8,7 +8,7 @@ namespace RetubedCoop
     {
         public const int Size = 331;
         public const int Maximum = Size + Holster.Count * 29 + 56;
-        public const byte Version = 89;
+        public const byte Version = 90;
         public int Length
         {
             get
@@ -93,7 +93,12 @@ namespace RetubedCoop
             Place(offset, pose.X);
             Place(offset + 2, pose.Y);
             Place(offset + 4, pose.Z);
-            // The largest of the four follows from the others.
+            Write(buffer, offset + 6, PackTurn(pose));
+        }
+
+        // The largest of the four follows from the others.
+        private static uint PackTurn(TrackedPose pose)
+        {
             float Part(int i) => i == 0 ? pose.Qx : i == 1 ? pose.Qy : i == 2 ? pose.Qz : pose.Qw;
             int largest = 3;
             for (int i = 0; i < 3; i++) if (System.Math.Abs(Part(i)) > System.Math.Abs(Part(largest))) largest = i;
@@ -101,13 +106,31 @@ namespace RetubedCoop
             uint packed = (uint)largest;
             for (int i = 0; i < 4; i++)
                 if (i != largest) packed = packed << 10 | (uint)(511 + System.Math.Round(System.Math.Max(-1f, System.Math.Min(1f, Part(i) * sign / SmallTurn)) * 511));
-            Write(buffer, offset + 6, packed);
+            return packed;
         }
 
         internal static TrackedPose ReadSmallPose(byte[] buffer, int offset)
         {
             float Place(int at) => (short)(buffer[at] | buffer[at + 1] << 8) / 32767f * SmallRange;
-            uint packed = Read(buffer, offset + 6);
+            return Turned(Place(offset), Place(offset + 2), Place(offset + 4), Read(buffer, offset + 6));
+        }
+
+        // Sixteen bytes for a place anywhere, exactly, and the same turn.
+        internal const int WorldPose = 16;
+
+        internal static void WriteWorldPose(byte[] buffer, int offset, TrackedPose pose)
+        {
+            WriteFloat(buffer, offset, pose.X);
+            WriteFloat(buffer, offset + 4, pose.Y);
+            WriteFloat(buffer, offset + 8, pose.Z);
+            Write(buffer, offset + 12, PackTurn(pose));
+        }
+
+        internal static TrackedPose ReadWorldPose(byte[] buffer, int offset) =>
+            Turned(ReadFloat(buffer, offset), ReadFloat(buffer, offset + 4), ReadFloat(buffer, offset + 8), Read(buffer, offset + 12));
+
+        private static TrackedPose Turned(float x, float y, float z, uint packed)
+        {
             int largest = (int)(packed >> 30);
             float left = 1;
             float Small(int shift)
@@ -117,7 +140,7 @@ namespace RetubedCoop
                 return value;
             }
             float a = Small(20), b = Small(10), c = Small(0), most = (float)System.Math.Sqrt(System.Math.Max(0, left));
-            return new TrackedPose(Place(offset), Place(offset + 2), Place(offset + 4),
+            return new TrackedPose(x, y, z,
                 largest == 0 ? most : a, largest == 1 ? most : largest == 0 ? a : b,
                 largest == 2 ? most : largest == 3 ? c : b, largest == 3 ? most : c);
         }

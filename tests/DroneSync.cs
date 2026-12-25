@@ -25,6 +25,7 @@ static partial class Program
             var events = new List<(uint Id, uint Content, TrackedPose Pose)>();
             guest.DroneReceived += (id, content, pose) => events.Add((id, content, pose));
             host.DroneReceived += (_, _, _) => throw new Exception("Host accepted a guest drone");
+            bool Same((uint Id, uint Content, TrackedPose Pose) got, uint id, uint content, TrackedPose pose) => got.Id == id && got.Content == content && Alike(got.Pose, pose);
             var initial = Frame(1, 10).Head;
             var moved = Frame(2, 80).RightHand;
             const uint firstRoom = 20 ^ 0x43414D50u;
@@ -35,12 +36,12 @@ static partial class Program
             // are exercised independently of UDP source filtering.
             void Send(uint room, ulong sender, uint id, uint sequence, TrackedPose pose)
             {
-                var packet = new byte[72];
+                var packet = new byte[44 + PosePacket.WorldPose];
                 PosePacket.WriteHeader(packet, session.ToByteArray(), room, 63, sender);
                 PosePacket.Write(packet, 32, sequence);
                 PosePacket.Write(packet, 36, id);
                 PosePacket.Write(packet, 40, 101);
-                PosePacket.WritePose(packet, 44, pose);
+                PosePacket.WriteWorldPose(packet, 44, pose);
                 socket.SendTo(packet, guest.LocalEndpoint);
             }
 
@@ -71,7 +72,7 @@ static partial class Program
             Send(20, host.LocalId, 7, 99, initial);
             Send(firstRoom, guest.LocalId, 7, 99, initial);
             Send(firstRoom, host.LocalId, 0, 99, initial);
-            Send(firstRoom, host.LocalId, 7, 99, default);
+            Send(firstRoom, host.LocalId, 7, 99, new TrackedPose(float.NaN, 0, 0, 0, 0, 0, 1));
             Pump(guest, 110);
             Check(events.Count == 0, "invalid room, leader, identity and pose refused");
             host.PublishDrone(7, 101, initial);
@@ -86,14 +87,14 @@ static partial class Program
             host.PublishDrone(7, 202, initial);
             Send(firstRoom, host.LocalId, 7, 1, initial);
             Pump(guest, 120);
-            Check(events.Count == 2 && events[0].Equals((7u, 101u, initial)) &&
-                events[1].Equals((7u, 101u, moved)), "drone motion, stable content and stale pose rejection");
+            Check(events.Count == 2 && Same(events[0], 7u, 101u, initial) &&
+                Same(events[1], 7u, 101u, moved), "drone motion, stable content and stale pose rejection");
 
             host.PublishDrone(7, 0, moved);
             host.PublishDrone(7, 0, moved);
             host.PublishDrone(7, 101, initial);
             Pump(guest, 130);
-            Check(events.Count == 3 && events[2].Equals((7u, 0u, moved)),
+            Check(events.Count == 3 && Same(events[2], 7u, 0u, moved),
                 "one retirement despite repeated expiry and late motion");
 
             host.PullExit(140, handle: 2);
@@ -104,7 +105,7 @@ static partial class Program
             Send(firstRoom, host.LocalId, 8, 100, initial);
             host.PublishDrone(7, 202, initial);
             Pump(guest, 220);
-            Check(events.Count == 4 && events[3].Equals((7u, 202u, initial)),
+            Check(events.Count == 4 && Same(events[3], 7u, 202u, initial),
                 "new stage reuses retired ID and rejects unseen prior-stage drone");
             Pump(host, 3300);
             Check(!host.Tracks.ContainsKey(guest.LocalId), "expired drone viewer");

@@ -6,7 +6,7 @@ namespace RetubedCoop
     public sealed partial class PoseSession
     {
         internal event Action<uint,uint,TrackedPose> DroneReceived;
-        private readonly byte[] dronePacket = new byte[72];
+        private readonly byte[] dronePacket = new byte[44+PosePacket.WorldPose];
         private readonly Dictionary<uint,(uint Sequence,uint Content)> droneStates = new();
         private uint droneSequence;
 
@@ -17,7 +17,7 @@ namespace RetubedCoop
             PosePacket.Write(dronePacket,32,++droneSequence);
             PosePacket.Write(dronePacket,36,id);
             PosePacket.Write(dronePacket,40,content);
-            PosePacket.WritePose(dronePacket,44,pose);
+            PosePacket.WriteWorldPose(dronePacket,44,pose);
             Broadcast(dronePacket,0,dronePacket.Length);
             if (content == 0) Broadcast(dronePacket,0,dronePacket.Length);
         }
@@ -28,7 +28,7 @@ namespace RetubedCoop
                 !PosePacket.ReadHeader(incoming,length,session,room,63,dronePacket.Length,out var sender) ||
                 sender != leader) return false;
             uint seq = PosePacket.Read(incoming,32), id = PosePacket.Read(incoming,36), content = PosePacket.Read(incoming,40);
-            var pose = PosePacket.ReadPose(incoming,44);
+            var pose = PosePacket.ReadWorldPose(incoming,44);
             if (id == 0 || !pose.IsValid) return false;
             // Actor IDs are single-use within a facility. A delayed movement
             // update must never recreate a destroyed drone.

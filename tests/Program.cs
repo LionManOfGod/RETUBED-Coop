@@ -271,6 +271,10 @@ static partial class Program
         Console.WriteLine("PASS four UDP sockets, host relay, capacity, sender checks and reconnect");
     }
 
+    // Turns are packed, places are not.
+    internal static bool Alike(TrackedPose a, TrackedPose b) => a.X == b.X && a.Y == b.Y && a.Z == b.Z &&
+        Math.Abs(a.Qx * b.Qx + a.Qy * b.Qy + a.Qz * b.Qz + a.Qw * b.Qw) > .99999f;
+
     static void EnemyPackets(PoseSession host, PoseSession a, PoseSession b, PoseSession c,
                              Guid session, UdpClient spoof)
     {
@@ -303,7 +307,7 @@ static partial class Program
         var parsed = new EnemySnapshot();
         Check(!parsed.Decode(buffer, buffer.Length - 1, session.ToByteArray(), 1), "truncated enemy");
         Check(!parsed.Decode(buffer, buffer.Length, session.ToByteArray(), 2), "wrong enemy room");
-        PosePacket.WriteFloat(buffer, 228, float.NaN);
+        PosePacket.WriteFloat(buffer, 168, float.NaN);
         Check(!parsed.Decode(buffer, buffer.Length, session.ToByteArray(), 1), "invalid muzzle");
         Thread.Sleep(20);
         host.Pump(700);
@@ -316,8 +320,8 @@ static partial class Program
             Check(snapshot.Sequence == 0 && snapshot.Shots == 10 && snapshot.Links[3].X == 1 &&
                 guest.Enemies[999].InitialShots == 9 && snapshot.Mustard == 30 && snapshot.HeadIntegrity == 21 &&
                 snapshot.Dead && snapshot.Outfit[7] == 27 && snapshot.Severed == 3 && snapshot.Hidden == 4 &&
-                snapshot.Weapon == 102 && snapshot.Spare == 103 && snapshot.BotNumber == 3 && snapshot.BotKind == 4 && snapshot.HurtSquad(1) && !snapshot.HurtSquad(0) && snapshot.SparePose.Equals(state.SparePose) &&
-                snapshot.WeaponPose.Equals(state.WeaponPose) && snapshot.Muzzle.Equals(state.Muzzle),
+                snapshot.Weapon == 102 && snapshot.Spare == 103 && snapshot.BotNumber == 3 && snapshot.BotKind == 4 && snapshot.HurtSquad(1) && !snapshot.HurtSquad(0) && Alike(snapshot.SparePose, state.SparePose) &&
+                Alike(snapshot.WeaponPose, state.WeaponPose) && snapshot.Muzzle.Equals(state.Muzzle),
                 "enemy snapshot corruption or rollback");
             guest.Pump(3700);
             Check(guest.Enemies.Count == 0, "enemy expiry");

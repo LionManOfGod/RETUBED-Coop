@@ -5,7 +5,7 @@ namespace RetubedCoop
     // A complete state at up to 20 Hz. The last muzzle pose survives a dropped firing frame.
     public sealed class EnemySnapshot
     {
-        public const int Size = 308;
+        public const int Size = 236;
         public const int LinkCount = 4;
         public const int OutfitSlots = 8;
         public ulong Id;
@@ -59,16 +59,16 @@ namespace RetubedCoop
             for (int i = 0; i < Outfit.Length; i++)
                 PosePacket.Write(buffer, 56 + i * 4, Outfit[i]);
             for (int i = 0; i < Links.Length; i++)
-                PosePacket.WritePose(buffer, 88 + i * 28, Links[i]);
-            PosePacket.WritePose(buffer, 200, WeaponPose);
-            PosePacket.WritePose(buffer, 228, Muzzle);
-            PosePacket.WriteFloat(buffer, 256, Mustard);
-            PosePacket.WriteFloat(buffer, 260, HeadIntegrity);
-            PosePacket.Write(buffer, 264, Dead ? 1u : 0u);
-            PosePacket.Write(buffer, 268, Spare);
-            PosePacket.WritePose(buffer, 272, SparePose);
-            PosePacket.Write(buffer, 300, Bot);
-            PosePacket.Write(buffer, 304, Time);
+                PosePacket.WriteWorldPose(buffer, 88 + i * PosePacket.WorldPose, Links[i]);
+            PosePacket.WriteWorldPose(buffer, 152, WeaponPose);
+            PosePacket.WritePose(buffer, 168, Muzzle);
+            PosePacket.WriteFloat(buffer, 196, Mustard);
+            PosePacket.WriteFloat(buffer, 200, HeadIntegrity);
+            PosePacket.Write(buffer, 204, Dead ? 1u : 0u);
+            PosePacket.Write(buffer, 208, Spare);
+            PosePacket.WriteWorldPose(buffer, 212, SparePose);
+            PosePacket.Write(buffer, 228, Bot);
+            PosePacket.Write(buffer, 232, Time);
             return true;
         }
 
@@ -83,16 +83,16 @@ namespace RetubedCoop
             Severed = PosePacket.Read(buffer, 48);
             Hidden = PosePacket.Read(buffer, 52);
             for (int i = 0; i < Outfit.Length; i++) Outfit[i] = PosePacket.Read(buffer, 56 + i * 4);
-            for (int i = 0; i < Links.Length; i++) Links[i] = PosePacket.ReadPose(buffer, 88 + i * 28);
-            WeaponPose = PosePacket.ReadPose(buffer, 200);
-            Muzzle = PosePacket.ReadPose(buffer, 228);
-            Mustard = PosePacket.ReadFloat(buffer, 256);
-            HeadIntegrity = PosePacket.ReadFloat(buffer, 260);
-            Spare = PosePacket.Read(buffer, 268);
-            SparePose = PosePacket.ReadPose(buffer, 272);
-            Bot = PosePacket.Read(buffer, 300);
-            Time = PosePacket.Read(buffer, 304);
-            uint dead = PosePacket.Read(buffer, 264);
+            for (int i = 0; i < Links.Length; i++) Links[i] = PosePacket.ReadWorldPose(buffer, 88 + i * PosePacket.WorldPose);
+            WeaponPose = PosePacket.ReadWorldPose(buffer, 152);
+            Muzzle = PosePacket.ReadPose(buffer, 168);
+            Mustard = PosePacket.ReadFloat(buffer, 196);
+            HeadIntegrity = PosePacket.ReadFloat(buffer, 200);
+            Spare = PosePacket.Read(buffer, 208);
+            SparePose = PosePacket.ReadWorldPose(buffer, 212);
+            Bot = PosePacket.Read(buffer, 228);
+            Time = PosePacket.Read(buffer, 232);
+            uint dead = PosePacket.Read(buffer, 204);
             if (dead > 1) return false;
             Dead = dead != 0;
             return IsValid();
