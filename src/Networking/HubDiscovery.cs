@@ -29,7 +29,7 @@ namespace RetubedCoop
             internal bool Accepted;
         }
 
-        private readonly Socket socket;
+        private readonly IDatagramLink socket;
         private readonly byte[] buffer = new byte[512], session;
         private readonly uint build, code;
         private readonly bool hosting;
@@ -45,7 +45,7 @@ namespace RetubedCoop
         internal int Failures { get; private set; }
         internal bool Locked => Failures >= MaxFailures;
 
-        public HubDiscovery(IPAddress bind, uint build, uint code, Guid session, PrivateRoom network = null, IPAddress target = null)
+        public HubDiscovery(IPAddress bind, uint build, uint code, Guid session, PrivateRoom network = null, IPAddress target = null, IDatagramLink carrier = null)
         {
             hosting = session != Guid.Empty;
             this.network = network;
@@ -55,14 +55,7 @@ namespace RetubedCoop
                 throw new ArgumentException("Unknown private room endpoint.");
             destination = new IPEndPoint(network != null ? target ?? bind :
                 IPAddress.IsLoopback(bind) ? IPAddress.Loopback : IPAddress.Broadcast, Port);
-            socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            try
-            {
-                socket.Blocking = false;
-                socket.EnableBroadcast = !hosting && network == null;
-                socket.Bind(new IPEndPoint(bind, hosting ? Port : 0));
-            }
-            catch { socket.Dispose(); throw; }
+            socket = carrier ?? new UdpLink(new IPEndPoint(bind, hosting ? Port : 0), !hosting && network == null);
             if (hosting) this.session = session.ToByteArray();
             else
             {
@@ -74,8 +67,7 @@ namespace RetubedCoop
         private void Send(byte[] bytes, IPEndPoint target)
         {
             // The guest repeats its last message, and the host answers again.
-            try { socket.SendTo(bytes, target); }
-            catch (SocketException error) when (DatagramErrors.Transient(error.SocketErrorCode)) { }
+            socket.TrySend(bytes, bytes.Length, target);
         }
 
         private byte[] Message(uint type, byte[] guest, params byte[][] parts)
@@ -106,13 +98,11 @@ namespace RetubedCoop
             id = Guid.Empty;
             if (hosting) peers.RemoveAll(peer => now - peer.Started > ExpiresMs);
             else Ask(now);
-            EndPoint sender = new IPEndPoint(IPAddress.Any, 0);
-            for (int i = 0; i < 16 && socket.Poll(0, SelectMode.SelectRead); i++)
+            for (int i = 0; i < 16; i++)
             {
-                int n;
-                try { n = socket.ReceiveFrom(buffer, ref sender); }
-                catch (SocketException e) when (DatagramErrors.DroppableReceive(e.SocketErrorCode)) { continue; }
-                var source = (IPEndPoint)sender;
+                var arrival = socket.Take(buffer, out int n, out var source);
+                if (arrival == Arrival.None) break;
+                if (arrival == Arrival.Dropped) continue;
                 if (network != null && (!network.Allows(source.Address) ||
                     (!hosting && !source.Address.Equals(destination.Address)))) continue;
                 // Only a Tailscale host lists its room, and only for its known peers.

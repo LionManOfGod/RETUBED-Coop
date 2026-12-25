@@ -9,7 +9,7 @@ namespace RetubedCoop
     public sealed partial class PoseSession : IDisposable
     {
         public const int MaxPeers = 3;
-        private Socket socket;
+        private IDatagramLink socket;
         private readonly IPEndPoint host;
         private readonly PrivateRoom network;
         private readonly byte[] session;
@@ -59,10 +59,8 @@ namespace RetubedCoop
             public long LastSent;
         }
 
-        private EndPoint sender = new IPEndPoint(IPAddress.Any, 0);
-
         public ulong LocalId { get; private set; }
-        public IPEndPoint LocalEndpoint => (IPEndPoint)socket.LocalEndPoint;
+        public IPEndPoint LocalEndpoint => socket.Local;
         public IReadOnlyDictionary<ulong, RemoteTrack> Tracks => tracks;
         public long Accepted { get; private set; }
         public long Rejected { get; private set; }
@@ -71,7 +69,7 @@ namespace RetubedCoop
         public PoseSession(Guid sessionId, uint room, IPEndPoint bind, IPEndPoint host = null)
             : this(sessionId, room, bind, host, null) { }
 
-        internal PoseSession(Guid sessionId, uint room, IPEndPoint bind, IPEndPoint host, PrivateRoom network)
+        internal PoseSession(Guid sessionId, uint room, IPEndPoint bind, IPEndPoint host, PrivateRoom network, IDatagramLink carrier = null)
         {
             this.network = network;
             if (network != null && (!network.Bind.Equals(bind.Address) || (host != null && !network.Allows(host.Address))))
@@ -82,17 +80,7 @@ namespace RetubedCoop
             session = sessionId.ToByteArray();
             link = new SecureLink(session);
             LocalId = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0);
-            socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            try
-            {
-                socket.Blocking = false;
-                socket.Bind(bind);
-            }
-            catch
-            {
-                socket.Dispose();
-                throw;
-            }
+            socket = carrier ?? new UdpLink(bind);
         }
 
         public void Publish(PoseFrame frame)
@@ -257,14 +245,7 @@ namespace RetubedCoop
                 SuppressedHostPackets++;
                 return;
             }
-            try
-            {
-                socket.SendTo(sealedOut, link.Seal(buffer, length, sealedOut), SocketFlags.None, target);
-            }
-            catch (SocketException error) when (DatagramErrors.Transient(error.SocketErrorCode))
-            {
-                Dropped++;
-            }
+            if (!socket.TrySend(sealedOut, link.Seal(buffer, length, sealedOut), target)) Dropped++;
         }
 
         public void Pump(long now)
@@ -297,20 +278,13 @@ namespace RetubedCoop
             foreach (ulong id in expired) enemies.Remove(id);
 
             TickGridExit(now,true);
-            for (int i = 0; i < 64 && socket.Poll(0, SelectMode.SelectRead); i++)
+            for (int i = 0; i < 64; i++)
             {
-                int length;
-                try
-                {
-                    length = socket.ReceiveFrom(sealedIn, ref sender);
-                }
-                catch (SocketException error) when (DatagramErrors.DroppableReceive(error.SocketErrorCode))
-                {
-                    Dropped++;
-                    continue;
-                }
+                var arrival = socket.Take(sealedIn, out int length, out var sender);
+                if (arrival == Arrival.None) break;
+                if (arrival == Arrival.Dropped) { Dropped++; continue; }
                 length = link.Open(sealedIn, length, incoming);
-                if (length >= 0 && Process((IPEndPoint)sender, length, now)) Accepted++;
+                if (length >= 0 && Process(sender, length, now)) Accepted++;
                 else Rejected++;
             }
             TickGridExit(now,false);
@@ -338,9 +312,12 @@ namespace RetubedCoop
             RetryStrikes(now);
             RepeatEvents(now);
             UpdateShirts(now);
+            UpdateNames(now);
             TickTravel(now);
+            TickRest(now);
             TickBay(now);
             TickPings(now);
+            TickRaid(now);
         }
 
         private bool Process(IPEndPoint source, int length, long now)
@@ -353,13 +330,15 @@ namespace RetubedCoop
             if (length >= 4 && (incoming[3] == 81 || incoming[3] == 82)) return ReceiveJoin(source, length, now);
             if (length == TravelSize && (incoming[3] == 23 || incoming[3] == 24 || incoming[3] == 26)) return ReceiveReturn(source, length, now);
             if (Returning) return false;
-            if (length == 32 && incoming[3] == 22) return ReceiveDisconnect(source, length);
+            if (length == 32 && incoming[3] == 22) return Resting ? LeaveRest(source, length) : ReceiveDisconnect(source, length);
+            if (length == RestSize && incoming[3] == 91) return ReceiveRest(length, now);
             if ((length == TravelSize || length == TravelSize+20) && incoming[3] == 9) return TravelPacket(source, length, now);
             // The last answers arrive while the guest is leaving the Hub.
             if (length >= 4 && (incoming[3] == 69 || incoming[3] == 70)) return ReceiveLoan(source,length);
             // Bought while the party is on its way to the first level.
             if (length >= 4 && (incoming[3] == 73 || incoming[3] == 74)) return ReceiveLoadout(source,length);
-            if (CampaignSeed.HasValue && !Playing) return false;
+            if (CampaignSeed.HasValue && !Playing && !RestTraffic(length)) return false;
+            if (length >= 4 && incoming[3] == 92) return Resting && ReceiveBoard(source, length);
             if (length >= 4 && (incoming[3] == 71 || incoming[3] == 72)) return ReceiveGift(source,length);
             if (length >= 4 && incoming[3] == 64) return ReceiveVendoStock(length);
             if (length >= 4 && incoming[3] == 63) return ReceiveDrone(length);
@@ -386,6 +365,8 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == 86) return ReceiveShirtNews(source,length);
             if (length >= 4 && incoming[3] == 87) return ReceiveShirtAsk(source,length);
             if (length >= 4 && incoming[3] == 88) return ReceiveShirtPiece(source,length);
+            if (length >= 4 && incoming[3] == 89) return ReceiveName(source,length);
+            if (length >= 4 && incoming[3] == RaidPacket) return ReceiveRaid(length);
             if (length >= 4 && incoming[3] == 80) return ReceiveUpgrades(length);
             if (length >= 4 && incoming[3] == 44) return ReceiveBody(length,now);
             if (length >= 4 && incoming[3] == 43) return ReceiveHazard(source, length, now);
@@ -462,6 +443,7 @@ namespace RetubedCoop
             if (hostPose && Playing && id != leader) return false;
             if (id == LocalId || departed.Contains(id)) return false;
             if (!AllowsHubProfileRoute(id, source)) return false;
+            if (Resting && host == null && (!party.TryGetValue(id, out var known) || !known.Equals(source))) return false;
             if (Playing && host == null)
             {
                 if (!party.TryGetValue(id,out var admitted)) return false;

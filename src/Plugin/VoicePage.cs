@@ -32,14 +32,14 @@ namespace RetubedCoop
         private readonly ProximityVoice voice;
         private readonly ConfigEntry<MicMode> microphone;
         private readonly ConfigEntry<string> device;
-        private readonly ConfigEntry<bool> printGear, custom;
+        private readonly ConfigEntry<bool> printGear, custom, tags;
         private readonly Row[] rows = new Row[Rows];
         private WristMenuStateHandler handler;
         private WristMenuPage page;
         private WristMenuStateButton tab;
         private GameObject divider;
         private readonly Func<string> roomText;
-        private TMP_Text mic, source, gear, clothes, note, room;
+        private TMP_Text mic, source, gear, clothes, names, note, room;
         private TMP_Text[] crowded = new TMP_Text[0];
         private long nextLook;
         private bool failed;
@@ -48,10 +48,11 @@ namespace RetubedCoop
         internal readonly Dictionary<string, ReactiveButton> Buttons = new Dictionary<string, ReactiveButton>();
         internal static VoicePage Current { get; private set; }
 
-        internal VoicePage(PoseSession session, ProximityVoice voice, ConfigEntry<MicMode> microphone, ConfigEntry<string> device, ConfigEntry<bool> printGear, ConfigEntry<bool> custom, Func<string> roomText)
+        internal VoicePage(PoseSession session, ProximityVoice voice, ConfigEntry<MicMode> microphone, ConfigEntry<string> device, ConfigEntry<bool> printGear, ConfigEntry<bool> custom, ConfigEntry<bool> tags, Func<string> roomText)
         {
             this.printGear = printGear;
             this.custom = custom;
+            this.tags = tags;
             this.roomText = roomText;
             this.session = session;
             this.voice = voice;
@@ -112,8 +113,9 @@ namespace RetubedCoop
                 mic = Press(button, canvas, "mic", 0, 38.5f, 86, 7, NextMode);
                 source = Press(button, canvas, "device", 0, 31, 86, 7, NextDevice);
                 gear = Press(button, canvas, "gear", 0, 23, 86, 7, () => printGear.Value = !printGear.Value);
-                clothes = Press(button, canvas, "clothes", 0, 15.5f, 86, 7, () => custom.Value = !custom.Value);
-                gear.fontSize = clothes.fontSize = 4.6f;
+                clothes = Press(button, canvas, "clothes", -21.75f, 15.5f, 42.5f, 7, () => custom.Value = !custom.Value);
+                names = Press(button, canvas, "names", 21.75f, 15.5f, 42.5f, 7, () => tags.Value = !tags.Value);
+                gear.fontSize = clothes.fontSize = names.fontSize = 4.6f;
                 // Windows names run long, such as "Headset Microphone (Oculus Virtual Audio Device)".
                 source.enableAutoSizing = true;
                 source.fontSizeMin = 3;
@@ -129,6 +131,10 @@ namespace RetubedCoop
                     float y = 1 - i * 17.5f;
                     var name = Label(text, canvas, "", -14, y + 5, 58, 7, 5, TextAlignmentOptions.Left);
                     row.Name = name;
+                    name.enableAutoSizing = true;
+                    name.fontSizeMin = 3;
+                    name.fontSizeMax = 5;
+                    name.textWrappingMode = TextWrappingModes.NoWrap;
                     var less = Press(button, canvas, "less" + i, -36, y - 3.5f, 14, 9, () => session.StepVoiceVolume(row.Id, -1));
                     less.text = "-";
                     row.Volume = Label(text, canvas, "", -15, y - 3.5f, 26, 9, 6, TextAlignmentOptions.Center);
@@ -245,17 +251,18 @@ namespace RetubedCoop
             Show(source, device.Value == "" ? "Windows default microphone" : device.Value);
             Show(gear, printGear.Value ? "Use outfit on rigs and backpacks: on" : "Use outfit on rigs and backpacks: off");
             Show(clothes, custom.Value ? "Custom clothes: on" : "Custom clothes: off");
+            Show(names, tags.Value ? "Name tags: on" : "Name tags: off");
             Show(note, voice.Broken ? "Microphone not working. Try another." : voice.Sending ? "<color=#5CF08A>They can hear you</color>" :
                 mode == MicMode.Off ? "Nobody can hear you" : voice.DeviceMissing ? "Not connected. Using the Windows default." : "Not sending");
             Show(room, session.Tracks.Count < Rows ? roomText() : "");
             int count = 0;
-            foreach (ulong id in session.Tracks.Keys.OrderBy(k => k))
+            foreach (ulong id in session.Tracks.Keys.Where(session.Teammate).OrderBy(k => k))
             {
                 if (count == Rows) break;
                 var row = rows[count++];
                 row.Id = id;
                 bool muted = session.IsVoiceMuted(id);
-                string name = session.Tracks.Count == 1 ? "Other player" : "Player " + (count + 1);
+                string name = session.NameOf(id) ?? (session.Tracks.Count == 1 ? "Other player" : "Player " + (count + 1));
                 Show(row.Name, voice.Level(id) > .008f ? "<color=#5CF08A>" + name + " (talking)</color>" : name);
                 Show(row.Volume, muted ? "Muted" : session.VoiceVolume(id) + "%");
                 Show(row.Mute, muted ? "Unmute" : "Mute");

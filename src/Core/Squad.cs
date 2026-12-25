@@ -8,6 +8,9 @@ namespace RetubedCoop
     public sealed class Squad
     {
         public const int BleedMs = 60000;
+        // In a raid only the own squad helps. Without one a fall is the end, as soon as the hands are empty.
+        internal const int AloneMs = 3000;
+        internal Func<ulong, ulong, bool> SameSide;
         // Blunt blows wake a downed player. Progress counts hundredths of a point of damage,
         // and one blow alone is never enough.
         public const int WakeFull = 4000;
@@ -42,6 +45,15 @@ namespace RetubedCoop
                 Body = null;
                 Deadline = 0;
                 Woken = 0;
+            }
+
+            // Left the raid, but still there to run it for the others.
+            internal void Retire()
+            {
+                if (Phase == Life.Standing) InteractionRevision++;
+                Phase = Life.Out;
+                Health = 0;
+                Body = null;
             }
 
             public void Heal(float amount)
@@ -204,7 +216,7 @@ namespace RetubedCoop
         internal bool Wake(ulong id, ulong by, float damage)
         {
             if (!(damage > 0) || StandingMember(by) == null || !members.TryGetValue(id, out var m) ||
-                !m.Connected || m.Phase != Life.Down || m.Deadline == 0) return false;
+                !m.Connected || m.Phase != Life.Down || m.Deadline == 0 || SameSide?.Invoke(id, by) == false) return false;
             m.Woken += (uint)(Math.Min(damage, HardestBlow) * 100);
             if (m.Woken < WakeFull) return false;
             m.Revive();
@@ -236,6 +248,13 @@ namespace RetubedCoop
             return false;
         }
 
+        private bool Helped(ulong id)
+        {
+            foreach (var other in members)
+                if (other.Key != id && other.Value.Connected && other.Value.Phase == Life.Standing && SameSide(id, other.Key)) return true;
+            return false;
+        }
+
         public void Tick(long now, bool awaitingPeers = false)
         {
             bool any = false, standing = false;
@@ -245,14 +264,16 @@ namespace RetubedCoop
                 any = true;
                 standing |= m.Phase == Life.Standing;
             }
-            Wiped |= any && !standing && !awaitingPeers;
-            foreach (var m in members.Values)
+            Wiped |= any && !standing && !awaitingPeers && SameSide == null;
+            foreach (var entry in members)
             {
+                var m = entry.Value;
                 uint remaining = 0, progress = 0;
                 if (Wiped) m.Phase = Life.Wiped;
                 if (m.Phase == Life.Down)
                 {
                     if (m.Deadline == 0) m.Deadline = now + BleedMs;
+                    if (SameSide != null && m.Deadline > now + AloneMs && !Helped(entry.Key)) m.Deadline = now + AloneMs;
                     if (now >= m.Deadline) m.Phase = Life.Out;
                     else
                     {

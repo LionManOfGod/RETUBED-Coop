@@ -56,7 +56,7 @@ for ($i=0; $i -lt $expected.Count; $i++) {
     }
 }
 $gap = @($server -cmatch '\[Rejoin\] fresh process ')
-if ($gap.Count -ne 1 -or $gap[0] -cnotmatch '^\[Info\s+:LionMan Coop\] \[Rejoin\] fresh process gapMs=(\d+) routes=1$' -or
+if ($gap.Count -ne 1 -or $gap[0] -cnotmatch '^\[Info\s+:Multiplayer by LionManOfGod\] \[Rejoin\] fresh process gapMs=(\d+) routes=1$' -or
     [long]$Matches[1] -lt 3000 -or [long]$Matches[1] -ge 30000) { throw 'Expected an early hand return.' }
 $personal = @($writer -cmatch '^\[Rejoin\] original pistol ')
 if ($personal.Count -ne 1 -or $personal[0] -cnotmatch '^\[Rejoin\] original pistol token=[1-9]\d* content=[1-9]\d* seed=(-?\d+) chamber=' -or
@@ -103,7 +103,7 @@ $proof += ,@(
     $stages[0]
     $layout
     $stages[1..3]
-    ($gap[0] -creplace '^\[Info\s+:LionMan Coop\] ','')
+    ($gap[0] -creplace '^\[Info\s+:Multiplayer by LionManOfGod\] ','')
     $wait
     "[HandReturn] PASS rebound $grip"
     $stages[4]
@@ -128,7 +128,7 @@ $proof += ,@(
 )
 $eventPattern = '\[HandReturn\]|\[Trade(?:Park)?\] PASS |\[Campaign\] Generated seed=|\[Rejoin\] (?:fresh process |Saved guest return ticket|Restored guest position|PASS (?:live facility|quitting original|preserved guest damage))'
 for ($i=0; $i -lt 3; $i++) {
-    $actual = @($peers[$i] -match $eventPattern -creplace '^\[Info\s+:LionMan Coop\] (?=\[Rejoin\])','')
+    $actual = @($peers[$i] -match $eventPattern -creplace '^\[Info\s+:Multiplayer by LionManOfGod\] (?=\[Rejoin\])','')
     if ($actual.Count -ne $proof[$i].Count -or (Compare-Object $proof[$i] $actual -CaseSensitive -SyncWindow 0)) {
         throw "Invalid shared-hand event order or identity on peer $i."
     }

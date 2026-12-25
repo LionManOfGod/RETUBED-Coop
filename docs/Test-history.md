@@ -2,6 +2,22 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 83 intermission, raids and bots (0.14.0)
+
+On December 24, 2026, two desktop games on one PC with scripted players. Nothing here was checked on two PCs,
+over the internet or with a headset.
+
+- **Intermission** — `CheckOwnSaves.ps1 -Late`: a guest joined while the host was at the scoreboard. After the
+  next level both stood apart, read each other's scoreboard, walked and went on after the countdown.
+- **Leaving at the scoreboard** — `-Late -RestLeaves guest` and `host`: either one saved and left. The other
+  went on alone to the next level. The first try showed that Continue did nothing for a guest right after
+  the host left. Fixed, and the guest kept the knife in their hand.
+- **Bot squads** — `-Raid bots -RaidSeed 6 -Squad <name>`: Timmies, Wardens, Breakers and Magpies went through
+  a door, shot at the host and dropped a real gun with the rounds that were left. The Stalker came up from
+  behind, shot from 8 m and ran when looked at. The first Stalker run failed. He followed the guest instead
+  and gave up his attack too early.
+- **Fire rates** — `-Raid rates`: every bot gun was measured at 90 frames per second.
+
 ## Protocol 77 real items everywhere
 
 On December 23, 2026, build

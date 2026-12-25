@@ -32,6 +32,9 @@ namespace RetubedCoop
         public int HitCount { get; private set; }
 
         internal RemoteHitbox HeadBox, TorsoBox, LeftBox, RightBox;
+        // Set while the body lies on the floor behind the head.
+        internal bool Lies;
+        internal Vector3 Feet, Neck, Front;
         public void AttachHitboxes(Player player, Transform left, Transform right)
         {
             var headBox = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxHead").GetValue(player);
@@ -66,13 +69,17 @@ namespace RetubedCoop
         }
 
         internal Action<RemoteTarget, Vector3, float> Hurt;
+        // Player.Damage applies the difficulty setting, and triples it without a headset.
+        // Hits on other players never get there, so their callers apply the same.
+        internal static float NativeScale => Player.PlayerDamageScale * (Singleton<Platform>.I.IsDevice ? 1 : 3);
+
         public void RecordHit(Entity attacker, float damage, string kind = "ballistic", Vector3? at = null)
         {
             if (!Active || !(damage > 0) || float.IsInfinity(damage)) return;
             damage *= 1f - Resistance;
             Member.Damage(damage);
-            Hurt?.Invoke(this, at ?? head.position - Vector3.up * .4f, damage);
             LastAttacker = attacker;
+            Hurt?.Invoke(this, at ?? head.position - Vector3.up * .4f, damage);
             HitCount++;
             Debug.Log($"[CoopTrial] Remote {kind} hit from {attacker}, damage={damage}, health={Health}");
         }

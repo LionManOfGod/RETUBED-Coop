@@ -237,6 +237,25 @@ static partial class Program
         for (int i = 0; i < 60 && dressed.Count < 2; i++) { Run(); System.Threading.Thread.Sleep(50); }
         Check(dressed.Count == 2 && dressed.All(d => d.Picture == null),"clothes come off again");
         Console.WriteLine("PASS clothes travel to everybody");
+        Check(PlayerName.Clean("  <b>Big  Al</b>!\u00e9 ") == "bBig Alb" && PlayerName.Clean(new string('x',40)).Length == PlayerName.Max &&
+            PlayerName.Clean(null) == "" && PlayerName.Clean("a b c d e f g h i") == "a b c d e f g h","names keep plain characters only");
+        Check(host.NameOf(a.LocalId) == null,"no name yet");
+        a.SetName("Big Al");
+        host.SetName("Jo");
+        for (int i = 0; i < 60 && (host.NameOf(a.LocalId) == null || b.NameOf(a.LocalId) == null || b.NameOf(host.LocalId) == null); i++) { Run(); System.Threading.Thread.Sleep(50); }
+        Check(host.NameOf(a.LocalId) == "Big Al" && b.NameOf(a.LocalId) == "Big Al" && b.NameOf(host.LocalId) == "Jo" && a.NameOf(host.LocalId) == "Jo" &&
+            b.NameOf(b.LocalId) == null && a.NameOf(b.LocalId) == null,"names reach everybody");
+        a.SetName("Al");
+        for (int i = 0; i < 60 && b.NameOf(a.LocalId) != "Al"; i++) { Run(); System.Threading.Thread.Sleep(50); }
+        Check(b.NameOf(a.LocalId) == "Al" && host.NameOf(a.LocalId) == "Al","a new name replaces the old one");
+        b.SetName("A1");
+        for (int i = 0; i < 60 && (host.NameOf(b.LocalId) == null || a.NameOf(b.LocalId) == null); i++) { Run(); System.Threading.Thread.Sleep(50); }
+        foreach (var each in all)
+            Check(each.NameOf(a.LocalId) == (a.LocalId < b.LocalId ? "Al" : "Al (2)") && each.NameOf(b.LocalId) == (a.LocalId < b.LocalId ? "A1 (2)" : "A1"),"matching names are numbered alike for everybody");
+        a.SetName("");
+        for (int i = 0; i < 60 && b.NameOf(a.LocalId) != null; i++) { Run(); System.Threading.Thread.Sleep(50); }
+        Check(b.NameOf(a.LocalId) == null && host.NameOf(a.LocalId) == null,"a name comes off again");
+        Console.WriteLine("PASS names travel to everybody");
         var levels = new Dictionary<uint,int> { [7] = 3, [9] = 0 };
         int changes = 0;
         a.UpgradesChanged += () => changes++;

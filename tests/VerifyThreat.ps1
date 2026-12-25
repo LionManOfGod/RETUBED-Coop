@@ -26,7 +26,7 @@ foreach ($role in 'Host','Guest') {
     $proof = @(Select-String -LiteralPath $path -Pattern '\[Delivery\] PASS .*threat' -CaseSensitive)
     if ($proof.Count -ne $expected.Count) { throw "Invalid threat marker count on $role." }
     for ($i = 0; $i -lt $expected.Count; $i++) {
-        $line = $proof[$i].Line -creplace '^\[Info\s+:LionMan Coop\] ', ''
+        $line = $proof[$i].Line -creplace '^\[Info\s+:Multiplayer by LionManOfGod\] ', ''
         $prefix = '[Delivery] PASS ' + $expected[$i]
         if ($expected[$i].EndsWith('id=')) {
             if ($line -cnotmatch ('^' + [regex]::Escape($prefix) + '([1-9][0-9]{0,9})$') -or

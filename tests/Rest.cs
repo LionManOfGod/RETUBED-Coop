@@ -1,0 +1,79 @@
+using System.Linq;
+using System;
+using System.Net;
+using System.Text;
+using System.Threading;
+using RetubedCoop;
+
+static partial class Program
+{
+    // Two guests at the scoreboard with the host. One leaves there. The other goes on.
+    static void Rest()
+    {
+        var room = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(room, 21, bind) { CampaignEnabled = true };
+        using var stays = new PoseSession(room, 21, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        using var leaves = new PoseSession(room, 21, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        long now = 10;
+        uint number = 0;
+        void Round(int times = 1, Action each = null)
+        {
+            for (int i = 0; i < times; i++)
+            {
+                now += 100;
+                each?.Invoke();
+                foreach (var peer in new[] { stays, leaves, host, stays, leaves }) { Thread.Sleep(4); peer.Pump(now); }
+            }
+        }
+        void Poses() { number++; foreach (var peer in new[] { host, stays, leaves }) peer.Publish(Frame(number, peer.PacketTime(now))); }
+        Round(2, Poses);
+        host.StartCampaign(601, now);
+        Round(4);
+        foreach (var peer in new[] { host, stays, leaves }) peer.ConfirmLayout(33);
+        Round(8, Poses);
+        Check(host.Playing && stays.Playing && leaves.Playing, "rest trial started");
+        host.CanAdvance = (_, _, _) => true;
+        host.PullExit(now, handle: 5);
+        Round(6);
+        Check(!host.Playing && host.StageNumber == 1 && stays.StageNumber == 1 && leaves.StageNumber == 1, "party reached the scoreboard");
+
+        // Longer than any loading deadline.
+        void Stand() { foreach (var peer in new[] { host, stays, leaves }) peer.KeepResting(now); Poses(); }
+        host.ShowBoard(Encoding.UTF8.GetBytes("host 1200"));
+        stays.ShowBoard(Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 900).Select(i => (i * 7919).ToString("x")))));
+        Round(20, Stand);
+        now += 150000;
+        Round(20, Stand);
+        Check(!host.TravelFailed && !stays.TravelFailed && host.Resting && host.Rest == PoseSession.RestStep.Wait, "nobody is moved on");
+        Check(host.Tracks.Count == 2 && stays.Tracks.Count == 2 && leaves.Tracks.Count == 2, "everybody sees everybody at the scoreboard");
+        Check(leaves.Boards[host.LocalId].Complete && Encoding.UTF8.GetString(PoseSession.Unpack(leaves.Boards[host.LocalId].Data)) == "host 1200" &&
+            leaves.Boards[stays.LocalId].Complete, "guest reads the scoreboards");
+        stays.StartCountdown(now);
+        Check(stays.Rest == PoseSession.RestStep.Wait, "only the host goes on");
+
+        leaves.DisconnectHub();
+        void StandTwo() { foreach (var peer in new[] { host, stays }) { peer.KeepResting(now); peer.Publish(Frame(++number, peer.PacketTime(now))); } }
+        Round(6, StandTwo);
+        Check(!host.Tracks.ContainsKey(leaves.LocalId) && host.Tracks.ContainsKey(stays.LocalId), "one guest left alone");
+
+        host.StartCountdown(now);
+        Round(3, StandTwo);
+        Check(stays.Rest == PoseSession.RestStep.Count && stays.CountdownLeft(now) == 5, "countdown from five");
+        Round(50, StandTwo);
+        Check(host.Rest == PoseSession.RestStep.Go && stays.Rest == PoseSession.RestStep.Go, "everybody goes together");
+        host.FinishResting();
+        stays.FinishResting();
+        host.ConfirmLayout(44);
+        stays.ConfirmLayout(44);
+        Round(8, () => { foreach (var peer in new[] { host, stays }) peer.Publish(Frame(++number, peer.PacketTime(now))); });
+        Check(host.Playing && stays.Playing && host.DroppedLoaders == 0 && host.Tracks.Count == 1, "next level without the one who left");
+
+        // The host's game is gone.
+        host.PullExit(now, handle: 5);
+        Round(6);
+        for (int i = 0; i < 30; i++) { now += 1000; stays.KeepResting(now); stays.Pump(now); }
+        Check(stays.HostGone(now), "guest notices the missing host");
+        Console.WriteLine("PASS intermission with scoreboards, one leaving, countdown and missing host");
+    }
+}

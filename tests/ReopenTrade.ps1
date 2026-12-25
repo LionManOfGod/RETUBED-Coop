@@ -112,17 +112,17 @@ function Assert-AuditLog([string]$Role,[guid]$Session,[datetime]$Since,[string]$
     if ($summary.Count -ne 3 -or (Split-Path -Leaf $summary[0]) -cne $log.Name -or
         $summary[1] -cne 'exceptions: 0 (0 distinct)' -or $summary[2] -cne 'no crash' -or
         @($lines -cmatch '^\[PortTest\] gap coverage final: ').Count -ne 1 -or
-        $lines -match '^\[(?:Error|Fatal)\s*:LionMan Coop\]|^\w[\w.]*Exception:|^\[Campaign\] Generated seed=') {
+        $lines -match '^\[(?:Error|Fatal)\s*:Multiplayer by LionManOfGod\]|^\w[\w.]*Exception:|^\[Campaign\] Generated seed=') {
         throw "Unexpected gameplay or unclean $Role shutdown."
     }
-    $events = @($lines -cmatch '\[Orders\] (?:Reopened ledger=|PASS payout restart )' -creplace '^\[Info\s+:LionMan Coop\] ','')
+    $events = @($lines -cmatch '\[Orders\] (?:Reopened ledger=|PASS payout restart )' -creplace '^\[Info\s+:Multiplayer by LionManOfGod\] ','')
     if ($events.Count -ne 2 -or $events[0] -cne $Expected -or $events[1] -cne '[Orders] PASS payout restart audit') {
         throw "Wrong $Role ledger, balance, stash, XP or audit sequence."
     }
     if (($CheckObjectives -or $ArmsOrder) -and $Role -eq 'Host') {
         $marker = if ($ArmsOrder) { '[Orders] PASS reopened guest order firearms=1/3' }
                   else { '[Orders] PASS reopened guest objectives tube=3 extraction=3' }
-        $orders = @($lines -cmatch '\[Orders\] (?:(?:Restored|Recovered) host work orders|PASS reopened guest |Reopened ledger=)' -creplace '^\[Info\s+:LionMan Coop\] ','')
+        $orders = @($lines -cmatch '\[Orders\] (?:(?:Restored|Recovered) host work orders|PASS reopened guest |Reopened ledger=)' -creplace '^\[Info\s+:Multiplayer by LionManOfGod\] ','')
         if ($orders.Count -ne 3 -or $orders[0] -cne '[Orders] Restored host work orders.' -or
             $orders[1] -cne $marker -or $orders[2] -cne $Expected) {
             throw 'Missing or inconsistent restored guest objectives.'

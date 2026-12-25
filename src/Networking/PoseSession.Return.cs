@@ -20,7 +20,7 @@ namespace RetubedCoop
         private bool EndRun(long now, bool extracted)
         {
             if (host != null || !Playing || Returning) return false;
-            BeginReturn(Guid.NewGuid(), now, extracted);
+            BeginReturn(raidKey != Guid.Empty && Raid ? raidKey : Guid.NewGuid(), now, extracted);
             TickReturn(now);
             return true;
         }
@@ -67,6 +67,7 @@ namespace RetubedCoop
             var key = new Guid(bytes);
             if (host == null)
             {
+                if (ConfirmRelease(senderId, source, key)) return true;
                 if (!Returning || key != ReturnSession || !party.TryGetValue(senderId, out var endpoint) ||
                     !endpoint.Equals(source)) return false;
                 returnReceipts.Add(senderId);

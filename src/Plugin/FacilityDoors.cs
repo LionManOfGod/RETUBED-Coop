@@ -59,14 +59,25 @@ namespace RetubedCoop
             return FormattableString.Invariant($"{key}:{path}#{component}");
         }
 
+        // Animated doors, such as those of the train, never stand quite still. Quarter
+        // metres and eighth turns are the same in every game, hundredths are not.
+        private static (int, int, int, int) Spot(Transform t) => (Mathf.RoundToInt(t.position.x * 4), Mathf.RoundToInt(t.position.y * 4),
+            Mathf.RoundToInt(t.position.z * 4), Mathf.RoundToInt(t.eulerAngles.y / 45) & 7);
+        private static void AddSpot(Action<int> add, Transform t)
+        {
+            var (x, y, z, turn) = Spot(t);
+            add(x); add(y); add(z); add(turn);
+        }
+
+        internal int Count => entries.Length;
         public FacilityDoors(Action<int> add)
         {
             IndexLocks(add);
             IndexReaders(add);
             var controls = Object.FindObjectsByType<DoorControlButton>(FindObjectsSortMode.None);
             entries = Object.FindObjectsByType<Door>(FindObjectsSortMode.None)
-                .OrderBy(d => d.transform.position.x).ThenBy(d => d.transform.position.y)
-                .ThenBy(d => d.transform.position.z).ThenBy(d => d.transform.eulerAngles.y)
+                .OrderBy(d => Spot(d.transform)).ThenBy(d => d.name, StringComparer.Ordinal)
+                .ThenBy(d => d.transform.position.x).ThenBy(d => d.transform.position.y).ThenBy(d => d.transform.position.z)
                 .Select(d => new Entry { Door = d }).ToArray();
             if (entries.Length > PoseSession.MaxDoors)
                 throw new InvalidOperationException("Too many facility doors.");
@@ -86,10 +97,7 @@ namespace RetubedCoop
                     throw new InvalidOperationException("Cannot uniquely address facility door controls.");
                 entry.Buttons = buttons.Select(b => b.Button).ToArray();
                 var t = entry.Door.transform;
-                add(Mathf.RoundToInt(t.position.x * 100));
-                add(Mathf.RoundToInt(t.position.y * 100));
-                add(Mathf.RoundToInt(t.position.z * 100));
-                add(Mathf.RoundToInt(t.eulerAngles.y));
+                AddSpot(add, t);
                 add(entry.Buttons.Length);
                 foreach (var button in buttons)
                 {
@@ -153,7 +161,9 @@ namespace RetubedCoop
             var doors = active;
             if (doors != null && doors.secondButton && __instance != doors.secondButton &&
                 __instance.door == doors.secondButton.door) doors.neighborCalls++;
-            if (doors == null || doors.remoteButton == __instance || __instance.Locked || !__instance.door) return true;
+            bool calls = RaidMode.Alarmed(__instance.door);
+            if (doors == null || doors.remoteButton == __instance || __instance.Locked && !calls || !__instance.door) return true;
+            if (calls && !doors.guest && doors.session.CanInteract(doors.session.LocalId)) RaidMode.Touched(__instance.door);
             for (int i = 0; i < doors.entries.Length; i++)
             {
                 var entry = doors.entries[i];
@@ -170,12 +180,13 @@ namespace RetubedCoop
 
         private void Handle(ulong player, int address, PoseFrame pose)
         {
-            int index = address & 255, ordinal = address >> 8;
+            int index = address & 0xffff, ordinal = address >> 16;
             if (index >= entries.Length || !targets.TryGetValue(player, out var target) || !target.Active) return;
             var entry = entries[index];
             if (!entry.Door || !entry.Door.isActiveAndEnabled || (uint)ordinal >= entry.Buttons.Length) return;
             if (entry.Door.IsLocked)
             {
+                if (Vector3.Distance(Position(entry.Buttons[ordinal]), Point(pose.Head)) <= 2.5f) RaidMode.Touched(entry.Door);
                 if (trial && selected == index && selectedControl == ordinal && closed && lockSeen) denied = true;
                 return;
             }

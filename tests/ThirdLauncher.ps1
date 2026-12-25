@@ -99,7 +99,7 @@ function Assert-ThirdLogs {
         if ($summary.Count -ne 3 -or (Split-Path -Leaf $summary[0]) -cne $file.Name -or
             $summary[1] -cne 'exceptions: 0 (0 distinct)' -or $summary[2] -cne 'no crash' -or
             $folders.Count -ne 1 -or $folders[0] -ne "[Recomp] user data folder (-recomp-userdata): $base\profiles\$Id" -or
-            $lines -match '^\[(Error|Fatal)\s*:LionMan Coop\]|^\[Disconnect\] Declined gear drop') {
+            $lines -match '^\[(Error|Fatal)\s*:Multiplayer by LionManOfGod\]|^\[Disconnect\] Declined gear drop') {
             throw "Wrong profile or unclean $name observer log."
         }
         $bound = @($lines -cmatch '^\[Third\] Bound')

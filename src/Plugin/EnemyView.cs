@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Footlong;
 using Footlong.Content;
 using HarmonyLib;
@@ -28,6 +29,11 @@ namespace RetubedCoop
         private Transform spare;
         private uint spareId;
         internal static int Blades;
+        internal int BotNumber { get; private set; }
+        internal int BotKind { get; private set; }
+        internal uint BotLook { get; private set; }
+        internal BotGear.Figure Figure { get; private set; }
+        internal bool OwnShirt { get; private set; }
         private Light flash;
         private float flashEnd;
         private uint shots;
@@ -145,6 +151,7 @@ namespace RetubedCoop
                 skin.AddComponent<MeshFilter>().sharedMesh = source.Mesh.GetMesh(false, false, false);
                 var visual = skin.AddComponent<MeshRenderer>();
                 visual.sharedMaterials = renderer.sharedMaterials;
+                if (wearable && BotNumber != 0 && BotGear.IsShirt(source)) { visual.sharedMaterial = BotGear.Shirt(BotKind, BotNumber); OwnShirt = true; }
                 skins.Add(visual);
                 meshes.Add(source.Mesh);
             }
@@ -220,8 +227,10 @@ namespace RetubedCoop
                 if (id == 0 || !items.TryGetValue(id, out var item)) continue;
                 var handle = item.Prefab.GetHandle();
                 handles.Add(handle);
-                AddSkins(handle.Object, true);
-                var wearable = handle.Object.GetComponent<SosigWearable>();
+                // The folded shirt is another object than the one that is worn.
+                var look = BotNumber != 0 && item == GuideShirt.Item && GuideShirt.Worn ? GuideShirt.Worn : handle.Object;
+                AddSkins(look, true);
+                var wearable = look.GetComponent<SosigWearable>();
                 if (!wearable || wearable.hardAttaches == null) continue;
                 foreach (var part in wearable.hardAttaches)
                 {
@@ -251,7 +260,17 @@ namespace RetubedCoop
             weaponId = id;
             weaponMeshes = 0;
             gun = null;
+            Figure?.Dispose();
+            Figure = null;
             if (id == 0 || !items.TryGetValue(id, out var item)) return;
+            if (BotNumber != 0)
+            {
+                weapon = Child(root.transform, "Bot's hands");
+                Figure = BotGear.Build(item, weapon);
+                weaponMeshes = Figure?.Meshes ?? 0;
+                Debug.Log($"[Bots] Sees {BotNumber} with {item.name}, meshes={weaponMeshes} hands={Figure?.Hands}");
+                return;
+            }
             weaponHandle = item.Prefab.GetHandle();
             weapon = Child(root.transform, "Held weapon");
             gun = weaponHandle.Object.GetComponent<SosigGun>();
@@ -277,6 +296,9 @@ namespace RetubedCoop
         public void Apply(EnemySnapshot state)
         {
             bool initial = !skeleton;
+            BotLook = state.Bot;
+            BotNumber = state.BotNumber;
+            BotKind = state.BotKind;
             if (initial) CreateBody(state);
             float blend = initial ? 1 : 1 - Mathf.Exp(-Time.unscaledDeltaTime * 25);
             for (int i = 0; i < bones.Length; i++)
@@ -313,8 +335,8 @@ namespace RetubedCoop
                 shots = state.Shots;
                 PresencePlugin.Move(flash.transform, state.Muzzle, 1);
                 flashEnd = Time.unscaledTime + .065f;
-                if (gun && Singleton<global::Audio>.I)
-                    Singleton<global::Audio>.I.PlaySound(gun.ShotSound,
+                if ((gun || Figure != null) && Singleton<global::Audio>.I)
+                    Singleton<global::Audio>.I.PlaySound(gun ? gun.ShotSound : Figure.Shot,
                         new SoundParamsGunshot { Transform = flash.transform, OcclusionGroup = AudioOcclusionGroup.Far });
                 if (!FiredWithWeapon && weapon && weaponMeshes > 0)
                 {
@@ -323,6 +345,17 @@ namespace RetubedCoop
                 }
             }
             flash.enabled = Time.unscaledTime < flashEnd;
+            dead = state.Dead;
+        }
+
+        private bool dead;
+        private BotTag tag;
+        internal bool Tagged => tag != null && tag.Shown;
+        internal void ShowTag(Vector3 eye, Color32 color)
+        {
+            if (dead || !bones[3].gameObject.activeSelf) { tag?.Hide(); return; }
+            tag ??= new BotTag();
+            tag.Show(bones[3], skeleton, skins[0], outfit[1], () => clothing.Where(c => c && c.transform.parent == bones[3]).SelectMany(c => c.GetComponentsInChildren<Renderer>()), RaidBots.NameOf(BotKind, BotNumber), eye, color);
         }
 
         // Only the isolated desktop pair test creates this off-screen camera.
@@ -371,6 +404,8 @@ namespace RetubedCoop
             root.SetActive(false);
             Object.Destroy(root);
             foreach (var limb in limbs) if (limb) Object.Destroy(limb.gameObject);
+            tag?.Dispose();
+            Figure?.Dispose();
             weaponHandle?.Release();
             spareHandle?.Release();
             foreach (var handle in handles) handle.Dispose();

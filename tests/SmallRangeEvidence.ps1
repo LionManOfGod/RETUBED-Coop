@@ -60,7 +60,7 @@ function Write-TrialLogs([string]$Fault) {
                 if (!$guest -or $Fault -ne 'held') { $drop }
             }
             if ($guest) { '[Sandbox] Return requested via wrist menu' }
-            '[Info   :LionMan Coop] PASS sandbox return with unchanged account'
+            '[Info   :Multiplayer by LionManOfGod] PASS sandbox return with unchanged account'
         )
         [IO.File]::WriteAllLines((Join-Path $folder $names[[int]$guest]),[string[]]$events)
     }

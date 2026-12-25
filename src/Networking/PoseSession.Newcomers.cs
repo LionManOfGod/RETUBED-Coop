@@ -9,7 +9,7 @@ namespace RetubedCoop
         // Somebody joins while the party is in a level. They ask over the Hub room, which
         // the code already let them into, and get what a returning player keeps on disk.
         // From there on they come in the way a returning player does.
-        internal enum JoinAnswer : uint { None, Loading, Scope, Full, Ended, Range, Ticket }
+        internal enum JoinAnswer : uint { None, Loading, Scope, Full, Ended, Range, Ticket, Raid }
         internal readonly struct LevelPlace
         {
             internal readonly int Biome, Floor, Seed;
@@ -82,6 +82,7 @@ namespace RetubedCoop
                 if (!inactive.ContainsKey(known)) inactive[known] = Doorstep(now);
                 return Reply(JoinAnswer.Ticket, asker, source, known, place.Value);
             }
+            if (Raid) return Reply(JoinAnswer.Raid, asker, source);
             if (party.Count >= MaxPeers) return Reply(JoinAnswer.Full, asker, source);
             if (own == 2) return Reply(JoinAnswer.Scope, asker, source);
             if (!AvailableRoute(source) || profiles.Count >= 257 || profiles.ContainsKey(asker) || inactive.Count >= 256) return false;
@@ -156,7 +157,7 @@ namespace RetubedCoop
             if (CampaignSeed.HasValue || tracks.Count != 0 || JoinTicket != null || length < AnswerSize ||
                 !PosePacket.ReadHeader(incoming, length, session, room, 82, length, out var asker) || asker != LocalId) return false;
             var answer = (JoinAnswer)PosePacket.Read(incoming, 32);
-            if (answer == JoinAnswer.None || answer > JoinAnswer.Ticket) return false;
+            if (answer == JoinAnswer.None || answer > JoinAnswer.Raid) return false;
             var bytes = new byte[16];
             Array.Copy(incoming, 36, bytes, 0, 16);
             var scope = new Guid(bytes);

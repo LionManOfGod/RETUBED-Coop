@@ -164,7 +164,7 @@ function Assert-ShopLog([string]$Role,[string]$Profile,[string]$Owner,[hashtable
     if ($report.Count -ne 3 -or $report[0] -ne $file -or $report[1] -cne 'exceptions: 0 (0 distinct)' -or
         $report[2] -cne 'no crash' -or $paths.Count -ne 1 -or
         $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $Profile" -or
-        ($lines -match '^\[(Error|Fatal)\s*:\s*LionMan Coop\]|^\w[\w.]*Exception:|^\[Campaign\] Generated')) {
+        ($lines -match '^\[(Error|Fatal)\s*:\s*Multiplayer by LionManOfGod\]|^\w[\w.]*Exception:|^\[Campaign\] Generated')) {
         throw "Invalid $Role shop session."
     }
     if ($Repeat) {

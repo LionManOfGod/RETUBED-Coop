@@ -105,18 +105,8 @@ namespace RetubedCoop
             if (host == null || !Playing || !routeKeys.ContainsKey(LocalId) || now < nextRenewal ||
                 !inactive.TryGetValue(leader,out var track) || now-track.ReceivedAt < 6000) return false;
             nextRenewal = now + 15000;
-            Socket replacement = null;
-            try
-            {
-                replacement = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-                replacement.Blocking = false;
-                replacement.Bind(new IPEndPoint(LocalEndpoint.Address,0));
-            }
-            catch (SocketException)
-            {
-                replacement?.Dispose();
-                return false;
-            }
+            var replacement = socket.Reopen();
+            if (replacement == null) return false;
             var previous = socket;
             socket = replacement;
             previous.Dispose();

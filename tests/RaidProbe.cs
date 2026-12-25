@@ -1,0 +1,430 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using BepInEx;
+using Footlong;
+using Footlong.AI;
+using Footlong.Content;
+using Footlong.PCG;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.Profiling;
+
+namespace RetubedCoop
+{
+    // Lab only. Joins three facilities, loads the result, checks it and quits.
+    [BepInPlugin("local.retubed.raidprobe", "Raid Probe", "1.0.0")]
+    public sealed class RaidProbe : BaseUnityPlugin
+    {
+        static RaidMap map;
+        static Action restore;
+        static int[][] sections;
+        static BepInEx.Logging.ManualLogSource log;
+        int next, errors;
+        bool loading;
+        float at, started, settle;
+        long before;
+        readonly List<float> frames = new List<float>();
+        int phase, standing;
+        readonly List<GameObject> sleepers = new List<GameObject>();
+        string step = "";
+        float stepAt;
+        string cost;
+        string[] cases;
+        Facility last, found;
+        readonly List<string> faults = new List<string>();
+
+        void Awake()
+        {
+            log = Logger;
+            // "seed:stage*pieces/stage*pieces/stage*pieces", one group for each section
+            cases = Environment.GetEnvironmentVariable("RAID_PROBE").Split(';');
+            new Harmony("local.retubed.raidprobe").PatchAll(typeof(RaidProbe).Assembly);
+            Application.logMessageReceived += (text, stack, type) => {
+                if (!loading || type != LogType.Exception && type != LogType.Error) return;
+                errors++;
+                if (faults.Count < 12 && !stack.Contains("Dissolve") && !stack.Contains("WaitAndGive") && !text.Contains("MeleeBlade")) faults.Add(text + " @ " + string.Join(" < ", stack.Split('\n').Take(4)));
+            };
+        }
+
+        [HarmonyPatch(typeof(Facility), "Start")]
+        static class Begin
+        {
+            static void Prefix()
+            {
+                var levels = Facility.Run.bakedCampaign[0].levels.Select(l => l.GetLevel()).ToArray();
+                log.LogInfo("RAID campaign " + string.Join(", ", levels.Select((l, i) => $"{i}={l.displayName}/{l.layout.GetType().Name.Replace("LevelLayoutCreator", "")}")));
+                // Stage 6 is Infected Reach, which is not a stage of the campaign.
+                var infected = ContentLoadManager.GetAssetsOfType<FacilityLevel>().Where(l => l && l.name.IndexOf("infect", StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
+                try { Exits(); } catch (Exception ex) { log.LogWarning("RAID exit list failed. " + ex); }
+                log.LogInfo("RAID infected " + string.Join(", ", infected.Select(l => $"{l.name}/{l.displayName}/{l.layout?.GetType().Name}")));
+                if (sections.Length == 1) return;
+                map = RaidMap.Install(Facility.Run.GetCurrentLevel().GetLevel(), sections.Select(s => (s[0] == 6 ? infected[0] : levels[s[0]], s[1])).ToArray(), out restore);
+            }
+        }
+
+        // Every room with a way out, and the pools that hold it.
+        static bool listed;
+        static void Exits()
+        {
+            if (listed) return;
+            listed = true;
+            var pools = ContentLoadManager.GetAssetsOfType<RoomPool>().Where(p => p && p.rooms != null).ToArray();
+            foreach (var room in ContentLoadManager.GetAssetsOfType<RoomProfile>().OrderBy(r => r.name))
+            {
+                GameObject prefab = null;
+                try { prefab = room.prefab.GetHandle().Object; } catch { }
+                var exits = prefab ? prefab.GetComponentsInChildren<FacilityLevelExit>(true) : null;
+                if (exits != null && exits.Length == 0) continue;
+                if (exits == null && room.name.IndexOf("ex", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                log.LogInfo($"RAID exit room {room.name} ref={room.RefId} pools={string.Join(",", pools.Where(p => p.rooms.Any(r => r.RefId == room.RefId.RefId)).Select(p => p.name))} prefab={(bool)prefab} size={room.gridSize} doors={string.Join(",", room.entrances.Select(e => $"{e.position}@{e.verticalPosition}/{e.shape}"))} exits={(exits == null ? "?" : string.Join(",", exits.Select(e => $"{AccessTools.Field(typeof(FacilityLevelExit), "destination").GetValue(e)}:{(bool)(UnityEngine.Object)AccessTools.Field(typeof(FacilityLevelExit), "door").GetValue(e)}:{e.name}")))}");
+            }
+            foreach (var type in new[] { "SosigSquadDef", "SecLockDef" })
+                log.LogInfo($"RAID assets {type}: " + string.Join(", ", ContentLoadManager.GetAssetsOfType<ReferencableAsset>().Where(x => x.GetType().Name == type).Select(x => x.RefId.ToString())));
+        }
+
+        void Update()
+        {
+            try { Tick(); }
+            catch (Exception ex) { Logger.LogError(ex); foreach (var f in faults) Logger.LogInfo("RAID fault " + f); Application.Quit(1); enabled = false; }
+        }
+
+        void Tick()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (!loading)
+            {
+                if (next == 0 && !UnityEngine.Object.FindFirstObjectByType<HubManager>()) return;
+                if (at == 0) at = now + 6;
+                if (now < at) return;
+                if (planning) return;
+                if (int.TryParse(Environment.GetEnvironmentVariable("RAID_PLANS"), out int plans) && plans > 0) { planning = true; Plans(plans); return; }
+                if (next == cases.Length) { Logger.LogInfo("RAID done"); Application.Quit(0); enabled = false; return; }
+                restore?.Invoke(); restore = null; map = null;
+                errors = 0; faults.Clear(); loading = true; at = now + 200; started = now;
+                before = Profiler.GetTotalAllocatedMemoryLong();
+                Load(cases[next]);
+                return;
+            }
+            if (float.IsPositiveInfinity(settle)) return;
+            // A search takes milliseconds on a big map, so do it only until the level is found.
+            if (!found || found == last) found = UnityEngine.Object.FindFirstObjectByType<Facility>();
+            var facility = found;
+            string doing = facility ? facility.levelGen.statusText : "opening";
+            if (doing != step) { if (now - stepAt > .7f) Logger.LogInfo($"RAID time {step}: {now - stepAt:0.0}s"); step = doing; stepAt = now; }
+            if (faults.Any(f => f.Contains("No room for") || f.StartsWith("Error during level") && faults.Count > 1)) throw new InvalidOperationException("The map was not built.");
+            if (now > at) throw new TimeoutException($"Not finished: {(facility ? facility.State + " " + facility.levelGen.statusText : "none")}");
+            if (!facility || facility == last || facility.State != Facility.GameState.Playing || !facility.levelGen.DoneGenerating) return;
+            if (settle == 0)
+            {
+                Logger.LogInfo($"RAID loaded in {now - started:0.0}s");
+                foreach (var door in UnityEngine.Object.FindObjectsByType<NavMeshObstacle>(FindObjectsSortMode.None)) door.enabled = false;
+                settle = now + 8; frames.Clear(); phase = 0; cost = "";
+                return;
+            }
+            // Median and average frame time, with far things asleep and then awake again.
+            if (now > settle - 2) frames.Add(Time.unscaledDeltaTime * 1000);
+            if (now < settle) return;
+            cost += $" {new[] { "all", "far npcs asleep", "far items asleep", "all awake" }[phase]}={frames.OrderBy(f => f).ElementAt(frames.Count / 2):0.0}/{frames.Average():0.0}ms";
+            frames.Clear();
+            if (phase == 0) Report(facility);
+            if (phase < 3 && Environment.GetEnvironmentVariable("RAID_COST") != "1")
+            {
+                var eye = Singleton<Player>.I.transform.position;
+                bool Far(Component c) => c && c.gameObject.activeInHierarchy && (c.transform.position - eye).sqrMagnitude > 90 * 90;
+                if (phase == 0)
+                {
+                    sleepers.Clear(); standing = 0;
+                    foreach (var s in Singleton<AIManager>.I.sosigs.Where(s => s && Far(s)).ToArray()) { sleepers.Add(s.gameObject); s.gameObject.SetActive(false); }
+                    standing = sleepers.Count;
+                }
+                else if (phase == 1) foreach (var s in UnityEngine.Object.FindObjectsByType<Storable>(FindObjectsSortMode.None)) { if (Far(s) && !s.GetComponentInParent<Sosig>()) { sleepers.Add(s.gameObject); s.gameObject.SetActive(false); } }
+                else foreach (var o in sleepers) if (o) o.SetActive(true);
+                phase++; settle = now + 5;
+                return;
+            }
+            Logger.LogInfo($"RAID woke {sleepers.Count(o => o && o.activeInHierarchy)}/{sleepers.Count}, npcs {sleepers.Take(standing).Count(o => o)}/{standing}, alive {Singleton<AIManager>.I.sosigs.Count(x => x && x.Alive)}/{Singleton<AIManager>.I.sosigs.Count}");
+            Logger.LogInfo($"RAID cost {cases[next]}: {cost}");
+            settle = 0;
+            last = facility;
+if (Environment.GetEnvironmentVariable("RAID_COST") == "1") { at = now + 60; settle = float.PositiveInfinity; StartCoroutine(Stages()); return; }
+            loading = false; next++; at = now + .5f;
+        }
+
+        // Times every stage of the engine's frame over 300 frames.
+        System.Collections.IEnumerator Stages()
+        {
+            var old = UnityEngine.LowLevel.PlayerLoop.GetCurrentPlayerLoop();
+            var spent = new Dictionary<string, long>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            long mark = 0;
+            var loop = old;
+            loop.subSystemList = old.subSystemList.Select(group => {
+                var list = new List<UnityEngine.LowLevel.PlayerLoopSystem>();
+                foreach (var step in group.subSystemList ?? new UnityEngine.LowLevel.PlayerLoopSystem[0])
+                {
+                    string name = group.type.Name + "." + step.type.Name;
+                    spent[name] = 0;
+                    list.Add(new UnityEngine.LowLevel.PlayerLoopSystem { type = typeof(RaidProbe), updateDelegate = () => mark = clock.ElapsedTicks });
+                    list.Add(step);
+                    list.Add(new UnityEngine.LowLevel.PlayerLoopSystem { type = typeof(RaidProbe), updateDelegate = () => spent[name] += clock.ElapsedTicks - mark });
+                }
+                group.subSystemList = list.ToArray();
+                return group;
+            }).ToArray();
+            UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(loop);
+            yield return null;
+            foreach (var key in spent.Keys.ToArray()) spent[key] = 0;
+            float from = Time.realtimeSinceStartup;
+            for (int i = 0; i < 300; ++i) yield return null;
+            float each = (Time.realtimeSinceStartup - from) / 300 * 1000;
+            UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(old);
+            // Then every script's own Update.
+            const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            var timer = new Harmony("local.retubed.raidprobe.timer");
+            var methods = new HashSet<System.Reflection.MethodInfo>();
+            foreach (var type in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None).Select(x => x.GetType()).Distinct())
+                for (var t = type; t != null && t != typeof(MonoBehaviour); t = t.BaseType)
+                {
+                    var m = t.GetMethod("Update", own, null, Type.EmptyTypes, null);
+                    if (m != null && !m.IsAbstract && !t.ContainsGenericParameters && t != typeof(RaidProbe)) { methods.Add(m); break; }
+                }
+            foreach (var m in methods)
+                try { timer.Patch(m, new HarmonyMethod(typeof(RaidProbe), nameof(Tock)), new HarmonyMethod(typeof(RaidProbe), nameof(Tick2))); }
+                catch (Exception ex) { Logger.LogInfo($"RAID not timed {m.DeclaringType.Name}: {ex.Message}"); }
+            yield return null;
+            Script.Clear();
+            for (int i = 0; i < 200; ++i) yield return null;
+            var scripts = Script.OrderByDescending(x => x.Value.time).Take(16).Select(x => $"{x.Value.calls / 200}x {x.Key.DeclaringType.Name}={x.Value.time * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 200:0.00}").ToArray();
+            Logger.LogInfo($"RAID scripts total={Script.Sum(x => x.Value.time) * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 200:0.0}ms " + string.Join(", ", scripts));
+            timer.UnpatchSelf();
+            Logger.LogInfo($"RAID stages {cases[next]}: frame={each:0.0}ms " + string.Join(", ", spent.OrderByDescending(x => x.Value).Take(14)
+                .Select(x => $"{x.Key}={x.Value * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 300:0.00}")));
+            loading = false; next++; at = Time.realtimeSinceStartup + .5f; settle = 0;
+        }
+
+        static readonly Dictionary<System.Reflection.MethodBase, (long time, int calls)> Script = new Dictionary<System.Reflection.MethodBase, (long, int)>();
+        static void Tock(out long __state) => __state = System.Diagnostics.Stopwatch.GetTimestamp();
+        static void Tick2(System.Reflection.MethodBase __originalMethod, long __state)
+        {
+            long spent = System.Diagnostics.Stopwatch.GetTimestamp() - __state;
+            Script.TryGetValue(__originalMethod, out var x);
+            Script[__originalMethod] = (x.time + spent, x.calls + 1);
+        }
+
+        bool planning;
+
+        // Plans many maps without building them, to find seeds that fail.
+        async void Plans(int count)
+        {
+            try
+            {
+                var names = new[] { "Upper Reach", "Offices", "Warehouses", "Habs", "Stilts", "Bridge", "Infected Reach" };
+                var levels = names.Select(n => ContentLoadManager.GetAssetsOfType<FacilityLevel>().First(l => l && l.displayName == n)).ToArray();
+                var clock = new System.Diagnostics.Stopwatch();
+                for (int seed = 1; seed <= count; ++seed)
+                {
+                    var random = new System.Random(seed);
+                    int Pick(int a, int b) => random.Next(2) == 0 ? a : b;
+                    var plan = new[] { Pick(0, 6), Pick(1, 2), Pick(3, 4) }.Select(s => (s, pieces: s == 4 ? 1 : s == 3 ? 2 : 3)).ToArray();
+                    string text = $"{seed}:{string.Join("/", plan.Select(l => $"{l.s}*{l.pieces}"))}";
+                    map = new RaidMap(plan.Select(l => (levels[l.s], l.pieces)).ToArray());
+                    clock.Restart();
+                    try
+                    {
+                        var layout = await map.CreateLevelLayout(map.profile.GetAsset(), seed * 1000, false, new Progress<float>());
+                        string Lengths(bool crossing) => string.Join("/", map.Links.Where(l => l.Crossing == crossing).Select(l => (l.Path.Count - 1) * 6));
+                        Logger.LogInfo($"RAID plan {text} time={clock.Elapsed.TotalSeconds:0.0}s rooms={layout.rooms.Count} size={layout.layers[0].grid.size} links={Lengths(false)} crossings={Lengths(true)} missing={string.Join(",", map.Missing)} chosen={map.Chosen}");
+                        Plan(layout, $"seed{seed}.png");
+                    }
+                    catch (Exception ex) { Logger.LogInfo($"RAID plan {text} FAILED time={clock.Elapsed.TotalSeconds:0.0}s {ex.GetType().Name} {ex.Message} {ex.StackTrace?.Split('\n')[0]}"); }
+                    map.Cleanup();
+                }
+            }
+            catch (Exception ex) { Logger.LogError(ex); }
+            map = null;
+            next = cases.Length;
+            planning = false;
+            Environment.SetEnvironmentVariable("RAID_PLANS", "0");
+        }
+
+        void Load(string text)
+        {
+            sections = text.Split(':')[1].Split('/').Select(l => (l + "*1").Split('*').Take(2).Select(int.Parse).ToArray()).ToArray();
+            const string p = "extref://footlong.base/";
+            var mode = ContentLoadManager.GetAssetsOfType<FacilityGameMode>().Single(x => x.RefId.ToString() == p + "FacilityGameMode/FGM_Campaign");
+            var campaign = ContentLoadManager.GetAssetsOfType<FacilityCampaign>().Single(x => x.RefId.ToString() == p + "FCampaign_Main");
+            var scene = ContentLoadManager.GetAssetsOfType<SceneDef>().Single(x => x.RefId.ToString() == p + "SceneDef_Facility");
+            var config = new FacilityRun.Config { mode = mode.RefId, campaign = campaign.RefId, isMultiLevelRun = true,
+                seed = int.Parse(text.Split(':')[0]), randomizeSeed = false, disableRepopulation = true };
+            config.loadout = mode.GetLoadouts().Select(x => x.GetAsset()).First(x => x && !x.paid && x.IsUnlocked()).RefId;
+            Facility.StartRun(config);
+            Facility.Run.currentStage = new FacilityRun.StagePointer(0, sections[0][0]);
+            FLSceneManager.SceneTransitionAsync(scene, false, false);
+        }
+
+        void Report(Facility facility)
+        {
+            var level = facility.levelGen.level;
+            var rooms = level.layout.rooms;
+            float cell = level.layout.cellSize;
+            var player = Singleton<Player>.I.transform.position;
+            bool ground = NavMesh.SamplePosition(player, out var a, 12, NavMesh.AllAreas);
+            var path = new NavMeshPath();
+            bool Walk(Vector3 to, float reach) => ground && NavMesh.SamplePosition(to, out var b, reach, NavMesh.AllAreas) &&
+                NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete;
+            bool Near(RoomPlan room)
+            {
+                for (int dx = -2; dx <= 2; ++dx) for (int dz = -2; dz <= 2; ++dz) for (int dy = -1; dy <= 1; ++dy)
+                    if (Walk(room.instance.transform.position + new Vector3(dx * 4, dy * 3, dz * 4), 2)) return true;
+                return false;
+            }
+            var parts = map == null ? new[] { ("whole", rooms) } : map.Parts.Select(x => (x.Name, x.Plan.rooms)).ToArray();
+            var sosigs = Singleton<AIManager>.I.sosigs.Where(s => s).ToArray();
+            var doors = UnityEngine.Object.FindObjectsByType<Door>(FindObjectsSortMode.None);
+            var machines = UnityEngine.Object.FindObjectsByType<Vendo>(FindObjectsSortMode.None);
+            var loot = UnityEngine.Object.FindObjectsByType<Storable>(FindObjectsSortMode.None);
+            string Count<T>(IEnumerable<T> all, int i) where T : Component => map == null ? all.Count().ToString() :
+                all.Count(x => map.At(LevelLayoutUtils.WorldPosToGridCoord(x.transform.position, cell)) == map.Parts[i]).ToString();
+            Vector3 World(RaidMap.Link link, Vector2Int c) => new Vector3(c.x * cell, link.Height * cell, c.y * cell);
+            for (int i = 0; i < parts.Length; ++i)
+            {
+                // The path finder gives up on very long walks, so start at each part's own door.
+                if (map != null)
+                {
+                    var door = map.Links.First(l => l.From == map.Parts[i] || l.To == map.Parts[i]);
+                    ground = NavMesh.SamplePosition(World(door, door.From == map.Parts[i] ? door.Path[0] : door.Path.Last()), out a, 4, NavMesh.AllAreas);
+                }
+                var list = parts[i].Item2;
+                var lost = list.Where(r => r.instance && !Near(r)).Select(r => r.profile.name).ToArray();
+                Logger.LogInfo($"RAID part {parts[i].Item1}: rooms={list.Count} stairs={string.Join("+", list.Where(r => r.profile.name.Contains("Vert")).Select(r => r.profile.name.Replace("Room_", "")))} missing={list.Count(r => !r.instance)} reached={list.Count - lost.Length}/{list.Count} " +
+                    $"npcs={Count(sosigs, i)} doors={Count(doors, i)} machines={Count(machines, i)} items={Count(loot, i)} box={(map == null ? "" : map.Parts[i].Box.ToString())} lost={string.Join(",", lost)}");
+            }
+            if (map != null)
+            {
+                foreach (var link in map.Links)
+                {
+                    var end = new Vector3(link.Path.Last().x * cell, link.Height * cell, link.Path.Last().y * cell);
+                    ground = NavMesh.SamplePosition(World(link, link.Path[0]), out a, 4, NavMesh.AllAreas);
+                    int run = 0, longest = 0;
+                    for (int i = 2; i < link.Path.Count; ++i) longest = Mathf.Max(longest, run = link.Path[i] - link.Path[i - 1] == link.Path[i - 1] - link.Path[i - 2] ? run + 1 : 0);
+                    Logger.LogInfo($"RAID {(link.Crossing ? "crossing" : "link")} {link.From.Name} - {link.To.Name} height={link.Height} length={(link.Path.Count - 1) * cell:0}m straight={(longest + 1) * cell:0}m walk={Walk(end, 3)}");
+                }
+                if (map.Missing.Count > 0) Logger.LogInfo("RAID missing " + string.Join(", ", map.Missing));
+                var spots = doors.Select(d => d.transform.position).ToArray();
+                int twice = 0;
+                for (int i = 0; i < spots.Length; ++i) for (int k = 0; k < i; ++k) if ((spots[i] - spots[k]).sqrMagnitude < .25f) twice++;
+                Logger.LogInfo($"RAID starts={map.Starts.Count} alive={map.Starts.Count(x => x)} ways={string.Join("/", map.Parts.Where(p => p.Start != null).Select(p => p.Start.entrancesOpen.Count(o => o)))} doubled doors={twice}");
+            }
+            var exit = UnityEngine.Object.FindObjectsByType<SosigGrinder>(FindObjectsSortMode.None);
+            float far = rooms.Where(r => r.instance && Walk(r.instance.transform.position, 8)).Select(r => Length(path)).DefaultIfEmpty().Max();
+            Logger.LogInfo($"RAID case {cases[next]}: rooms={rooms.Count} layers={string.Join("/", level.layers.Select(l => l.verticalPosition + ":" + l.grid.size + ":" + ((List<HallChunk>)AccessTools.Field(typeof(GeneratedLevel.Layer), "hallChunks").GetValue(l)).Count))} " +
+                $"npcs={sosigs.Length} tracked={level.sosigs.Count} doors={doors.Length} items={loot.Length} exits={exit.Length} spawnrooms={UnityEngine.Object.FindObjectsByType<FacilitySpawnRoom>(FindObjectsSortMode.None).Length} " +
+                $"furthest={far:0}m memory={before >> 20}->{Profiler.GetTotalAllocatedMemoryLong() >> 20}MB errors={errors}");
+            foreach (var f in faults) Logger.LogInfo("RAID fault " + f);
+            Plan(level.layout, $"plan{next}.png");
+            if (map != null) Shoot(level);
+        }
+
+        static float Length(NavMeshPath path)
+        {
+            float total = 0;
+            for (int i = 1; i < path.corners.Length; ++i) total += Vector3.Distance(path.corners[i - 1], path.corners[i]);
+            return total;
+        }
+
+        static string Folder => Environment.GetEnvironmentVariable("RETUBED_LOGS");
+
+        // The whole map from above: halls light, rooms in each facility's colour.
+        void Plan(LevelLayout level, string name)
+        {
+            const int s = 6;
+            var min = level.layers.Select(l => l.grid.min).Aggregate(Vector2Int.Min);
+            var max = level.layers.Select(l => l.grid.max).Aggregate(Vector2Int.Max);
+            var size = max - min + Vector2Int.one;
+            var tints = new[] { new Color(.35f, .75f, .45f), new Color(.35f, .6f, .95f), new Color(.95f, .55f, .3f) };
+            var pixels = Enumerable.Repeat(new Color(.08f, .09f, .11f), size.x * size.y * s * s).ToArray();
+            void Fill(Vector2Int c, Color tint, int inset)
+            {
+                for (int x = inset; x < s - inset; ++x) for (int y = inset; y < s - inset; ++y)
+                    pixels[((c.y - min.y) * s + y) * size.x * s + (c.x - min.x) * s + x] = tint;
+            }
+            foreach (var room in level.rooms)
+            {
+                int part = map == null ? 0 : Array.FindIndex(map.Parts, p => p.Plan.rooms.Contains(room));
+                if (part >= 0 && map != null) part = map.Parts[part].Tier;
+                var b = room.Bounds2D;
+                for (int x = b.Min.x; x <= b.Max.x; ++x) for (int y = b.Min.y; y <= b.Max.y; ++y) Fill(new Vector2Int(x, y), tints[Mathf.Max(part, 0)], 0);
+            }
+            foreach (var layer in level.layers.OrderBy(l => l.verticalPosition))
+                foreach (var c in layer.grid.AllCoords().Where(c => layer.grid.ReadCell(c).value == GridValue.Hallway))
+                    Fill(c, Color.white * (layer.verticalPosition == level.layers.Max(l => l.verticalPosition) ? .95f : .6f), 1);
+            if (map != null) foreach (var link in map.Links) foreach (var c in link.Path) Fill(c, link.Crossing ? new Color(1, .3f, .8f) : new Color(1, .9f, .1f), 1);
+            var picture = new Texture2D(size.x * s, size.y * s, TextureFormat.RGB24, false);
+            picture.SetPixels(pixels);
+            File.WriteAllBytes(Path.Combine(Folder, name), picture.EncodeToPNG());
+        }
+
+        // Looks along each connecting hallway, at both sides of the join.
+        void Shoot(GeneratedLevel level)
+        {
+            float cell = level.layout.cellSize;
+            int n = 0;
+            foreach (var link in map.Links)
+            {
+                Vector3 Spot(Vector2Int c) => new Vector3(c.x * cell, link.Height * cell + 1.6f, c.y * cell);
+                int i = link.Path.Count / 2;
+                if (i > 0) Photo(Spot(link.Path[i]), Spot(link.Path[i - 1]), $"link{next}-{n}.png");
+                n++;
+            }
+            foreach (var part in map.Parts)
+            {
+                var room = part.Plan.rooms[part.Plan.rooms.Count / 2];
+                var entrance = room.profile.entrances.FirstOrDefault(room.IsEntranceOpen);
+                if (entrance == null) continue;
+                var c = room.GetEntranceCoord(entrance);
+                float y = (room.verticalPosition + entrance.verticalPosition) * cell + 1.6f;
+                var eye = new Vector3(c.x * cell, y, c.y * cell);
+                var middle = room.Bounds2D.Min + room.Bounds2D.Max;
+                var to = new Vector3(middle.x * cell / 2, y - .3f, middle.y * cell / 2);
+                Photo(Vector3.MoveTowards(eye, to, cell * 1.2f), to, $"room{next}-{part.Index}-{part.Level.displayName.Replace(" ", "")}.png");
+            }
+        }
+
+        static void Photo(Vector3 eye, Vector3 look, string name)
+        {
+            var camera = new GameObject("Raid photo").AddComponent<Camera>();
+            camera.enabled = false;
+            camera.nearClipPlane = .05f;
+            camera.fieldOfView = 75;
+            camera.useOcclusionCulling = false;
+            camera.transform.position = eye;
+            camera.transform.LookAt(look);
+            if (Camera.main) camera.cullingMask = Camera.main.cullingMask;
+            camera.gameObject.AddComponent<Footlong.PROcclusion.PROcclusionCamera>();
+            var target = new RenderTexture(960, 640, 24);
+            camera.targetTexture = target;
+            camera.Render();
+            RenderTexture.active = target;
+            var picture = new Texture2D(960, 640, TextureFormat.RGB24, false);
+            picture.ReadPixels(new Rect(0, 0, 960, 640), 0, 0);
+            RenderTexture.active = null;
+            File.WriteAllBytes(Path.Combine(Folder, name), picture.EncodeToPNG());
+            Destroy(camera.gameObject);
+            target.Release();
+        }
+    }
+}
+
+namespace RetubedCoop
+{
+    // The probe builds the map without a raid's rules.
+    internal sealed class RaidMode
+    {
+        internal void PlaceExits(LevelLayout whole, int seed) { }
+        internal void Populate(LevelLayout whole, int seed) { }
+        internal FacilitySpawnRoom OwnStart(RaidMap map) => null;
+    }
+}

@@ -22,7 +22,7 @@ function Read-LostHostLog([string]$Role,[string]$Path) {
         throw "Invalid lost host log or shutdown for $Role."
     }
     $lines = @(Get-Content -LiteralPath $Path)
-    if ($lines -match '^\[(Error|Fatal)\s*:\s*LionMan Coop\]|^\w[\w.]*Exception:|^Can''t add component to object that is being destroyed\.|^\s+at Footlong\.(Throwable\.(Throw|GetFinalThrowVelocity)|VirtualJoint\.ResetToLockedPose|Content\.VisualEffectDef\.ReleasePrefab)\s*\(|^\[Campaign\] Facility Shuffle order=') {
+    if ($lines -match '^\[(Error|Fatal)\s*:\s*Multiplayer by LionManOfGod\]|^\w[\w.]*Exception:|^Can''t add component to object that is being destroyed\.|^\s+at Footlong\.(Throwable\.(Throw|GetFinalThrowVelocity)|VirtualJoint\.ResetToLockedPose|Content\.VisualEffectDef\.ReleasePrefab)\s*\(|^\[Campaign\] Facility Shuffle order=') {
         throw "Invalid lost host runtime for $Role."
     }
     $proof = @($lines -match '^\[(Recomp\] user data folder |Scene\] Begin loading new scene |Facility\] Beginning level generation |Campaign\] Generated |LostHost\])|\[Rejoin\] Saved guest return ticket')
@@ -37,7 +37,7 @@ function Read-LostHostLog([string]$Role,[string]$Path) {
         throw "Invalid lost host active facility for $Role."
     }
     if ($guestSide) {
-        if ($proof[5] -cnotmatch '^\[Info\s*:\s*LionMan Coop\] \[Rejoin\] Saved guest return ticket\.$' -or
+        if ($proof[5] -cnotmatch '^\[Info\s*:\s*Multiplayer by LionManOfGod\] \[Rejoin\] Saved guest return ticket\.$' -or
             $proof[7] -cnotmatch '^\[LostHost\] Reconnecting ms=([1-9]\d{3,4}) alive=True downed=False$' -or
             [int]$Matches[1] -lt 3000 -or [int]$Matches[1] -ge 60000 -or
             $proof[8] -cnotmatch '^\[LostHost\] Timeout ms=([1-9]\d{4,5}) alive=True downed=False$' -or

@@ -5,7 +5,7 @@ namespace RetubedCoop
     // A complete state at up to 20 Hz. The last muzzle pose survives a dropped firing frame.
     public sealed class EnemySnapshot
     {
-        public const int Size = 300;
+        public const int Size = 304;
         public const int LinkCount = 4;
         public const int OutfitSlots = 8;
         public ulong Id;
@@ -15,6 +15,12 @@ namespace RetubedCoop
         // Whatever the other hand has, such as a shield.
         public uint Spare;
         public uint Shots;
+        // For a bot in a raid: its number, its squad's kind, then one bit for each squad it hurt lately. The
+        // weapon is a player's gun then.
+        public uint Bot;
+        public int BotNumber => (int)(Bot & 15);
+        public int BotKind => (int)(Bot >> 4 & 15);
+        public bool HurtSquad(int squad) => squad >= 0 && squad < 8 && (Bot >> (8 + squad) & 1) != 0;
         public uint Severed;
         public uint Hidden;
         public float Mustard;
@@ -29,7 +35,7 @@ namespace RetubedCoop
 
         private bool IsValid()
         {
-            if (Id == 0 || Body == 0 || Severed > 7 || Hidden > 15 ||
+            if (Id == 0 || Body == 0 || Severed > 7 || Hidden > 15 || (Bot & 15) > 4 || BotKind > 4 || Bot >> 16 != 0 || Bot != 0 && (Bot & 15) == 0 ||
                 !(Mustard >= 0 && Mustard <= float.MaxValue) ||
                 !(HeadIntegrity >= 0 && HeadIntegrity <= float.MaxValue) ||
                 !WeaponPose.IsValid || !SparePose.IsValid || !Muzzle.IsValid) return false;
@@ -59,6 +65,7 @@ namespace RetubedCoop
             PosePacket.Write(buffer, 264, Dead ? 1u : 0u);
             PosePacket.Write(buffer, 268, Spare);
             PosePacket.WritePose(buffer, 272, SparePose);
+            PosePacket.Write(buffer, 300, Bot);
             return true;
         }
 
@@ -80,6 +87,7 @@ namespace RetubedCoop
             HeadIntegrity = PosePacket.ReadFloat(buffer, 260);
             Spare = PosePacket.Read(buffer, 268);
             SparePose = PosePacket.ReadPose(buffer, 272);
+            Bot = PosePacket.Read(buffer, 300);
             uint dead = PosePacket.Read(buffer, 264);
             if (dead > 1) return false;
             Dead = dead != 0;

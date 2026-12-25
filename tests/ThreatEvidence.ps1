@@ -180,7 +180,7 @@ try {
     $credit = '[Delivery] PASS threat guest give=1/3 kills=0/3 unpaid id=37'
     $retired = '[Delivery] PASS guest retired threat cell id=37'
     $restored = '[Delivery] PASS restored threat give=1/3 kills=0/3'
-    $done = '[Info   :LionMan Coop] [Delivery] PASS threat Hub complete'
+    $done = '[Info   :Multiplayer by LionManOfGod] [Delivery] PASS threat Hub complete'
     $writer = @($control,$tucked,$credit,$done)
     $guest = @($retired,$done)
     $reader = @($restored,$done)

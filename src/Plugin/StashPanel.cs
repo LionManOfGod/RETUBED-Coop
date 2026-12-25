@@ -172,17 +172,18 @@ namespace RetubedCoop
             }
         }
 
-        internal static void Capture(Vector3 eye, Transform panel, string filename, int mask = 0)
+        internal static void Capture(Vector3 eye, Transform panel, string filename, int mask = 0, int sharp = 1)
         {
             var camera = new GameObject("Trial panel view").AddComponent<Camera>();
             camera.enabled = false;
-            var texture = RenderTexture.GetTemporary(640, 540, 24);
+            var texture = RenderTexture.GetTemporary(640 * sharp, 540 * sharp, 24);
             var previous = RenderTexture.active;
-            var frame = new Texture2D(640, 540, TextureFormat.RGB24, false);
+            var frame = new Texture2D(640 * sharp, 540 * sharp, TextureFormat.RGB24, false);
             try
             {
                 camera.nearClipPlane = .04f;
                 camera.fieldOfView = 48;
+                camera.useOcclusionCulling = false;
                 camera.targetTexture = texture;
                 camera.transform.position = eye;
                 camera.transform.LookAt(panel.position);
@@ -195,7 +196,7 @@ namespace RetubedCoop
                 else if (Camera.main) camera.cullingMask = Camera.main.cullingMask;
                 camera.Render();
                 RenderTexture.active = texture;
-                frame.ReadPixels(new Rect(0, 0, 640, 540), 0, 0);
+                frame.ReadPixels(new Rect(0, 0, 640 * sharp, 540 * sharp), 0, 0);
                 frame.Apply();
                 System.IO.File.WriteAllBytes(System.IO.Path.Combine(
                     Footlong.PortCompat.RecompPaths.PersistentDataPath, filename), frame.EncodeToPNG());

@@ -25,6 +25,7 @@ namespace RetubedCoop
         public bool Verified { get; private set; }
 
         private readonly Dictionary<ulong, RemoteTarget> targets;
+        internal IEnumerable<EnemyView> Bots => views.Values.Where(v => v.BotNumber != 0);
 
         public EnemyReplication(PoseSession session, bool guest, CombatItems items, Dictionary<ulong, RemoteTarget> targets)
         {
@@ -167,6 +168,15 @@ namespace RetubedCoop
             }
             Array.Clear(state.Outfit, slot, state.Outfit.Length - slot);
             state.Weapon = state.Spare = 0;
+            var bot = RaidBots.Of(enemy);
+            state.Bot = bot?.Look ?? 0;
+            if (bot != null)
+            {
+                if (bot.Figure == null || !bot.Figure.Root) return;
+                state.Weapon = bot.GunId;
+                state.WeaponPose = PresencePlugin.Capture(bot.Figure.Root);
+                return;
+            }
             if (!enemy.hands) return;
             var held = enemy.hands.DominantHand.Holding;
             var other = enemy.hands.NonDominantHand.Holding;

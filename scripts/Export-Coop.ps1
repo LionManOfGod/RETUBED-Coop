@@ -43,7 +43,7 @@ function Add-SupportSummary {
     if (!$logs.Count) { throw 'No co-op player logs found.' }
     $writer = [IO.StreamWriter]::new($archive.CreateEntry('summary.txt').Open())
     try {
-        $writer.WriteLine('LionMan Coop diagnostics, newest session first')
+        $writer.WriteLine('Multiplayer by LionManOfGod diagnostics, newest session first')
         foreach ($log in $logs) {
             $counts = [ordered]@{ Campaign=0; Rejoin=0; Disconnect=0; Orders=0; Errors=0 }
             foreach ($line in [IO.File]::ReadLines($log.FullName)) {

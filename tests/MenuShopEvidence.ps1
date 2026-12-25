@@ -521,7 +521,7 @@ function Test-MenuTravelProof([string]$Side,[string]$Root,[string]$Path,[datetim
         '[Campaign] Party extracting to Hub.'
         if ($Side -eq 'Host') { '[History] Saved run biome=0 stage=0 died=False score=10' }
         '[Campaign] Leaving extraction scoreboard for Hub.'
-        '[Info   :LionMan Coop] Reopened co-op Hub after extraction.'
+        '[Info   :Multiplayer by LionManOfGod] Reopened co-op Hub after extraction.'
         if ($Side -eq 'Guest') { '[Hub] PASS guest emerged from central respawner.' }
         "[MenuShop] active role=$Side cycle=2 scene=-778 store=42 merchant=57 actor=-82 tills=2"
         "[MenuTravel] PASS returned role=$Side fresh=True profile=True campaign=True mask=2"

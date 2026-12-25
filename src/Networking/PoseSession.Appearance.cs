@@ -36,7 +36,7 @@ namespace RetubedCoop
 
         public void PublishLook(Appearance look, int part, bool omitDirect = false)
         {
-            if (Returning || (CampaignSeed.HasValue && !Playing) || !localFrame.Head.IsValid) return;
+            if (Returning || (CampaignSeed.HasValue && !Playing && !Resting) || !localFrame.Head.IsValid) return;
             int n = look.Encode(lookBuffer, session, room, LocalId, part, localFrame.TimeMilliseconds);
             if (part == 0 && Playing && host != null)
             {

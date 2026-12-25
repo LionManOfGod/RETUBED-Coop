@@ -5,7 +5,7 @@ $project = Split-Path -Parent $PSScriptRoot
 & "$PSScriptRoot/Build.ps1" -Root $Root | Out-Null
 $version = (Get-Content -Raw "$project/package/manifest.json" | ConvertFrom-Json).version_number
 $source = Get-Content -Raw "$project/src/Plugin/PresencePlugin.cs"
-if ($source -notmatch "BepInPlugin\(`"lionmanofgod\.coop`", `"LionMan Coop`", `"$([regex]::Escape($version))`"\)") {
+if ($source -notmatch "BepInPlugin\(`"lionmanofgod\.coop`", `"Multiplayer by LionManOfGod`", `"$([regex]::Escape($version))`"\)") {
     throw "The plugin and manifest versions differ. Manifest: $version."
 }
 $zip = "$project/build/LionManOfGod-LionMan_Coop-$version.zip"

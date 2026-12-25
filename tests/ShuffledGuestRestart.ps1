@@ -105,7 +105,7 @@ for ($i=0; $i -lt 3; $i++) {
         $report[1] -cne 'exceptions: 0 (0 distinct)' -or $report[2] -cne 'no crash' -or
         $logs[$i].LastWriteTimeUtc -gt $summary.LastWriteTimeUtc -or
         @($lines -cmatch '^\[PortTest\] gap coverage final: ').Count -ne 1 -or
-        $lines -match '^\[(?:Error|Fatal)\s*:\s*LionMan Coop\]|^\[Rejoin\] (?:FAIL|ERROR)') {
+        $lines -match '^\[(?:Error|Fatal)\s*:\s*Multiplayer by LionManOfGod\]|^\[Rejoin\] (?:FAIL|ERROR)') {
         throw "Unclean shuffled $role shutdown."
     }
     if ($i -eq 1 -and $summary.LastWriteTimeUtc -ge $logs[2].CreationTimeUtc) {
@@ -123,7 +123,7 @@ for ($i=0; $i -lt 3; $i++) {
             throw 'Changed shuffled guest identity.'
         }
         if ($i -eq 1) { $writerId = $identity }
-        $tickets = @($lines -cmatch '^(?:\[Info\s+:LionMan Coop\] )?\[Rejoin\] Saved guest return ticket\.$')
+        $tickets = @($lines -cmatch '^(?:\[Info\s+:Multiplayer by LionManOfGod\] )?\[Rejoin\] Saved guest return ticket\.$')
         if ($tickets.Count -ne $(if ($i -eq 1 -and $SecondFacility) { 2 } else { 1 })) {
             throw 'Unexpected shuffled guest ticket count.'
         }

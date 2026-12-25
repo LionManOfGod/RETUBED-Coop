@@ -69,6 +69,8 @@ namespace RetubedCoop
             {
                 if (!session.Playing || session.Tracks.Count == 0) { lateAt = now + 3000; return; }
                 if (now < lateAt) return;
+                // Enemies are few on some maps and arrive one by one.
+                if (lateStep == 0 && enemies.Count == 0 && now < lateAt + 9000) return;
                 if (lateStep == 0)
                 {
                     var held = player.RightInteractionHand.HoldingInteractable;

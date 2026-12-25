@@ -57,12 +57,15 @@ namespace RetubedCoop
         private static TrackedPose Pose(Vector3 p, Quaternion q) =>
             new TrackedPose(p.x,p.y,p.z,q.x,q.y,q.z,q.w);
 
+        private bool tracked;
         private readonly FittingSource fittings = new FittingSource();
 
         private void Gear(SharedItems shared = null)
         {
             float height = player.Head.position.y - player.Playspace.position.y;
-            look.Height = height < .3f ? 1.65f : Mathf.Min(height,3f);
+            // Zero is a headset without a position. One that has been up is really that low.
+            tracked |= height > .5f;
+            look.Height = tracked ? Mathf.Clamp(height,Appearance.Lowest,3f) : 1.65f;
             var inv = Quaternion.Inverse(Quaternion.Euler(0, player.Head.eulerAngles.y, 0));
             System.Array.Clear(look.Gear, 0, look.Gear.Length);
             look.Count = look.GridCount = look.LooseCount = 0;

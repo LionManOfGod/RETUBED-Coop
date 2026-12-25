@@ -95,7 +95,7 @@ static partial class Program
             host.PublishDoors(new byte[1],captives:new CaptiveSnapshot(known,freed,leaving));
             WaitFor(peer,at,()=>reports>before,"received door snapshot");
             Check(reports==before+1 && last.Known==known && last.Freed==freed && last.Leaving==leaving && last.Canned==canned &&
-                lastWord==(bits | 1u),"exact captive masks and nullable Canned state");
+                lastWord==bits,"exact captive masks and nullable Canned state");
         }
         guest.DoorsReceived += Observe;
         Enter(300,97);
@@ -180,22 +180,22 @@ static partial class Program
         int boundaryReports = 0, boundaryLocks = 0;
         returning.DoorsReceived += (bytes,offset,count,captives) =>
         {
-            Check(PosePacket.Read(bytes,36)==0xffc87fc8u && count==200 && offset==40 &&
-                bytes[offset+199]==3 && captives.Known==31 && captives.Freed==31 && captives.Leaving==31 && captives.Canned==true,
+            Check(PosePacket.Read(bytes,36)==0xffa07f00u && count==PoseSession.MaxDoors && offset==44 &&
+                bytes[offset+count-1]==3 && captives.Known==31 && captives.Freed==31 && captives.Leaving==31 && captives.Canned==true,
                 "all five departure bits fit with the last native door");
             boundaryReports++;
         };
         returning.CoinLocksReceived += (bytes,offset,count) =>
         {
-            Check(offset==240 && count==200 && PosePacket.Read(bytes,offset)==25 &&
-                PosePacket.Read(bytes,offset+4*199)==0x80000032u,"last native coin lock is intact");
+            Check(offset==44+PoseSession.MaxDoors && count==PoseSession.MaxCoinLocks && PosePacket.Read(bytes,offset)==25 &&
+                PosePacket.Read(bytes,offset+4*(PoseSession.MaxCoinLocks-1))==0x80000032u,"last native coin lock is intact");
             boundaryLocks++;
         };
         var doorFlags = new byte[PoseSession.MaxDoors];
-        doorFlags[199] = 3;
+        doorFlags[PoseSession.MaxDoors-1] = 3;
         var payments = new uint[PoseSession.MaxCoinLocks];
         payments[0] = 25;
-        payments[199] = 0x80000032u;
+        payments[PoseSession.MaxCoinLocks-1] = 0x80000032u;
         host.PublishDoors(doorFlags,payments,new CaptiveSnapshot(31,31,31));
         WaitFor(returning,4430,()=>boundaryReports>0,"maximum type 10 received");
         Check(boundaryReports==1 && boundaryLocks==1,"maximum snapshot delivered once");
@@ -262,11 +262,12 @@ static partial class Program
             };
             void Frame10(uint seq,uint bits,bool accept,uint address=room,byte end=3,int trim=0)
             {
-                var data = new byte[40+PoseSession.MaxDoors+4*PoseSession.MaxCoinLocks];
+                var data = new byte[44+PoseSession.MaxDoors+4*PoseSession.MaxCoinLocks];
                 PosePacket.WriteHeader(data,session.ToByteArray(),address,10,10);
                 PosePacket.Write(data,32,seq);
-                PosePacket.Write(data,36,bits | (uint)(PoseSession.MaxDoors | (PoseSession.MaxCoinLocks<<16)));
-                data[40+PoseSession.MaxDoors-1] = end;
+                PosePacket.Write(data,36,bits | (uint)(PoseSession.MaxCoinLocks<<16));
+                PosePacket.Write(data,40,(uint)PoseSession.MaxDoors);
+                data[44+PoseSession.MaxDoors-1] = end;
                 PosePacket.Write(data,data.Length-4,0x80000032u);
                 int callbacks = doors;
                 long good = receiver.Accepted, bad = receiver.Rejected;
@@ -316,8 +317,8 @@ static partial class Program
             Frame10(5,0xff00ff00,false); // bit 15 remains reserved even with all actors leaving
             Frame10(5,0x80000000,false); // Hoarding freed without known
             Frame10(5,0x10000200,false); // neither Canned nor Starter known
-            Frame10(5,0x301,false); // 201 doors
-            Frame10(5,0x10300,false); // 201 coin locks
+            Frame10(5,0x301,false); // a reserved bit
+            Frame10(5,0x10300,false); // one coin lock too many
             Frame10(5,0x300,false,address:hub);
             Frame10(5,0x300,false,end:4);
             Frame10(5,0x300,false,trim:4);
@@ -329,7 +330,7 @@ static partial class Program
             Frame10(6,0x700,false,address:hub);
             Frame10(6,0x700,true);
             Check(state.Leaving==1 && state.Canned==true,"Canned departure independent of merchant bits");
-            Frame10(7,0xff007f01,false); // 201 doors and all leaving
+            Frame10(7,0xff007f01,false); // a reserved bit and all leaving
             Frame10(7,0xff017f00,false); // 201 locks and all leaving
             Frame10(7,0xff007f00,true);
             Check(state.Known==31 && state.Freed==31 && state.Leaving==31 && state.Canned==true,"maximum raw type 10 masks");

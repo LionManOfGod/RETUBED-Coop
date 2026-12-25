@@ -23,7 +23,7 @@ namespace RetubedCoop
             if (host != null || !Playing || pendingGridExit != null || ActiveTransfer(Step.Extract)) return;
             if (!ActiveTransfer(Step.Reserved))
             {
-                CompleteGridExit(toHub,handle,now);
+                CompleteGridExit(player,toHub,handle,now);
                 return;
             }
             var exit = new GridExit { Player = player, ToHub = toHub, Handle = handle, Deadline = now + 500 };
@@ -60,12 +60,19 @@ namespace RetubedCoop
             }
             if (now < exit.Deadline && ActiveTransfer(Step.Reserved)) return;
             pendingGridExit = null;
-            CompleteGridExit(exit.ToHub,exit.Handle,now);
+            CompleteGridExit(exit.Player,exit.ToHub,exit.Handle,now);
         }
 
-        private void CompleteGridExit(bool toHub, uint handle, long now)
+        private void CompleteGridExit(ulong player, bool toHub, uint handle, long now)
         {
             if (!SettleExitGrids(now)) return;
+            if (Raid)
+            {
+                if (!toHub) return;
+                RaiderLeft?.Invoke(player);
+                ReleaseRaider(player,true,now);
+                return;
+            }
             if (toHub) EndRun(now,true);
             else Advance(now,handle);
         }

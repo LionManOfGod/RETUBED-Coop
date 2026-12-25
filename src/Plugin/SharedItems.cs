@@ -14,7 +14,7 @@ namespace RetubedCoop
     // The sole physical body stays in the host scene. Guest item scripts never run.
     internal sealed partial class SharedItems : IDisposable
     {
-        private int Limit => session.Playing ? 512 : session.CampaignEnabled ? 128 : 24;
+        private int Limit => session.Raid ? 2048 : session.Playing ? 512 : session.CampaignEnabled ? 128 : 24;
         private readonly PoseSession session;
         private readonly CombatItems items;
         private readonly Player player;

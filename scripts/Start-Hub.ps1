@@ -314,7 +314,7 @@ try {
         if ($paths.Count -ne 1 -or $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $profile" -or
             $report.Count -ne 3 -or (Split-Path -Leaf $report[0]) -cne $log.Name -or
             $report[1] -cne 'exceptions: 0 (0 distinct)' -or
-            $lines -match '^\[(?:Error|Fatal)\s*:LionMan Coop\]|^\w[\w.]*Exception:') {
+            $lines -match '^\[(?:Error|Fatal)\s*:Multiplayer by LionManOfGod\]|^\w[\w.]*Exception:') {
             throw 'Wrong profile or exceptions during interrupted purchase.'
         }
         if ($HostAddress -and ($gameExitCode -ne 0 -or $report[2] -cne 'no crash' -or
@@ -353,7 +353,7 @@ try {
             throw "Missing purchase restart $phase in $log"
         }
         if (!(Select-String -LiteralPath "$($log.FullName).summary.txt" -Pattern '^exceptions: 0 ' -Quiet) -or
-            (Select-String -LiteralPath $log.FullName -Pattern '^\[Error\s+:LionMan Coop\]' -Quiet)) {
+            (Select-String -LiteralPath $log.FullName -Pattern '^\[Error\s+:Multiplayer by LionManOfGod\]' -Quiet)) {
             throw "Checkout trial reported errors in $log"
         }
         Write-Host "Store restart $phase $($log.Name)"
@@ -381,7 +381,7 @@ try {
             if (!$log -or $log.LastWriteTime -lt $started -or
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch "user data folder (-recomp-userdata): $profile" -Quiet) -or
                 !(Select-String -LiteralPath "$($log.FullName).summary.txt" -Pattern '^exceptions: 0 ' -Quiet) -or
-                (Select-String -LiteralPath $log.FullName -Pattern '^\[Error\s+:LionMan Coop\]' -Quiet)) {
+                (Select-String -LiteralPath $log.FullName -Pattern '^\[Error\s+:Multiplayer by LionManOfGod\]' -Quiet)) {
                 throw 'Missing clean Hub visibility trial.'
             }
             $checks = @(Select-String -LiteralPath $log.FullName -Pattern '^\[HubNPC\] PASS')
@@ -399,7 +399,7 @@ try {
             if (!$log -or $log.LastWriteTime -lt $started -or
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch "user data folder (-recomp-userdata): $profile" -Quiet) -or
                 !(Select-String -LiteralPath "$($log.FullName).summary.txt" -Pattern '^exceptions: 0 ' -Quiet) -or
-                (Select-String -LiteralPath $log.FullName -Pattern '^\[Error\s+:LionMan Coop\]' -Quiet) -or
+                (Select-String -LiteralPath $log.FullName -Pattern '^\[Error\s+:Multiplayer by LionManOfGod\]' -Quiet) -or
                 !(Select-String -LiteralPath $log.FullName -SimpleMatch '[Delivery] PASS threat Hub complete' -Quiet)) {
                 throw "Missing clean threat delivery in $log"
             }

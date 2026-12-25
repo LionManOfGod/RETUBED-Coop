@@ -354,9 +354,17 @@ namespace RetubedCoop
                 if (sw) glove = (Gloves)AccessTools.Field(typeof(GloveSwitcher),"defaultGloves").GetValue(sw);
             }
             if (!glove) return;
-            var source = glove.GetRoot(which).transform;
             var hand = Child(parent, "Remote " + which);
             part.Visuals.Add(hand.gameObject);
+            fingers[side] = CopyGlove(glove, which, hand);
+            if (fingers[side] == null) return;
+            parent.GetChild(0).GetComponent<Renderer>().enabled = false;
+            Debug.Log($"[Look] Glove {which} {glove.name} bones={fingers[side].Length}");
+        }
+
+        internal static Transform[] CopyGlove(Gloves glove, Hand which, Transform hand)
+        {
+            var source = glove.GetRoot(which).transform;
             var map = new Dictionary<Transform,Transform> { [source] = hand };
             foreach (var original in source.GetComponentsInChildren<Transform>(true))
             {
@@ -375,10 +383,8 @@ namespace RetubedCoop
                 clone.rootBone = r.rootBone && map.ContainsKey(r.rootBone) ? map[r.rootBone] : hand;
                 clone.updateWhenOffscreen = true;
             }
-            if (!hand.GetComponentInChildren<SkinnedMeshRenderer>(true) && EnemyView.AddRigidMeshes(source, hand) == 0) return;
-            fingers[side] = glove.GetBones(which).Select(b => b && b != source && map.TryGetValue(b,out var copy) ? copy : null).ToArray();
-            parent.GetChild(0).GetComponent<Renderer>().enabled = false;
-            Debug.Log($"[Look] Glove {which} {glove.name} bones={fingers[side].Length}");
+            if (!hand.GetComponentInChildren<SkinnedMeshRenderer>(true) && EnemyView.AddRigidMeshes(source, hand) == 0) return null;
+            return glove.GetBones(which).Select(b => b && b != source && map.TryGetValue(b,out var copy) ? copy : null).ToArray();
         }
 
         internal bool EmptyHand(int side, PoseFrame frame, Appearance look, out Transform[] joints)
@@ -545,17 +551,10 @@ namespace RetubedCoop
             var head = markers[0];
             var yaw = Quaternion.Euler(0, head.eulerAngles.y, 0);
             root.SetPositionAndRotation(head.position, yaw);
-            bones[3].SetPositionAndRotation(head.position - head.rotation * new Vector3(0,.1f,.1f), head.rotation);
-            float bend = Mathf.Clamp01((1.6f-state.Height)/1.15f);
-            for (int i=2; i>=0; i--)
+            if (fallen == null) Stand(head, state.Height);
+            else
             {
-                var upper = bones[i+1];
-                var rotation = Quaternion.Slerp(yaw, head.rotation, i == 2 ? .25f : 0) *
-                    Quaternion.Euler(bend * (i == 1 ? -78 : 55),0,0);
-                bones[i].SetPositionAndRotation(upper.position - .2f*(upper.up + rotation*Vector3.up), rotation);
-            }
-            if (fallen != null)
-            {
+                posture.Reset();
                 var chest = fallen[2];
                 var orientation = new Quaternion(chest.Qx,chest.Qy,chest.Qz,chest.Qw);
                 root.SetPositionAndRotation(new Vector3(chest.X,chest.Y,chest.Z) +
@@ -568,7 +567,7 @@ namespace RetubedCoop
                         at.rotation * Quaternion.Euler(90,0,0));
                 }
             }
-            Walk(fallen == null);
+            Walk(fallen == null && !posture.Down);
             if (fallen != null) outlet = null;
             ComeOut();
             Chatter();
@@ -691,6 +690,7 @@ namespace RetubedCoop
         {
             for (int i=0; i<parts.Length; i++) Remove(i);
             DropWounds();
+            tag?.Dispose();
             HeldSolid.Drop(ref solids[0]);
             HeldSolid.Drop(ref solids[1]);
             if (root) Object.Destroy(root.gameObject);

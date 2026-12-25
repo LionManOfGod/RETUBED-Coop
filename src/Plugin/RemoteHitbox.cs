@@ -76,6 +76,14 @@ namespace RetubedCoop
             if (!owner.Active) return;
             if (headRadius > 0 && hitVolume is CapsuleCollider capsule)
             {
+                if (owner.Lies)
+                {
+                    var along = owner.Neck - owner.Feet;
+                    transform.SetPositionAndRotation(owner.Feet, Quaternion.LookRotation(Vector3.ProjectOnPlane(owner.Front, along), along));
+                    capsule.height = Mathf.Max(2*capsule.radius, along.magnitude);
+                    capsule.center = Vector3.up * (.5f * capsule.height);
+                    return;
+                }
                 var head = transform.parent;
                 float height = owner.Armor.Height;
                 transform.SetPositionAndRotation(head.position - Vector3.up * height, Quaternion.Euler(0, head.eulerAngles.y, 0));
@@ -92,7 +100,7 @@ namespace RetubedCoop
             var local = transform.InverseTransformPoint(hit.position);
             var armor = owner.Armor.At(regions, local);
             float damage = DamageCalculator.CalculateMeleePlayerDamage(hit,armor,out _);
-            owner.RecordHit(hit.source.entity,damage,"melee",hit.position);
+            owner.RecordHit(hit.source.entity,damage * RemoteTarget.NativeScale,"melee",hit.position);
         }
 
         void IGetHit.OnHit(in HitSummary hit)
@@ -117,7 +125,8 @@ namespace RetubedCoop
                 owner.Armor.Reduced |= armor && damage < bare;
                 Debug.Log($"[Armor] Hit {name} local={local} armor={armor} bare={bare} applied={damage} stopped={stopped}");
             }
-            owner.RecordHit(source, damage, at: hit.AveragePoint);
+            if (owner.HeadBox == this && RaidMode.IsPlayer?.Invoke(source) == true) damage *= RaidMode.HeadScale;
+            owner.RecordHit(source, damage * RemoteTarget.NativeScale, at: hit.AveragePoint);
         }
 
         public void OnExit(in HitSummary hit) { }

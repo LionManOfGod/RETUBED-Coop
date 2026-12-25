@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Footlong;
+using Footlong.Content;
+using HarmonyLib;
+using UnityEngine;
+using Hand = Footlong.Input.XRHand;
+using Object = UnityEngine.Object;
+
+namespace RetubedCoop
+{
+    // What a bot looks like. Everybody builds it alone from the names that the host sends:
+    // a player's gun with its magazine, two gloved hands on it and the squad's shirt.
+    internal static class BotGear
+    {
+        internal sealed class Arm
+        {
+            internal ItemDef Gun, Mag;
+            internal ItemRoundDef Round;
+            internal int Capacity;
+            // Taken from the gun, so it shoots in a bot's hands like in a player's.
+            internal float Speed, Moa, Interval;
+            internal FMODUnity.EventReference Shot;
+        }
+
+        // Milliseconds between two shots, measured by firing each gun with this magazine.
+        private static Dictionary<string, float> rates;
+        internal static float Interval(ItemDef gun)
+        {
+            if (rates == null)
+            {
+                rates = new Dictionary<string, float>();
+                foreach (string line in System.Text.Encoding.UTF8.GetString(GuideShirt.Resource("rates.txt")).Split('\n'))
+                {
+                    var part = line.Trim().Split(' ');
+                    if (part.Length == 2 && float.TryParse(part[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float ms)) rates[part[0]] = ms / 1000;
+                }
+            }
+            return rates.TryGetValue(gun.name, out float found) ? found : .085f;
+        }
+
+        // The same sums as in FirearmBase.Fire.
+        private static void Measure(Arm arm)
+        {
+            using (var handle = arm.Gun.Prefab.GetHandle())
+            {
+                var gun = handle.Object.GetComponentInChildren<FirearmBase>(true);
+                var barrel = gun.GetBarrels()[0];
+                var curve = arm.Round.VelMultCurve == null ? null : arm.Round.VelMultCurve.VelMultCurve;
+                arm.Speed = arm.Round.BaseProjectileVelocity * (curve?.Evaluate(barrel.Length()) ?? 1);
+                arm.Moa = Mathf.Max(0, barrel.inaccuracyMOA + arm.Round.InaccuracyMOA);
+                if (AccessTools.Field(typeof(FirearmBase), "audio_shot").GetValue(gun) is ExternalReference<AudioProfileGunShot> sound && sound.TryGetAsset(out var profile))
+                {
+                    profile.LoadSampleData();
+                    arm.Shot = profile.Shots;
+                }
+            }
+            arm.Interval = Interval(arm.Gun);
+        }
+
+        private static List<Arm> arms;
+        // Fully automatic player guns with a frangible round, the simplest first.
+        internal static List<Arm> Arms => arms ??= Find();
+        private static List<Arm> Find()
+        {
+            var found = new List<Arm>();
+            var mags = ItemDb.GetAllItems().Where(i => i.TryGetProperty<ItemRoundContainerDef>(out _)).ToArray();
+            foreach (var item in ItemDb.GetAllItems())
+            {
+                int rank = GearRanks.Tier(item.RefId.RefId);
+                if (rank == 0 || !item.TryGetProperty<ItemFirearmDef>(out var gun) || gun.FiringModes?.Contains(TagFirearmFiringMode.FullAuto) != true ||
+                    gun.RoundTypes == null || gun.RoundTypes.Length == 0 || gun.CompatibleContainers == null) continue;
+                var round = gun.RoundTypes.Select(Frangible).FirstOrDefault(r => r);
+                if (!round || !round.ProjectileDef) continue;
+                var mag = mags.Where(m => m.GetProperty<ItemRoundContainerDef>() is var box && gun.CompatibleContainers.Contains(box.Type) &&
+                        box.CompatibleRoundTypes.Contains(round.ParentType) && box.Capacity >= 15 && box.Capacity <= 50)
+                    .OrderBy(m => Mathf.Abs(m.GetProperty<ItemRoundContainerDef>().Capacity - 30)).ThenBy(m => m.RefId.RefId, StringComparer.Ordinal).FirstOrDefault();
+                if (mag) found.Add(new Arm { Gun = item, Mag = mag, Round = round, Capacity = (int)mag.GetProperty<ItemRoundContainerDef>().Capacity });
+            }
+            found = found.OrderBy(a => GearRanks.Tier(a.Gun.RefId.RefId)).ThenBy(a => a.Gun.RefId.RefId, StringComparer.Ordinal).ToList();
+            foreach (var arm in found) Measure(arm);
+            Debug.Log("[Bots] Guns: " + string.Join(", ", found.Select(a => $"{a.Gun.name}/{a.Mag.name}/{a.Round.Item.name}")));
+            return found;
+        }
+
+        private static ItemRoundDef Frangible(RoundTypeDef caliber)
+        {
+            foreach (var round in ItemDb.GetRoundTypeRounds(caliber))
+                if (round && round.Item && ((byte)round.Properties & RaidLoot.Frangible) != 0) return round;
+            return null;
+        }
+
+        internal sealed class Figure : IDisposable
+        {
+            internal Transform Root;
+            internal Vector3 Grip, Muzzle;
+            internal Quaternion MuzzleTurn = Quaternion.identity;
+            internal int Meshes, Hands;
+            internal FMODUnity.EventReference Shot;
+            private readonly List<IDisposable> handles = new List<IDisposable>();
+            internal GameObject Open(ItemDef item)
+            {
+                var handle = item.Prefab.GetHandle();
+                handles.Add(handle);
+                return handle.Object;
+            }
+            public void Dispose()
+            {
+                if (Root) Object.Destroy(Root.gameObject);
+                foreach (var handle in handles) handle.Dispose();
+                handles.Clear();
+            }
+        }
+
+        internal static Figure Build(ItemDef item, Transform parent)
+        {
+            var arm = Arms.FirstOrDefault(a => a.Gun == item);
+            if (arm == null) return null;
+            var made = new Figure { Root = Child(parent, "Bot gun " + item.name), Shot = arm.Shot };
+            var gun = made.Open(item).GetComponentInChildren<FirearmBase>(true);
+            made.Meshes = EnemyView.AddRigidMeshes(gun.transform, made.Root, shownOnly: true);
+            var barrel = gun.GetBarrels()[0].MuzzleTransform;
+            made.Muzzle = gun.transform.InverseTransformPoint(barrel.position);
+            made.MuzzleTurn = Quaternion.Inverse(gun.transform.rotation) * barrel.rotation;
+            var well = gun.GetComponentInChildren<MagazineWell>(true);
+            if (well)
+            {
+                var seat = well.GetMagazinePose(1);
+                var mag = Child(made.Root, "Magazine");
+                mag.SetLocalPositionAndRotation(gun.transform.InverseTransformPoint(well.transform.TransformPoint(seat.position)),
+                    Quaternion.Inverse(gun.transform.rotation) * well.transform.rotation * seat.rotation);
+                made.Meshes += EnemyView.AddRigidMeshes(made.Open(arm.Mag).transform, mag, shownOnly: true);
+            }
+            var main = gun.mainGrip;
+            if (!main) return made;
+            made.Grip = gun.transform.InverseTransformPoint(main.transform.position);
+            Hold(made, gun.transform, main, Hand.Right);
+            var other = SharedItems.Foregrips(gun.gameObject, main)?.OrderBy(p => (p.transform.position - main.transform.position).sqrMagnitude).First() ??
+                SharedItems.SupportPoint(gun.gameObject, main);
+            if (other) Hold(made, gun.transform, other, Hand.Left);
+            return made;
+        }
+
+        private static Gloves gloves;
+        private static void Hold(Figure made, Transform gun, GrabPoint point, Hand which)
+        {
+            if (!point.mainPose) return;
+            if (!gloves)
+            {
+                var closet = Singleton<Player>.I.GetComponentInChildren<GloveSwitcher>(true);
+                if (closet) gloves = (Gloves)AccessTools.Field(typeof(GloveSwitcher), "defaultGloves").GetValue(closet);
+            }
+            if (!gloves) return;
+            var hand = Child(made.Root, "Bot " + which);
+            var joints = PlayerView.CopyGlove(gloves, which, hand);
+            var pose = point.mainPose.GetHandPose(which);
+            if (joints == null || !joints[1] || pose.bonePositions == null) { Object.Destroy(hand.gameObject); return; }
+            Vector3 At(int i) => made.Root.TransformPoint(gun.InverseTransformPoint(point.transform.TransformPoint(pose.bonePositions[i])));
+            joints[1].SetPositionAndRotation(At(1), made.Root.rotation * Quaternion.Inverse(gun.rotation) * point.transform.rotation * pose.boneRotations[1]);
+            for (int i = 2; i < joints.Length && i < pose.boneRotations.Length; i++) if (joints[i]) joints[i].localRotation = pose.boneRotations[i];
+            made.Hands++;
+        }
+
+        private static readonly Dictionary<int, Material> shirts = new Dictionary<int, Material>();
+        // A Timmy has his own number and face. The other squads share one shirt, and the Stalker's is plain and dark.
+        internal static Material Shirt(int kind, int number)
+        {
+            string file = RaidBots.StyleOf(kind).Shirt;
+            int key = kind * 16 + (kind == 0 ? number : 0);
+            if (shirts.TryGetValue(key, out var known) && known) return known;
+            var art = file == "" ? null : GuideShirt.Art(kind == 0 ? file + number + ".png" : file + ".png");
+            int wide = Clothes.Side * 2;
+            var joined = new Texture2D(wide, Clothes.High, TextureFormat.RGB24, true) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 8 };
+            var dots = art ? art.GetPixels32() : Enumerable.Repeat(new Color32(24, 25, 28, 255), Clothes.Side * Clothes.Tall).ToArray();
+            joined.SetPixels32(new Color32[wide * Clothes.High]);
+            joined.SetPixels32(0, Clothes.Patch, Clothes.Side, Clothes.Tall, dots);
+            joined.SetPixels32(Clothes.Side, Clothes.Patch, Clothes.Side, Clothes.Tall, dots);
+            joined.Apply(true);
+            var shirt = shirts[key] = GuideShirt.Tailor(joined);
+            shirt.name = "Bot shirt " + key;
+            Object.Destroy(joined);
+            if (art) Object.Destroy(art);
+            return shirt;
+        }
+
+        internal static bool IsShirt(SosigSkinner skin) => skin.name == "Shirt" && skin.Mesh && skin.Mesh.GetMesh(false, false, false) == GuideShirt.ShirtMesh;
+
+        private static Transform Child(Transform parent, string name)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            return t;
+        }
+    }
+}

@@ -432,7 +432,7 @@ function Assert-MenuTravel([string]$Side,[string[]]$Lines,[hashtable]$Proof) {
             throw 'Invalid menu travel history.'
         }
     } elseif ($history.Count) { throw 'Unexpected guest travel history.' }
-    $events = @($Lines -creplace '^\[Info\s*:\s*LionMan Coop\]\s*','' |
+    $events = @($Lines -creplace '^\[Info\s*:\s*Multiplayer by LionManOfGod\]\s*','' |
         Where-Object { $_ -cmatch '^\[(MenuShop|MenuTravel|Scanner|GrindTrial|GrindItem|GrindPay)\]|^\[Hub\] (Hosting from respawner station|Private unicast room joined|PASS guest emerged from central respawner)|^\[Campaign\] (Generated|Host started|Party extracting|Party changed before launch|Leaving .*scoreboard|Squad wiped|Facility Shuffle)|^Reopened co-op Hub' -or
             ($GrindDisconnect -and $_ -cmatch '^\[Campaign\] Loading host campaign|^\[Facility\] Beginning level generation') })
     $at = 0
@@ -559,7 +559,7 @@ function Assert-MenuLog([string]$Side,[string]$Root,[datetime]$Started,[hashtabl
     if ($report.Count -ne 3 -or $report[0] -ne $path -or $report[1] -cne 'exceptions: 0 (0 distinct)' -or
         $report[2] -cne 'no crash' -or $paths.Count -ne 1 -or
         $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $profile" -or
-        ($lines -match '^\[(Error|Fatal)\s*:\s*(LionMan Coop|MenuExercise72|BepInEx)|^\w[\w.]*Exception:|^\[(ShopRestore|ShopRepeat|HubShops|ShopGuard)\]|Recovered host work orders')) {
+        ($lines -match '^\[(Error|Fatal)\s*:\s*(Multiplayer by LionManOfGod|MenuExercise72|BepInEx)|^\w[\w.]*Exception:|^\[(ShopRestore|ShopRepeat|HubShops|ShopGuard)\]|Recovered host work orders')) {
         throw "Unclean $Side menu trial."
     }
     if ((!$Paid -or $Side -ne 'Host') -and ($lines -cmatch '^\[GrindPay\]')) {

@@ -299,7 +299,7 @@ namespace RetubedCoop
         }
 
         // The game keeps its meshes on the graphics card only.
-        private static (Vector3[], Vector3[], Vector2[], int[]) Read(Mesh mesh)
+        internal static (Vector3[], Vector3[], Vector2[], int[]) Read(Mesh mesh)
         {
             int count = mesh.vertexCount;
             var streams = new Dictionary<int, byte[]>();

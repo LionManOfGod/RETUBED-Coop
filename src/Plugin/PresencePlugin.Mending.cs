@@ -45,7 +45,15 @@ namespace RetubedCoop
         private void MendParty()
         {
             var facility = Singleton<Facility>.I;
-            if (regenRate == null || !facility || facility.State != Facility.GameState.Playing) return;
+            if (!facility || facility.State != Facility.GameState.Playing) return;
+            if (session.Raid)
+            {
+                long now = clock.ElapsedMilliseconds;
+                MendRaider(local, now);
+                foreach (var target in targets.Values) MendRaider(target.Member, now);
+                return;
+            }
+            if (regenRate == null) return;
             float percent = Mathf.Clamp(regenRate(), 0, 20);
             float upTo = Mathf.Clamp(regenLimit(), 0, 100) / 100;
             Mend(local, percent, upTo);
@@ -57,7 +65,7 @@ namespace RetubedCoop
             float missing = member.Maximum * upTo - member.Health;
             if (percent <= 0 || member.Phase != Life.Standing || !member.Connected || missing <= 0) { mending.Remove(member); return; }
             mending.TryGetValue(member, out float due);
-            due += member.Maximum * percent / 100 * Time.deltaTime;
+            due += member.Maximum * percent / 100 * Mathf.Min(1, Time.unscaledDeltaTime); // Real time, also on a slow computer.
             // Whole points, so this does not send a new number every frame.
             if (due < Mathf.Min(1, missing)) { mending[member] = due; return; }
             mending[member] = 0;

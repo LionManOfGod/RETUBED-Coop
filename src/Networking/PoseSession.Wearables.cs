@@ -72,7 +72,7 @@ namespace RetubedCoop
             {
                 ulong id = pair.Key;
                 var track = pair.Value;
-                if (now-track.ReceivedAt < EquipmentGraceMs || !looks.TryGetValue(id,out var look) ||
+                if (KeepsWear(id) || now-track.ReceivedAt < WearGrace(id) || !looks.TryGetValue(id,out var look) ||
                     !track.HasCurrentOutfit(look)) continue;
                 if (!droppedWear.TryGetValue(id,out var receipt))
                 {

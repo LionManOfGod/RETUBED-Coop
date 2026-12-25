@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+
+namespace RetubedCoop
+{
+    // A raid is one level that squads enter together and every player leaves alone.
+    // The stage word says that the level is a raid and which squad its reader is in.
+    public sealed partial class PoseSession
+    {
+        private const int RaidShift = 16, SquadShift = 17;
+        public const int MaxSquads = 3;
+        private const byte RaidPacket = 90;
+        private const int RaidHeader = 52, RaidEntry = 12, MaxRaiders = 16;
+        [Flags] internal enum RaidMark : uint { None, Hostile = 1, Extracted = 2, Dead = 4 }
+        internal enum RaidSquads { Off, Together, Pairs, Alone }
+
+        // Host: how the next campaign start becomes a raid. Used up by that start.
+        internal RaidSquads NextRaid { get; set; }
+        public bool Raid => CampaignSeed.HasValue && !Sandbox && (RoomEligibility >> RaidShift & 1u) != 0;
+        public int OwnSquad => (int)(RoomEligibility >> SquadShift & 15u);
+        private readonly Dictionary<ulong, int> squads = new Dictionary<ulong, int>();
+        private readonly Dictionary<ulong, RaidMark> marks = new Dictionary<ulong, RaidMark>();
+
+        internal static bool ValidRaidBits(uint stage)
+        {
+            uint bits = stage >> RaidShift;
+            return bits == 0 || ((bits & 1u) != 0 && bits >> 1 >= 1 && bits >> 1 <= MaxSquads);
+        }
+
+        // Everything else in a raid's word is neutral. Facility Shuffle leaves the level
+        // alone and no trapped shopkeeper waits in it.
+        internal static uint RaidStage(int squad) => WithLevelOptions(0, (int)LevelOptionsMask) | 1u << RaidShift | (uint)squad << SquadShift;
+
+        internal int SquadOf(ulong id) => id == LocalId ? OwnSquad : squads.TryGetValue(id, out int squad) ? squad : 0;
+        // Outside a raid everybody is on the same side.
+        internal bool SameSquad(ulong a, ulong b) => !Raid || a == b || (SquadOf(a) != 0 && SquadOf(a) == SquadOf(b));
+        internal bool Teammate(ulong id) => SameSquad(LocalId, id);
+        internal RaidMark MarkOf(ulong id) => marks.TryGetValue(id, out var mark) ? mark : RaidMark.None;
+        internal IEnumerable<ulong> Raiders => squads.Keys;
+
+        // There are three places to start, so the fourth player without a squad joins the first.
+        private void FormSquads()
+        {
+            squads.Clear();
+            marks.Clear();
+            released.Clear();
+            raidKey = Guid.Empty;
+            if (NextRaid == RaidSquads.Off) return;
+            raidKey = Guid.NewGuid();
+            int index = 0;
+            foreach (var id in party.Keys.OrderBy(k => k).Prepend(LocalId))
+            {
+                squads[id] = NextRaid == RaidSquads.Together ? 1 : (NextRaid == RaidSquads.Pairs ? index / 2 : index) % MaxSquads + 1;
+                index++;
+            }
+        }
+
+        private uint StageFor(ulong id) => squads.Count != 0 && (RoomEligibility >> RaidShift & 1u) != 0 ?
+            RaidStage(squads.TryGetValue(id, out int squad) ? squad : 1) : RoomEligibility;
+
+        // What the host tells everybody several times a second.
+        internal Func<ulong, ulong, bool> RaidHostile;
+        internal (uint State, uint Remaining, uint Section) ExitAlarm { get; private set; }
+        private readonly byte[] raidBuffer = new byte[RaidHeader + RaidEntry * MaxRaiders];
+        private uint raidSequence;
+        private bool receivedRaid;
+        private long nextRaidState;
+
+        internal void SetExitAlarm(uint state, uint remaining, uint section) { if (host == null) ExitAlarm = (state, remaining, section); }
+
+        private void TickRaid(long now)
+        {
+            if (host != null || !Raid || !Playing) return;
+            RepeatReleases(now);
+            if (now < nextRaidState) return;
+            nextRaidState = now + 200;
+            var all = squads.Take(MaxRaiders).ToArray();
+            foreach (var route in routes)
+            {
+                PosePacket.WriteHeader(raidBuffer, session, room, RaidPacket, LocalId);
+                PosePacket.Write(raidBuffer, 32, ++raidSequence);
+                PosePacket.Write(raidBuffer, 36, ExitAlarm.State);
+                PosePacket.Write(raidBuffer, 40, ExitAlarm.Remaining);
+                PosePacket.Write(raidBuffer, 44, ExitAlarm.Section);
+                PosePacket.Write(raidBuffer, 48, (uint)all.Length);
+                for (int i = 0; i < all.Length; i++)
+                {
+                    int at = RaidHeader + i * RaidEntry;
+                    ulong id = all[i].Key;
+                    var mark = MarkOf(id) | (RaidHostile?.Invoke(route.Key, id) == true ? RaidMark.Hostile : RaidMark.None);
+                    PosePacket.Write(raidBuffer, at, (uint)id);
+                    PosePacket.Write(raidBuffer, at + 4, (uint)(id >> 32));
+                    PosePacket.Write(raidBuffer, at + 8, (uint)all[i].Value | (uint)mark << 8);
+                }
+                Send(raidBuffer, route.Value, RaidHeader + RaidEntry * all.Length);
+            }
+        }
+
+        private bool ReceiveRaid(int length)
+        {
+            if (host == null || !Raid || !Playing || length < RaidHeader || length > raidBuffer.Length ||
+                !PosePacket.ReadHeader(incoming, length, session, room, RaidPacket, length, out var sender) || sender != leader) return false;
+            uint sequence = PosePacket.Read(incoming, 32), count = PosePacket.Read(incoming, 48), state = PosePacket.Read(incoming, 36);
+            if (count > MaxRaiders || length != RaidHeader + RaidEntry * count || state > 2 ||
+                receivedRaid && unchecked((int)(sequence - raidSequence)) <= 0) return false;
+            for (int i = 0; i < count; i++)
+            {
+                uint word = PosePacket.Read(incoming, RaidHeader + i * RaidEntry + 8);
+                if ((word & 255u) == 0 || (word & 255u) > MaxSquads || word >> 8 > 7) return false;
+            }
+            receivedRaid = true;
+            raidSequence = sequence;
+            ExitAlarm = (state, PosePacket.Read(incoming, 40), PosePacket.Read(incoming, 44));
+            squads.Clear();
+            marks.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                int at = RaidHeader + i * RaidEntry;
+                ulong id = PosePacket.Read(incoming, at) | (ulong)PosePacket.Read(incoming, at + 4) << 32;
+                uint word = PosePacket.Read(incoming, at + 8);
+                squads[id] = (int)(word & 255u);
+                marks[id] = (RaidMark)(word >> 8);
+                // Nobody waits for the body of a player who got out.
+                if ((marks[id] & RaidMark.Extracted) != 0 && id != leader && id != LocalId) Forget(id);
+            }
+            return true;
+        }
+
+        private void Forget(ulong id)
+        {
+            tracks.Remove(id);
+            inactive.Remove(id);
+            looks.Remove(id);
+            healthStates.Remove(id);
+            Bodies.Remove(id);
+            pings.Remove(id);
+        }
+
+        // Players leave one at a time. Everybody gets the same key, so whoever is out first
+        // finds the Hub that the host reopens after the last one.
+        private Guid raidKey;
+        private sealed class Release { internal IPEndPoint To; internal bool Extracted; internal long Next, Until; }
+        private readonly Dictionary<ulong, Release> released = new Dictionary<ulong, Release>();
+        private readonly byte[] releasePacket = new byte[TravelSize];
+        // Host: this player pulled an exit.
+        internal event Action<ulong> RaiderLeft;
+        internal bool Released(ulong id) => released.ContainsKey(id);
+        // Somebody has not heard yet that they are out.
+        internal bool ReleasesPending(long now) => released.Values.Any(r => now < r.Until);
+        // Those who still play or whose body still stands somewhere.
+        internal IEnumerable<ulong> StillInRaid => party.Keys;
+
+        internal bool ReleaseRaider(ulong id, bool extracted, long now)
+        {
+            if (host != null || !Raid || !Playing || id == LocalId || !party.TryGetValue(id, out var endpoint)) return false;
+            marks[id] = extracted ? RaidMark.Extracted : RaidMark.Dead;
+            released[id] = new Release { To = routes.TryGetValue(id, out var route) ? route : endpoint, Extracted = extracted, Until = now + 15000 };
+            RecallPlayer(id);
+            recalls.Remove(id);
+            pendingPersonal.Remove(id);
+            repairs.Remove(id);
+            Delist(id);
+            pings.Remove(id);
+            party.Remove(id);
+            entered.Remove(id);
+            layouts.Remove(id);
+            if (extracted)
+            {
+                // Everything they carried went with them.
+                personalGear.Remove(id);
+                Forget(id);
+            }
+            else
+            {
+                // The body stays and what it wore falls beside it.
+                if (tracks.TryGetValue(id, out var track)) { track.ClearGreeting(); track.RestartReceipt = null; inactive[id] = track; }
+                tracks.Remove(id);
+                healthStates.Remove(id);
+            }
+            routes.Remove(id);
+            RepeatReleases(now);
+            return true;
+        }
+
+        private void RepeatReleases(long now)
+        {
+            foreach (var pair in released)
+            {
+                var release = pair.Value;
+                if (now >= release.Until || now < release.Next) continue;
+                release.Next = now + 200;
+                PosePacket.WriteHeader(releasePacket, session, room, release.Extracted ? (byte)26 : (byte)23, LocalId);
+                raidKey.ToByteArray().CopyTo(releasePacket, 32);
+                Send(releasePacket, release.To, TravelSize);
+            }
+        }
+
+        private bool ConfirmRelease(ulong id, IPEndPoint source, Guid key)
+        {
+            if (raidKey == Guid.Empty || key != raidKey || !released.TryGetValue(id, out var release) || !release.To.Equals(source)) return false;
+            release.Until = 0;
+            return true;
+        }
+
+        // A body without a player keeps its gear for as long as it lives.
+        private bool KeepsWear(ulong id) => Raid && (MarkOf(id) & RaidMark.Dead) == 0;
+        private long WearGrace(ulong id) => Raid ? 0 : EquipmentGraceMs;
+
+        internal void MarkOwn(RaidMark mark) { if (host == null && Raid) marks[LocalId] = mark; }
+        internal bool EndRaid(long now, bool extracted) => Raid && EndRun(now, extracted);
+    }
+}

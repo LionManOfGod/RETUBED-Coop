@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "LionMan Coop", "0.13.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.14.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -291,6 +291,7 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Shop trial needs one fresh pair.");
             uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
             session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom);
+            session.SetName(playerName.Value);
             third = ThirdTrial.Prepare(session,id,depart,pair,menu);
             difficulty = new RoomDifficulty(session, pair && depart &&
                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DIFFICULTY") == "1");
@@ -335,6 +336,7 @@ namespace RetubedCoop
                     Logger.LogInfo("Returned to last tracked position.");
                 };
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage) { Third = third };
+                if (!smoke) campaign.Rest = TickRest;
                 if (!guest) session.DescribeLevel = campaign.Place;
                 var profile = CampaignAccount.Profile(data);
                 if (OwnSaves.Active)
@@ -421,6 +423,7 @@ namespace RetubedCoop
             var key = session.ReturnSession;
             var address = session.LocalEndpoint.Address;
             var endpoint = session.HostEndpoint;
+            waitingForRaid = guest && session.Raid;
             StopSession();
             if (menuShops && !HubShopRuntime.DrainStopped())
             {
@@ -478,7 +481,9 @@ namespace RetubedCoop
             Connect(address, endpoint, key, true);
             if (menu && !guest)
                 discovery = new HubDiscovery(address, RoomFingerprint(), roomCode, key, privateRoom);
-            deadline = now + 120000;
+            deadline = now + (waitingForRaid ? RaidWaitMs : 120000);
+            if (waitingForRaid) message = "Your raid is still going. You rejoin when it ends.";
+            waitingForRaid = false;
             Logger.LogInfo(successfulReturn ? "Reopened co-op Hub after extraction." : "Reopened co-op Hub after squad wipe.");
         }
 
@@ -533,6 +538,7 @@ namespace RetubedCoop
 
         private void LateUpdate()
         {
+            RaidMode.ReleaseFiles();
             MoveTrialHand();
             UpdateGuide();
             Clothes.Update(session);
@@ -542,6 +548,8 @@ namespace RetubedCoop
                 SceneCleanup.Drain();
                 long now = clock.ElapsedMilliseconds;
                 LivePause.Set(session != null);
+                if (session != null) OwnGear.Start();
+                OwnGear.On = session != null && appliedPhase == Life.Standing;
                 CrashLeaver();
                 if (lostHubAt != 0) { VerifyLostHub(now); return; }
                 if (returningAfterFailure) return;
@@ -622,6 +630,7 @@ namespace RetubedCoop
                         RecoverGuestPose(now);
                     if (campaign.Wait(session, guest, now, LeaveScene))
                     {
+                        if (restLeave) { StopSession(); return; }
                         if (campaign.BackInHub) ReopenHub(now);
                         return;
                     }
@@ -795,7 +804,7 @@ namespace RetubedCoop
                         if (smoke || mode != "Menu") chosen = () => !smoke && mode == "PushToTalk" ? MicMode.HoldLeftStick : MicMode.Off;
                         voice = new ProximityVoice(session, avatars, chosen, () => microphoneDevice.Value,
                             pingTrial != null || talkTrial, guest, talkTrial);
-                        voicePage = new VoicePage(session, voice, microphone, microphoneDevice, printGear, customClothes, RoomText);
+                        voicePage = new VoicePage(session, voice, microphone, microphoneDevice, printGear, customClothes, nameTags, RoomText);
                         voice.SetFocused(appFocused);
                         voice.SetPaused(appPaused);
                     }
@@ -1060,6 +1069,15 @@ namespace RetubedCoop
                     }
                     if (!guest) shared.TickEffects(now);
                     SyncHealth(now);
+                    if (session.Raid)
+                    {
+                        BindRaid();
+                        campaign.Raid.Players = RaidEyes;
+                        campaign.Raid.Tick(now);
+                        ShowRaidNote();
+                        ShowBotTags();
+                        if (TickRaid(now)) return;
+                    }
                     if (!guest && session.Playing && squad.Wiped)
                     {
                         session.EndWipedRun(now);
@@ -1470,6 +1488,7 @@ namespace RetubedCoop
                             confirmedHitAt = now;
                             Logger.LogInfo("PASS live Sosig selected visible remote player");
                         }
+                        if (LieTrial.On && !LieTrial.Done) { if (!LieTrial.Started) StartCoroutine(LieTrial.Run(player, probe, items, appearance.Look, Marker)); return; }
                         if (now - confirmedHitAt < 850) return;
                         if (RemoteHitbox.ArmorTrial && probe.Armor.Count != 0)
                         {
@@ -1592,6 +1611,7 @@ namespace RetubedCoop
             {
                 float lost = Mathf.Max(0, local.Health - player.CurrentHealth);
                 local.Damage(lost);
+                if (lost > 0) Grudge(session.LocalId, hit.source.entity);
                 if (hit.amount > 0) { OnHurt(session.LocalId, player.Head, hit.position, hit.amount); Shove(session.LocalId, player.Head, hit.position, hit.direction, hit.amount); }
             }
             if (player.CurrentHealth <= 0) player.SetHealth(1);
@@ -1772,7 +1792,7 @@ namespace RetubedCoop
                 ulong id = avatar.Key;
                 if (!session.Parked(id))
                 {
-                    if (!session.Tracks.ContainsKey(id)) removed.Add(id);
+                    if (!session.Tracks.ContainsKey(id) || GotOut(id)) removed.Add(id);
                     else if (!guest && !targets[id].Member.Connected)
                     {
                         squad.Join(id,player.MaxHealth);
@@ -1792,6 +1812,8 @@ namespace RetubedCoop
                 }
                 if (session.Looks.TryGetValue(id,out var frozen) && viewsByPlayer.TryGetValue(id,out var view))
                     view.SyncParkedWear(frozen,combat ? guns[id] : null);
+                // In a raid the body stands there and can be shot until its player is back.
+                if (session.Raid && !session.Released(id)) continue;
                 if (!guest && targets[id].Member.Connected)
                 {
                     if (RepeatHandsTrial && session.RouteChanges == 1)
@@ -1823,6 +1845,7 @@ namespace RetubedCoop
             }
             foreach (var entry in session.Tracks)
             {
+                if (GotOut(entry.Key)) continue;
                 float blend = 1 - Mathf.Exp(-Time.unscaledDeltaTime * 20);
                 if (!avatars.TryGetValue(entry.Key, out var markers))
                 {
@@ -1834,7 +1857,7 @@ namespace RetubedCoop
                         var target = new RemoteTarget(player, markers[0], squad.Join(entry.Key, player.MaxHealth));
                         targets.Add(entry.Key, target);
                         ulong owner = entry.Key;
-                        target.Hurt = (who, at, amount) => { OnHurt(owner, markers[0], at, amount); Shove(owner, markers[0], at, Vector3.zero, amount); };
+                        target.Hurt = (who, at, amount) => { Grudge(owner, who.LastAttacker); OnHurt(owner, markers[0], at, amount); Shove(owner, markers[0], at, Vector3.zero, amount); };
                         if (combat)
                         {
                             target.AttachHitboxes(player, markers[1], markers[2]);
@@ -1878,7 +1901,12 @@ namespace RetubedCoop
                     if (view.Wounds == 0 && view.Dressed) Repaint(entry.Key, view);
                     if (smoke && RejoinTrial == "write" && AvatarSource.TravelHands)
                         view.CheckRemoteStacks(look,session.StageNumber,shared,entry.Key,guest);
-                    if (combat && !guest) view.AlignHands(targets[entry.Key], frame, look, shared.SupportHand(entry.Key,frame));
+                    view.ShowTag(session.NameOf(entry.Key) ?? "Player", player.Head.position, TagColor(entry.Key));
+                    if (combat && !guest)
+                    {
+                        view.AlignHands(targets[entry.Key], frame, look, shared.SupportHand(entry.Key,frame));
+                        view.AlignBody(targets[entry.Key]);
+                    }
                     if (trialLook && !capturedLook && pauseAt != 0 && clock.ElapsedMilliseconds > resumeAt + 500)
                     {
                         if (frame.LeftSlot.Capacity != Holster.Occupied && frame.RightSlot.Capacity != Holster.Occupied)
@@ -1955,6 +1983,9 @@ namespace RetubedCoop
         {
             pendingShopReturn = null;
             menuShopWaitUntil = 0;
+            LeaveRaid();
+            EndRest();
+            restLeave = false;
             try { StopCampaign(); }
             finally
             {
@@ -2143,6 +2174,7 @@ namespace RetubedCoop
         private void OnDestroy()
         {
             LivePause.Set(false);
+            OwnGear.Stop();
             CloseGuide();
             OptionsPage.Close();
             try { startupTrial?.UnpatchSelf(); CloseStation(); StopSession(); cleanup?.Dispose(); }

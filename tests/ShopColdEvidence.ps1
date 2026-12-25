@@ -103,7 +103,7 @@ try {
         [IO.File]::WriteAllText("$($replay.Folder)/$n",$(if($n -eq 'finished'){'seen'}elseif($n -eq 'gripped'){$held}else{'2439917064'}))
     }
     Assert-ColdResult $replay $start
-    $common='[Info   :LionMan Coop] [Store] PASS purchase restart read'
+    $common='[Info   :Multiplayer by LionManOfGod] [Store] PASS purchase restart read'
     $hostLog=@('[Store] Restored uncollected product=2439917064',
         "[ShopGrip] ready $held",
         "[Store] Pickup delayed until the slot is writable. Sharing violation on path $([IO.Path]::GetFullPath("$stock.new"))",

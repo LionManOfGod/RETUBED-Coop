@@ -12,6 +12,7 @@ namespace RetubedCoop
     internal sealed partial class CampaignTravel : IDisposable
     {
         private bool loading, reported;
+        internal readonly RaidMode Raid;
         private static CampaignTravel active;
         private readonly Harmony patch = new Harmony("lionmanofgod.coop.campaign");
         private readonly PoseSession network;
@@ -38,6 +39,7 @@ namespace RetubedCoop
             SharedToggles?.SetValue(null,(Func<int>)SharedLevelToggles);
             this.wallets = wallets;
             stock = storage?.Stock;
+            Raid = new RaidMode(session,guest);
             FacilityDrones.Install(patch,session,guest);
             PatchHistory(storage?.HistoryPath);
             PatchRescueRoom();
@@ -170,6 +172,11 @@ namespace RetubedCoop
                 Vector3.Distance(Grinder.GetPosition(), new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z)) <= 4f;
         }
         private readonly List<Exit> exits = new List<Exit>();
+        internal string ExitState(SosigGrinder grinder, Vector3 head)
+        {
+            var e = exits.Find(x => x.Grinder == grinder);
+            return e == null ? $"unknown among {exits.Count}" : $"{e.Id} available={e.Available} active={grinder.isActiveAndEnabled} grinderLocked={grinder.Locked} doorLocked={(e.Door ? e.Door.IsLocked : (bool?)null)} level={e.Level != null} away={Vector3.Distance(grinder.GetPosition(), head):F1}";
+        }
         private Exit FindExit(uint id) => id > 0 && id <= exits.Count ? exits[(int)id-1] : null;
         internal static bool ChainTrial => HandoffTrial.TravelTrial &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CHAIN") == "1";
@@ -525,6 +532,7 @@ namespace RetubedCoop
             if (!client) network.CaptureRoomEligibility = null;
             if (active == this) active = null;
             FacilityDrones.Uninstall(network);
+            Raid.Dispose();
             patch.UnpatchSelf();
         }
         private Facility generated;
@@ -609,6 +617,7 @@ namespace RetubedCoop
             if (!ending)
             {
                 ending = true;
+                network.NextRaid = PoseSession.RaidSquads.Off;
                 scoreboardAt = 0;
                 leave();
                 if (network.Extracted)
@@ -651,6 +660,8 @@ namespace RetubedCoop
 
         // A guest leaves once the host has answered for each item it lent.
         internal Func<long,bool> HoldTravel;
+        // Keeps the party at the scoreboard until this returns true.
+        internal Func<FacilityScoreboard,long,bool> Rest;
 
         public bool Wait(PoseSession session, bool guest, long now, Action leave)
         {
@@ -711,6 +722,7 @@ namespace RetubedCoop
                 if (!score) return true;
                 if (scoreboardAt == 0) scoreboardAt = now + 1000;
                 if (now < scoreboardAt) return true;
+                if (Rest != null && !session.Raid && !Rest(score, now)) return true;
                 Transit.Stage(expectedLevel,currentStage,session.RoomEligibility);
                 Transit.DeferArrivalTrial = smoke && guest && ChainTrial && currentStage == 1 &&
                     Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == "write" &&
@@ -827,6 +839,7 @@ namespace RetubedCoop
                     Add(cell.edges);
                 }
             }
+            if (session.Raid) Raid.Prepare();
             Doors = new FacilityDoors(Add);
             if (rescuedRole is "release" or "mixed") Doors.ArmRelease(trappedForRelease,releaseEntrances,RescueFlag());
             else if (starterTrialRole == "release") Doors.ArmRelease(trappedForRelease,releaseEntrances,TrialStarterFlag());
@@ -866,7 +879,7 @@ namespace RetubedCoop
             {
                 mode = mode.RefId, campaign = campaign.RefId, isMultiLevelRun = true,
                 randomizeSeed = false, seed = seed, disableRepopulation = guest,
-                randomizeWeather = !guest || (options & 1) != 0
+                randomizeWeather = guest ? (options & 1) != 0 : network.NextRaid == PoseSession.RaidSquads.Off
             };
             foreach (var candidate in mode.GetLoadouts())
             {

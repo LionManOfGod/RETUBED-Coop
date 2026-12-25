@@ -1,0 +1,239 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Footlong;
+using Footlong.AI;
+using Footlong.Content;
+using Footlong.PCG;
+using Footlong.ProcGen;
+using HarmonyLib;
+using Unity.Entities;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    // Everything that is different while a raid runs. Installed with every co-op session,
+    // and without effect until its level is a raid.
+    internal sealed partial class RaidMode : IDisposable
+    {
+        private static RaidMode current;
+        private readonly PoseSession session;
+        private readonly bool guest;
+        private readonly Harmony patch = new Harmony("lionmanofgod.coop.raid");
+        private RaidMap map;
+        private RaidLoot loot;
+        private Action restore;
+        private readonly List<(PlayerArmorDef Armor, float Before)> vests = new List<(PlayerArmorDef, float)>();
+        internal static bool Active => current?.session.Raid == true;
+        internal static RaidMode Current => Active ? current : null;
+        internal RaidMap Map => map;
+        internal static Func<Entity, bool> IsPlayer;
+
+        internal RaidMode(PoseSession network, bool isGuest)
+        {
+            session = network;
+            guest = isGuest;
+            current = this;
+            if (!quickClose)
+            {
+                // Stays after the raid, since a level can still go after its room closed.
+                quickClose = true;
+                new Harmony("lionman.coop.raidclose").Patch(AccessTools.Method(typeof(Footlong.PROcclusion.PROccludable), "RoomsChanged"),
+                    prefix: new HarmonyMethod(typeof(RaidMode), nameof(StillSeen)));
+                new Harmony("lionman.coop.raidclose").Patch(releaseFiles, prefix: new HarmonyMethod(typeof(RaidMode), nameof(ReleaseLater)));
+                FLSceneManager.BeforeSceneExit += CloseLevel;
+                UnityEngine.SceneManagement.SceneManager.sceneUnloaded += scene => { if (scene.handle == closing) closing = -1; };
+            }
+            HarmonyMethod Own(string name, int priority = Priority.Normal) => new HarmonyMethod(typeof(RaidMode), name) { priority = priority };
+            // Before Facility Shuffle looks at the level.
+            patch.Patch(AccessTools.Method(typeof(Facility), "Start"), prefix: Own(nameof(Begin), Priority.First));
+            patch.Patch(AccessTools.Method(typeof(DifficultyManager), nameof(DifficultyManager.GetCurrentDifficulty)), postfix: Own(nameof(NormalOnly), Priority.Last));
+            patch.Patch(AccessTools.PropertyGetter(typeof(Player), nameof(Player.PlayerDamageScale)), postfix: Own(nameof(ScaleHead), Priority.Last));
+            patch.Patch(AccessTools.Method(typeof(Player), nameof(Player.ProjectileHit)), prefix: Own(nameof(BeforeBullet)), finalizer: Own(nameof(AfterBullet)));
+            foreach (var type in new[] { typeof(TippyTerminal), typeof(TippyTerminalOld) })
+                patch.Patch(AccessTools.Method(type, "TryGetFrangibleRound"), postfix: Own(nameof(ChooseRound), Priority.Last));
+            patch.Patch(AccessTools.Method(typeof(LootPatternDef), nameof(LootPatternDef.GenerateLoot)),
+                prefix: Own(nameof(RollLoot), Priority.First), postfix: Own(nameof(SiftLoot), Priority.Last));
+            patch.Patch(AccessTools.Method(typeof(LevelLayoutUtils.GenericLootSpawner), "GetAllLootRooms"), postfix: Own(nameof(StockHotRoom)));
+            patch.Patch(AccessTools.Method(typeof(SecuritySystem), nameof(SecuritySystem.Alert)), prefix: Own(nameof(ChooseResponders)));
+            patch.CreateClassProcessor(typeof(RaidMap.OwnMachines)).Patch();
+            patch.CreateClassProcessor(typeof(RaidMap.EveryStart)).Patch();
+        }
+
+        public void Dispose()
+        {
+            Leave();
+            patch.UnpatchSelf();
+            if (current == this) current = null;
+        }
+
+        // Every room that goes makes everything in the level look for its rooms again.
+        // In a raid that took minutes and in any other level seconds, for a level nobody will see again.
+        private static bool quickClose;
+        private static int closing = -1, level = -1;
+        // The screen is black and the next scene is ready.
+        private static void CloseLevel()
+        {
+            if (level == -1 || level != UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle) return;
+            closing = level;
+            level = -1;
+            // Every sliding door told physics to ignore all shapes around it. That list is
+            // searched for each shape that goes, so the doors go first and take it along.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int count = 0;
+            var panels = AccessTools.Field(typeof(DoorSlidingPhysical), "panels");
+            var body = AccessTools.Field(panels.FieldType.GetElementType(), "rigidbody");
+            foreach (var door in UnityEngine.Object.FindObjectsByType<DoorSlidingPhysical>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                foreach (var panel in (Array)panels.GetValue(door))
+                {
+                    if (!(body.GetValue(panel) is Rigidbody moving) || !moving) continue;
+                    foreach (var shape in moving.GetComponentsInChildren<Collider>(true)) { UnityEngine.Object.DestroyImmediate(shape); count++; }
+                }
+            Debug.Log($"[Raid] Closed the level's doors in {clock.ElapsedMilliseconds} ms, {count} shapes.");
+        }
+        private static readonly MethodInfo releaseFiles = AccessTools.Method(typeof(ContentLoadManager), "DecrementBundleRefCount");
+        private static readonly Queue<object> unreleased = new Queue<object>();
+        private static bool releasing;
+        // The game closes hundreds of files in the middle of clearing the level, each
+        // slowed down by everything still in it. They wait until the level is gone.
+        private static bool ReleaseLater(object __0)
+        {
+            if (closing == -1 || releasing) return true;
+            unreleased.Enqueue(__0);
+            return false;
+        }
+        internal static void ReleaseFiles()
+        {
+            if (unreleased.Count == 0 || closing != -1) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            releasing = true;
+            try
+            {
+                while (unreleased.Count > 0 && clock.ElapsedMilliseconds < 3) releaseFiles.Invoke(null, new[] { unreleased.Dequeue() });
+                if (unreleased.Count == 0) Debug.Log("[Raid] The old level's files are closed.");
+            }
+            finally { releasing = false; }
+        }
+        private static bool StillSeen(Component __instance) => closing == -1 || __instance.gameObject.scene.handle != closing;
+
+        // Puts back what belongs to the game's own levels.
+        private void Leave()
+        {
+            restore?.Invoke();
+            restore = null;
+            map = null;
+            foreach (var squad in Bots) squad.Dispose();
+            Bots.Clear();
+            botsTried = false;
+            hot.Clear();
+            foreach (var (armor, before) in vests) if (armor) passthrough(armor) = before;
+            vests.Clear();
+            sleeping.Clear();
+            if (siren) UnityEngine.Object.Destroy(siren.gameObject);
+            siren = null;
+        }
+
+        // The three sections: Upper Reach or Infected Reach, Offices or Warehouses, Habs or Stilts.
+        internal static int[] Sections(int seed)
+        {
+            var random = new System.Random(unchecked(seed ^ 0x52414944));
+            return new[] { random.Next(2) == 0 ? 0 : 6, random.Next(2) + 1, random.Next(2) + 3 };
+        }
+
+        private static void Begin()
+        {
+            var raid = Current;
+            if (current != null) level = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+            if (raid == null) return;
+            raid.Leave();
+            // By name, since Facility Shuffle may have changed their order.
+            var names = new[] { "Upper Reach", "Offices", "Warehouses", "Habs", "Stilts", "", "Infected Reach" };
+            var levels = Facility.Run.bakedCampaign[0].levels.Select(l => l.GetLevel())
+                .Concat(ContentLoadManager.GetAssetsOfType<FacilityLevel>().Where(l => l).OrderBy(l => l.name, StringComparer.Ordinal)).ToArray();
+            FacilityLevel Stage(int i) => levels.First(l => l && l.displayName == names[i]);
+            var stages = Sections(Facility.Run.seed);
+            // The boss and the lock on its exit belong to the Warehouses. A raid has them everywhere.
+            raid.FindBoss(ContentLoadManager.GetAssetsOfType<FacilityLevel>());
+            raid.map = RaidMap.Install(Facility.Run.GetCurrentLevel().GetLevel(), stages.Select(i => (Stage(i), i == 4 ? 1 : i == 3 ? 2 : 3)).ToArray(), out raid.restore);
+            raid.map.Raid = raid;
+            foreach (var part in raid.map.Parts.Where(p => p.Creator is LevelLayoutCreatorLinear2Layer))
+            {
+                endRoomLock.SetValue(part.Creator, Activator.CreateInstance(endRoomLock.FieldType));
+                bossSquad.SetValue(part.Creator, Activator.CreateInstance(bossSquad.FieldType));
+            }
+            raid.loot = new RaidLoot();
+            foreach (var part in raid.map.Parts) raid.loot.Add(part.Level.lootTable.GetAsset());
+            raid.WeakenVests();
+            Debug.Log($"[Raid] Seed {Facility.Run.seed}: {string.Join(", ", raid.map.Parts.Select(p => p.Name))}. Squad {raid.session.OwnSquad}.");
+        }
+
+        // Vests take off a fifth at most.
+        private const float VestLetsThrough = .8f;
+        private static readonly AccessTools.FieldRef<PlayerArmorDef, float> passthrough = AccessTools.FieldRefAccess<PlayerArmorDef, float>("_minimumDamagePassthrough");
+        private void WeakenVests()
+        {
+            foreach (var item in ItemDb.GetAllItems().Where(RaidLoot.IsVest))
+                foreach (var slot in item.GetProperty<ItemWearableDef>().PlayerArmorSlots)
+                {
+                    var armor = slot.ArmorDef.GetAsset();
+                    if (!armor || vests.Any(v => v.Armor == armor)) continue;
+                    vests.Add((armor, passthrough(armor)));
+                    passthrough(armor) = Mathf.Max(VestLetsThrough, passthrough(armor));
+                }
+        }
+
+        private static void NormalOnly(ref DifficultyManager.Difficulty __result) { if (Active) __result = DifficultyManager.Difficulty.Normal(); }
+
+        // A bullet from a player to the head of another does its whole damage.
+        private static bool headshot;
+        private static readonly AccessTools.FieldRef<Player, PlayerHitbox> headBox = AccessTools.FieldRefAccess<Player, PlayerHitbox>("_hitboxHead");
+        private static void BeforeBullet(Player __instance, PlayerHitbox __0, Footlong.Ballistics.HitSummary __1) =>
+            headshot = Active && __0 == headBox(__instance) && IsPlayer?.Invoke(__1.Source.Source.entity) == true;
+        private static void AfterBullet() => headshot = false;
+        private static void ScaleHead(ref float __result) { if (headshot) __result = 1; }
+        internal static float HeadScale => Active ? 1 / Player.PlayerDamageScale : 1;
+
+        private static void ChooseRound(object __instance, RoundTypeDef __0, ref ItemRoundDef __1, ref bool __result)
+        {
+            if (!Active || !__0) return;
+            var field = AccessTools.Field(__instance.GetType(), __instance is TippyTerminal ? "bodiesInSensor" : "_objectsInSensor");
+            var inside = new List<string>();
+            foreach (var thing in (System.Collections.IEnumerable)field.GetValue(__instance))
+            {
+                var body = thing as GameObject ?? (thing as Component)?.gameObject;
+                if (!body || !body.activeInHierarchy) continue;
+                foreach (var part in body.GetComponentsInChildren<ILoadable>())
+                {
+                    if (!Takes(part, __0)) continue;
+                    var root = ((Component)part).GetComponentInParent<Footlong.Serialization.SerializableObjectRoot>();
+                    inside.Add(root ? root.ItemDef.RefId : "");
+                }
+            }
+            var round = RaidLoot.Dispense(__0, inside);
+            __result = round;
+            __1 = round;
+        }
+
+        private static bool Takes(ILoadable part, RoundTypeDef caliber)
+        {
+            if (part is Magazine mag && (mag.IsInserted || mag.IsInternal)) return false;
+            foreach (var holder in part.LoadableRoundHolders)
+                foreach (var type in holder.CompatibleRoundTypes)
+                    if (type.TryGetAsset(out var known) && known == caliber) return true;
+            return false;
+        }
+
+        private static bool RollLoot(LootPatternDef __instance, LootGenerationContext __0)
+        {
+            var part = Current?.map?.Filling;
+            return part == null || !current.loot.Fill(__instance, __0, part.Tier);
+        }
+
+        private static void SiftLoot(LootGenerationContext __0)
+        {
+            var part = Current?.map?.Filling;
+            if (part != null) current.loot.Sift(__0, part.Tier);
+        }
+    }
+}

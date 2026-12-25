@@ -49,7 +49,7 @@ foreach ($log in $logs) {
     $side = $Matches[1]
     $sides[$side] += @($lines -match 'SIDES level=' -replace '^.*SIDES ','')
     foreach ($line in $lines) { if ($line -match 'SIDES stock=(\d+) (.*)$') { $stock[$side][$Matches[1]] = $Matches[2] } }
-    $bad = @($lines -match '^\[(Error|Fatal)\s*:\s*(Facility Shuffle|LionMan Coop)')
+    $bad = @($lines -match '^\[(Error|Fatal)\s*:\s*(Facility Shuffle|Multiplayer by LionManOfGod)')
     "$side $($log.Name): $($bad.Count) mod errors"
     $sides[$side] | Select-Object -Last 6 | ForEach-Object { "  $side $_" }
     if ($bad) { throw $bad[0] }

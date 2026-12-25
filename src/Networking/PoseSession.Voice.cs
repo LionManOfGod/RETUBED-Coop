@@ -38,7 +38,7 @@ namespace RetubedCoop
             lastVoiceContact = newest;
             bool live = newest.HasValue && now >= newest.Value && now - newest.Value <= VoiceFreshMs;
             return gate.CanSpeak(focused, eligible && live && !Returning &&
-                (!CampaignSeed.HasValue || Playing) && (AllowVoice == null || AllowVoice(LocalId)), pressed, now);
+                (!CampaignSeed.HasValue || Playing || Resting) && (AllowVoice == null || AllowVoice(LocalId)), pressed, now);
         }
 
         private readonly HashSet<ulong> mutedVoices = new HashSet<ulong>();

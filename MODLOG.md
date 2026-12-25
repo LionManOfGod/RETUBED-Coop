@@ -857,3 +857,67 @@ The shirt's back is Martin Schongauer's engraving *Saint Michael* (Met object 36
 out of its background. The front has a plain cross. The question about where the shirt is from is off: it
 needs a `shop.txt` in the build. `RETUBED_COOP_EXTRA` can name a private folder with other art; such a build
 is not for release.
+
+## Player names (0.14.0, protocol 83)
+
+Packet 89 carries a name. Everybody repeats their own each second and the host passes
+on the others. Names are plain ASCII, cleaned when typed and refused when received
+unclean, because labels read rich text tags. The station has a keyboard page. The solo
+network trial types a name through the real buttons.
+
+## Guest damage and difficulty
+
+Bullets and melee hits on guests ignored the player damage setting (0.1, 0.35 or 1), so on
+Normal a guest took about 2.9 times what the host took. RemoteHitbox now applies
+RemoteTarget.NativeScale like the blast code. Desktop trials hid this: without a headset the
+game triples damage, 0.35 * 3 = 1.05. The armor pair trial checks the scale on hand melee, chest
+melee and blasts and passed on 2026-12-24. Not tried in a headset.
+
+## Lying down and name tags
+
+A headset under 0.3 m was sent as 1.65 m, so a prone player was drawn and hit as if standing, and the
+folded body went through the floor from about 1 m. `Posture` now places the limbs from the head: folded
+while they fit, flat behind the head below 0.72 m, rolled to a side or the back with it. The same code
+moves the player's own torso frame after `Player.Update_TorsoTransform`, and the torso hit area after
+`Update_Hitboxes`. The game eases that frame toward the head at speed 2, so lying down starts from there.
+
+`NameTag` wraps a patch around the head, fitted to what is worn, and turns it to the viewer. Letters come
+from the distance field of the game's own font, taken outside their edge to make them bold, with a dark
+outline farther out. Under a brim the name moves toward the viewer until it is in front of it.
+
+`RETUBED_COOP_TRIAL_LIE=1` with `Start-Hub.ps1 -Smoke -Threat` lowers and rolls a figure, shoots it, checks
+the floor, the belt and the tag, and saves pictures. It passed, as did the pair armor trial. The Threat room
+downs the player early, so damage to the host's own lying body was read from the game's formula, not measured.
+Not tried in a headset or on two PCs.
+
+## One-lane raid map, 2026-12-24
+
+RaidMap joins the plans of three facilities into one level. Creators look things up by layer
+index and in the whole level, so while one works, the level's layers, cells, hall pieces and
+rooms are narrowed to its part and restored afterwards. Machines come from a scene-wide list
+and need their own filter. The removed start and exit rooms leave open doorways, which are
+closed before the joining hallway is drawn. Four maps passed in the game. Not used by co-op yet.
+Timing lesson: FindFirstObjectByType every frame cost 8 ms on this map. Look up once.
+
+## Raid mode, 2026-12-24 (0.14.0)
+
+The raid runs from the Hub and back for two test games on both map families.
+See docs/Raid-mode.md, "State of the code". The regular join test (`-Late`) still passes;
+its enemy check now waits up to 9 more seconds.
+
+## Intermission (0.14.0)
+
+`PoseSession.Rest` keeps the session in the travel state while people stand at the scoreboard. Packet 91 is
+the host's step (wait, count, go) and 92 carries a scoreboard as packed texts. Each game copies its own
+scoreboard once per player and writes the texts into the copy by their place in the tree. Player views are
+the ones used in levels. A host at the scoreboard counts as loading for people who want to join. The
+Hub's shop list gave up after 20 seconds in that case, which also hit slow level loads. It waits now.
+The scene has its own player without a motor. `KeepPlayerCentered` pulls it back and `RotateMenuCardinal`
+turns the scoreboard after the head, so `Settle` stops both once somebody else is there, and the stick moves
+the play space. Leaving there is tested with `CheckOwnSaves.ps1 -Late -RestLeaves guest` and `host`.
+
+## Leaving a level (0.14.0)
+
+Unloading took 9.9 s in the join test. Every sliding door tells physics to ignore the shapes around it, and
+that list is searched for each shape that goes. `RaidMode.CloseLevel` removes the doors' shapes first.
+It used to run for raids only. With that, unloading took about 0.4 s in the same test.

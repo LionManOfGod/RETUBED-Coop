@@ -24,7 +24,8 @@ namespace RetubedCoop
             foreach (var pair in Views)
             {
                 // Who is down gets helped up instead.
-                if (pair.Key == 0 || Down != null && Down(pair.Key)) continue;
+                // In a raid whoever is down can be robbed.
+                if (pair.Key == 0 || !session.Raid && Down != null && Down(pair.Key)) continue;
                 float distance = pair.Value.Gear(player, point, within, out byte at, out uint id);
                 if (id == 0) continue;
                 within = distance;
@@ -50,7 +51,7 @@ namespace RetubedCoop
         // Host: from whoever wears it to whoever reached for it.
         private void AskForGear(ulong owner, byte index, uint content, ulong requester, Side side, long now)
         {
-            if (owner == requester || side is not (Side.Left or Side.Right) || Down != null && Down(owner)) return;
+            if (owner == requester || side is not (Side.Left or Side.Right) || !session.Raid && Down != null && Down(owner)) return;
             if (requester != session.LocalId)
             {
                 if (!session.Tracks.TryGetValue(requester, out var track)) return;

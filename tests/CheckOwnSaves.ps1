@@ -36,13 +36,20 @@ param(
     [switch]$GuestLeaves,
     # A guest who joins while the host is already in the second level.
     [switch]$Late,
+    # With -Late: this one saves and leaves at the scoreboard. The other goes on.
+    [ValidateSet('','host','guest')][string]$RestLeaves = '',
     # The host uploads blueprints and the guest shares its own.
     [switch]$Blueprints,
+    # Two enemies in a raid. One gets out alone, or dies. Both meet in the Hub again.
+    [ValidateSet('','exit','death','bots','rates')][string]$Raid = '',
+    [int]$RaidSeed,
+    # Which squad comes first in a raid with bots.
+    [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
     # The guide in the Hub explains how to wake a friend.
     [switch]$Guide,
     # With -Solo: the station falls back to LAN, then picks this PC's Tailscale by itself.
     [switch]$Network,
-    [ValidateRange(60,300)][int]$Seconds = 170
+    [ValidateRange(60,600)][int]$Seconds = 170
 )
 # Starts two desktop games the way the launcher's Play button does, with every
 # installed mod. Both use disposable save copies. No session variables are set.
@@ -91,6 +98,8 @@ $runs = foreach ($role in $roles) {
         '-screen-fullscreen','0','-screen-width','960','-screen-height','540') { $info.ArgumentList.Add($value) }
     foreach ($key in @($info.Environment.Keys)) { if ($key -like 'RETUBED_COOP_*') { [void]$info.Environment.Remove($key) } }
     $info.Environment['RETUBED_COOP_TRIAL_OWNSAVE'] = $role
+    if ($RestLeaves) { $info.Environment['RETUBED_COOP_TRIAL_RESTLEAVE'] = $RestLeaves }
+    if ($Squad) { $info.Environment['RETUBED_COOP_TRIAL_BOTS'] = $Squad }
     if ($Inventory) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = '1' }
     if ($Travel) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'travel' }
     if ($LentGuns) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'guns' }
@@ -101,6 +110,7 @@ $runs = foreach ($role in $roles) {
     if ($RealBoxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'realshop'; $Boxes = $true }
     elseif ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
     if ($Blueprints) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'blueprints' }
+    if ($Raid) { $info.Environment['RETUBED_COOP_TRIAL_RAID'] = $Raid; if ($RaidSeed) { $info.Environment['RETUBED_COOP_TRIAL_RAID_SEED'] = "$RaidSeed" } }
     if ($Guide) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'guide' }
     if ($Network) { $info.Environment['RETUBED_COOP_TRIAL_NETWORK'] = '1' }
     if ($Rooms) { $info.Environment['RETUBED_COOP_TRIAL_PRIVATE'] = '1' }
@@ -148,7 +158,7 @@ foreach ($run in $runs) {
     $wanted = @("PASS $($run.Role) save received every reward once","PASS $($run.Role) reconnect repeated nothing")
     if ($alone) { $wanted = @("PASS $($run.Role) started a level alone","PASS $($run.Role) reached the next level alone","PASS $($run.Role) returned to an open room alone") }
     if ($run.Role -eq 'leaver-host') { $wanted += 'PASS leaver-host started again alone','Continuing without a guest who stopped responding' }
-    if ($run.Role -eq 'late-host') { $wanted = @('PASS late-host let a new player into level 2','PASS late-host went on with the new player') }
+    if ($run.Role -eq 'late-host') { $wanted = @('PASS late-host let a new player into level 2','PASS late-host sees 1 players and 1 scoreboards','PASS late-host walked','PASS late-host went on with the new player') }
     if ($run.Role -eq 'late-guest') { $wanted = @('PASS late-guest is in the running level with its own gear','PASS late-guest went on to the next level') }
     if ($run.Role -eq 'leaver-guest') { $wanted = @('PASS leaver-guest quit while loading') }
     if ($run.Role -eq 'guest') { $wanted += 'PASS leaving co-op kept every reward','PASS guest was asked: Large reward from the host: $50,000','PASS guest kept its money after a false charge and a refused reward','PASS guest accepted the held reward','Refused a charge of 3' }
@@ -175,7 +185,14 @@ foreach ($run in $runs) {
         "$($run.Role): $count items in the save file"
         if ("$count" -ne $said) { $failed += "$($run.Role): save file has $count items, game had '$said'" }
     }
-    if ($Network) { $wanted = 'PASS solo falls back to LAN','PASS solo hosts on Tailscale by default' }
+    if ($RestLeaves) { $wanted = if ($run.Role -like "*$RestLeaves") { "PASS $($run.Role) left alone" } else { "PASS $($run.Role) went on alone" } }
+    if ($Network) { $wanted = 'PASS solo falls back to LAN','PASS solo types a name','PASS solo makes a friend code','PASS solo hosts on Tailscale by default' }
+    if ($Raid) {
+        $wanted = if ($Raid -eq 'rates') { if ($run.Role -eq 'host') { 'measured the guns' } }
+        elseif ($Raid -eq 'bots') { if ($run.Role -eq 'guest') { 'entered the raid as squad','bots in their shirts','sees them shoot' } elseif ($Squad -eq 'Stalker') { 'entered the raid as squad','with guns in their hands','ambushed from behind','saw the Stalker flee' } else { 'entered the raid as squad','with guns in their hands','breach a door','was shot at','found a real' } }
+        elseif ($run.Role -eq 'guest') { 'entered the raid as squad','sees who hurt their squad in red','meets the host in the reopened room' } else { 'entered the raid as squad','gets standard rounds for a small derringer only','heals slowly','and stays','is back in the Hub with the other player' }
+        $lines -match '^\[(Raid|Bots)\]' | ForEach-Object { "$($run.Role): $_" }
+    }
     if ($Blueprints) { $wanted = 'opened the upload screen','has both uploaded blueprints','saw the share button','has every blueprint once' | ForEach-Object { "PASS $($run.Role) $_" } }
     if ($Guide) {
         $wanted = 'sees the guide in his shirt','heard about God','saw him go down under six stars','heard him when he was shot','heard him when he was cut','saw him get up again','can turn one player''s' | ForEach-Object { "PASS $($run.Role) $_" }
@@ -192,7 +209,7 @@ foreach ($run in $runs) {
         if ($alone -and ($stack -match 'Footlong\.GridStorage\.RestoreStateAsync' -or
             $stack -match 'Footlong\.Throwable\.Throw .*\n.*MultiGrabInstance\.Dissolve')) { $native++; continue }
         # The game destroys the old hands before it drops what they hold.
-        if (($Real -or $Travel) -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
+        if (($Real -or $Travel -or $Late) -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
         # The same, when the old level's item goes before the hand lets go of it.
         $before = $lines[[Math]::Max(0,$n - 3)..[Math]::Max(0,$n - 1)] -join "`n"
         if (($Real -or $Travel -or $Late) -and $before -match '\[Scene\] Loading finished, activating scene' -and

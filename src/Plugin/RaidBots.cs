@@ -1,0 +1,528 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Footlong;
+using Footlong.AI;
+using Footlong.Content;
+using HarmonyLib;
+using Unity.Entities;
+using UnityEngine;
+using UnityEngine.AI;
+using Object = UnityEngine.Object;
+
+namespace RetubedCoop
+{
+    // Host: a squad of bots from a start that no player uses. Timmies are easily frightened,
+    // have terrible aim and breach every door slowly. RaidBots.Kinds has the others.
+    internal sealed partial class RaidBots : IDisposable
+    {
+        // Every squad is everybody else's enemy.
+        private readonly AIManager.Team Team;
+        internal readonly Kind Squad;
+        private readonly Style style;
+        private string They => style.Most > 1 ? "The " + style.Name.Replace("my", "mie") + "s" : "The " + style.Name;
+
+        internal sealed class Bot
+        {
+            internal int Number, KindNumber, ShotsAtStrike;
+            internal Sosig Body;
+            internal TimmyBehavior Mind;
+            internal SosigHoldable Held;
+            internal BotGear.Figure Figure;
+            internal GameObject Dropped;
+            internal BotGear.Arm Arm;
+            internal float LooseSince = -1, DroppedAt, NextWander;
+            internal uint GunId;
+            internal bool Gone;
+            internal readonly float[] Marks = new float[8];
+            internal bool Alive => Body && !Body.Dead;
+            internal string Name => NameOf(KindNumber, Number);
+            // Number in the squad, then who was hurt lately, one bit for each squad.
+            internal uint Look
+            {
+                get
+                {
+                    uint look = (uint)(Number | KindNumber << 4);
+                    for (int i = 0; i < Marks.Length; i++) if (Time.timeSinceLevelLoad < Marks[i]) look |= 1u << (8 + i);
+                    return look;
+                }
+            }
+        }
+
+        private static readonly Type Combat = AccessTools.TypeByName("Footlong.AI.SosigBehaviorCombat");
+        private enum Step { Roam, Stack, Wait, Spray, Open, Enter }
+        private static readonly AccessTools.FieldRef<NavMeshLinkExtension, Door> linkDoor = AccessTools.FieldRefAccess<NavMeshLinkExtension, Door>("door");
+        private static readonly AccessTools.FieldRef<SosigGun, int> capacity = AccessTools.FieldRefAccess<SosigGun, int>("_capacity");
+        private static readonly Dictionary<Sosig, Bot> known = new Dictionary<Sosig, Bot>();
+        internal static Bot Of(Sosig body) => body && known.TryGetValue(body, out var bot) ? bot : null;
+        internal static Action<Interactable> Share;
+
+        internal readonly List<Bot> Members = new List<Bot>();
+        private readonly System.Random random;
+        private readonly CombatItems items = new CombatItems();
+        private readonly List<Vector3> rooms;
+        private readonly List<(Door Door, Vector3 A, Vector3 B)> doors = new List<(Door, Vector3, Vector3)>();
+        private readonly Dictionary<Door, float> cleared = new Dictionary<Door, float>();
+        private readonly NavMeshPath path = new NavMeshPath();
+        private SosigProfile profile;
+        private SosigStatsProfile stats;
+        private AIManager.SosigSquad squad;
+        private Step step;
+        private float next, stepAt, openAt, fightUntil;
+        private Vector3 goal, doorAt, through;
+        private Door door;
+        private bool sprayed;
+        internal int Breached, Rooms, Drops, Regrabs;
+        internal string State => $"{step} breached={Breached} rooms={Rooms} drops={Drops} regrabs={Regrabs} " + string.Join(" ", Members.Select(m =>
+            m.Alive ? $"{m.Number}:{(m.Body.isActiveAndEnabled ? m.Body.brain.CurrentBehavior?.GetType().Name.Replace("SosigBehavior", "") : "asleep")}" +
+            $"@{m.Body.transform.position:F0} scares={m.Mind.Scares} rounds={(m.Held && m.Held.Gun ? m.Held.Gun.RoundsLeft : -1)}" : $"{m.Number}:dead"));
+
+        internal RaidBots(Kind kind, int place, Vector3 start, IEnumerable<Vector3> rooms, int seed)
+        {
+            Squad = kind;
+            style = styles[(int)kind];
+            Team = (AIManager.Team)(11 + place);
+            random = new System.Random(unchecked(seed ^ 0x54494d4d + place * 7919));
+            this.rooms = rooms.ToList();
+            foreach (var link in Object.FindObjectsByType<NavMeshLinkExtension>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (link.type != NavMeshLinkExtension.NavMeshLinkType.Door || !linkDoor(link) || !link.Link) continue;
+                doors.Add((linkDoor(link), link.transform.TransformPoint(link.Link.startPoint), link.transform.TransformPoint(link.Link.endPoint)));
+            }
+            Hire();
+            int count = random.Next(style.Least, style.Most + 1);
+            squad = new AIManager.SosigSquad { autoAssignNewLeader = true };
+            var arms = style.Guns == null ? BotGear.Arms.Take(8).ToArray() : BotGear.Arms.Where(a => style.Guns.Contains(a.Gun.name)).ToArray();
+            if (arms.Length == 0) arms = BotGear.Arms.Take(8).ToArray();
+            if (arms.Length == 0) throw new InvalidOperationException("No fully automatic gun for bots.");
+            for (int i = 1; i <= count; i++)
+            {
+                var at = start + Quaternion.Euler(0, i * 360f / count, 0) * Vector3.forward * .9f;
+                if (NavMesh.SamplePosition(at, out var floor, 3, NavMesh.AllAreas)) at = floor.position;
+                Members.Add(Spawn(i, at, arms[random.Next(arms.Length)]));
+            }
+            goal = start;
+            Debug.Log($"[Bots] {They}, {count}, start at {start}, {this.rooms.Count} rooms and {doors.Count} doors. Guns {string.Join(", ", Members.Select(m => m.Arm.Gun.name))}.");
+        }
+
+        // A normal enemy with other nerves and other clothes.
+        private void Hire()
+        {
+            var model = ContentLoadManager.GetAssetsOfType<SosigProfile>().Where(p => p && p.SosigBody.TryGetAsset(out var body) && body.name == "Normal" && p.Stats.TryGetAsset(out _) &&
+                p.Behaviors != null && p.Behaviors.Any(b => b.TryGetAsset(out var mind) && Combat.IsInstanceOfType(mind))).OrderBy(p => p.killPoints).ThenBy(p => p.name, StringComparer.Ordinal).FirstOrDefault()
+                ?? ContentLoadManager.GetAssetsOfType<SosigProfile>().First(p => p.name.StartsWith("SProfile", StringComparison.Ordinal) && p.SosigBody.TryGetAsset(out var body) && body.name == "Normal");
+            profile = Object.Instantiate(model);
+            profile.name = "Co-op Timmy";
+            foreach (string name in new[] { "outfit", "equipment", "scannable" })
+            {
+                var field = AccessTools.Field(typeof(SosigProfile), name);
+                field.SetValue(profile, Activator.CreateInstance(field.FieldType));
+            }
+            AccessTools.Field(typeof(SosigProfile), "behaviors").SetValue(profile, model.Behaviors?.Where(b => b.TryGetAsset(out var mind) && Combat.IsInstanceOfType(mind)).ToArray() ??
+                Array.Empty<ExternalReference<SosigBehavior>>());
+            stats = Object.Instantiate(model.Stats.GetAsset());
+            stats.name = "Co-op Timmy";
+            AccessTools.Field(typeof(SosigStatsProfile), "_coordination").SetValue(stats, style.Aim);
+            AccessTools.Field(typeof(SosigStatsProfile), "_nerve").SetValue(stats, style.Nerve);
+            Debug.Log($"[Bots] {They} are like {model.name}, {model.Stats.GetAsset().name}.");
+        }
+
+        private static string Headwear(params string[] words)
+        {
+            foreach (string word in words)
+            {
+                var found = ItemDb.GetAllItems().Concat(ContentLoadManager.GetAssetsOfType<ItemDef>()).Where(i => i && i.name.StartsWith("SosigHeadwear", StringComparison.Ordinal) && i.name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)
+                    .OrderBy(i => i.name.IndexOf("FaceShield", StringComparison.OrdinalIgnoreCase) >= 0).ThenBy(i => i.name, StringComparer.Ordinal).FirstOrDefault();
+                if (found) return found.name;
+            }
+            return "SosigHeadwear_HardHat";
+        }
+
+        private Bot Spawn(int number, Vector3 at, BotGear.Arm arm)
+        {
+            var body = Singleton<AIManager>.I.SpawnSosig(profile, at, Quaternion.Euler(0, random.Next(360), 0), Team, true, random.Next());
+            var bot = new Bot { Number = number, KindNumber = (int)Squad, Body = body, Arm = arm };
+            known[body] = bot;
+            body.name = "Co-op " + bot.Name;
+            body.stats = stats;
+            body.AddToSquad(squad, number == 1);
+            if (GuideShirt.Worn && style.Shirt != null)
+            {
+                var clothes = Object.Instantiate(GuideShirt.Worn);
+                body.body.WearWearable(clothes.GetComponent<SosigWearable>());
+                foreach (var skin in clothes.GetComponentsInChildren<SosigSkinner>(true))
+                    if (BotGear.IsShirt(skin)) skin.GetComponent<MeshRenderer>().sharedMaterial = BotGear.Shirt((int)Squad, number);
+            }
+            void Wear(string name)
+            {
+                var item = ItemDb.GetAllItems().Concat(ContentLoadManager.GetAssetsOfType<ItemDef>()).FirstOrDefault(i => i.name == name);
+                if (item && Items.SpawnItem(item, at, Quaternion.identity).TryGetComponent<SosigWearable>(out var thing)) body.body.WearWearable(thing);
+                else Debug.LogWarning("[Bots] Cannot wear " + name);
+            }
+            foreach (string piece in style.Wears)
+            {
+                var either = piece.Split('|');
+                string name = either[(number - 1) % either.Length];
+                Wear(name == "helmet" ? Headwear("Helmet") : name == "mask" ? Headwear("GasMask", "Gasmask", "Mask") : name);
+            }
+
+            // Only fighting stays. Everything else comes from the squad.
+            SosigBehavior fight = null;
+            for (int i = body.brain.BehaviorCount() - 1; i >= 0; i--)
+                if (Combat.IsInstanceOfType(body.brain.GetBehavior(i))) fight = body.brain.GetBehavior(i); else body.brain.RemoveBehavior(i);
+            if (!fight) fight = body.brain.AddBehavior((SosigBehavior)ScriptableObject.CreateInstance(Combat));
+            void Set(string name, float value) => AccessTools.Field(Combat, name).SetValue(fight, value);
+            // Runs about, ducks and empties the magazine.
+            Set("randomMovementAmount", style.Skittish ? 3.5f : style.Quiet ? .6f : 1.6f);
+            Set("evasionAmount", 2);
+            Set("panicDistance", style.Skittish ? 14 : 3);
+            Set("randomCrouchAmount", .7f);
+            Set("reloadCrouchAmount", 1);
+            Set("speakAmount", style.Quiet ? 0 : 2);
+            Set("walkSpeedADS", 0);
+            bot.Mind = (TimmyBehavior)body.brain.AddBehavior(ScriptableObject.CreateInstance<TimmyBehavior>());
+            bot.Mind.Goal = at;
+            body.body.onTakeDamage += hit => Hurt(bot, hit.summary.source.entity);
+            body.body.OnDie += () => Fell(bot);
+            Arm(bot, arm.Capacity, true);
+            return bot;
+        }
+
+        private void Arm(Bot bot, int rounds, bool first)
+        {
+            var model = ContentLoadManager.GetAssetsOfType<ItemDef>().First(i => i && i.name == "SosigGun_APC9k");
+            var thing = Items.SpawnItem(model, bot.Body.hands.DominantHand.GetDefaultHoldPos, bot.Body.transform.rotation);
+            var held = bot.Held = thing.GetComponent<SosigHoldable>();
+            var gun = held.Gun;
+            var arm = bot.Arm;
+            gun.fireMode = SosigGun.FireMode.Auto;
+            gun.fullAutoFireTime = arm.Interval;
+            // A Timmy holds the trigger down and often empties the magazine.
+            gun.fullAutoBurstLengthRange = new Vector2Int(style.Burst.x, Mathf.Min(style.Burst.y, arm.Capacity));
+            if (!arm.Shot.IsNull) gun.ShotSound = arm.Shot;
+            gun.fullAutoBurstSpacingRange = style.Pause;
+            gun.projectileType = SosigGun.ProjectileType.Bullet;
+            gun.ProjectileDef = ExternalReference<Footlong.Ballistics.Content.ProjectileDefinition>.Create(arm.Round.ProjectileDef.RefId.RefId);
+            gun.ProjectileCount = System.Math.Max(1, arm.Round.NumProjectiles);
+            gun.MuzzleVelocity = arm.Speed;
+            // The gun is as true as the real one. The rest is his shaking hands.
+            gun.ProjectileSpreadDegrees = arm.Moa / 60 + style.Shaking;
+            capacity(gun) = System.Math.Max(1, rounds);
+            gun.Reload();
+            capacity(gun) = arm.Capacity;
+
+            // Its own shape goes. The player's gun takes its place, with the grip where the grip was.
+            var grip = thing.GetComponentInChildren<GrabPoint>(true);
+            Vector3 hold = grip ? thing.transform.InverseTransformPoint(grip.transform.position) : Vector3.zero;
+            foreach (var part in thing.GetComponentsInChildren<Renderer>(true)) part.enabled = false;
+            bot.Figure?.Dispose();
+            bot.Figure = BotGear.Build(arm.Gun, thing.transform);
+            var root = bot.Figure.Root;
+            root.localRotation = Quaternion.Inverse(thing.transform.rotation) * gun.Muzzle.rotation * Quaternion.Inverse(bot.Figure.MuzzleTurn);
+            root.localPosition = hold - root.localRotation * bot.Figure.Grip;
+            gun.Muzzle.position = root.TransformPoint(bot.Figure.Muzzle);
+            // Nobody pulls the stand-in out of his hands.
+            if (held.PlayerInteractable) held.PlayerInteractable.enabled = false;
+            items.TryGetId(arm.Gun, out bot.GunId);
+            bot.Body.hands.DominantHand.Grab(held);
+            if (!first) return;
+            var ammo = ContentLoadManager.GetAssetsOfType<ItemDef>().Where(i => i && i.TryGetProperty<ItemSosigHoldableDef>(out var def) && def.IsAmmo && def.ammoType == held.Def.ammoType)
+                .OrderBy(i => i.name, StringComparer.Ordinal).FirstOrDefault();
+            var spare = ammo ? Items.SpawnItem(ammo, bot.Body.transform.position, Quaternion.identity) : null;
+            bool kept = spare && spare.TryGetComponent<Storable>(out var stored) && bot.Body.body.TryStoreInInventory(stored, false);
+            if (spare && !kept) Object.Destroy(spare);
+            Debug.Log($"[Bots] {bot.Name} has {arm.Gun.name}, meshes={bot.Figure.Meshes} hands={bot.Figure.Hands} grip={(bool)grip} ammo={(ammo ? ammo.name : "none")} kept={kept}.");
+        }
+
+        private static Vector3? Place(Entity thing)
+        {
+            var manager = AISystem.EM;
+            return thing != Entity.Null && manager.Exists(thing) && manager.HasComponent<Unity.Transforms.LocalTransform>(thing)
+                ? (Vector3?)(Vector3)manager.GetComponentData<Unity.Transforms.LocalTransform>(thing).Position : null;
+        }
+
+        private void Hurt(Bot bot, Entity by)
+        {
+            if (!bot.Alive || !style.Skittish) return;
+            var from = Place(by) ?? bot.Body.transform.position + bot.Body.transform.forward * 3;
+            bot.Mind.Scare(from, 5);
+            Fright(from, 2.5f, bot);
+        }
+
+        private void Fell(Bot bot)
+        {
+            Debug.Log($"[Bots] {bot.Name} is dead.");
+            if (!style.Skittish) return;
+            var from = Place(bot.Body.brain.memory.lastHit.damage.source.entity) ?? bot.Body.transform.position;
+            Fright(from, 5, bot);
+        }
+
+        private void Fright(Vector3 from, float seconds, Bot except)
+        {
+            foreach (var other in Members)
+                if (other != except && other.Alive && other.Body.isActiveAndEnabled && (other.Body.transform.position - except.Body.transform.position).sqrMagnitude < 15 * 15) other.Mind.Scare(from, seconds);
+            step = Step.Roam;
+        }
+
+        // The stand-in turns into the real gun, with the rounds that were left.
+        private void Drop(Bot bot)
+        {
+            var held = bot.Held;
+            bot.Held = null;
+            bot.LooseSince = -1;
+            if (!held) { bot.Figure?.Dispose(); bot.Figure = null; return; }
+            int rounds = held.Gun ? held.Gun.RoundsLeft : 0;
+            var at = new Pose(bot.Figure.Root.position, bot.Figure.Root.rotation);
+            if (held.IsBeingHeld) held.ForceDrop();
+            bot.Figure.Dispose();
+            bot.Figure = null;
+            Object.Destroy(held.gameObject);
+            bot.Dropped = Items.SpawnItem(bot.Arm.Gun, at.position, at.rotation);
+            var mag = Items.SpawnItem(bot.Arm.Mag, at.position, at.rotation).GetComponent<Magazine>();
+            // One of them is in the chamber, as after any shot. Open bolts keep it in the magazine.
+            var real = bot.Dropped.GetComponentInChildren<FirearmBase>();
+            real.SetFiringMode(Footlong.FirearmModules.FireControlGroup.SelectorPositionType.FullAuto);
+            int left = rounds;
+            if (left > 0 && real is SelfLoadingFirearm self && self.GetBreechFromBarrelIndex(0)?.HasFixedFiringPin == false && !self.GetBarrel(0).chamber.Loaded())
+            {
+                self.GetBarrel(0).chamber.LoadRound(new RoundData(bot.Arm.Round.Item), true);
+                self.SetHammerCocked(true);
+                left--;
+            }
+            if (left > 0) mag.LoadWithRound(bot.Arm.Round.Item, left);
+            var well = real.GetMagazineWell(0);
+            bool seated = well && well.TryInsertMagazine(mag, 1, true);
+            bot.DroppedAt = Time.timeSinceLevelLoad;
+            Drops++;
+            Share?.Invoke(bot.Dropped.GetComponent<Interactable>());
+            if (!seated) Share?.Invoke(mag.GetComponent<Interactable>());
+            Debug.Log($"[Bots] {bot.Name} dropped {bot.Arm.Gun.name}, rounds={rounds} loaded={mag.RoundCount()} seated={seated}.");
+        }
+
+        private void Hands(Bot bot, float now)
+        {
+            if (bot.Held)
+            {
+                bool safe = bot.Alive && (bot.Held.IsBeingHeld || bot.Held.storable && bot.Held.storable.IsInStorage || bot.Body.hands.Reloading);
+                if (safe) { bot.LooseSince = -1; return; }
+                if (bot.LooseSince < 0) bot.LooseSince = now;
+                if (!bot.Alive || now > bot.LooseSince + .4f) Drop(bot);
+                return;
+            }
+            if (!bot.Alive || !bot.Dropped || now < bot.DroppedAt + 4 || bot.Mind.Scared) return;
+            // He wants it back, unless somebody else has it by now.
+            var item = SharedItems.Primary(bot.Dropped.GetComponent<Interactable>());
+            if (!bot.Dropped.activeInHierarchy || item.IsBeingHeld || bot.Dropped.TryGetComponent<Storable>(out var kept) && kept.IsInStorage) { bot.Dropped = null; return; }
+            var at = bot.Dropped.transform.position;
+            if ((at - bot.Body.transform.position).magnitude > 1.6f)
+            {
+                if (NavMesh.SamplePosition(at, out var floor, 2, NavMesh.AllAreas)) { bot.Mind.Goal = floor.position; bot.Mind.Walk = false; }
+                return;
+            }
+            if (!bot.Body.hands.DominantHand.Available) return;
+            var mag = bot.Dropped.GetComponentInChildren<FirearmBase>().GetMagazineWell(0)?.CurrentMagazine;
+            int rounds = mag ? mag.RoundCount() : 0;
+            if (bot.Dropped.GetComponentInChildren<FirearmBase>().GetBarrel(0).chamber.LoadedRound() is { } chambered && !chambered.fired) rounds++;
+            if (mag) Object.Destroy(mag.gameObject);
+            Object.Destroy(bot.Dropped);
+            bot.Dropped = null;
+            Regrabs++;
+            Arm(bot, rounds, false);
+            Debug.Log($"[Bots] {bot.Name} has the gun back.");
+        }
+
+        internal void Mark(Entity by, int victimSquad)
+        {
+            foreach (var bot in Members)
+                if (bot.Body && bot.Body.AIEntity == by && victimSquad > 0 && victimSquad < bot.Marks.Length) bot.Marks[victimSquad] = Time.timeSinceLevelLoad + 120;
+        }
+
+        internal void Tick()
+        {
+            float now = Time.timeSinceLevelLoad;
+            if (now < next) return;
+            next = now + .2f;
+            foreach (var bot in Members) if (!bot.Gone) { if (bot.Body) Hands(bot, now); else { bot.Figure?.Dispose(); bot.Gone = true; } }
+            var up = Members.Where(m => m.Alive && m.Body.isActiveAndEnabled).ToList();
+            if (up.Count == 0) return;
+            if (Squad == Kind.Stalker) { Stalk(up[0], now); return; }
+            foreach (var bot in up)
+                if (bot.Body.brain.IsDemoralized && bot.Body.brain.HasMainThreat) bot.Mind.Scare(bot.Body.brain.MainThreat.lastSeenPosition, 4);
+            if (up.Any(m => m.Body.brain.HasMainThreat || m.Mind.Scared))
+            {
+                fightUntil = now + 3;
+                foreach (var bot in up) { bot.Mind.Spray = bot.Mind.Look = null; bot.Mind.Crouch = false; }
+                step = Step.Roam;
+                if (Help(up, now)) return;
+            }
+            // The first one who still has a gun leads.
+            var leader = up.FirstOrDefault(m => m.Held) ?? up[0];
+            if (step == Step.Roam) Roam(up, leader, now); else Breach(up, now);
+        }
+
+        private bool Away(Bot bot) => !bot.Held && bot.Dropped;
+
+        private void Roam(List<Bot> up, Bot leader, float now)
+        {
+            var here = leader.Body.transform.position;
+            if ((here - goal).sqrMagnitude < 4 || !NavMesh.CalculatePath(here, goal, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete)
+            {
+                if ((here - goal).sqrMagnitude < 4) Rooms++;
+                // Usually one of the nearest rooms, so the squad wanders on and does not cross the map.
+                for (int i = 0; i < 6; i++)
+                {
+                    var near = rooms.Where(r => (r - here).sqrMagnitude > 25).OrderBy(r => (r - here).sqrMagnitude).Skip(random.Next(8)).FirstOrDefault();
+                    if (near == default || !NavMesh.SamplePosition(near, out var floor, 4, NavMesh.AllAreas) ||
+                        !NavMesh.CalculatePath(here, floor.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
+                    goal = floor.position;
+                    break;
+                }
+                if (path.status != NavMeshPathStatus.PathComplete) return;
+            }
+            if (now > fightUntil && Ahead(here, now)) { Begin(now); Breach(up, now); return; }
+            foreach (var bot in up)
+            {
+                if (Away(bot)) continue;
+                bot.Mind.Look = bot.Mind.Spray = null;
+                if (bot == leader)
+                {
+                    // He does not run away from the others.
+                    bool alone = up.Any(m => !Away(m) && (m.Body.transform.position - here).sqrMagnitude > 7 * 7);
+                    bot.Mind.Goal = alone ? here : goal;
+                    bot.Mind.Walk = Squad != Kind.Breaker;
+                    bot.Mind.Crouch = alone && Squad != Kind.Breaker;
+                }
+                else if (now >= bot.NextWander)
+                {
+                    // Scurries around the first one. The calm ones just follow him.
+                    if (!style.Skittish)
+                    {
+                        bot.NextWander = now + .5f;
+                        var behind = here - leader.Body.transform.forward * (1.3f * up.IndexOf(bot)) + leader.Body.transform.right * (up.IndexOf(bot) % 2 == 0 ? .7f : -.7f);
+                        if (NavMesh.SamplePosition(behind, out var step, 1, NavMesh.AllAreas) && !NavMesh.Raycast(here, step.position, out _, NavMesh.AllAreas)) bot.Mind.Goal = step.position;
+                        bot.Mind.Walk = Squad != Kind.Breaker;
+                        bot.Mind.Crouch = false;
+                        continue;
+                    }
+                    bot.NextWander = now + .6f + (float)random.NextDouble() * 1.6f;
+                    var beside = here + leader.Body.transform.forward * .5f + Quaternion.Euler(0, random.Next(360), 0) * Vector3.forward * (1.2f + 2.3f * (float)random.NextDouble());
+                    if (NavMesh.SamplePosition(beside, out var floor, 1, NavMesh.AllAreas) && !NavMesh.Raycast(here, floor.position, out _, NavMesh.AllAreas)) bot.Mind.Goal = floor.position;
+                    bot.Mind.Walk = random.Next(3) == 0;
+                    bot.Mind.Crouch = random.Next(4) == 0;
+                }
+            }
+        }
+
+        // The next closed door on the way, up to six metres ahead.
+        private bool Ahead(Vector3 here, float now)
+        {
+            var corners = path.corners;
+            float left = 6;
+            for (int i = 0; i + 1 < corners.Length && left > 0; i++)
+            {
+                Vector3 a = corners[i], b = corners[i + 1];
+                float length = (b - a).magnitude;
+                foreach (var (gate, one, two) in doors)
+                {
+                    if (!gate || gate.IsOpen || gate.IsLocked || !gate.CanAgentUseControlButton || cleared.TryGetValue(gate, out float until) && now < until) continue;
+                    var middle = (one + two) / 2;
+                    float along = length < .01f ? 0 : Mathf.Clamp(Vector3.Dot(middle - a, (b - a) / length), 0, length);
+                    if (along > left || (a + (length < .01f ? Vector3.zero : (b - a) / length * along) - middle).sqrMagnitude > 1) continue;
+                    door = gate;
+                    doorAt = middle;
+                    bool near = (one - here).sqrMagnitude < (two - here).sqrMagnitude;
+                    through = Vector3.ProjectOnPlane(near ? two - one : one - two, Vector3.up).normalized;
+                    if (through == Vector3.zero) continue;
+                    return true;
+                }
+                left -= length;
+            }
+            return false;
+        }
+
+        private void Begin(float now)
+        {
+            step = Step.Stack;
+            stepAt = now;
+            sprayed = false;
+            Debug.Log($"[Bots] {They} line up at a door at {doorAt:F0}.");
+        }
+
+        private void Go(Bot bot, Vector3 to, bool walk, bool crouch, Vector3 look)
+        {
+            if (Away(bot)) return;
+            if (NavMesh.SamplePosition(to, out var floor, 1.5f, NavMesh.AllAreas)) bot.Mind.Goal = floor.position;
+            bot.Mind.Walk = walk;
+            bot.Mind.Crouch = crouch;
+            bot.Mind.Look = look;
+        }
+
+        private void Breach(List<Bot> up, float now)
+        {
+            if (!door) { step = Step.Roam; return; }
+            var side = Vector3.Cross(Vector3.up, through);
+            Vector3 Post(int i) => doorAt - through * (i < 2 ? .8f : 1.9f) + side * ((i % 2 == 0 ? 1 : -1) * (i < 2 ? 1.25f : 1.5f));
+            var beyond = doorAt + through * 3 + Vector3.up;
+            float spent = now - stepAt;
+            void To(Step to) { step = to; stepAt = now; }
+            switch (step)
+            {
+                case Step.Stack:
+                    for (int i = 0; i < up.Count; i++) Go(up[i], Post(i), false, false, beyond);
+                    if (spent > 1 && up.All(m => Away(m) || (m.Body.transform.position - m.Mind.Goal).sqrMagnitude < 1) || spent > 7)
+                    {
+                        openAt = now + style.Door * (1 + (float)random.NextDouble());
+                        To(Step.Wait);
+                    }
+                    break;
+                case Step.Wait:
+                    for (int i = 0; i < up.Count; i++) Go(up[i], Post(i), true, i >= 2, beyond);
+                    // Something moved in there.
+                    if (style.Skittish && !sprayed && up.Any(m => m.Body.brain.memory.lastSound.time > stepAt && Vector3.Dot(m.Body.brain.memory.lastSound.position - doorAt, through) > .5f &&
+                        (m.Body.brain.memory.lastSound.position - doorAt).sqrMagnitude < 20 * 20)) { sprayed = true; Debug.Log($"[Bots] {They} heard something."); To(Step.Spray); }
+                    else if (now >= openAt) { if (!door.IsOpen) door.AgentOpen(); openAt = now + style.Door * .5f * (1 + (float)random.NextDouble()); To(Step.Open); }
+                    break;
+                case Step.Spray:
+                    for (int i = 0; i < up.Count; i++)
+                    {
+                        Go(up[i], doorAt - through * (3 + i * .5f) + side * ((i % 2 == 0 ? 1 : -1) * (.6f + i * .3f)), false, false, doorAt + Vector3.up);
+                        up[i].Mind.Spray = spent > .8f ? doorAt + Vector3.up * 1.1f : (Vector3?)null;
+                    }
+                    if (spent < 2.6f) break;
+                    foreach (var bot in up) bot.Mind.Spray = null;
+                    To(Step.Stack);
+                    break;
+                case Step.Open:
+                    for (int i = 0; i < up.Count; i++) Go(up[i], Post(i), true, i >= 2, beyond);
+                    if (now >= openAt) To(Step.Enter);
+                    break;
+                case Step.Enter:
+                    // One after the other, each into his own corner.
+                    for (int i = 0; i < up.Count; i++)
+                    {
+                        if (spent < i * style.Gap) continue;
+                        var corner = doorAt + through * (1.8f + i * .6f) + side * ((i % 2 == 0 ? 1 : -1) * 1.2f);
+                        Go(up[i], corner, Squad != Kind.Breaker, false, corner + side * ((i % 2 == 0 ? 1 : -1) * 4) + through * 2);
+                    }
+                    if (spent < up.Count * style.Gap + 2) break;
+                    cleared[door] = now + 45;
+                    Breached++;
+                    foreach (var bot in up) bot.Mind.Look = null;
+                    Debug.Log($"[Bots] {They} are through the door.");
+                    step = Step.Roam;
+                    break;
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var bot in Members)
+            {
+                bot.Figure?.Dispose();
+                known.Remove(bot.Body);
+            }
+            if (profile) Object.Destroy(profile);
+            if (stats) Object.Destroy(stats);
+        }
+    }
+}

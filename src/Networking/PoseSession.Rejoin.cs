@@ -280,7 +280,7 @@ namespace RetubedCoop
             if (gear != null)
                 for (int i=0;i<gear.Length;i++) if (gear[i] != null) mask |= 1u << i;
             incoming[3] = 53;
-            PosePacket.Write(incoming,104,loaded == 0 ? RoomEligibility : mask);
+            PosePacket.Write(incoming,104,loaded == 0 ? StageFor(id) : mask);
             PosePacket.Write(incoming, 48, track.Latest.Sequence);
             PosePacket.Write(incoming, 52, track.Latest.TimeMilliseconds);
             WriteCounters(id,track);

@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Remove="MenuExercise72/**/*.cs" />
     <Reference Include="Concentus" HintPath="../build/Concentus.dll" />
+    <Compile Remove="RaidProbe.cs" />
     <Compile Include="../src/PoseFrame.cs;../src/Core/**/*.cs;../src/Protocol/**/*.cs;../src/Networking/**/*.cs" />
   </ItemGroup>
 </Project>

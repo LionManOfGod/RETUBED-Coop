@@ -25,7 +25,7 @@ for ($i=0; $i -lt 3; $i++) {
         @($text -cmatch '^\[Info\s*:\s*BepInEx\] Loading \[Facility Shuffle 1\.16\.0\]$').Count -ne 1) {
         throw "Invalid cold rescue installation or profile $i."
     }
-    $lines = @($text -creplace '^\[Info\s*:\s*LionMan Coop\] ','')
+    $lines = @($text -creplace '^\[Info\s*:\s*Multiplayer by LionManOfGod\] ','')
     $events = @($lines -cmatch $selector)
     $start = if ($i -eq 2) { 'Rejoin' } else { 'Hub' }
     $at = 0

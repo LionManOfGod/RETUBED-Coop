@@ -1,0 +1,134 @@
+# Raid bots
+
+Asked for by the owner 2026-12-24: NPCs with hands fill the raid spots without a player. Same
+stats as the game's NPCs, other behavior: looting, using player weapons, squad behavior,
+and different kinds with different tactics. See "State of the code" for what exists.
+"Default" marks a choice by Claude that the owner can overrule.
+
+## State of the code, 2026-12-24
+
+Built: five squads, two of them per raid, hands and real guns drawn on every PC, own shirts, tags, team
+numbers, fear, doors, calm squads closing in from both sides when one of them fights, the Stalker's ambush and
+flight, dropped guns, the Hub switch. Code:
+`RaidBots*.cs`, `TimmyBehavior.cs`, `BotGear.cs`, `BotTag.cs`. Test: `CheckOwnSaves.ps1 -Raid bots -RaidSeed 6 -Squad Timmy`.
+
+Guns: spread, bullet speed, sound, round and magazine come from the gun itself. The game states no fire
+rate. It follows from the moving parts, once per frame. `-Raid rates` fires every gun at 90 frames a second
+and `assets/bots/rates.txt` holds the result. At 33 frames a second the same guns fire at less than half that rate.
+On top of the gun's spread each squad adds the shaking of its hands.
+
+Not built: looting, better gear over time, leaving through an exit, flanking, waking squadmates, and squads
+that are worked out roughly while far away. They sleep there instead. A gun cannot be pulled out
+of a bot's hands. A backpack taken from a bot loses its decal.
+
+## What the game gives us (read from its code)
+
+| Needed | Already there | Missing |
+| --- | --- | --- |
+| Hands | `SosigHands`: two hands, aiming, reloading, catching, melee, dropping | They are not drawn. Items float |
+| Weapons | `SosigBrain` looks for loose NPC weapons and picks them up | It cannot use player guns. NPC guns (`SosigGun`) are separate, simpler items |
+| Squads | `SosigSquad`: a leader, followers, a new leader when one dies | Followers only follow. No plan |
+| Enemies of each other | `ThreatFilter`: whoever has another team number is an enemy | Only three numbers are used. All players share one |
+| Tactics | `SosigBehaviorCombat` has settings for movement, dodging, crouching, panic range | One style of fighting. No flanking or covering |
+| Looting, exits, revives | Nothing | All of it |
+
+## Design
+
+- **Body**: a normal NPC with an existing stats profile, so health, armor and damage work as
+  they do now. It wears player clothes, a rig and a pack, with the hands co-op already draws
+  for other players placed on the gun.
+- **Player weapons**: the bot holds a real player gun. A hidden `SosigGun` lets the NPC brain
+  aim and time shots, set to that gun's fire rate, magazine size, round and range. Shots come
+  from the gun's muzzle. When the bot falls, the real gun drops with the rounds left in it.
+- **Teams**: every raid squad gets its own number, real players included. Bots then fight
+  other squads and the guards without special cases.
+- **Damage to players** follows the raid rules: 35%, headshots full.
+- **Loot** is taken from the raid's fixed amount. A bot carries it, drops it when killed, and
+  takes it out of the raid if it escapes. It upgrades its gun by gear tier.
+- **Tags**: orange, red after they hurt the squad, as for players. Default: names start with
+  "Bot".
+- **Never in a squad with real players** (the owner 2026-12-24). Bots only come as whole enemy
+  squads. A Hub switch turns them on or off.
+- **Number of squads**: the map has three starts, so your squad meets up to two bot squads.
+  More squads need more starts or a later arrival by train.
+
+## Squads you can tell apart
+
+The owner 2026-12-24: the difference has to be visible. Each squad has one look, one way to move
+and one way to fight. Two different ones are drawn per raid. Timmies and the
+Stalker are the owner's; the other squads are proposals by Claude. The shirts were approved by the owner 2026-12-24.
+
+| Squad | Size | Look | Guns | How they fight |
+| --- | --- | --- | --- | --- |
+| **Timmies** | 3 or 4 | Yellow caps and hard hats, no vest, small sling packs | Any full-auto, frangible | See below |
+| Wardens | 3 | All dark, medium helmets with eye protection, racks | Rifles, one marksman | Slow and quiet. One watches the long hallway, two move |
+| Breakers | 3 | Gas masks, work packs | Shotguns, SMGs | Fast through a door together, one goes around |
+| Magpies | 2 | Green caps, big rifle bags | Whatever they found | Avoid fights, loot, leave early |
+| **Stalker** | 1 | Dark, no decal seen from afar, short rifle bag | Quiet gun or blade | See below |
+
+### Decals
+
+The owner 2026-12-24: bots get custom decals like the players. They use the same system as
+"My clothes" (`Clothes.cs`): shirt front and back, chest rig and backpack.
+
+- One design per squad. Every Timmy has his own number and face, so they can be told apart.
+- First samples, drawn by Claude for this mod: `docs/bot-decals` (`make.py`, `overview.png`).
+  Approved by the owner 2026-12-24.
+- They ship inside the mod, so nothing is sent over the network, only the squad and number.
+- The front, rig and backpack show the emblem, the back the emblem with the name.
+- A bot's gear keeps the decal after it falls. A player who wears it shows the own custom
+  outfit instead, if there is one (the owner 2026-12-24).
+
+### Timmies
+
+Decided by the owner:
+
+- 3 or 4 members, poor armor at the start, fully automatic guns with frangible rounds.
+- Terrible aim, long fast bursts.
+- Easily frightened. They scurry around.
+- They post up on doors and breach slowly.
+
+How, with the game's own settings (`SosigStatEffects`, unverified in play):
+
+- Health stays that of a normal NPC. Coordination (aim) and Nerve (fear) go to the lowest level.
+- Bursts of 10 to 25 rounds with short pauses, so they reload often, crouched behind something.
+- A near miss suppresses them. A hit, or a fallen friend, makes them run (`SosigBehaviorFlee`)
+  for about 5 seconds, often in different directions. Then they gather at the leader again.
+- **Doors**: two stand left and right of it, the others behind. They wait 3 to 6 seconds, one
+  opens it, they wait again, then go in one at a time, each checking a corner. Noise from the
+  other side makes them step back and shoot at the door.
+- They pick up better armor and helmets they find, so late Timmies look less poor.
+- They use their frangible rounds until empty, then whatever they looted.
+
+### Stalker
+
+The owner 2026-12-24: tries to ambush at a good moment and flees when spotted.
+
+- Alone. Follows the nearest squad at 20 to 40 m, out of sight, around corners.
+- A good moment: the target looks away and is reloading, looting, hurt, alone or in a fight.
+- Strikes from behind with a few shots or a blade, then leaves by another way.
+- **Spotted** means a player looks at it within a narrow angle, with a clear line of sight,
+  for about half a second. Then it runs, breaks the line of sight and starts over elsewhere.
+- Cornered, it fights.
+
+## Squad plan
+
+The leader picks one goal at a time: loot nearby rooms, a hot room, the boss, help a fallen
+squadmate, or an exit. Goals depend on health, ammunition, loot and time. In a fight one half
+shoots while the other moves, one goes around through another of the three ways, and the
+squad falls back when half of it is down. They only know what one of them saw or heard.
+
+## Cost
+
+All bots run on the host. Enemies far from players sleep today, and bots spread over the map
+would wake them. Default: a bot squad more than 90 m from every real player is worked out
+roughly (moves, loots, wins or loses fights) and becomes real when somebody gets close.
+The co-op limit of 4 real players does not limit bots.
+
+## Order
+
+1. Squad team numbers, and one bot with visible hands that fires, reloads and drops a player
+   gun. Shown on both PCs. This is the uncertain part.
+2. Looting, goals and exits, with a squad of bots.
+3. The Timmies first, with fear and doors. Then the other squads, flanking, waking squadmates.
+4. Far squads worked out roughly, two bot squads per raid, the Hub switch, frame time measured.

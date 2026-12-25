@@ -70,7 +70,7 @@ foreach ($role in $roles) {
         $summary[1] -cne 'exceptions: 0 (0 distinct)' -or $summary[2] -cne 'no crash' -or
         @($lines -match 'PASS campaign layout agreement and facility tracking').Count -ne 1 -or
         @($lines -match 'PASS Hub capture with independent desktop peer').Count -ne 1 -or
-        @($lines -match '^\[(Error|Fatal)\s*:LionMan Coop\]|^\[Disconnect\] Declined gear drop').Count) {
+        @($lines -match '^\[(Error|Fatal)\s*:Multiplayer by LionManOfGod\]|^\[Disconnect\] Declined gear drop').Count) {
         throw "Incomplete or failed $role trial in $($log.Name)."
     }
     Write-Host "$role $($log.Name) session $session"
@@ -173,7 +173,7 @@ if (!$received.Count -and $AllowLegacyReplay) {
     Write-Host "PASS host missed $($lost -join ', ') and accepted the hand pair at $receipt"
 
     # The physical belt lease is independent of personal item drop receipts.
-    $info = '^\[Info\s+:LionMan Coop\] '
+    $info = '^\[Info\s+:Multiplayer by LionManOfGod\] '
     $steps = @(
         ($info + 'Keeping disconnected avatar in level\.$')
         '^\[Disconnect\] PASS retained avatar and released physical belt item at 30 seconds\.$'

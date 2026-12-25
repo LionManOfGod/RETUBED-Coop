@@ -12,14 +12,25 @@ namespace RetubedCoop
     {
         public readonly SosigExtruder Machine;
         private readonly RectTransform root;
-        private readonly Image[] buttons = new Image[RefuseReward + 1];
-        private readonly TextMeshProUGUI status, header, networkLabel, openLabel, trust;
+        private readonly Image[] buttons = new Image[RaidBots + 1];
+        private readonly TextMeshProUGUI status, header, networkLabel, openLabel, trust, nameLabel, squadLabel, botLabel;
         private bool pressed, keypad;
         private string digits = "";
         public const int Host = 12, Join = 13, Disconnect = 14, Range = 15, LargeRange = 16, Rejoin = 17;
         public const int Network = 18, OpenTail = 19, RefreshTail = 20, Lan = 21;
         public const int FirstRoom = 22, RoomRows = 3, RoomBack = 25, EnterCode = 26;
         public const int KeepReward = 27, RefuseReward = 28;
+        public const int Name = 29, FirstKey = 30;
+        private const string Keys = "1234567890QWERTYUIOPASDFGHJKL-ZXCVBNM_.'";
+        public const int CancelName = 70, ClearName = 71, ShiftKey = 72, SpaceKey = 73, DeleteKey = 74, SaveName = 75;
+        public const int Raid = 76, RaidSquads = 77, RaidBots = 78;
+        internal string SquadText { get; set; } = "";
+        internal string BotText { get; set; } = "";
+        internal static int KeyFor(char key) => FirstKey + Keys.IndexOf(key);
+        // The saved name. Typing changes a copy until Save.
+        internal string PlayerName { get; set; } = "";
+        private bool namePage, upper;
+        private string typed = "";
         internal bool Asking { get; set; }
         private readonly RoomBrowser.Room[] rows = new RoomBrowser.Room[RoomRows];
         private bool roomPage;
@@ -60,8 +71,11 @@ namespace RetubedCoop
             Text(Host, 0, 50, 434, 84, "Host", 30);
             Text(Join, 0, -53, 434, 84, "Join", 30);
             Text(Disconnect, 0, -156, 434, 84, "Disconnect", 30);
-            Text(Range, 0, 50, 434, 84, "Sandbox   /   Range", 27);
-            Text(LargeRange, 0, -53, 434, 84, "Sandbox   /   Large range", 27);
+            Text(Range, -111, 50, 212, 84, "Range", 27);
+            Text(LargeRange, 111, 50, 212, 84, "Large range", 27);
+            Text(Raid, -147, -53, 140, 84, "Start raid", 24);
+            squadLabel = Text(RaidSquads, 0, -53, 140, 84, "", 20);
+            botLabel = Text(RaidBots, 147, -53, 140, 84, "", 20);
             Text(Rejoin, -111, -156, 212, 84, "Rejoin level", 26);
             networkLabel = Text(Network, 111, -156, 212, 84, "Network", 26);
             openLabel = Text(OpenTail, 0, 50, 434, 84, "Open Tailscale", 28);
@@ -72,6 +86,11 @@ namespace RetubedCoop
             Text(EnterCode, 111, -175, 212, 68, "Enter code", 26);
             Text(KeepReward, 0, 50, 434, 84, "Add to my save", 28);
             Text(RefuseReward, 0, -53, 434, 84, "Leave with host", 28);
+            nameLabel = Text(Name, -111, -156, 212, 84, "Name", 26);
+            for (int i = 0; i < Keys.Length; i++)
+                Text(FirstKey + i, (i % 10 - 4.5f) * 46, 72 - i / 10 * 62, 42, 56, Keys[i].ToString(), 27);
+            for (int i = CancelName; i <= SaveName; i++)
+                Text(i, (i - CancelName - 2.5f) * 76, -186, 72, 64, new[] { "Cancel", "Clear", "Shift", "Space", "Delete", "Save" }[i - CancelName], 20);
             // The host runs the shared campaign, so it decides what a guest earns.
             trust = Text(-1, 0, -234, 440, 56, "Only play with people you trust. Very large rewards from a host ask you first.", 20);
             Draw(false, "Touch a button and pull the trigger");
@@ -103,7 +122,7 @@ namespace RetubedCoop
         {
             NeedsRefresh = false;
             codeLength = internet ? 12 : 6;
-            networkPage = keypad = roomPage = false;
+            networkPage = keypad = roomPage = namePage = false;
             NetworkMessage = null;
             digits = "";
             Code = null;
@@ -124,7 +143,7 @@ namespace RetubedCoop
         internal RoomBrowser.Room RoomAt(int action) =>
             action >= FirstRoom && action < FirstRoom + RoomRows ? rows[action - FirstRoom] : null;
 
-        internal bool Front => !networkPage && !keypad && !roomPage;
+        internal bool Front => !networkPage && !keypad && !roomPage && !namePage;
         internal bool AppInstalled { get; private set; }
         internal bool NetworkBusy { get; set; }
         internal bool NeedsRefresh { get; set; }
@@ -136,6 +155,8 @@ namespace RetubedCoop
 
         private bool Enabled(int index, bool online)
         {
+            if (index >= Raid) return online;
+            if (index >= Name) return true;
             if (index >= KeepReward) return online;
             if (index == Disconnect || index == Range || index == LargeRange) return online;
             if (index >= FirstRoom && index < RoomBack) return !online && RoomAt(index)?.Compatible == true;
@@ -148,28 +169,70 @@ namespace RetubedCoop
         {
             if (online || ranges || keypad) networkPage = roomPage = false;
             bool showRejoin = canRejoin && !online && !keypad && !ranges && !networkPage && !roomPage;
-            trust.gameObject.SetActive(!online);
-            header.text = networkPage ? "NETWORK" : roomPage ? "OPEN ROOMS   /   TAILSCALE" : codeLength == 12 ? "CO-OP   /   TAILSCALE" : "MULTIPLAYER   /   LAN";
+            if (Asking) namePage = false;
+            bool showName = !Asking && !keypad && !networkPage && !roomPage && !namePage;
+            trust.gameObject.SetActive(!online && !namePage);
+            header.text = namePage ? "YOUR NAME" : networkPage ? "NETWORK" : roomPage ? "OPEN ROOMS   /   TAILSCALE" : codeLength == 12 ? "CO-OP   /   TAILSCALE" : "MULTIPLAYER   /   LAN";
             networkLabel.text = networkPage ? "Back" : "Network";
-            var networkRect = buttons[Network].rectTransform;
-            bool split = networkPage || showRejoin;
-            networkRect.sizeDelta = networkLabel.rectTransform.sizeDelta = new Vector2(split ? 212 : 434,84);
-            networkRect.anchoredPosition = new Vector2(split ? 111 : 0,-156);
+            // Name shares the bottom row: two buttons, or three with a level to rejoin.
+            float wide = showRejoin ? 140 : 212, side = showRejoin ? 147 : 111;
+            Place(Network, side, wide);
+            Place(Rejoin, 0, wide);
+            Place(Name, -side, wide);
+            Place(Disconnect, showName ? 111 : 0, showName ? 212 : 434);
+            squadLabel.text = SquadText;
+            botLabel.text = BotText;
+            nameLabel.text = PlayerName == "" ? "Set name" : PlayerName;
             var code = digits.PadRight(codeLength, '_');
-            status.text = networkPage ? NetworkMessage ?? "Open the app, sign in, then select Use Tailscale." : roomPage ? RoomMessage ?? "" : keypad ? (codeLength == 12 ? "Code   " + PrivateRoom.Group(code) : "Room code    " + code) : message;
+            status.text = namePage ? typed + "_" : networkPage ? NetworkMessage ?? "Open the app, sign in, then select Use Tailscale." : roomPage ? RoomMessage ?? "" : keypad ? (codeLength == 12 ? "Code   " + PrivateRoom.Group(code) : "Room code    " + code) : message;
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
-                b.gameObject.SetActive(i >= KeepReward ? online && Asking : Asking && i != Disconnect ? false : i >= FirstRoom ? roomPage && (i >= RoomBack || RoomAt(i) != null) :
+                b.gameObject.SetActive(i >= Raid ? ranges && !namePage && !Asking : i > Name ? namePage : namePage ? false : i == Name ? showName : i >= KeepReward ? online && Asking : Asking && i != Disconnect ? false : i >= FirstRoom ? roomPage && (i >= RoomBack || RoomAt(i) != null) :
                     roomPage ? false : i == Network ? !online && !keypad && !ranges :
                     i > Network ? networkPage : networkPage ? false :
                     i == Rejoin ? showRejoin : i == Disconnect ? online && !keypad :
                     i >= Range ? ranges : i >= Host ? !keypad && !ranges : keypad);
                 bool enabled = Enabled(i, online);
                 b.color = !enabled ? new Color(.065f,.09f,.12f) : i == Disconnect ?
-                    new Color(.54f,.14f,.13f) : i == Host || i == 11 ? new Color(.015f,.39f,.32f) : Base;
+                    new Color(.54f,.14f,.13f) : i == Host || i == Raid || i == 11 || i == SaveName || i == ShiftKey && upper ? new Color(.015f,.39f,.32f) : Base;
                 b.transform.GetChild(0).GetComponent<TextMeshProUGUI>().color = enabled ? Color.white : Color.gray;
             }
+        }
+
+        private void Place(int index, float x, float width)
+        {
+            var rect = buttons[index].rectTransform;
+            rect.anchoredPosition = new Vector2(x, -156);
+            var label = rect.GetChild(0).GetComponent<TextMeshProUGUI>();
+            rect.sizeDelta = label.rectTransform.sizeDelta = new Vector2(width, 84);
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 14;
+            label.fontSizeMax = index == Disconnect ? 30 : 26;
+        }
+
+        // True once there is a new name to save.
+        private bool Type(int key)
+        {
+            if (key == Name) { namePage = true; typed = PlayerName; }
+            else if (key == CancelName) namePage = false;
+            else if (key == ClearName) typed = "";
+            else if (key == ShiftKey) { upper = !upper; return false; }
+            else if (key == DeleteKey) typed = typed.Length == 0 ? "" : typed.Substring(0, typed.Length - 1);
+            else if (key == SaveName)
+            {
+                PlayerName = RetubedCoop.PlayerName.Clean(typed);
+                namePage = false;
+                return true;
+            }
+            else if (typed.Length < RetubedCoop.PlayerName.Max)
+            {
+                char letter = key == SpaceKey ? ' ' : Keys[key - FirstKey];
+                typed += upper ? letter : char.ToLowerInvariant(letter);
+            }
+            // Each word starts with a capital unless Shift says otherwise.
+            upper = typed.Length == 0 || typed[typed.Length - 1] == ' ';
+            return false;
         }
 
         internal void ShowShopWait(string text)
@@ -200,6 +263,12 @@ namespace RetubedCoop
                 if (Mathf.Abs(p.z) > 48 || !b.rectTransform.rect.Contains(p)) continue;
                 b.color = new Color(.11f,.38f,.64f);
                 if (!click) break;
+                if (i >= Raid) return i;
+                if (i >= Name)
+                {
+                    if (Type(i)) return i;
+                    break;
+                }
                 if (i == Network)
                 {
                     networkPage = !networkPage;

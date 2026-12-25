@@ -13,6 +13,7 @@ namespace RetubedCoop
         private static readonly int[] PrivateJoin = { HubStation.Join, 10, 10, 10, 10, 10, 10, 0, 0, 1, 2, 3, 4, 11 };
         private bool menu, trialGuest, spawning, arrived;
         private long deadline, nextLookup;
+        private PoseSession.RaidSquads raidSquads = PoseSession.RaidSquads.Together;
         private string message = "Touch a button and pull the trigger", profileFolder;
         private Guid launchId;
         private uint roomCode;
@@ -81,6 +82,9 @@ namespace RetubedCoop
                 status = "Release shop items and close shop dialogue.";
             station.Asking = guest && session?.Guard.Asking == true;
             if (station.Asking) status = session.Guard.Question;
+            station.PlayerName = PlayerName.Clean(playerName.Value);
+            station.BotText = raidBots.Value ? "Bots: on" : "Bots: off";
+            station.SquadText = "Squads: " + (raidSquads == PoseSession.RaidSquads.Together ? "together" : raidSquads == PoseSession.RaidSquads.Pairs ? "pairs" : "alone");
             int action = station.Input(actor, session != null || discovery != null, status, simulate, ranges, canRejoin);
             if (action == HubStation.KeepReward || action == HubStation.RefuseReward)
             {
@@ -88,10 +92,31 @@ namespace RetubedCoop
                 else session?.Guard.Refuse();
                 return;
             }
+            if (action == HubStation.SaveName)
+            {
+                playerName.Value = station.PlayerName;
+                return;
+            }
             if (HandleNetwork(action)) return;
             if (ranges && (action == HubStation.Range || action == HubStation.LargeRange))
             {
                 if (!campaign.LaunchRange(action == HubStation.Range)) message = "Range unavailable";
+                return;
+            }
+            if (action == HubStation.RaidSquads)
+            {
+                raidSquads = raidSquads == PoseSession.RaidSquads.Alone ? PoseSession.RaidSquads.Together : raidSquads + 1;
+                return;
+            }
+            if (action == HubStation.RaidBots)
+            {
+                raidBots.Value = !raidBots.Value;
+                return;
+            }
+            if (ranges && action == HubStation.Raid)
+            {
+                RaidMode.WithBots = raidBots.Value;
+                if (!campaign.LaunchRaid(raidSquads)) message = "The raid cannot start yet";
                 return;
             }
             if (action == HubStation.Disconnect || session?.HubClosed == true)

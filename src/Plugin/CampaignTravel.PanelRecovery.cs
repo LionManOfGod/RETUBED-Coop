@@ -109,6 +109,7 @@ namespace RetubedCoop
         {
             var old = returningToStation;
             if (old == null) return;
+            network.NextRaid = PoseSession.RaidSquads.Off;
             if (!old.Actor || old.Actor != Singleton<Player>.I || !old.Station || !old.Station.isActiveAndEnabled)
             {
                 EndRecovery(true);

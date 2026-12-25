@@ -69,7 +69,7 @@ function Get-ShuffledTransition([guid]$Session,[string]$Action) {
             $arrival = if ($ThirdFacility) {
                 "[Campaign] PASS whole party reached next facility step=$steps level=$destination"
             } else {
-                '[Info   :LionMan Coop] PASS whole party reached next facility'
+                '[Info   :Multiplayer by LionManOfGod] PASS whole party reached next facility'
             }
             if ($generated.Count -ne 1 -or $generated[0] -cnotmatch "^\[Campaign\] Generated seed=-2000510018 level=$level rooms=[1-9]\d* layout=(?!00000000)[A-F0-9]{8}$" -or
                 @($lines -ceq $arrival).Count -ne 1) {

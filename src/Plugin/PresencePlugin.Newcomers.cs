@@ -51,14 +51,16 @@ namespace RetubedCoop
                 case PoseSession.JoinAnswer.Loading:
                     // Their level can take minutes to load.
                     deadline = now + 12000;
-                    message = "The host is loading a level. Please wait...";
+                    message = "The host is between two levels. Please wait...";
                     return false;
                 case PoseSession.JoinAnswer.Full:
                 case PoseSession.JoinAnswer.Ended:
                 case PoseSession.JoinAnswer.Range:
+                case PoseSession.JoinAnswer.Raid:
                     var why = session.Joining;
                     StopSession();
                     message = why == PoseSession.JoinAnswer.Full ? "That room is full." :
+                        why == PoseSession.JoinAnswer.Raid ? "They are in a raid. Join when everyone is back." :
                         why == PoseSession.JoinAnswer.Range ? "They are at the shooting range. Join when they are back." :
                         "Their level just ended. Join again.";
                     return true;

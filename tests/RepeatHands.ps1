@@ -74,7 +74,7 @@ foreach ($role in 'Host','Guest') {
 
 $profiles = @()
 $lines = @()
-$prefix = '^\[Info\s+:LionMan Coop\] \[Rejoin\] '
+$prefix = '^\[Info\s+:Multiplayer by LionManOfGod\] \[Rejoin\] '
 $short = '\[Rejoin\] Shortened four startup waits for the replacement guest\.'
 for ($i=0; $i -lt $logs.Count; $i++) {
     $log = $logs[$i]
@@ -96,7 +96,7 @@ for ($i=0; $i -lt $logs.Count; $i++) {
         $log.LastWriteTimeUtc -gt $summary.LastWriteTimeUtc -or
         $report[1] -cne 'exceptions: 0 (0 distinct)' -or $report[2] -cne 'no crash' -or
         @($text -cmatch '^\[PortTest\] gap coverage final: ').Count -ne 1 -or
-        $text -match '^\[(?:Error|Fatal)\s*:\s*LionMan Coop\]|^\[Rejoin\] (?:FAIL|ERROR)|^\w[\w.]*Exception:') {
+        $text -match '^\[(?:Error|Fatal)\s*:\s*Multiplayer by LionManOfGod\]|^\[Rejoin\] (?:FAIL|ERROR)|^\w[\w.]*Exception:') {
         throw "Unclean shutdown in $($log.Name)."
     }
     if ($i -in 1,2 -and $summary.LastWriteTimeUtc -ge $logs[$i+1].CreationTimeUtc) {
@@ -156,7 +156,7 @@ for ($i=0; $i -lt $logs.Count; $i++) {
         continue
     }
     $last = -1
-    foreach ($step in @(('^\[Info\s+:LionMan Coop\] ' + $short + '$'), '^\[Loading\] Waiting for Platform$',
+    foreach ($step in @(('^\[Info\s+:Multiplayer by LionManOfGod\] ' + $short + '$'), '^\[Loading\] Waiting for Platform$',
         '^\[Loading\] Loading content$', '^\[Scene\] Begin loading new scene extref://footlong\.base/SceneDef_Hub$',
         ($prefix + 'Saved guest return ticket\.$'),
         ($prefix + 'Restored guest position and health\.$'),

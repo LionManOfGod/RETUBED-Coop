@@ -688,7 +688,7 @@ static partial class Program
         int presses = 0, states = 0;
         host.DoorPressed += (id, index, pose) =>
         {
-            Check(id == guest.LocalId && index == (7 | 1 << 8) && pose.Sequence == 2, "wrong door caller");
+            Check(id == guest.LocalId && index == (7 | 1 << 16) && pose.Sequence == 2, "wrong door caller");
             presses++;
         };
         guest.DoorsReceived += (buffer, offset, count, captives) =>
@@ -697,7 +697,7 @@ static partial class Program
                 count == 8 && buffer[offset + 7] == 3, "door open and locked flags");
             states++;
         };
-        Check(!host.PressDoor(7, 5900) && !guest.PressDoor(200, 5900) &&
+        Check(!host.PressDoor(7, 5900) && !guest.PressDoor(PoseSession.MaxDoors, 5900) &&
             !guest.PressDoor(7,5900,-1) && !guest.PressDoor(7,5900,256) &&
             guest.PressDoor(7, 5900, 1) && !guest.PressDoor(7, 5901), "door role, bounds and cooldown");
         float guestScale = 1, otherScale = 1;

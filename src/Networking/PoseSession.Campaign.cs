@@ -26,7 +26,7 @@ namespace RetubedCoop
         internal static bool ValidStageValue(uint stage)
         {
             uint size = stage >> LevelSizeShift & 31u;
-            return stage >> LevelOptionsShift <= LevelOptionsMask && (size == 0 || (size >= 5 && size <= 30));
+            return stage >> 24 == 0 && ValidRaidBits(stage) && (size == 0 || (size >= 5 && size <= 30));
         }
 
         // Then six bits for the Facility Shuffle options the host turned off.
@@ -72,7 +72,10 @@ namespace RetubedCoop
             RecoveryStage = StageNumber = stage;
             foreach (var route in routes) party.Add(route.Key, route.Value);
             CampaignOptions = options;
+            if (Sandbox || recovery != Guid.Empty) NextRaid = RaidSquads.Off;
+            FormSquads();
             BeginTravel(LocalId, seed, now);
+            NextRaid = RaidSquads.Off;
             TickTravel(now);
         }
 
@@ -171,7 +174,7 @@ namespace RetubedCoop
         {
             // Freeze before the first transmission. A rescue during play affects
             // subsequent stages, never retransmissions or a current-stage rejoin.
-            if (host == null) eligibility = Sandbox ? 0u : (CaptureRoomEligibility?.Invoke() ?? 0u);
+            if (host == null) eligibility = Sandbox ? 0u : NextRaid != RaidSquads.Off ? RaidStage(squads[LocalId]) : (CaptureRoomEligibility?.Invoke() ?? 0u);
             if (!ValidStageValue(eligibility))
                 throw new InvalidOperationException("Unknown campaign room eligibility.");
             RoomEligibility = eligibility;
@@ -211,11 +214,14 @@ namespace RetubedCoop
             Bodies.Clear();
             LocalHealth = null;
             hazardUntil = 0;
+            receivedRaid = false;
+            ExitAlarm = default;
             effectsReceived = false;
             slowReceived = false;
             pings.Clear();
             awaitingPing = false;
             localFrame = default;
+            ResetRest();
         }
 
         public void ConfirmLayout(uint fingerprint)
@@ -295,10 +301,10 @@ namespace RetubedCoop
             return true;
         }
 
-        private void SendTravel(Travel phase, IPEndPoint endpoint)
+        private void SendTravel(Travel phase, IPEndPoint endpoint, ulong member = 0)
         {
             PosePacket.WriteHeader(travel, session, hub, 9, LocalId);
-            PosePacket.Write(travel, 32, (uint)phase | (phase == Travel.Load ? RoomEligibility << EligibilityShift : 0u));
+            PosePacket.Write(travel, 32, (uint)phase | (phase == Travel.Load ? StageFor(member) << EligibilityShift : 0u));
             PosePacket.Write(travel, 36, unchecked((uint)CampaignSeed.Value));
             PosePacket.Write(travel, 40, phase == Travel.Load ? TravelExit : layout);
             PosePacket.Write(travel, 44, CampaignOptions);
@@ -363,7 +369,7 @@ namespace RetubedCoop
                 if (entered.Contains(member.Key)) continue;
                 if (TravelFailed) SendTravel(Travel.Reject, member.Value);
                 else if (Playing) SendTravel(Travel.Play, member.Value);
-                else if (!layouts.ContainsKey(member.Key)) SendTravel(Travel.Load, member.Value);
+                else if (!layouts.ContainsKey(member.Key)) SendTravel(Travel.Load, member.Value, member.Key);
             }
         }
     }

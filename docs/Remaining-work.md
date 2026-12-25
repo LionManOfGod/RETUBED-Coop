@@ -1,4 +1,4 @@
-# LionMan Coop remaining work
+# H3VR2 RETUBED Multiplayer remaining work
 
 The first release targets two friends on separate PCs. Design and test capacity for four. Keep the host in charge of the session, use LAN or private internet rooms without port forwarding, and require no paid server. [Architecture](Architecture.md) describes the protocol and implementation. [README](../README.md) covers installation and lab commands.
 
@@ -17,6 +17,21 @@ Normal play uses each player's own save. Stash withdrawal, trading and
 stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
+
+## Version 0.14.0 (protocol 83)
+
+In the code. Desktop test games passed. Check each one on two PCs with headsets.
+
+| Change | Still to check |
+| --- | --- |
+| Intermission: everybody stays at the scoreboard until the host continues | Reading the scoreboards, walking about, voice, saving and leaving alone |
+| Raid mode, see [Raid mode](Raid-mode.md) | The boss card exit, looting downed players, revives in a squad, coming back after a disconnect, more than two players |
+| Bot squads, see [Raid bots](Raid-bots.md) | Real gunfights with each squad, and frame rate |
+| Leaving a level no longer freezes for about 9 seconds | The black screen in a headset |
+| Name tags, player names and going prone | By eye |
+| Joining while the host is between levels | A slow PC |
+
+Missing: the final scoreboards after an extraction or a wipe still move on by themselves.
 
 ## Known sync gaps
 

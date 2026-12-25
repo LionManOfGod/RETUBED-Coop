@@ -26,9 +26,9 @@ namespace RetubedCoop
         }
         internal static string TrialReach;
 
-        private static ConfigEntry<bool> printGear, customClothes;
+        private static ConfigEntry<bool> printGear, customClothes, nameTags, raidBots;
         private static ConfigEntry<MicMode> microphone;
-        private static ConfigEntry<string> microphoneDevice;
+        private static ConfigEntry<string> microphoneDevice, playerName;
 
         internal static string TrialDevice => microphoneDevice.Value;
         internal static void TrialMicrophone()
@@ -41,13 +41,19 @@ namespace RetubedCoop
         {
             microphone = Config.Bind("Voice", "Microphone", MicMode.HoldLeftStick, "When the other players hear you. AlwaysOn sends only while you speak. The Co-op page of the wrist menu changes this too.");
             microphoneDevice = Config.Bind("Voice", "Microphone device", "", "The microphone to use, by its Windows name. Empty uses the Windows default. The Co-op page of the wrist menu changes this too.");
+            playerName = Config.Bind("Player", "Name", "", "What the other players call you. Up to 16 letters, numbers, spaces and - _ . '. Empty shows a player number. The multiplayer screen in the Hub changes this too.");
+            playerName.SettingChanged += (sender, change) => session?.SetName(playerName.Value);
             knockback = Config.Bind("Knockback", "Knockback", true, "Punches and melee weapons knock you back, from the other player and from enemies.");
             comfort = Config.Bind("Knockback", "Comfort vignette", false, "Darkens the edges of your view while you are knocked back or pushed. For motion sickness.");
             printGear = Config.Bind("Looks", "Use outfit on rigs and backpacks", true, "Prints the pictures of a player's outfit on their chest rig and backpack too. Only you see the difference. The Co-op page of the wrist menu changes this too.");
             customClothes = Config.Bind("Looks", "Show custom clothes", true, "Shows the pictures that players put on their own clothes. Off shows everybody in the game's clothes. The Co-op page of the wrist menu changes this too.");
+            raidBots = Config.Bind("Raid", "Bots", true, "When you host a raid, squads of bots start where no player does. The multiplayer screen in the Hub changes this too.");
+            nameTags = Config.Bind("Looks", "Name tags", true, "Shows the other players' names in green on their foreheads. The Co-op page of the wrist menu changes this too.");
             // The old name was saved as off in everybody's settings.
             friendlyMelee = Config.Bind("Knockback", "Players hurt each other in melee", true, "The other players' punches, blades and blows with a gun hurt you.");
-            OptionsPage.Open(microphone, ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes));
+            OptionsPage.Open(microphone, ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes), ("Name tags", nameTags));
+            PlayerView.Tags = nameTags.Value;
+            nameTags.SettingChanged += (sender, change) => PlayerView.Tags = nameTags.Value;
             Clothes.Shown = customClothes.Value;
             customClothes.SettingChanged += (sender, change) => Clothes.Shown = customClothes.Value;
             PlayerView.PrintGear = printGear.Value;

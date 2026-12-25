@@ -15,7 +15,7 @@ $proof = Join-Path $folder 'Proof.ps1'
 $profileId = [guid]::NewGuid()
 $generate = '[Campaign] Generated seed=-2000510018 level=UpperReach rooms=24 layout=6B28D79E'
 $hash = '0123456789ABCDEF' * 4
-$info = '[Info   :LionMan Coop]'
+$info = '[Info   :Multiplayer by LionManOfGod]'
 $hostLines = @(
     "[Recomp] user data folder (-recomp-userdata): $folder/PairHost/profiles/$profileId"
     '[Trade] PASS reopened both accounts and matched all three weapon parts'
@@ -123,7 +123,7 @@ function Test-ParkedEvidence {
     $paths = foreach ($i in 0..2) {
         $file = Join-Path $folder "player_$i.log"
         $lines = @(
-            if ($i -ne $OmitPlugin) { '[Info   :   BepInEx] Loading [LionMan Coop 0.1.0]' }
+            if ($i -ne $OmitPlugin) { '[Info   :   BepInEx] Loading [Multiplayer by LionManOfGod 0.1.0]' }
             $samples[$i]
             if (!$i -and $Late -and $Private) { $Private }
             '[PortTest] gap coverage final: fixture'
@@ -273,7 +273,7 @@ if (!$TradeExtract -and $PSBoundParameters.ContainsKey('TradeSeed')) { throw 'Un
     }
     Test-ParkedEvidence $invalid -Late -Crash
     Test-ParkedEvidence $invalid -Late -WrongLog
-    Test-ParkedEvidence $invalid -Late -Reader ($lateReader + '[Error  :LionMan Coop] failed')
+    Test-ParkedEvidence $invalid -Late -Reader ($lateReader + '[Error  :Multiplayer by LionManOfGod] failed')
     Test-ParkedEvidence 'Late trade requires one live host' -Late -Overlap
     Test-ParkedEvidence 'Late trade requires one live host' -Late -ExpiredHost
     Test-ParkedEvidence 'Late trade requires one live host' -Late -StaleSummary

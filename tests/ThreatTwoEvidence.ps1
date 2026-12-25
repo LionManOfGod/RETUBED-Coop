@@ -44,7 +44,7 @@ try {
     $checkpoint = "$slot/WorkOrders.json.gz"
     $hostLog = Join-Path ([IO.Directory]::CreateDirectory("$lab/PairHost/logs").FullName) 'player_20261221_120000.log'
     $guestLog = Join-Path ([IO.Directory]::CreateDirectory("$lab/PairGuest/logs").FullName) 'player_20261221_120012.log'
-    $end = '[Info   :LionMan Coop] [Delivery] PASS threat Hub complete'
+    $end = '[Info   :Multiplayer by LionManOfGod] [Delivery] PASS threat Hub complete'
     $hostLines = @(
         '[Delivery] PASS TA2 partial pistol=17 held shotgun=28 progress=1/0 unpaid'
         '[Delivery] PASS TA2 repeat negative spare=39 held shotgun=28'

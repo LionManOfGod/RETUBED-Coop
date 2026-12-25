@@ -34,7 +34,11 @@ namespace RetubedCoop
         private void SendPing(WorldPing ping)
         {
             ping.Encode(pingBuffer, session, room);
-            if (host == null) Broadcast(pingBuffer, 0, WorldPing.Size);
+            if (host == null)
+            {
+                foreach (var route in routes)
+                    if (SameSquad(route.Key, ping.Player)) Send(pingBuffer, route.Value, WorldPing.Size);
+            }
             else Send(pingBuffer, host, WorldPing.Size);
         }
 
@@ -63,6 +67,7 @@ namespace RetubedCoop
                 }
                 track.LastPing = ping.Sequence;
                 track.PingAt = now;
+                if (!Teammate(ping.Player)) return true;
             }
             pings[ping.Player] = new ActivePing(ping, now);
             return true;

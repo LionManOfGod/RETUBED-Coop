@@ -47,6 +47,8 @@ namespace RetubedCoop
         internal int VisibleCount => Count - GridCount - LooseCount;
         internal bool Loose(int index) => index >= Count-LooseCount && index < Count;
         public float Height;
+        // A headset on the floor.
+        internal const float Lowest = .05f;
         public readonly TrackedPose[][] Hands = { new TrackedPose[Fingers+1], new TrackedPose[Fingers+1] };
         public readonly uint[] Sequence = new uint[3];
         public readonly bool[] Seen = new bool[3];
@@ -175,7 +177,7 @@ namespace RetubedCoop
                 int left = (int)((counts >> 21) & 31), right = (int)(counts >> 26);
                 if (left == 1 || right == 1 || hidden+loose+left+right > n) return false;
                 int end = Header + n * 36;
-                if (!(height >= .2f && height <= 3f) || n > Capacity || fitted > MaxFittings ||
+                if (!(height >= Lowest && height <= 3f) || n > Capacity || fitted > MaxFittings ||
                     length != end + fitted * FittingSize) return false;
                 // Two fixed bits above the pocket range refer to a drawn tether
                 // in the left or right hand. Unused pocket indices remain invalid.

@@ -83,6 +83,8 @@ namespace RetubedCoop
         {
             if (menuBoard == null || !CampaignEnabled || CampaignSeed.HasValue || Returning || HubClosed)
                 throw new InvalidOperationException("Guest Hub closed during shop synchronization.");
+            // The host answers from a loading screen or a scoreboard. There is no shop to show yet.
+            if (host != null && tracks.Count == 0 && Joining == JoinAnswer.Loading && now - JoiningAt < 5000) menuBoard.Wait(now);
             return menuBoard.Ready(now,tracks.ContainsKey(menuBoard.Owner));
         }
 
@@ -104,6 +106,8 @@ namespace RetubedCoop
 
             private long? started, hostPose;
             private long updated;
+
+            internal void Wait(long now) { if (!opened) started = now; }
 
             internal bool Bind(ulong owner)
             {

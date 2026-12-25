@@ -1,0 +1,205 @@
+using System.Collections.Generic;
+using System.Linq;
+using Footlong;
+using Footlong.AI;
+using TMPro;
+using Unity.Entities;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    // Host rules of a raid that need everybody's health, and what a raid shows.
+    public sealed partial class PresencePlugin
+    {
+        private const int MarkMs = 120000, RaidHealAfterMs = 1000;
+        private const float RaidHealPercent = 1, RaidHealUpTo = .5f;
+        // Who hurt somebody of which squad, and until when that marks them.
+        private readonly Dictionary<(ulong By, int Squad), long> grudges = new Dictionary<(ulong, int), long>();
+        private readonly Dictionary<Squad.Member, (float Health, long At)> raidHurt = new Dictionary<Squad.Member, (float, long)>();
+        private bool hostOut, hostExtracted, raidBound;
+        // After a raid the host may play on for a long time before the Hub opens again.
+        private const long RaidWaitMs = 3600000;
+        private bool waitingForRaid;
+
+        private ulong PlayerOf(Entity entity)
+        {
+            if (player && entity == player.AIEntity) return session.LocalId;
+            foreach (var pair in targets) if (pair.Value.Id == entity) return pair.Key;
+            return 0;
+        }
+
+        private void BindRaid()
+        {
+            if (raidBound || session == null) return;
+            raidBound = true;
+            session.RaiderLeft += OnRaiderLeft;
+            session.RaidHostile = Hostile;
+            RaidMode.IsPlayer = entity => session != null && PlayerOf(entity) != 0;
+            RaidBots.Preys = RaidPreys;
+            RaidBots.Share = item => { if (item) shared?.Register(item, true); };
+            squad.SameSide = null;
+        }
+
+        private void LeaveRaid()
+        {
+            if (!raidBound) return;
+            raidBound = hostOut = hostExtracted = false;
+            session.RaiderLeft -= OnRaiderLeft;
+            session.RaidHostile = null;
+            RaidMode.IsPlayer = null;
+            RaidBots.Share = null;
+            RaidBots.Preys = null;
+            foreach (var tag in botTags.Values) tag.Dispose();
+            botTags.Clear();
+            grudges.Clear();
+            raidHurt.Clear();
+            if (raidNote) Destroy(raidNote.transform.parent.gameObject);
+            raidNote = null;
+        }
+
+        // Host: a player hurt another one.
+        private void Grudge(ulong victim, Entity attacker)
+        {
+            if (guest || session?.Raid != true) return;
+            ulong by = PlayerOf(attacker);
+            if (by == 0) foreach (var bots in campaign.Raid.Bots) bots.Mark(attacker, session.SquadOf(victim));
+            if (by == 0 || session.SameSquad(by, victim)) return;
+            grudges[(by, session.SquadOf(victim))] = clock.ElapsedMilliseconds + MarkMs;
+        }
+
+        private bool Hostile(ulong viewer, ulong other) =>
+            grudges.TryGetValue((other, session.SquadOf(viewer)), out long until) && clock.ElapsedMilliseconds < until;
+
+        private Color32 TagColor(ulong id)
+        {
+            if (!session.Raid || session.Teammate(id)) return NameTag.Squad;
+            bool marked = guest ? (session.MarkOf(id) & PoseSession.RaidMark.Hostile) != 0 : Hostile(session.LocalId, id);
+            return marked ? NameTag.Marked : NameTag.Enemy;
+        }
+
+        private readonly Dictionary<RaidBots.Bot, BotTag> botTags = new Dictionary<RaidBots.Bot, BotTag>();
+        internal int BotTagsShown;
+        private void ShowBotTags()
+        {
+            BotTagsShown = 0;
+            if (!session.Raid || !session.Playing || !player || !player.Head) return;
+            var eye = player.Head.position;
+            if (guest)
+            {
+                if (enemies == null) return;
+                foreach (var view in enemies.Bots)
+                {
+                    view.ShowTag(eye, (view.BotLook >> (8 + session.OwnSquad) & 1) != 0 ? NameTag.Marked : NameTag.Enemy);
+                    if (view.Tagged) BotTagsShown++;
+                }
+                return;
+            }
+            if (campaign == null) return;
+            foreach (var bot in campaign.Raid.Bots.SelectMany(b => b.Members))
+            {
+                botTags.TryGetValue(bot, out var tag);
+                if (!bot.Alive || !bot.Body.isActiveAndEnabled) { tag?.Hide(); continue; }
+                if (tag == null) botTags[bot] = tag = new BotTag();
+                var body = bot.Body.body;
+                var head = body.links[3].transform;
+                tag.Show(head, body.skeleton, body.GetComponentsInChildren<SosigSkinner>(true)[0].Renderer, 1, () => body.wearing.Where(w => w && w.hardAttaches != null)
+                    .SelectMany(w => w.hardAttaches).Where(p => p.attachObject && (int)p.link == 3).SelectMany(p => p.attachObject.GetComponentsInChildren<Renderer>()),
+                    bot.Name, eye, (bot.Look >> (8 + session.OwnSquad) & 1) != 0 ? NameTag.Marked : NameTag.Enemy);
+                if (tag.Shown) BotTagsShown++;
+            }
+        }
+
+        private bool GotOut(ulong id) => session.Raid && (session.MarkOf(id) & PoseSession.RaidMark.Extracted) != 0;
+
+        private void OnRaiderLeft(ulong id)
+        {
+            Debug.Log($"[Raid] Player {id} got out.");
+            if (id != session.LocalId) return;
+            hostOut = hostExtracted = true;
+            session.MarkOwn(PoseSession.RaidMark.Extracted);
+            local.Retire();
+            Forget(id);
+        }
+
+        // Host, every frame. True once the raid is over.
+        private bool TickRaid(long now)
+        {
+            if (guest || !session.Raid || !session.Playing) return false;
+            squad.SameSide = session.SameSquad;
+            foreach (var pair in targets)
+                if (pair.Value.Member.Phase == Life.Out && !session.Released(pair.Key) && session.ReleaseRaider(pair.Key, false, now))
+                    Debug.Log($"[Raid] Player {pair.Key} is dead.");
+            if (!hostOut && local.Phase == Life.Out)
+            {
+                hostOut = true;
+                session.MarkOwn(PoseSession.RaidMark.Dead);
+                Debug.Log("[Raid] The host is dead and waits for the others.");
+            }
+            // A player who lost the connection may come back while others still play.
+            // Alone, the body would keep the raid open forever.
+            if (!hostOut || session.StillInRaid.Any(id => !session.Parked(id)) || session.ReleasesPending(now)) return false;
+            Debug.Log("[Raid] Everybody has left.");
+            return session.EndRaid(now, hostExtracted);
+        }
+
+        private void MendRaider(Squad.Member member, long now)
+        {
+            if (!raidHurt.TryGetValue(member, out var last) || member.Health < last.Health - .01f) last.At = now;
+            last.Health = member.Health;
+            raidHurt[member] = last;
+            Mend(member, now - last.At >= RaidHealAfterMs ? RaidHealPercent : 0, RaidHealUpTo);
+        }
+
+        // Where players are who can still see something.
+        private IEnumerable<RaidBots.Prey> RaidPreys()
+        {
+            if (!hostExtracted && player && player.Head && local.Phase == Life.Standing)
+                yield return new RaidBots.Prey { Eye = player.Head.position, Look = player.Head.forward, Weak = local.Health < local.Maximum * .6f || !player.LeftInteractionHand.IsHoldingSomething && !player.RightInteractionHand.IsHoldingSomething };
+            foreach (var pair in targets)
+                if (!session.Released(pair.Key) && pair.Value.Member.Phase == Life.Standing && session.Tracks.TryGetValue(pair.Key, out var track))
+                {
+                    var head = track.Latest.Head;
+                    yield return new RaidBots.Prey { Eye = pair.Value.HeadPosition, Look = new Quaternion(head.Qx, head.Qy, head.Qz, head.Qw) * Vector3.forward, Weak = pair.Value.Member.Health < pair.Value.Member.Maximum * .6f };
+                }
+        }
+
+        private IEnumerable<Vector3> RaidEyes()
+        {
+            if (!hostExtracted && player && player.Head) yield return player.Head.position;
+            foreach (var pair in targets)
+                if (!session.Released(pair.Key)) yield return pair.Value.HeadPosition;
+        }
+
+        private TextMeshProUGUI raidNote;
+        private void ShowRaidNote()
+        {
+            string text = "";
+            if (session.Raid && session.Playing)
+            {
+                if (hostOut) text = (hostExtracted ? "You got out." : "You are dead.") + "\nThe raid ends when everyone else has left.";
+                else if (session.ExitAlarm.State == 1) text = $"The last exit opens in {(session.ExitAlarm.Remaining + 999) / 1000}";
+            }
+            if (text == "") { if (raidNote && raidNote.enabled) raidNote.enabled = false; return; }
+            if (!player || !player.Head) return;
+            if (!raidNote)
+            {
+                var board = new GameObject("Co-op raid note", typeof(RectTransform), typeof(Canvas));
+                board.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+                board.transform.localScale = Vector3.one * .0011f;
+                raidNote = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+                raidNote.rectTransform.SetParent(board.transform, false);
+                raidNote.rectTransform.sizeDelta = new Vector2(620, 120);
+                raidNote.alignment = TextAlignmentOptions.Center;
+                raidNote.fontSize = 34;
+            }
+            raidNote.enabled = true;
+            if (raidNote.text != text) raidNote.text = text;
+            var head = player.Head;
+            var place = raidNote.transform.parent;
+            var ahead = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
+            if (ahead == Vector3.zero) return;
+            place.position = Vector3.Lerp(place.position, head.position + ahead * 1.3f + Vector3.up * .32f, (place.position - head.position).sqrMagnitude > 9 ? 1 : 1 - Mathf.Exp(-6 * Time.unscaledDeltaTime));
+            place.rotation = Quaternion.LookRotation(place.position - head.position);
+        }
+    }
+}

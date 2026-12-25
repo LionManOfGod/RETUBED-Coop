@@ -62,6 +62,13 @@ namespace RetubedCoop
             return HubStation.RefuseReward;
         }
 
+        private int nameKey;
+        private bool nameSeen;
+        private System.Threading.Tasks.Task<string> friendTrial;
+        // Al 7, with one letter too many taken back.
+        private static readonly int[] NameKeys = { HubStation.Name, HubStation.ClearName, HubStation.KeyFor('A'), HubStation.KeyFor('L'), HubStation.KeyFor('Z'),
+            HubStation.DeleteKey, HubStation.SpaceKey, HubStation.KeyFor('7'), HubStation.SaveName };
+
         private int OwnTrialPress(long now)
         {
             if (LateTrial) return LatePress(now);
@@ -83,6 +90,43 @@ namespace RetubedCoop
                 StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.15f, station.Panel, "network-tailscale.png");
                 return -1;
             }
+            if (NetworkTrial && nameKey < NameKeys.Length)
+            {
+                Config.SaveOnConfigSet = false;
+                if (nameKey == NameKeys.Length-1)
+                    StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.15f, station.Panel, "name.png");
+                return NameKeys[nameKey++];
+            }
+            if (NetworkTrial && friendTrial == null)
+            {
+                string file = System.IO.Path.Combine(profileFolder ?? CampaignFolder(), "friend-trial-" + Guid.NewGuid().ToString("N"));
+                friendTrial = System.Threading.Tasks.Task.Run(() =>
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var exchange = RoomExchange.Random(64);
+                    string code;
+                    using (var made = FriendIdentity.Open(file)) code = made.Code;
+                    long create = clock.ElapsedMilliseconds;
+                    using (var kept = FriendIdentity.Open(file))
+                    {
+                        if (kept.Code != code || !FriendIdentity.Verify(kept.Public, "guest", exchange, kept.Sign("guest", exchange)) ||
+                            FriendIdentity.Verify(kept.Public, "host", exchange, kept.Sign("guest", exchange)))
+                            throw new InvalidOperationException("Friend key does not work here.");
+                    }
+                    System.IO.File.Delete(file);
+                    return $"make={create}ms use={clock.ElapsedMilliseconds - create}ms";
+                });
+            }
+            if (NetworkTrial && !friendTrial.IsCompleted) return -1;
+            if (NetworkTrial && !nameSeen)
+            {
+                nameSeen = true;
+                if (playerName.Value != "Al 7") throw new InvalidOperationException("Typed name is " + playerName.Value);
+                StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.15f, station.Panel, "name-front.png");
+                Debug.Log("[OwnTrial] PASS solo types a name");
+                Debug.Log("[OwnTrial] PASS solo makes a friend code: " + friendTrial.Result);
+                return -1;
+            }
             if (ownTrial == "host" || AloneTrial) return ownStep == 0 ? HubStation.Host : -1;
             if (ownStep == 5) return -1;
             if (now < ownAt) return -1;
@@ -101,6 +145,7 @@ namespace RetubedCoop
 
         private void UpdateOwnTrial(long now)
         {
+            if (raidTrial != null && ownTrial != null) { if (session != null) UpdateRaidTrial(now); return; }
             if (LateTrial) { if (session != null) UpdateLateTrial(now); return; }
             if (AloneTrial && session != null) { UpdateAloneTrial(now); return; }
             if (ownTrial == "leaver-guest") return;

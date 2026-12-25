@@ -25,7 +25,7 @@ try {
     $response = Join-Path $output 'compile.rsp'
     # The guide's shirt and his recordings travel inside the plugin.
     # A private folder can add files or replace them by name. Nothing from it belongs in a release.
-    $folders = @("$project\assets\guide","$project\assets\clothes") + @($env:RETUBED_COOP_EXTRA | Where-Object { $_ })
+    $folders = @("$project\assets\guide","$project\assets\clothes","$project\assets\bots") + @($env:RETUBED_COOP_EXTRA | Where-Object { $_ })
     if ($env:RETUBED_COOP_EXTRA) { Write-Warning "Private build with files from $env:RETUBED_COOP_EXTRA. Do not publish it." }
     $files = @{}
     Get-ChildItem $folders -File | Where-Object Extension -in '.png','.wav','.txt' | ForEach-Object { $files[$_.Name] = $_ }

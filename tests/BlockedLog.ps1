@@ -5,7 +5,7 @@ function Assert-BlockedLog([string]$Role,[string[]]$Lines,[uint32]$Coin,[uint32]
     if (!$Coin -or !$Product -or $Role -cnotin 'Host','Guest' -or $profiles.Count -ne 1 -or
         $profiles[0] -cnotmatch '^\[Recomp\] user data folder \(-recomp-userdata\): (.+)$' -or
         $events.Count -lt 1 -or $events[0] -cnotmatch '^\[ATM\] Handoff slot=\(.+\) outlet=\(.+\)$' -or
-        ($Lines -match '^\[(Error|Fatal)\s*:\s*LionMan Coop\]|^\w[\w.]*Exception:|^\[Campaign\] Generated')) {
+        ($Lines -match '^\[(Error|Fatal)\s*:\s*Multiplayer by LionManOfGod\]|^\w[\w.]*Exception:|^\[Campaign\] Generated')) {
         throw "Invalid blocked ATM session for $Role."
     }
     $expected = @(
@@ -28,7 +28,7 @@ function Assert-BlockedLog([string]$Role,[string[]]$Lines,[uint32]$Coin,[uint32]
             '[ATM] Guest grabbed host payout.'
             "[ATM] PASS held blocked coin id=$Coin content=$Product hand=Right balance=0"
         }
-        '[Info   :LionMan Coop] [Store] PASS purchase restart read'
+        '[Info   :Multiplayer by LionManOfGod] [Store] PASS purchase restart read'
     )
     if (($events -join [char]10) -cne ($expected -join [char]10)) { throw "Wrong $Role blocked ATM trace." }
 }

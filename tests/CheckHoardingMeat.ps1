@@ -89,7 +89,7 @@ function Read-HoardingProof([string]$Role,[string]$Rescued,[string]$Profile,[has
     $lines = @(Get-Content -LiteralPath $path)
     $paths = @($lines -cmatch '^\[Recomp\] user data folder ')
     if ($paths.Count -ne 1 -or $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $Profile" -or
-        ($lines -match '^\[(Error|Fatal)\s*:\s*(LionMan Coop|Facility Shuffle)\]|^\w[\w.]*Exception:')) {
+        ($lines -match '^\[(Error|Fatal)\s*:\s*(Multiplayer by LionManOfGod|Facility Shuffle)\]|^\w[\w.]*Exception:')) {
         throw "Invalid Hoarding Meat profile or plugin failure for $Role."
     }
     $flag = if ($Rescued -eq $Role) { 2 } else { 1 }

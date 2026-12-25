@@ -175,7 +175,7 @@ namespace RetubedCoop
                 wall.enabled = false;
                 Physics.SyncTransforms();
                 blast.Explode();
-                float expected = 3 * Player.PlayerDamageScale * (1-target.Resistance);
+                float expected = RemoteTarget.NativeScale * (1-target.Resistance);
                 if (target.HitCount != hits+1 || target.LastAttacker != player.AIEntity ||
                     Mathf.Abs(before-target.Health-expected) > .001f || host != player.CurrentHealth)
                     throw new InvalidOperationException($"Unexpected blast damage {before-target.Health}, expected {expected}.");
@@ -207,7 +207,7 @@ namespace RetubedCoop
                 native.MeleeHit(new DamageSummary { collider = hit, position = hit.bounds.center + hit.transform.forward*.1f,
                     amount = 10, source = source });
                 var loss = before - target.Health;
-                if (!(loss > 0 && loss < 10)) throw new InvalidOperationException($"Unexpected protected melee loss {loss}.");
+                if (!(loss > 0 && loss < 10 * RemoteTarget.NativeScale)) throw new InvalidOperationException($"Unexpected protected melee loss {loss}.");
                 Debug.Log($"[Armor] PASS guest torso melee reduced from 10 to {loss}.");
                 foreach (var hand in new[]{target.LeftBox,target.RightBox})
                 {
@@ -216,12 +216,12 @@ namespace RetubedCoop
                         amount = 2, source = source };
                     var box = hand.Collider.GetComponent<PlayerHitbox>();
                     box.MeleeHit(contact);
-                    if (Mathf.Abs(before - target.Health - 2) > .001f) throw new InvalidOperationException("Hand melee damage mismatch.");
+                    if (Mathf.Abs(before - target.Health - 2 * RemoteTarget.NativeScale) > .001f) throw new InvalidOperationException("Hand melee damage mismatch.");
                     source.entity = target.Id;
                     contact.source = source;
                     box.MeleeHit(contact);
                     source.entity = observer.AIEntity;
-                    if (Mathf.Abs(before - target.Health - 2) > .001f || player.CurrentHealth != hostHp)
+                    if (Mathf.Abs(before - target.Health - 2 * RemoteTarget.NativeScale) > .001f || player.CurrentHealth != hostHp)
                         throw new InvalidOperationException("Self-hit or host health changed.");
                 }
                 Debug.Log("[Armor] PASS both guest hands and melee ownership.");

@@ -45,7 +45,7 @@ namespace RetubedCoop
 
         private void SimulateBody(ulong id, Squad.Member member, long now)
         {
-            if (member.Phase == Life.Standing || !member.Pose.Head.IsValid)
+            if (member.Phase == Life.Standing || !member.Pose.Head.IsValid || id == session.LocalId && hostExtracted)
             {
                 Forget(id);
                 member.Body = null;

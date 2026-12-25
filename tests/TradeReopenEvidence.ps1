@@ -94,8 +94,8 @@ try {
         $log = Join-Path $logs 'player_fixture.log'
         $clean = @($log,'exceptions: 0 (0 distinct)','no crash')
         $path = "[Recomp] user data folder (-recomp-userdata): $(Join-Path $pair "profiles\$session")"
-        $proof = "[Info   :LionMan Coop] $expected"
-        $pass = '[Info   :LionMan Coop] [Orders] PASS payout restart audit'
+        $proof = "[Info   :Multiplayer by LionManOfGod] $expected"
+        $pass = '[Info   :Multiplayer by LionManOfGod] [Orders] PASS payout restart audit'
         $end = '[PortTest] gap coverage final: 0 sites, 0 hits'
         $ok = @($path,$proof,$pass,$end)
         $wrongProfile = "Wrong $role reopen profile."
@@ -107,7 +107,7 @@ try {
         Test-AuditCase $ok $unclean @($log,'exceptions: 1 (1 distinct)','no crash')
         Test-AuditCase $ok $unclean @($log,$clean[1],'crash')
         Test-AuditCase ($ok + 'System.InvalidOperationException: fixture') $unclean
-        Test-AuditCase ($ok + '[Error  :LionMan Coop] fixture') $unclean
+        Test-AuditCase ($ok + '[Error  :Multiplayer by LionManOfGod] fixture') $unclean
         Test-AuditCase ($ok + '[Campaign] Generated seed=1') $unclean
         Test-AuditCase $ok[0..2] $unclean
         foreach ($other in @(

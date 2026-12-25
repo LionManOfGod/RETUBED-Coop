@@ -1,11 +1,12 @@
-# LionMan Coop
+# H3VR2 RETUBED Multiplayer
 
 Play [RETUBED](https://github.com/TimBuckrue/RETUBED) in VR with a friend.
 Meet in the Hub, gear up together and follow the host into a facility.
 Each player uses their own save and wallet. You can see each other's
 equipment, share supported weapons and use proximity voice and pings.
 
-**Unofficial.** Made by LionManOfGod. Not part of RETUBED or endorsed by its author.
+**Unofficial.** Made by LionManOfGod. The launcher and the mod browser call it *Multiplayer by LionManOfGod*.
+Before 0.14.0 it was LionMan Coop. Not part of RETUBED or endorsed by its author.
 
 > **Only play with people you trust.** The host runs the shared game and
 > decides what guests earn. Your own game [limits what a host can do to your
@@ -93,12 +94,12 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
-the same version of LionMan Coop and Facility Shuffle can connect.
-Version 0.13.0 uses network protocol 82.
+the same version of this mod and Facility Shuffle can connect.
+Version 0.14.0 uses network protocol 83.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.13.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.14.0. They still need checking on two headset PCs.
 
 - **No pausing** — In a room, the menu opens while the game keeps running, and you keep
   what you hold. Free a hand to point at the menu.
@@ -106,6 +107,9 @@ These came with versions 0.8.0 to 0.13.0. They still need checking on two headse
   in the normal game, and the guest can catch it again.
 - **Fighting** — A guest's punches and melee weapons hit enemies, and leaning on an enemy
   pushes it.
+- **Between levels** — Everybody stays at the scoreboard until the host presses **Continue**, which counts
+  down from 5 for all of you. Walk around, talk and read everybody's scoreboard. Anyone can save and
+  leave there while the others go on. If the host leaves, a guest can continue alone. The final scoreboard still moves on by itself.
 - **Bodies** — Players bump into each other. A downed player sees their own body on the ground.
 - **Carrying and waking** — Grab a downed teammate as you would an enemy, with one hand or both, to drag, lift or throw them. Blunt hits wake
   them: a few swings with a hammer or a gun, or more with your fists. Blades do not help.
@@ -121,6 +125,9 @@ These came with versions 0.8.0 to 0.13.0. They still need checking on two headse
   and your shirt shows them to everybody, and to you in a mirror. The folder has templates to draw
   on and a short guide. Changes show within seconds. The pictures also go on your chest rig and
   backpack. Optional `rig.png` and `backpack.png` replace them there.
+- **Name tags** — Teammates have their name in green on their forehead. Turn it off in the
+  options or on the wrist menu's **Co-op** tab.
+- **Going prone** — Get low and your body lies down. Roll on your side or back to reach your gear.
 - **Other people's clothes** — On the wrist menu's **Co-op** tab, put one player in the default
   outfit, turn all custom clothes off, or stop outfits from showing on rigs and backpacks. It
   only changes what you see.
@@ -1244,6 +1251,36 @@ places a mint diamond for a location. The left places an orange warning
 triangle for danger. If the ray misses, the marker appears 12 metres ahead.
 A new ping replaces your previous one. Pings last six seconds and work
 while downed. These gestures still need a headset check.
+
+## Raids (early test)
+
+The host opens the shooting range page on the Hub's multiplayer screen and presses **Start raid**. One large
+map joins three facilities, with better loot deeper in. The button beside it puts you in one squad, in pairs or
+each alone. Players in other squads are enemies. Get out through any of three exits: a hidden one, one
+opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each player leaves on their own.
+
+- **Rules** — Enemies are on Normal. Damage to players is 35%, with full damage for shots to the
+  head by other players. Health comes back at 1% a second, up to half. Loot is limited. Terminals give frangible rounds,
+  except for small derringers.
+- **Bots** — Up to two squads of bots start where no player does. **Bots: on** beside the raid buttons turns
+  them off. They carry real guns with that gun's own fire rate, bullet speed, magazine and sound, and drop them when they fall.
+  - *Timmies*: three or four in yellow shirts. Full-auto, terrible aim, easily scared.
+  - *Wardens*: three. Slow, quiet, short aimed bursts.
+  - *Breakers*: three. Straight through the door together.
+  - *Magpies*: two. Nervous, and hard to pin down.
+  - *Stalker*: alone. Follows you out of sight, strikes from behind and runs when you look at it.
+- **Name tags** — Orange for enemies, red for whoever hurt your squad in the last two minutes.
+- **Limits** — Up to four players. If the host quits, the raid ends. Bots do not loot or use exits yet. So far raids have only
+  been tested on a desktop with two copies of the game.
+
+## Your name
+
+Press **Set name** on the multiplayer screen in the Hub, type a name and press
+**Save**. You can change it before or after joining a room. The other players see
+it on the **Co-op** tab of their wrist menu. Names have up to 16 letters, numbers,
+spaces and `- _ . '`. Without one you show as a player number. If two
+players in a room pick the same or a look-alike name, one of them gets a number, such as `Jo (2)`. Your name is sent to
+the players in your room.
 
 ## Proximity voice
 

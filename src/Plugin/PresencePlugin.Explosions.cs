@@ -31,8 +31,7 @@ namespace RetubedCoop
             var damage = fields.Field<Vector2>("damageMinMax").Value;
             bool checkCover = fields.Field<bool>("raycastLineOfSight").Value;
             var attacker = fields.Field<DamageSource>("damageSource").Value.entity;
-            float scale = fields.Field<float>("playerDamageScale").Value * Player.PlayerDamageScale;
-            if (!Singleton<Platform>.I.IsDevice) scale *= 3;
+            float scale = fields.Field<float>("playerDamageScale").Value * RemoteTarget.NativeScale;
             foreach (var pair in targets)
             {
                 var target = pair.Value;

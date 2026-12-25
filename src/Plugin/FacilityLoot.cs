@@ -84,7 +84,7 @@ namespace RetubedCoop
 
         public void Bind(SharedItems shared, bool guest)
         {
-            if (drops.Count > 480) throw new System.InvalidOperationException("Facility loot exceeds capacity.");
+            if (drops.Count > (RaidMode.Active ? 1984 : 480)) throw new System.InvalidOperationException("Facility loot exceeds capacity.");
             foreach (var item in drops)
             {
                 if (!item || item.IsBeingHeld)

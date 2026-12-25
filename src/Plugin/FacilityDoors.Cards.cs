@@ -30,17 +30,13 @@ namespace RetubedCoop
         private void IndexReaders(Action<int> add)
         {
             readers = Object.FindObjectsByType<SecCardSlot>(FindObjectsSortMode.None)
-                .OrderBy(r => r.transform.position.x).ThenBy(r => r.transform.position.y)
-                .ThenBy(r => r.transform.position.z).ThenBy(r => r.transform.eulerAngles.y).ToArray();
+                .OrderBy(r => Spot(r.transform)).ThenBy(r => r.transform.position.x).ThenBy(r => r.transform.position.y)
+                .ThenBy(r => r.transform.position.z).ToArray();
             if (readers.Length > PoseSession.MaxReaders) throw new InvalidOperationException("Too many card readers.");
             add(readers.Length);
             foreach (var r in readers)
             {
-                var p = r.transform.position;
-                add(Mathf.RoundToInt(p.x*100));
-                add(Mathf.RoundToInt(p.y*100));
-                add(Mathf.RoundToInt(p.z*100));
-                add(Mathf.RoundToInt(r.transform.eulerAngles.y));
+                AddSpot(add, r.transform);
                 var asset = lockAsset.GetValue(r) as SecLockDef;
                 if (asset) foreach (char c in asset.RefId.ToString()) add(c);
             }
