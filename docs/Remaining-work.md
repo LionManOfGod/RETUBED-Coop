@@ -18,6 +18,13 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.21.0 (protocol 90)
+
+| Change | Still to check |
+| --- | --- |
+| Smaller enemy and drone messages | How enemies aim and move in a headset |
+| A guest's own item stays in their hand in a run, whatever the host says | A host that really lies in a run. The Hub has a test for it. |
+
 ## Version 0.20.0 (protocol 89)
 
 In the code. Desktop test games passed.

@@ -67,7 +67,7 @@ Your game, not the host's, writes your save. As a guest:
   a withdrawal or a trade. Any other charge is refused. A host cannot remove materials or XP.
 - **Items you put down can go** — Others can use and keep them. The host's game says when that happened, and
   nothing proves it, so a dishonest host can take what you put down. In the Hub this is only possible with a host you allow:
-  a friend, unless you change **Use dropped items** beside your vendo. In a run, what you put down is always there for everybody. An item in your hand stays.
+  a friend, unless you change **Use dropped items** beside your vendo. In a run, what you put down is always there for everybody. An item of yours stays while it is in your hand.
 - **Get back** — Your save keeps a record of the last 60 items that went this way. Take them again from
   **Get back** in the Hub's co-op settings. If you die in a run, what you put down in it is lost, as usual.
 - **Your stash and vendo** — Whoever you allow can take from your stash and spend your resources on your upgrades or your
@@ -111,11 +111,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.20.0 uses network protocol 89.
+Version 0.21.0 uses network protocol 90.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.20.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.21.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.

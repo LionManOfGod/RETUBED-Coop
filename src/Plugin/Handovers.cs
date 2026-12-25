@@ -571,9 +571,17 @@ namespace RetubedCoop
                 session.CloseLoan(entry.Loan);
                 entry.Loan = Guid.Empty;
                 entry.LooseSince = 0;
+                bool shown = entry.Shown;
                 entry.Shown = false;
                 if (state != LoanState.Settled && entry.Own) { mine.Remove(item); return; }
                 if (state != LoanState.Settled) { entry.Declined = state == LoanState.Refused; return; }
+                // Nobody can have kept what never left this hand. What this player brought stays, whatever the host says.
+                if (item && item.Root.IsBeingHeld && !shown && IsOwn(item.gameObject))
+                {
+                    Debug.LogWarning($"[Loan] The host says {item.name} is gone, but it is in this player's hand. It stays.");
+                    mine.Remove(item);
+                    return;
+                }
                 Record(entry.Sent, item);
                 if (!KeepFalling(item, entry, there, now))
                 {

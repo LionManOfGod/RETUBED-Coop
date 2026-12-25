@@ -2084,6 +2084,11 @@ A hand message packs each finger joint into 10 bytes instead of 28. Fingers that
 `ScreenPointer` gives the mod's screens the raycasters that the game's screens have. The XR toolkit's ray and finger then find
 the buttons, and a click arrives as it does on any Unity button. Trials click through the same raycaster.
 
+## Protocol 90
+
+An enemy message is 236 bytes instead of 308, and a drone message 60 instead of 72. Places keep their full precision. A turn takes
+4 bytes (`PosePacket.WriteWorldPose`) and is exact to about 0.1 degrees. The muzzle keeps full precision because shots start there.
+
 ## Remaining gates
 
 The [prioritized work list](Remaining-work.md) tracks acceptance criteria and release evidence.

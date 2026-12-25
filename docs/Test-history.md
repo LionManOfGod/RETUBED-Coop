@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.21.0, protocol 90 (2026-12-25)
+
+- Unit tests pass, with packed turns in enemy and drone messages.
+- Sharing, lent guns and a raid with bots passed over a simulated network with 50 ms delay, 40 ms jitter and 5 % loss.
+- In that raid the host sent about 140 kB/s in 157 packets/s. With 0.20.0 it sent about 173 kB/s in 194 packets/s.
+- Not tested: a headset, two PCs, three or more players, and a host that lies about an item in a guest's hand in a run.
+
 ## 0.20.0, protocol 89 (2026-12-25)
 
 - Unit tests pass, with new checks of bundled messages and packed finger poses.
