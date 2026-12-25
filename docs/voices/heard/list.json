@@ -1990,5 +1990,421 @@
   "text": "Nope, nope, nope!",
   "by": "",
   "seconds": 4.4
+ },
+ {
+  "who": "magpie-2",
+  "event": "pain",
+  "file": "magpie-2/pain-8208688f99.wav",
+  "text": "Ow! Hey!",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "magpie-2",
+  "event": "pain",
+  "file": "magpie-2/pain-46849b4d4b.wav",
+  "text": "Watch the merchandise!",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "magpie-2",
+  "event": "pain",
+  "file": "magpie-2/pain-d4ac8d9bd8.wav",
+  "text": "(a squeal)",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "magpie-2",
+  "event": "pain",
+  "file": "magpie-2/pain-36f34deb20.wav",
+  "text": "Not my good side!",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "magpie-2",
+  "event": "pain",
+  "file": "magpie-2/pain-be1a887ea5.wav",
+  "text": "Ow! Rude!",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "magpie-2",
+  "event": "pain",
+  "file": "magpie-2/pain-87e4ffead7.wav",
+  "text": "I'm leaking!",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "magpie-2",
+  "event": "death",
+  "file": "magpie-2/death-e8f58e88df.wav",
+  "text": "My loot...",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "death",
+  "file": "magpie-2/death-abbfbc8aa5.wav",
+  "text": "We had... enough...",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "magpie-2",
+  "event": "death",
+  "file": "magpie-2/death-ae3aaa6fe8.wav",
+  "text": "Told you... one room... too many...",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "spotted",
+  "file": "magpie-2/spotted-abfd20aa63.wav",
+  "text": "Company!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "spotted",
+  "file": "magpie-2/spotted-bd7b31b8d2.wav",
+  "text": "He's got nice stuff!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "spotted",
+  "file": "magpie-2/spotted-8e2e69a249.wav",
+  "text": "Somebody's after our loot!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "magpie-2",
+  "event": "fight",
+  "file": "magpie-2/fight-aed6c45b51.wav",
+  "text": "Don't hit his backpack!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "fight",
+  "file": "magpie-2/fight-92c4d39277.wav",
+  "text": "I call the gun!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "fight",
+  "file": "magpie-2/fight-e7fb3a410e.wav",
+  "text": "Just give us your things!",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "magpie-2",
+  "event": "fight",
+  "file": "magpie-2/fight-bd8c8f5ba6.wav",
+  "text": "You go first!",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "magpie-2",
+  "event": "fight",
+  "file": "magpie-2/fight-483737a22f.wav",
+  "text": "This wasn't the plan!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "magpie-2",
+  "event": "friend-down",
+  "file": "magpie-2/friend-down-ffe8afe66e.wav",
+  "text": "More for me... I mean, no!",
+  "by": "",
+  "seconds": 3.6
+ },
+ {
+  "who": "magpie-2",
+  "event": "friend-down",
+  "file": "magpie-2/friend-down-5729c87308.wav",
+  "text": "Partner? Partner!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "friend-down",
+  "file": "magpie-2/friend-down-9aaa84b5fa.wav",
+  "text": "Who gets his half?",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "magpie-2",
+  "event": "run",
+  "file": "magpie-2/run-fa11e8401e.wav",
+  "text": "Time to go!",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "magpie-2",
+  "event": "run",
+  "file": "magpie-2/run-56e1ee8e48.wav",
+  "text": "Leave it! Leave it!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "run",
+  "file": "magpie-2/run-cc8cbd25fb.wav",
+  "text": "I'm too rich to die!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "magpie-2",
+  "event": "run",
+  "file": "magpie-2/run-fdf6e7efc3.wav",
+  "text": "Back to the van!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "wander",
+  "file": "magpie-2/wander-838bb64537.wav",
+  "text": "Ooh, is that worth something?",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "magpie-2",
+  "event": "wander",
+  "file": "magpie-2/wander-bd2d5b3025.wav",
+  "text": "Sixty for me, forty for you.",
+  "by": "",
+  "seconds": 6.8
+ },
+ {
+  "who": "magpie-2",
+  "event": "wander",
+  "file": "magpie-2/wander-9bbd9025c4.wav",
+  "text": "Check behind the crates.",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "magpie-2",
+  "event": "wander",
+  "file": "magpie-2/wander-7cc8cca61b.wav",
+  "text": "One more room. Just one more.",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "magpie-2",
+  "event": "stunned",
+  "file": "magpie-2/stunned-4d704ed292.wav",
+  "text": "I see coins...",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "stunned",
+  "file": "magpie-2/stunned-c65696bfd8.wav",
+  "text": "What day is it?",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "magpie-2",
+  "event": "broken",
+  "file": "magpie-2/broken-ff887bcf5e.wav",
+  "text": "That was expensive!",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "magpie-2",
+  "event": "broken",
+  "file": "magpie-2/broken-95056bf635.wav",
+  "text": "Put it back! Put it back!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "magpie-2",
+  "event": "cut",
+  "file": "magpie-2/cut-62c7b53d49.wav",
+  "text": "Hey! That's stealing... from me!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "cut",
+  "file": "magpie-2/cut-935a2ed235.wav",
+  "text": "Take it out! Take it out!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "magpie-2",
+  "event": "suppressed",
+  "file": "magpie-2/suppressed-cc88c75c9b.wav",
+  "text": "Nothing's worth this!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "magpie-2",
+  "event": "suppressed",
+  "file": "magpie-2/suppressed-84737c9f80.wav",
+  "text": "Heads down!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "suppressed",
+  "file": "magpie-2/suppressed-4da5d864f6.wav",
+  "text": "He's wasting good bullets!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "magpie-2",
+  "event": "reload",
+  "file": "magpie-2/reload-1f137854ee.wav",
+  "text": "That was my good mag!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "magpie-2",
+  "event": "reload",
+  "file": "magpie-2/reload-6df8c1f131.wav",
+  "text": "Cover me, cover me!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "magpie-2",
+  "event": "reload",
+  "file": "magpie-2/reload-40ae9be742.wav",
+  "text": "Reloading, don't look!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "magpie-2",
+  "event": "lost-gun",
+  "file": "magpie-2/lost-gun-ca560cbdab.wav",
+  "text": "That was mine!",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "magpie-2",
+  "event": "lost-gun",
+  "file": "magpie-2/lost-gun-6fd7790003.wav",
+  "text": "Nobody touch that!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "magpie-2",
+  "event": "got-one",
+  "file": "magpie-2/got-one-f16449fc40.wav",
+  "text": "Dibs!",
+  "by": "",
+  "seconds": 0.5
+ },
+ {
+  "who": "magpie-2",
+  "event": "got-one",
+  "file": "magpie-2/got-one-175334e0ff.wav",
+  "text": "Check his pockets!",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "magpie-2",
+  "event": "door",
+  "file": "magpie-2/door-c518945e81.wav",
+  "text": "Shh. I'll listen.",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "magpie-2",
+  "event": "door",
+  "file": "magpie-2/door-dbc7236e6f.wav",
+  "text": "Whatever's in there, I saw it first.",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "magpie-2",
+  "event": "noise",
+  "file": "magpie-2/noise-e2b512023f.wav",
+  "text": "That's not a chest!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "magpie-2",
+  "event": "noise",
+  "file": "magpie-2/noise-5315dde3ce.wav",
+  "text": "Somebody's in there with our stuff!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "magpie-2",
+  "event": "breach",
+  "file": "magpie-2/breach-3550ee6aec.wav",
+  "text": "Grab everything!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "magpie-2",
+  "event": "breach",
+  "file": "magpie-2/breach-39fe4c2177.wav",
+  "text": "In and out, in and out!",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "magpie-2",
+  "event": "clear",
+  "file": "magpie-2/clear-9324c1c889.wav",
+  "text": "Clear. Start looking.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "magpie-2",
+  "event": "clear",
+  "file": "magpie-2/clear-02fe0b91dc.wav",
+  "text": "Finders keepers.",
+  "by": "",
+  "seconds": 1.8
  }
 ]
