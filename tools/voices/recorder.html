@@ -42,7 +42,7 @@ footer>div{max-width:42rem;margin:0 auto;display:flex;gap:.7rem;align-items:cent
 </style>
 <div id="say" role="alert" hidden></div>
 <main id="page"></main>
-<footer id="foot" hidden><div><span id="sum"></span><button id="share" hidden>Share</button><button class="main" id="send">Save file</button></div></footer>
+<footer id="foot" hidden><div><span id="sum"></span><button class="main" id="direct" hidden>Send to PC</button><button id="share" hidden>Share</button><button class="main" id="send">Save file</button></div></footer>
 <script>
 const DATA = /*DATA*/null;
 const RATE = 24000, LONGEST = 20;
@@ -183,9 +183,12 @@ function pack(c) {
 const nameOf = () => { try { return localStorage.getItem('voice-name') || ''; } catch { return ''; } };
 const counted = c => eventsOf(c).reduce((n, e) => n + takesOf(c, e).length, 0);
 
+// A link may name the PC that takes the recordings: ?to=https://... Nothing goes there until somebody taps Send to PC.
+const target = (() => { try { const u = new URL(new URLSearchParams(location.search).get('to')); return u.protocol === 'https:' || u.hostname === '127.0.0.1' ? u.href : null; } catch { return null; } })();
+
 // Browsers inside other apps often cannot save files, and what is recorded there cannot be moved to a real one.
 const inApp = /FBAN|FBAV|FB_IAB|MessengerForiOS|Instagram|Discord|Snapchat|TikTok|musical_ly|Line\/|; wv\)/i.test(navigator.userAgent);
-const warn = () => { if (inApp) page.append($('section', { className: 'event' }, $('h3', { textContent: 'Open this page in Chrome or Safari first' }),
+const warn = () => { if (inApp && !target) page.append($('section', { className: 'event' }, $('h3', { textContent: 'Open this page in Chrome or Safari first' }),
   $('p', { textContent: 'You are inside another app, such as Messenger. You may not be able to save or send your recordings from here. Open the menu in the corner and choose "Open in browser", or copy the address into Chrome or Safari. Then start recording there.' }),
   $('p', { className: 'dim', textContent: 'Already recorded here? Those lines are only in this app. Try Share or Save file before you leave.' }))); };
 
@@ -260,6 +263,18 @@ function booth(c) {
     return file;
   };
   document.getElementById('send').onclick = () => { if (offer()) { link.click(); ready.scrollIntoView({ block: 'center' }); } };
+  const direct = document.getElementById('direct');
+  direct.hidden = !target;
+  document.getElementById('send').className = target ? '' : 'main';
+  direct.onclick = async () => {
+    const file = offer();
+    if (!file) return;
+    direct.disabled = true; direct.textContent = 'Sending...';
+    let sent = false;
+    try { const answer = await fetch(target + '?' + file.name.replace(/\.zip$/, ''), { method: 'POST', body: new Blob([file]) }); sent = answer.ok; } catch { }
+    direct.disabled = false; direct.textContent = sent ? 'Send again' : 'Send to PC';
+    say(sent ? `${c.name} has arrived. Thank you! Recorded other characters too? Open them and send each one.` : 'It did not arrive. The PC may be off. Your recordings are still here, so try again later.');
+  };
   const share = document.getElementById('share'), probe = new File(['x'], 'x.zip', { type: 'application/zip' });
   share.hidden = !(navigator.canShare && navigator.canShare({ files: [probe] }));
   share.onclick = async () => {
