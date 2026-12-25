@@ -1518,5 +1518,461 @@
   "text": "Nobody? Come on!",
   "by": "",
   "seconds": 2.8
+ },
+ {
+  "who": "timmy-4",
+  "event": "pain",
+  "file": "timmy-4/pain-8b14f409ee.wav",
+  "text": "Ow!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-4",
+  "event": "pain",
+  "file": "timmy-4/pain-cba76d50f9.wav",
+  "text": "Ow, ow, ow!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "pain",
+  "file": "timmy-4/pain-0552790a3d.wav",
+  "text": "That really hurt!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-4",
+  "event": "pain",
+  "file": "timmy-4/pain-2b5548c981.wav",
+  "text": "Not the bun!",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "timmy-4",
+  "event": "pain",
+  "file": "timmy-4/pain-b47cefbc4f.wav",
+  "text": "(a yelp)",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "pain",
+  "file": "timmy-4/pain-a99fcb18a8.wav",
+  "text": "I'm hit! I'm hit!",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "pain",
+  "file": "timmy-4/pain-4b9d8187c4.wav",
+  "text": "Oh my gosh hot dog water is coming out of me please stop.",
+  "by": "",
+  "seconds": 3.5
+ },
+ {
+  "who": "timmy-4",
+  "event": "pain",
+  "file": "timmy-4/pain-33ec658703.wav",
+  "text": "😭",
+  "by": "",
+  "seconds": 3.8
+ },
+ {
+  "who": "timmy-4",
+  "event": "pain",
+  "file": "timmy-4/pain-d0b807d06b.wav",
+  "text": "Ow please stop",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "timmy-4",
+  "event": "death",
+  "file": "timmy-4/death-a5160f5fa5.wav",
+  "text": "Tell my mom... I was brave...",
+  "by": "",
+  "seconds": 6.4
+ },
+ {
+  "who": "timmy-4",
+  "event": "death",
+  "file": "timmy-4/death-aafbc69754.wav",
+  "text": "I didn't even want to come...",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "timmy-4",
+  "event": "death",
+  "file": "timmy-4/death-74705f52a5.wav",
+  "text": "(a long, silly death scream)",
+  "by": "",
+  "seconds": 4.8
+ },
+ {
+  "who": "timmy-4",
+  "event": "death",
+  "file": "timmy-4/death-c6b4d11f9c.wav",
+  "text": "Ive always hated handsies",
+  "by": "",
+  "seconds": 3.8
+ },
+ {
+  "who": "timmy-4",
+  "event": "spotted",
+  "file": "timmy-4/spotted-c460f3af05.wav",
+  "text": "There! There! There!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "timmy-4",
+  "event": "spotted",
+  "file": "timmy-4/spotted-6c39fc85f9.wav",
+  "text": "Somebody's here!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "spotted",
+  "file": "timmy-4/spotted-b57a80a03d.wav",
+  "text": "Oh no, a real one!",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "timmy-4",
+  "event": "fight",
+  "file": "timmy-4/fight-aaaaf54273.wav",
+  "text": "Am I hitting anything?",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "fight",
+  "file": "timmy-4/fight-436fc5839f.wav",
+  "text": "Take that! And that!",
+  "by": "",
+  "seconds": 8.6
+ },
+ {
+  "who": "timmy-4",
+  "event": "fight",
+  "file": "timmy-4/fight-cb37503ecd.wav",
+  "text": "Why won't he fall over?",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "fight",
+  "file": "timmy-4/fight-3cf10f8773.wav",
+  "text": "I'm doing it! I'm doing it!",
+  "by": "",
+  "seconds": 4.8
+ },
+ {
+  "who": "timmy-4",
+  "event": "fight",
+  "file": "timmy-4/fight-1125d857eb.wav",
+  "text": "Go away, go away!",
+  "by": "",
+  "seconds": 4.3
+ },
+ {
+  "who": "timmy-4",
+  "event": "friend-down",
+  "file": "timmy-4/friend-down-13af52337a.wav",
+  "text": "Timmy! No!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "friend-down",
+  "file": "timmy-4/friend-down-4ed2027db9.wav",
+  "text": "They got Timmy! The other one!",
+  "by": "",
+  "seconds": 7.3
+ },
+ {
+  "who": "timmy-4",
+  "event": "friend-down",
+  "file": "timmy-4/friend-down-908b84fbe0.wav",
+  "text": "Is he sleeping?",
+  "by": "",
+  "seconds": 5.0
+ },
+ {
+  "who": "timmy-4",
+  "event": "run",
+  "file": "timmy-4/run-4a0a4238ed.wav",
+  "text": "Run! Run! Run!",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "run",
+  "file": "timmy-4/run-caea5d9b20.wav",
+  "text": "Nope, nope, nope!",
+  "by": "",
+  "seconds": 3.4
+ },
+ {
+  "who": "timmy-4",
+  "event": "run",
+  "file": "timmy-4/run-e836957b0f.wav",
+  "text": "Every Timmy for himself!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "timmy-4",
+  "event": "run",
+  "file": "timmy-4/run-e2b3d786a3.wav",
+  "text": "(a long scream while running)",
+  "by": "",
+  "seconds": 6.5
+ },
+ {
+  "who": "timmy-4",
+  "event": "wander",
+  "file": "timmy-4/wander-a9f0a3e95d.wav",
+  "text": "Are we lost? I think we're lost.",
+  "by": "",
+  "seconds": 5.1
+ },
+ {
+  "who": "timmy-4",
+  "event": "wander",
+  "file": "timmy-4/wander-77ae616ccd.wav",
+  "text": "Does anybody else smell mustard?",
+  "by": "",
+  "seconds": 10.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "wander",
+  "file": "timmy-4/wander-45d9f14e44.wav",
+  "text": "My mom packed me two magazines.",
+  "by": "",
+  "seconds": 10.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "wander",
+  "file": "timmy-4/wander-a914d51c14.wav",
+  "text": "I spy with my little eye... a wall.",
+  "by": "",
+  "seconds": 18.5
+ },
+ {
+  "who": "timmy-4",
+  "event": "stunned",
+  "file": "timmy-4/stunned-e7c0740fcd.wav",
+  "text": "Why are there two of you?",
+  "by": "",
+  "seconds": 8.1
+ },
+ {
+  "who": "timmy-4",
+  "event": "stunned",
+  "file": "timmy-4/stunned-8fb14c5252.wav",
+  "text": "Is it bedtime?",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "timmy-4",
+  "event": "stunned",
+  "file": "timmy-4/stunned-9c6f19f860.wav",
+  "text": "Oh my gosh woah",
+  "by": "",
+  "seconds": 5.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "broken",
+  "file": "timmy-4/broken-aea7ca123a.wav",
+  "text": "That's not supposed to bend!",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "timmy-4",
+  "event": "broken",
+  "file": "timmy-4/broken-a65bfa5bf0.wav",
+  "text": "I need that part!",
+  "by": "",
+  "seconds": 3.3
+ },
+ {
+  "who": "timmy-4",
+  "event": "cut",
+  "file": "timmy-4/cut-2459936345.wav",
+  "text": "He's slicing me!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-4",
+  "event": "cut",
+  "file": "timmy-4/cut-813107102a.wav",
+  "text": "I'm not sandwich meat!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "timmy-4",
+  "event": "suppressed",
+  "file": "timmy-4/suppressed-fdee0af492.wav",
+  "text": "Stop shooting at me!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "timmy-4",
+  "event": "suppressed",
+  "file": "timmy-4/suppressed-9eed27bfac.wav",
+  "text": "I want to go home!",
+  "by": "",
+  "seconds": 3.1
+ },
+ {
+  "who": "timmy-4",
+  "event": "reload",
+  "file": "timmy-4/reload-88b9ea2e69.wav",
+  "text": "It's empty! Again!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-4",
+  "event": "reload",
+  "file": "timmy-4/reload-49f0f4e3f3.wav",
+  "text": "How does this go in?",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "timmy-4",
+  "event": "reload",
+  "file": "timmy-4/reload-a8b525f2c6.wav",
+  "text": "Wait, wait, not yet!",
+  "by": "",
+  "seconds": 3.1
+ },
+ {
+  "who": "timmy-4",
+  "event": "lost-gun",
+  "file": "timmy-4/lost-gun-2d097795d1.wav",
+  "text": "Where did it go?",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "timmy-4",
+  "event": "lost-gun",
+  "file": "timmy-4/lost-gun-e268ea79fe.wav",
+  "text": "Time out! I dropped it!",
+  "by": "",
+  "seconds": 3.5
+ },
+ {
+  "who": "timmy-4",
+  "event": "got-one",
+  "file": "timmy-4/got-one-ee99eac7ad.wav",
+  "text": "I got one! Did you see that?",
+  "by": "",
+  "seconds": 3.6
+ },
+ {
+  "who": "timmy-4",
+  "event": "got-one",
+  "file": "timmy-4/got-one-2a16931e77.wav",
+  "text": "Sorry! Sorry!",
+  "by": "",
+  "seconds": 4.3
+ },
+ {
+  "who": "timmy-4",
+  "event": "door",
+  "file": "timmy-4/door-aca837a803.wav",
+  "text": "You open it. No, you open it.",
+  "by": "",
+  "seconds": 3.6
+ },
+ {
+  "who": "timmy-4",
+  "event": "door",
+  "file": "timmy-4/door-21297b1734.wav",
+  "text": "Okay, on three. Is it three or go?",
+  "by": "",
+  "seconds": 4.0
+ },
+ {
+  "who": "timmy-4",
+  "event": "noise",
+  "file": "timmy-4/noise-b9849011ad.wav",
+  "text": "What was that? Shoot it!",
+  "by": "",
+  "seconds": 3.3
+ },
+ {
+  "who": "timmy-4",
+  "event": "noise",
+  "file": "timmy-4/noise-3b49a526d0.wav",
+  "text": "Something's in there!",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "timmy-4",
+  "event": "breach",
+  "file": "timmy-4/breach-cc9dd5725f.wav",
+  "text": "Go, go... you go!",
+  "by": "",
+  "seconds": 4.5
+ },
+ {
+  "who": "timmy-4",
+  "event": "breach",
+  "file": "timmy-4/breach-0add5d024d.wav",
+  "text": "Please be empty, please be empty!",
+  "by": "",
+  "seconds": 3.4
+ },
+ {
+  "who": "timmy-4",
+  "event": "clear",
+  "file": "timmy-4/clear-168a64475e.wav",
+  "text": "We did it! We beat the room!",
+  "by": "",
+  "seconds": 7.0
+ },
+ {
+  "who": "timmy-4",
+  "event": "clear",
+  "file": "timmy-4/clear-e2ade2a00a.wav",
+  "text": "Clear! I think. Is it?",
+  "by": "",
+  "seconds": 5.0
+ },
+ {
+  "who": "timmy-4",
+  "event": "clear",
+  "file": "timmy-4/clear-448665ce54.wav",
+  "text": "There's nobody here...",
+  "by": "",
+  "seconds": 1.3
  }
 ]
