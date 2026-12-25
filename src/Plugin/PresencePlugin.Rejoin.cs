@@ -16,11 +16,11 @@ namespace RetubedCoop
 
         private bool CanReturn(long now)
         {
-            if (!TicketsEnabled || session != null || discovery != null) return false;
+            if (!TicketsEnabled || session != null || discovery != null || internet) return false;
             if (now >= nextTicketCheck)
             {
                 nextTicketCheck = now + 5000;
-                ticketAvailable = GuestTicket.ForStation(CampaignFolder(),RoomFingerprint(),privateRoom,smoke) != null;
+                ticketAvailable = GuestTicket.ForStation(CampaignFolder(),RoomFingerprint(),privateRoom,smoke) is { } kept && !EpicNet.Invented(IPAddress.Parse(kept.Host));
             }
             return ticketAvailable;
         }
@@ -87,6 +87,7 @@ namespace RetubedCoop
 
         private void SaveGuestReturn()
         {
+            if (internet) return; // Epic's players have no address to come back to.
             var run = Facility.Run;
             var level = run.GetCurrentLevel();
             var ticket = session.CaptureGuestTicket(RoomFingerprint(),run.currentStage.biome,run.currentStage.stage,

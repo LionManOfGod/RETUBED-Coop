@@ -9,7 +9,7 @@ namespace RetubedCoop
         private long nextAppCheck;
         private bool needsRefresh;
 
-        private bool NetworkIdle => menu && !smoke && session == null && discovery == null &&
+        private bool NetworkIdle => menu && !smoke && session == null && discovery == null && !entering &&
             pendingShopReturn == null && menuShopWaitUntil == 0 && station != null && station.Visible &&
             !station.Machine.Extruding && campaign?.PanelGrinding != true;
 
@@ -22,10 +22,12 @@ namespace RetubedCoop
         // station stays on LAN and looks again now and then.
         private void DefaultNetwork(long now)
         {
-            if (smoke || ownTrial != null && !NetworkTrial || networkChosen || privateRoom != null) return;
+            if (smoke || ownTrial != null && !NetworkTrial && !EpicTrial || networkChosen || privateRoom != null || internet) return;
+            if (networkChoice.Value == Networks.LAN) { networkChosen = true; return; }
+            if (TryInternet(now)) return;
             if (defaultCheck == null)
             {
-                if (now < nextDefaultCheck || !NetworkIdle || !station.Front || !TailnetClient.Installed) return;
+                if (now < nextDefaultCheck || !NetworkIdle || !station.Front || !TailnetClient.Installed || EpicTrial) return;
                 if (!defaultTried) message = "Checking Tailscale...";
                 defaultCheck = NetworkTrial && !defaultTried ? Task.FromResult(new TailnetClient.Result("Connect Tailscale first.")) :
                     Task.Run(() => TailnetClient.Run(false,true));
@@ -43,18 +45,19 @@ namespace RetubedCoop
         }
 
         // The first answer takes a moment. Until then a room could open on the wrong network.
-        private bool DefaultPending => !smoke && (ownTrial == null || NetworkTrial) && !networkChosen && !defaultTried &&
-            privateRoom == null && TailnetClient.Installed;
+        private bool DefaultPending => !smoke && (ownTrial == null || NetworkTrial || EpicTrial) && !networkChosen && !defaultTried &&
+            privateRoom == null && !internet && (InternetPending || TailnetClient.Installed);
 
-        private void SelectNetwork(PrivateRoom room)
+        private void SelectNetwork(PrivateRoom room, bool epic = false)
         {
             if (!NetworkIdle) return;
             needsRefresh = false;
             privateRoom = room;
+            internet = epic;
             ticketAvailable = false;
             nextTicketCheck = 0;
-            message = room == null ? "LAN selected" : "Tailscale selected";
-            station.SetNetwork(room != null);
+            message = epic ? "Ready. Host a room or join one." : room == null ? "LAN selected" : "Tailscale selected";
+            station.SetNetwork(NetName);
         }
 
         private bool CheckNetworkResult()
@@ -67,6 +70,8 @@ namespace RetubedCoop
             if (owner != station || !NetworkIdle || !station.NetworkPage) return false;
             if (task.Status == TaskStatus.RanToCompletion && task.Result.Room != null)
             {
+                networkChosen = true;
+                networkChoice.Value = Networks.Tailscale;
                 SelectNetwork(task.Result.Room);
                 return true;
             }
@@ -82,6 +87,7 @@ namespace RetubedCoop
                 checkingStation = null;
                 return false;
             }
+            if (PickInternet(action)) return true;
             long now = System.DateTime.UtcNow.Ticks;
             if (action < 0 && now >= nextAppCheck)
             {
@@ -92,6 +98,7 @@ namespace RetubedCoop
             {
                 checkingStation = null;
                 networkChosen = true;
+                networkChoice.Value = Networks.LAN;
                 SelectNetwork(null);
             }
             else if (networkCheck == null && (action == HubStation.RefreshTail || action == HubStation.OpenTail))

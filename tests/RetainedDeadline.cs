@@ -139,7 +139,7 @@ static partial class Program
             byte[] Read()
             {
                 IPEndPoint sender = null;
-                return relay.Receive(ref sender);
+                return Next(relay, ref sender);
             }
             void Forward(byte[] data,IPEndPoint to) => relay.Send(data,data.Length,to);
             void Request(long now)

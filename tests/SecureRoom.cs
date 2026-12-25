@@ -75,7 +75,7 @@ static partial class Program
                 while (impostor.Client.Poll(0, SelectMode.SelectRead))
                 {
                     IPEndPoint from = null;
-                    var data = impostor.Receive(ref from);
+                    var data = Next(impostor, ref from);
                     seen.Add(data);
                     var id = data.Skip(12).Take(16).ToArray();
                     void Reply(uint type, params byte[][] parts)

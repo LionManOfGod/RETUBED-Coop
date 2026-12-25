@@ -931,3 +931,11 @@ trials lift the head before the game places the torso.
 The host only sends which state the guide's shirt is in and whom it is for. Every PC runs the movement by
 itself, so nothing about it has to arrive on time. A shirt that was stored and saved in the same frame is
 already destroyed when he looks, which counts as taken. See docs/Architecture.md for the voices.
+
+## Internet rooms and levers (0.16.0, protocol 85)
+
+Two games on one PC need two Epic device IDs, or the guest talks to itself. The trial makes a new one for the guest.
+Found on the way: the Hub has two range machines (challenges and sandboxes) and the old code knew one, so the
+other lever would have left the guests behind. The party used to leave when the machine started. It now leaves when it
+is done, as with the facility. The ticket for a running level refused the stand-in addresses of Epic players.
+Some raid maps never started, because the boss exit shared a door with its neighbour (seed -1303690088).

@@ -11,7 +11,6 @@ function Write-TrialLogs([string]$Fault) {
         $folder = [IO.Directory]::CreateDirectory("$root/build/lab/Pair$role/logs").FullName
         $events = @(
             "[Recomp] user data folder (-recomp-userdata): $root/build/lab/Pair$role/profiles/$trial"
-            if (!$guest) { '[Sandbox] PASS host station button 15' }
             '[Sandbox] Loaded extref://footlong.base/SceneDef_ChallengesRange catalog=123'
             '[Sandbox] Range devices=0'
             foreach ($i in 1,2) {

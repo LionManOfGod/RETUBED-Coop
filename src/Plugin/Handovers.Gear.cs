@@ -14,6 +14,8 @@ namespace RetubedCoop
         internal Func<ulong, bool> Down;
         internal Func<byte, uint, List<Interactable>> TakeOff;
         internal int Undressed { get; private set; }
+        // This player's own switch, which is for the Hub. In a run anybody can reach for a teammate's gear.
+        private bool Robbable => !hub || Sharing.Gear;
 
         private float NearGear(Vector3 point, float within, out ulong owner, out byte index, out uint content)
         {
@@ -60,6 +62,7 @@ namespace RetubedCoop
             }
             if (owner == session.LocalId)
             {
+                if (!Robbable) return;
                 var found = Strip(index, content);
                 for (int i = 0; i < found.Count; i++)
                 {
@@ -91,13 +94,15 @@ namespace RetubedCoop
         }
 
         // Guest: it goes to the host at once, who passes it on.
+        internal void TrialGiveGear() => GiveGear(new byte[HeaderSize + 5]);
         private void GiveGear(byte[] data)
         {
+            if (!Robbable) return;
             foreach (var item in Strip(data[HeaderSize], PosePacket.Read(data, HeaderSize + 1)))
             {
                 if (mine.TryGetValue(item, out var entry)) { entry.Declined = false; entry.TakenAt = Environment.TickCount; }
                 else if (hub) loans.Rush(item);
-                else if (SharedItems.Movable(item) || SharedItems.Holds(item)) mine.Add(item, new Mine { TakenAt = Environment.TickCount });
+                else if (SharedItems.Movable(item) || SharedItems.Holds(item)) { mine.Add(item, new Mine { TakenAt = Environment.TickCount }); Bring(item); }
             }
         }
     }

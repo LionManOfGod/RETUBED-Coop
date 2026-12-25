@@ -45,6 +45,12 @@ param(
     [int]$RaidSeed,
     # Which squad comes first in a raid with bots.
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
+    # Item sharing, a dishonest host, friendly fire and the raid on the facility's screen.
+    [switch]$Share,
+    # Both games meet through Epic's real servers. Changes this Windows user's Epic device identity.
+    [switch]$Epic,
+    # With -Epic: go to a range with this machine's lever, such as GrinderTerminal_Sandboxes#2 for its third place.
+    [ValidatePattern('^GrinderTerminal_(Challenges|Sandboxes)(#\d)?$')][string]$Lever,
     # The guide in the Hub explains how to wake a friend.
     [switch]$Guide,
     # With -Solo: the station falls back to LAN, then picks this PC's Tailscale by itself.
@@ -70,6 +76,7 @@ $names = foreach ($mod in Get-ChildItem "$mods\plugins" -Directory) {
 $own = Join-Path $loader 'plugins\LionManOfGod-LionMan_Coop'
 New-Item -ItemType Directory -Force $own | Out-Null
 Copy-Item "$project\build\RetubedCoop.dll","$project\build\Concentus.dll" $own -Force
+if ($Epic) { Copy-Item "$project\build\EOSSDK-Win64-Shipping.dll" $own -Force }
 $started = Get-Date
 function Test-Room([double]$Needed) {
     $os = Get-CimInstance Win32_OperatingSystem
@@ -111,6 +118,9 @@ $runs = foreach ($role in $roles) {
     elseif ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
     if ($Blueprints) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'blueprints' }
     if ($Raid) { $info.Environment['RETUBED_COOP_TRIAL_RAID'] = $Raid; if ($RaidSeed) { $info.Environment['RETUBED_COOP_TRIAL_RAID_SEED'] = "$RaidSeed" } }
+    if ($Lever) { $info.Environment['RETUBED_COOP_TRIAL_LEVER'] = $Lever }
+    if ($Epic) { $info.Environment['RETUBED_COOP_TRIAL_EPIC'] = $role }
+    if ($Share) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'share' }
     if ($Guide) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'guide' }
     if ($Network) { $info.Environment['RETUBED_COOP_TRIAL_NETWORK'] = '1' }
     if ($Rooms) { $info.Environment['RETUBED_COOP_TRIAL_PRIVATE'] = '1' }
@@ -197,6 +207,17 @@ foreach ($run in $runs) {
     if ($Guide) {
         $wanted = 'sees the guide in his shirt','heard about God','saw him go down under six stars','heard him when he was shot','heard him when he was cut','saw him get up again','can turn one player''s' | ForEach-Object { "PASS $($run.Role) $_" }
         $wanted += if ($run.Role -eq 'guest') { 'PASS guest waved and got the choices','PASS guest wears the shirt, also after loading the save' } else { 'PASS host saw him without his shirt','PASS host sees the guest in the shirt','PASS host sees the guest''s own clothes' }
+    }
+    if ($Epic -and !$Travel -and !$Late) {
+        $wanted = if ($run.Role -eq 'guest') { 'guest joined with the code','guest left','guest sees the room with 1 of 4, In the Hub','guest joined from the list','guest was removed: The host removed you' }
+            else { 'host opened a private room on Epic','host met the guest who had the code','host opened a public room','host removed the stranger','host stays alone in the room' }
+        if ($Lever) { $wanted = ,"$($run.Role) is at the range with the other player" }
+        $wanted = $wanted | ForEach-Object { "PASS $_" }
+    }
+    if ($Share) {
+        $wanted = if ($run.Role -eq 'guest') { 'was asked before joining','kept what it put down','got a stolen item back','kept the item in its hand','sees the host''s friendly fire setting','kept its gear on','shared what it put down in the raid','put a found pistol back for everybody' }
+            else { 'saw nothing the guest keeps','hurts nobody with friendly fire off','hurts a friend with it on','started a raid from the facility screen','has the found pistol in the room again' }
+        $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
     }
     if ($Rooms -and $run.Role -eq 'guest') { $wanted += 'PASS guest sees an open room' }
     foreach ($text in $wanted) { if (!($lines -match [regex]::Escape($text))) { $failed += "$($run.Role): missing '$text'" } }

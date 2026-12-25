@@ -4,8 +4,10 @@ Status, 2026-12-24: playable by two to four players. See below for what is missi
 
 ## State of the code, 2026-12-24
 
+Since 0.16.0 the facility's own screen has a Raid card (`RaidScreen`). Its lever calls the same `LaunchRaid`.
+
 Built and played by two desktop test games, not yet in a headset, not released.
-Start it with "Start raid" on the Hub station's range page. The button next to it
+Start it on the facility screen's Raid page, the only way since 0.16.0. A button there
 picks squads: together, pairs or alone. Code: `RaidMode*.cs`, `RaidMap.cs`,
 `RaidLoot.cs`, `PresencePlugin.Raid.cs`, `PoseSession.Raid.cs`.
 

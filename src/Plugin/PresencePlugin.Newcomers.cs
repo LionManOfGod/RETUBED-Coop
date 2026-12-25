@@ -33,7 +33,7 @@ namespace RetubedCoop
             if (guest || discovery == null || session == null) return "";
             if (discovery.Locked) return "Too many wrong codes. Host again to let others in.";
             if (session.Tracks.Count >= PoseSession.MaxPeers) return "";
-            return "Others can join now. Room " + (privateRoom != null ? PrivateRoom.Group(privateRoom.Code(roomCode)) : roomCode.ToString());
+            return internet && EpicNet.Listed ? "Others can join now. This room is on the list." : "Others can join now. Room " + (internet ? PrivateRoom.Group(EpicNet.Code) : privateRoom != null ? PrivateRoom.Group(privateRoom.Code(roomCode)) : roomCode.ToString());
         }
 
         // True when the join screen has nothing more to do this frame.

@@ -455,6 +455,7 @@ namespace RetubedCoop
                             foreach (var part in SharedItems.Packed(item)) if (SharedItems.Primary(part)) mine[SharedItems.Primary(part)] = new Mine();
                             mine[item] = new Mine { Gift = id };
                         }
+                        if (!hub || yours) TakenItems.Home(Everything(item).Select(Seed));
                         if ((data[PoseSize] & Load) != 0) Insert(item, side);
                         else if (hand.IsHoldingSomething) { if (scoop) Join(hand, item); }
                         else if (far && !scoop) hand.DistanceGrab(item.Root.throwable, InteractionHand.GrabInput.Grip);
@@ -483,8 +484,7 @@ namespace RetubedCoop
                     if (mine[item].Loan != Guid.Empty) session.CloseLoan(mine[item].Loan);
                     mine.Remove(item);
                     if (!item) continue;
-                    if (item.Root.IsBeingHeld) item.Root.ForceDrop();
-                    Remove(Everything(item));
+                    Discard(item);
                     Debug.LogWarning("[Hand] The host put this item back into the level.");
                 }
             Report();
@@ -530,12 +530,35 @@ namespace RetubedCoop
             if (!item || LevelRecycler.IsActivePreview(item) || Echo(item)) return;
             if (mine.TryGetValue(item, out var entry)) entry.Declined = false;
             else if (hub) return; // This player's own things, see HubLoans.
-            else if (SharedItems.Holds(item) || All && SharedItems.Fit(item)) mine.Add(item, new Mine());
+            else if (SharedItems.Holds(item) || All && SharedItems.Fit(item)) { mine.Add(item, new Mine()); Bring(item); }
             var group = All && !hub && item.virtualRigidbody ? item.virtualRigidbody.parent : null;
             if (!group) return;
             foreach (var body in group.childBodies)
                 if (body && body.TryGetComponent<Interactable>(out var part) && !mine.ContainsKey(part) && !Echo(part) && SharedItems.Movable(part))
+                {
                     mine.Add(part, new Mine());
+                    if (brought.Contains(Seed(item.gameObject))) Bring(part);
+                }
+        }
+
+        // Guest: what this player brought here, as opposed to what they found.
+        private readonly HashSet<int> brought = new HashSet<int>();
+        // The switch is for the Hub. In a run everything that is put down is there for everybody.
+        private bool KeepsOwn => hub && !Sharing.Items;
+        private void Bring(Interactable item) { foreach (var part in Everything(item)) brought.Add(Seed(part)); }
+        private bool IsOwn(GameObject part) => part && Seed(part) != 0 && (hub ? !(part.TryGetComponent<Interactable>(out var item) && Borrowed(item)) : brought.Contains(Seed(part)));
+
+        // Guest: these parts are about to go because the host said so. Their owner keeps a record.
+        private void Record(List<GameObject> parts, Interactable root)
+        {
+            if (!guest || session.Sandbox || parts == null) return;
+            bool whole = root && IsOwn(root.gameObject);
+            foreach (var part in whole ? new List<GameObject> { root.gameObject } : parts)
+            {
+                if (!IsOwn(part) || !hub && part.TryGetComponent<Magazine>(out var magazine) && magazine.RoundCount() == 0) continue;
+                try { TakenItems.Add(ObjectSerialization.SaveObjectState(part, !whole), !hub); }
+                catch (Exception error) { Debug.LogWarning("[Taken] Could not record an item. " + error.Message); }
+            }
         }
 
         private void Consider(Interactable item, Mine entry, long now)
@@ -551,6 +574,7 @@ namespace RetubedCoop
                 entry.Shown = false;
                 if (state != LoanState.Settled && entry.Own) { mine.Remove(item); return; }
                 if (state != LoanState.Settled) { entry.Declined = state == LoanState.Refused; return; }
+                Record(entry.Sent, item);
                 if (!KeepFalling(item, entry, there, now))
                 {
                     if (item && item.Root.IsBeingHeld) item.Root.ForceDrop();
@@ -570,6 +594,8 @@ namespace RetubedCoop
             // Long enough for the game to drop it into a pocket or a bag.
             bool taken = entry.TakenAt != 0 && unchecked(Environment.TickCount - entry.TakenAt) < 1500;
             bool live = taken || Charge.Live(item.gameObject);
+            // Without this player's yes only a grenade that is about to go off leaves, or what they handed over.
+            if (KeepsOwn && !live && IsOwn(item.gameObject)) { entry.LooseSince = 0; return; }
             if (entry.LooseSince == 0) { entry.LooseSince = now; if (!live) return; }
             if (!live && now - entry.LooseSince < 120 || !session.CanLend) return;
             var data = Write(item, taken ? Near : (byte)0, item.Rigidbody ? item.Rigidbody.linearVelocity : Vector3.zero);

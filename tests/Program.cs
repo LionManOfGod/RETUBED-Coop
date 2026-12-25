@@ -7,6 +7,14 @@ using RetubedCoop;
 
 static partial class Program
 {
+    // The host repeats its friendly fire setting once a second. Tests that count packets skip it.
+    static byte[] Next(System.Net.Sockets.UdpClient from, ref System.Net.IPEndPoint source)
+    {
+        byte[] data;
+        do data = from.Receive(ref source); while (data.Length == 40 && data[3] == 93);
+        return data;
+    }
+
     static void Check(bool condition, string message)
     {
         if (!condition) throw new Exception(message);

@@ -43,17 +43,23 @@ namespace RetubedCoop
             return false;
         }
 
-        private static SandboxPanel Panel() =>
-            UnityEngine.Object.FindFirstObjectByType<SandboxPanel>(FindObjectsInactive.Include);
+        // The Hub has one machine for sandboxes and one for challenges, and old ones that are switched off.
+        private static SandboxPanel[] Panels() =>
+            UnityEngine.Object.FindObjectsByType<SandboxPanel>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+
+        private static GameModeDef Mode(SandboxPanel panel) => ((ExternalReference<GameModeDef>)AccessTools.Field(typeof(SandboxPanel),
+            "_sandboxGameMode").GetValue(panel)).GetAsset();
+
+        private static SosigGrinder Machine(SandboxPanel panel) =>
+            (SosigGrinder)AccessTools.Field(typeof(SandboxPanel), "_grinder").GetValue(panel);
+
+        // Why a lever did nothing. The multiplayer screen shows it.
+        internal static string Notice;
 
         private static SceneDef[] SandboxMaps()
         {
-            var panel = Panel();
-            if (!panel) return Array.Empty<SceneDef>();
-            var mode = ((ExternalReference<GameModeDef>)AccessTools.Field(typeof(SandboxPanel),
-                "_sandboxGameMode").GetValue(panel)).GetAsset();
-            if (!mode) return Array.Empty<SceneDef>();
-            return ContentLoadManager.GetAssetsOfType<SceneDef>().Where(s => s.GameMode == mode && s.ShowInMainMenu)
+            var modes = Panels().Select(Mode).Where(m => m).Distinct().ToArray();
+            return ContentLoadManager.GetAssetsOfType<SceneDef>().Where(s => modes.Contains(s.GameMode) && s.ShowInMainMenu)
                 .OrderBy(s => s.RefId.ToString(), StringComparer.Ordinal).ToArray();
         }
 
@@ -66,14 +72,25 @@ namespace RetubedCoop
 
         private bool StartDestination(SosigGrinder grinder)
         {
-            if (grinder.sceneToLoad.IsEmpty) return true;
+            if (grinder.sceneToLoad.IsEmpty || ReferenceEquals(grinder, panelGrinder) && pull != null) return true;
             var maps = SandboxMaps();
             var selected = maps.FirstOrDefault(s => s.RefId.ToString() == grinder.sceneToLoad.RefId);
-            if (!selected) return true;
+            if (!selected)
+            {
+                // Nothing here brings the others along.
+                if (network.Tracks.Count == 0) return true;
+                Notice = "That place is for one player. Disconnect to go there.";
+                return false;
+            }
+            Notice = null;
             int key = MapKey(selected);
             if (maps.Count(s => MapKey(s) == key) != 1) return false;
-            sandboxMap = selected;
-            network.StartSandbox(key, time);
+            // The party leaves when the machine is done with the host. Until then this is still the Hub.
+            var next = CapturePull(grinder);
+            if (next == null) return false;
+            next.Map = selected;
+            pull = next;
+            panelGrinder = grinder;
             return true;
         }
 
@@ -83,9 +100,8 @@ namespace RetubedCoop
             string id = small ? "extref://footlong.base/SceneDef_ChallengesRange" : "extref://footlong.base/Scene/ChallengesRangeLarge";
             var selected = SandboxMaps().FirstOrDefault(s => s.RefId.ToString() == id);
             if (!selected) return false;
-            var panel = Panel();
-            var grinder = (SosigGrinder)AccessTools.Field(typeof(SandboxPanel), "_grinder").GetValue(panel);
-            if (grinder && grinder.isActiveAndEnabled)
+            var panel = Panels().FirstOrDefault(p => Mode(p) == selected.GameMode && Machine(p) && Machine(p).isActiveAndEnabled);
+            if (panel)
             {
                 AccessTools.Field(typeof(SandboxPanel), "_currentSceneDef").SetValue(panel, selected);
                 panel.GoToDestination();
@@ -95,26 +111,29 @@ namespace RetubedCoop
                 // The desktop Hub can ship with the Challenges grinder inactive.
                 sandboxMap = selected;
                 network.StartSandbox(MapKey(selected), time);
-                FLSceneManager.SceneTransitionAsync(selected, selected.GameMode.KeepPlayerStateFromHub, false);
             }
-            return network.Sandbox;
+            return network.Sandbox || PanelGrinding;
+        }
+
+        // As a player does it: choose a place on the machine's screen, then its lever.
+        internal string LeverTrial(string choice)
+        {
+            string machine = choice.Split('#')[0];
+            int place0 = choice.Contains('#') ? int.Parse(choice.Split('#')[1]) : 0;
+            foreach (var p in Panels().Where(p => Machine(p) && Machine(p).isActiveAndEnabled))
+                Debug.Log($"[Sandbox] {p.transform.parent.name}: " + string.Join(", ", SandboxMaps().Where(s => s.GameMode == Mode(p)).Select(s => s.RefId.ToString())));
+            var panel = Panels().Single(p => p.transform.parent.name == machine && Machine(p).isActiveAndEnabled);
+            var place = SandboxMaps().Where(s => s.GameMode == Mode(panel)).ElementAt(place0);
+            panel.LoadSceneDefPage(place);
+            panel.GoToDestination();
+            if (!PanelGrinding) throw new InvalidOperationException("The lever did not take the party along.");
+            return place.RefId.ToString();
         }
 
         private void LaunchSandboxTrial()
         {
-            var hub = UnityEngine.Object.FindFirstObjectByType<HubManager>();
-            var player = Singleton<Player>.I;
-            using (var station = new HubStation(hub.mainExtruder, player, false))
-            {
-                bool small = Environment.GetEnvironmentVariable("RETUBED_COOP_RANGE") == "small";
-                int button = small ? HubStation.Range : HubStation.LargeRange;
-                int result = station.Input(player, true, "Room 123456     /     2 of 4 players", button, true);
-                var panel = station.Panel;
-                StashPanel.Capture(panel.position - panel.forward * 1.15f, panel, "ranges.png");
-                if (result != button || !LaunchRange(result == HubStation.Range))
-                    throw new InvalidOperationException("Sandbox start rejected.");
-                Debug.Log("[Sandbox] PASS host station button " + result);
-            }
+            if (!LaunchRange(Environment.GetEnvironmentVariable("RETUBED_COOP_RANGE") == "small"))
+                throw new InvalidOperationException("Sandbox start rejected.");
         }
 
         private bool WaitSandbox(long now, Action leave)
@@ -139,11 +158,11 @@ namespace RetubedCoop
                 if (client) sandboxMap = SandboxMaps().Single(s => MapKey(s) == network.CampaignSeed);
                 Debug.Log("[Sandbox] Loading " + sandboxMap.RefId);
                 leave();
-                if (client) FLSceneManager.SceneTransitionAsync(sandboxMap, sandboxMap.GameMode.KeepPlayerStateFromHub, false);
+                FLSceneManager.SceneTransitionAsync(sandboxMap, sandboxMap.GameMode.KeepPlayerStateFromHub, false);
             }
             if (reported || FLSceneManager.IsLoadingNewScene || !Singleton<Player>.I) return true;
-            var settings = UnityEngine.Object.FindFirstObjectByType<SceneSettings>();
-            if (!settings || settings.SceneDef != sandboxMap) return true;
+            // Three sandboxes carry the name of another place in their settings, so ask the loader.
+            if (!ReferenceEquals(AccessTools.Field(typeof(FLSceneManager), "_currentScene").GetValue(null), sandboxMap)) return true;
             Add(sandboxMap.RefId.ToString());
             Add(sandboxMap.Guid.ToString());
             foreach (var id in ContentLoadManager.GetAssetsOfType<ItemDef>().Select(i => i.RefId.ToString())

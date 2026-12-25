@@ -26,7 +26,9 @@ namespace RetubedCoop
         }
         internal static string TrialReach;
 
-        private static ConfigEntry<bool> printGear, customClothes, nameTags, raidBots, ownFigure;
+        private static ConfigEntry<bool> printGear, customClothes, nameTags, raidBots, ownFigure, shareGear, friendlyFire;
+        private static ConfigEntry<Sharing.Mode> shareItems;
+        private static ConfigEntry<Networks> networkChoice;
         private static ConfigEntry<MicMode> microphone;
         private static ConfigEntry<string> microphoneDevice, playerName;
 
@@ -50,6 +52,15 @@ namespace RetubedCoop
             raidBots = Config.Bind("Raid", "Bots", true, "When you host a raid, squads of bots start where no player does. The multiplayer screen in the Hub changes this too.");
             nameTags = Config.Bind("Looks", "Name tags", true, "Shows the other players' names in green on their foreheads. The Co-op page of the wrist menu changes this too.");
             ownFigure = Config.Bind("Looks", "See your own body", true, "Shows your own body and clothes when you look down, without the head. The Co-op page of the wrist menu changes this too.");
+            networkChoice = Config.Bind("Network", "Play over", Networks.Automatic, "Automatic tries the internet, then Tailscale, then LAN. The Network button on the multiplayer screen changes this too.");
+            shareItems = Config.Bind("Sharing", "Share my items", Sharing.Mode.Ask, "When you join a friend: whether others can use and keep what you put down in the Hub. In a run they always can. Ask asks once before you join. The co-op settings in the Hub change this too.");
+            shareGear = Config.Bind("Sharing", "Share holsters and backpack", true, "Whether others can take things from your holsters and off your body in the Hub. In a run they always can. The co-op settings in the Hub change this too.");
+            friendlyFire = Config.Bind("Sharing", "Friendly fire", true, "When you host: whether players can hurt each other. In a raid the other squads always can. The co-op settings in the Hub change this too.");
+            void Share() { Sharing.Items = shareItems.Value == Sharing.Mode.On || smoke; Sharing.Gear = shareGear.Value; session?.SetFriendlyFire(friendlyFire.Value); }
+            shareItems.SettingChanged += (sender, change) => Share();
+            shareGear.SettingChanged += (sender, change) => Share();
+            friendlyFire.SettingChanged += (sender, change) => Share();
+            Share();
             OwnFigure.Shown = ownFigure.Value;
             ownFigure.SettingChanged += (sender, change) => OwnFigure.Shown = ownFigure.Value;
             OwnFigure.Repaint = view => { if (session != null) Repaint(session.LocalId, view); };

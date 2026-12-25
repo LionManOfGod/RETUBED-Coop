@@ -28,6 +28,15 @@ namespace RetubedCoop
             return 0;
         }
 
+        private FriendlyFire fairness;
+        // Host: a hit between two players who are not to hurt each other. Other squads in a raid always can.
+        private bool Spares(Entity attacker, Entity victim)
+        {
+            if (friendlyFire.Value || session == null || guest) return false;
+            ulong by = PlayerOf(attacker), to = PlayerOf(victim);
+            return by != 0 && to != 0 && by != to && session.SameSquad(by, to);
+        }
+
         private void BindRaid()
         {
             if (raidBound || session == null) return;

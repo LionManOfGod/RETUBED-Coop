@@ -17,6 +17,17 @@ $refs = Get-ChildItem "$managed\*.dll","$core\BepInEx.dll","$core\0Harmony.dll" 
 $refs += '-r:"{0}/Concentus.dll"' -f $output
 $sources = (Get-ChildItem "$project\src" -Recurse -Filter '*.cs').FullName
 [Array]::Sort($sources, [StringComparer]::Ordinal)
+# Internet play needs Epic's SDK and the keys of the mod's Epic product. Neither may be in this repository.
+# Without them the build works, with Tailscale and LAN only.
+$epic = if ($env:RETUBED_COOP_EPIC) { $env:RETUBED_COOP_EPIC } else { "$project-private" }
+$sdk = Get-ChildItem $epic -Directory -Filter 'eos-*' -ErrorAction SilentlyContinue | Where-Object { Test-Path "$($_.FullName)\SDK\Source" } | Select-Object -Last 1
+$online = @()
+Remove-Item "$output\EOSSDK-Win64-Shipping.dll" -ErrorAction SilentlyContinue
+if ($sdk -and (Test-Path "$epic\epic-keys.txt")) {
+    $sources += (Get-ChildItem "$($sdk.FullName)\SDK\Source" -Recurse -Filter '*.cs').FullName | Sort-Object
+    $online = '-define:COOP_EPIC;EOS_PLATFORM_WINDOWS_64','-unsafe',('-resource:"{0}",epic/keys' -f "$epic\epic-keys.txt")
+    Copy-Item "$($sdk.FullName)\SDK\Bin\EOSSDK-Win64-Shipping.dll" $output
+} else { Write-Warning 'Building without internet play: no Epic SDK or keys.' }
 # CallerFilePath strings affect the module ID used during room discovery.
 $mappedProject = $project.Replace(',', ',,').Replace('=', '==')
 $previous = $env:DOTNET_ROLL_FORWARD
@@ -30,8 +41,8 @@ try {
     $files = @{}
     Get-ChildItem $folders -File | Where-Object Extension -in '.png','.wav','.txt','.zip' | ForEach-Object { $files[$_.Name] = $_ }
     $extras = $files.Values | Sort-Object Name | ForEach-Object { '-resource:"{0}",guide/{1}' -f $_.FullName, $_.Name }
-    ($refs + @($extras) + ($sources | ForEach-Object { '"{0}"' -f $_ })) | Set-Content -LiteralPath $response -Encoding utf8
-    & $dotnet $compiler -noconfig -nologo -nostdlib+ -deterministic+ "-pathmap:$mappedProject=/_/coop" -target:library -optimize+ -nowarn:1701,1702 "-out:$output\RetubedCoop.dll" "@$response"
+    ($refs + @($extras) + $online + ($sources | ForEach-Object { '"{0}"' -f $_ })) | Set-Content -LiteralPath $response -Encoding utf8
+    & $dotnet $compiler -noconfig -nologo -nostdlib+ -deterministic+ "-pathmap:$mappedProject=/_/coop,$($epic.Replace(',', ',,').Replace('=', '=='))=/_/epic" -target:library -optimize+ -nowarn:1701,1702,1591,0649 "-out:$output\RetubedCoop.dll" "@$response"
     if ($LASTEXITCODE) { throw 'Plugin compilation failed' }
 } finally {
     $env:DOTNET_ROLL_FORWARD = $previous

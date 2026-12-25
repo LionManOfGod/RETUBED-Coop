@@ -12,8 +12,9 @@ Before 0.14.0 it was LionMan Coop. Not part of RETUBED or endorsed by its author
 > decides what guests earn. Your own game [limits what a host can do to your
 > save](#what-a-host-can-change) and backs it up before the first room of each launch.
 
-**Network use.** The mod is idle on the network until you open the join screen or a
-[room](#what-the-mod-sends). It uses your LAN or Tailscale and can start the Tailscale app.
+**Network use.** In the Hub the multiplayer screen signs in to Epic Online Services, which finds rooms
+and connects players over the internet. No Epic account is needed. Choose **Network** and Tailscale or LAN to play
+without Epic. See [what the mod sends](#what-the-mod-sends).
 
 **Experimental.** Two-player co-op is the current focus.
 Local desktop tests cover joining, campaign travel and reconnects. Full
@@ -63,7 +64,12 @@ The lab scripts below still use separate disposable or co-op profiles.
 Your game, not the host's, writes your save. As a guest:
 
 - **Nothing is taken without you** — Money only leaves for something you started: a purchase,
-  a withdrawal or a trade. Any other charge is refused. A host cannot remove items, materials or XP.
+  a withdrawal or a trade. Any other charge is refused. A host cannot remove materials or XP.
+- **Items you put down can go** — Others can use and keep them. The host's game says when that happened, and
+  nothing proves it, so a dishonest host can take what you put down. The mod asks before your first join, and you can
+  turn it off for the Hub. In a run, what you put down is always there for everybody. An item in your hand stays.
+- **Get back** — Your save keeps a record of the last 60 items that went this way. Take them again from
+  **Get back** in the Hub's co-op settings. If you die in a run, what you put down in it is lost, as usual.
 - **Large rewards ask first** — Above $5,000, 1,000 materials, 5,000 XP or 60 items in a
   visit, the Hub station asks you to add the reward or leave it with the host.
 - **Damaged items are refused** — An item that would not load stays with the host.
@@ -76,7 +82,14 @@ Your game, not the host's, writes your save. As a guest:
 ## What the mod sends
 
 - **To other players** — Position, gear, game events, a random player ID, your money
-  total, the pictures in your My clothes folder and, when voice is on, your microphone. There are no servers, accounts or telemetry.
+  total, the pictures in your My clothes folder and, when voice is on, your microphone. There are no accounts or telemetry of ours.
+- **To Epic Online Services** — The mod signs in with a random device ID that Epic keeps for your Windows
+  user. Epic sees your IP address. For a room it gets the host's chosen name, whether it is public, the first seven
+  digits of the code, the mod build, the number of players and whether the party is in the Hub, a run or a raid.
+  Game traffic between players goes straight from PC to PC, or through Epic's relay when that fails. It is encrypted by
+  the mod either way. Epic's [privacy policy](https://www.epicgames.com/site/privacypolicy) applies to what Epic gets.
+- **Your IP address and other players** — In a public room everything goes through the relay, so
+  strangers do not see your address. In a private room the players with the code can.
 - **On your LAN** — Joining sends a broadcast on UDP port 28762. The game uses UDP 28761.
 - **Tailscale** — With Tailscale installed, the multiplayer screen runs `tailscale status` to list your
   PCs and asks each one for an open room. **Open Tailscale** starts the app.
@@ -85,7 +98,7 @@ Your game, not the host's, writes your save. As a guest:
 **Room codes are checked.** Both PCs prove they know the code without sending it,
 so someone else on the network cannot answer in the host's place. Traffic is then
 encrypted and checked for changes. A room stops accepting joins after 100 wrong
-codes. With Tailscale, a PC in your device list can join from the room list
+codes. A public room has no secret code: anybody can join it. With Tailscale, a PC in your device list can join from the room list
 without typing the code. This protection has not had an outside security review.
 
 **Updating from RETUBED Co-op 0.3.2 or older.** Remove the old mod in the
@@ -95,12 +108,18 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.15.0 uses network protocol 84.
+Version 0.16.0 uses network protocol 85.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.15.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.16.0. They still need checking on two headset PCs.
 
+- **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
+  - *Share my items*: others can use and keep what you put down in the Hub.
+  - *Share holsters and backpack*: others can take things off you in the Hub.
+  - *Friendly fire*: whether teammates can hurt each other. The host decides. Other squads in a raid always can,
+    and blunt hits still wake a downed teammate.
+  - In a run, items, holsters and backpacks are always shared.
 - **No pausing** — In a room, the menu opens while the game keeps running, and you keep
   what you hold. Free a hand to point at the menu.
 - **Letting go** — A guest's gun, magazine, attachment or melee weapon falls and spins as
@@ -213,13 +232,17 @@ last commands. Keep the PowerShell window open while playing.
 At the multiplayer screen beside the central respawner, point with the
 right controller tip and squeeze the trigger. Release between selections.
 
-The station uses Tailscale by default when it is installed and connected.
-Otherwise it says why and uses LAN, and looks again every 15 seconds.
+The station uses the internet by default. If Epic does not answer it uses Tailscale when that is installed
+and connected, and LAN otherwise. **Network** changes it, and your choice is remembered.
 
-- **Same trusted LAN** — Without Tailscale there is nothing to set up. With it,
-  select **Network → Use LAN** on both stations. That lasts until you close the
-  game. The room code is six digits.
-- **Different networks** — On both PCs select **Network → Get Tailscale**
+- **Internet** — Nothing to install or sign in to, and no router settings. **Host** asks who can join.
+  **Public** puts the room in everybody's server browser under your name. **Private** gives a 12-digit code for friends.
+  **Join** opens the server browser, with the players and what they are doing. **Code** there joins a private room.
+  In a public room the voices and custom pictures of others start off. Turn them on per player on the wrist menu's
+  Co-op tab, where the host can also remove a player.
+
+- **Same trusted LAN** — Select **Network → Use LAN** on both stations. The room code is six digits.
+- **Tailscale** — On both PCs select **Network → Get Tailscale**
   or **Open Tailscale**. Sign in to your own accounts in Windows. If you
   have separate personal networks, use [Tailscale machine sharing](https://tailscale.com/docs/features/sharing)
   to share each gaming PC with the other player and accept both invitations.
@@ -323,8 +346,8 @@ magazine in the guest’s left hand.
 On each PC, launch `./scripts/Start-Hub.ps1` with matching builds. The
 isolated Hub starts offline. Find the multiplayer screen beside the
 central respawner. Touch a button with the right controller tip and
-squeeze the trigger. For internet play, start with
-[Network setup](#private-internet-rooms-with-tailscale) on both PCs.
+squeeze the trigger. In a room it shows the code, the players and **Disconnect**. The game's own
+levers start everything: the facility's for campaign and raids, the range machines' for ranges and sandboxes.
 
 For a trusted LAN, leave the station in **LAN** mode.
 
@@ -509,8 +532,7 @@ the keypad and unicast join path without connecting to a real VPN.
 
 ## Sandbox ranges
 
-After a guest connects, the host can select **Sandbox / Range** or
-**Sandbox / Large range** at the multiplayer station. The party travels
+The host picks a place on the Hub's challenge or sandbox machine and pulls its lever. The party travels
 together. Any player can use **Return to Hub** on their wrist menu to
 bring everyone back. There is no campaign scoreboard on this route.
 
@@ -1259,8 +1281,9 @@ while downed. These gestures still need a headset check.
 
 ## Raids (early test)
 
-The host opens the shooting range page on the Hub's multiplayer screen and presses **Start raid**. One large
-map joins three facilities, with better loot deeper in. The button beside it puts you in one squad, in pairs or
+After hosting a room, pick **Raid** on the facility's own screen, next to Campaign, Free Play and Daily Run, and pull
+the lever. One large
+map joins three facilities, with better loot deeper in. A button on that page puts you in one squad, in pairs or
 each alone. Players in other squads are enemies. Get out through any of three exits: a hidden one, one
 opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each player leaves on their own.
 

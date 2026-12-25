@@ -1,8 +1,17 @@
 # Internet play through Epic Online Services
 
-Status, 2026-12-24: no code uses Epic yet. Ready and tested without it: `DatagramLink`,
-`DatagramParts` (splitting), `FriendIdentity` and `FriendList`. The friend code has no
-screen yet and the join does not check it.
+Status, 2026-12-25: built (`EpicNet`, `PresencePlugin.Internet`), and played by two desktop games on one PC
+over Epic's real servers. Not yet tried on two PCs or in headsets. Public rooms, code rooms, the server
+browser and removing a player work. Friends-only rooms, friend codes, a block list and a name filter do not exist yet.
+
+- `Build.ps1` adds Epic's SDK and the product's keys from `<repo>-private` when both are there. Without them
+  the build has Tailscale and LAN only. The keys end up in the plugin, as Epic expects for a player's client.
+  The client policy must stay `Peer2Peer`. Never use a trusted server client.
+- Players get stand-in addresses, 240.x.x.x, since sessions know peers by endpoint. They mean nothing
+  after a restart, so internet rooms save no return tickets.
+- Each packet starts with a two-byte port, so the host can tell a guest's new link from its old one.
+- Listed rooms force Epic's relay to hide addresses. Rooms with a code try a direct connection first.
+- Test: `./tests/CheckOwnSaves.ps1 -Epic`, also with `-Travel`, `-Late` or `-Lever GrinderTerminal_Challenges`.
 
 ## Goal
 

@@ -479,16 +479,17 @@ namespace RetubedCoop
         }
 
         // Gives something out of this player's hands to another player's hand.
-        private void HandOver(Interactable item, ulong to, Side side, long now)
+        private void HandOver(Interactable item, ulong to, Side side, long now, bool given = false)
         {
             item = SharedItems.Primary(item) ?? item;
+            if (guest && !given && KeepsOwn && IsOwn(item.gameObject)) return; // They hold on to it.
             SharedItems.DropWhole(player, item);
             foreach (var hand in new[] { Side.Left, Side.Right }) if (!Hand(hand).IsHoldingSomething) shared.OpenHand(hand);
             if (guest)
             {
                 receipts.Enqueue((Guid.NewGuid(), Note(PassOn, to, Side.None, side, Vector3.zero)));
                 if (hub && !mine.ContainsKey(item)) { loans.Rush(item); return; }
-                if (!mine.TryGetValue(item, out var entry)) mine.Add(item, entry = new Mine());
+                if (!mine.TryGetValue(item, out var entry)) { mine.Add(item, entry = new Mine()); Bring(item); }
                 entry.TakenAt = Environment.TickCount;
                 entry.LooseSince = 0;
                 entry.Declined = false;
@@ -570,7 +571,7 @@ namespace RetubedCoop
             var solid = HeldSolid.All.FirstOrDefault(s => s.Gun && s.Owner == owner);
             if (!solid || item.TryGetComponent<Magazine>(out var magazine) &&
                 !(solid.Template.GetComponentInChildren<MagazineWell>(true) is { } well && well.CompatibleType(magazine.ContainerType))) return;
-            HandOver(item, owner, (Side)((byte)gunSide | Load), Environment.TickCount);
+            HandOver(item, owner, (Side)((byte)gunSide | Load), Environment.TickCount, true);
         }
 
         // Here: somebody pushed this into the gun this player holds.

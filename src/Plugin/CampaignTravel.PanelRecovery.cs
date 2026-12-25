@@ -17,6 +17,8 @@ namespace RetubedCoop
         {
             internal PoseSession.PanelParty Party;
             internal FacilityPanel Panel;
+            // A range or sandbox. Null for the facility.
+            internal SceneDef Map;
             internal FacilityRun.Config Config;
             internal ExternalReference<SceneDef> Destination;
             internal Player Actor;
@@ -50,22 +52,28 @@ namespace RetubedCoop
             }
         }
 
-        private bool BeginPull(FacilityPanel panel, SosigGrinder grinder, FacilityRun.Config config, FacilityGameMode mode)
+        private PanelPull CapturePull(SosigGrinder grinder)
         {
             var party = PoseSession.PanelParty.Capture(network);
             var actor = Singleton<Player>.I;
             var hub = UnityEngine.Object.FindFirstObjectByType<HubManager>();
-            if (party == null || !actor || !hub || hub.gameObject.scene != grinder.gameObject.scene ||
-                !Transit.PreparedPartyMatches()) return false;
-            var next = new PanelPull
+            if (party == null || !actor || !hub || hub.gameObject.scene != grinder.gameObject.scene) return null;
+            return new PanelPull
             {
-                Party = party, Panel = panel, Config = config, Destination = grinder.sceneToLoad,
+                Party = party, Destination = grinder.sceneToLoad,
                 Actor = actor, Station = hub.mainExtruder, PauseBlocked = Pause.BlockPauseUnpause,
                 Feet = actor.transform.position, Forward = actor.Head.forward,
                 Left = new HeldCollision(actor.GetInteractionHand(Hand.Left)),
                 Right = new HeldCollision(actor.GetInteractionHand(Hand.Right))
             };
-            if (!ReserveLoadout(config,mode)) return false;
+        }
+
+        private bool BeginPull(FacilityPanel panel, SosigGrinder grinder, FacilityRun.Config config, FacilityGameMode mode)
+        {
+            var next = Transit.PreparedPartyMatches() ? CapturePull(grinder) : null;
+            if (next == null || !ReserveLoadout(config,mode)) return false;
+            next.Panel = panel;
+            next.Config = config;
             pull = next;
             panelGrinder = grinder;
             return true;
@@ -80,7 +88,17 @@ namespace RetubedCoop
                 !ReferenceEquals(__instance,c.panelGrinder)) return true;
             var previous = c.pull;
             c.pull = null;
-            if (previous.Party.Dispatch(c.reservedLoadout ? c.wallets : null) &&
+            if (previous.Map)
+            {
+                // WaitSandbox loads the map, for the host as for the guests.
+                if (previous.Party.Dispatch(null) && c.network.PartyReady)
+                {
+                    c.sandboxMap = previous.Map;
+                    c.network.StartSandbox(MapKey(previous.Map), c.time);
+                    return false;
+                }
+            }
+            else if (previous.Party.Dispatch(c.reservedLoadout ? c.wallets : null) &&
                 c.Transit.PreparedHealthValid()) return true;
 
             c.panelGrinder = null;
@@ -89,6 +107,9 @@ namespace RetubedCoop
             c.selectedLoadout = null;
             c.displayedBalance = -1;
             __instance.sceneToLoad = previous.Destination;
+            // The range machine only takes one pull per visit unless told it is over.
+            if (previous.Map)
+                foreach (var panel in Panels()) AccessTools.Field(typeof(SandboxPanel),"_grinding").SetValue(panel,false);
             try
             {
                 // A later direct grinder interaction must not dispatch the

@@ -64,7 +64,7 @@ static partial class Program
         Host(6110);
         other.Client.ReceiveTimeout = 1000;
         IPEndPoint sender = null;
-        var challenge = other.Receive(ref sender);
+        var challenge = Next(other, ref sender);
         Check(challenge.Length==48 && challenge[3]==48,"separate challenge for changed route");
         var reply = new byte[64];
         PosePacket.WriteHeader(reply,key.ToByteArray(),room,49,guest.LocalId);

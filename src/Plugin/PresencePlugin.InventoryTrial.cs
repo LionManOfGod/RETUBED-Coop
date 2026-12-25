@@ -12,7 +12,7 @@ namespace RetubedCoop
         // Both players use the game's own Hub inventory by hand in one room.
         // Each takes an item out and puts it back. The host then takes one out
         // for good, and the guest stores that shared item in its own save.
-        private readonly bool inventoryTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") is "1" or "shop" or "travel" or "guns" or "gunsleave" or "real" or "realleave" or "realshop" or "realgive";
+        private readonly bool inventoryTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") is "1" or "shop" or "travel" or "guns" or "gunsleave" or "real" or "realleave" or "realshop" or "realgive" or "share";
         private readonly bool travelTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") == "travel";
         private readonly bool boxTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY") is "shop" or "realshop";
         private InVentO invento;
@@ -40,7 +40,8 @@ namespace RetubedCoop
 
         private void UpdateInventoryTrial(long now)
         {
-            if (now > ownAt + 25000) throw new TimeoutException($"{ownTrial} inventory step {ownStep} stalled. stored={StoredItems()} target={inventoryShared} refused={hubInventory?.Refused} moved={(player.transform.position - trialFeet).magnitude:F2} ready={HubInventory.Grid(invento)?.canPlayerRemoveItems} shared={string.Join(";", shared.States().Select(s => $"{s.Id}/{shared.Catalog[s.Content].name}/{s.Stock.Product}/{s.Owner}/{s.Hand}/{s.Pose.Y:n1}"))}");
+            if (now > ownAt + (ownStep is 210 or 214 or 229 ? 150000 : 60000)) // The raid's map loads in one long pause.
+                 throw new TimeoutException($"{ownTrial} inventory step {ownStep} stalled. stored={StoredItems()} target={inventoryShared} refused={hubInventory?.Refused} moved={(player.transform.position - trialFeet).magnitude:F2} ready={HubInventory.Grid(invento)?.canPlayerRemoveItems} shared={string.Join(";", shared.States().Select(s => $"{s.Id}/{shared.Catalog[s.Content].name}/{s.Stock.Product}/{s.Owner}/{s.Hand}/{s.Pose.Y:n1}"))}");
             if (now < ownAt) return;
             if (ownStep == 20)
             {
@@ -51,6 +52,8 @@ namespace RetubedCoop
             if (ownStep == 20 && gunLoanTrial) { ownStep = ownTrial == "host" ? 110 : 100; }
             if (ownStep == 20 && realHubTrial) { ownStep = ownTrial == "host" ? 140 : 120; }
             if (ownStep == 20 && realGiveTrial) { ownStep = ownTrial == "host" ? 180 : 160; ownBefore = OwnTotals(); }
+            if (ownStep == 20 && shareTrial) { ownStep = ownTrial == "host" ? 220 : 200; }
+            if (ownStep >= 200) { UpdateShareTrial(now); return; }
             if (ownStep >= 160) { UpdateRealGiveTrial(now); return; }
             if (ownStep >= 120) { UpdateRealHubTrial(now); return; }
             if (ownStep >= 100) { UpdateGunLoanTrial(now); return; }

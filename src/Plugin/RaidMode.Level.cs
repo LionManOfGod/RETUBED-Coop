@@ -87,7 +87,20 @@ namespace RetubedCoop
             }
             if (exitIcon.GetValue(hidden) is FacilityMapIcon secret && secret) secret.gameObject.SetActive(false);
             foreach (var exit in new[] { hidden, guarded, alarmed }) ((SosigGrinder)exitGrinder.GetValue(exit)).Locked = false;
-            Door[] Ways(RoomPlan room, FacilityLevelExit exit) => (room.entranceDoors ?? Array.Empty<Door>()).Append((Door)exitDoor.GetValue(exit)).Where(d => d).Distinct().ToArray();
+            var every = UnityEngine.Object.FindObjectsByType<Door>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            // An entrance beside another doorway shares that one's door, and the room does not know it.
+            Door Shared(RoomPlan room, RoomProfile.Entrance entrance)
+            {
+                if (!room.IsEntranceOpen(entrance) || room.entranceDoors != null && room.entranceDoors[entrance.index]) return null;
+                var at = room.GetEntranceCoordPrecise(entrance) * map.CellSize;
+                float height = room.instance.transform.position.y;
+                var near = every.Where(d => Mathf.Abs(d.transform.position.y - height) < 2.5f).OrderBy(d => (new Vector2(d.transform.position.x, d.transform.position.z) - at).sqrMagnitude).FirstOrDefault();
+                float away = near ? (new Vector2(near.transform.position.x, near.transform.position.z) - at).magnitude : 99;
+                Debug.Log($"[Raid] Shared door at an exit: {(near ? near.name : "none")} {away:0.00} m away.");
+                return away < 1.5f ? near : null;
+            }
+            Door[] Ways(RoomPlan room, FacilityLevelExit exit) => (room.entranceDoors ?? Array.Empty<Door>()).Append((Door)exitDoor.GetValue(exit))
+                .Concat(room.profile.entrances.Select(e => Shared(room, e))).Where(d => d).Distinct().ToArray();
             bossDoors = Ways(BossRoom, guarded);
             alarmDoors = Ways(end, alarmed);
             foreach (var door in bossDoors) { door.SetSecLockDef(card); door.SetCoinLockCost(null); door.Lock(); }

@@ -2,6 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 85 sharing, friendly fire and the raid screen (0.16.0)
+
+On December 25, 2026, two desktop games on one PC with scripted players: `CheckOwnSaves.ps1 -Share`.
+
+- **Asked first** — The guest was asked before joining and said no. A knife put down in the Hub stayed theirs.
+- **Dishonest host** — With sharing on, the host claimed a knife nobody took. The guest got it back from the list, once.
+  The host then claimed one that was back in the guest's hand. It stayed there.
+- **Friendly fire** — Off, neither could hurt the other. On, both could. The guest's panel showed the host's setting.
+- **Raid** — Started from the facility's own screen. With both switches off, the guest's knife and gear were still
+  shared, and a found pistol went back to the room after the guest dropped it.
+
 ## Protocol 84 own body, guide and voices (0.15.0)
 
 On December 24, 2026, two desktop games on one PC with scripted players.

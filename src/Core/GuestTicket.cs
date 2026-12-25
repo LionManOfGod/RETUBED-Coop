@@ -40,7 +40,8 @@ namespace RetubedCoop
                 Port < 1 || Port > ushort.MaxValue || !IPAddress.TryParse(Host, out var address) ||
                 address.AddressFamily != AddressFamily.InterNetwork || address.ToString() != Host) return false;
             byte first = address.GetAddressBytes()[0];
-            if (first == 0 || first >= 224 || string.IsNullOrWhiteSpace(Level) || Level.Length > MaxLevelBytes ||
+            // 240 stands for a player on Epic, who has no address.
+            if (first == 0 || first >= 224 && first != 240 || string.IsNullOrWhiteSpace(Level) || Level.Length > MaxLevelBytes ||
                 Level.Any(char.IsControl) || Level.Trim() != Level || Utf8.GetByteCount(Level) > MaxLevelBytes) return false;
             return true;
         }

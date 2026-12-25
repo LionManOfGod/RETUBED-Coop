@@ -72,6 +72,7 @@ namespace RetubedCoop
         private int OwnTrialPress(long now)
         {
             if (LateTrial) return LatePress(now);
+            if (EpicTrial) return EpicPress(now);
             if (session != null || discovery != null || now < 2000) return ownStep == 3 && session != null ? HubStation.Disconnect : -1;
             if (NetworkTrial && privateRoom == null)
             {
@@ -140,11 +141,13 @@ namespace RetubedCoop
                 Debug.Log($"[OwnTrial] PASS {ownTrial} sees an open room: {station.RoomAt(HubStation.FirstRoom).Players} of 4");
                 return HubStation.FirstRoom;
             }
+            if (ShareQuestion(now) is int answer) return answer;
             return TrialJoin[ownKey++ % TrialJoin.Length];
         }
 
         private void UpdateOwnTrial(long now)
         {
+            if (EpicTrial && !EpicRun) { UpdateLevers(now); return; }
             if (raidTrial != null && ownTrial != null) { if (session != null) UpdateRaidTrial(now); return; }
             if (LateTrial) { if (session != null) UpdateLateTrial(now); return; }
             if (AloneTrial && session != null) { UpdateAloneTrial(now); return; }
@@ -178,6 +181,8 @@ namespace RetubedCoop
                 var cap = EconomyManager.GetCurrencyCaps();
                 var expected = new[] { ownBefore[0] + (ownTrial == "host" ? 13 : 8), Math.Min(cap.Meat, ownBefore[1] + 3),
                     Math.Min(cap.Metal, ownBefore[2] + 4), Math.Min(cap.Mustard, ownBefore[3] + 5), ownBefore[4] + 7, ownBefore[5] + 1 };
+                // A new save's own first task pays 25 XP, sometimes only now.
+                if (ownTrial == "guest" && value[4] == expected[4] + 25) expected[4] += 25;
                 if (!value.SequenceEqual(expected))
                 {
                     if (now > ownAt + 20000) throw new TimeoutException($"Own save got {string.Join(",", value)}, expected {string.Join(",", expected)}.");

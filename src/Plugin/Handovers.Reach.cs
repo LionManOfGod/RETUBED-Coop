@@ -119,7 +119,7 @@ namespace RetubedCoop
             var item = held && !held.GetComponent<MultiGrabInstance>() ? SharedItems.Primary(held) : null;
             if (!item || OnItsWay(item) || !SharedItems.Movable(item) && !SharedItems.Holds(item)) return;
             bool known = mine.TryGetValue(item, out var entry);
-            if (!known && !hub) return;
+            if (!known && !hub || KeepsOwn && IsOwn(item.gameObject)) return;
             shared.OpenHand(side);
             shared.OpenHand(side == Side.Left ? Side.Right : Side.Left);
             SharedItems.DropWhole(player, item);

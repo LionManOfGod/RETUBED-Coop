@@ -6,6 +6,8 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 Start with the [actionable work checklist](Work-checklist.md). Each row has one primary session and a pass condition. These headings retain the full workstream criteria and prior evidence.
 
+**Next, requested 2026-12-25:** [own stash and vendo for each player, shared upgrade levels and a longer landing](Player-stations.md).
+
 ## Current scope
 
 Sandbox (S1) and both ranges are on hold at the user's request. Continue
@@ -17,6 +19,17 @@ Normal play uses each player's own save. Stash withdrawal, trading and
 stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
+
+## Version 0.16.0 (protocol 85)
+
+In the code. Desktop test games passed.
+
+| Change | Still to check |
+| --- | --- |
+| Co-op settings beside the multiplayer screen | Pressing the switches in a headset, and whether the angle is comfortable |
+| The question before the first join | In a headset |
+| Raid on the facility's screen | Pressing the card with the laser and pulling the real lever |
+| Get back | Several items, and guns with attachments. Someone can take back what they gave away, and then both have one |
 
 ## Version 0.15.0 (protocol 84)
 

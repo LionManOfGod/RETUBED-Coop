@@ -42,7 +42,10 @@ namespace RetubedCoop
         }
 
         private readonly HashSet<ulong> mutedVoices = new HashSet<ulong>();
-        internal bool IsVoiceMuted(ulong id) => mutedVoices.Contains(id);
+        internal bool IsVoiceMuted(ulong id) => mutedVoices.Contains(id) != Strangers;
+        // In a public room everybody starts muted, and a press unmutes one.
+        internal bool Strangers { get; set; }
+        internal IPEndPoint RouteOf(ulong id) => host == null && routes.TryGetValue(id, out var route) ? route : null;
 
         internal void ToggleVoiceMute(ulong id)
         {

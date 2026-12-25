@@ -27,6 +27,8 @@ namespace RetubedCoop
             CloseRooms();
             station?.Dispose();
             station = null;
+            settings?.Dispose();
+            settings = null;
             discovery?.Dispose();
             discovery = null;
         }
@@ -48,10 +50,15 @@ namespace RetubedCoop
                 var hub = UnityEngine.Object.FindFirstObjectByType<HubManager>();
                 if (!hub || !hub.mainExtruder || !Singleton<Player>.I) return;
                 station?.Dispose();
-                station = new HubStation(hub.mainExtruder, Singleton<Player>.I, smoke, privateRoom != null);
+                station = new HubStation(hub.mainExtruder, Singleton<Player>.I, smoke, NetName);
+                settings?.Dispose();
+                settings = OwnSaves.Active ? new HubSettings(station.Panel) : null;
+                AttachRaidScreen();
+                PrepareShareTrial();
             }
             var actor = Singleton<Player>.I;
             if (!actor) return;
+            UpdateSettings(actor);
             if (CheckNetworkResult()) return;
             station.NetworkBusy = networkCheck != null;
             DefaultNetwork(now);
@@ -59,6 +66,7 @@ namespace RetubedCoop
             station.NeedsRefresh = blocked;
             UpdateRooms(now);
             if (JoinRunningLevel(now)) return;
+            station.HasInternet = EpicNet.Included;
             bool canRejoin = !blocked && CanReturn(now);
             if ((RejoinTrial == "read" || RejoinTrial == "offline") && !canRejoin && session == null && discovery == null)
                 throw new InvalidOperationException("Missing or incompatible guest return ticket.");
@@ -76,20 +84,26 @@ namespace RetubedCoop
                 OwnTrialLeft(now);
                 simulate = OwnTrialReward(now) ?? OwnTrialPress(now);
             }
-            bool ranges = session != null && !guest && campaign != null && session.PartyReady && !session.CampaignSeed.HasValue;
             string status = storage?.RewardsUnsaved == true ? "Save failed. Keep host open. Check disk." : message;
             if (menuShopWaitUntil != 0 && storage?.RewardsUnsaved != true)
                 status = "Release shop items and close shop dialogue.";
             station.Asking = guest && session?.Guard.Asking == true;
             if (station.Asking) status = session.Guard.Question;
+            station.AskShare = OwnSaves.Active && shareItems.Value == Sharing.Mode.Ask;
             station.PlayerName = PlayerName.Clean(playerName.Value);
-            station.BotText = raidBots.Value ? "Bots: on" : "Bots: off";
-            station.SquadText = "Squads: " + (raidSquads == PoseSession.RaidSquads.Together ? "together" : raidSquads == PoseSession.RaidSquads.Pairs ? "pairs" : "alone");
-            int action = station.Input(actor, session != null || discovery != null, status, simulate, ranges, canRejoin);
+            if (session == null) CampaignTravel.Notice = null;
+            station.RoomNote = session == null ? "" : CampaignTravel.Notice is { } notice ? notice : guest ? "You go along when the host pulls a lever." :
+                "Pull the lever at the facility or range screen. Everybody comes along.";
+            int action = station.Input(actor, session != null || discovery != null || entering, status, simulate, canRejoin);
             if (action == HubStation.KeepReward || action == HubStation.RefuseReward)
             {
                 if (action == HubStation.KeepReward) session?.Guard.Accept();
                 else session?.Guard.Refuse();
+                return;
+            }
+            if (action == HubStation.ShareYes || action == HubStation.ShareNo)
+            {
+                shareItems.Value = action == HubStation.ShareYes ? Sharing.Mode.On : Sharing.Mode.Off;
                 return;
             }
             if (action == HubStation.SaveName)
@@ -98,27 +112,7 @@ namespace RetubedCoop
                 return;
             }
             if (HandleNetwork(action)) return;
-            if (ranges && (action == HubStation.Range || action == HubStation.LargeRange))
-            {
-                if (!campaign.LaunchRange(action == HubStation.Range)) message = "Range unavailable";
-                return;
-            }
-            if (action == HubStation.RaidSquads)
-            {
-                raidSquads = raidSquads == PoseSession.RaidSquads.Alone ? PoseSession.RaidSquads.Together : raidSquads + 1;
-                return;
-            }
-            if (action == HubStation.RaidBots)
-            {
-                raidBots.Value = !raidBots.Value;
-                return;
-            }
-            if (ranges && action == HubStation.Raid)
-            {
-                RaidMode.WithBots = raidBots.Value;
-                if (!campaign.LaunchRaid(raidSquads)) message = "The raid cannot start yet";
-                return;
-            }
+            if (action == HubStation.Refresh) { nextSearch = System.Math.Min(nextSearch, lastSearch + 2000); return; }
             if (action == HubStation.Disconnect || session?.HubClosed == true)
             {
                 if (smoke && trialGuest)
@@ -140,9 +134,9 @@ namespace RetubedCoop
                 if (picked == null) return;
                 action = HubStation.Join;
             }
-            var bind = privateRoom?.Bind ?? (smoke || ownTrial != null ? IPAddress.Loopback : IPAddress.Any);
-            if (OwnSaves.Active && session == null && discovery == null &&
-                (action == HubStation.Host || action == HubStation.Join || action == HubStation.Rejoin))
+            var bind = privateRoom?.Bind ?? (internet || smoke || ownTrial != null ? IPAddress.Loopback : IPAddress.Any);
+            if (OwnSaves.Active && session == null && discovery == null && !entering &&
+                (action == HubStation.Host || action == HubStation.HostPublic || action == HubStation.HostCode || action == HubStation.Join || action == HubStation.Rejoin))
             {
                 try { OwnSaves.Backup(); }
                 catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
@@ -159,6 +153,7 @@ namespace RetubedCoop
                     StartGuestReturn(bind,now);
                     return;
                 }
+                if (internet && EnterInternet(action, picked, now)) return;
                 if (action == HubStation.Host)
                 {
                     var random = BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(), 0);
@@ -211,8 +206,15 @@ namespace RetubedCoop
             if (session != null && !guest)
             {
                 message = discovery?.Locked == true ? "Too many wrong codes. Host again for a new one." :
+                    internet ? $"{(EpicNet.Problem != "" ? EpicNet.Problem : EpicNet.Listed ? "Public room" : PrivateRoom.Group(EpicNet.Code))}   /   {1 + session.Tracks.Count} of 4" :
                     privateRoom != null ? $"{PrivateRoom.Group(privateRoom.Code(roomCode))}   /   {1 + session.Tracks.Count} of 4" :
                     $"Room {roomCode}     /     {1 + session.Tracks.Count} of 4 players";
+                return;
+            }
+            if (guest && EpicNet.Kicked)
+            {
+                StopSession();
+                message = "The host removed you from the room.";
                 return;
             }
             if (session != null && session.HasPage && session.Tracks.Count != 0)
@@ -242,6 +244,7 @@ namespace RetubedCoop
                 bool mismatch = discovery?.BuildMismatch == true;
                 StopSession();
                 message = mismatch ? "Game or mod versions differ" :
+                    internet ? "Could not connect. Check the code or try again." :
                     privateRoom == null ? "Room unavailable. Check code and LAN." : "Check code and Tailscale";
                 if (smoke) throw new TimeoutException(message);
             }

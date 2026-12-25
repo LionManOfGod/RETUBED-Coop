@@ -23,7 +23,7 @@ namespace RetubedCoop
 
         private sealed class Row
         {
-            internal TMP_Text Name, Volume, Mute, Clothes;
+            internal TMP_Text Name, Volume, Mute, Clothes, Remove;
             internal GameObject[] Parts;
             internal ulong Id;
         }
@@ -145,6 +145,9 @@ namespace RetubedCoop
                     row.Mute = Press(button, canvas, "mute" + i, 30, y - 3.5f, 28, 9, () => session.ToggleVoiceMute(row.Id));
                     row.Clothes = Press(button, canvas, "clothes" + i, 30, y + 5, 28, 7, () => Clothes.TogglePlain(row.Id));
                     row.Clothes.fontSize = 3.8f;
+                    row.Remove = Press(button, canvas, "remove" + i, 5, y + 5, 18, 7, () => EpicNet.Remove(session.RouteOf(row.Id)));
+                    row.Remove.fontSize = 3.8f;
+                    row.Remove.text = "Remove";
                     row.Parts = new[] { name.gameObject, Buttons["clothes" + i].gameObject, Buttons["less" + i].gameObject, row.Volume.gameObject,
                         Buttons["more" + i].gameObject, Buttons["mute" + i].gameObject };
                 }
@@ -269,8 +272,14 @@ namespace RetubedCoop
                 Show(row.Name, voice.Level(id) > .008f ? "<color=#5CF08A>" + name + " (talking)</color>" : name);
                 Show(row.Volume, muted ? "Muted" : session.VoiceVolume(id) + "%");
                 Show(row.Mute, muted ? "Unmute" : "Mute");
+                bool host = EpicNet.Hosting;
+                var kick = Buttons["remove" + (count - 1)].gameObject;
+                if (kick.activeSelf != host) kick.SetActive(host);
+                float width = host ? 38 : 58;
+                if (row.Name.rectTransform.sizeDelta.x != width) Place(row.Name.transform, row.Name.transform.parent, host ? -24 : -14, 6 - (count - 1) * 17.5f, width, 7);
                 Show(row.Clothes, Clothes.IsPlain(id) ? "Default outfit" : "Own outfit");
             }
+            for (int i = count; i < Rows; i++) Buttons["remove" + i].gameObject.SetActive(false);
             for (int i = 0; i < Rows; i++)
                 foreach (var part in rows[i].Parts)
                     if (part.activeSelf != i < count) part.SetActive(i < count);

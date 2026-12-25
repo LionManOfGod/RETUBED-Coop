@@ -27,6 +27,7 @@ namespace RetubedCoop
         {
             internal Guid Id;
             internal GameObject[] Members;
+            internal CompoundObjectState Record;
             internal readonly HiddenItem Hidden = new HiddenItem();
         }
         private sealed class Copy
@@ -62,6 +63,13 @@ namespace RetubedCoop
         internal void TrialOffer(Interactable item) => Touch(item);
         internal uint SharedId(Interactable item) =>
             item && lent.TryGetValue(item, out var loan) && session.Lent(loan.Id, out uint id) == LoanState.Placed ? id : 0;
+        // A host that says somebody kept everything, though nobody did.
+        internal static bool TrialLies;
+        internal bool TrialAway(Interactable item) => item && lent.ContainsKey(item);
+        internal void TrialSteal()
+        {
+            foreach (var id in copies.Keys.ToArray()) { Remove(copies[id].Members); copies.Remove(id); session.AnswerLoan(id, LoanState.Settled); }
+        }
         internal void AskBack(Interactable item) { if (lent.TryGetValue(item, out var loan)) session.AskBack(loan.Id); }
 
         internal HubLoans(PoseSession session, SharedItems shared, Player player, bool guest,
@@ -132,6 +140,8 @@ namespace RetubedCoop
                 return;
             }
             if (item.Root.IsBeingHeld || !Offerable(item)) { loose[item] = 0; rushed.Remove(item); return; }
+            // Without this player's yes it only goes when they handed it over themself.
+            if (!Sharing.Items && !rushed.Contains(item)) { loose[item] = 0; return; }
             if (loose[item] == 0) { loose[item] = now; return; }
             long rest = now - loose[item];
             if (!rushed.Contains(item) && (rest < 400 || rest < 2500 && item.Rigidbody && item.Rigidbody.linearVelocity.sqrMagnitude > .1f) ||
@@ -147,7 +157,7 @@ namespace RetubedCoop
             data[PoseSize + 1] = rushed.Remove(item) ? (byte)1 : (byte)0;
             record.CopyTo(data, HeaderSize);
             var id = Guid.NewGuid();
-            if (session.Lend(id, data)) lent.Add(item, new Lent { Id = id, Members = Members(item) });
+            if (session.Lend(id, data)) lent.Add(item, new Lent { Id = id, Members = Members(item), Record = saved });
             else if (data.Length > PoseSession.MaxLoan) declined.Add(item);
         }
 
@@ -192,6 +202,12 @@ namespace RetubedCoop
             session.CloseLoan(loan.Id);
             lent.Remove(item);
             loose.Remove(item);
+            // Nobody can have kept what never left this hand.
+            if (taken && !loan.Hidden.On && item && item.Root.IsBeingHeld)
+            {
+                Debug.LogWarning($"[Loan] The host says {item.name} is gone, but it is in this player's hand. It stays.");
+                return;
+            }
             if (!taken)
             {
                 loan.Hidden.Show();
@@ -199,6 +215,7 @@ namespace RetubedCoop
                 if (refused) Debug.Log($"[Loan] The host cannot share {(item ? item.name : "an item")}. It stays here.");
                 return;
             }
+            TakenItems.Add(loan.Record, false);
             if (item && item.Root.IsBeingHeld) item.Root.ForceDrop();
             foreach (var member in loan.Members)
             {
@@ -263,6 +280,7 @@ namespace RetubedCoop
 
         internal void Place(Guid id, ulong owner, byte[] data)
         {
+            if (TrialLies) { session.AnswerLoan(id, LoanState.Settled); return; }
             GameObject[] objects = null;
             try
             {

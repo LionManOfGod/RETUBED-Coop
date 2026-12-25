@@ -217,6 +217,7 @@ namespace RetubedCoop
                 mine.Remove(own);
                 Own(own);
             }
+            TakenItems.Home(seeds);
             HubLoans.Forget();
             if (!item) return;
             Kept++;
@@ -254,11 +255,16 @@ namespace RetubedCoop
         }
         private long leftAt;
 
-        private static void Discard(Interactable item)
+        // The host's item goes. What this player had put in it or on it is recorded first.
+        private void Discard(Interactable item)
         {
             if (!item) return;
+            var all = Everything(item);
+            int before = TakenItems.Added;
+            Record(all, null);
             if (item.Root.IsBeingHeld) item.Root.ForceDrop();
-            Remove(Everything(item));
+            Remove(all);
+            if (hub && TakenItems.Added != before) HubLoans.Forget();
         }
 
         // Co-op ends here in the Hub, so both sides go back to what is theirs.

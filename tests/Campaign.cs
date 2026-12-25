@@ -180,10 +180,10 @@ static partial class Program
         host.Pump(1);
         host.StartCampaign(25, 10);
         IPEndPoint endpoint = null;
-        var lost = peer.Receive(ref endpoint);
+        var lost = Next(peer, ref endpoint);
         Check(lost.Length == 48 && PosePacket.Read(lost, 32) == 1, "load offered");
         host.Pump(220);
-        var offer = peer.Receive(ref endpoint);
+        var offer = Next(peer, ref endpoint);
         Check(offer.AsSpan().SequenceEqual(lost), "lost load retried");
         host.ConfirmLayout(97);
         PosePacket.WriteHeader(offer, id.ToByteArray(), 20, 9, 100);

@@ -364,7 +364,7 @@ static partial class Program
         reader.Pump(10);
         responder.Client.ReceiveTimeout = 1000;
         IPEndPoint senderAddress = null;
-        var response = responder.Receive(ref senderAddress);
+        var response = Next(responder, ref senderAddress);
         Check(response.Length==140 && response[3]==52 && PosePacket.Read(response,104)==0 &&
             senderAddress.Equals(reader.LocalEndpoint),"initial room eligibility probe");
         response[3] = 53;

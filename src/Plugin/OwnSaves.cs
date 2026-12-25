@@ -98,6 +98,7 @@ namespace RetubedCoop
             foreach (var page in inventory.InventoryPages)
                 if (page.gridSize == Vector2Int.zero && page.items.Count == 0) page.gridSize = InventoryManager.InventoryGridSize;
             inventory.DumpQueue.Add(item);
+            TakenItems.Home(item);
             ledger.Delivered.Add(delivery.ToString("N"));
             if (ledger.Delivered.Count > 4000) ledger.Delivered.RemoveRange(0, 1000);
             inventory.SetDirty();

@@ -53,7 +53,7 @@ namespace RetubedCoop
             this.code = code;
             if (network != null && (!network.Bind.Equals(bind) || (!hosting && !network.Allows(target))))
                 throw new ArgumentException("Unknown private room endpoint.");
-            destination = new IPEndPoint(network != null ? target ?? bind :
+            destination = new IPEndPoint(network != null || carrier != null ? target ?? bind :
                 IPAddress.IsLoopback(bind) ? IPAddress.Loopback : IPAddress.Broadcast, Port);
             socket = carrier ?? new UdpLink(new IPEndPoint(bind, hosting ? Port : 0), !hosting && network == null);
             if (hosting) this.session = session.ToByteArray();

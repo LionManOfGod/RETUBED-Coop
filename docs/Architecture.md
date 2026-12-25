@@ -2237,6 +2237,22 @@ to four seconds for the host to decide about every item. If the connection
 ends in the moment between a host storing the copy and the guest hearing it,
 both can keep one. A copy is marked so the game never stores it for the host.
 
+### Consent and taken items
+
+Nothing proves a Settled answer, so the guest's game limits what it costs.
+
+- `Sharing.Items` starts off. The multiplayer screen asks before the first join, and the Hub's co-op settings change
+  it. It gates `HubLoans.Consider` and `Handovers.KeepsOwn`, both in the Hub only. Live grenades and rounds pushed into
+  somebody's gun still go. In a run everything put down is shared. Found loot always goes back to the host.
+- `Sharing.Gear` gates both ways of taking gear off a player (`Handovers.Robbable`), also in the Hub only.
+- A Settled answer for an item that is in the hand and was never placed is ignored.
+- `TakenItems`, a component in the guest's own profile, gets the packed item in the same save that removes it. Parts
+  that come home are crossed off by seed. **Get back** puts a record in the inventory's queue and removes it in one save.
+  Records made in a run are dropped when the owner dies there.
+
+Type 93 tells guests the host's rules once a second: bit 0 is friendly fire. The host applies it in
+`RemoteTarget.RecordHit` and before its own `Player.Damage`, unless the two are in different raid squads.
+
 ## Protocol 78
 
 ### Guest melee

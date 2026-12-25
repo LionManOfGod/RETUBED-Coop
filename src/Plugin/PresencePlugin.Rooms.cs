@@ -14,12 +14,13 @@ namespace RetubedCoop
         // again each time also picks up newly shared PCs.
         private void UpdateRooms(long now)
         {
-            station.Browse = !smoke && (ownTrial != null ? privateRoom != null : TailnetClient.Installed);
+            station.Browse = !smoke && (internet || (ownTrial != null ? privateRoom != null : TailnetClient.Installed));
             if (!station.RoomPage || !NetworkIdle)
             {
                 CloseRooms();
                 return;
             }
+            if (internet) { ListInternet(now); return; }
             if (!roomsChecked)
             {
                 roomsChecked = true;
@@ -55,8 +56,7 @@ namespace RetubedCoop
                 return;
             }
             int count = browser.Rooms.Count;
-            station.RoomMessage = count == 0 ? "Looking for open rooms..." : count <= HubStation.RoomRows ? "Choose a room" :
-                $"Showing {HubStation.RoomRows} of {count}. Use a code for others.";
+            station.RoomMessage = count == 0 ? "Looking for open rooms..." : "Choose a room";
             station.ShowRooms(browser.Rooms);
         }
 
@@ -64,6 +64,7 @@ namespace RetubedCoop
         private RoomBrowser.Room PickRoom(int action)
         {
             var room = station.RoomAt(action);
+            if (internet) return room?.Compatible == true && NetworkIdle ? room : null;
             var network = browser?.Network;
             if (room == null || network == null || !room.Compatible || !NetworkIdle) return null;
             CloseRooms();
@@ -78,6 +79,7 @@ namespace RetubedCoop
             browser = null;
             roomCheck = null;
             roomsChecked = false;
+            nextSearch = 0;
             station?.ShowRooms(null);
         }
     }

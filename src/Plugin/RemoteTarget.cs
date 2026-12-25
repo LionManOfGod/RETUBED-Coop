@@ -75,7 +75,7 @@ namespace RetubedCoop
 
         public void RecordHit(Entity attacker, float damage, string kind = "ballistic", Vector3? at = null)
         {
-            if (!Active || !(damage > 0) || float.IsInfinity(damage)) return;
+            if (!Active || !(damage > 0) || float.IsInfinity(damage) || FriendlyFire.Stops(attacker, entity)) return;
             damage *= 1f - Resistance;
             Member.Damage(damage);
             LastAttacker = attacker;

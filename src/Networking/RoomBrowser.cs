@@ -13,6 +13,9 @@ namespace RetubedCoop
         {
             internal IPAddress Address;
             internal string Name;
+            // Internet rooms only.
+            internal string Lobby = null, Place = null;
+            internal bool Open = false;
             internal uint Selector;
             internal int Players;
             internal bool Compatible;

@@ -302,7 +302,7 @@ static partial class Program
             IPEndPoint source = null;
             byte[] Read(byte kind)
             {
-                var data = relay.Receive(ref source);
+                var data = Next(relay, ref source);
                 Check(source.Equals(sender.LocalEndpoint) && data[3] == kind,"unexpected burst sender or type");
                 return data;
             }

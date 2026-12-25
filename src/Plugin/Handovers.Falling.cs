@@ -120,6 +120,7 @@ namespace RetubedCoop
             Sent++;
             Caught++;
             session.AnswerGift(id, true);
+            if (!hub || yours) TakenItems.Home(Everything(item).Select(Seed));
             if (hub && yours) HubLoans.Forget();
             Debug.Log($"[Hand] Kept hold of {item.name}. {now - fall.AskedAt} ms");
             return true;

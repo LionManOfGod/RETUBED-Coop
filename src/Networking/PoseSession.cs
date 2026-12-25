@@ -313,6 +313,7 @@ namespace RetubedCoop
             RepeatEvents(now);
             UpdateShirts(now);
             UpdateNames(now);
+            UpdateRules(now);
             TickTravel(now);
             TickRest(now);
             TickBay(now);
@@ -367,6 +368,7 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == 88) return ReceiveShirtPiece(source,length);
             if (length >= 4 && incoming[3] == 89) return ReceiveName(source,length);
             if (length >= 4 && incoming[3] == RaidPacket) return ReceiveRaid(length);
+            if (length >= 4 && incoming[3] == RulesPacket) return ReceiveRules(length);
             if (length >= 4 && incoming[3] == 80) return ReceiveUpgrades(length);
             if (length >= 4 && incoming[3] == 44) return ReceiveBody(length,now);
             if (length >= 4 && incoming[3] == 43) return ReceiveHazard(source, length, now);

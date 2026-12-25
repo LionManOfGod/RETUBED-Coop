@@ -18,6 +18,7 @@ namespace RetubedCoop
 
         private int LatePress(long now)
         {
+            if (EpicTrial && ownTrial == "late-host") return EpicPress(now);
             if (session != null || discovery != null || pendingLevel != null) return -1;
             if (ownTrial == "late-host") return ownStep == 0 ? HubStation.Host : -1;
             var actor = Singleton<Player>.I;
@@ -33,6 +34,7 @@ namespace RetubedCoop
                 ownAt = now + 1000;
             }
             if (now < ownAt) return -1;
+            if (EpicTrial) return EpicPress(now);
             ownAt = now + 150;
             return TrialJoin[ownKey++ % TrialJoin.Length];
         }
@@ -70,7 +72,7 @@ namespace RetubedCoop
                 if (!session.Playing || session.Tracks.Count == 0) { lateAt = now + 3000; return; }
                 if (now < lateAt) return;
                 // Enemies are few on some maps and arrive one by one.
-                if (lateStep == 0 && enemies.Count == 0 && now < lateAt + 9000) return;
+                if (lateStep == 0 && enemies.Count == 0 && now < lateAt + 40000) return;
                 if (lateStep == 0)
                 {
                     var held = player.RightInteractionHand.HoldingInteractable;

@@ -35,10 +35,12 @@ namespace RetubedCoop
         internal static int OwnVersion { get; private set; }
         internal static bool Shown = true;
 
-        internal static bool IsPlain(ulong id) => plain.Contains(id);
+        internal static bool IsPlain(ulong id) => plain.Contains(id) != Strangers;
+        // In a public room the pictures of others start hidden.
+        internal static bool Strangers;
         internal static void TogglePlain(ulong id) { if (!plain.Add(id)) plain.Remove(id); }
         internal static bool Has(ulong id) => others.ContainsKey(id);
-        internal static Look For(ulong id) => Shown && !plain.Contains(id) && others.TryGetValue(id, out var shirt) ? shirt : null;
+        internal static Look For(ulong id) => Shown && !IsPlain(id) && others.TryGetValue(id, out var shirt) ? shirt : null;
 
         internal static void Open(string folder)
         {

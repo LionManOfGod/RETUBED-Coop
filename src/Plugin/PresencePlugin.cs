@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.15.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.16.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -293,8 +293,12 @@ namespace RetubedCoop
             if (shopTrial && (!depart || guest != shopReader || launchId != id || session != null || shopRestore != null))
                 throw new InvalidOperationException("Shop trial needs one fresh pair.");
             uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
-            session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom);
+            session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom, internet ? EpicNet.Link(false, host == null) : null);
+            session.Strangers = Clothes.Strangers = internet && EpicNet.Listed;
             session.SetName(playerName.Value);
+            session.SetFriendlyFire(friendlyFire.Value);
+            fairness?.Dispose();
+            fairness = guest ? null : new FriendlyFire(Spares);
             third = ThirdTrial.Prepare(session,id,depart,pair,menu);
             difficulty = new RoomDifficulty(session, pair && depart &&
                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DIFFICULTY") == "1");
@@ -423,6 +427,7 @@ namespace RetubedCoop
             }
             sandboxReturn = session.Sandbox;
             successfulReturn = session.Extracted;
+            if (guest && !session.Sandbox) TakenItems.EndRun(session.Extracted || GotOut(session.LocalId));
             var key = session.ReturnSession;
             var address = session.LocalEndpoint.Address;
             var endpoint = session.HostEndpoint;
@@ -458,7 +463,7 @@ namespace RetubedCoop
                 if (station == null || !station.Visible || station.Machine != hub.mainExtruder)
                 {
                     station?.Dispose();
-                    station = new HubStation(hub.mainExtruder,actor,smoke,privateRoom != null);
+                    station = new HubStation(hub.mainExtruder,actor,smoke,NetName);
                     station.ShowShopWait(""); // Ignore a held trigger on arrival.
                 }
                 string status = HubShopRuntime.Faulted ? "Shop changed. Reload the Hub." : "Waiting for shops to reopen...";
@@ -483,7 +488,7 @@ namespace RetubedCoop
             returned = true;
             Connect(address, endpoint, key, true);
             if (menu && !guest)
-                discovery = new HubDiscovery(address, RoomFingerprint(), roomCode, key, privateRoom);
+                discovery = new HubDiscovery(address, RoomFingerprint(), roomCode, key, privateRoom, null, internet ? EpicNet.Link(true, true) : null);
             deadline = now + (waitingForRaid ? RaidWaitMs : 120000);
             if (waitingForRaid) message = "Your raid is still going. You rejoin when it ends.";
             waitingForRaid = false;
@@ -549,6 +554,7 @@ namespace RetubedCoop
             BotVoice.Update();
             try
             {
+                PumpInternet(clock.ElapsedMilliseconds);
                 SceneCleanup.Drain();
                 long now = clock.ElapsedMilliseconds;
                 LivePause.Set(session != null);
@@ -1099,6 +1105,7 @@ namespace RetubedCoop
                     ownRewards?.Update(session, now);
                     if (handovers != null) handovers.Atms = bank;
                     if (deliveries != null) deliveries.Ask = handovers?.Asks;
+                    if (guest) Sharing.With = session.Tracks.Count == 1 && session.NameOf(session.Tracks.Keys.First()) is string friend ? "With " + friend : "With another player";
                     handovers?.Update(now);
                     if (!session.Playing) hubLoans?.Update(now);
                     storage?.DeliverLocal(now);
@@ -1988,7 +1995,10 @@ namespace RetubedCoop
         {
             pendingShopReturn = null;
             menuShopWaitUntil = 0;
+            entering = false;
             LeaveRaid();
+            fairness?.Dispose();
+            fairness = null;
             EndRest();
             restLeave = false;
             try { StopCampaign(); }
@@ -2184,7 +2194,8 @@ namespace RetubedCoop
             BotVoice.Stop();
             CloseGuide();
             OptionsPage.Close();
-            try { startupTrial?.UnpatchSelf(); CloseStation(); StopSession(); cleanup?.Dispose(); }
+            RaidScreen.Stop();
+            try { startupTrial?.UnpatchSelf(); CloseStation(); StopSession(); cleanup?.Dispose(); EpicNet.Close(); }
             finally
             {
                 try

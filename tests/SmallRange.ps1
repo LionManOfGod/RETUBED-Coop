@@ -70,7 +70,6 @@ foreach ($role in 'Host','Guest') {
         'Guest firing |Guest owns pistol |Followed host bay=|Return requested via '
     $events = @(($lines -cmatch "^(\[Sandbox\] ($markers)|\[Info\s+:Multiplayer by LionManOfGod\] PASS sandbox return)") -creplace '^\[Sandbox\] ','')
     $expected = @()
-    if (!$guest) { $expected += 'PASS host station button 15' }
     $expected += 'Loaded extref://footlong\.base/SceneDef_ChallengesRange catalog=(?<catalog>\d+)', 'Range devices=0'
     foreach ($arrival in 1,2) {
         if ($guest) { $expected += "Followed host bay=$bay slot=1 at=.+" }
