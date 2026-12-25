@@ -2406,5 +2406,53 @@
   "text": "Finders keepers.",
   "by": "",
   "seconds": 1.8
+ },
+ {
+  "who": "timmy-3",
+  "event": "pain",
+  "file": "timmy-3/pain-01fe17234e.wav",
+  "text": "Ow!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-3",
+  "event": "pain",
+  "file": "timmy-3/pain-8d996fde0d.wav",
+  "text": "Ow, ow, ow!",
+  "by": "",
+  "seconds": 3.5
+ },
+ {
+  "who": "timmy-3",
+  "event": "pain",
+  "file": "timmy-3/pain-29415138ee.wav",
+  "text": "That really hurt!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-3",
+  "event": "pain",
+  "file": "timmy-3/pain-94f08965d0.wav",
+  "text": "Not the bun!",
+  "by": "",
+  "seconds": 3.1
+ },
+ {
+  "who": "timmy-3",
+  "event": "pain",
+  "file": "timmy-3/pain-d9b5cd2007.wav",
+  "text": "(a yelp)",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "timmy-3",
+  "event": "death",
+  "file": "timmy-3/death-29122f30d9.wav",
+  "text": "Tell my mom... I was brave...",
+  "by": "",
+  "seconds": 1.6
  }
 ]
