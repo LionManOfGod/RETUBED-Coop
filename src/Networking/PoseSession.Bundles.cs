@@ -18,7 +18,8 @@ namespace RetubedCoop
         }
 
         private readonly Dictionary<IPEndPoint,Bundle> bundles = new Dictionary<IPEndPoint,Bundle>();
-        private readonly byte[] bundled = new byte[1233];
+        private const int PackedPart = 0x80;
+        private readonly byte[] bundled = new byte[1233], packing = new byte[1500];
 
         // Whoever turns this on calls Flush at the end of each frame.
         internal bool Bundling;
@@ -34,7 +35,9 @@ namespace RetubedCoop
 
         private void Queue(byte[] data, int length, IPEndPoint target)
         {
-            int part = PartHead+length-Shared;
+            // Most messages have many empty bytes: large numbers with small values, and fields that do not apply.
+            int packed = Bundling && length > Shared ? ZeroPack.Pack(data,Shared,length-Shared,packing) : 0;
+            int part = PartHead+(packed != 0 ? packed : length-Shared);
             bool fits = Bundling && Shared+part <= BundleLimit && SharesHeader(data,length);
             if (!bundles.TryGetValue(target,out var bundle))
             {
@@ -50,11 +53,11 @@ namespace RetubedCoop
                 into[3] = BundlePacket;
                 bundle.Length = Shared;
             }
-            int at = bundle.Length, size = length-Shared;
+            int at = bundle.Length, size = part-PartHead;
             into[at] = (byte)size;
-            into[at+1] = (byte)(size >> 8);
+            into[at+1] = (byte)(size >> 8 | (packed != 0 ? PackedPart : 0));
             into[at+2] = data[3];
-            Buffer.BlockCopy(data,Shared,into,at+PartHead,size);
+            Buffer.BlockCopy(packed != 0 ? packing : data,packed != 0 ? 0 : Shared,into,at+PartHead,size);
             bundle.Length += part;
         }
 
@@ -87,12 +90,15 @@ namespace RetubedCoop
             Buffer.BlockCopy(incoming,0,bundled,0,length);
             for (int at = Shared; at < length;)
             {
-                int size = at+PartHead <= length ? bundled[at] | bundled[at+1] << 8 : int.MaxValue;
+                int size = at+PartHead <= length ? bundled[at] | (bundled[at+1] & ~PackedPart) << 8 : int.MaxValue;
                 if (size > length-at-PartHead || bundled[at+2] == BundlePacket) { Refuse(length); return; }
                 Buffer.BlockCopy(bundled,0,incoming,0,Shared);
                 incoming[3] = bundled[at+2];
-                Buffer.BlockCopy(bundled,at+PartHead,incoming,Shared,size);
-                Judge(source,Shared+size,now);
+                int full = size;
+                if ((bundled[at+1] & PackedPart) == 0) Buffer.BlockCopy(bundled,at+PartHead,incoming,Shared,size);
+                else full = ZeroPack.Unpack(bundled,at+PartHead,size,incoming,Shared,bundled.Length-Shared);
+                if (full < 0) { Refuse(length); return; }
+                Judge(source,Shared+full,now);
                 at += PartHead+size;
             }
         }

@@ -18,6 +18,13 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.23.0 (protocol 92)
+
+| Change | Still to check |
+| --- | --- |
+| Empty bytes left out of bundled messages | A real internet connection between two houses |
+| Fewer messages for far drones | Whether far drones look smooth in a headset |
+
 ## Version 0.22.0 (protocol 91)
 
 | Change | Still to check |

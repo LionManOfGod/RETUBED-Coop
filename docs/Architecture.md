@@ -2073,6 +2073,11 @@ since. The projectile, its speed, the walls and the damage stay native. No shift
 `RETUBED_COOP_TRIAL_NET=delay,jitter,loss` (ms, ms, percent) makes a trial's connection bad in both games, and
 trials log what they send every 10 seconds.
 
+## Protocol 92
+
+Messages in a bundle leave out their empty bytes (`ZeroPack`). The top bit of a part's length says that it is packed. A loose item takes 49
+bytes instead of 136. A drone more than 25 m from every guest moves at most 10 times a second, and 4 times beyond 50 m.
+
 ## Protocol 89
 
 `PoseSession.Queue` collects what goes to one player in one frame and sends it as one sealed packet of type 98, up to 1,080 bytes. The

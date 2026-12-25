@@ -132,6 +132,15 @@ namespace RetubedCoop
 
         private readonly Dictionary<uint,Pace> paces = new Dictionary<uint,Pace>();
         private readonly TrackedPose[] place = new TrackedPose[1];
+        private readonly Dictionary<uint,long> sentAt = new Dictionary<uint,long>();
+        // Nobody sees the small steps of a drone that is far from every guest.
+        private long Every(TrackedPose at)
+        {
+            float near = float.PositiveInfinity;
+            foreach (var track in session.Tracks.Values) near = System.Math.Min(near,ItemLease.DistanceSquared(track.Latest.Head,at));
+            return near < 25*25 ? 0 : near < 50*50 ? 95 : 245;
+        }
+
         internal void Update(long now)
         {
             DrainRetired();
@@ -166,8 +175,11 @@ namespace RetubedCoop
                 // identity, so let its view expire without a terminal receipt.
                 if (!unit.isActiveAndEnabled) continue;
                 place[0] = PresencePlugin.Capture(unit.transform);
+                if (sentAt.TryGetValue(pair.Value.Id,out long before) && now-before < Every(place[0])) continue;
                 if (!paces.TryGetValue(pair.Value.Id,out var pace)) paces.Add(pair.Value.Id,pace = new Pace(1));
-                if (pace.Due(now,place,0)) session.PublishDrone(pair.Value.Id,pair.Value.Content,place[0]);
+                if (!pace.Due(now,place,0)) continue;
+                sentAt[pair.Value.Id] = now;
+                session.PublishDrone(pair.Value.Id,pair.Value.Content,place[0]);
             }
             foreach (var unit in gone) sources.Remove(unit);
         }

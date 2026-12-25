@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.23.0, protocol 92 (2026-12-25)
+
+- Unit tests pass, with random and broken packed messages. Sharing passed.
+- A raid with bots passed in 249 s with 50 ms delay, 40 ms jitter and 5 % loss. The host sent about 80 kB/s, where 0.21.0 sent about 140.
+  The guest sent about 12 kB/s.
+- Not tested: a headset, two PCs and three or more players.
+
 ## 0.22.0, protocol 91 (2026-12-25)
 
 - Unit tests pass. New ones take parts out of guns, packs and stash pages, and check which raids keep no records.
