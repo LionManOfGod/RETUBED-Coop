@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.25.0, protocol 94 (2026-12-25)
+
+- Over 50 ms delay, 40 ms jitter and 5 % loss: a raid with bots passed in 249 s and sharing in 227 s. Lent guns and unit tests passed too.
+- In that raid the host sent about 58 kB/s, where 0.23.0 sent about 80. Item messages fell from about 216 to 70 a second, enemies
+  from about 280 to 210. The last 30 s, with the gunfight, were about 71 kB/s.
+- Not tested: a headset, two PCs, a third player.
+
 ## 0.24.0, protocol 93 (2026-12-25)
 
 - `-Epic -Match open`: two games pulled the lever, found each other through Epic's servers and played one raid as enemies, with one

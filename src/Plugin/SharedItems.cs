@@ -171,6 +171,7 @@ namespace RetubedCoop
             public GrabPoint SelectedPoint;
             public bool Aimable;
             public long Refresh;
+            public int Rests;
             public FirearmBase Gun;
             public SelfLoadingFirearm Auto;
             public bool Fragile;
@@ -198,6 +199,7 @@ namespace RetubedCoop
             if (guest)
             {
                 session.ItemReceived += Receive;
+                session.ItemVanished += Vanish;
                 session.ItemConsumed += RetireLoose;
                 session.ItemShattered += Shatter;
                 session.EffectsChanged += ApplyEffects;
@@ -777,7 +779,7 @@ namespace RetubedCoop
                 foreach (var pair in views)
                 {
                     var view = pair.Value;
-                    if (now - view.Seen > (session.Playing && view.State.Owner == 0 ? 1600 : 600))
+                    if (now - view.Seen > (session.Playing && view.State.Owner == 0 ? ForgetMs : 600))
                     {
                         view.Dispose();
                         expired.Add(pair.Key);
@@ -799,6 +801,7 @@ namespace RetubedCoop
             RegisterHeld(player.LeftInteractionHand);
             RegisterHeld(player.RightInteractionHand);
             RepeatNotices(now);
+            Greet(now);
             gone.Clear();
             int refreshBudget = 16;
             foreach (var pair in bodies)
@@ -851,8 +854,9 @@ namespace RetubedCoop
                 {
                     if (now < body.Refresh || refreshBudget == 0) continue;
                     refreshBudget--;
-                    body.Refresh = now + 350 + (lease.Id * 37 % 100);
+                    body.Refresh = NextRest(body, now);
                 }
+                else body.Rests = 0;
                 var visibleMagazine = body.Gun ? null : item.GetComponent<Magazine>();
                 uint magazine = 0, rounds = 0;
                 TrackedPose magazinePose = default;
@@ -893,6 +897,7 @@ namespace RetubedCoop
                     parts, magazine == 0 ? 0 : body.InsertedId,
                     body.Gun ? (byte)Mathf.RoundToInt(255 * (body.Auto ? Mathf.Clamp01(body.Auto.GetCyclicBolt(0)?.PosNrm ?? 0) : body.Control?.Manual?.Shown ?? ManualGun.Progress(body.Gun))) : (byte)0,stock,displays,body.Grenade?.State ?? 0,body.Grenade?.Progress ?? 0);
                 session.PublishItem(Last);
+                if (session.Playing) told[lease.Id] = now;
             }
             foreach (var item in gone) bodies.Remove(item);
             foreach (var item in consumed) Consume(item);
@@ -900,7 +905,9 @@ namespace RetubedCoop
             DetachAccessories(now);
             ReloadHeldGuns(now);
             ShareBags(now);
-            if (now >= nextSend) nextSend = now + 50;
+            if (now < nextSend) return;
+            TellGone(now);
+            nextSend = now + 50;
         }
 
         private readonly List<(uint Id,int Remaining,bool Shattered)> notices = new List<(uint,int,bool)>();
@@ -1280,6 +1287,7 @@ namespace RetubedCoop
             PortGameEvents.Shot -= OnShot;
             session.SharedGraceExpired -= ReleaseExpired;
             session.ItemReceived -= Receive;
+            session.ItemVanished -= Vanish;
             session.ItemConsumed -= RetireLoose;
             session.ItemShattered -= Shatter;
             session.EffectsChanged -= ApplyEffects;

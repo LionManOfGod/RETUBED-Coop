@@ -115,11 +115,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.24.0 uses network protocol 93.
+Version 0.25.0 uses network protocol 94.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.24.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.25.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.

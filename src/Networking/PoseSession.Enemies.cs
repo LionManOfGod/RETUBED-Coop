@@ -11,6 +11,19 @@ namespace RetubedCoop
         internal static int EnemyBudget(int count) =>
             Math.Min(count, Nearby + Math.Max(16, (count - Nearby + RotationTicks - 1) / RotationTicks));
 
+        // A guest hears less often of enemies far from it. Shots are told at once either way.
+        internal const float FarAway = 35, VeryFar = 70;
+        internal static int EnemyEvery(float squared) => squared >= VeryFar * VeryFar ? 190 : squared >= FarAway * FarAway ? 90 : 0;
+
+        private bool EnemyDue(RemoteTrack peer, EnemySnapshot actor)
+        {
+            int every = EnemyEvery(ItemLease.DistanceSquared(peer.Latest.Head, actor.Links[3]));
+            if (every != 0 && peer.EnemySent.TryGetValue(actor.Id, out uint last) && unchecked(actor.Time - last) < every) return false;
+            if (peer.EnemySent.Count > 512) peer.EnemySent.Clear();
+            peer.EnemySent[actor.Id] = actor.Time;
+            return true;
+        }
+
         private readonly struct Candidate
         {
             internal readonly EnemySnapshot State;
@@ -46,7 +59,12 @@ namespace RetubedCoop
             int budget = EnemyBudget(actors.Count);
             if (budget == actors.Count)
             {
-                foreach (var actor in actors) PublishEnemy(actor);
+                foreach (var route in routes)
+                {
+                    var guest = tracks[route.Key];
+                    foreach (var actor in actors)
+                        if (EnemyDue(guest, actor) && actor.Encode(enemyBuffer, session, room)) Send(enemyBuffer, route.Value, EnemySnapshot.Size);
+                }
                 return;
             }
 
@@ -66,7 +84,7 @@ namespace RetubedCoop
                     if (cursor == candidates.Count) cursor = Nearby;
                     var state = candidates[i < Nearby ? i : cursor++].State;
                     if (i >= Nearby) peer.LastRotatedEnemy = state.Id;
-                    if (state.Encode(enemyBuffer, session, room)) Send(enemyBuffer, route.Value, EnemySnapshot.Size);
+                    if ((i >= Nearby || EnemyDue(peer, state)) && state.Encode(enemyBuffer, session, room)) Send(enemyBuffer, route.Value, EnemySnapshot.Size);
                 }
                 candidates.Clear();
             }

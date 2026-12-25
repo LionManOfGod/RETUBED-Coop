@@ -2407,3 +2407,11 @@ the picture on top. `MirrorClothes` does the same on the game's mirror bodies.
 
 The game has a fault there. Clothes put on a mirror body while its mirror is off keep listening to
 the wearable slots after removal, and taking off a rig then throws. `MirrorClothes.Guard` skips them.
+
+## What far and resting things cost (protocol 94)
+
+- **Resting items** — The host repeats a resting item three times, 350 ms apart, then every 1.7 s (`SharedItems.Quiet.cs`). Guests
+  forget it after 6 s. When an item goes into a pack, a gun or anything else, the host says so 250 ms later with message 38, how 2, four times.
+  A new player resets the pace, so they see everything within half a second.
+- **Enemies** — Each guest hears of an enemy 20 times a second, 10 times from 35 m away and 5 times from 70 m
+  (`PoseSession.Enemies.cs`). Shots are still told at once.

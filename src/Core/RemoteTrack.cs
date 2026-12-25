@@ -7,6 +7,8 @@ namespace RetubedCoop
         private bool incapacitated;
         private uint? interruptedThrough;
         private uint? resumedAt;
+        // Host: when this guest last heard of an enemy.
+        internal readonly System.Collections.Generic.Dictionary<ulong, uint> EnemySent = new System.Collections.Generic.Dictionary<ulong, uint>();
 
         // Only sandbox boundary scoring rewinds. Authority, reach and
         // obstruction checks still use the current pose. Ten samples cover

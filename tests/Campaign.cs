@@ -737,6 +737,11 @@ static partial class Program
         };
         Check(!guest.PublishConsumed(42) && !host.PublishConsumed(0) && host.PublishConsumed(42),
             "only the host removes nonzero item IDs");
+        int vanishedCount = 0;
+        guest.ItemVanished += (id, at) => { Check(id == 77, "vanished item identity"); vanishedCount++; };
+        guest.PublishVanished(77);
+        host.PublishVanished(0);
+        host.PublishVanished(77);
         int updates = 0;
         guest.ReadersReceived += (readers,count) =>
         {
@@ -778,7 +783,7 @@ static partial class Program
         other.Pump(6010);
         Check(guestScale == 1 && otherScale == 1, "world time restored");
         Check(effectUpdates == 1 && misdirected == 0, "only the holder receives personal effects");
-        Check(consumedCount == 1, "consumed item delivery");
+        Check(vanishedCount == 1 && consumedCount == 1, "consumed item delivery");
         Check(updates == 1, "invalid or oversized keycard snapshot");
         Check(presses == 1 && states == 1 && payments == 1, "door state validation and duplicate suppression");
         Check(guest.PressDoor(8, 6300), "new press");

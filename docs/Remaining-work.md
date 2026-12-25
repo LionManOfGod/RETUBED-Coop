@@ -18,6 +18,13 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.25.0 (protocol 94)
+
+| Change | Still to check |
+| --- | --- |
+| Resting items are repeated less often, and vanish at once when stored | Real play with much loot, and a player who joins late |
+| Far enemies are sent less often | Whether an enemy over 35 m away moves evenly through a scope |
+
 ## Version 0.24.0 (protocol 93)
 
 | Change | Still to check |

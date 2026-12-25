@@ -327,6 +327,7 @@ static partial class Program
             Check(guest.Enemies.Count == 0, "enemy expiry");
         }
         Console.WriteLine("PASS enemy broadcast, motion, shot ordering, spoof rejection and expiry");
+        FarEnemies();
         OfficesCrowdPackets();
         CrowdPackets();
     }
@@ -1339,7 +1340,7 @@ static partial class Program
     {
         // Forged packets below target the layers under SecureLink. SecureRooms covers it.
         SecureLink.Plain = true;
-        if (args.Length == 1 && args[0] == "quick") { ItemPartsTest(); ZeroPackTest(); MatchTest(); return; }
+        if (args.Length == 1 && args[0] == "quick") { ItemPartsTest(); ZeroPackTest(); MatchTest(); FarEnemies(); return; }
         if (args.Length != 0) { CheckoutChild(args); return; }
         ItemPartsTest();
         ZeroPackTest();

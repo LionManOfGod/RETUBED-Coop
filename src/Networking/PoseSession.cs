@@ -213,6 +213,17 @@ namespace RetubedCoop
             return true;
         }
 
+        // Guest: the host no longer has this loose item anywhere to show. It may come back later.
+        internal event Action<uint, long> ItemVanished;
+        internal void PublishVanished(uint id)
+        {
+            if (host != null || id == 0) return;
+            PosePacket.WriteHeader(consumedPacket, session, room, 38, LocalId);
+            PosePacket.Write(consumedPacket, 32, id);
+            PosePacket.Write(consumedPacket, 36, 2);
+            Broadcast(consumedPacket, 0, consumedPacket.Length);
+        }
+
         public bool PublishItem(ItemState item)
         {
             if (host != null || !item.Valid) return false;
@@ -398,12 +409,14 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == 39) return ReceiveEffects(length);
             if (length >= 4 && incoming[3] == 38)
             {
-                if (host == null || !CampaignEnabled || Sandbox ||
+                if (host == null ||
                     !PosePacket.ReadHeader(incoming,length,session,room,38,consumedPacket.Length,out var sender) ||
                     (Playing ? sender != leader : !tracks.ContainsKey(sender))) return false;
                 uint consumed = PosePacket.Read(incoming,32);
                 uint how = PosePacket.Read(incoming,36);
-                if (consumed == 0 || how > 1) return false;
+                if (consumed == 0 || how > 2) return false;
+                if (how == 2) { ItemVanished?.Invoke(consumed, now); return true; }
+                if (!CampaignEnabled || Sandbox) return false;
                 if (how == 1) ItemShattered?.Invoke(consumed);
                 ItemConsumed?.Invoke(consumed);
                 return true;
