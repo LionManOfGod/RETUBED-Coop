@@ -2454,5 +2454,421 @@
   "text": "Tell my mom... I was brave...",
   "by": "",
   "seconds": 1.6
+ },
+ {
+  "who": "timmy-2",
+  "event": "pain",
+  "file": "timmy-2/pain-66c22b87a7.wav",
+  "text": "Oof! Still smiling!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "timmy-2",
+  "event": "pain",
+  "file": "timmy-2/pain-ab31f3c59f.wav",
+  "text": "Ooh! That's a big one!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-2",
+  "event": "pain",
+  "file": "timmy-2/pain-5df0b70245.wav",
+  "text": "I'm okay! I'm okay!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-2",
+  "event": "pain",
+  "file": "timmy-2/pain-088ba08750.wav",
+  "text": "(a hiccup, then a giggle)",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "timmy-2",
+  "event": "pain",
+  "file": "timmy-2/pain-1827eb4176.wav",
+  "text": "Ouch! Good shot, though!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-2",
+  "event": "pain",
+  "file": "timmy-2/pain-4d1702f4c9.wav",
+  "text": "Just a little mustard!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "timmy-2",
+  "event": "death",
+  "file": "timmy-2/death-85f8c43d2d.wav",
+  "text": "Best day... ever...",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-2",
+  "event": "death",
+  "file": "timmy-2/death-a8fdf4006a.wav",
+  "text": "I think... I nearly won...",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "timmy-2",
+  "event": "death",
+  "file": "timmy-2/death-036f8cc63e.wav",
+  "text": "Somebody... feed my goldfish...",
+  "by": "",
+  "seconds": 3.1
+ },
+ {
+  "who": "timmy-2",
+  "event": "spotted",
+  "file": "timmy-2/spotted-1ac0e567ee.wav",
+  "text": "Oh, hi! I mean, bang!",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "timmy-2",
+  "event": "spotted",
+  "file": "timmy-2/spotted-87d26046c5.wav",
+  "text": "Yay, it's starting!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "timmy-2",
+  "event": "spotted",
+  "file": "timmy-2/spotted-3800850316.wav",
+  "text": "Look, team! A visitor!",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "timmy-2",
+  "event": "fight",
+  "file": "timmy-2/fight-f286c76183.wav",
+  "text": "We're so good at this!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-2",
+  "event": "fight",
+  "file": "timmy-2/fight-f27bcbd83a.wav",
+  "text": "Nearly got him that time!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-2",
+  "event": "fight",
+  "file": "timmy-2/fight-f1a5173483.wav",
+  "text": "Go, team Timmy!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "timmy-2",
+  "event": "fight",
+  "file": "timmy-2/fight-744d5c0c5b.wav",
+  "text": "This is my lucky sock day!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "timmy-2",
+  "event": "fight",
+  "file": "timmy-2/fight-8d2462d205.wav",
+  "text": "Good try, me!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "timmy-2",
+  "event": "friend-down",
+  "file": "timmy-2/friend-down-8daeb294b1.wav",
+  "text": "You did great, buddy!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "timmy-2",
+  "event": "friend-down",
+  "file": "timmy-2/friend-down-5d80d97d5a.wav",
+  "text": "He can have my sticker!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "timmy-2",
+  "event": "friend-down",
+  "file": "timmy-2/friend-down-90ca821f68.wav",
+  "text": "Don't worry, we'll win it for you!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-2",
+  "event": "run",
+  "file": "timmy-2/run-0d07331443.wav",
+  "text": "We're winning... over there!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-2",
+  "event": "run",
+  "file": "timmy-2/run-01eabf4cd8.wav",
+  "text": "Happy thoughts! Happy thoughts!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "timmy-2",
+  "event": "run",
+  "file": "timmy-2/run-26a55e35e3.wav",
+  "text": "It's just a little jog!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "timmy-2",
+  "event": "run",
+  "file": "timmy-2/run-3c55f6ca2a.wav",
+  "text": "Don't fail me now, lucky sock!",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "timmy-2",
+  "event": "wander",
+  "file": "timmy-2/wander-9f795a8e5a.wav",
+  "text": "I've got a really good feeling about today.",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "timmy-2",
+  "event": "wander",
+  "file": "timmy-2/wander-b96b4570b5.wav",
+  "text": "When we win, I'm buying everybody a balloon.",
+  "by": "",
+  "seconds": 3.8
+ },
+ {
+  "who": "timmy-2",
+  "event": "wander",
+  "file": "timmy-2/wander-51b551c315.wav",
+  "text": "I wore my lucky sock. Just the one.",
+  "by": "",
+  "seconds": 3.8
+ },
+ {
+  "who": "timmy-2",
+  "event": "wander",
+  "file": "timmy-2/wander-80d72c3cc6.wav",
+  "text": "We only lost nine times. Ten is our number!",
+  "by": "",
+  "seconds": 3.9
+ },
+ {
+  "who": "timmy-2",
+  "event": "stunned",
+  "file": "timmy-2/stunned-daa4739204.wav",
+  "text": "Ooh, pretty lights!",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "timmy-2",
+  "event": "stunned",
+  "file": "timmy-2/stunned-6050c94a65.wav",
+  "text": "Hello, little birdies!",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "timmy-2",
+  "event": "broken",
+  "file": "timmy-2/broken-170606951a.wav",
+  "text": "Grandma can sew that back!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "timmy-2",
+  "event": "broken",
+  "file": "timmy-2/broken-3899f651d8.wav",
+  "text": "Ooh! I didn't know it did that!",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "timmy-2",
+  "event": "cut",
+  "file": "timmy-2/cut-47da374c84.wav",
+  "text": "Oh! That's a very sharp hug!",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "timmy-2",
+  "event": "cut",
+  "file": "timmy-2/cut-510bad3bc5.wav",
+  "text": "Wow, cold! Cold, cold!",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "timmy-2",
+  "event": "suppressed",
+  "file": "timmy-2/suppressed-7c5d578320.wav",
+  "text": "Missed me! Thank you!",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "timmy-2",
+  "event": "suppressed",
+  "file": "timmy-2/suppressed-a6eb0d9934.wav",
+  "text": "Ooh, they whistle!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "timmy-2",
+  "event": "suppressed",
+  "file": "timmy-2/suppressed-f971c49b09.wav",
+  "text": "Lucky sock, lucky sock!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "timmy-2",
+  "event": "reload",
+  "file": "timmy-2/reload-186e9ccbaf.wav",
+  "text": "All gone! More, please!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "timmy-2",
+  "event": "reload",
+  "file": "timmy-2/reload-5d5d1066c5.wav",
+  "text": "New bullets! I love new bullets!",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "timmy-2",
+  "event": "reload",
+  "file": "timmy-2/reload-f755bdcbfd.wav",
+  "text": "This one's the lucky one!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "timmy-2",
+  "event": "lost-gun",
+  "file": "timmy-2/lost-gun-dc6f833df8.wav",
+  "text": "Whoops! Butterfingers!",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "timmy-2",
+  "event": "lost-gun",
+  "file": "timmy-2/lost-gun-f21d24e639.wav",
+  "text": "It'll come back! It always does!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "timmy-2",
+  "event": "got-one",
+  "file": "timmy-2/got-one-96418e7dd0.wav",
+  "text": "Grandma will be so proud!",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "timmy-2",
+  "event": "got-one",
+  "file": "timmy-2/got-one-01d64c3834.wav",
+  "text": "Yay! Good game! Good game!",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "timmy-2",
+  "event": "door",
+  "file": "timmy-2/door-7a408ad46d.wav",
+  "text": "Ooh, maybe it's a surprise party.",
+  "by": "",
+  "seconds": 4.2
+ },
+ {
+  "who": "timmy-2",
+  "event": "door",
+  "file": "timmy-2/door-83f7a168be.wav",
+  "text": "Lucky sock says this is the good one.",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "timmy-2",
+  "event": "noise",
+  "file": "timmy-2/noise-1006e692cd.wav",
+  "text": "Someone's home! Say hello, everybody!",
+  "by": "",
+  "seconds": 3.3
+ },
+ {
+  "who": "timmy-2",
+  "event": "noise",
+  "file": "timmy-2/noise-486cf2f3a5.wav",
+  "text": "Ooh, I heard a friend! Fire!",
+  "by": "",
+  "seconds": 4.6
+ },
+ {
+  "who": "timmy-2",
+  "event": "breach",
+  "file": "timmy-2/breach-4d0f16f6f4.wav",
+  "text": "Here we go! Big smiles!",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "timmy-2",
+  "event": "breach",
+  "file": "timmy-2/breach-8e63c84ccf.wav",
+  "text": "Hello, room! It's us!",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "timmy-2",
+  "event": "clear",
+  "file": "timmy-2/clear-355f204ecd.wav",
+  "text": "Nobody here! That's a win!",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "timmy-2",
+  "event": "clear",
+  "file": "timmy-2/clear-7a11498dc5.wav",
+  "text": "Empty! Sticker for everybody!",
+  "by": "",
+  "seconds": 3.4
  }
 ]
