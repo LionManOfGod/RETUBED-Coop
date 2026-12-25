@@ -23,7 +23,7 @@ namespace RetubedCoop
 
         private sealed class Row
         {
-            internal TMP_Text Name, Volume, Mute, Clothes, Remove;
+            internal TMP_Text Name, Volume, Mute, Clothes, Remove, Friend;
             internal GameObject[] Parts;
             internal ulong Id;
         }
@@ -137,14 +137,16 @@ namespace RetubedCoop
                     name.fontSizeMin = 3;
                     name.fontSizeMax = 5;
                     name.textWrappingMode = TextWrappingModes.NoWrap;
-                    var less = Press(button, canvas, "less" + i, -36, y - 3.5f, 14, 9, () => session.StepVoiceVolume(row.Id, -1));
+                    var less = Press(button, canvas, "less" + i, -38, y - 3.5f, 10, 9, () => session.StepVoiceVolume(row.Id, -1));
                     less.text = "-";
-                    row.Volume = Label(text, canvas, "", -15, y - 3.5f, 26, 9, 6, TextAlignmentOptions.Center);
-                    var more = Press(button, canvas, "more" + i, 6, y - 3.5f, 14, 9, () => session.StepVoiceVolume(row.Id, 1));
+                    row.Volume = Label(text, canvas, "", -24, y - 3.5f, 17, 9, 5, TextAlignmentOptions.Center);
+                    var more = Press(button, canvas, "more" + i, -10, y - 3.5f, 10, 9, () => session.StepVoiceVolume(row.Id, 1));
                     more.text = "+";
                     row.Mute = Press(button, canvas, "mute" + i, 30, y - 3.5f, 28, 9, () => session.ToggleVoiceMute(row.Id));
                     row.Clothes = Press(button, canvas, "clothes" + i, 30, y + 5, 28, 7, () => Clothes.TogglePlain(row.Id));
                     row.Clothes.fontSize = 3.8f;
+                    row.Friend = Press(button, canvas, "friend" + i, 5.5f, y - 3.5f, 18, 9, () => Friendship.Toggle(session, row.Id));
+                    row.Friend.fontSize = 3.6f;
                     row.Remove = Press(button, canvas, "remove" + i, 5, y + 5, 18, 7, () => EpicNet.Remove(session.RouteOf(row.Id)));
                     row.Remove.fontSize = 3.8f;
                     row.Remove.text = "Remove";
@@ -272,6 +274,10 @@ namespace RetubedCoop
                 Show(row.Name, voice.Level(id) > .008f ? "<color=#5CF08A>" + name + " (talking)</color>" : name);
                 Show(row.Volume, muted ? "Muted" : session.VoiceVolume(id) + "%");
                 Show(row.Mute, muted ? "Unmute" : "Mute");
+                bool known = session.CodeOf(id) != null;
+                var add = Buttons["friend" + (count - 1)].gameObject;
+                if (add.activeSelf != known) add.SetActive(known);
+                Show(row.Friend, Friendship.Is(session, id) ? "Friend" : "Add friend");
                 bool host = EpicNet.Hosting;
                 var kick = Buttons["remove" + (count - 1)].gameObject;
                 if (kick.activeSelf != host) kick.SetActive(host);
@@ -279,7 +285,7 @@ namespace RetubedCoop
                 if (row.Name.rectTransform.sizeDelta.x != width) Place(row.Name.transform, row.Name.transform.parent, host ? -24 : -14, 6 - (count - 1) * 17.5f, width, 7);
                 Show(row.Clothes, Clothes.IsPlain(id) ? "Default outfit" : "Own outfit");
             }
-            for (int i = count; i < Rows; i++) Buttons["remove" + i].gameObject.SetActive(false);
+            for (int i = count; i < Rows; i++) { Buttons["remove" + i].gameObject.SetActive(false); Buttons["friend" + i].gameObject.SetActive(false); }
             for (int i = 0; i < Rows; i++)
                 foreach (var part in rows[i].Parts)
                     if (part.activeSelf != i < count) part.SetActive(i < count);

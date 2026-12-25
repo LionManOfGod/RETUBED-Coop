@@ -133,6 +133,31 @@ namespace RetubedCoop
         // only after moving the player and fading the scene. Until then the
         // host still has a Hub session with no CampaignSeed.
         private SosigGrinder panelGrinder;
+        // The others get ten seconds before the host takes them along. Then the lever is pulled again.
+        private Action counted;
+        private bool goNow;
+        internal bool Counting => counted != null;
+        private bool CountFirst(Action pull)
+        {
+            if (goNow || smoke || network.Tracks.Count == 0) return true;
+            if (Counting) return false;
+            counted = pull;
+            network.CountLevel(time, true);
+            Debug.Log("[Campaign] The level starts in ten seconds.");
+            return false;
+        }
+
+        private void TickCount()
+        {
+            if (!Counting || network.LevelIn(time) > 0) return;
+            var pull = counted;
+            counted = null;
+            network.CountLevel(time, false);
+            goNow = true;
+            try { pull(); }
+            finally { goNow = false; }
+        }
+
         internal bool PanelGrinding => PullInterrupted ||
             (!network.CampaignSeed.HasValue && panelGrinder && panelGrinder.Grinding);
 
@@ -146,7 +171,7 @@ namespace RetubedCoop
             if (c.client || !c.network.PartyReady ||
                 __0 == null || !__0.isMultiLevelRun ||
                 __0.mode.ToString() != "extref://footlong.base/FacilityGameMode/FGM_Campaign") return false;
-            return c.BeginPull(__instance,___Grinder,__0,__1);
+            return c.CountFirst(() => { if (__instance) __instance.GoToFacility(__0, __1); }) && c.BeginPull(__instance,___Grinder,__0,__1);
         }
 
         private static bool AllowInventory(ref IEnumerable<CompoundObjectState> __0)
@@ -667,6 +692,7 @@ namespace RetubedCoop
         {
             time = now;
             if (PullInterrupted) { RecoverPull(); return false; }
+            TickCount();
             if (session.Sandbox && !session.TravelFailed) return WaitSandbox(now, leave);
             if (session.Returning) { ReturnToHub(now, leave); return true; }
             if (session.TravelFailed)

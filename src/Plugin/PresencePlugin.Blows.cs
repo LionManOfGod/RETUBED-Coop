@@ -26,8 +26,8 @@ namespace RetubedCoop
         }
         internal static string TrialReach;
 
-        private static ConfigEntry<bool> printGear, customClothes, nameTags, raidBots, ownFigure, shareGear, friendlyFire;
-        private static ConfigEntry<Sharing.Mode> shareItems;
+        private static ConfigEntry<bool> printGear, customClothes, nameTags, raidBots, ownFigure, friendlyFire;
+        private static readonly ConfigEntry<Sharing.Who>[] sharing = new ConfigEntry<Sharing.Who>[Sharing.Uses];
         private static ConfigEntry<Networks> networkChoice;
         private static ConfigEntry<MicMode> microphone;
         private static ConfigEntry<string> microphoneDevice, playerName;
@@ -53,14 +53,23 @@ namespace RetubedCoop
             nameTags = Config.Bind("Looks", "Name tags", true, "Shows the other players' names in green on their foreheads. The Co-op page of the wrist menu changes this too.");
             ownFigure = Config.Bind("Looks", "See your own body", true, "Shows your own body and clothes when you look down, without the head. The Co-op page of the wrist menu changes this too.");
             networkChoice = Config.Bind("Network", "Play over", Networks.Automatic, "Automatic tries the internet, then Tailscale, then LAN. The Network button on the multiplayer screen changes this too.");
-            shareItems = Config.Bind("Sharing", "Share my items", Sharing.Mode.Ask, "When you join a friend: whether others can use and keep what you put down in the Hub. In a run they always can. Ask asks once before you join. The co-op settings in the Hub change this too.");
-            shareGear = Config.Bind("Sharing", "Share holsters and backpack", true, "Whether others can take things from your holsters and off your body in the Hub. In a run they always can. The co-op settings in the Hub change this too.");
+            foreach (var (use, name, what) in new[]
+            {
+                (Sharing.Stash, "Open my stash", "look in your stash, take things out and put things in"),
+                (Sharing.Items, "Use what I put down", "use and keep what you put down in the Hub"),
+                (Sharing.Upgrades, "Buy my upgrades", "buy upgrades at your vendo, with your resources"),
+                (Sharing.Spawner, "Use my spawner", "spawn your unlocked items at your vendo, with your resources"),
+                (Sharing.Gear, "Take from my holsters", "take things from your holsters, backpack and body in the Hub")
+            })
+            {
+                sharing[use] = Config.Bind("Sharing", name, Sharing.Who.Friends, "Who may " + what + ". Friends are the players on your friends list. This is for the Hub. In a run everybody shares what is there. The co-op settings in the Hub change this too.");
+                int index = use;
+                void Set() => Sharing.Allowed[index] = smoke ? Sharing.Who.Anyone : sharing[index].Value;
+                sharing[use].SettingChanged += (sender, change) => Set();
+                Set();
+            }
             friendlyFire = Config.Bind("Sharing", "Friendly fire", true, "When you host: whether players can hurt each other. In a raid the other squads always can. The co-op settings in the Hub change this too.");
-            void Share() { Sharing.Items = shareItems.Value == Sharing.Mode.On || smoke; Sharing.Gear = shareGear.Value; session?.SetFriendlyFire(friendlyFire.Value); }
-            shareItems.SettingChanged += (sender, change) => Share();
-            shareGear.SettingChanged += (sender, change) => Share();
-            friendlyFire.SettingChanged += (sender, change) => Share();
-            Share();
+            friendlyFire.SettingChanged += (sender, change) => session?.SetFriendlyFire(friendlyFire.Value, clock.ElapsedMilliseconds, smoke);
             OwnFigure.Shown = ownFigure.Value;
             ownFigure.SettingChanged += (sender, change) => OwnFigure.Shown = ownFigure.Value;
             OwnFigure.Repaint = view => { if (session != null) Repaint(session.LocalId, view); };

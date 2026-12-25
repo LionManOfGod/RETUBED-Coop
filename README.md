@@ -37,7 +37,7 @@ mods load as usual.
 - **Hub inventory** — Use it as you do solo. A guest can also store a shared item,
   such as a purchase or something the host dropped: hold it to the open inventory
   and let go. There is no co-op stash or trading screen.
-- **Sharing your own items in the Hub** — Put one down and everybody can pick it up.
+- **Sharing your own items in the Hub** — Put one down and the people you allow can pick it up. That is your friends, unless you change it.
   If nobody keeps it, it goes back to your inventory when you leave.
   Other loose items go to the host's inventory when the host leaves the Hub.
 - **Tasks** — The host's tasks and shopkeepers drive the shared campaign.
@@ -66,10 +66,12 @@ Your game, not the host's, writes your save. As a guest:
 - **Nothing is taken without you** — Money only leaves for something you started: a purchase,
   a withdrawal or a trade. Any other charge is refused. A host cannot remove materials or XP.
 - **Items you put down can go** — Others can use and keep them. The host's game says when that happened, and
-  nothing proves it, so a dishonest host can take what you put down. The mod asks before your first join, and you can
-  turn it off for the Hub. In a run, what you put down is always there for everybody. An item in your hand stays.
+  nothing proves it, so a dishonest host can take what you put down. In the Hub this is only possible with a host you allow:
+  a friend, unless you change **What I put down** in the co-op settings. In a run, what you put down is always there for everybody. An item in your hand stays.
 - **Get back** — Your save keeps a record of the last 60 items that went this way. Take them again from
   **Get back** in the Hub's co-op settings. If you die in a run, what you put down in it is lost, as usual.
+- **Your stash and vendo** — Whoever you allow can take from your stash and spend your resources on your upgrades or your
+  spawner. Your game does each of these itself, checks your setting first, and lists stash items under **Get back**.
 - **Large rewards ask first** — Above $5,000, 1,000 materials, 5,000 XP or 60 items in a
   visit, the Hub station asks you to add the reward or leave it with the host.
 - **Damaged items are refused** — An item that would not load stays with the host.
@@ -82,7 +84,8 @@ Your game, not the host's, writes your save. As a guest:
 ## What the mod sends
 
 - **To other players** — Position, gear, game events, a random player ID, your money
-  total, the pictures in your My clothes folder and, when voice is on, your microphone. There are no accounts or telemetry of ours.
+  total, the pictures in your My clothes folder and, when voice is on, your microphone. Also your friend code, your resources, your upgrade
+  levels and what is in your stash, which everybody in the room can look at. There are no accounts or telemetry of ours.
 - **To Epic Online Services** — The mod signs in with a random device ID that Epic keeps for your Windows
   user. Epic sees your IP address. For a room it gets the host's chosen name, whether it is public, the first seven
   digits of the code, the mod build, the number of players and whether the party is in the Hub, a run or a raid.
@@ -108,18 +111,25 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.16.0 uses network protocol 85.
+Version 0.17.0 uses network protocol 86.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.16.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.17.0. They still need checking on two headset PCs.
 
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
-  - *Share my items*: others can use and keep what you put down in the Hub.
-  - *Share holsters and backpack*: others can take things off you in the Hub.
-  - *Friendly fire*: whether teammates can hurt each other. The host decides. Other squads in a raid always can,
-    and blunt hits still wake a downed teammate.
+  - Choose **No one**, **Friends** or **Anyone** for each of these in the Hub: your stash, what you put down, your upgrades, your
+    spawner and your holsters. **Friends** is the default, so [add each other](#friends) first.
+  - *Friendly fire*: whether teammates can hurt each other. The host decides, and everybody sees a 10-second countdown first.
+    Other squads in a raid always can, and blunt hits still wake a downed teammate.
   - In a run, items, holsters and backpacks are always shared.
+- **A station for each player** — The landing in front of the facility machine reaches over the train tracks, with
+  12 places for an inventory and a vendo side by side. They are dark until a player joins, then show the player's name. Everybody can
+  look at the stash and the upgrades. If the owner allows it, take things out or put them in, buy upgrades or use the
+  spawner. That uses the owner's resources. The stash by the mirror is always your own.
+- **Shared upgrades** — Everybody plays with the best level that anyone in the room has of each base upgrade. Each save
+  keeps its own levels. When the others leave, items on stash pages you do not own can still be taken out.
+- **Countdown** — When the host starts a level from the Hub, everybody sees 10 seconds count down first.
 - **No pausing** — In a room, the menu opens while the game keeps running, and you keep
   what you hold. Free a hand to point at the menu.
 - **Letting go** — A guest's gun, magazine, attachment or melee weapon falls and spins as
@@ -127,7 +137,7 @@ These came with versions 0.8.0 to 0.16.0. They still need checking on two headse
 - **Fighting** — A guest's punches and melee weapons hit enemies, and leaning on an enemy
   pushes it.
 - **Between levels** — Everybody stays at the scoreboard until the host presses **Continue**, which counts
-  down from 5 for all of you. Walk around, talk and read everybody's scoreboard. Anyone can save and
+  down from 10 for all of you. Walk around, talk and read everybody's scoreboard. Anyone can save and
   leave there while the others go on. If the host leaves, a guest can continue alone. The final scoreboard still moves on by itself.
 - **Bodies** — Players bump into each other. A downed player sees their own body on the ground.
 - **Carrying and waking** — Grab a downed teammate as you would an enemy, with one hand or both, to drag, lift or throw them. Blunt hits wake
@@ -236,7 +246,8 @@ The station uses the internet by default. If Epic does not answer it uses Tailsc
 and connected, and LAN otherwise. **Network** changes it, and your choice is remembered.
 
 - **Internet** — Nothing to install or sign in to, and no router settings. **Host** asks who can join.
-  **Public** puts the room in everybody's server browser under your name. **Private** gives a 12-digit code for friends.
+  **Public** puts the room in everybody's server browser under your name. **Friends** shows it only to people you added.
+  **Private** gives a 12-digit code.
   **Join** opens the server browser, with the players and what they are doing. **Code** there joins a private room.
   In a public room the voices and custom pictures of others start off. Turn them on per player on the wrist menu's
   Co-op tab, where the host can also remove a player.
@@ -1300,6 +1311,13 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
 - **Name tags** — Orange for enemies, red for whoever hurt your squad in the last two minutes.
 - **Limits** — Up to four players. If the host quits, the raid ends. Bots do not loot or use exits yet. So far raids have only
   been tested on a desktop with two copies of the game.
+
+## Friends
+
+Open **Friends** on the multiplayer screen to see your friend code. Give it to your friend, type theirs with **Add friend**, and have
+them add yours. You can also add someone on the wrist menu's Co-op tab while you play together. It only works when
+you have **both** added each other. Friends can join your Friends rooms and use what you allow friends to use. The
+list stays on your PC. Codes are checked with a signature, so nobody can pose as your friend with a copied code.
 
 ## Your name
 

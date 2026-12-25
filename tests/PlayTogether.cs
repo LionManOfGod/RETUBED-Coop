@@ -262,7 +262,49 @@ static partial class Program
         Check(!a.PublishUpgrades(levels),"a guest has no say in upgrades");
         Check(host.PublishUpgrades(levels) && host.PublishUpgrades(levels),"host upgrades");
         Run();
-        Check(a.Upgrades[7] == 3 && a.Upgrades[9] == 0 && b.Upgrades.Count == 2 && changes == 1 && host.Upgrades == null,"guests get the host's upgrades");
+        Check(a.Upgrades[7] == 3 && a.Upgrades[9] == 0 && b.Upgrades.Count == 2 && changes == 1 && host.Upgrades == null,"guests get the room's upgrades");
+        int heard = 0;
+        b.LevelsChanged += () => heard++;
+        Check(a.SetLevels(new Dictionary<uint,int> { [7] = 1, [9] = 5 }) && !a.SetLevels(new Dictionary<uint,int> { [0] = 1 }) && host.SetLevels(levels),"own levels");
+        for (int i = 0; i < 60 && (b.LevelsOf(a.LocalId) == null || b.LevelsOf(host.LocalId) == null || host.LevelsOf(a.LocalId) == null); i++) { Run(); System.Threading.Thread.Sleep(50); }
+        Check(b.LevelsOf(a.LocalId)[9] == 5 && b.LevelsOf(host.LocalId)[7] == 3 && a.LevelsOf(a.LocalId) == null && heard == 2,"everybody hears everybody's own levels");
+        Check(host.BestLevel(9) == 5 && host.BestLevel(7) == 1 && b.BestLevel(7) == 3 && b.BestLevel(8) == 0,"the best level counts");
+        host.SetCard(new StationCard { Meat = 5, Stash = 6 });
+        a.SetCard(new StationCard { Money = 70000, Pages = 3, Open = 2, Revision = 9, Stash = 5, Items = 1, Upgrades = 4, Spawner = 2, InHub = true });
+        b.SetCard(new StationCard { Metal = 1 });
+        for (int i = 0; i < 100 && (b.CardOf(a.LocalId) == null || a.CardOf(b.LocalId) == null || b.CardOf(host.LocalId) == null || a.Station < 0 || b.Station < 0 ||
+            b.StationOf(a.LocalId) < 0 || a.StationOf(host.LocalId) < 0); i++) { Run(); System.Threading.Thread.Sleep(50); }
+        Check(host.Station == 0 && a.Station + b.Station == 3 && a.Station != b.Station && b.StationOf(a.LocalId) == a.Station && a.StationOf(host.LocalId) == 0 && host.StationOf(b.LocalId) == b.Station,"everybody agrees who stands where");
+        var card = b.CardOf(a.LocalId).Value;
+        Check(card.Money == 70000 && card.Pages == 3 && card.Open == 2 && card.Revision == 9 && card.InHub && card.Allows(0,0) && !card.Allows(0,1) && card.Allows(0,2) && card.Allows(1,0) &&
+            card.Allows(2,2) && card.Allows(3,1) && !card.Allows(3,0) && !card.Allows(0,-1),"a station's card arrives whole");
+        int answered = 0; byte[] big = new byte[150000], reply = null; bool refused = false;
+        new Random(6).NextBytes(big);
+        a.Answering = (who,said) => { answered++; return who == b.LocalId && said.Length == big.Length ? said.Reverse().ToArray() : null; };
+        Check(b.Call(a.LocalId,big,data => reply = data,Environment.TickCount64) && !b.Call(b.LocalId,big,null,0) && !b.Call(a.LocalId,new byte[0],null,0),"a question is asked");
+        for (int i = 0; i < 200 && reply == null; i++) { Run(); System.Threading.Thread.Sleep(20); }
+        for (int i = 0; i < 20; i++) { Run(); System.Threading.Thread.Sleep(20); }
+        Check(reply != null && reply.Reverse().SequenceEqual(big) && answered == 1 && b.OpenCalls == 0,"a long question and its answer arrive whole, once, through the host");
+        host.Call(a.LocalId,new byte[] { 1 },data => refused = data != null && data.Length == 1 && data[0] == 0,Environment.TickCount64);
+        for (int i = 0; i < 100 && !refused; i++) { Run(); System.Threading.Thread.Sleep(20); }
+        Check(refused && answered == 2,"no is an answer too");
+        Console.WriteLine("PASS stations and their questions");
+        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(),"coop-proof-"+Guid.NewGuid().ToString("N"));
+        using (var mine = FriendIdentity.Open(System.IO.Path.Combine(folder,"a")))
+        using (var hosts = FriendIdentity.Open(System.IO.Path.Combine(folder,"h")))
+        {
+            Check(b.CodeOf(a.LocalId) == null,"no code without a key");
+            a.Identity = mine;
+            host.Identity = hosts;
+            for (int i = 0; i < 600 && (host.CodeOf(a.LocalId) == null || a.CodeOf(host.LocalId) == null); i++) { Run(); System.Threading.Thread.Sleep(20); }
+            Check(host.CodeOf(a.LocalId) == mine.Code && a.CodeOf(host.LocalId) == hosts.Code && a.HostId == host.LocalId,"host and guest prove their friend codes");
+            Check(a.CodeOf(b.LocalId) == null && host.CodeOf(b.LocalId) == null && b.CodeOf(a.LocalId) == null,"a player without a key proves nothing");
+            using var third = FriendIdentity.Open(System.IO.Path.Combine(folder,"b"));
+            b.Identity = third;
+            for (int i = 0; i < 1000 && (b.CodeOf(a.LocalId) == null || a.CodeOf(b.LocalId) == null); i++) { Run(); System.Threading.Thread.Sleep(20); }
+            Check(b.CodeOf(a.LocalId) == mine.Code && a.CodeOf(b.LocalId) == third.Code,"guests prove their friend codes to each other through the host");
+        }
+        System.IO.Directory.Delete(folder,true);
         Console.WriteLine("PASS knocks reach the struck player once, through the host, and bad ones do not");
     }
 

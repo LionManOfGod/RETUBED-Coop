@@ -16,11 +16,37 @@ namespace RetubedCoop
         private void PumpInternet(long now)
         {
             EpicNet.Tick(now);
+            Friendship.Update();
+            CheckFriends(now);
             if (EpicNet.Entry == EpicNet.Step.Idle) return;
             if (EpicNet.Hosting) EpicNet.Place(session == null || !session.Playing ? "In the Hub" : session.Raid ? "In a raid" : "In a run");
             // Between two scenes, or on the way into a running level, there is no session for a moment.
             if (session != null || discovery != null || entering || pendingLevel != null) { aloneSince = now; return; }
             if (now - aloneSince > 3000) EpicNet.Leave();
+        }
+
+        private readonly System.Collections.Generic.Dictionary<ulong, long> unproven = new System.Collections.Generic.Dictionary<ulong, long>();
+        private long nextFriendCheck;
+
+        // A friends room keeps only those who prove that they are on the host's list.
+        private void CheckFriends(long now)
+        {
+            if (session == null || now < nextFriendCheck) return;
+            nextFriendCheck = now + 500;
+            session.Identity ??= Friendship.Me;
+            Friendship.Seen(session);
+            if (!EpicNet.FriendsOnly) { unproven.Clear(); return; }
+            foreach (ulong id in session.Tracks.Keys)
+            {
+                if (Friendship.Is(session, id)) { unproven.Remove(id); continue; }
+                if (!unproven.TryGetValue(id, out long since)) unproven[id] = since = now;
+                if (now - since < 10000) continue;
+                if (guest) { if (id == session.HostId) { EpicNet.Mistrust(); return; } continue; }
+                unproven.Remove(id);
+                Debug.Log("[Friends] Somebody who is not on the list had to leave.");
+                EpicNet.Remove(session.RouteOf(id), false);
+                return;
+            }
         }
 
         private bool InternetPending => EpicNet.Included && !internetTried && !NetworkTrial &&
@@ -79,8 +105,8 @@ namespace RetubedCoop
         {
             if (!entering)
             {
-                if (action != HubStation.Join && action != HubStation.HostPublic && action != HubStation.HostCode) return false;
-                if (action != HubStation.Join) EpicNet.Host(PlayerName.Clean(playerName.Value), RoomFingerprint(), action == HubStation.HostPublic);
+                if (action != HubStation.Join && action != HubStation.HostPublic && action != HubStation.HostCode && action != HubStation.HostFriends) return false;
+                if (action != HubStation.Join) EpicNet.Host(PlayerName.Clean(playerName.Value), RoomFingerprint(), action == HubStation.HostPublic, action == HubStation.HostFriends ? Friendship.RoomTag(Friendship.Me.Code) : null);
                 else if (picked != null) EpicNet.Enter(picked);
                 else if (EpicNet.Read(station.Code, out uint lookup, out uint selector)) EpicNet.Enter(lookup, selector, RoomFingerprint());
                 else { message = "That code is not right."; return true; }

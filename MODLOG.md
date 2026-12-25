@@ -939,3 +939,9 @@ Found on the way: the Hub has two range machines (challenges and sandboxes) and 
 other lever would have left the guests behind. The party used to leave when the machine started. It now leaves when it
 is done, as with the facility. The ticket for a running level refused the stand-in addresses of Epic players.
 Some raid maps never started, because the boss exit shared a door with its neighbour (seed -1303690088).
+
+## Stations, friends and countdowns (0.17.0, protocol 86)
+
+The Hub's vendo keeps its screen elsewhere in the scene, so looking below the machine finds nothing. Ask its `_vendOS` field.
+A lever that has to wait is refused and pulled again by the mod ten seconds later, so the game's own checks and
+charges run once, at the real start. The friend check signs a fresh number together with both player IDs and the room.

@@ -10,7 +10,7 @@ namespace RetubedCoop
     public sealed partial class PoseSession
     {
         internal enum RestStep : uint { Wait, Count, Go }
-        internal const int RestCountMs = 5000;
+        internal const int RestCountMs = 10000;
         private const int RestSize = 44, BoardHeader = 48, BoardPart = 1000, MaxBoardParts = 12;
         private const long HostRestSilenceMs = 20000;
         internal bool Resting { get; private set; }

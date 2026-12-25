@@ -2,6 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Protocol 86 stations, permissions and countdowns (0.17.0)
+
+On December 25, 2026, two desktop games on one PC with scripted players.
+
+- **Stations** — `CheckOwnSaves.ps1 -Stations`: with **Friends** and nobody on the list, the guest could read the host's stash and
+  the host refused its change. With **Anyone**, the guest took an item, put it back, bought an upgrade and spawned a
+  magazine. The host paid for both and nothing was in two saves.
+- **Friendly fire** — The guest saw the countdown, and the setting changed at its end. Calling it off is a unit test.
+- **Levels** — `-Share` started a raid, and `-Epic -Lever` a sandbox, each after the countdown.
+- **Friends** — Two Epic identities: a Friends room was closed to a guest the host had not added, and open once both had.
+
 ## Protocol 85 sharing, friendly fire and the raid screen (0.16.0)
 
 On December 25, 2026, two desktop games on one PC with scripted players: `CheckOwnSaves.ps1 -Share`.

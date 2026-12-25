@@ -21,7 +21,7 @@ namespace RetubedCoop
             var lever = (GameObject)AccessTools.Field(typeof(FacilityCampaignScreen),"_startContainer").GetValue(screen);
             if (!screen.ReadyToGrind() || !lever.activeSelf) throw new InvalidOperationException("The start handle is not available.");
             Load(-2000510018,false,0);
-            if (!PanelGrinding) throw new InvalidOperationException("The start handle did nothing.");
+            if (!PanelGrinding && !Counting) throw new InvalidOperationException("The start handle did nothing.");
         }
 
         internal bool PullTrialHub()

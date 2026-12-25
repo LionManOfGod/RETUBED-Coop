@@ -47,14 +47,20 @@ param(
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
     # Item sharing, a dishonest host, friendly fire and the raid on the facility's screen.
     [switch]$Share,
+    # One player looks at and then uses the other's stash and vendo.
+    [switch]$Stations,
     # Both games meet through Epic's real servers. Changes this Windows user's Epic device identity.
     [switch]$Epic,
+    # With -Epic: friend codes and a room only for friends.
+    [switch]$Friends,
     # With -Epic: go to a range with this machine's lever, such as GrinderTerminal_Sandboxes#2 for its third place.
     [ValidatePattern('^GrinderTerminal_(Challenges|Sandboxes)(#\d)?$')][string]$Lever,
     # The guide in the Hub explains how to wake a friend.
     [switch]$Guide,
     # With -Solo: the station falls back to LAN, then picks this PC's Tailscale by itself.
     [switch]$Network,
+    # With -Solo -Network: writes down what stands where in the Hub.
+    [switch]$Map,
     [ValidateRange(60,600)][int]$Seconds = 170
 )
 # Starts two desktop games the way the launcher's Play button does, with every
@@ -119,9 +125,12 @@ $runs = foreach ($role in $roles) {
     if ($Blueprints) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'blueprints' }
     if ($Raid) { $info.Environment['RETUBED_COOP_TRIAL_RAID'] = $Raid; if ($RaidSeed) { $info.Environment['RETUBED_COOP_TRIAL_RAID_SEED'] = "$RaidSeed" } }
     if ($Lever) { $info.Environment['RETUBED_COOP_TRIAL_LEVER'] = $Lever }
+    if ($Friends) { $info.Environment['RETUBED_COOP_TRIAL_FRIENDS'] = '1' }
     if ($Epic) { $info.Environment['RETUBED_COOP_TRIAL_EPIC'] = $role }
+    if ($Stations) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'stations' }
     if ($Share) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'share' }
     if ($Guide) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'guide' }
+    if ($Map) { $info.Environment['RETUBED_COOP_TRIAL_MAP'] = '1' }
     if ($Network) { $info.Environment['RETUBED_COOP_TRIAL_NETWORK'] = '1' }
     if ($Rooms) { $info.Environment['RETUBED_COOP_TRIAL_PRIVATE'] = '1' }
     $info.Environment['RETUBED_COOP_VOICE'] = 'Off'
@@ -208,15 +217,24 @@ foreach ($run in $runs) {
         $wanted = 'sees the guide in his shirt','heard about God','saw him go down under six stars','heard him when he was shot','heard him when he was cut','saw him get up again','can turn one player''s' | ForEach-Object { "PASS $($run.Role) $_" }
         $wanted += if ($run.Role -eq 'guest') { 'PASS guest waved and got the choices','PASS guest wears the shirt, also after loading the save' } else { 'PASS host saw him without his shirt','PASS host sees the guest in the shirt','PASS host sees the guest''s own clothes' }
     }
-    if ($Epic -and !$Travel -and !$Late) {
+    if ($Friends) {
+        $wanted = if ($run.Role -eq 'host') { 'turned away somebody','keeps the friend, Trial Guest' } else { 'had to leave: Only friends','may stay' }
+        $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
+    }
+    elseif ($Epic -and !$Travel -and !$Late) {
         $wanted = if ($run.Role -eq 'guest') { 'guest joined with the code','guest left','guest sees the room with 1 of 4, In the Hub','guest joined from the list','guest was removed: The host removed you' }
             else { 'host opened a private room on Epic','host met the guest who had the code','host opened a public room','host removed the stranger','host stays alone in the room' }
         if ($Lever) { $wanted = ,"$($run.Role) is at the range with the other player" }
         $wanted = $wanted | ForEach-Object { "PASS $_" }
     }
     if ($Share) {
-        $wanted = if ($run.Role -eq 'guest') { 'was asked before joining','kept what it put down','got a stolen item back','kept the item in its hand','sees the host''s friendly fire setting','kept its gear on','shared what it put down in the raid','put a found pistol back for everybody' }
+        $wanted = if ($run.Role -eq 'guest') { 'kept what it put down','got a stolen item back','kept the item in its hand','sees the host''s friendly fire setting','kept its gear on','shared what it put down in the raid','put a found pistol back for everybody' }
             else { 'saw nothing the guest keeps','hurts nobody with friendly fire off','hurts a friend with it on','started a raid from the facility screen','has the found pistol in the room again' }
+        $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
+    }
+    if ($Stations) {
+        $wanted = if ($run.Role -eq 'guest') { 'may only look until the host allows more','took an item out of the host''s stash','put it back','bought an upgrade for the host','spawned an item at the host''s vendo','saw friendly fire count down and go off','finished with stored=' }
+            else { 'has everything back and paid for the rest','finished with stored=' }
         $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
     }
     if ($Rooms -and $run.Role -eq 'guest') { $wanted += 'PASS guest sees an open room' }

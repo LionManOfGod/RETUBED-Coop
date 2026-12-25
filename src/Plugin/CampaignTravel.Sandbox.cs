@@ -14,7 +14,7 @@ namespace RetubedCoop
         private void PatchSandbox()
         {
             patch.Patch(AccessTools.Method(typeof(SandboxPanel), "GoToDestination"),
-                prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowSandbox)));
+                prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(AllowPlace)));
             foreach (var method in new[] { AccessTools.Method(typeof(WristMenuScenePage), "Btn_ReturnToHub"),
                 AccessTools.Method(typeof(PauseMenuSceneOptions), "LoadScene") })
                 patch.Patch(method, prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(SandboxExit)));
@@ -23,6 +23,7 @@ namespace RetubedCoop
         internal bool LaunchRaid(PoseSession.RaidSquads squads, int? seed = null)
         {
             if (client || PanelGrinding || network.CampaignSeed.HasValue || !network.PartyReady) return false;
+            if (!CountFirst(() => LaunchRaid(squads, seed))) return true;
             network.NextRaid = squads;
             try { Load(seed ?? BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0), false, 0); }
             catch { network.NextRaid = PoseSession.RaidSquads.Off; throw; }
@@ -30,6 +31,9 @@ namespace RetubedCoop
             if (!PanelGrinding) network.NextRaid = PoseSession.RaidSquads.Off;
             return PanelGrinding;
         }
+
+        private static bool AllowPlace(SandboxPanel __instance, SceneDef ____currentSceneDef) => AllowSandbox() && (active == null || !SandboxMaps().Contains(____currentSceneDef) ||
+            active.CountFirst(() => { if (__instance) __instance.GoToDestination(); }));
 
         private static bool AllowSandbox() => active == null || (!active.client && !active.PanelGrinding &&
             !active.reservedLoadout && !active.network.CampaignSeed.HasValue &&
@@ -85,6 +89,7 @@ namespace RetubedCoop
             Notice = null;
             int key = MapKey(selected);
             if (maps.Count(s => MapKey(s) == key) != 1) return false;
+            if (!CountFirst(() => { if (grinder) grinder.GrindPlayer(); })) return false;
             // The party leaves when the machine is done with the host. Until then this is still the Hub.
             var next = CapturePull(grinder);
             if (next == null) return false;
@@ -112,7 +117,7 @@ namespace RetubedCoop
                 sandboxMap = selected;
                 network.StartSandbox(MapKey(selected), time);
             }
-            return network.Sandbox || PanelGrinding;
+            return network.Sandbox || PanelGrinding || Counting;
         }
 
         // As a player does it: choose a place on the machine's screen, then its lever.
@@ -126,7 +131,7 @@ namespace RetubedCoop
             var place = SandboxMaps().Where(s => s.GameMode == Mode(panel)).ElementAt(place0);
             panel.LoadSceneDefPage(place);
             panel.GoToDestination();
-            if (!PanelGrinding) throw new InvalidOperationException("The lever did not take the party along.");
+            if (!PanelGrinding && !Counting) throw new InvalidOperationException("The lever did not take the party along.");
             return place.RefId.ToString();
         }
 

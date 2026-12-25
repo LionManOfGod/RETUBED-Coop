@@ -22,6 +22,11 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, RemoteTarget> targets;
         private SharedTriggers triggers;
         private readonly SharedHands hands;
+        // The Hub: whether a player may pick this up. Whoever has it already keeps it.
+        internal Func<Interactable, ulong, bool> MayHold;
+        private Func<ulong, bool> mayHold;
+        private Interactable asking;
+        private bool MayStillHold(ulong id) => Allowed(id) && (bodies[asking].Lease.Owner == id || MayHold(asking, id));
         private bool Allowed(ulong id) => targets.TryGetValue(id, out var target) && target.Active;
         public float PeakPressure { get; private set; }
         public uint CreditedShots { get; private set; }
@@ -588,7 +593,8 @@ namespace RetubedCoop
                 var center = item.Rigidbody.worldCenterOfMass;
                 pose = new TrackedPose(center.x,center.y,center.z,0,0,0,1);
             }
-            lease.Resolve(session.Tracks, now, pose, Allowed, Clear, body.Grenade?.Pulled == true ? null : CanStow, required, support);
+            asking = item;
+            lease.Resolve(session.Tracks, now, pose, MayHold == null ? Allowed : (mayHold ??= MayStillHold), Clear, body.Grenade?.Pulled == true ? null : CanStow, required, support);
             if (old != 0 && lease.Owner == 0 && CampaignStorage.TradeParkEnabled && session.Tracks.TryGetValue(old,out var priorGrip))
                 Debug.Log($"[Carry] Released {lease.Id} side={previousHand} age={now-priorGrip.ReceivedAt} allowed={Allowed(old)} right={priorGrip.Latest.RightGrip.Id}/{priorGrip.Latest.RightGrip.Epoch}");
             bool switched = old != 0 && old == lease.Owner && previousHand != lease.Hand &&

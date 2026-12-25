@@ -6,8 +6,6 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 Start with the [actionable work checklist](Work-checklist.md). Each row has one primary session and a pass condition. These headings retain the full workstream criteria and prior evidence.
 
-**Next, requested 2026-12-25:** [own stash and vendo for each player, shared upgrade levels and a longer landing](Player-stations.md).
-
 ## Current scope
 
 Sandbox (S1) and both ranges are on hold at the user's request. Continue
@@ -19,6 +17,18 @@ Normal play uses each player's own save. Stash withdrawal, trading and
 stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
+
+## Version 0.17.0 (protocol 86)
+
+In the code. Desktop test games passed.
+
+| Change | Still to check |
+| --- | --- |
+| [Stash and vendo for each player](Player-stations.md) | In a headset: pressing a friend's vendo, taking and storing by hand. Three or more players. Losing the connection in the middle of a change |
+| Permissions and friends | Two PCs in different houses |
+| Longer landing and ladder | Walking it and climbing the ladder in a headset |
+| Shared upgrades | A stash that shrinks when the other player leaves, with things on the extra page |
+| Countdowns | Whether the text is comfortable to read |
 
 ## Version 0.16.0 (protocol 85)
 

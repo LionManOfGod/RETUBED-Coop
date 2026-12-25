@@ -276,7 +276,7 @@ namespace RetubedCoop
             PatchBlows();
             PatchTouch();
             PatchBlueprints();
-            HostUpgrades.Patch(bumping);
+            RoomUpgrades.Patch(bumping);
         }
 
         private bool CanRescue(ulong id) => guest

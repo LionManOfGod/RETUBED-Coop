@@ -109,7 +109,7 @@ namespace RetubedCoop
         }
 
         // A damaged record would stop the whole inventory page from loading.
-        private static bool Sound(CompoundObjectState item)
+        internal static bool Sound(CompoundObjectState item)
         {
             bool Real(float v) => !float.IsNaN(v) && Math.Abs(v) < 1000;
             if (item?.Objects == null || item.Affixments == null || item.Objects.Count is 0 or > 256 || item.Affixments.Count > 256 ||
@@ -142,7 +142,7 @@ namespace RetubedCoop
             return output.ToArray();
         }
 
-        internal static CompoundObjectState Unpack(byte[] data)
+        internal static string Unzip(byte[] data)
         {
             using var zip = new GZipStream(new MemoryStream(data), CompressionMode.Decompress);
             using var output = new MemoryStream();
@@ -152,8 +152,12 @@ namespace RetubedCoop
                 output.Write(buffer, 0, n);
                 if (output.Length > 8 * 1024 * 1024) throw new InvalidDataException("Oversized item.");
             }
-            var item = JsonConvert.DeserializeObject<CompoundObjectState>(
-                Encoding.UTF8.GetString(output.ToArray()), SaveManager.GetJsonSettings());
+            return Encoding.UTF8.GetString(output.ToArray());
+        }
+
+        internal static CompoundObjectState Unpack(byte[] data)
+        {
+            var item = JsonConvert.DeserializeObject<CompoundObjectState>(Unzip(data), SaveManager.GetJsonSettings());
             if (!Sound(item)) throw new InvalidDataException("Damaged item.");
             return item;
         }

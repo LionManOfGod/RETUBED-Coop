@@ -482,7 +482,7 @@ namespace RetubedCoop
         private void HandOver(Interactable item, ulong to, Side side, long now, bool given = false)
         {
             item = SharedItems.Primary(item) ?? item;
-            if (guest && !given && KeepsOwn && IsOwn(item.gameObject)) return; // They hold on to it.
+            if (!given && hub && (guest ? Keeps(to) && IsOwn(item.gameObject) : !loans.MayTake(item, to))) return; // They hold on to it.
             SharedItems.DropWhole(player, item);
             foreach (var hand in new[] { Side.Left, Side.Right }) if (!Hand(hand).IsHoldingSomething) shared.OpenHand(hand);
             if (guest)

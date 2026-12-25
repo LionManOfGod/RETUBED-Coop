@@ -32,6 +32,9 @@ namespace RetubedCoop
         internal static bool Listed { get; private set; }
         internal static bool Searching { get; private set; }
         internal static bool Kicked { get; private set; }
+        // Only players on the host's friend list may stay.
+        internal static bool FriendsOnly { get; private set; }
+        internal static void Mistrust() { Kicked = true; }
         internal static string Problem { get; private set; } = "";
         internal static uint Lookup { get; private set; }
         internal static uint Selector { get; private set; }
@@ -52,7 +55,7 @@ namespace RetubedCoop
         internal static bool Included => false;
         internal static void Start(string name, bool again = false) { }
         internal static void Tick(long now) { }
-        internal static void Host(string title, uint build, bool listed) { }
+        internal static void Host(string title, uint build, bool listed, string friends = null) { }
         internal static void Enter(uint lookup, uint selector, uint build) { }
         internal static void Enter(RoomBrowser.Room room) { }
         internal static void Search(uint build) { }
@@ -273,7 +276,7 @@ namespace RetubedCoop
             peers.SetRelayControl(ref relay);
         }
 
-        internal static void Host(string title, uint build, bool listed)
+        internal static void Host(string title, uint build, bool listed, string friends = null)
         {
             Leave();
             var random = new System.Random(BitConverter.ToInt32(RoomExchange.Random(4), 0));
@@ -281,6 +284,7 @@ namespace RetubedCoop
             Selector = 10000 + BitConverter.ToUInt32(RoomExchange.Random(4), 0) % 90000;
             Hosting = true;
             Listed = listed;
+            FriendsOnly = friends != null;
             Entry = Step.Working;
             int mine = attempt;
             string wire = BitConverter.ToString(RoomExchange.Random(15)).Replace("-", "");
@@ -298,8 +302,9 @@ namespace RetubedCoop
                 owner = me;
                 socket = new SocketId { SocketName = wire };
                 Hide(listed);
-                var values = new Dictionary<string, AttributeDataValue> { ["code"] = Lookup.ToString(), ["build"] = build.ToString(), ["wire"] = wire, ["open"] = listed ? "1" : "0" };
-                if (listed)
+                var values = new Dictionary<string, AttributeDataValue> { ["code"] = Lookup.ToString(), ["build"] = build.ToString(), ["wire"] = wire, ["open"] = listed ? "1" : friends != null ? "2" : "0" };
+                if (friends != null) values["friend"] = friends;
+                if (listed || friends != null)
                 {
                     values["title"] = title;
                     values["selector"] = Selector.ToString();
@@ -337,7 +342,7 @@ namespace RetubedCoop
         private static void Describe()
         {
             nextPlace = clock + 5000;
-            if (!Listed) { sentPlace = place; return; }
+            if (!Listed && !FriendsOnly) { sentPlace = place; return; }
             string told = place;
             Change(new Dictionary<string, AttributeDataValue> { ["place"] = told }, result => { if (result == Result.Success) sentPlace = told; });
         }
@@ -393,7 +398,7 @@ namespace RetubedCoop
             return (new RoomBrowser.Room
             {
                 Address = AddressOf(info.Value.LobbyOwnerUserId), Lobby = info.Value.LobbyId, Name = title == "" ? "A player's room" : title + "'s room",
-                Place = PlayerName.Clean(Text("place")), Selector = selector, Open = Text("open") == "1", Players = Math.Max(1, Math.Min(Members, here)), Compatible = Text("build") == build.ToString()
+                Place = PlayerName.Clean(Text("place")), Selector = selector, Open = Text("open") == "1", Friend = Text("open") == "2" && Friendship.Hosts(Text("friend")), Players = Math.Max(1, Math.Min(Members, here)), Compatible = Text("build") == build.ToString()
             }, wire);
         }
 
@@ -401,20 +406,21 @@ namespace RetubedCoop
         {
             if (Searching || SignIn != Step.Ready) return;
             Searching = true;
-            Query("open", "1", build, 100, (rooms, result) =>
+            Query("open", "1", build, 100, (found, first) => Query("open", "2", build, 200, (private_, second) =>
             {
                 Searching = false;
+                var result = first != Result.Success ? first : second;
                 if (result != Result.Success) { Fail(result == Result.TooManyRequests ? "Epic asks to wait a moment." : "Could not load the list.", result); return; }
                 Problem = "";
                 Rooms.Clear();
                 sockets.Clear();
-                foreach (var (room, wire) in rooms.Where(r => r.Room.Address != Owner && !players[r.Room.Address].Equals(me))
-                    .OrderBy(r => r.Room.Compatible && r.Room.Players < Members ? 0 : r.Room.Compatible ? 1 : 2).ThenByDescending(r => r.Room.Players))
+                foreach (var (room, wire) in found.Concat(private_.Where(r => r.Room.Friend)).Where(r => r.Room.Address != Owner && !players[r.Room.Address].Equals(me))
+                    .OrderByDescending(r => r.Room.Friend).ThenBy(r => r.Room.Compatible && r.Room.Players < Members ? 0 : r.Room.Compatible ? 1 : 2).ThenByDescending(r => r.Room.Players))
                 {
                     Rooms.Add(room);
                     sockets[room.Lobby] = wire;
                 }
-            });
+            }));
         }
 
         internal static void Enter(uint lookup, uint selector, uint build)
@@ -443,13 +449,14 @@ namespace RetubedCoop
             Leave();
             if (!sockets.TryGetValue(room.Lobby, out var wire)) { Entry = Step.Failed; Problem = "That room is gone."; return; }
             Entry = Step.Working;
-            Join(room, wire, true);
+            Join(room, wire, !room.Friend);
         }
 
         private static void Join(RoomBrowser.Room room, string wire, bool hidden)
         {
             int mine = attempt;
             Listed = hidden = hidden || room.Open;
+            FriendsOnly = room.Friend;
             Selector = room.Selector;
             Hide(hidden);
             var join = new JoinLobbyByIdOptions { LobbyId = room.Lobby, LocalUserId = me, PresenceEnabled = false };
@@ -495,18 +502,18 @@ namespace RetubedCoop
             }
             lobby = null;
             owner = null;
-            Hosting = Listed = Kicked = false;
+            Hosting = Listed = Kicked = FriendsOnly = false;
             Entry = Step.Idle;
             sentPlace = null;
             asking.Clear();
             members.Clear();
         }
 
-        // Host: out of this room and every later one, until the game closes.
-        internal static void Remove(IPEndPoint player)
+        // Host: out of this room and, unless it was only for friends, every later one until the game closes.
+        internal static void Remove(IPEndPoint player, bool stay = true)
         {
             if (!Hosting || lobby == null || !players.TryGetValue(player.Address, out var id)) return;
-            removed.Add(id);
+            if (stay) removed.Add(id);
             var kick = new KickMemberOptions { LobbyId = lobby, LocalUserId = me, TargetUserId = id };
             lobbies.KickMember(ref kick, null, (ref KickMemberCallbackInfo info) => Debug.Log($"[Epic] Removed a player. {info.ResultCode}"));
             var close = new CloseConnectionOptions { LocalUserId = me, RemoteUserId = id, SocketId = socket };

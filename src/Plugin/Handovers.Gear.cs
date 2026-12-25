@@ -15,7 +15,7 @@ namespace RetubedCoop
         internal Func<byte, uint, List<Interactable>> TakeOff;
         internal int Undressed { get; private set; }
         // This player's own switch, which is for the Hub. In a run anybody can reach for a teammate's gear.
-        private bool Robbable => !hub || Sharing.Gear;
+        private bool Robbable(ulong by) => !hub || Sharing.May(Sharing.Gear, by);
 
         private float NearGear(Vector3 point, float within, out ulong owner, out byte index, out uint content)
         {
@@ -62,7 +62,7 @@ namespace RetubedCoop
             }
             if (owner == session.LocalId)
             {
-                if (!Robbable) return;
+                if (!Robbable(requester)) return;
                 var found = Strip(index, content);
                 for (int i = 0; i < found.Count; i++)
                 {
@@ -74,7 +74,8 @@ namespace RetubedCoop
             }
             if (!session.Tracks.ContainsKey(owner)) return;
             wishes.RemoveAll(w => now - w.At > 4000 || w.Requester == requester && w.Hand == side);
-            var data = new byte[HeaderSize + 5];
+            var data = new byte[HeaderSize + 13];
+            BitConverter.GetBytes(requester).CopyTo(data, HeaderSize + 5);
             data[PoseSize] = GearOff;
             data[HeaderSize] = index;
             PosePacket.Write(data, HeaderSize + 1, content);
@@ -94,10 +95,10 @@ namespace RetubedCoop
         }
 
         // Guest: it goes to the host at once, who passes it on.
-        internal void TrialGiveGear() => GiveGear(new byte[HeaderSize + 5]);
+        internal void TrialGiveGear() => GiveGear(new byte[HeaderSize + 13]);
         private void GiveGear(byte[] data)
         {
-            if (!Robbable) return;
+            if (!Robbable(BitConverter.ToUInt64(data, HeaderSize + 5))) return;
             foreach (var item in Strip(data[HeaderSize], PosePacket.Read(data, HeaderSize + 1)))
             {
                 if (mine.TryGetValue(item, out var entry)) { entry.Declined = false; entry.TakenAt = Environment.TickCount; }

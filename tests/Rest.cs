@@ -59,8 +59,8 @@ static partial class Program
 
         host.StartCountdown(now);
         Round(3, StandTwo);
-        Check(stays.Rest == PoseSession.RestStep.Count && stays.CountdownLeft(now) == 5, "countdown from five");
-        Round(50, StandTwo);
+        Check(stays.Rest == PoseSession.RestStep.Count && stays.CountdownLeft(now) == 10, "countdown from ten");
+        Round(100, StandTwo);
         Check(host.Rest == PoseSession.RestStep.Go && stays.Rest == PoseSession.RestStep.Go, "everybody goes together");
         host.FinishResting();
         stays.FinishResting();
@@ -68,6 +68,21 @@ static partial class Program
         stays.ConfirmLayout(44);
         Round(8, () => { foreach (var peer in new[] { host, stays }) peer.Publish(Frame(++number, peer.PacketTime(now))); });
         Check(host.Playing && stays.Playing && host.DroppedLoaders == 0 && host.Tracks.Count == 1, "next level without the one who left");
+
+        void Play() { foreach (var peer in new[] { host, stays }) peer.Publish(Frame(++number, peer.PacketTime(now))); }
+        Round(12, Play);
+        Check(stays.HostFriendlyFire == true && stays.FireIn(now) == 0, "friendly fire is told");
+        host.SetFriendlyFire(false, now, false);
+        host.CountLevel(now, true);
+        Round(4, Play);
+        Check(host.FriendlyFire && stays.HostFriendlyFire == true && stays.FireIn(now) == 10 && stays.LevelIn(now) == 10 && !stays.FireNext, "ten seconds warning");
+        host.SetFriendlyFire(true, now, false);
+        host.CountLevel(now, false);
+        Round(4, Play);
+        Check(host.FriendlyFire && stays.FireIn(now) == 0 && stays.LevelIn(now) == 0, "called off");
+        host.SetFriendlyFire(false, now, false);
+        Round(110, Play);
+        Check(!host.FriendlyFire && stays.HostFriendlyFire == false && stays.FireIn(now) == 0, "friendly fire off after the countdown");
 
         // The host's game is gone.
         host.PullExit(now, handle: 5);

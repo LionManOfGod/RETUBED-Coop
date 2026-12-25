@@ -1,6 +1,6 @@
 # Own stash and vendo for each player
 
-Requested by the owner on 2026-12-25. Not started. It comes after 0.16.0.
+Requested by the owner on 2026-12-25. In the code since 0.17.0. Desktop test games passed. Not tried in a headset or on two PCs.
 
 ## What the owner asked for
 
@@ -35,7 +35,17 @@ Requested by the owner on 2026-12-25. Not started. It comes after 0.16.0.
 - The landing is part of the game's Hub scene. The mod would extend it with copies of the game's own floor and rail
   pieces while the game runs. No game files are changed or shipped.
 
-## Order
+## How it works
+
+- `HubLanding` builds the longer floor, walls and ladder and moves the machine. `HubStations` fills the 12 places.
+- Each player's game publishes a card (type 96) with what it allows whom, its resources and a stash revision.
+  Everything else is a call (type 97) that the owner's game answers: read a page, change a page, buy, list and spawn.
+- `StationDesk` is the owner's side. It checks the permission again, changes the page in one go, records what went
+  out for Get back and saves before it answers. `FriendStash` holds the visitor's copy and undoes a refused change. If no
+  answer comes, the item is listed under Get back on the visitor's side.
+- The host sees all calls, since they pass through it, and must be allowed too for items that are put down.
+
+## Order (done)
 
 1. Shared levels.
 2. Friends page and friend codes.

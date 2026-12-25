@@ -1,0 +1,187 @@
+using System;
+using System.Linq;
+using Footlong;
+using Footlong.Content;
+using Footlong.Serialization;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    public sealed partial class PresencePlugin
+    {
+        // The guest looks at the host's station, may not use it, and then may.
+        private readonly bool stationTrial = InventoryTrial == "stations";
+        private Storable stationItem;
+        private string stationUpgrade;
+        private int stationLevel;
+
+        private static void StationNeed(bool good, string what) { if (!good) throw new InvalidOperationException("Station trial: " + what); }
+
+        private void StationPhoto(string name, bool wide)
+        {
+            HubLanding.Place(0, false, out var one, out var turn);
+            HubLanding.Place(0, true, out var two, out _);
+            var spot = new GameObject("Look").transform;
+            spot.position = wide ? (one + two) / 2 + Vector3.up * 1.25f : name.StartsWith("station-stash") ? two + Vector3.up * 1.35f : one + Vector3.up * 1.4f;
+            StashPanel.Capture(spot.position + turn * Vector3.forward * (wide ? 3.6f : 1.5f), spot, name, 0, 2, 70);
+            Destroy(spot.gameObject);
+        }
+
+        private void UpdateStationTrial(long now)
+        {
+            trialNow = now;
+            ulong other = session.Tracks.Keys.FirstOrDefault();
+            var stash = other == 0 ? null : stations?.StashOf(other);
+            var vendo = other == 0 ? null : stations?.VendoOf(other);
+            if (stationsBroken) throw new InvalidOperationException("The stations broke.");
+            switch (ownStep)
+            {
+                case 240: // Guest
+                    ApproachInventory();
+                    Still(session.Station == 1 && stash != null, $"No station: own={session.Station}");
+                    if (session.Station != 1 || stash == null) return;
+                    stations.TrialOpen = true;
+                    InventoryStep(241, now, 1500, "found the host's station");
+                    break;
+                case 241:
+                    Still(stash.Ready && stash.Grid.StoredCount >= 2, $"The host's stash never came: {stash.Grid.StoredCount} {stash.Note}");
+                    if (!stash.Ready || stash.Grid.StoredCount < 2) return;
+                    StationNeed(!stash.Grid.canPlayerRemoveItems && !stash.Grid.canPlayerAddItems && stash.Note.EndsWith("Look only."), "it can be used: " + stash.Note);
+                    byte[] said = null;
+                    var known = stash.Grid.SaveState().items;
+                    session.Call(other, StationDesk.Say(StationDesk.Change, StationDesk.Json(new StationDesk.ChangeOf { Out = { StationDesk.Key(known[0]) } })), a => said = stationSaid = a ?? new byte[] { 99 }, now);
+                    StationPhoto("station-stash-look.png", false);
+                    InventoryStep(242, now, 1500, "asks although it may not");
+                    break;
+                case 242:
+                    Still(stationSaid != null, "No answer.");
+                    if (stationSaid == null) return;
+                    StationNeed(stationSaid.Length == 1 && stationSaid[0] == StationDesk.No, "the host answered " + stationSaid[0]);
+                    if (session.CardOf(other)?.Allows(Sharing.Stash, 1) != true) return;
+                    Debug.Log("[OwnTrial] PASS guest may only look until the host allows more.");
+                    InventoryStep(243, now, 1500, "may use it now");
+                    break;
+                case 243:
+                    Still(stash.Ready && stash.Grid.canPlayerRemoveItems, "It is still locked: " + stash.Note);
+                    if (!stash.Ready || !stash.Grid.canPlayerRemoveItems) return;
+                    stationItem = stash.Grid.GetStored().First();
+                    ownBefore[5] = stash.Grid.StoredCount;
+                    stash.Grid.Remove(stationItem);
+                    stash.Grid.onPlayerStoreOrRemove();
+                    InventoryStep(244, now, 1500, "takes " + stationItem.name);
+                    break;
+                case 244:
+                    Still(stash.Ready, "The host never answered.");
+                    if (!stash.Ready) return;
+                    StationNeed(stationItem && !stationItem.IsInStorage && !stationItem.GetComponent<DoNotAutoStore>() && stash.Grid.StoredCount == ownBefore[5] - 1, "the item is not the guest's");
+                    Debug.Log("[OwnTrial] PASS guest took an item out of the host's stash.");
+                    StationNeed(stash.Grid.DumpStore(stationItem, true), "it does not fit any more");
+                    InventoryStep(245, now, 1500, "puts it back");
+                    break;
+                case 245:
+                    Still(stash.Ready && stash.Grid.StoredCount == ownBefore[5], "It never went back: " + stash.Note);
+                    if (!stash.Ready || stash.Grid.StoredCount != ownBefore[5]) return;
+                    StationNeed(!FindFirstObjectByType<AutoStoreLooseItems>().SerializeLooseItems().Any(), "this save keeps the item too");
+                    Debug.Log("[OwnTrial] PASS guest put it back.");
+                    StationPhoto("station-upgrades.png", false);
+                    StationPhoto("station-wide.png", true);
+                    var levels = session.LevelsOf(other);
+                    var def = StationDesk.Upgrades(stations.Machine).First(u => u.Levels.Count != 0 && u.Levels[0].BlockingFlags.Count == 0);
+                    stationUpgrade = def.name;
+                    stationLevel = levels[RoomUpgrades.Id(def.Flag)];
+                    vendo.TrialBuy(def, stationLevel);
+                    InventoryStep(246, now, 1500, "buys " + def.name);
+                    break;
+                case 246:
+                    def = StationDesk.Upgrades(stations.Machine).First(u => u.name == stationUpgrade);
+                    bool higher = session.LevelsOf(other)[RoomUpgrades.Id(def.Flag)] == stationLevel + 1;
+                    Still(higher, "The host's upgrade never came: " + vendo.Message);
+                    if (!higher) return;
+                    StationNeed(FlagManager.GetFlagValue(def.Flag) == stationLevel, "the guest got it too");
+                    Debug.Log("[OwnTrial] PASS guest bought an upgrade for the host: " + vendo.Message);
+                    StationNeed(vendo.TrialPress("Spawner"), "there is no spawner");
+                    InventoryStep(247, now, 1500, "opens the spawner");
+                    break;
+                case 247:
+                    Still(vendo.Items > 0, "The list never came: " + vendo.Items);
+                    if (vendo.Items <= 0) return;
+                    vendo.TrialPress("Magazines");
+                    InventoryStep(248, now, 500, $"sees {vendo.Items} items");
+                    break;
+                case 248:
+                    StationPhoto("station-spawner.png", false);
+                    vendo.TrialSpawn();
+                    InventoryStep(249, now, 2500, "spawns one");
+                    break;
+                case 249:
+                    Still(HubStations.LastSpawned, "Nothing came: " + vendo.Message);
+                    if (!HubStations.LastSpawned) return;
+                    StationNeed(HubStations.LastSpawned.transform.position.y > 3.7f, "it fell to the floor");
+                    StationPhoto("station-spawned.png", false);
+                    Debug.Log("[OwnTrial] PASS guest spawned an item at the host's vendo.");
+                    InventoryStep(250, now, 4000, "waits for the host");
+                    break;
+                case 250:
+                    Still(session.FireIn(now) is > 0 and < 10, "No friendly fire countdown.");
+                    if (session.FireIn(now) is 0 or 10) return;
+                    StationNeed(session.HostFriendlyFire == true && countNote && countNote.enabled, "it does not count down");
+                    StashPanel.Capture(player.Head.position, countNote.transform.parent, "station-countdown.png", 0, 2, 70);
+                    InventoryStep(251, now, 1000, countNote.text);
+                    break;
+                case 251:
+                    Still(session.HostFriendlyFire == false, "Friendly fire stayed on.");
+                    if (session.HostFriendlyFire != false) return;
+                    StationNeed(session.FireIn(now) == 0, "it still counts");
+                    Debug.Log("[OwnTrial] PASS guest saw friendly fire count down and go off.");
+                    Debug.Log($"[OwnTrial] PASS guest finished with stored={StoredItems()}");
+                    FinishAloneTrial();
+                    break;
+
+                case 260: // Host
+                    ApproachInventory();
+                    playerName.Value = "Trial Host";
+                    foreach (var use in sharing) use.Value = Sharing.Who.Friends; // Nobody is on the list.
+                    EconomyManager.AddCurrency(new Currencies { Meat = 5000, Metal = 5000, Mustard = 5000, Money = 5000 });
+                    foreach (string name in new[] { "M3TrenchKnife", "M1911A1_7rd_Magazine" })
+                    {
+                        var item = LoanItem(name, player.transform.position + Vector3.up);
+                        OwnSaves.Store(Guid.NewGuid(), ObjectSerialization.SaveObjectState(item.gameObject));
+                        // A new save has nothing in its spawner yet.
+                        StationDesk.Uploads.Add(items.TrialItem("extref://footlong.base/" + name).RefId);
+                        item.gameObject.SetActive(false);
+                        Destroy(item.gameObject);
+                    }
+                    InventoryStep(261, now, 14000, "filled its stash");
+                    break;
+                case 261:
+                    StationNeed(desk.Changes == 0, "somebody was let in");
+                    ownBefore[5] = StoredItems();
+                    foreach (var use in sharing) use.Value = Sharing.Who.Anyone;
+                    InventoryStep(262, now, 0, "allows everything");
+                    break;
+                case 262:
+                    // The upgrade cost everything.
+                    if (desk.Changes == 3 && EconomyManager.CurrentMetal < 100) EconomyManager.AddCurrency(new Currencies { Meat = 400, Metal = 400, Mustard = 400 });
+                    Still(desk.Changes == 4, $"Only {desk.Changes} of 4 changes came.");
+                    if (desk.Changes != 4) return;
+                    NeedStored(ownBefore[5]);
+                    StationNeed(TakenItems.Own.Entries.Count == 0, "the item that came back is still listed");
+                    var cash = EconomyManager.GetCurrencies();
+                    Debug.Log($"[OwnTrial] PASS host has everything back and paid for the rest: {cash}");
+                    friendlyFire.Value = true;
+                    session.SetFriendlyFire(true, now, true);
+                    friendlyFire.Value = false;
+                    StationNeed(session.FriendlyFire && session.FireIn(now) == 10, "friendly fire changed without a warning");
+                    InventoryStep(263, now, 0, "waits for the guest to leave");
+                    break;
+                case 263:
+                    Still(session.Tracks.Count == 0, "The guest never left.");
+                    if (session.Tracks.Count != 0) return;
+                    Debug.Log($"[OwnTrial] PASS host finished with stored={StoredItems()}");
+                    FinishAloneTrial();
+                    break;
+            }
+        }
+        private byte[] stationSaid;
+    }
+}

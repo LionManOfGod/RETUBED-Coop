@@ -23,7 +23,7 @@ namespace RetubedCoop
             session.BlueprintsReceived += OnBlueprints;
             session.GuideShown += OnGuideShown;
             session.GuideAsked += OnGuideAsked;
-            HostUpgrades.Open(session, guest);
+            RoomUpgrades.Open(session, guest);
             if (handovers != null)
             {
                 handovers.Enemies = enemies;

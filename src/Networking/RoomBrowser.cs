@@ -15,7 +15,7 @@ namespace RetubedCoop
             internal string Name;
             // Internet rooms only.
             internal string Lobby = null, Place = null;
-            internal bool Open = false;
+            internal bool Open = false, Friend = false;
             internal uint Selector;
             internal int Players;
             internal bool Compatible;

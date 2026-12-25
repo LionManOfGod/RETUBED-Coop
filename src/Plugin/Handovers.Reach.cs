@@ -102,7 +102,8 @@ namespace RetubedCoop
             if (owner == requester || from is not (Side.Left or Side.Right) || to is not (Side.Left or Side.Right) ||
                 !session.Tracks.ContainsKey(owner)) return;
             wishes.RemoveAll(w => now - w.At > 4000 || w.Requester == requester && w.Hand == to);
-            var data = new byte[HeaderSize];
+            var data = new byte[HeaderSize + 8];
+            BitConverter.GetBytes(requester).CopyTo(data, HeaderSize);
             data[PoseSize] = LetGo;
             data[PoseSize + 1] = (byte)from;
             var id = Guid.NewGuid();
@@ -112,14 +113,14 @@ namespace RetubedCoop
         }
 
         // Guest: somebody took this out of the hand.
-        private void Release(Side side)
+        private void Release(Side side, ulong requester)
         {
             var hand = side == Side.Left ? player.LeftInteractionHand : player.RightInteractionHand;
             var held = hand ? hand.HoldingInteractable : null;
             var item = held && !held.GetComponent<MultiGrabInstance>() ? SharedItems.Primary(held) : null;
             if (!item || OnItsWay(item) || !SharedItems.Movable(item) && !SharedItems.Holds(item)) return;
             bool known = mine.TryGetValue(item, out var entry);
-            if (!known && !hub || KeepsOwn && IsOwn(item.gameObject)) return;
+            if (!known && !hub || Keeps(requester) && IsOwn(item.gameObject)) return;
             shared.OpenHand(side);
             shared.OpenHand(side == Side.Left ? Side.Right : Side.Left);
             SharedItems.DropWhole(player, item);

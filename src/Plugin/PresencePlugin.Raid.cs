@@ -32,7 +32,7 @@ namespace RetubedCoop
         // Host: a hit between two players who are not to hurt each other. Other squads in a raid always can.
         private bool Spares(Entity attacker, Entity victim)
         {
-            if (friendlyFire.Value || session == null || guest) return false;
+            if (session == null || guest || session.FriendlyFire) return false;
             ulong by = PlayerOf(attacker), to = PlayerOf(victim);
             return by != 0 && to != 0 && by != to && session.SameSquad(by, to);
         }
@@ -196,6 +196,20 @@ namespace RetubedCoop
                 if (!session.Released(pair.Key)) yield return pair.Value.HeadPosition;
         }
 
+        // Everybody sees it coming: the host starts a level, or changes friendly fire.
+        private TextMeshProUGUI countNote;
+        private void ShowCount(long now)
+        {
+            string text = "";
+            if (session != null)
+            {
+                int level = session.LevelIn(now), fire = session.FireIn(now);
+                if (level > 0) text = $"The level starts in {level}";
+                if (fire > 0) text += (text == "" ? "" : "\n") + $"Friendly fire turns {(session.FireNext ? "on" : "off")} in {fire}";
+            }
+            ShowNote(ref countNote, text, .2f, "Co-op countdown");
+        }
+
         private TextMeshProUGUI raidNote;
         private void ShowRaidNote()
         {
@@ -205,26 +219,32 @@ namespace RetubedCoop
                 if (hostOut) text = (hostExtracted ? "You got out." : "You are dead.") + "\nThe raid ends when everyone else has left.";
                 else if (session.ExitAlarm.State == 1) text = $"The last exit opens in {(session.ExitAlarm.Remaining + 999) / 1000}";
             }
-            if (text == "") { if (raidNote && raidNote.enabled) raidNote.enabled = false; return; }
-            if (!player || !player.Head) return;
-            if (!raidNote)
+            ShowNote(ref raidNote, text, .32f, "Co-op raid note");
+        }
+
+        // A line that follows the eyes.
+        private void ShowNote(ref TextMeshProUGUI note, string text, float up, string name)
+        {
+            if (text == "") { if (note && note.enabled) note.enabled = false; return; }
+            var head = Singleton<Player>.I ? Singleton<Player>.I.Head : null;
+            if (!head) return;
+            if (!note)
             {
-                var board = new GameObject("Co-op raid note", typeof(RectTransform), typeof(Canvas));
+                var board = new GameObject(name, typeof(RectTransform), typeof(Canvas));
                 board.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
                 board.transform.localScale = Vector3.one * .0011f;
-                raidNote = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
-                raidNote.rectTransform.SetParent(board.transform, false);
-                raidNote.rectTransform.sizeDelta = new Vector2(620, 120);
-                raidNote.alignment = TextAlignmentOptions.Center;
-                raidNote.fontSize = 34;
+                note = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+                note.rectTransform.SetParent(board.transform, false);
+                note.rectTransform.sizeDelta = new Vector2(620, 120);
+                note.alignment = TextAlignmentOptions.Center;
+                note.fontSize = 34;
             }
-            raidNote.enabled = true;
-            if (raidNote.text != text) raidNote.text = text;
-            var head = player.Head;
-            var place = raidNote.transform.parent;
+            note.enabled = true;
+            if (note.text != text) note.text = text;
+            var place = note.transform.parent;
             var ahead = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
             if (ahead == Vector3.zero) return;
-            place.position = Vector3.Lerp(place.position, head.position + ahead * 1.3f + Vector3.up * .32f, (place.position - head.position).sqrMagnitude > 9 ? 1 : 1 - Mathf.Exp(-6 * Time.unscaledDeltaTime));
+            place.position = Vector3.Lerp(place.position, head.position + ahead * 1.3f + Vector3.up * up, (place.position - head.position).sqrMagnitude > 9 ? 1 : 1 - Mathf.Exp(-6 * Time.unscaledDeltaTime));
             place.rotation = Quaternion.LookRotation(place.position - head.position);
         }
     }

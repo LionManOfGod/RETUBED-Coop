@@ -13,10 +13,19 @@ namespace RetubedCoop
     // What this player lets others do.
     internal static class Sharing
     {
-        internal enum Mode { Ask, On, Off }
-        // Off until the player has said yes.
-        internal static bool Items, Gear = true;
+        internal enum Who { NoOne, Friends, Anyone }
+        internal const int Stash = 0, Items = 1, Upgrades = 2, Spawner = 3, Gear = 4, Uses = 5;
+        // This is for the Hub. In a run everybody shares what is there.
+        internal static readonly Who[] Allowed = Enumerable.Repeat(Who.Friends, Uses).ToArray();
+        internal static Func<ulong, bool> IsFriend;
         internal static string With = "";
+
+        // A guest hears the others only through the host, who could speak for them. So the host has to be allowed too.
+        internal static ulong Host;
+
+        internal static bool May(int use, ulong id) => One(use, id) && (Host == 0 || Host == id || One(use, Host));
+        private static bool One(int use, ulong id) =>
+            Allowed[use] == Who.Anyone || Allowed[use] == Who.Friends && IsFriend?.Invoke(id) == true;
     }
 
     // A guest's own things that went to other players. The host only says that somebody kept

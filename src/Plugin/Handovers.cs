@@ -411,13 +411,13 @@ namespace RetubedCoop
                     ShowNpc((Side)data[PoseSize + 1]);
                     continue;
                 }
-                if (data.Length == HeaderSize && data[PoseSize] == LetGo)
+                if (data.Length == HeaderSize + 8 && data[PoseSize] == LetGo)
                 {
                     session.AnswerGift(id, true);
-                    Release((Side)data[PoseSize + 1]);
+                    Release((Side)data[PoseSize + 1], BitConverter.ToUInt64(data, HeaderSize));
                     continue;
                 }
-                if (data.Length == HeaderSize + 5 && data[PoseSize] == GearOff)
+                if (data.Length == HeaderSize + 13 && data[PoseSize] == GearOff)
                 {
                     session.AnswerGift(id, true);
                     GiveGear(data);
@@ -544,7 +544,7 @@ namespace RetubedCoop
         // Guest: what this player brought here, as opposed to what they found.
         private readonly HashSet<int> brought = new HashSet<int>();
         // The switch is for the Hub. In a run everything that is put down is there for everybody.
-        private bool KeepsOwn => hub && !Sharing.Items;
+        private bool Keeps(ulong from) => hub && !Sharing.May(Sharing.Items, from);
         private void Bring(Interactable item) { foreach (var part in Everything(item)) brought.Add(Seed(part)); }
         private bool IsOwn(GameObject part) => part && Seed(part) != 0 && (hub ? !(part.TryGetComponent<Interactable>(out var item) && Borrowed(item)) : brought.Contains(Seed(part)));
 
@@ -595,7 +595,7 @@ namespace RetubedCoop
             bool taken = entry.TakenAt != 0 && unchecked(Environment.TickCount - entry.TakenAt) < 1500;
             bool live = taken || Charge.Live(item.gameObject);
             // Without this player's yes only a grenade that is about to go off leaves, or what they handed over.
-            if (KeepsOwn && !live && IsOwn(item.gameObject)) { entry.LooseSince = 0; return; }
+            if (Keeps(session.HostId) && !live && IsOwn(item.gameObject)) { entry.LooseSince = 0; return; }
             if (entry.LooseSince == 0) { entry.LooseSince = now; if (!live) return; }
             if (!live && now - entry.LooseSince < 120 || !session.CanLend) return;
             var data = Write(item, taken ? Near : (byte)0, item.Rigidbody ? item.Rigidbody.linearVelocity : Vector3.zero);

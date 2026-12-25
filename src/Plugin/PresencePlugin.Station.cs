@@ -33,6 +33,23 @@ namespace RetubedCoop
             discovery = null;
         }
 
+        private string friendNews;
+
+        private void UpdateFriendPage()
+        {
+            station.HasFriends = Friendship.Me != null && Friendship.List != null;
+            station.ShowFriends(Friendship.List?.Friends, friendNews ?? (Friendship.Problem != "" ? Friendship.Problem : "Your code:  " + Friendship.Code));
+            if (!station.FriendPage) friendNews = null;
+        }
+
+        private bool HandleFriends(int action)
+        {
+            if (action == HubStation.FriendCode) friendNews = Friendship.Add(station.TypedCode);
+            else if (station.FriendAt(action) is { } friend) { Friendship.Remove(friend.Code); friendNews = "Removed."; }
+            else return false;
+            return true;
+        }
+
         private void UpdateStation(long now)
         {
             if (campaign?.PanelGrinding == true)
@@ -89,8 +106,8 @@ namespace RetubedCoop
                 status = "Release shop items and close shop dialogue.";
             station.Asking = guest && session?.Guard.Asking == true;
             if (station.Asking) status = session.Guard.Question;
-            station.AskShare = OwnSaves.Active && shareItems.Value == Sharing.Mode.Ask;
             station.PlayerName = PlayerName.Clean(playerName.Value);
+            UpdateFriendPage();
             if (session == null) CampaignTravel.Notice = null;
             station.RoomNote = session == null ? "" : CampaignTravel.Notice is { } notice ? notice : guest ? "You go along when the host pulls a lever." :
                 "Pull the lever at the facility or range screen. Everybody comes along.";
@@ -101,16 +118,12 @@ namespace RetubedCoop
                 else session?.Guard.Refuse();
                 return;
             }
-            if (action == HubStation.ShareYes || action == HubStation.ShareNo)
-            {
-                shareItems.Value = action == HubStation.ShareYes ? Sharing.Mode.On : Sharing.Mode.Off;
-                return;
-            }
             if (action == HubStation.SaveName)
             {
                 playerName.Value = station.PlayerName;
                 return;
             }
+            if (HandleFriends(action)) return;
             if (HandleNetwork(action)) return;
             if (action == HubStation.Refresh) { nextSearch = System.Math.Min(nextSearch, lastSearch + 2000); return; }
             if (action == HubStation.Disconnect || session?.HubClosed == true)
@@ -136,7 +149,7 @@ namespace RetubedCoop
             }
             var bind = privateRoom?.Bind ?? (internet || smoke || ownTrial != null ? IPAddress.Loopback : IPAddress.Any);
             if (OwnSaves.Active && session == null && discovery == null && !entering &&
-                (action == HubStation.Host || action == HubStation.HostPublic || action == HubStation.HostCode || action == HubStation.Join || action == HubStation.Rejoin))
+                (action == HubStation.Host || action == HubStation.HostPublic || action == HubStation.HostCode || action == HubStation.HostFriends || action == HubStation.Join || action == HubStation.Rejoin))
             {
                 try { OwnSaves.Backup(); }
                 catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
@@ -206,15 +219,16 @@ namespace RetubedCoop
             if (session != null && !guest)
             {
                 message = discovery?.Locked == true ? "Too many wrong codes. Host again for a new one." :
-                    internet ? $"{(EpicNet.Problem != "" ? EpicNet.Problem : EpicNet.Listed ? "Public room" : PrivateRoom.Group(EpicNet.Code))}   /   {1 + session.Tracks.Count} of 4" :
+                    internet ? $"{(EpicNet.Problem != "" ? EpicNet.Problem : EpicNet.Listed ? "Public room" : EpicNet.FriendsOnly ? "Friends room" : PrivateRoom.Group(EpicNet.Code))}   /   {1 + session.Tracks.Count} of 4" :
                     privateRoom != null ? $"{PrivateRoom.Group(privateRoom.Code(roomCode))}   /   {1 + session.Tracks.Count} of 4" :
                     $"Room {roomCode}     /     {1 + session.Tracks.Count} of 4 players";
                 return;
             }
             if (guest && EpicNet.Kicked)
             {
+                bool friends = EpicNet.FriendsOnly;
                 StopSession();
-                message = "The host removed you from the room.";
+                message = friends ? "Only friends can stay there. You both need to add each other's code." : "The host removed you from the room.";
                 return;
             }
             if (session != null && session.HasPage && session.Tracks.Count != 0)

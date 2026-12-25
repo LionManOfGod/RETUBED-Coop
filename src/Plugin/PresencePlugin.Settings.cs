@@ -12,14 +12,12 @@ namespace RetubedCoop
         {
             if (settings == null || !settings.Visible) return;
             bool joined = session != null && guest;
-            settings.Items = shareItems.Value == Sharing.Mode.On;
-            settings.Gear = shareGear.Value;
+            for (int i = 0; i < Sharing.Uses; i++) settings.Allowed[i] = sharing[i].Value;
             settings.FireLocked = joined;
             settings.Fire = joined ? session.HostFriendlyFire ?? true : friendlyFire.Value;
             settings.Taken = TakenItems.Own.Entries;
             int action = settings.Input(actor, SettingsTrial());
-            if (action == HubSettings.ShareItems) shareItems.Value = settings.Items ? Sharing.Mode.Off : Sharing.Mode.On;
-            else if (action == HubSettings.ShareGear) shareGear.Value = !shareGear.Value;
+            if (action >= 0 && action < HubSettings.FriendlyFire) sharing[action / 3].Value = (Sharing.Who)(action % 3);
             else if (action == HubSettings.FriendlyFire && !joined) friendlyFire.Value = !friendlyFire.Value;
             else if (settings.At(action) is { } entry)
                 settings.Message = TakenItems.TakeBack(entry) ? entry.Name + " is in your inventory." : "That did not work. It is still listed here.";
@@ -38,7 +36,7 @@ namespace RetubedCoop
         {
             if (session != null && guest) return "The host starts the raid.";
             if (session == null || campaign == null) return "Host a room on the multiplayer screen first.";
-            return !session.PartyReady ? "Waiting for a player to connect..." : session.CampaignSeed.HasValue || campaign.PanelGrinding ? "Starting..." : null;
+            return !session.PartyReady ? "Waiting for a player to connect..." : session.CampaignSeed.HasValue || campaign.PanelGrinding || campaign.Counting ? "Starting..." : null;
         }
 
         private void AttachRaidScreen()

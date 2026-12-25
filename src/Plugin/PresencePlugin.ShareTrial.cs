@@ -20,19 +20,17 @@ namespace RetubedCoop
             if (ownTrial == null || shareSet) return;
             shareSet = true;
             Config.SaveOnConfigSet = false;
-            shareItems.Value = shareTrial && ownTrial == "guest" ? Sharing.Mode.Ask : Sharing.Mode.On;
-            shareGear.Value = friendlyFire.Value = true;
+            foreach (var use in sharing) use.Value = Sharing.Who.Anyone;
+            if (shareTrial && ownTrial == "guest") ShareLet(Sharing.Items, Sharing.Who.NoOne);
+            friendlyFire.Value = true;
         }
+
+        private static void ShareLet(int use, Sharing.Who who) => sharing[use].Value = who;
+        private static bool ShareLets(int use) => Sharing.Allowed[use] == Sharing.Who.Anyone;
 
         private int? ShareQuestion(long now)
         {
-            if (!shareTrial || shareAsked) return null;
-            if (shareItems.Value == Sharing.Mode.Off) { shareAsked = true; ownKey = 0; return null; }
-            if (!station.SharePage) return HubStation.Join;
-            if (ownKey++ < 5) return -1;
-            ShareCapture(station.Panel, "share-question.png", 1.15f);
-            Debug.Log("[OwnTrial] PASS guest was asked before joining.");
-            return HubStation.ShareNo;
+            return null;
         }
 
         private static void ShareCapture(Transform panel, string name, float away) =>
@@ -54,7 +52,7 @@ namespace RetubedCoop
             {
                 case 200: // Guest
                     ApproachInventory();
-                    ShareNeed(!Sharing.Items && TakenItems.Own.Entries.Count == 0, "the answer was lost");
+                    ShareNeed(!ShareLets(Sharing.Items) && TakenItems.Own.Entries.Count == 0, "the answer was lost");
                     shareItem = ShareKnife();
                     hubLoans.TrialOffer(shareItem);
                     InventoryStep(201, now, 4000, "put a knife down with sharing off");
@@ -67,11 +65,11 @@ namespace RetubedCoop
                     Debug.Log("[OwnTrial] PASS guest kept what it put down.");
                     ShareCapture(settings.Panel, "settings.png", 1.15f);
                     StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.7f - station.Panel.right * .3f, settings.Panel, "settings-wide.png", 0, 2, 60);
-                    settingsPress = HubSettings.ShareItems;
+                    settingsPress = Sharing.Items * 3 + (int)Sharing.Who.Anyone;
                     InventoryStep(202, now, 500, "turns sharing on");
                     break;
                 case 202:
-                    ShareNeed(Sharing.Items, "the switch did nothing");
+                    ShareNeed(ShareLets(Sharing.Items), "the switch did nothing");
                     hubLoans.TrialOffer(shareItem);
                     InventoryStep(203, now, 0, "lends the knife");
                     break;
@@ -118,7 +116,7 @@ namespace RetubedCoop
                     if (session.HostFriendlyFire != false) return;
                     ShareNeed(settings.FireLocked && !settings.Fire, "the panel shows something else");
                     Debug.Log("[OwnTrial] PASS guest sees the host's friendly fire setting.");
-                    settingsPress = HubSettings.ShareGear;
+                    settingsPress = Sharing.Gear * 3 + (int)Sharing.Who.NoOne;
                     InventoryStep(209, now, 500, "turns gear sharing off");
                     break;
                 case 209:
@@ -126,7 +124,7 @@ namespace RetubedCoop
                     handovers.TakeOff = (index, content) => { asked++; return null; };
                     handovers.TrialGiveGear();
                     ShareNeed(asked == 0, "the host took something off");
-                    shareGear.Value = true;
+                    ShareLet(Sharing.Gear, Sharing.Who.Anyone);
                     handovers.TrialGiveGear();
                     ShareNeed(asked == 1, "nobody can take anything");
                     Debug.Log("[OwnTrial] PASS guest kept its gear on.");
@@ -134,8 +132,8 @@ namespace RetubedCoop
                     break;
                 case 210:
                     if (!session.Playing) { ownAt = now; return; } // The run has its own limit; this map takes a while.
-                    shareItems.Value = Sharing.Mode.Off;
-                    shareGear.Value = false;
+                    ShareLet(Sharing.Items, Sharing.Who.NoOne);
+                    ShareLet(Sharing.Gear, Sharing.Who.NoOne);
                     InventoryStep(211, now, 4000, "arrived in the raid");
                     break;
                 case 211:
@@ -215,6 +213,8 @@ namespace RetubedCoop
                     InventoryStep(224, now, 1000, "lies from now on");
                     break;
                 case 224:
+                    Still(!session.FriendlyFire, "Friendly fire never went off.");
+                    if (session.FriendlyFire) return;
                     ShareNeed(!friendlyFire.Value && targets.Count == 1, $"friendly fire={friendlyFire.Value} targets={targets.Count}");
                     ShareHurt(false);
                     Debug.Log("[OwnTrial] PASS host hurts nobody with friendly fire off.");
@@ -225,6 +225,8 @@ namespace RetubedCoop
                     InventoryStep(226, now, 500, "turns it on");
                     break;
                 case 226:
+                    Still(session.FriendlyFire, "Friendly fire never came on.");
+                    if (!session.FriendlyFire) return;
                     ShareHurt(true);
                     Debug.Log("[OwnTrial] PASS host hurts a friend with it on.");
                     HubLoans.TrialLies = false;
@@ -249,7 +251,7 @@ namespace RetubedCoop
                     panel = FindFirstObjectByType<FacilityPanel>();
                     ShareRaidPicture(panel, "raid-page.png");
                     panel.GoToFacility();
-                    ShareNeed(campaign.PanelGrinding, "the lever did nothing");
+                    ShareNeed(campaign.PanelGrinding || campaign.Counting, "the lever did nothing");
                     InventoryStep(229, now, 0, "pulled the lever");
                     break;
                 case 229:

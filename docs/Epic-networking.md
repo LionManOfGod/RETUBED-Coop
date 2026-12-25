@@ -2,7 +2,7 @@
 
 Status, 2026-12-25: built (`EpicNet`, `PresencePlugin.Internet`), and played by two desktop games on one PC
 over Epic's real servers. Not yet tried on two PCs or in headsets. Public rooms, code rooms, the server
-browser and removing a player work. Friends-only rooms, friend codes, a block list and a name filter do not exist yet.
+browser and removing a player work. Since 0.17.0 friends-only rooms and friend codes work too. A block list and a name filter do not exist yet.
 
 - `Build.ps1` adds Epic's SDK and the product's keys from `<repo>-private` when both are there. Without them
   the build has Tailscale and LAN only. The keys end up in the plugin, as Epic expects for a player's client.
@@ -149,5 +149,5 @@ but forbids it for a `TrustedServer` client.
 4. Add `EpicLink` and `EpicRoom`.
 5. Add the station choice.
 6. Test codes on two PCs on different networks, both direct and with forced relay.
-7. Add the friends screen, the friend check on joining and Friends rooms.
+7. Done: the friends screen, the friend check on joining and Friends rooms.
 8. Add kick, ban, block and the public defaults, then the server list.

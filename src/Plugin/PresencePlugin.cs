@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.16.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.17.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -240,6 +240,7 @@ namespace RetubedCoop
                 if ((raidTrial == "bots" && ownTrial == "guest") || GuideTrial && ownTrial == "host") OwnFigure.TrialHeight = 1.65f;
                 BindOptions();
                 Clothes.Open(smoke || ownTrial != null ? Path.Combine(expected, "My clothes") : Path.Combine(Paths.ConfigPath, "RETUBED Co-op", "My clothes"));
+                Friendship.Open(Path.Combine(expected, "RETUBED Co-op", "friends"));
                 VoiceBank.Open(smoke || ownTrial != null ? Path.Combine(expected, "Voices") : Path.Combine(Paths.ConfigPath, "RETUBED Co-op", "Voices"));
                 if (raidTrial == "bots") VoicesInTrial();
                 PatchBump();
@@ -296,7 +297,10 @@ namespace RetubedCoop
             session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom, internet ? EpicNet.Link(false, host == null) : null);
             session.Strangers = Clothes.Strangers = internet && EpicNet.Listed;
             session.SetName(playerName.Value);
-            session.SetFriendlyFire(friendlyFire.Value);
+            session.Identity = Friendship.Me;
+            var joined = session;
+            Sharing.IsFriend = id => Friendship.Is(joined, id);
+            session.SetFriendlyFire(friendlyFire.Value, clock.ElapsedMilliseconds, true);
             fairness?.Dispose();
             fairness = guest ? null : new FriendlyFire(Spares);
             third = ThirdTrial.Prepare(session,id,depart,pair,menu);
@@ -548,6 +552,8 @@ namespace RetubedCoop
         {
             RaidMode.ReleaseFiles();
             MoveTrialHand();
+            UpdateLanding();
+            ShowCount(clock.ElapsedMilliseconds);
             UpdateGuide();
             Clothes.Update(session);
             MirrorClothes.Update();
@@ -786,6 +792,7 @@ namespace RetubedCoop
                             hubLoans = OwnSaves.Active ? new HubLoans(session, shared, player, guest, storage == null ? null : storage.SaveFor) : null;
                             if (hubLoans != null && (!smoke && realHub))
                                 hubLoans.Real = handovers = new Handovers(session, shared, player, guest, true, null, null, true, hubLoans);
+                            shared.MayHold = hubLoans == null || guest || smoke ? null : hubLoans.MayTake;
                             campaign.HoldTravel = hubLoans == null ? null : HoldHub;
                             // Normal play has no co-op stash screen. Rewards go to the player's own inventory.
                             if (!OwnSaves.Active) stashPanel = new StashPanel(session, items, shared, smoke && !PassiveObserver && !RepeatShopRejoining && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
@@ -1068,7 +1075,7 @@ namespace RetubedCoop
                         campaign.World.Update(now);
                     }
                     enemies.Update(now);
-                    HostUpgrades.Update(now);
+                    RoomUpgrades.Update(now);
                     hubActors?.Update(now);
                     if (drones?.FireTrialActive == true && campaign.Doors.Verified) drones.PrepareFire(fire,targets,now);
                     drones?.Update(now);
@@ -2011,7 +2018,7 @@ namespace RetubedCoop
                 var flags = hostFlags;
                 hostFlags = null;
                 discovery = null;
-                HostUpgrades.Close();
+                RoomUpgrades.Close();
                 session = null;
                 try { flags?.Dispose(); }
                 finally

@@ -140,8 +140,8 @@ namespace RetubedCoop
                 return;
             }
             if (item.Root.IsBeingHeld || !Offerable(item)) { loose[item] = 0; rushed.Remove(item); return; }
-            // Without this player's yes it only goes when they handed it over themself.
-            if (!Sharing.Items && !rushed.Contains(item)) { loose[item] = 0; return; }
+            // The host's game holds it while it is shared, so the host needs this player's yes. Else it only goes when they handed it over.
+            if (!Sharing.May(Sharing.Items, session.HostId) && !rushed.Contains(item)) { loose[item] = 0; return; }
             if (loose[item] == 0) { loose[item] = now; return; }
             long rest = now - loose[item];
             if (!rushed.Contains(item) && (rest < 400 || rest < 2500 && item.Rigidbody && item.Rigidbody.linearVelocity.sqrMagnitude > .1f) ||
@@ -361,6 +361,15 @@ namespace RetubedCoop
         {
             foreach (var part in Members(item))
                 if (part.TryGetComponent<Interactable>(out var own)) { owed[own] = owner; Mark(part); }
+        }
+        // Host: whether this player may pick up something that lies in the Hub.
+        internal bool MayTake(Interactable item, ulong who)
+        {
+            item = SharedItems.Primary(item);
+            if (!item || shared.BoughtBy(item, who) || Owes(item, who)) return true;
+            ulong owner = owed.TryGetValue(item, out ulong guest) ? guest : copies.Values.FirstOrDefault(c => c.Item == item)?.Owner ?? 0;
+            if (owner == who) return true;
+            return owner == 0 ? Sharing.May(Sharing.Items, who) : session.CardOf(owner)?.Allows(Sharing.Items, session.StationOf(who)) == true;
         }
         internal bool Owes(Interactable item, ulong owner) => item && owed.TryGetValue(item, out ulong who) && who == owner;
 

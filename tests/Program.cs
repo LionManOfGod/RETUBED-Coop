@@ -11,7 +11,7 @@ static partial class Program
     static byte[] Next(System.Net.Sockets.UdpClient from, ref System.Net.IPEndPoint source)
     {
         byte[] data;
-        do data = from.Receive(ref source); while (data.Length == 40 && data[3] == 93);
+        do data = from.Receive(ref source); while (data.Length == 48 && data[3] == 93);
         return data;
     }
 
