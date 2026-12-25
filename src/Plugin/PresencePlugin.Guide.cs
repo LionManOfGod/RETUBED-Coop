@@ -35,6 +35,7 @@ namespace RetubedCoop
                 guide.Follows = session != null && guest;
                 guide.Me = session != null ? session.LocalId : 0;
                 guide.Publish = state => session?.PublishGuide(state);
+                guide.Heads = GuideSees;
                 guide.Ask = choice => session != null && session.AskGuide(choice);
                 if (GuideTrial) WaveInTrial();
                 guide.Update(Singleton<Player>.I);
@@ -46,6 +47,15 @@ namespace RetubedCoop
                 Logger.LogError("[Guide] " + error);
                 try { CloseGuide(); } catch (Exception again) { Logger.LogError("[Guide] " + again); }
             }
+        }
+
+        private System.Collections.Generic.IEnumerable<Vector3> GuideSees()
+        {
+            var here = Singleton<Player>.I;
+            if (here && here.Head) yield return here.Head.position;
+            if (session == null) yield break;
+            foreach (var track in session.Tracks.Values)
+                if (track.Initialized) yield return new Vector3(track.Latest.Head.X, track.Latest.Head.Y, track.Latest.Head.Z);
         }
 
         private void CloseGuide()

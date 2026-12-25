@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.27.0, protocol 96 (2026-12-25)
+
+- `-Guide` passed in 151 s with two games and the owner's recordings. After the lesson the host's trial shot him. In both games he
+  ran at 7.5 m/s, jumped 3.6 m up over the railing, fell 4 m into the sand pit, hid and walked back. An earlier run took the other railing.
+- A raid against Wardens passed in 235 s. Warden 1 spoke with the first bot recordings, and both games played the same ones.
+- He still had all his mustard afterwards. Unit tests pass, with the longer guide message.
+- Not tested: a headset, a real shot, stab or punch, two PCs, slow connections.
+
 ## 0.26.0, protocol 95 (2026-12-25)
 
 - `-Epic -Match group` passed in 308 s with three games on one PC over Epic's servers: two friends in a private room pulled the

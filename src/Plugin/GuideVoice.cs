@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
 namespace RetubedCoop
 {
-    internal enum GuideLine : byte { None, Hello, ShowYou, BeatMe, DontShoot, DontCut, Awake, God, Shirt, Goodbye, ShirtFrom, Near, Almost, Ow, GaveUp, Huh }
+    internal enum GuideLine : byte { None, Hello, ShowYou, BeatMe, DontShoot, DontCut, Awake, God, Shirt, Goodbye, ShirtFrom, Almost, Ow, GaveUp, Huh, Scream }
 
     // The guide's lines. Each one is a recording, or only its text until there is one. A line
     // can have several recordings: guide/hello.wav, guide/hello-2.wav and so on.
@@ -23,9 +24,10 @@ namespace RetubedCoop
             [GuideLine.God] = ("god", new[] { "Did you know the only thing God wants is your heart?" }),
             [GuideLine.Shirt] = ("shirt", new[] { "Here. You want it?" }),
             [GuideLine.Goodbye] = ("goodbye", new[] { "See you!" }),
-            [GuideLine.Near] = ("near", new[] { "Hey, over here! Wave at me!", "You look like you have questions. Wave at me!" }),
             [GuideLine.Almost] = ("almost", new[] { "Almost! A little more!", "Yes! Keep going!" }),
             [GuideLine.Ow] = ("ow", new[] { "Hey! What was that for?", "Ow! I'm on your side!" }),
+            // The first three of these are words, the others are screams.
+            [GuideLine.Scream] = ("ow", new[] { "Aaaah!" }),
             [GuideLine.GaveUp] = ("gave-up", new[] { "Fine, I'll get up by myself." }),
             [GuideLine.Huh] = ("huh", new[] { "Huh?" }),
             [GuideLine.ShirtFrom] = ("shirt-from", new[] { Guide.ShopAnswer ?? "" })
@@ -37,6 +39,7 @@ namespace RetubedCoop
         {
             var (file, text) = Lines[line];
             var takes = VoiceBank.Takes("guide", file);
+            if (file == "ow" && takes.Where(t => t.Number > 3 == (line == GuideLine.Scream)).ToList() is { Count: > 0 } fitting) takes = fitting;
             if (takes.Count == 0) return (null, text[number % text.Length]);
             var take = takes[number % takes.Count];
             return (take.Clip, take.Text ?? text[(take.Number - 1) % text.Length]);

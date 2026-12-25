@@ -1,6 +1,6 @@
 {
   "name": "Multiplayer_by_LionManOfGod",
-  "version_number": "0.26.0",
+  "version_number": "0.27.0",
   "website_url": "https://github.com/LionManOfGod/RETUBED-Coop",
   "github": "LionManOfGod/RETUBED-Coop",
   "description": "Unofficial co-op and raids on your own saves. Uses the network: Epic Online Services for internet rooms and the server browser (no account, a random device ID), your LAN, or Tailscale, whose app it can start when you ask. Sends your position, gear, game events, custom clothes pictures and microphone voice to the other players. PvP online raids join you with strangers. Otherwise only play with people you trust: the host decides what guests earn. Your game refuses charges you did not make and asks before large rewards. The launcher can update it from GitHub.",

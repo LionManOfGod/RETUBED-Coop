@@ -5,9 +5,9 @@ using Footlong;
 using Footlong.AI;
 using Footlong.Content;
 using HarmonyLib;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using Flight = RetubedCoop.GuideFlight;
 using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
 
@@ -61,7 +61,6 @@ namespace RetubedCoop
         private readonly List<Renderer> skins = new List<Renderer>();
         private readonly MaterialPropertyBlock matrices = new MaterialPropertyBlock();
         private AudioSource voice;
-        private TextMeshPro words;
         private NPCDialogBox box;
         private bool talking, waking;
         private GuideState state;
@@ -80,7 +79,8 @@ namespace RetubedCoop
         internal NPCDialogBox Box => box;
         internal int StarsShown => stars.Count;
         internal float Leaning => chatter.Lean.magnitude;
-        internal string Words => words && words.gameObject.activeSelf ? words.text : "";
+        internal string Words => Speaking ? said : "";
+        private string said = "";
         internal IEnumerable<GameObject> Gifts => gifts.Select(g => g.Thing);
         internal static int Shot, Cut, Blows;
 
@@ -122,6 +122,7 @@ namespace RetubedCoop
             if (actor) Object.Destroy(actor.gameObject);
             if (stand) Object.Destroy(stand.gameObject);
             if (profile) Object.Destroy(profile);
+            if (stats) Object.Destroy(stats);
         }
 
         private void Spawn()
@@ -164,17 +165,13 @@ namespace RetubedCoop
             voice.dopplerLevel = 0;
             voice.minDistance = 2;
             voice.maxDistance = 25;
-            words = new GameObject("Words").AddComponent<TextMeshPro>();
-            words.transform.SetParent(figure.transform, false);
-            words.transform.localScale = Vector3.one * .01f;
-            words.rectTransform.sizeDelta = new Vector2(120, 40);
-            words.alignment = TextAlignmentOptions.Bottom;
-            words.fontSize = 65;
-            words.gameObject.SetActive(false);
+            // A new one of him starts at his place.
+            if (!Follows) state.Flight = Flight.None;
             state.Down = waking = false;
             state.Progress = 0;
             MakeHands();
             MakeShirt();
+            MakeAgile();
         }
 
         private bool Ready => actor && actor.body && actor.isActiveAndEnabled && actor.body.links.All(l => l && !l.IsExploded);
@@ -183,7 +180,7 @@ namespace RetubedCoop
         {
             float now = Time.unscaledTime;
             // Somebody may carry him off or drop him down a shaft.
-            if (!Ready || !Follows && (actor.body.links[1].transform.position - post).sqrMagnitude > 15 * 15)
+            if (!Ready || !Follows && state.Flight == Flight.None && (actor.body.links[1].transform.position - post).sqrMagnitude > 15 * 15)
             {
                 if (now < nextTry) return;
                 nextTry = now + 3;
@@ -192,6 +189,7 @@ namespace RetubedCoop
             }
             // A guest shows what the host's guide does. Alone, or without word from the host, he acts by himself.
             if (!Follows || now - lastHostWord > 4) Act(now);
+            MoveFlight();
             Show(player, now);
             if (player && player.Head) Listen(player);
             Gifts_(now);
@@ -201,6 +199,12 @@ namespace RetubedCoop
         private void Act(float now)
         {
             var body = actor.body;
+            if (state.Flight != Flight.None)
+            {
+                Escape(now);
+                if (now > nextSend) Tell(now);
+                return;
+            }
             if (downUntil < 0 && !state.Down && landed && Punch >= Contact) GoDown(now);
             Offer(now);
             if (state.Down)
@@ -225,21 +229,10 @@ namespace RetubedCoop
                 }
             }
             else if (waking && now > nextPlea) { waking = false; Say(wokenUp ? GuideLine.Awake : GuideLine.GaveUp); }
-            else if (!Busy) Call(now);
             if (now > nextSend) Tell(now);
         }
 
-        // Somebody walks up to him and does not wave.
-        private void Call(float now)
-        {
-            var player = Singleton<Player>.I;
-            bool here = player && player.Head && Near(player, 4);
-            if (!here) { nearSince = now; return; }
-            if (now - nearSince < 1.5f || now < nextCall || talking || Speaking || now < quietUntil + 20 && quietUntil > 0) return;
-            nextCall = now + 90;
-            Say(GuideLine.Near);
-        }
-        private float nearSince, nextCall, nextOw;
+        private float nextOw;
         private bool wokenUp, cheered;
 
         private void Complain()
@@ -285,14 +278,15 @@ namespace RetubedCoop
         private void Hear()
         {
             heard = state.Count;
-            if (!voice || state.Line == 0 || state.Line > (byte)GuideLine.Huh) return;
+            if (!voice || state.Line == 0 || state.Line > (byte)GuideLine.Scream) return;
             var (clip, text) = GuideVoice.Pick((GuideLine)state.Line, state.Count);
             voice.Stop();
             voice.clip = clip;
             if (clip) voice.Play();
-            words.text = text;
-            speakingUntil = Time.unscaledTime + (clip ? clip.length : 1 + text.Length * .055f);
-            if (state.Line is (byte)GuideLine.Hello or (byte)GuideLine.Goodbye or (byte)GuideLine.Near) wavingUntil = Time.unscaledTime + 1.6f;
+            said = text;
+            // Nothing is written over his head, so a line without a recording is only a pause.
+            speakingUntil = Time.unscaledTime + (clip ? clip.length : 1);
+            if (state.Line is (byte)GuideLine.Hello or (byte)GuideLine.Goodbye) wavingUntil = Time.unscaledTime + 1.6f;
             Debug.Log($"[Guide] Says: {text}{(clip ? "" : " (no recording yet)")}");
         }
 
@@ -347,14 +341,6 @@ namespace RetubedCoop
             if (state.Down) stars.Show(new TrackedPose(head.x, head.y, head.z, 0, 0, 0, 1), Stars.For(state.Progress));
             else stars.Dispose();
 
-            string text = Speaking ? words.text : null;
-            if (!Speaking && !Busy && (pulled <= 0 || pulled >= 1) && Punch < 0 && !talking && player && player.Head && Near(player, TalkWithin)) text = "Wave at me";
-            words.gameObject.SetActive(text != null);
-            if (text == null || !player || !player.Head) return;
-            words.text = text;
-            words.transform.position = head + Vector3.up * (state.Down ? .85f : .62f);
-            var away = words.transform.position - player.Head.position;
-            if (away.sqrMagnitude > .01f) words.transform.rotation = Quaternion.LookRotation(away);
         }
 
         private float Loudness()
@@ -375,14 +361,14 @@ namespace RetubedCoop
         {
             if (talking)
             {
-                if (state.Down || !Near(player, LeaveBeyond)) { EndTalk(false); return; }
+                if (state.Down || state.Flight != Flight.None || !Near(player, LeaveBeyond)) { EndTalk(false); return; }
                 if (!box) return;
                 var hips = actor.transform.position;
                 var toward = Vector3.ProjectOnPlane(player.transform.position - hips, Vector3.up).normalized;
                 if (toward.sqrMagnitude > .5f) box.transform.SetPositionAndRotation(hips + Vector3.up + toward * .4f, Quaternion.LookRotation(toward));
                 return;
             }
-            if (state.Down || waking || Time.unscaledTime < quietUntil || !Near(player, TalkWithin)) return;
+            if (Busy || Time.unscaledTime < quietUntil || !Near(player, TalkWithin)) return;
             var head = actor.body.HeadLink.transform.position;
             wave.Update(player.LeftHand.localPosition, player.RightHand.localPosition, head);
             if (!GestureRecognition.Facing(player.Head.position, player.Head.forward, head) ||
@@ -425,7 +411,7 @@ namespace RetubedCoop
 
         internal void Pick(Choice choice)
         {
-            if (state.Down || waking) return;
+            if (Busy) return;
             if (choice == Choice.ShirtFrom) ShowShop(false);
             if (choice is Choice.Goodbye or Choice.Revive) EndTalk(true);
             Choose(choice);
@@ -483,7 +469,7 @@ namespace RetubedCoop
         {
             if (Follows && Time.unscaledTime - lastHostWord <= 4) return;
             if (line == GuideLine.DontShoot) Shot++; else Cut++;
-            if (!state.Down) { Complain(); return; }
+            if (!state.Down) { Flee(); return; }
             // He complains even in the middle of a plea, but does not cut himself off.
             if (Speaking && state.Line == (byte)line) return;
             Say(line);
@@ -497,7 +483,7 @@ namespace RetubedCoop
             lastBlow = Time.unscaledTime;
             PresencePlugin.Thud(hit.position, hit.strength, (byte)(fist ? 3 : Mathf.Min((int)hit.soundClass, 2)));
             if (Follows && Time.unscaledTime - lastHostWord <= 4) return;
-            if (!state.Down) { Complain(); return; }
+            if (!state.Down) { if (met < HardEnough) Complain(); else Flee(); return; }
             // As much as the same blow does to a downed friend.
             float curve = Mathf.Sqrt(met + .5f) - 1;
             float damage = fist ? curve * 6 : Mathf.Clamp(hit.strength, 10 * Mathf.Min(1.5f, curve / 1.55f), 60);

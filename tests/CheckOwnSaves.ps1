@@ -219,7 +219,7 @@ foreach ($run in $runs) {
     }
     if ($Blueprints) { $wanted = 'opened the upload screen','has both uploaded blueprints','saw the share button','has every blueprint once' | ForEach-Object { "PASS $($run.Role) $_" } }
     if ($Guide) {
-        $wanted = 'sees the guide in his shirt','heard about God','saw him go down under six stars','heard him when he was shot','heard him when he was cut','saw him get up again','can turn one player''s' | ForEach-Object { "PASS $($run.Role) $_" }
+        $wanted = 'sees the guide in his shirt','heard about God','saw him go down under six stars','heard him when he was shot','heard him when he was cut','saw him get up again','saw him run, jump over the railing, hide and come back','can turn one player''s' | ForEach-Object { "PASS $($run.Role) $_" }
         $wanted += if ($run.Role -eq 'guest') { 'PASS guest waved and got the choices','PASS guest wears the shirt, also after loading the save' } else { 'PASS host saw him without his shirt','PASS host sees the guest in the shirt','PASS host sees the guest''s own clothes' }
     }
     if ($Match) {

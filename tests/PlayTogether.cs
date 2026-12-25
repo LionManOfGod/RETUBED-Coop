@@ -217,7 +217,7 @@ static partial class Program
         var guideSeen = new List<(int Who, GuideState State)>();
         var guideAsked = new List<(int Who, ulong From, byte Choice)>();
         for (int i = 0; i < 3; i++) { int who = i; all[i].GuideShown += state => guideSeen.Add((who,state)); all[i].GuideAsked += (from,choice) => guideAsked.Add((who,from,choice)); }
-        var lesson = new GuideState { Line = 3, Count = 200, Down = true, Progress = 2500, Shirt = 1, For = ulong.MaxValue - 5 };
+        var lesson = new GuideState { Line = 3, Count = 200, Down = true, Progress = 2500, Shirt = 1, For = ulong.MaxValue - 5, Flight = GuideFlight.Jump, GoalX = -9.1f, GoalZ = 14.8f };
         host.PublishGuide(lesson);
         a.PublishGuide(lesson);
         Check(a.AskGuide(2) && !a.AskGuide(PoseSession.GuideChoices) && !host.AskGuide(1),"only guests ask, and only what exists");

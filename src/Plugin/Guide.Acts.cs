@@ -1,5 +1,6 @@
 using Footlong;
 using UnityEngine;
+using Flight = RetubedCoop.GuideFlight;
 using Object = UnityEngine.Object;
 
 namespace RetubedCoop
@@ -32,7 +33,7 @@ namespace RetubedCoop
         internal float Pulled => pulled;
         internal bool ShirtShown => shirt && shirt.enabled;
         internal float Punch => punchAt > 0 && !state.Down ? Time.unscaledTime - punchAt : -1;
-        private bool Busy => state.Down || waking || downUntil < 0;
+        private bool Busy => state.Down || waking || downUntil < 0 || state.Flight != Flight.None;
 
         private void MakeShirt()
         {

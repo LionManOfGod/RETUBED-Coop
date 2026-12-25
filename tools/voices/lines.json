@@ -60,7 +60,6 @@
   {"key": "seen", "title": "Is seen", "when": "Somebody looks right at him, and he runs.", "takes": 3, "first": true, "who": ["stalker"],
    "say": {"stalker": ["Not yet...", "You weren't supposed to look!", "Another time."]}},
 
-  {"key": "near", "title": "Calls somebody over", "when": "A player stands near him and has not waved yet.", "takes": 3, "who": ["guide"], "say": {"guide": ["Hey, over here! Wave at me!", "You look like you have questions. Wave at me!", "Psst! New here? Wave!"]}},
   {"key": "hello", "title": "Says hello", "when": "Somebody waves at him, and the choices open. He waves back.", "takes": 3, "first": true, "who": ["guide"], "say": {"guide": ["Hey! What do you want to know?", "Hi there! What's up?", "Good to see you! Need anything?"]}},
   {"key": "show-you", "title": "Starts the lesson", "when": "They ask how to revive a friend. Right after this he punches himself in the head and falls over.", "takes": 2, "first": true, "who": ["guide"], "say": {"guide": ["Like this.", "Like this!"]}},
   {"key": "beat-me", "title": "Asks to be hit", "when": "He lies on the ground and says one of these every few seconds until he is up again.", "takes": 5, "first": true, "who": ["guide"], "say": {"guide": ["Now beat me up until I wake up!", "Come on, hit me!", "Keep hitting me! Fists, a hammer, anything blunt!", "Harder! I can take it!", "See the stars? Knock them all out!"]}},

@@ -1,1 +1,674 @@
-[]
+[
+ {
+  "who": "guide",
+  "event": "hello",
+  "file": "guide/hello-cbca960fae.wav",
+  "text": "Hey! What do you want to know?",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "guide",
+  "event": "hello",
+  "file": "guide/hello-2cb59d5b36.wav",
+  "text": "Hi there! What's up?",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "guide",
+  "event": "hello",
+  "file": "guide/hello-985ff64526.wav",
+  "text": "Good to see you! Need anything?",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "guide",
+  "event": "show-you",
+  "file": "guide/show-you-7adeb2c822.wav",
+  "text": "Like this.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "guide",
+  "event": "show-you",
+  "file": "guide/show-you-b9a3b30dc4.wav",
+  "text": "Like this!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "guide",
+  "event": "beat-me",
+  "file": "guide/beat-me-06078c9735.wav",
+  "text": "Now beat me up until I wake up!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "guide",
+  "event": "beat-me",
+  "file": "guide/beat-me-71725a7fdc.wav",
+  "text": "Come on, hit me!",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "guide",
+  "event": "beat-me",
+  "file": "guide/beat-me-de100c7982.wav",
+  "text": "Keep hitting me! Fists, a hammer, anything blunt!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "guide",
+  "event": "beat-me",
+  "file": "guide/beat-me-cfbc9aeda4.wav",
+  "text": "Harder! I can take it!",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "guide",
+  "event": "beat-me",
+  "file": "guide/beat-me-f904db876a.wav",
+  "text": "See the stars? Knock them all out!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "guide",
+  "event": "awake",
+  "file": "guide/awake-c3967ad128.wav",
+  "text": "I'm up! That's how you revive your friends.",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "guide",
+  "event": "awake",
+  "file": "guide/awake-573c1c72c2.wav",
+  "text": "There we go! Do that when a friend goes down.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "guide",
+  "event": "dont-shoot",
+  "file": "guide/dont-shoot-327d1c0dd2.wav",
+  "text": "No, don't! Don't shoot me!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "guide",
+  "event": "dont-shoot",
+  "file": "guide/dont-shoot-af530ad39e.wav",
+  "text": "Not with a gun! Hit me!",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "guide",
+  "event": "dont-shoot",
+  "file": "guide/dont-shoot-06a447e61e.wav",
+  "text": "Bullets don't wake people up!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "guide",
+  "event": "dont-shoot",
+  "file": "guide/dont-shoot-fc8294b6b4.wav",
+  "text": "ahhhhhh",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "guide",
+  "event": "dont-cut",
+  "file": "guide/dont-cut-b859efe73c.wav",
+  "text": "No, don't cut me!",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "guide",
+  "event": "dont-cut",
+  "file": "guide/dont-cut-24f62b72e8.wav",
+  "text": "Blunt! I said blunt!",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "guide",
+  "event": "dont-cut",
+  "file": "guide/dont-cut-0606ccced3.wav",
+  "text": "Put the knife away!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "guide",
+  "event": "god",
+  "file": "guide/god-7ed16b3356.wav",
+  "text": "Did you know the only thing God wants is your heart?",
+  "by": "",
+  "seconds": 3.3
+ },
+ {
+  "who": "guide",
+  "event": "shirt",
+  "file": "guide/shirt-034176f227.wav",
+  "text": "Here. You want it?",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "guide",
+  "event": "shirt",
+  "file": "guide/shirt-96a444dceb.wav",
+  "text": "Take it! You want it?",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "guide",
+  "event": "huh",
+  "file": "guide/huh-4fd37f67eb.wav",
+  "text": "Huh?",
+  "by": "",
+  "seconds": 0.4
+ },
+ {
+  "who": "guide",
+  "event": "huh",
+  "file": "guide/huh-adfde922c2.wav",
+  "text": "Huh? What shirt?",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "guide",
+  "event": "goodbye",
+  "file": "guide/goodbye-e974cacdfe.wav",
+  "text": "See you!",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "guide",
+  "event": "goodbye",
+  "file": "guide/goodbye-52804caef5.wav",
+  "text": "Take care out there!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "guide",
+  "event": "goodbye",
+  "file": "guide/goodbye-d25f6f23be.wav",
+  "text": "God bless!",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "guide",
+  "event": "almost",
+  "file": "guide/almost-aebddc140f.wav",
+  "text": "Almost! A little more!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "guide",
+  "event": "almost",
+  "file": "guide/almost-ad6d1eecdf.wav",
+  "text": "Yes! Keep going!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "guide",
+  "event": "gave-up",
+  "file": "guide/gave-up-93ccb60005.wav",
+  "text": "Fine, I'll get up by myself.",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "guide",
+  "event": "gave-up",
+  "file": "guide/gave-up-6699f18876.wav",
+  "text": "Remind me not to go into the tubes with you.",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "guide",
+  "event": "ow",
+  "file": "guide/ow-207be1a9a0.wav",
+  "text": "Hey! What was that for?",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "guide",
+  "event": "ow",
+  "file": "guide/ow-2f50bff424.wav",
+  "text": "Ow! I'm on your side!",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "guide",
+  "event": "ow",
+  "file": "guide/ow-649adf6ce5.wav",
+  "text": "Save it for the sosigs!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "guide",
+  "event": "ow",
+  "file": "guide/ow-a17ed5ff27.wav",
+  "text": "scream",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "guide",
+  "event": "ow",
+  "file": "guide/ow-ac6d111e0c.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "guide",
+  "event": "ow",
+  "file": "guide/ow-0ca28be00e.wav",
+  "text": "nooo",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "guide",
+  "event": "ow",
+  "file": "guide/ow-bd22bd45b0.wav",
+  "text": "noooo",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "warden-1",
+  "event": "pain",
+  "file": "warden-1/pain-9f657f8950.wav",
+  "text": "(a short grunt)",
+  "by": "",
+  "seconds": 0.5
+ },
+ {
+  "who": "warden-1",
+  "event": "pain",
+  "file": "warden-1/pain-310755024e.wav",
+  "text": "Hit.",
+  "by": "",
+  "seconds": 0.5
+ },
+ {
+  "who": "warden-1",
+  "event": "pain",
+  "file": "warden-1/pain-98323e83d5.wav",
+  "text": "I'm hit.",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "warden-1",
+  "event": "pain",
+  "file": "warden-1/pain-cc7eb2ed9c.wav",
+  "text": "(breath through the teeth)",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "warden-1",
+  "event": "pain",
+  "file": "warden-1/pain-c22da32acf.wav",
+  "text": "Still up.",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "warden-1",
+  "event": "pain",
+  "file": "warden-1/pain-eed057c863.wav",
+  "text": "Took one.",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "warden-1",
+  "event": "death",
+  "file": "warden-1/death-66a726a5a2.wav",
+  "text": "Man down...",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "warden-1",
+  "event": "death",
+  "file": "warden-1/death-c7ed5df632.wav",
+  "text": "Hold... the line...",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "warden-1",
+  "event": "death",
+  "file": "warden-1/death-fa4c882a38.wav",
+  "text": "(a last breath)",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "warden-1",
+  "event": "spotted",
+  "file": "warden-1/spotted-bdab6b3e2d.wav",
+  "text": "Contact.",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "warden-1",
+  "event": "spotted",
+  "file": "warden-1/spotted-43d6de8d75.wav",
+  "text": "Target, front.",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "warden-1",
+  "event": "spotted",
+  "file": "warden-1/spotted-bc6d206610.wav",
+  "text": "Eyes on.",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "warden-1",
+  "event": "fight",
+  "file": "warden-1/fight-150e4bcf53.wav",
+  "text": "Keep pressure on.",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "warden-1",
+  "event": "fight",
+  "file": "warden-1/fight-ceb2c43708.wav",
+  "text": "Watch your fire.",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "warden-1",
+  "event": "fight",
+  "file": "warden-1/fight-f0c6b6d734.wav",
+  "text": "He's moving.",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "warden-1",
+  "event": "friend-down",
+  "file": "warden-1/friend-down-7ffe4710d9.wav",
+  "text": "Man down.",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "warden-1",
+  "event": "friend-down",
+  "file": "warden-1/friend-down-fbb6871a48.wav",
+  "text": "We lost one.",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "warden-1",
+  "event": "friend-down",
+  "file": "warden-1/friend-down-aaa32f8814.wav",
+  "text": "Close the gap.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "warden-1",
+  "event": "wander",
+  "file": "warden-1/wander-dbda52faf9.wav",
+  "text": "Nothing here.",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "warden-1",
+  "event": "wander",
+  "file": "warden-1/wander-8c6e185a99.wav",
+  "text": "Keep moving.",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "warden-1",
+  "event": "wander",
+  "file": "warden-1/wander-0e4f6530c8.wav",
+  "text": "Check your corners.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "warden-1",
+  "event": "wander",
+  "file": "warden-1/wander-66c08e642c.wav",
+  "text": "Quiet. Too quiet.",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "warden-1",
+  "event": "stunned",
+  "file": "warden-1/stunned-391db4e3af.wav",
+  "text": "Can't... focus.",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "warden-1",
+  "event": "stunned",
+  "file": "warden-1/stunned-63b061b8c0.wav",
+  "text": "Give me a second.",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "warden-1",
+  "event": "broken",
+  "file": "warden-1/broken-c269a71038.wav",
+  "text": "I'm out of action.",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "warden-1",
+  "event": "broken",
+  "file": "warden-1/broken-d319d552f3.wav",
+  "text": "Can't move.",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "warden-1",
+  "event": "cut",
+  "file": "warden-1/cut-dacf1c53a6.wav",
+  "text": "Blade! He's got a blade!",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "warden-1",
+  "event": "cut",
+  "file": "warden-1/cut-4d6bb6e1bb.wav",
+  "text": "(a sharp gasp)",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "warden-1",
+  "event": "suppressed",
+  "file": "warden-1/suppressed-29bbf3f245.wav",
+  "text": "Taking fire.",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "warden-1",
+  "event": "suppressed",
+  "file": "warden-1/suppressed-99d9a3705f.wav",
+  "text": "Pinned.",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "warden-1",
+  "event": "suppressed",
+  "file": "warden-1/suppressed-0c6c0d1b97.wav",
+  "text": "Stay low.",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "warden-1",
+  "event": "reload",
+  "file": "warden-1/reload-dd3676e01e.wav",
+  "text": "Reloading.",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "warden-1",
+  "event": "reload",
+  "file": "warden-1/reload-d728c58621.wav",
+  "text": "Changing mags.",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "warden-1",
+  "event": "reload",
+  "file": "warden-1/reload-420e92bca8.wav",
+  "text": "Cover me.",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "warden-1",
+  "event": "lost-gun",
+  "file": "warden-1/lost-gun-b137fe7a19.wav",
+  "text": "Weapon down.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "warden-1",
+  "event": "lost-gun",
+  "file": "warden-1/lost-gun-5c925ea2ca.wav",
+  "text": "Lost my rifle.",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "warden-1",
+  "event": "got-one",
+  "file": "warden-1/got-one-1cb28d65d4.wav",
+  "text": "Target down.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "warden-1",
+  "event": "got-one",
+  "file": "warden-1/got-one-ba35c96f05.wav",
+  "text": "One down.",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "warden-1",
+  "event": "help",
+  "file": "warden-1/help-1104a9fb34.wav",
+  "text": "Moving up on the flank.",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "warden-1",
+  "event": "help",
+  "file": "warden-1/help-2e648ac71a.wav",
+  "text": "On my way.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "warden-1",
+  "event": "door",
+  "file": "warden-1/door-7eac359026.wav",
+  "text": "Stack up.",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "warden-1",
+  "event": "door",
+  "file": "warden-1/door-a8beb8b74e.wav",
+  "text": "On the door.",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "warden-1",
+  "event": "breach",
+  "file": "warden-1/breach-b8a43090c5.wav",
+  "text": "Go.",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "warden-1",
+  "event": "breach",
+  "file": "warden-1/breach-933a95f579.wav",
+  "text": "Entering.",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "warden-1",
+  "event": "clear",
+  "file": "warden-1/clear-1f2de60b37.wav",
+  "text": "Clear.",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "warden-1",
+  "event": "clear",
+  "file": "warden-1/clear-230cb055cb.wav",
+  "text": "Room secure.",
+  "by": "",
+  "seconds": 1.4
+ }
+]

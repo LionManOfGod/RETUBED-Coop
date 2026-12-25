@@ -19,7 +19,7 @@ Every moment can have up to **20 recordings** for each character. One is enough.
 | Magpie 1 | 52 | 28 |
 | Magpie 2 | 52 | 28 |
 | Stalker | 31 | 21 |
-| The guide | 36 | 26 |
+| The guide | 33 | 26 |
 
 ## What can be recorded
 
@@ -47,7 +47,6 @@ Every moment can have up to **20 recordings** for each character. One is enough.
 | **Follows somebody** (`stalk`) | He is close, and the player does not know. Whisper. This is the only warning they get. | 6 | Stalker |
 | **Strikes** (`strike`) | He comes out and starts to shoot. | 3 | Stalker |
 | **Is seen** (`seen`) | Somebody looks right at him, and he runs. | 3 | Stalker |
-| Calls somebody over (`near`) | A player stands near him and has not waved yet. | 3 | The guide |
 | **Says hello** (`hello`) | Somebody waves at him, and the choices open. He waves back. | 3 | The guide |
 | **Starts the lesson** (`show-you`) | They ask how to revive a friend. Right after this he punches himself in the head and falls over. | 2 | The guide |
 | **Asks to be hit** (`beat-me`) | He lies on the ground and says one of these every few seconds until he is up again. | 5 | The guide |
@@ -577,12 +576,6 @@ Alone. Follows people, strikes from behind and runs when he is seen. Mostly whis
 ## The guide
 
 The friendly one in the Hub who shows new players how to revive their friends. Talks to one person, right in front of him.
-
-**Calls somebody over.** A player stands near him and has not waved yet.
-
-1. Hey, over here! Wave at me!
-2. You look like you have questions. Wave at me!
-3. Psst! New here? Wave!
 
 **Says hello.** Somebody waves at him, and the choices open. He waves back.
 

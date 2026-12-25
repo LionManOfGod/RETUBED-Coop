@@ -115,11 +115,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.26.0 uses network protocol 95.
+Version 0.27.0 uses network protocol 96.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.26.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.27.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -159,7 +159,8 @@ These came with versions 0.8.0 to 0.26.0. They still need checking on two headse
   multiplayer screen. Wave at them and pick what to say. **How do I revive my friends?** is a lesson: they
   knock themselves out, and you beat them awake. Say **Nice shirt** and they take it off and offer it to you.
   Its back shows *Saint Michael* by Martin Schongauer (1400s), made from the Metropolitan Museum of Art's
-  public domain scan. Everybody in the room sees the same lesson.
+  public domain scan. Everybody in the room sees the same lesson. He speaks with a recorded voice.
+  Shoot, stab or beat him for no reason and he runs, jumps over a railing and hides for a while. Nothing can kill him.
 - **Your own clothes** — Put `front.png` and `back.png` in `BepInEx/config/RETUBED Co-op/My clothes`
   and your shirt shows them to everybody, and to you in a mirror. The folder has templates to draw
   on and a short guide. Changes show within seconds. The pictures also go on your chest rig and

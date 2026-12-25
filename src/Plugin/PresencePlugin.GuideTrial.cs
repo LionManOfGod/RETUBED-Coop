@@ -118,6 +118,32 @@ namespace RetubedCoop
             Destroy(focus.gameObject);
         }
 
+        private int guideFled;
+        private long flightShot;
+        private float flightHigh, flightLow;
+        private Vector3 guideStood;
+        private readonly System.Collections.Generic.List<string> flightParts = new System.Collections.Generic.List<string>();
+        private void FlightInTrial(long now)
+        {
+            if (!Guide.Actor) return;
+            if (guide.State.Flight == GuideFlight.None)
+            {
+                // Each game may see the start of it before its own step.
+                if (flightParts.Count > 0 || guide.State.Down) return;
+                guideStood = Guide.Actor.body.links[0].transform.position;
+                flightHigh = flightLow = guideStood.y;
+                return;
+            }
+            string part = guide.State.Flight.ToString();
+            var at = Guide.Actor.body.links[1].transform;
+            if (!flightParts.Contains(part)) { flightParts.Add(part); flightShot = 0; Debug.Log($"[Guide] {ownTrial} sees {part} at {at.position:F1}"); }
+            flightHigh = Mathf.Max(flightHigh, Guide.Actor.body.links[0].transform.position.y);
+            flightLow = Mathf.Min(flightLow, Guide.Actor.body.links[0].transform.position.y);
+            if (ownTrial != "host" || now < flightShot || flightParts.Count > 4) return;
+            flightShot = now + (part == "Jump" ? 350 : 900);
+            StashPanel.Capture(at.position + (part == "Hidden" ? new Vector3(1.8f, 1.6f, -1.8f) : new Vector3(2.2f, 1.6f, -3.2f)), at, $"flee-{part}-{guide.FlightTime * 10:00}.png");
+        }
+
         private void PressInTrial(string label)
         {
             var button = guide.Box.GetComponentsInChildren<Button>().First(b => b.GetComponentInChildren<TMP_Text>().text == label);
@@ -131,6 +157,8 @@ namespace RetubedCoop
             if (guide != null)
             {
                 if (guide.Speaking && !guideHeard.Contains(guide.Words)) guideHeard += guide.Words + "|";
+                if (guide.Speaking && !guideHeard.Contains($"<{(GuideLine)guide.State.Line}>")) guideHeard += $"<{(GuideLine)guide.State.Line}>";
+                FlightInTrial(now);
                 if (guide.Recording != null && !guidePlayed.Contains(guide.Recording)) { guidePlayed += guide.Recording + "|"; Debug.Log("[Guide] Plays " + guide.Recording); }
                 guideLean = Mathf.Max(guideLean, guide.Leaning);
                 if (ownTrial == "host" && Guide.Actor && now > guideAt) HandsInTrial();
@@ -147,6 +175,7 @@ namespace RetubedCoop
                 guideLimit = now + 60000;
             }
             bool Heard(string text) => guideHeard.Contains(text);
+            bool Said(GuideLine line) => guideHeard.Contains($"<{line}>");
             switch (guideStep)
             {
                 case 0:
@@ -188,7 +217,7 @@ namespace RetubedCoop
                     Step("asked");
                     break;
                 case 3:
-                    if (!Heard("the only thing God wants is your heart")) return;
+                    if (!Said(GuideLine.God)) return;
                     if (guideLean < 5 || !guidePlayed.Contains("guide/god")) return;
                     if (Guide.Shop != null && !host && guideShop == 0)
                     {
@@ -228,7 +257,7 @@ namespace RetubedCoop
                     {
                         // Nobody takes it the first time.
                         Guide.OfferSeconds = 2;
-                        if (guide.State.Shirt != Guide.ShirtOffered || guide.Pulled < 1 || guide.ShirtShown || !guide.Speaking) return;
+                        if (guide.State.Shirt != Guide.ShirtOffered || guide.Pulled < 1 || guide.ShirtShown || !Said(GuideLine.Shirt)) return;
                         if (!host && guide.Gifts.Count() != 1 || host && guide.Gifts.Any()) throw new InvalidOperationException("The wrong player gets the shirt.");
                         guideOffer = 1;
                         return;
@@ -259,7 +288,7 @@ namespace RetubedCoop
                     }
                     if (guideOffer >= 3)
                     {
-                        if (!Heard("Huh?")) return;
+                        if (!Said(GuideLine.Huh)) return;
                         if (guide.ShirtShown || guide.Gifts.Any() || !guidePlayed.Contains("guide/shirt")) throw new InvalidOperationException("He still has a shirt.");
                         if (body.wearing.Count != 1) throw new InvalidOperationException("His trousers are gone.");
                         Step("saw him without his shirt, and heard him wonder");
@@ -303,13 +332,13 @@ namespace RetubedCoop
                     Step("went on to the lesson");
                     break;
                 case 6:
-                    if (!guide.State.Down || guide.StarsShown != Stars.Most || !Heard("Like this")) return;
+                    if (!guide.State.Down || guide.StarsShown != Stars.Most || !Said(GuideLine.ShowYou)) return;
                     if (body.links[3].transform.position.y - body.links[0].transform.position.y > .6f) return;
                     Step("saw him go down under six stars");
                     guideAt += 1500;
                     break;
                 case 7:
-                    if (!Heard("beat me up")) return;
+                    if (!Said(GuideLine.BeatMe)) return;
                     if (host)
                     {
                         StashPanel.Capture(chest.position + Vector3.up * 1.1f - Vector3.ProjectOnPlane(station.Panel.forward, Vector3.up).normalized * 1.9f, chest, "guide-down.png");
@@ -318,13 +347,13 @@ namespace RetubedCoop
                     Step("was told to beat him up");
                     break;
                 case 8:
-                    if (!Heard("Don't shoot me")) return;
+                    if (!Said(GuideLine.DontShoot)) return;
                     if (host) chest.GetComponent<Footlong.AI.SosigLink>().StartCut(null);
                     Step("heard him when he was shot");
                     guideAt += 1000;
                     break;
                 case 9:
-                    if (!Heard("don't cut me")) return;
+                    if (!Said(GuideLine.DontCut)) return;
                     Step("heard him when he was cut");
                     guideAt += host ? 0 : 1500;
                     break;
@@ -341,12 +370,30 @@ namespace RetubedCoop
                         guideAt = now + 700;
                         return;
                     }
-                    if (!Heard("how you revive your friends") || guideStars > 3) return;
+                    if (!Said(GuideLine.Awake) || guideStars > 3) return;
                     if (body.links[3].transform.position.y - body.links[0].transform.position.y < .9f) return;
                     if (guide.StarsShown != 0 || body.Dead) throw new InvalidOperationException("He did not recover.");
                     Step($"saw him get up again, after {guideStars} stars");
                     break;
                 case 11:
+                    if (guideFled == 0)
+                    {
+                        if (host && (guide.Speaking || guide.State.Flight != GuideFlight.None)) return;
+                        Guide.HideSeconds = 6;
+                        guideFled = 1;
+                        if (host) chest.GetComponent<Footlong.AI.SosigLink>().OnHit(default);
+                        guideAt = now + 500;
+                        return;
+                    }
+                    if (guide.State.Flight != GuideFlight.None || flightParts.Count < 4) return;
+                    Debug.Log($"[Guide] Flight {string.Join(" ", flightParts)} top={guide.TopSpeed:F1} m/s high={flightHigh:F1} low={flightLow:F1}");
+                    if (!Said(GuideLine.Ow) || !Said(GuideLine.Scream) || flightHigh < .9f || flightLow > -3 || guide.TopSpeed < 5) throw new InvalidOperationException("He did not flee as he should.");
+                    if (Vector3.Distance(body.links[0].transform.position, guideStood) > 3) throw new InvalidOperationException("He is not back.");
+                    Debug.Log($"[Guide] Mustard={body.Mustard:F0}");
+                    if (body.Mustard < 99999 || body.Dead) throw new InvalidOperationException("He was hurt.");
+                    Step("saw him run, jump over the railing, hide and come back");
+                    break;
+                case 12:
                     if (!host)
                     {
                         if (guideShown == 0) { Paint("front", Color.blue, Color.yellow); Paint("back", new Color(.6f, 0, .5f), Color.green); guideShown = 1; }
@@ -364,7 +411,7 @@ namespace RetubedCoop
                     guideShown = 0;
                     Step("sees the guest's own clothes");
                     break;
-                case 12:
+                case 13:
                     if (host)
                     {
                         var plain = viewsByPlayer.First();
@@ -383,7 +430,7 @@ namespace RetubedCoop
                     }
                     Step("can turn one player's and everybody's clothes off");
                     break;
-                case 13:
+                case 14:
                     // The guest leaves first.
                     if (host && session.Tracks.Count != 0) return;
                     if (!host && guideShown < 3)

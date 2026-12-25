@@ -20,7 +20,8 @@ namespace RetubedCoop
             using var zip = new System.IO.Compression.ZipArchive(System.IO.File.Create(System.IO.Path.Combine(VoiceBank.Folder, "trial (1).zip")), System.IO.Compression.ZipArchiveMode.Create);
             for (int kind = 0; kind < RaidBots.Kinds; kind++)
                 for (int number = 1; number <= RaidBots.StyleOf(kind).Most; number++)
-                    foreach (string line in BotVoice.Moments.Keys)
+                    // Who has real recordings in the plugin keeps them.
+                    if (!typeof(VoiceBank).Assembly.GetManifestResourceNames().Any(n => n.EndsWith("/" + BotVoice.Character(kind, number) + ".zip", StringComparison.Ordinal))) foreach (string line in BotVoice.Moments.Keys)
                     {
                         // One that falls back to another moment.
                         if (line == "cut") continue;
