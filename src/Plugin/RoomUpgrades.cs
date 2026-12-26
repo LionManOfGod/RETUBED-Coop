@@ -29,7 +29,7 @@ namespace RetubedCoop
         internal static void Patch(Harmony patch)
         {
             HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(RoomUpgrades), name);
-            patch.Patch(AccessTools.Method(typeof(RecyclR), "UpdateItems"), transpiler: Hook(nameof(RoomLevel)));
+            patch.Patch(AccessTools.Method(typeof(RecyclR), "UpdateItems"), transpiler: Hook(nameof(SquadLevel)));
             patch.Patch(AccessTools.Method(typeof(Store), "GetDiscountMultiplier"), transpiler: Hook(nameof(RoomLevel)));
             patch.Patch(AccessTools.Method(typeof(EconomyManager), nameof(EconomyManager.GetCurrencyCaps)), transpiler: Hook(nameof(RoomLevel)));
             // The size of the extraction container, chosen while a level loads.
@@ -55,6 +55,7 @@ namespace RetubedCoop
 
         internal static readonly MethodInfo read = AccessTools.Method(typeof(FlagManager), nameof(FlagManager.GetFlagValue));
         private static IEnumerable<CodeInstruction> RoomLevel(IEnumerable<CodeInstruction> code) => Redirect(code, read, nameof(OfRoom), 1);
+        private static IEnumerable<CodeInstruction> SquadLevel(IEnumerable<CodeInstruction> code) => Redirect(code, read, nameof(OfSquad), 1);
         private static IEnumerable<CodeInstruction> KeepFull(IEnumerable<CodeInstruction> code) =>
             Redirect(code, AccessTools.Method(typeof(EconomyManager), nameof(EconomyManager.GetCurrencyCaps)), nameof(RoomFor), 1);
 
@@ -65,6 +66,18 @@ namespace RetubedCoop
             // A guest goes by the host's word, so that both work out the same prices.
             int others = !guest ? session.BestLevel(Id(flag)) : session.Upgrades != null && session.Upgrades.TryGetValue(Id(flag), out int level) ? level : 0;
             return Mathf.Max(own, Mathf.Clamp(others, flag.MinValue, flag.MaxValue));
+        }
+
+        // Host: the player whose machine works right now. Zero is this one.
+        internal static ulong Acting;
+        // In a raid a machine works as well as the best upgrade in the squad that uses it. Shops and the
+        // extraction container go by the room's, because both games have to agree on those.
+        internal static int OfSquad(FacilityFlagDef flag)
+        {
+            if (session == null || !session.Raid) return OfRoom(flag);
+            ulong who = Acting != 0 ? Acting : session.LocalId;
+            int level = Mathf.Clamp(session.SquadLevel(Id(flag), who), flag.MinValue, flag.MaxValue);
+            return session.SameSquad(session.LocalId, who) ? Mathf.Max(level, FlagManager.GetFlagValue(flag)) : level;
         }
 
         // The game cuts what is over the limit the next time something is added. What a

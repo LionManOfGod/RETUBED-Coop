@@ -2,13 +2,25 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.35.0, protocol 99 (2026-12-26)
+
+- **Squads do not share machine resources or the recycler upgrade in a raid**, a dead squad's resources go to living enemies' backpacks, and
+  guests pay for what they buy at a level machine. Before, a guest's purchase there cost nothing, also outside raids.
+- `-Raid againsthost`, three games, 35 ms and 1 % loss: both guests as a squad against the host. Separate pools and recycler levels (0 and 2), a
+  guest buys, takes out and recycles for the own squad, no enemy can wake a guest and the partner can, the host dies, two packs go to two
+  enemies, one enemy is killed and the pack lies there with its contents, the raid goes on 40 s for the two, all meet in the Hub.
+- **Doors that hung half open.** `-Raid goals` stopped with two Magpies at one door for 150 s. Two causes: waiting enemies press the button every
+  two seconds and it toggles, and a sliding door that a body holds never counts as open. Now nobody presses for a door on its way, and a
+  door that hangs for 6 s opens. A squad also notices when it stands still, and its leader waits 12 s at most. Passed after that.
+- Four copies do not fit into 31 GB. Not tried: a raid with four, whether a guest sees the packs in the dead enemy's backpack, a headset.
+
 ## 0.34.1, protocol 99 (2026-12-26)
 
 - **Whoever is out of a raid early waits in the Hub until it ends.** Before, the shops gave up on the host after 20 seconds and closed the
   connection with "Lost the host shop board". Two-player trials missed it, because their host leaves within seconds.
 - `-Raid trioraid`, three games, 35 ms and 1 % loss: host and one guest as a pair, the other guest 98 m away as their enemy. Name colors, no
   harm inside a squad, red after a hit, the enemy dies and waits 35 s and more in the Hub, the friend leaves, then the host, all three meet again.
-- Not tried: two guests in one squad against the host, and a raid with four.
+- Not tried: a raid with four.
 
 ## 0.34.0, protocol 99 (2026-12-26)
 

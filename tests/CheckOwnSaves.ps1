@@ -42,7 +42,7 @@ param(
     [switch]$Blueprints,
     # rescue: shopkeepers the guest still needs are in the raid. runs: they and the squads are in every level.
     # Two enemies in a raid. One gets out alone, or dies. Both meet in the Hub again.
-    [ValidateSet('','exit','death','bots','rates','cost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','timmys')][string]$Raid = '',
+    [ValidateSet('','exit','death','bots','rates','cost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','timmys')][string]$Raid = '',
     [int]$RaidSeed,
     # Which squad comes first in a raid with bots.
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
@@ -97,16 +97,16 @@ if ($Extras) {
         Set-Content "$loader\config\lionmanofgod.coop.cfg"
 }
 $started = Get-Date
-function Test-Room([double]$Needed) {
+function Test-Room([double]$Needed, [double]$Committed = 1) {
     $os = Get-CimInstance Win32_OperatingSystem
-    $script:lowest = [Math]::Min($script:lowest, $os.FreePhysicalMemory / 1MB)
-    ($os.FreePhysicalMemory / 1MB) -ge $Needed -and ($os.FreeVirtualMemory / 1MB) -ge 1
+    $script:lowest = [Math]::Min($script:lowest, [Math]::Min($os.FreePhysicalMemory, $os.FreeVirtualMemory) / 1MB)
+    ($os.FreePhysicalMemory / 1MB) -ge $Needed -and ($os.FreeVirtualMemory / 1MB) -ge $Committed
 }
 $lowest = [double]::MaxValue
 $alone = $Solo -or $GuestLeaves -or $Late
-$roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } elseif ($Late) { 'late-host','late-guest' } elseif ($Match -eq 'group' -or $Raid -like 'trio*') { 'host','guest','third-guest' } else { 'host','guest' }
+$roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } elseif ($Late) { 'late-host','late-guest' } elseif ($Match -eq 'group' -or $Raid -match '^(trio|against)') { 'host','guest','third-guest' } else { 'host','guest' }
 $meet = Join-Path $lab "OwnSaves\meet-$($started.ToString('yyyyMMdd-HHmmss'))"
-if ($Raid -like 'trio*') { New-Item -ItemType Directory -Force $meet | Out-Null }
+if ($Raid -match '^(trio|against)') { New-Item -ItemType Directory -Force $meet | Out-Null }
 $runs = foreach ($role in $roles) {
     $data = Join-Path $lab "OwnSaves\$role"
     if (!$Again) {
@@ -139,7 +139,7 @@ $runs = foreach ($role in $roles) {
     elseif ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
     if ($Blueprints) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'blueprints' }
     if ($env:RETUBED_COOP_TRIAL_QUIET) { $info.Environment['RETUBED_COOP_TRIAL_QUIET'] = $env:RETUBED_COOP_TRIAL_QUIET }
-    if ($Raid -like 'trio*') { $info.Environment['RETUBED_COOP_TRIAL_MEET'] = $meet; if ($env:TRIO_NET) { $info.Environment['RETUBED_COOP_TRIAL_NET'] = $env:TRIO_NET } }
+    if ($Raid -match '^(trio|against)') { $info.Environment['RETUBED_COOP_TRIAL_MEET'] = $meet; if ($env:TRIO_NET) { $info.Environment['RETUBED_COOP_TRIAL_NET'] = $env:TRIO_NET } }
     if ($Raid) { $info.Environment['RETUBED_COOP_TRIAL_RAID'] = $Raid; if ($RaidSeed) { $info.Environment['RETUBED_COOP_TRIAL_RAID_SEED'] = "$RaidSeed" } }
     if ($Raid -in 'runs','solo','goals','timmys') { $info.Environment['RETUBED_COOP_TRIAL_SQUADS'] = '1' }
     if ($Lever) { $info.Environment['RETUBED_COOP_TRIAL_LEVER'] = $Lever }
@@ -173,9 +173,9 @@ $runs = foreach ($role in $roles) {
 }
 $deadline = $started.AddSeconds($Seconds)
 while ((Get-Date) -lt $deadline -and ($runs | Where-Object { !$_.Process.HasExited })) {
-    if ($Alongside -and !(Test-Room 3)) {
+    if (($Alongside -and !(Test-Room 3)) -or ($roles.Count -gt 2 -and !(Test-Room .5 .5))) {
         foreach ($run in $runs) { if (!$run.Process.HasExited) { $run.Process.Kill($true) } }
-        throw 'Stopped the test games because memory ran short.'
+        throw "Stopped the test games because memory ran short, $lowest GB."
     }
     Start-Sleep -Seconds 2
 }
@@ -183,7 +183,7 @@ foreach ($run in $runs) {
     $left = [Math]::Max(1, ($deadline - (Get-Date)).TotalMilliseconds)
     if (!$run.Process.WaitForExit([int]$left)) { $run.Process.Kill($true); $run.TimedOut = $true }
 }
-if ($Alongside) { "lowest free memory {0:n1} GB" -f $lowest }
+if ($Alongside -or $roles.Count -gt 2) { "lowest free memory {0:n1} GB" -f $lowest }
 $failed = @()
 foreach ($run in $runs) {
     $log = Get-ChildItem $run.Logs -Filter 'player_*.log' | Where-Object CreationTime -ge $started | Select-Object -Last 1
@@ -237,6 +237,7 @@ foreach ($run in $runs) {
             else { 'sees the other guest move evenly','muted only the other guest','was shot while running','took the other guest''s gun','woke the other guest','was blown up by the other guest''s grenade','took the gun of the one who left' }
         }
         elseif ($Raid -eq 'trioraid') { 'entered the raid with','meets both others in the Hub again'; if ($run.Role -eq 'host') { 'nobody their own squad','sees the friend get out' } }
+        elseif ($Raid -eq 'againsthost') { 'entered the raid with','meets both others in the Hub again'; if ($run.Role -eq 'host') { 'keeps its own resources while','lets no enemy wake a guest','resource packs to','keeps the raid going for the two guests' } }
         elseif ($Raid -eq 'triohub') { if ($run.Role -eq 'host') { 'gave one item to one of two guests','sold one upgrade to two guests' } else { 'took an item out of the other guest''s stash','has its own things back','at level' } }
         elseif ($Raid -eq 'timmys') { if ($run.Role -eq 'host') { 'fire and reload','pick up his gun again','with the rounds that were left' } else { 'sees all four guns' } }
         elseif ($Raid -eq 'goals') { if ($run.Role -eq 'host') { 'saw every squad do what it is after' } }

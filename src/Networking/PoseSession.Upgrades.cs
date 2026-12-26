@@ -66,6 +66,15 @@ namespace RetubedCoop
             return best;
         }
 
+        // The best level in this player's squad. Who is out of the raid still counts.
+        internal int SquadLevel(uint id, ulong player)
+        {
+            int best = 0;
+            foreach (var entry in levels)
+                if (SameSquad(entry.Key,player) && entry.Value.Of.TryGetValue(id,out int level) && level > best) best = level;
+            return best;
+        }
+
         internal bool AnyLevel(uint id, int value) => levels.Values.Any(entry => entry.Of.TryGetValue(id,out int level) && level == value);
 
         private void UpdateLevels(long now)
@@ -76,7 +85,7 @@ namespace RetubedCoop
             var gone = new List<ulong>();
             foreach (var entry in levels)
                 if (tracks.ContainsKey(entry.Key)) entry.Value.Seen = now;
-                else if (departed.Contains(entry.Key) || now-entry.Value.Seen > LevelsKeptMs) gone.Add(entry.Key);
+                else if (!(Raid && squads.ContainsKey(entry.Key)) && (departed.Contains(entry.Key) || now-entry.Value.Seen > LevelsKeptMs)) gone.Add(entry.Key);
             foreach (ulong id in gone) levels.Remove(id);
             if (gone.Count != 0) LevelsChanged?.Invoke();
             if (tracks.Count == 0) return;

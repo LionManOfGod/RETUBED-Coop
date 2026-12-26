@@ -1075,6 +1075,14 @@ native spawn completes near an active dispenser. Shelf scans retry
 registration by object identity. Any player can take the pack, regardless
 of who used the dispenser.
 
+In a raid each squad has its own pool (`SquadStock.cs`). The native static stays the host squad's. Another
+squad's amount takes its place while the host recycles, dispenses or charges for that squad, and each guest is
+sent its own squad's balances. `RecyclR` uses the best RecyclerEfficiency in the acting player's squad. Shop
+discounts and the extraction container stay room-wide, because every game has to agree on them. A guest that
+buys at a level machine sends action 5 (Spend), and the host subtracts it once. When a squad is out and
+somebody in it died, the host turns its pool into packs of 1000, 500 and 200 inside living enemies' backpacks.
+A remainder under 200 is lost. When everybody got out, the pool ends with the raid.
+
 Types 14 and 15 are 64 bytes. The request has sequence, pose timestamp,
 station ID, action and three resource amounts at offsets 32 through 56.
 The request includes the guest's health revision at offset 60.

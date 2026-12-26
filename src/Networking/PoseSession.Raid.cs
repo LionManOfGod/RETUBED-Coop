@@ -14,7 +14,7 @@ namespace RetubedCoop
         private const byte RaidPacket = 90;
         private const int RaidHeader = 52, RaidEntry = 12, MaxRaiders = 16;
         [Flags] internal enum RaidMark : uint { None, Hostile = 1, Extracted = 2, Dead = 4 }
-        internal enum RaidSquads { Off, Together, Pairs, Alone, Matched }
+        internal enum RaidSquads { Off, Together, Pairs, Alone, Matched, Against }
 
         // Host: how the next campaign start becomes a raid. Used up by that start.
         internal RaidSquads NextRaid { get; set; }
@@ -59,7 +59,7 @@ namespace RetubedCoop
             int index = 0;
             foreach (var id in party.Keys.OrderBy(k => k).Prepend(LocalId))
             {
-                squads[id] = NextRaid == RaidSquads.Together ? 1 : (NextRaid == RaidSquads.Pairs ? index / 2 : index) % MaxSquads + 1;
+                squads[id] = NextRaid == RaidSquads.Together ? 1 : NextRaid == RaidSquads.Against ? (index == 0 ? 1 : 2) : (NextRaid == RaidSquads.Pairs ? index / 2 : index) % MaxSquads + 1;
                 index++;
             }
         }

@@ -28,6 +28,9 @@ namespace RetubedCoop
 
         private readonly PrivateExtraction extraction;
         private readonly FieldStock fieldStock;
+        internal SquadStock Stock { get; private set; }
+        internal uint AnyId => fixture?.Id ?? 0;
+        internal Terminal AnyTerminal => fixture?.Terminal;
         internal PrivateExtraction ExtractorTrial => extraction;
         internal bool IsPreview(Interactable item) => extraction.IsPreview(item);
         internal static bool IsActivePreview(Interactable item) => item && active != null && active.guest &&
@@ -147,12 +150,17 @@ namespace RetubedCoop
                         prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(CanInsertMagazine)));
                     if (stations.Count == 0) return;
                     session.MachineStatus += Apply;
+                    foreach (string name in new[] { nameof(Terminal.SubtractCurrency), nameof(Terminal.TrySubtractCurrency) })
+                        patch.Patch(AccessTools.Method(typeof(Terminal), name), prefix: new HarmonyMethod(typeof(LevelRecycler), nameof(BeforeSpend)),
+                            finalizer: new HarmonyMethod(typeof(LevelRecycler), nameof(AfterSpend)));
                     patch.Patch(AccessTools.Method(typeof(RecyclR), "Update"),
                         postfix: new HarmonyMethod(typeof(LevelRecycler), nameof(Panel)));
                 }
                 else
                 {
                     session.ResourceHandler = Handle;
+                    Stock = new SquadStock(session, stations.OrderBy(s => s.Key).Select(s => s.Value.Terminal));
+                    session.PoolOf = id => Read(Stock.Of(id));
                     patch.Patch(AccessTools.Method(typeof(Items), "SetupSpawnedItem"),
                         postfix: new HarmonyMethod(typeof(LevelRecycler), nameof(OnSpawn)));
                 }
@@ -184,9 +192,54 @@ namespace RetubedCoop
         {
             if (!stations.TryGetValue(id, out var s) || !s.App || !s.Terminal) return;
             s.Status = status;
-            s.Terminal.InternalCurrency = Convert(session.Pool);
+            Settle();
+            var pool = session.Pool;
+            s.Terminal.InternalCurrency = new Currencies { Meat = Mathf.Max(0, pool.Meat - owed.Meat), Metal = Mathf.Max(0, pool.Metal - owed.Metal), Mustard = Mathf.Max(0, pool.Mustard - owed.Mustard) };
             if ((status & 1) != 0) s.Machine.shouldSpawnShelfExtend.Set(.5f);
             if ((status & 2) != 0) s.Machine.shouldRecycleChuteOpen.Set(.5f);
+        }
+
+        // Guest: something was bought at a machine here. The host keeps the amount, so the host has to hear of it.
+        private Currencies owed;
+        private Resources3 paying;
+        private int refused, spending;
+        private static void BeforeSpend(Terminal __instance, out Currencies? __state)
+        {
+            var r = active;
+            __state = r != null && r.guest && r.spending++ == 0 && r.terminals.ContainsKey(__instance) ? __instance.InternalCurrency : (Currencies?)null;
+        }
+
+        private static void AfterSpend(Terminal __instance, Currencies? __state)
+        {
+            var r = active;
+            if (r == null || !r.guest) return;
+            r.spending = Mathf.Max(0, r.spending - 1);
+            if (__state is not { } before) return;
+            var after = __instance.InternalCurrency;
+            r.owed.Meat += Mathf.Max(0, before.Meat - after.Meat);
+            r.owed.Metal += Mathf.Max(0, before.Metal - after.Metal);
+            r.owed.Mustard += Mathf.Max(0, before.Mustard - after.Mustard);
+        }
+
+        private static bool Some(Resources3 r) => r.Meat > 0 || r.Metal > 0 || r.Mustard > 0;
+        private void Settle()
+        {
+            if (!Some(paying) || session.Waiting == ResourceAction.Spend) return;
+            // The host may not have seen this player at the machine yet.
+            if (session.Answer != ResourceAction.Denied || ++refused >= 10)
+            {
+                owed.Meat -= paying.Meat; owed.Metal -= paying.Metal; owed.Mustard -= paying.Mustard;
+                refused = 0;
+            }
+            paying = default;
+        }
+
+        private void PayHost()
+        {
+            Settle();
+            if (Some(paying) || fixture == null || session.Waiting != ResourceAction.None && session.Waiting != ResourceAction.Open) return;
+            var next = new Resources3(Mathf.Min(5000, owed.Meat), Mathf.Min(5000, owed.Metal), Mathf.Min(5000, owed.Mustard));
+            if (Some(next) && session.RequestResources(fixture.Id, ResourceAction.Spend, next, now)) paying = next;
         }
 
         private static void Panel(RecyclR __instance, Button ____recycleButton, TMP_Text ____recycleText,
@@ -244,6 +297,12 @@ namespace RetubedCoop
         {
             if (!targets.TryGetValue(player, out var target) || !target.Active ||
                 !stations.TryGetValue(id, out var s) || !s.App || !s.Machine.isActiveAndEnabled) return false;
+            if (action == ResourceAction.Spend)
+            {
+                Stock.Take(player, amount);
+                Debug.Log($"[Recycler] Guest {player} spent {amount.Meat}/{amount.Metal}/{amount.Mustard}.");
+                return true;
+            }
             var eye = new Vector3(pose.Head.X, pose.Head.Y, pose.Head.Z);
             if (Vector3.Distance(eye, s.Machine.SpawnPosition.position) > 2.5f) return false;
             if (action == ResourceAction.Open) s.Machine.shouldRecycleChuteOpen.Set(.85f);
@@ -251,13 +310,14 @@ namespace RetubedCoop
             {
                 if (!s.Machine.RecycleChuteOpened) return false;
                 remoteRecycle = s.App;
-                try { s.App.DoRecycle(); }
+                try { Stock.As(player, s.App.DoRecycle); }
                 finally { remoteRecycle = null; }
             }
             else if (action == ResourceAction.Dispense)
             {
-                if (s.Machine.Pooper.IsPooping || !amount.Fits(Read(s.Terminal.InternalCurrency))) return false;
-                s.Machine.Pooper.PoopResources(Convert(amount));
+                if (s.Machine.Pooper.IsPooping || !amount.Fits(Read(Stock.Of(player)))) return false;
+                Stock.Pays(s.Terminal, player);
+                Stock.As(player, () => s.Machine.Pooper.PoopResources(Convert(amount)));
                 Debug.Log("[Recycler] Accepted guest dispense.");
             }
             else return false;
@@ -284,6 +344,8 @@ namespace RetubedCoop
             now = time;
             extraction.Update(now);
             fieldStock.Update(now);
+            if (guest) PayHost();
+            Stock?.Update(now);
             if (!guest && time >= nextSend)
             {
                 nextSend = time + 150;
@@ -427,6 +489,8 @@ namespace RetubedCoop
             extraction.Dispose();
             session.MachineStatus -= Apply;
             session.ResourceHandler = null;
+            session.PoolOf = null;
+            Stock?.Dispose();
             if (active != this) return;
             active = null;
             patch.UnpatchSelf();

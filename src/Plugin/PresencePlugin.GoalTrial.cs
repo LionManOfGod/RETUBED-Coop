@@ -11,7 +11,7 @@ namespace RetubedCoop
     {
         // One squad after the other in the first level, each until it has done what it is after.
         private int goalStep;
-        private long goalAt, goalSaid;
+        private long goalAt, goalSaid, goalSwept;
         private Vector3 goalHome;
         private float goalFar;
 
@@ -68,7 +68,7 @@ namespace RetubedCoop
                 return;
             }
             // The level sends new ones.
-            if (now % 1000 < 30) foreach (var body in Singleton<AIManager>.I.sosigs.ToArray())
+            if (now >= goalSwept && (goalSwept = now + 500) > 0) foreach (var body in Singleton<AIManager>.I.sosigs.ToArray())
                 if (body && RaidBots.Of(body) == null && !SosigNPCSpawner.All.Any(s => s && s.Sosig == body)) Destroy(body.gameObject);
             RaidNeed(now < goalAt, $"step {goalStep} takes too long: {bots?.State}");
             switch (goalStep)
@@ -101,7 +101,7 @@ namespace RetubedCoop
                     break;
                 case 5:
                     if (bots.Escaped == 0) return;
-                    RaidPass("saw a Magpie get away");
+                    RaidPass($"saw a Magpie get away, {Hush.Spared} presses spared, {Hush.Freed} doors freed");
                     Only(RaidBots.Kind.Warden);
                     GoalNext(6, now, 150);
                     break;

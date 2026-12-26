@@ -29,6 +29,7 @@ namespace RetubedCoop
             if (raidTrial == "trio") { UpdateTrioTrial(now); return; }
             if (raidTrial == "triohub") { UpdateTrioHubTrial(); return; }
             if (raidTrial == "trioraid") { UpdateTrioRaidTrial(now); return; }
+            if (raidTrial == "againsthost") { UpdateAgainstRaidTrial(now); return; }
             if (raidTrial == "timmys") { UpdateTimmyTrial(now); return; }
             if (raidTrial == "goals") { UpdateGoalTrial(now); return; }
             if (guest && enemies != null) WoundsInTrial();

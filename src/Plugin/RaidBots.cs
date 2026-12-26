@@ -416,7 +416,7 @@ namespace RetubedCoop
             }
             // The first one who still has a gun leads.
             var leader = up.FirstOrDefault(m => m.Held) ?? up[0];
-            if (step == Step.Roam) Roam(up, leader, now); else Breach(up, now);
+            if (step == Step.Roam) { if (!Unstick(up, leader, now)) Roam(up, leader, now); } else Breach(up, now);
         }
 
         internal float QuietUntil;
@@ -461,6 +461,51 @@ namespace RetubedCoop
 
         private bool Away(Bot bot) => !bot.Held && bot.Dropped || bot.Errand != null;
 
+        // The first one stands although he has somewhere to go. After ten seconds the squad takes another way,
+        // and if it is still there after twenty-five it is put on the other side of the door.
+        private Vector3 stoodAt;
+        private float stoodSince, unstickAt, aloneSince;
+        internal int Stuck;
+        private readonly Dictionary<Door, float> barred = new Dictionary<Door, float>();
+        private bool Unstick(List<Bot> up, Bot leader, float now)
+        {
+            var here = leader.Body.transform.position;
+            bool waits = Away(leader) || (here - goal).sqrMagnitude < 2.5f * 2.5f || (leader.Mind.Goal - goal).sqrMagnitude > 1 || now < fightUntil;
+            if (waits || (here - stoodAt).sqrMagnitude > .7f * .7f)
+            {
+                stoodSince = now;
+                stoodAt = here;
+                return false;
+            }
+            if (now < stoodSince + 10) return false;
+            var legs = leader.Body.brain.Locomotor;
+            var (gate, one, two) = doors.Where(d => d.Door).OrderBy(d => ((d.A + d.B) / 2 - here).sqrMagnitude).FirstOrDefault();
+            float far = gate ? ((one + two) / 2 - here).magnitude : 99;
+            if (now < unstickAt) return false;
+            unstickAt = now + 5;
+            Debug.Log($"[Bots] {They} are stuck at {here:F1}, goal {goal:F1}, agent goal {legs.nav.destination:F1} path={legs.nav.hasPath}/{legs.nav.pathStatus} on={legs.nav.enabled} speed={legs.nav.speed:F1} wants={legs.nav.desiredVelocity.magnitude:F1} control={leader.Body.body.FullyInControl} mind={leader.Body.brain.CurrentBehavior?.GetType().Name} link={legs.nav.isOnOffMeshLink}/{legs.IsOnNavMeshLink} areas={legs.nav.areaMask:X} " +
+                    $"door {far:F1} m away open={(gate ? gate.IsOpen : false)} closed={(gate ? gate.IsFullyClosed : false)} locked={(gate ? gate.IsLocked : false)} button={(gate ? gate.CanAgentUseControlButton : false)}.");
+            Stuck++;
+            if (gate && far < 4 && now > stoodSince + 25)
+            {
+                var beyond = (one - here).sqrMagnitude < (two - here).sqrMagnitude ? two : one;
+                foreach (var bot in up.Where(b => !Away(b)))
+                    if (NavMesh.SamplePosition(beyond, out var floor, 1.5f, NavMesh.AllAreas)) bot.Body.brain.Locomotor.nav.Warp(floor.position);
+                stoodSince = now;
+                return false;
+            }
+            if (gate && far < 4) barred[gate] = now + 60;
+            // Anywhere they can walk to without that door.
+            foreach (var room in rooms.OrderBy(r => (r - here).sqrMagnitude))
+                if ((room - here).sqrMagnitude > 25 && Floor(room, 4) is { } spot && Reachable(here, spot))
+                {
+                    goal = spot;
+                    refusedUntil = now + 20;
+                    break;
+                }
+            return false;
+        }
+
         private void Roam(List<Bot> up, Bot leader, float now)
         {
             var here = leader.Body.transform.position;
@@ -482,7 +527,7 @@ namespace RetubedCoop
                 {
                     var near = rooms.Where(r => (r - here).sqrMagnitude > 25).OrderBy(r => (r - here).sqrMagnitude).Skip(random.Next(8)).FirstOrDefault();
                     if (near == default || !NavMesh.SamplePosition(near, out var floor, 4, NavMesh.AllAreas) ||
-                        !NavMesh.CalculatePath(here, floor.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
+                        !NavMesh.CalculatePath(here, floor.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete || i < 5 && !Reachable(here, floor.position)) continue;
                     goal = floor.position;
                     break;
                 }
@@ -511,10 +556,20 @@ namespace RetubedCoop
                 {
                     // He does not run away from the others.
                     bool alone = up.Any(m => !Away(m) && (m.Body.transform.position - here).sqrMagnitude > 7 * 7);
+                    // But he does not wait forever for one who is held up somewhere.
+                    if (!alone) aloneSince = now;
+                    else if (now > aloneSince + 12) alone = false;
                     bot.Mind.Goal = alone ? here : goal;
                     // In a hurry after a player, or with the loot.
                     bot.Mind.Walk = Squad != Kind.Breaker && !leaving && !(quarry != null && (here - goal).sqrMagnitude > 15 * 15);
                     bot.Mind.Crouch = alone && Squad != Kind.Breaker;
+                }
+                else if (now >= bot.NextWander && (bot.Body.transform.position - here).sqrMagnitude > 7 * 7)
+                {
+                    // Fell behind. Straight to the first one, and fast.
+                    bot.NextWander = now + .5f;
+                    bot.Mind.Goal = here;
+                    bot.Mind.Walk = bot.Mind.Crouch = false;
                 }
                 else if (now >= bot.NextWander)
                 {

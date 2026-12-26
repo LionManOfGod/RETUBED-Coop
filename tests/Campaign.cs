@@ -860,6 +860,31 @@ static partial class Program
         Check(operations == 1 && guest.Waiting == ResourceAction.None &&
             guest.Pool.Metal == 0 && other.Pool.Metal == 0, "single public dispense after retry");
         Console.WriteLine("PASS level resource limits, shared debit, retries and acknowledgement");
+        // Two squads: each hears its own amount, and what a guest buys is taken once.
+        var theirs = new Resources3(700, 1700, 0);
+        host.PoolOf = id => id == guest.LocalId ? theirs : new Resources3(5, 6, 7);
+        host.ResourceHandler = (player, machine, action, amount, pose) =>
+        {
+            Check(player == guest.LocalId && action == ResourceAction.Spend, "only the buyer pays");
+            operations++;
+            theirs = new Resources3(theirs.Meat - amount.Meat, theirs.Metal - amount.Metal, theirs.Mustard - amount.Mustard);
+            return true;
+        };
+        Check(guest.RequestResources(27, ResourceAction.Spend, new Resources3(0, 60, 0), 7410) &&
+            !guest.RequestResources(27, ResourceAction.Denied, default, 7410), "spend request");
+        Thread.Sleep(20);
+        host.Pump(7420);
+        guest.Pump(7570);
+        Thread.Sleep(20);
+        host.Pump(7580);
+        host.PublishResources(new Resources3(1250, 0, 0), 27, 1);
+        Thread.Sleep(20);
+        guest.Pump(7590);
+        other.Pump(7590);
+        Check(operations == 2 && guest.Waiting == ResourceAction.None && guest.Answer == ResourceAction.Spend && guest.Pool.Metal == 1640 &&
+            guest.Pool.Meat == 700 && other.Pool.Meat == 5 && host.Pool.Meat == 1250, "each squad has its own resources");
+        host.PoolOf = null;
+        Console.WriteLine("PASS separate resources for each squad and one charge for each purchase");
         var bytes = new byte[ExtractedItem.Maximum];
         var cartridges = new (uint Content, bool Fired)[ExtractedItem.Limit];
         for (int n = 0; n < cartridges.Length; n++) cartridges[n] = ((uint)n + 1, n % 2 != 0);

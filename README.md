@@ -126,11 +126,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.34.1 uses network protocol 99.
+Version 0.35.0 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.34.1. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.35.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -149,7 +149,7 @@ These came with versions 0.8.0 to 0.34.1. They still need checking on two headse
 - **Smoother over the internet** — Other players and enemies move evenly when the connection does not. When a guest
   shoots a moving enemy, the shot counts for where the guest saw it, up to half a second back.
 - **Shared upgrades** — Everybody plays with the best level that anyone in the room has of each base upgrade. Each save
-  keeps its own levels. When the others leave, items on stash pages you do not own can still be taken out.
+  keeps its own levels. In a raid the machines go by the best recycler upgrade in your own squad. When the others leave, items on stash pages you do not own can still be taken out.
 - **Countdown** — When the host starts a level from the Hub, everybody sees 10 seconds count down first.
 - **No pausing** — In a room, the menu opens while the game keeps running, and you keep
   what you hold. Free a hand to point at the menu.
@@ -752,7 +752,7 @@ for Ghost, Shield, Float, Quad Damage, Muscle Meat, Infinite Ammo, Cleanse and S
 
 The Hub inventory panel, resource balances and recycler stay local to
 each player's isolated profile. In a facility, all recyclers draw from one
-level pool of meat, metal and mustard. The machine menus are local. Open
+level pool of meat, metal and mustard. In a raid each squad has its own pool. The machine menus are local. Open
 the recycler, drop shared objects into the chute and press recycle.
 Dispensed packs appear on the shared shelf for anyone to take.
 

@@ -32,7 +32,7 @@ namespace RetubedCoop
             unchecked((int)PosePacket.Read(bytes, at + 8)));
     }
 
-    public enum ResourceAction : uint { None, Open, Recycle, Dispense, Denied }
+    public enum ResourceAction : uint { None, Open, Recycle, Dispense, Denied, Spend }
 
     public sealed partial class PoseSession
     {
@@ -51,13 +51,17 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, Response> responses = new Dictionary<ulong, Response>();
         public Resources3 Pool { get; private set; }
         public ResourceAction Waiting { get; private set; }
+        // What the host said to the last request.
+        internal ResourceAction Answer { get; private set; }
+        // Host: what this player's squad has, when squads do not share.
+        internal Func<ulong, Resources3> PoolOf;
         public event Action<uint, uint> MachineStatus;
         public Func<ulong, uint, ResourceAction, Resources3, PoseFrame, bool> ResourceHandler;
 
         public bool RequestResources(uint machine, ResourceAction action, Resources3 amount, long now)
         {
             if (host == null || Sandbox || !Playing || !CanInteract(LocalId) || (Waiting != ResourceAction.None && Waiting != ResourceAction.Open) || machine == 0 ||
-                action < ResourceAction.Open || action > ResourceAction.Dispense || !amount.Valid ||
+                action < ResourceAction.Open || action > ResourceAction.Spend || action == ResourceAction.Denied || !amount.Valid ||
                 (action == ResourceAction.Dispense && !amount.Any)) return false;
             Waiting = action;
             PosePacket.WriteHeader(resourceRequest, session, room, 14, LocalId);
@@ -95,7 +99,8 @@ namespace RetubedCoop
                 PosePacket.Write(resourceStatus, 40, machine);
                 PosePacket.Write(resourceStatus, 60, status);
                 PosePacket.Write(resourceStatus, 44, (uint)(result?.Action ?? ResourceAction.None));
-                total.Write(resourceStatus, 48);
+                var share = PoolOf?.Invoke(route.Key) ?? total;
+                (share.Valid ? share : default).Write(resourceStatus, 48);
                 Send(resourceStatus, route.Value, ResourceSize);
             }
         }
@@ -109,19 +114,20 @@ namespace RetubedCoop
             uint machine = PosePacket.Read(incoming, 40);
             var action = (ResourceAction)PosePacket.Read(incoming, 44);
             var value = Resources3.Read(incoming, 48);
-            if (!value.Valid || action > ResourceAction.Denied) return false;
+            if (!value.Valid || action > ResourceAction.Spend) return false;
             if (host != null)
             {
                 if (id != LocalId || (statusSeen && unchecked((int)(seq - statusId)) <= 0)) return false;
                 statusSeen = true;
                 statusId = seq;
                 Pool = value;
-                MachineStatus?.Invoke(machine, PosePacket.Read(incoming, 60));
                 if (Waiting != ResourceAction.None && stamp == requestId &&
                     (action == Waiting || action == ResourceAction.Denied))
                 {
                     Waiting = ResourceAction.None;
+                    Answer = action;
                 }
+                MachineStatus?.Invoke(machine, PosePacket.Read(incoming, 60));
                 return true;
             }
             if (machine == 0 || action == ResourceAction.None || action == ResourceAction.Denied ||
@@ -131,9 +137,9 @@ namespace RetubedCoop
             var track = tracks[id];
             int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
             bool valid = CanInteract(id) && track.AllowsInput(stamp, PosePacket.Read(incoming, 60)) && age >= -150 && age <= 1500 && now - track.ReceivedAt <= 350 &&
-                (action != ResourceAction.Dispense || value.Any) && (action == ResourceAction.Open ||
+                (action != ResourceAction.Dispense || value.Any) && (action == ResourceAction.Open || action == ResourceAction.Spend ||
                 now - reply.LastAction >= 350);
-            if (valid && action != ResourceAction.Open) reply.LastAction = now;
+            if (valid && action != ResourceAction.Open && action != ResourceAction.Spend) reply.LastAction = now;
             reply.Id = seq;
             reply.Action = ResourceAction.Denied;
             if (valid && ResourceHandler != null && ResourceHandler(id, machine, action, value, track.Latest))

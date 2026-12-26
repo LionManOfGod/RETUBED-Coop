@@ -63,7 +63,7 @@ namespace RetubedCoop
             var corners = way.corners;
             foreach (var (gate, one, two) in doors)
             {
-                if (!gate || !gate.IsLocked) continue;
+                if (!gate || !gate.IsLocked && !(barred.TryGetValue(gate, out float until) && Time.timeSinceLevelLoad < until)) continue;
                 var middle = (one + two) / 2;
                 for (int i = 0; i + 1 < corners.Length; i++)
                 {
