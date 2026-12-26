@@ -26,6 +26,7 @@ namespace RetubedCoop
             if (!squadsAllowed) return;
             try
             {
+                WriteLists();
                 if (raidTrial == "solo") UpdateSoloTrial(now);
                 var facility = Present.First<Facility>();
                 if (facility != squadLevel)
@@ -45,7 +46,7 @@ namespace RetubedCoop
                     if (RunSquads.Here(out _) == null || !(guest && session != null) && RunSquads.Chance.Value <= 0 && RunSquads.Others.Value <= 0) { squadsOff = true; return; }
                     squadsBound = true;
                     // The screen is still black. Later this would be a hitch at the first bot.
-                    Debug.Log($"[Bots] Knows {BotGear.Arms.Count} and {BotGear.Big.Count} guns.");
+                    Debug.Log($"[Bots] Knows {BotGear.Arms.Count}, {BotGear.Big.Count} and {BotGear.Plain.Count} guns.");
                     VoiceBank.Refresh();
                     BotVoice.Start();
                     BotVoice.Spoken = session != null ? SoundRelay.Speak : (Action<Sosig, string>)null;

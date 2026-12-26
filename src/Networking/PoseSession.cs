@@ -89,6 +89,7 @@ namespace RetubedCoop
             var pose = new PosePacket(LocalId, frame);
             if (!pose.Encode(outgoing, session, room)) return;
             localFrame = frame;
+            if (host == null && ownPast.Add(frame.TimeMilliseconds) is { } own) own[0] = frame.Head;
             if (host != null) Send(outgoing, host, pose.Length);
             else
             {
@@ -107,11 +108,60 @@ namespace RetubedCoop
         {
             if (host == null || pending.Count >= 32) return false;
             var shot = new ShotRequest(LocalId, unchecked(++shotSequence), PacketTime(now), weapon, round, muzzle, modifiers, barrel, additional, token,
-                LocalHealth?.Revision ?? 0, Sandbox ? SandboxGeneration : 0u, EnemyClock.Shown);
+                LocalHealth?.Revision ?? 0, Sandbox ? SandboxGeneration : 0u, EnemyClock.Shown, Aimed(muzzle, out uint at), at);
             if (!shot.Valid) return false;
             pending.Add(new PendingShot { Request = shot, Started = now, LastSent = now });
             SendShot(shot);
             return true;
+        }
+
+        // The body on the screen closes a gap at 70 per second.
+        internal const uint Glide = 1000 / 70;
+        private readonly TrackedPose[] outline = new TrackedPose[4];
+        private readonly Motion ownPast = new Motion(1);
+        private readonly TrackedPose[] ownThen = new TrackedPose[1];
+
+        // Who stands in the line of fire on this screen.
+        private ulong Aimed(TrackedPose muzzle, out uint at)
+        {
+            ulong aimed = 0;
+            at = 0;
+            float near = float.PositiveInfinity;
+            var (x, y, z) = Forward(muzzle);
+            foreach (var pair in tracks)
+            {
+                if (pair.Value.ShownAt == 0 || float.IsInfinity(Rewind.MissPlayer(muzzle, x, y, z, pair.Value.ShownHead, outline, out float along)) || along >= near) continue;
+                near = along;
+                aimed = pair.Key;
+                // The body glides after its place and is this much later than the clock says.
+                at = unchecked(pair.Value.ShownAt - Glide);
+            }
+            return aimed;
+        }
+
+        internal static (float X, float Y, float Z) Forward(TrackedPose p)
+        {
+            float size = p.Qx * p.Qx + p.Qy * p.Qy + p.Qz * p.Qz + p.Qw * p.Qw;
+            return (2 * (p.Qx * p.Qz + p.Qw * p.Qy) / size, 2 * (p.Qy * p.Qz - p.Qw * p.Qx) / size, 1 - 2 * (p.Qx * p.Qx + p.Qy * p.Qy) / size);
+        }
+
+        // Host: how far to move a guest's shot, because the player it was aimed at has moved on since.
+        // The guest saw them later than the host did, and later still if both are guests.
+        internal (float X, float Y, float Z) AimShift(ShotRequest shot, TrackedPose headNow, out float along)
+        {
+            along = float.PositiveInfinity;
+            TrackedPose then;
+            if (shot.Aimed == LocalId)
+            {
+                uint at = shot.AimedAt(localFrame.TimeMilliseconds);
+                if (unchecked((int)(localFrame.TimeMilliseconds - at)) > Rewind.Oldest || !ownPast.Sample(at, ownThen)) return default;
+                then = ownThen[0];
+            }
+            else if (shot.Aimed == shot.Player || !tracks.TryGetValue(shot.Aimed, out var track) || !track.HeadAt(shot.AimedAt(track.Latest.TimeMilliseconds), out then)) return default;
+            var (x, y, z) = Forward(shot.Muzzle);
+            if (float.IsInfinity(Rewind.MissPlayer(shot.Muzzle, x, y, z, then, outline, out float far))) return default;
+            along = far;
+            return Rewind.Shift(then, headNow, x, y, z);
         }
 
         private void SendShot(ShotRequest shot)

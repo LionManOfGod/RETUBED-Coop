@@ -83,6 +83,7 @@ namespace RetubedCoop
 
         private void CreateBody(EnemySnapshot state)
         {
+            body = state.Body;
             var handle = items[state.Body].Prefab.GetHandle();
             handles.Add(handle);
             this.template = handle.Object.GetComponent<Sosig>().body;
@@ -111,9 +112,27 @@ namespace RetubedCoop
         {
             if (!skeleton || bodyMeshes == 0 || !Singleton<Settings>.I) return;
             wounds ??= new WoundPainter(skins[0].gameObject, skeleton, template);
-            wounds.Paint(gash, bones, fresh);
             Wounds++;
+            if (fresh && guesses.Known(ref gash)) return;
+            wounds.Paint(gash, bones, fresh);
         }
+
+        private readonly HitGuess guesses = new HitGuess();
+        internal void Guess(byte link, in Footlong.Ballistics.HitSummary hit)
+        {
+            if (!skeleton || bodyMeshes == 0 || !Singleton<Settings>.I) return;
+            if (!(guesses.Hit(items[body], link, bones, hit) is { } gash)) return;
+            if (HitGuess.Told) Debug.Log($"[Wounds] shown at once link={gash.Link} at=({gash.X:F2},{gash.Y:F2},{gash.Z:F2}) radius={gash.Radius:F3} damage={gash.Damage:F2}");
+            wounds ??= new WoundPainter(skins[0].gameObject, skeleton, template);
+            wounds.Paint(gash, bones, true);
+        }
+
+        internal void Nudge(byte link, Vector3 by, Vector3 inward)
+        {
+            if (Vector3.Dot(by, inward) < 0) by = -by;
+            guesses.Push(link, by);
+        }
+        private uint body;
 
         // Packs and hats that the game lets a player pull off an enemy.
         private readonly List<(uint Id, Transform Shown)> loot = new List<(uint, Transform)>();
@@ -147,6 +166,7 @@ namespace RetubedCoop
                 shape.transform.SetParent(limb.transform, false);
                 var part = shape.AddComponent<EnemyPart>();
                 part.Target = target;
+                part.View = this;
                 part.Link = (byte)i;
                 part.Radius = link.collider.radius;
                 var shove = limb.gameObject.AddComponent<EnemyShove>();
@@ -324,6 +344,7 @@ namespace RetubedCoop
             BotKind = state.BotKind;
             if (initial) CreateBody(state);
             float blend = initial ? 1 : 1 - Mathf.Exp(-Time.unscaledDeltaTime * 70);
+            guesses.Before(bones);
             for (int i = 0; i < bones.Length; i++)
             {
                 PresencePlugin.Move(bones[i], places[i], blend);
@@ -331,6 +352,7 @@ namespace RetubedCoop
                 bones[i].gameObject.SetActive(here);
                 if (limbs[i] && limbs[i].gameObject.activeSelf != here) limbs[i].gameObject.SetActive(here);
             }
+            guesses.After(bones);
             if (initial) initialHead = bones[3].position;
             if ((bones[3].position - initialHead).sqrMagnitude > .0001f) moved = true;
             Walk(state.Dead);

@@ -21,6 +21,8 @@ namespace RetubedCoop
             internal int Capacity;
             // Taken from the gun, so it shoots in a bot's hands like in a player's.
             internal float Speed, Moa, Interval;
+            // Seconds between two pulls of the trigger, for guns that fire one at a time. Zero for an automatic.
+            internal Vector2 Pulls;
             internal FMODUnity.EventReference Shot;
         }
 
@@ -65,6 +67,36 @@ namespace RetubedCoop
         private static List<Arm> big;
         // The same guns with the biggest magazine there is, forty rounds or more. Two that are taped together do not count.
         internal static List<Arm> Big => big ??= Find(40, 250);
+        private static List<Arm> plain;
+        // Plain guns with the cheapest ordinary round there is for them, one shot at a time.
+        internal static List<Arm> Plain => plain ??= FindPlain();
+        private static List<Arm> FindPlain()
+        {
+            var found = new List<Arm>();
+            var all = ItemDb.GetAllItems();
+            foreach (var (name, load, box, pulls) in new[]
+            {
+                ("G17Gen3", "Round_9x19mm_FMJ_115gr", "GPistol_9mm_17rd_Magazine", new Vector2(.4f, 1.1f)),
+                ("Model37_Stakeout", "Round_12GA_1_75_No4Buck", null, new Vector2(1.1f, 2)),
+                ("HPoint380", "Round_380ACP_FMJ_95gr", "HPoint380_Magazine_8rd", new Vector2(.5f, 1.3f)),
+                ("PPC", "Round_32ACP_FMJ_71gr", "PPC_Magazine", new Vector2(.4f, 1)),
+            })
+            {
+                ItemDef Named(string wanted) => all.FirstOrDefault(i => i && i.name == wanted);
+                var gun = Named(name);
+                var round = Named(load);
+                var mag = box == null ? null : Named(box);
+                if (!gun || !round || box != null && !mag) { Debug.LogWarning($"[Bots] The game has no {name} with {load} anymore."); continue; }
+                var shot = round.GetProperty<ItemRoundDef>();
+                // A tube holds as many as fit one behind the other.
+                int holds = mag ? (int)mag.GetProperty<ItemRoundContainerDef>().Capacity : Mathf.Clamp((int)(gun.GetProperty<ItemFirearmDef>().Capacity / Mathf.Max(1, shot.LoadedLength)), 1, 8);
+                var arm = new Arm { Gun = gun, Mag = mag, Round = shot, Capacity = holds, Pulls = pulls };
+                Measure(arm);
+                found.Add(arm);
+            }
+            Debug.Log("[Bots] Plain guns: " + string.Join(", ", found.Select(a => FormattableString.Invariant($"{a.Gun.name} {a.Capacity} {a.Round.Item.name} speed={a.Speed:F0} moa={a.Moa:F1} pellets={a.Round.NumProjectiles}"))));
+            return found;
+        }
         private static List<Arm> Find(int least = 15, int most = 50)
         {
             var found = new List<Arm>();
@@ -132,7 +164,7 @@ namespace RetubedCoop
         // Who has two guns holds each with one hand.
         internal static Figure Build(ItemDef item, Transform parent, bool twin = false, bool left = false)
         {
-            var arm = (twin ? Big : Arms).FirstOrDefault(a => a.Gun == item);
+            var arm = twin ? Big.FirstOrDefault(a => a.Gun == item) : Arms.FirstOrDefault(a => a.Gun == item) ?? Plain.FirstOrDefault(a => a.Gun == item);
             if (arm == null) return null;
             var made = new Figure { Root = Child(parent, "Bot gun " + item.name), Shot = arm.Shot };
             var gun = made.Open(item).GetComponentInChildren<FirearmBase>(true);
@@ -141,7 +173,7 @@ namespace RetubedCoop
             made.Muzzle = gun.transform.InverseTransformPoint(barrel.position);
             made.MuzzleTurn = Quaternion.Inverse(gun.transform.rotation) * barrel.rotation;
             var well = gun.GetComponentInChildren<MagazineWell>(true);
-            if (well)
+            if (well && arm.Mag)
             {
                 var seat = well.GetMagazinePose(1);
                 var mag = Child(made.Root, "Magazine");

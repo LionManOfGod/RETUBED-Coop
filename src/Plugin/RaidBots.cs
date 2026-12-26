@@ -135,7 +135,7 @@ namespace RetubedCoop
                 var at = start + Quaternion.Euler(0, i * 360f / count, 0) * Vector3.forward * .9f;
                 if (NavMesh.SamplePosition(at, out var floor, 3, NavMesh.AllAreas)) at = floor.position;
                 bool twin = style.Each[i - 1].Twin;
-                var arms = (twin ? BotGear.Big : BotGear.Arms).Where(a => style.Each[i - 1].Guns.Contains(a.Gun.name)).ToArray();
+                var arms = (twin ? BotGear.Big : BotGear.Arms.Concat(BotGear.Plain)).Where(a => style.Each[i - 1].Guns.Contains(a.Gun.name)).ToArray();
                 if (arms.Length == 0) arms = BotGear.Arms.Take(8).ToArray();
                 Members.Add(Spawn(i, at, arms[random.Next(arms.Length)]));
             }
@@ -225,7 +225,9 @@ namespace RetubedCoop
             var held = hold.Held = thing.GetComponent<SosigHoldable>();
             var gun = held.Gun;
             var arm = bot.Arm;
-            gun.fireMode = SosigGun.FireMode.Auto;
+            bool one = arm.Pulls.y > 0;
+            gun.fireMode = one ? SosigGun.FireMode.SemiAuto : SosigGun.FireMode.Auto;
+            if (one) { gun.semiAutoFireTimeRange = arm.Pulls; gun.semiAutoMinFireTime = arm.Pulls.x; }
             gun.fullAutoFireTime = arm.Interval;
             // A Timmy holds the trigger down and often empties the magazine.
             gun.fullAutoBurstLengthRange = new Vector2Int(Mathf.Min(bot.Temper.Burst.x, arm.Capacity), Mathf.Min(bot.Temper.Burst.y, arm.Capacity));
@@ -312,10 +314,11 @@ namespace RetubedCoop
             hold.Figure = null;
             Object.Destroy(held.gameObject);
             hold.Dropped = Items.SpawnItem(bot.Arm.Gun, at.position, at.rotation);
-            var mag = Items.SpawnItem(bot.Arm.Mag, at.position, at.rotation).GetComponent<Magazine>();
+            // A tube is part of the gun.
+            var mag = bot.Arm.Mag ? Items.SpawnItem(bot.Arm.Mag, at.position, at.rotation).GetComponent<Magazine>() : Tube(hold.Dropped);
             // One of them is in the chamber, as after any shot. Open bolts keep it in the magazine.
             var real = hold.Dropped.GetComponentInChildren<FirearmBase>();
-            real.SetFiringMode(Footlong.FirearmModules.FireControlGroup.SelectorPositionType.FullAuto);
+            if (bot.Arm.Pulls.y == 0) real.SetFiringMode(Footlong.FirearmModules.FireControlGroup.SelectorPositionType.FullAuto);
             int left = rounds;
             if (left > 0 && real is SelfLoadingFirearm self && self.GetBreechFromBarrelIndex(0)?.HasFixedFiringPin == false && !self.GetBarrel(0).chamber.Loaded())
             {
@@ -323,16 +326,21 @@ namespace RetubedCoop
                 self.SetHammerCocked(true);
                 left--;
             }
-            if (left > 0) mag.LoadWithRound(bot.Arm.Round.Item, left);
-            var well = real.GetMagazineWell(0);
-            bool seated = well && well.TryInsertMagazine(mag, 1, true);
+            if (left > 0 && mag) mag.LoadWithRound(bot.Arm.Round.Item, left);
+            // What a gun has in its chamber never comes on top of what he had left.
+            int inside = real.GetBarrel(0).chamber.LoadedRound() is { } first && !first.fired ? 1 : 0, tube = mag ? mag.RoundCount() : 0;
+            if (mag && !bot.Arm.Mag) while (mag.RoundCount() > Mathf.Max(0, rounds - inside)) mag.RemoveRound(0);
+            var well = bot.Arm.Mag ? real.GetMagazineWell(0) : null;
+            bool seated = !bot.Arm.Mag || well && well.TryInsertMagazine(mag, 1, true);
             hold.DroppedAt = Time.timeSinceLevelLoad;
             Drops++;
             if (bot.Alive) BotVoice.Say(bot, "lost-gun");
             Share?.Invoke(hold.Dropped.GetComponent<Interactable>());
             if (!seated) Share?.Invoke(mag.GetComponent<Interactable>());
-            Debug.Log($"[Bots] {bot.Name} dropped {bot.Arm.Gun.name}, rounds={rounds} loaded={mag.RoundCount()} seated={seated}.");
+            Debug.Log($"[Bots] {bot.Name} dropped {bot.Arm.Gun.name}, rounds={rounds} loaded={(mag ? mag.RoundCount() : -1)} of {tube}, chamber={inside} seated={seated}.");
         }
+
+        internal static Magazine Tube(GameObject gun) => gun.GetComponentInChildren<FirearmBase>().GetInternalMagazines().FirstOrDefault(m => m?.Magazine)?.Magazine;
 
         private void Hands(Bot bot, float now)
         {
@@ -360,21 +368,22 @@ namespace RetubedCoop
             var item = SharedItems.Primary(hold.Dropped.GetComponent<Interactable>());
             if (!hold.Dropped.activeInHierarchy || item.IsBeingHeld || hold.Dropped.TryGetComponent<Storable>(out var kept) && kept.IsInStorage) { hold.Dropped = null; return; }
             var at = hold.Dropped.transform.position;
-            if ((at - bot.Body.transform.position).magnitude > 1.6f)
+            // On a shelf or under something: after a while he stretches for it.
+            if ((at - bot.Body.transform.position).magnitude > (now > hold.DroppedAt + 15 ? 3 : 1.6f))
             {
                 if (NavMesh.SamplePosition(at, out var floor, 2, NavMesh.AllAreas)) { bot.Mind.Goal = floor.position; bot.Mind.Walk = false; }
                 return;
             }
             if (!(hold == bot.Main ? bot.Body.hands.DominantHand : bot.Body.hands.NonDominantHand).Available) return;
-            var mag = hold.Dropped.GetComponentInChildren<FirearmBase>().GetMagazineWell(0)?.CurrentMagazine;
+            var mag = bot.Arm.Mag ? hold.Dropped.GetComponentInChildren<FirearmBase>().GetMagazineWell(0)?.CurrentMagazine : Tube(hold.Dropped);
             int rounds = mag ? mag.RoundCount() : 0;
             if (hold.Dropped.GetComponentInChildren<FirearmBase>().GetBarrel(0).chamber.LoadedRound() is { } chambered && !chambered.fired) rounds++;
-            if (mag) Object.Destroy(mag.gameObject);
+            if (mag && bot.Arm.Mag) Object.Destroy(mag.gameObject);
             Object.Destroy(hold.Dropped);
             hold.Dropped = null;
             Regrabs++;
             Arm(bot, hold, rounds, false);
-            Debug.Log($"[Bots] {bot.Name} has the gun back.");
+            Debug.Log($"[Bots] {bot.Name} has the gun back with {rounds} rounds.");
         }
 
         internal void Mark(Entity by, int victimSquad)

@@ -107,6 +107,68 @@ static partial class Program
         host.Pump(2020);
         Check(heard.Seen > 1800 && heard.Seen < 2000 && Math.Abs(seenBody[3].X - heard.Seen * .004f) < .01f, $"the host knows what the guest saw: {heard.Seen} {seenBody[3].X}");
         Console.WriteLine("PASS even movement, shots at what was seen and slower news of still things");
+        GuestShootsGuest();
+    }
+
+    // Three players. Another guest runs sideways at 4 m/s, 10 m away, and the shooter aims right at what it sees.
+    static void GuestShootsGuest()
+    {
+        var bind = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0);
+        var key = Guid.NewGuid();
+        using var host = new PoseSession(key, 9, bind);
+        using var shooter = new PoseSession(key, 9, bind, host.LocalEndpoint);
+        using var runner = new PoseSession(key, 9, bind, host.LocalEndpoint);
+        ShotRequest heard = default;
+        host.ShotReceived += shot => heard = shot;
+        PoseFrame At(uint i, uint time, TrackedPose head) => new PoseFrame(i, time, head, head, head);
+        var drawn = new TrackedPose[7];
+        TrackedPose onHost = default, onScreen = default;
+        for (uint i = 1; i <= 40; i++)
+        {
+            long time = i * 33;
+            runner.Publish(At(i, runner.PacketTime(time + 9000), Spot(time * .004f, 1.6f, 10)));
+            shooter.Publish(At(i, shooter.PacketTime(time + 5000), Spot(0, 1.6f, 0)));
+            host.Publish(At(i, host.PacketTime(time), Spot(-time * .004f, 1.6f, 10)));
+            System.Threading.Thread.Sleep(3);
+            host.Pump(time);
+            host.Flush();
+            foreach (var pair in host.Tracks) if (pair.Value.Show(time, drawn) && pair.Key == runner.LocalId) onHost = drawn[0];
+            System.Threading.Thread.Sleep(3);
+            shooter.Pump(time + 5060);
+            foreach (var pair in shooter.Tracks) if (pair.Value.Show(time + 5060, drawn) && pair.Key == runner.LocalId) onScreen = drawn[0];
+        }
+        Check(shooter.Tracks.Count == 2 && onScreen.X > 3 && onScreen.X < 40 * 33 * .004f, "one guest sees the other run");
+        // The drawn body glides a little behind its place.
+        const float glide = PoseSession.Glide * .004f;
+        Check(shooter.RequestShot(1, 2, Spot(onScreen.X - glide, 1.6f, 0), 40 * 33 + 5061), "guest fires at the other guest");
+        System.Threading.Thread.Sleep(5);
+        // The shot is on its way for a while, and the runner goes on.
+        for (uint i = 41; i <= 44; i++)
+        {
+            long time = i * 33;
+            runner.Publish(At(i, runner.PacketTime(time + 9000), Spot(time * .004f, 1.6f, 10)));
+            System.Threading.Thread.Sleep(3);
+            host.Pump(time);
+            foreach (var pair in host.Tracks) if (pair.Value.Show(time, drawn) && pair.Key == runner.LocalId) onHost = drawn[0];
+        }
+        Check(heard.Aimed == runner.LocalId, "the host knows who was meant");
+        var body = new TrackedPose[4];
+        Check(float.IsInfinity(Rewind.MissPlayer(heard.Muzzle, 0, 0, 1, onHost, body, out _)), $"it would miss: {onScreen.X} {onHost.X}");
+        var by = host.AimShift(heard, onHost, out float along);
+        Check(Math.Abs(along - 10) < .01f && Rewind.MissPlayer(Spot(heard.Muzzle.X + by.X, 1.6f, 0), 0, 0, 1, onHost, body, out _) < .03f, $"it hits now: {by.X}");
+        // The host runs the other way.
+        TrackedPose hostThere = default;
+        foreach (var pair in shooter.Tracks) if (pair.Key == host.LocalId) hostThere = pair.Value.ShownHead;
+        Check(shooter.RequestShot(1, 2, Spot(hostThere.X + glide, 1.6f, 0), 40 * 33 + 5062), "guest fires at the host");
+        System.Threading.Thread.Sleep(5);
+        host.Pump(45 * 33);
+        by = host.AimShift(heard, Spot(-40 * 33 * .004f, 1.6f, 10), out along);
+        Check(heard.Aimed == host.LocalId && Math.Abs(heard.Muzzle.X + by.X + 40 * 33 * .004f) < .03f, "a shot at the running host hits too");
+        Check(shooter.RequestShot(1, 2, Spot(50, 1.6f, 0), 40 * 33 + 5063), "guest fires at nobody");
+        System.Threading.Thread.Sleep(5);
+        host.Pump(46 * 33);
+        Check(heard.Aimed == 0 && host.AimShift(heard, onHost, out along) == default, "no help for a shot at nobody");
+        Console.WriteLine("PASS a guest hits another running guest and the running host");
     }
 
     static void SmallPoses()

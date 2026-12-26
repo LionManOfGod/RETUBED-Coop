@@ -26,6 +26,9 @@ namespace RetubedCoop
             if (raidTrial == "runs") { UpdateRunTrial(now); return; }
             if (raidTrial == "solo") return;
             if (raidTrial == "sounds") { UpdateSoundTrial(now); return; }
+            if (raidTrial == "trio") { UpdateTrioTrial(now); return; }
+            if (raidTrial == "triohub") { UpdateTrioHubTrial(); return; }
+            if (raidTrial == "timmys") { UpdateTimmyTrial(now); return; }
             if (raidTrial == "goals") { UpdateGoalTrial(now); return; }
             if (guest && enemies != null) WoundsInTrial();
             raidFrames++;

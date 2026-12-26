@@ -105,6 +105,7 @@ namespace RetubedCoop
 
         void IGetHit.OnHit(in HitSummary hit)
         {
+            if (HitGuess.Told) Debug.Log($"[Shot] hit {name} hits={hit.Hits.Length} active={owner.Active} from={hit.Source.Source.entity} t={Time.fixedTime:F3}");
             if (!owner.Active || hit.Hits.Length == 0) return;
             var source = hit.Source.Source.entity;
             if (source == owner.Id) return;

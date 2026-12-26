@@ -68,16 +68,16 @@ namespace RetubedCoop
                 {
                     // Thinks he is in charge, until something moves.
                     new Temper(4, 3, 3, 2, 2, 2, 2, 3.5f, 8, 30, .3f, .8f, 3, 5)
-                        { Guns = new[] { "SterlingMk7", "Vz61Skorpion" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigBackpack_RifleBagLong" } },
+                        { Guns = new[] { "G17Gen3" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigBackpack_RifleBagLong" } },
                     // Cheerful. Hits nothing, but nothing gets him down for long.
                     new Temper(5, 2, 2, 3, 1, 5, 4, 4.5f, 6, 20, .3f, .9f, 4, 2)
-                        { Guns = new[] { "SterlingMk7", "Vz61Skorpion" }, Wears = new[] { "SosigHeadwear_BaseballCap_Yellow", "SosigBackpack_FoodBag" } },
+                        { Guns = new[] { "Model37_Stakeout" }, Wears = new[] { "SosigHeadwear_BaseballCap_Yellow", "SosigBackpack_FoodBag" } },
                     // His feet hurt, so he is slow, and every scratch is a drama. Too lazy to let go of the trigger.
                     new Temper(2, 4, 2, 1, 2, 1, 3, 3.5f, 15, 50, .6f, 1.4f, 1, 4)
-                        { Guns = new[] { "AKM", "AK74" }, Wears = new[] { "SosigHeadwear_HardHat", "SosigBackpack_WorkPack" } },
+                        { Guns = new[] { "HPoint380" }, Wears = new[] { "SosigHeadwear_HardHat", "SosigBackpack_WorkPack" } },
                     // Hears everything, shoots at all of it and runs the furthest.
                     new Temper(7, 1, 8, 7, 1, 1, 1, 5, 20, 50, .2f, .5f, 4.5f, 8)
-                        { Guns = new[] { "Vz68Skorpion", "Vz61Skorpion" }, Wears = new[] { "SosigHeadwear_LightEyepro", "SosigBackpack_HSling" } },
+                        { Guns = new[] { "PPC" }, Wears = new[] { "SosigHeadwear_LightEyepro", "SosigBackpack_HSling" } },
                 } },
             new Style { Name = "Warden", Shirt = "wardens", Least = 3, Most = 3, Door = 2, Gap = 1.2f,
                 Quiet = true,

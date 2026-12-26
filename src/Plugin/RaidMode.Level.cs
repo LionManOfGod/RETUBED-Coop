@@ -135,7 +135,7 @@ namespace RetubedCoop
             PlayerView.WarmRaid();
             LockCaptives();
             // A guest would open every gun at the first bot it sees.
-            if (guest) Debug.Log($"[Bots] Knows {BotGear.Arms.Count} and {BotGear.Big.Count} guns.");
+            if (guest) Debug.Log($"[Bots] Knows {BotGear.Arms.Count}, {BotGear.Big.Count} and {BotGear.Plain.Count} guns.");
             var random = new System.Random(unchecked(seed ^ 0x424f5353));
             var rooms = BossPart.Plan.rooms.Where(r => r.instance && r != HiddenRoom && r != BossRoom && r != BossPart.Start && !IsCaptive(r)).OrderBy(_ => random.Next()).Take(6).ToArray();
             LevelLayoutUtils.SpawnSquad(boss, patrol, LevelLayoutUtils.GetPatrolRouteThroughRooms(rooms, whole, 3, random.Next()), random.Next());

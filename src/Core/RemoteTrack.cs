@@ -279,7 +279,25 @@ namespace RetubedCoop
         private readonly Playback clock = new Playback();
         private readonly Motion motion = new Motion(7);
         internal double ShownDelay => clock.Delay;
-        internal bool Show(double now, TrackedPose[] into) => motion.Sample(clock.At(now), into);
+        internal bool Show(double now, TrackedPose[] into)
+        {
+            if (!motion.Sample(clock.At(now), into)) return false;
+            ShownHead = into[0];
+            return true;
+        }
+        // What this computer drew last, and when that was on the other player's own clock. 0 before that.
+        internal TrackedPose ShownHead { get; private set; }
+        internal uint ShownAt => clock.Shown;
+
+        private readonly TrackedPose[] then = new TrackedPose[7];
+        // Host: where this player's head was at that moment of their clock.
+        internal bool HeadAt(uint stamp, out TrackedPose head)
+        {
+            head = default;
+            if (!Initialized || unchecked((int)(Latest.TimeMilliseconds - stamp)) > Rewind.Oldest || !motion.Sample(clock.Time(stamp), then)) return false;
+            head = then[0];
+            return true;
+        }
 
         public bool Expired(long now) => Initialized && now - ReceivedAt >= TimeoutMs;
 

@@ -16,6 +16,9 @@ namespace RetubedCoop
         // The moment on the sender's clock that was last shown. 0 before that.
         internal uint Shown => started && asked > 0 ? unchecked(last + (uint)(int)(shown - newest)) : 0;
 
+        // The same moment as this stamp, on the clock that Observe answers with.
+        internal long Time(uint stamp) => newest + unchecked((int)(stamp - last));
+
         internal long Observe(uint stamp, double now)
         {
             int step = started ? unchecked((int)(stamp - last)) : 0;
@@ -183,6 +186,13 @@ namespace RetubedCoop
                     along = t;
                 }
             return best <= Close ? best : float.PositiveInfinity;
+        }
+
+        // A player is a line from the head down to the knees.
+        internal static float MissPlayer(TrackedPose from, float dx, float dy, float dz, TrackedPose head, TrackedPose[] body, out float along)
+        {
+            for (int i = 0; i < body.Length; i++) body[i] = new TrackedPose(head.X, head.Y - .35f * i, head.Z, head.Qx, head.Qy, head.Qz, head.Qw);
+            return Miss(from, dx, dy, dz, body, out _, out along);
         }
 
         // The sideways part of the way from then to now.

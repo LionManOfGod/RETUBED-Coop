@@ -37,10 +37,11 @@ namespace RetubedCoop
         }
     }
 
-    // A guest submits a muzzle pose, never a victim, damage value or velocity.
+    // A guest submits a muzzle pose, never a damage value or velocity. The aimed player only tells
+    // the host whose movement since then to make up for. It is no hit.
     public readonly struct ShotRequest
     {
-        public const int Size = 110;
+        public const int Size = 120;
         public const int MaxProjectiles = 91;
         public const int Maximum = Size + 12 * (MaxProjectiles - 1);
         public readonly byte Barrel;
@@ -56,12 +57,20 @@ namespace RetubedCoop
         public readonly uint Round;
         // The host's clock at the moment the guest was looking at. 0: it saw no enemy.
         public readonly uint Seen;
+        // The player in the line of fire, and the moment of that player's own clock the shooter was looking at.
+        // Only its low half travels, so that the largest shell still fits into one packet.
+        public readonly ulong Aimed;
+        private readonly ushort aimedAt;
+        // The moment nearest to what that player last sent.
+        internal uint AimedAt(uint latest) => unchecked(latest - (uint)(short)(ushort)(latest - aimedAt));
         public readonly TrackedPose Muzzle;
         public readonly ShotModifiers Modifiers;
 
         public ShotRequest(ulong player, uint sequence, uint time, uint weapon, uint round, TrackedPose muzzle, ShotModifiers modifiers = default,
-            byte barrel = 0, PelletDirection[] additional = null, uint token = 0, uint healthRevision = 0, uint generation = 0, uint seen = 0)
+            byte barrel = 0, PelletDirection[] additional = null, uint token = 0, uint healthRevision = 0, uint generation = 0, uint seen = 0, ulong aimed = 0, uint aimedAt = 0)
         {
+            Aimed = aimed;
+            this.aimedAt = unchecked((ushort)aimedAt);
             Seen = seen;
             Player = player;
             Sequence = sequence;
@@ -103,6 +112,10 @@ namespace RetubedCoop
             PosePacket.Write(buffer, 98, Token | (Generation << 11));
             PosePacket.Write(buffer, 102, HealthRevision);
             PosePacket.Write(buffer, 106, Seen);
+            PosePacket.Write(buffer, 110, (uint)Aimed);
+            PosePacket.Write(buffer, 114, (uint)(Aimed >> 32));
+            buffer[118] = (byte)aimedAt;
+            buffer[119] = (byte)(aimedAt >> 8);
             for (int i = 0; i < Count - 1; i++)
             {
                 int at = Size + 12*i;
@@ -126,7 +139,8 @@ namespace RetubedCoop
                 PosePacket.Read(buffer, 40), PosePacket.Read(buffer, 44), PosePacket.ReadPose(buffer, 48),
                 new ShotModifiers(PosePacket.ReadFloat(buffer, 76), PosePacket.Read(buffer, 80),
                     PosePacket.Read(buffer, 84), PosePacket.Read(buffer, 88), PosePacket.Read(buffer, 92)), buffer[96], directions,
-                PosePacket.Read(buffer, 98) & 2047u, PosePacket.Read(buffer, 102), PosePacket.Read(buffer, 98) >> 11, PosePacket.Read(buffer, 106));
+                PosePacket.Read(buffer, 98) & 2047u, PosePacket.Read(buffer, 102), PosePacket.Read(buffer, 98) >> 11, PosePacket.Read(buffer, 106),
+                PosePacket.Read(buffer, 110) | (ulong)PosePacket.Read(buffer, 114) << 32, (uint)(buffer[118] | buffer[119] << 8));
             return shot.Valid;
         }
     }

@@ -211,7 +211,7 @@ namespace RetubedCoop
                 var aim = Vector3.Cross(way.normalized, Vector3.up);
                 var from = old - aim * 3;
                 if (Physics.Linecast(from, from + way, Physics.DefaultRaycastLayers & ~(1 << 11 | 1 << HeldSolid.Layer), QueryTriggerInteraction.Ignore)) continue;
-                var shift = Shift(new TrackedPose(from.x, from.y, from.z, 0, 0, 0, 1), aim, (uint)(time - 200));
+                var shift = Shift(new TrackedPose(from.x, from.y, from.z, 0, 0, 0, 1), aim, (uint)(time - 200), out _);
                 float missed = way.magnitude, misses = Vector3.ProjectOnPlane(entry.Key.body.links[1].transform.position - from - shift, aim).magnitude;
                 Debug.Log($"[OwnTrial] {(misses < missed * .4f ? "PASS" : "FAIL")} a late shot at a running enemy: {missed:F2} m beside it became {misses:F2} m.");
                 return true;
@@ -222,13 +222,13 @@ namespace RetubedCoop
         internal static int Moved { get; private set; }
 
         // Host: how far to move a guest's shot, because the enemy it aimed at has gone on since.
-        internal Vector3 Shift(TrackedPose muzzle, Vector3 way, uint seen)
+        internal Vector3 Shift(TrackedPose muzzle, Vector3 way, uint seen, out float near)
         {
+            near = float.PositiveInfinity;
             int age = unchecked((int)((uint)time - seen));
             if (seen == 0 || age <= 0 || age > Rewind.Oldest) return Vector3.zero;
             Sosig target = null;
             int link = 0;
-            float near = float.PositiveInfinity;
             var from = default(TrackedPose);
             foreach (var entry in sources)
             {
@@ -243,10 +243,16 @@ namespace RetubedCoop
             if (!target || !target.body.links[link]) return Vector3.zero;
             var (x, y, z) = Rewind.Shift(from, PresencePlugin.Capture(target.body.links[link].transform), way.x, way.y, way.z);
             var shift = new Vector3(x, y, z);
-            var start = new Vector3(muzzle.X, muzzle.Y, muzzle.Z);
-            if (shift.sqrMagnitude < .0004f || Physics.Linecast(start, start + shift, Physics.DefaultRaycastLayers & ~(1 << 11 | 1 << HeldSolid.Layer), QueryTriggerInteraction.Ignore)) return Vector3.zero;
+            if (!Free(muzzle, shift)) return Vector3.zero;
             Moved++;
             return shift;
+        }
+
+        // A gun is never moved through a wall.
+        internal static bool Free(TrackedPose muzzle, Vector3 shift)
+        {
+            var start = new Vector3(muzzle.X, muzzle.Y, muzzle.Z);
+            return shift.sqrMagnitude >= .0004f && !Physics.Linecast(start, start + shift, Physics.DefaultRaycastLayers & ~(1 << 11 | 1 << HeldSolid.Layer), QueryTriggerInteraction.Ignore);
         }
 
         public void Update(long now)

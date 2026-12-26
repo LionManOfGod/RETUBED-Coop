@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Footlong;
 using Footlong.AI;
+using Footlong.Ballistics;
 using Footlong.Content;
 using Footlong.Serialization;
 using UnityEngine;
@@ -10,7 +11,7 @@ namespace RetubedCoop
 {
     // Guest: one limb of an enemy that lives in the host's game. The guest's own fists
     // and weapons hit it with the game's physics, and the host is told what landed.
-    internal sealed class EnemyPart : MonoBehaviour, IGetBluntHit, ICuttable
+    internal sealed class EnemyPart : MonoBehaviour, IGetHit, IGetBluntHit, ICuttable
     {
         internal static Func<Strike, bool> Report;
         internal static CombatItems Items;
@@ -20,7 +21,22 @@ namespace RetubedCoop
         internal float Radius;
         private readonly CutLog cuts = new CutLog();
 
-        public void BluntHit(BluntHitSummary hit) => ReportBlunt(Target, Link, hit);
+        internal EnemyView View;
+
+        // Only this player's own bullets fly here, but a grenade's splinters may come from anybody.
+        public void OnHit(in HitSummary hit)
+        {
+            var player = Singleton<Player>.I;
+            if (View == null || !player || hit.Source.Source.entity != player.AIEntity) return;
+            try { View.Guess(Link, hit); }
+            catch (Exception error) { Debug.LogWarning("[Wounds] Could not show a hit. " + error); View = null; }
+        }
+
+        public void BluntHit(BluntHitSummary hit)
+        {
+            View?.Nudge(Link, -hit.normal * Mathf.Clamp(hit.strength * .004f, 0, .05f), transform.position - hit.position);
+            ReportBlunt(Target, Link, hit);
+        }
         public void StartCut(MeleeBlade.Cut cut) => cuts.Start(cut, Target, Link);
         public void UpdateCut(MeleeBlade.Cut cut) => cuts.Update(cut, Target, Link, transform, Radius);
         public void EndCut(MeleeBlade.Cut cut) => cuts.End(cut, Target, Link);

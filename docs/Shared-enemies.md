@@ -1,67 +1,42 @@
-# Enemies run by the nearest player
+# Enemies in co-op: who runs them, and how a guest's hit feels
 
-Status 2026-12-26: a design. Nothing of it is built. Asked for by the owner: guests run the enemies near them, as in the
-BONELAB mod Fusion, and enemies must not jump quickly from one computer to another.
+Asked for by the owner: guests handle the enemies near them, as in the BONELAB mod Fusion, better than Fusion, and enemies
+must not jump quickly from one computer to another. Three studies on 2026-12-26: other games and mods, handing over in theory, and this
+code. This replaces the first draft.
 
-## Today
+## What the studies say
 
-The host runs every enemy. Guests see copies (`EnemyView`) and report hits (`StrikeHost`). A guest's shot travels to the host and the
-reaction travels back. When everybody splits up, the host's computer carries every fight.
+- **Nobody calm uses "the nearest player".** Fusion gives an enemy to whoever hit or grabbed it last, with no waiting time and no numbers.
+  It jumps. MTA, Valheim and Skyrim Together keep the runner until it leaves the area. Skyrim Together numbers every change.
+- **Guests only reach each other through the host.** If guest A runs an enemy, guest B's hits go B, host, A, host, B: twice as far as
+  today. With `w` as A's share of the fight and `R` as A's round trip, everybody together gains `R x (2w - 1)`. Handing over only helps
+  while one guest does clearly more than half of the fighting. In a shared fight it makes things worse for the others.
+- **The delay a guest notices is its own hit.** Wound and blood come after a round trip, a stagger 60 to 190 ms later still.
+- **The game cannot save a living enemy.** `Sosig.SaveState` returns nothing. A handover has to rebuild one from private fields.
+- **Other players exist for enemies only on the host.** An enemy run by a guest would see and hurt only that guest until every guest's
+  game has stand-ins for the others.
 
-## What Fusion does
+## Decision
 
-Read in its public source (MIT licence, `Lakatrazz/BONELAB-Fusion`, 2026-11). Ideas only, no code copied.
+1. **The guest shows its own hits at once, the host stays the runner.** `HitGuess`. No enemy ever changes hands, so none can jump, and it
+   helps in shared fights as well as alone. Never guessed: health, a lost limb, a death.
+2. **The host makes up for the delay** for shots at enemies (since 0.2x) and at players (`PoseSession.AimShift`), also between two guests.
+3. **No resting of far patrols in normal levels.** Nobody has measured a gain, and a guard who rests does not come when others call. Raids
+   already do it (90 m, and awake again at 80 m). Measure a real slow session first.
+4. **No handover.** A guest's hit shows 133 to 178 ms sooner than the host's answer, which was the part a guest notices. The rules below stay
+   in case that is ever not enough.
 
-- Every computer has the real enemy. Only its owner moves it. The others pull their copy toward the received pose with its muscles off.
-- A player takes ownership by grabbing it, by hitting it, or when it wakes up near them while it sleeps for its owner.
-- The server passes each request on to everybody without judging it, so the last request wins.
+Checked 2026-12-26 with three games on one PC, 35 ms and 1 % loss (`-Raid trio`, `-Raid triohub`).
 
-Two players who hit the same enemy by turns therefore pass it back and forth. There is no waiting time, no comparison and no numbering
-of owners, and members of a group can end up on different computers.
+## Rules for a handover, if it is ever built
 
-## Our rules
-
-**Runner**: the computer that runs an enemy. **Host**: decides who the runner is. Nobody takes an enemy by themselves.
-
-1. **Groups move together.** A squad, or guards within 20 m of each other that fight the same players, always have one runner.
-2. **Clearly closer, for a while.** A player takes over when they are at least 15 m closer than the runner and at no more than two
-   thirds of the runner's distance, for 3 seconds without a break. Between the two limits nothing changes.
-3. **A fixed term.** After a change the group stays for 10 seconds. Each further change within a minute doubles that, up to 60.
-4. **Never in the middle of something.** Not during a burst, a throw, a melee swing, a fall, or while anybody holds or stabs it.
-5. **Hitting is not taking.** Shots by somebody else go to the runner, as they go to the host today.
-6. **A lost runner is replaced at once.** Silent for a second, dead, extracted, loading or gone: the host takes the group back from the last full state.
-7. **A slow computer is left alone.** Below 60 frames a second it gets no more. Each guest has a limit, and the host can turn it all off.
-8. **Not in raids with enemies in the room.** Whoever runs an enemy could cheat with it, and it would react faster to its runner.
-   There the host keeps everything.
-
-Rules 1 to 3 together mean at most one change per group in 10 seconds, however the players move.
-
-## Handing over without a jump
-
-1. The host asks the new runner to prepare and sends the full state: body, health, wounds, lost limbs, clothes, gun, rounds, team, what it
-   does, whom it saw and where.
-2. The new runner builds the real enemy, invisible and asleep, and says it is ready. The old one still runs it.
-3. The host names a moment a little ahead. At that moment the old runner sends the last state and stops, and the new one starts from it.
-4. Each turn has a number, and every message about the enemy carries it. Messages from an older turn are ignored, so two computers never
-   move one enemy.
-5. Not ready within 3 seconds: called off. The old runner never stopped, so nobody notices.
-
-## What stays with the host
-
-Players' health, deaths, loot, money, orders, spawning and who is in which squad. The runner reports a kill once, and the host settles it.
-
-## Order of work
-
-Each step has a trial with three copies before the next begins. Until the last one passes, it stays off by default.
-
-1. Turn numbers and the decision rules as plain code with unit tests: players who pace back and forth on the border, leave, or freeze.
-2. The full state of one guard, saved and restored on the same computer.
-3. One guard handed to a guest and back. Compare how long a hit takes to show, with 100 ms of delay added.
-4. Shots and grenades of a guest-run guard against the host and another guest.
-5. All guards and the infected, then the squads with their goals.
-6. A runner that crashes in the middle of a fight. Then the cost on both computers.
-
-## Not known yet
-
-- Whether everything an enemy remembers can be restored. If not, it looks around for a moment after a change.
-- How long building the real enemy stops a guest's picture. `Heavy` already spreads such work over frames.
+- The host alone decides. Each group (squad, or enemies that fight the same players) has a turn number, and every message about it carries it.
+- By share of the fight, not by distance: a guest gets a group at 70 % or more for 1.5 s with at least 25 ms to gain. Back to the host below
+  40 % for 3 s. At least 6 s with one runner, and not back to the last one within 15 s. Never from guest to guest directly.
+- Never during a burst, throw, swing, fall, stagger or while somebody holds it. Hitting is not taking.
+- Prepare, ready, stop with a last state, grant, active. The one who is not ready is skipped. Silent for 1.5 s: the host takes over.
+- Each hit has a number and is addressed to the enemy, not to its runner. The host sends it again until a stored state contains it.
+- Death and lost limbs only go one way. Skyrim Together had enemies come back to life and multiply without this.
+- Existence, death, loot, money, orders and squads stay with the host. Never in raids with enemies in the room.
+- First proof: save, destroy and rebuild one guard on one computer, with health, joints, rounds, loot and target, and no kill counted. If
+  that fails, stop there.

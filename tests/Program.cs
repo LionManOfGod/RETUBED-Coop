@@ -513,6 +513,9 @@ static partial class Program
         var window = new ShotWindow();
         ShotRequest Shot(uint sequence, uint time = 50) =>
             new ShotRequest(1, sequence, time, 101, 202, frame.RightHand);
+        foreach (uint latest in new[] { 5u, 70000u, uint.MaxValue - 3 })
+            foreach (int late in new[] { -40, 0, 180, 20000 })
+                Check(new ShotRequest(1, 2, 3, 4, 5, frame.RightHand, aimed: 6, aimedAt: unchecked(latest - (uint)late)).AimedAt(latest) == unchecked(latest - (uint)late), "the moment of the aim");
         Check(window.Admit(Shot(uint.MaxValue - 1), frame, 1) &&
               window.Admit(Shot(0), frame, 2) && window.Admit(Shot(uint.MaxValue), frame, 3),
               "reordered rollover");

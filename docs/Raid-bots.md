@@ -66,7 +66,7 @@ Stalker are the owner's; the other squads are proposals by Claude. The shirts we
 
 | Squad | Size | Look | Guns | How they fight |
 | --- | --- | --- | --- | --- |
-| **Timmies** | 3 or 4 | Yellow caps and hard hats, no vest, small sling packs | Any full-auto, frangible | See below |
+| **Timmies** | 3 or 4 | Yellow caps and hard hats, no vest, small sling packs | Pistols and a pump shotgun with the cheapest ordinary rounds | See below |
 | Wardens | 3 | All dark, medium helmets with eye protection, racks | Rifles, one marksman | Slow and quiet. One watches the long hallway, two move |
 | Breakers | 3 | Gas masks, work packs | Shotguns, SMGs | Fast through a door together, one goes around |
 | Magpies | 2 | Green caps, big rifle bags | Whatever they found | Avoid fights, loot, leave early |
@@ -92,10 +92,10 @@ Fear is how many seconds he runs after a hit. Health is the same for all.
 
 | Bot | Speed | Strength | Senses | Reflex | Aim | Grit | Nerve | Fear | Guns | Wears |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Timmy 1, bossy | 4 | 3 | 3 | 2 | 2 | 2 | 2 | 5 | SCAR-L, M4A1 | Big helmet, long rifle bag |
-| Timmy 2, cheerful | 5 | 2 | 2 | 3 | 1 | 5 | 4 | 2 | Sterling Mk7, vz. 61 | Yellow cap, food bag |
-| Timmy 3, complains | 2 | 4 | 2 | 1 | 2 | 1 | 3 | 4 | AKM, AK-74 | Hard hat, work pack |
-| Timmy 4, jumpy | 7 | 1 | 8 | 7 | 1 | 1 | 1 | 8 | vz. 68, vz. 61 | Glasses, sling pack |
+| Timmy 1, bossy | 4 | 3 | 3 | 2 | 2 | 2 | 2 | 5 | Glock 17, 9 mm FMJ | Big helmet, long rifle bag |
+| Timmy 2, cheerful | 5 | 2 | 2 | 3 | 1 | 5 | 4 | 2 | Model 37 Stakeout, short No. 4 buck | Yellow cap, food bag |
+| Timmy 3, complains | 2 | 4 | 2 | 1 | 2 | 1 | 3 | 4 | Hi-Point .380, FMJ | Hard hat, work pack |
+| Timmy 4, jumpy | 7 | 1 | 8 | 7 | 1 | 1 | 1 | 8 | PPC .32 ACP, FMJ | Glasses, sling pack |
 | Warden 1, leader | 5 | 5 | 7 | 6 | 8 | 6 | 9 | 0 | SCAR-L, M4A1 | Helmet, sling |
 | Warden 2, bored | 3 | 5 | 4 | 3 | 8 | 8 | 10 | 0 | AKM, AK-74 | Gray cap, sling pack |
 | Warden 3, by the book | 5 | 4 | 9 | 6 | 6 | 5 | 7 | 0 | M4A1, short SCAR-L | Light helmet, rack |
@@ -105,6 +105,12 @@ Fear is how many seconds he runs after a hit. Health is the same for all.
 | Magpie 1, greedy | 5 | 4 | 7 | 5 | 5 | 4 | 5 | 3 | P90, short SCAR-L | Green cap, work pack |
 | Magpie 2, nervous | 8 | 2 | 6 | 7 | 3 | 2 | 1 | 7 | vz. 61, Sterling Mk7 | Gray cap, food bag |
 | Stalker | 8 | 5 | 9 | 8 | 8 | 3 | 6 | 0 | vz. 61, vz. 68, Sterling Mk5 | Gray cap, short rifle bag |
+
+### Next to a level 1 guard
+
+SoSec Guard T0: speed 2, strength 3, senses 2, reflex 2, aim 1, grit 3, nerve 2, a .357 revolver with 6 rounds and a shot every
+0.7 to 0.9 s. The owner 2026-12-26: the Timmies had too good guns, so each has one plain gun that fires once per pull
+(`BotGear.Plain`). The game has no Shockwave; the Stakeout is its only short pump shotgun.
 
 ### Breaker 1's last joke
 

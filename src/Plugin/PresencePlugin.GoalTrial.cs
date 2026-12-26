@@ -63,7 +63,7 @@ namespace RetubedCoop
                 foreach (var body in Singleton<AIManager>.I.sosigs.ToArray())
                     if (body && RaidBots.Of(body) == null && !SosigNPCSpawner.All.Any(s => s && s.Sosig == body)) Destroy(body.gameObject);
                 bots = Only(RaidBots.Kind.Timmy);
-                RaidNeed(bots.Members.All(m => m.Arm.Gun.name != "M4A1" && m.Arm.Gun.name != "SCARL"), "a Timmy has a good rifle");
+                RaidNeed(bots.Members.All(m => m.Arm.Gun.name == new[] { "G17Gen3", "Model37_Stakeout", "HPoint380", "PPC" }[m.Number - 1]), "a Timmy has another gun");
                 GoalNext(1, now, 150);
                 return;
             }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Footlong;
 using Footlong.Ballistics;
 using Footlong.Ballistics.Content;
@@ -32,7 +33,11 @@ namespace RetubedCoop
         }
 
         // Host: the way to an enemy's place now from the one the guest saw.
-        internal Func<TrackedPose, Vector3, uint, Vector3> Shift;
+        internal delegate Vector3 EnemyShift(TrackedPose muzzle, Vector3 way, uint seen, out float along);
+        internal EnemyShift Shift;
+        // Host: shots moved because the player they were aimed at had moved on.
+        internal static int AimedShots, MovedForPlayers;
+        internal static float LastShift;
         private readonly bool trace = Environment.GetEnvironmentVariable("RETUBED_COOP_REPLY") == "1";
         public int LastCount { get; private set; }
         public Vector3 LastVelocity { get; private set; }
@@ -145,6 +150,26 @@ namespace RetubedCoop
                 awaitingPose.Add((track, shot, clock.ElapsedMilliseconds + 250, RangeScores.ShotGeneration, held));
         }
 
+        // The first body in the line is the one that was meant.
+        private Vector3 MakeUp(ShotRequest shot, TrackedPose pose, Vector3 forward)
+        {
+            float body = float.PositiveInfinity;
+            var way = Shift != null ? Shift(pose, forward, shot.Seen, out body) : Vector3.zero;
+            if (shot.Aimed == 0) return way;
+            TrackedPose head;
+            if (shot.Aimed == session.LocalId) head = PresencePlugin.Capture(Singleton<Player>.I.Head);
+            else if (targets.TryGetValue(shot.Aimed, out var victim) && victim.Active) { var at = victim.HeadPosition; head = new TrackedPose(at.x, at.y, at.z, 0, 0, 0, 1); }
+            else return way;
+            var (x, y, z) = session.AimShift(shot, head, out float along);
+            if (along >= body) return way;
+            AimedShots++;
+            var shift = new Vector3(x, y, z);
+            if (!EnemyReplication.Free(pose, shift)) return Vector3.zero;
+            MovedForPlayers++;
+            LastShift = shift.magnitude;
+            return shift;
+        }
+
         private void Spawn(ShotRequest shot)
         {
             if (!targets.TryGetValue(shot.Player, out var target) || !target.Active ||
@@ -179,7 +204,16 @@ namespace RetubedCoop
                 var d = shot.Additional(i);
                 if (Vector3.Dot(forward, new Vector3(d.X, d.Y, d.Z)) <= 0) return;
             }
-            if (Shift != null) muzzle += Shift(pose, forward, shot.Seen);
+            muzzle += MakeUp(shot, pose, forward);
+            if (HitGuess.Told && shot.Aimed != 0)
+            {
+                Physics.SyncTransforms();
+                var chest = (targets.TryGetValue(shot.Aimed, out var meant) ? meant.HeadPosition : Singleton<Player>.I.Head.position) + Vector3.down * .3f;
+                var gap = Vector3.ProjectOnPlane(chest - muzzle, forward);
+                var pace = session.Tracks.TryGetValue(shot.Aimed, out var run) && run.HeadAt(unchecked(run.Latest.TimeMilliseconds - 100), out var was) ? (chest + Vector3.up * .3f - new Vector3(was.X, was.Y, was.Z)) * 10 : Vector3.zero;
+                var line = Physics.RaycastAll(muzzle, forward, 20, ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance).Take(5);
+                Debug.Log($"[Shot] t={Time.fixedTime:F3} speed={speed:F0} way={forward} from={muzzle} {shot.Player:X} at {shot.Aimed:X} moved {(muzzle - new Vector3(pose.X, pose.Y, pose.Z)).magnitude:F2} passes the chest at {gap.magnitude:F2} ({gap.y:F2} up, {Vector3.Dot(gap, pace.normalized):F2} ahead at {pace.magnitude:F1} m/s), {Vector3.Dot(chest - muzzle, forward):F1} m away, meets {string.Join(", ", line.Select(h => $"{h.collider.name}/{h.collider.gameObject.layer} {h.distance:F2}"))}");
+            }
             var prefab = round.ProjectileDef.Baked();
             LastVelocity = forward * speed;
             HeldSolid.Fired(shot.Player);

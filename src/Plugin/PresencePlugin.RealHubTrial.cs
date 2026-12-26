@@ -52,7 +52,10 @@ namespace RetubedCoop
         {
             var hand = player.RightInteractionHand;
             hand.doNotDrop.Reset();
-            hand.ForceDrop();
+            // Without a headset this hand has no body to put back.
+            var solid = hand.collider;
+            try { hand.collider = null; hand.ForceDrop(); }
+            finally { hand.collider = solid; }
         }
 
         private static Interactable[] WithSeed(int seed) => FindObjectsByType<SerializableObjectRoot>(FindObjectsInactive.Include, FindObjectsSortMode.None)

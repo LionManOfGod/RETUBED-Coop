@@ -2,6 +2,18 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.34.0, protocol 99 (2026-12-26)
+
+Three desktop games on one PC with 35 ms, 10 ms jitter and 1 % loss. No headset.
+
+- `-Raid trio`, two guests 16 m from the host: clothes, movement (125 to 210 ms late), voices and muting one, own hits at once (2 of 2, once
+  2 of 3 confirmed), gun handed over with its rounds, shots at a running guest (10 of 15 over five runs, the misses to both sides, on a PC too
+  slow for three games), shot back, friendly fire off, punch, waking, grenade, and one leaving with a gun: it is there again after 30 s.
+- `-Raid triohub`: each guest uses the other's stash. Both take one item of the host at once: one gets it. Both buy one upgrade at once: sold once.
+- `-Raid timmys`: each fires, reloads, drops, picks up again with the same rounds, and leaves the gun with them.
+- `[Exit]` lines: the exit of the first level has its gun, the same in all three games. `RETUBED_LISTS=1` rolled 6000 more: none without.
+- Found on the way: a dropped pump gun had an empty tube, and exits kept asking for guns after they had one in a case.
+
 ## 0.33.0, protocol 99 (2026-12-26)
 
 - **Each squad has a goal, and three squads can be in a normal level.** `-Raid goals`, two copies, passed: Timmies without good rifles stray,
