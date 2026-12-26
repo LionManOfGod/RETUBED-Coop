@@ -3654,5 +3654,1397 @@
   "text": "Nobody. Not even a kettle.",
   "by": "",
   "seconds": 3.1
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-7ef5e25fa1.wav",
+  "text": "Lovely.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-6033e8cae7.wav",
+  "text": "Ow. Noted.",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-96dc6c7b5a.wav",
+  "text": "There goes the vest.",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-7818447763.wav",
+  "text": "(a tired sigh)",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-054d09bab3.wav",
+  "text": "Every single shift.",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "warden-2",
+  "event": "pain",
+  "file": "warden-2/pain-e3758202da.wav",
+  "text": "That'll itch tomorrow.",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "warden-2",
+  "event": "death",
+  "file": "warden-2/death-6f801b2ba3.wav",
+  "text": "Finally... a day off...",
+  "by": "",
+  "seconds": 4.2
+ },
+ {
+  "who": "warden-2",
+  "event": "death",
+  "file": "warden-2/death-1f3307d461.wav",
+  "text": "Two weeks... from my pension...",
+  "by": "",
+  "seconds": 3.7
+ },
+ {
+  "who": "warden-2",
+  "event": "death",
+  "file": "warden-2/death-513d12870b.wav",
+  "text": "Someone... finish my coffee...",
+  "by": "",
+  "seconds": 3.5
+ },
+ {
+  "who": "warden-2",
+  "event": "spotted",
+  "file": "warden-2/spotted-8b19381392.wav",
+  "text": "Here we go again.",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "warden-2",
+  "event": "spotted",
+  "file": "warden-2/spotted-23409ec4ed.wav",
+  "text": "Oh look. Another one.",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-2",
+  "event": "spotted",
+  "file": "warden-2/spotted-8a64642564.wav",
+  "text": "There goes my break.",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "warden-2",
+  "event": "spotted",
+  "file": "warden-2/spotted-750c5e6da7.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "warden-2",
+  "event": "fight",
+  "file": "warden-2/fight-0175f160f1.wav",
+  "text": "Any time you like, lads.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "warden-2",
+  "event": "fight",
+  "file": "warden-2/fight-bb5fc5f300.wav",
+  "text": "I've seen better aim.",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-2",
+  "event": "fight",
+  "file": "warden-2/fight-e82c68cb55.wav",
+  "text": "My coffee's getting cold.",
+  "by": "",
+  "seconds": 4.5
+ },
+ {
+  "who": "warden-2",
+  "event": "fight",
+  "file": "warden-2/fight-b4b9581cc1.wav",
+  "text": "Yes, yes, very scary.",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "warden-2",
+  "event": "fight",
+  "file": "warden-2/fight-eb5009537c.wav",
+  "text": "Can we wrap this up?",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "warden-2",
+  "event": "friend-down",
+  "file": "warden-2/friend-down-dcd06d03ff.wav",
+  "text": "He still had my mug.",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "warden-2",
+  "event": "friend-down",
+  "file": "warden-2/friend-down-08dce7f875.wav",
+  "text": "Well, he's off early.",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "warden-2",
+  "event": "friend-down",
+  "file": "warden-2/friend-down-6882337261.wav",
+  "text": "He owed me a night shift.",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "warden-2",
+  "event": "wander",
+  "file": "warden-2/wander-c16c096ef7.wav",
+  "text": "Twenty years, and it's always corridors.",
+  "by": "",
+  "seconds": 5.8
+ },
+ {
+  "who": "warden-2",
+  "event": "wander",
+  "file": "warden-2/wander-cc19af89af.wav",
+  "text": "I had a hot coffee once. Good times.",
+  "by": "",
+  "seconds": 4.1
+ },
+ {
+  "who": "warden-2",
+  "event": "wander",
+  "file": "warden-2/wander-f564253155.wav",
+  "text": "If anyone finds a chair, it's mine.",
+  "by": "",
+  "seconds": 3.1
+ },
+ {
+  "who": "warden-2",
+  "event": "wander",
+  "file": "warden-2/wander-cf45df9d32.wav",
+  "text": "Four hours left. Not that I'm counting.",
+  "by": "",
+  "seconds": 3.3
+ },
+ {
+  "who": "warden-2",
+  "event": "stunned",
+  "file": "warden-2/stunned-be8323291f.wav",
+  "text": "Oh, good. Two of everything.",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "warden-2",
+  "event": "stunned",
+  "file": "warden-2/stunned-8d9c12f2a3.wav",
+  "text": "I need a coffee.",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "warden-2",
+  "event": "broken",
+  "file": "warden-2/broken-dc51bc6109.wav",
+  "text": "Well, that's not going back.",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "warden-2",
+  "event": "broken",
+  "file": "warden-2/broken-12e7880bf5.wav",
+  "text": "I was using that.",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "warden-2",
+  "event": "cut",
+  "file": "warden-2/cut-e4c862bf3d.wav",
+  "text": "A knife. How old-fashioned.",
+  "by": "",
+  "seconds": 3.7
+ },
+ {
+  "who": "warden-2",
+  "event": "cut",
+  "file": "warden-2/cut-03ad7b0e76.wav",
+  "text": "Mind the uniform.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "warden-2",
+  "event": "suppressed",
+  "file": "warden-2/suppressed-214c2648d8.wav",
+  "text": "He's awake, then.",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "warden-2",
+  "event": "suppressed",
+  "file": "warden-2/suppressed-f10fff4d41.wav",
+  "text": "Bit rude.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "warden-2",
+  "event": "suppressed",
+  "file": "warden-2/suppressed-5053cb9367.wav",
+  "text": "I'll just wait here.",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "warden-2",
+  "event": "reload",
+  "file": "warden-2/reload-dc21433a65.wav",
+  "text": "Out. Give me a moment.",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "warden-2",
+  "event": "reload",
+  "file": "warden-2/reload-7e2a6c59d7.wav",
+  "text": "Empty. Like my cup.",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "warden-2",
+  "event": "reload",
+  "file": "warden-2/reload-8ce5216bca.wav",
+  "text": "Hold on. New mag.",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "warden-2",
+  "event": "lost-gun",
+  "file": "warden-2/lost-gun-2043a42750.wav",
+  "text": "Dropped it. Wonderful.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "warden-2",
+  "event": "lost-gun",
+  "file": "warden-2/lost-gun-c4111354b1.wav",
+  "text": "There goes the rifle. Again.",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "warden-2",
+  "event": "got-one",
+  "file": "warden-2/got-one-d53819cbfc.wav",
+  "text": "That's him sorted.",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-2",
+  "event": "got-one",
+  "file": "warden-2/got-one-ca461de0f0.wav",
+  "text": "Down he goes. Kettle on.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "warden-2",
+  "event": "help",
+  "file": "warden-2/help-a0a08226ad.wav",
+  "text": "Fine. I'll go round the side.",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "warden-2",
+  "event": "help",
+  "file": "warden-2/help-d5a07ea649.wav",
+  "text": "Hold on, I'm coming. Slowly.",
+  "by": "",
+  "seconds": 4.2
+ },
+ {
+  "who": "warden-2",
+  "event": "door",
+  "file": "warden-2/door-3fca3e88dc.wav",
+  "text": "Door number nine thousand.",
+  "by": "",
+  "seconds": 9.9
+ },
+ {
+  "who": "warden-2",
+  "event": "door",
+  "file": "warden-2/door-97c5d975c6.wav",
+  "text": "Usual places. Try to look awake.",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "warden-2",
+  "event": "breach",
+  "file": "warden-2/breach-06ac19a03a.wav",
+  "text": "In we go. Hooray.",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "warden-2",
+  "event": "breach",
+  "file": "warden-2/breach-f44a0957d8.wav",
+  "text": "After you. No? Fine.",
+  "by": "",
+  "seconds": 4.0
+ },
+ {
+  "who": "warden-2",
+  "event": "clear",
+  "file": "warden-2/clear-49c1646b7f.wav",
+  "text": "Empty. My favorite kind.",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "warden-2",
+  "event": "clear",
+  "file": "warden-2/clear-c19fe7b3cb.wav",
+  "text": "Nobody. Not even a kettle.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "warden-2",
+  "event": "clear",
+  "file": "warden-2/clear-3ae75af0bc.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.8
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-27466c783e.wav",
+  "text": "PAIN IS BREAKFAST!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-4506ba0021.wav",
+  "text": "HIT ME LIKE YOU MEAN IT!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-a3b5de0510.wav",
+  "text": "(a war cry, cut short)",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-920f72fc2f.wav",
+  "text": "I'VE HAD WORSE FROM DOORS!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-d7842af4af.wav",
+  "text": "MY MUSTARD IS WAR PAINT!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-19344a012a.wav",
+  "text": "RAAAH! NOT ENOUGH!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "breaker-1",
+  "event": "death",
+  "file": "breaker-1/death-340c4456f7.wav",
+  "text": "TELL THE DOORS... I WON!",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "breaker-1",
+  "event": "death",
+  "file": "breaker-1/death-8e18587024.wav",
+  "text": "I DIE... LOUD!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "breaker-1",
+  "event": "death",
+  "file": "breaker-1/death-da5e436a63.wav",
+  "text": "ONE... LAST... CHARGE...",
+  "by": "",
+  "seconds": 3.1
+ },
+ {
+  "who": "breaker-1",
+  "event": "spotted",
+  "file": "breaker-1/spotted-0a3b36cdfa.wav",
+  "text": "ENEMY! GLORIOUS ENEMY!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-1",
+  "event": "spotted",
+  "file": "breaker-1/spotted-e00b259d2f.wav",
+  "text": "CHAAARGE!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "breaker-1",
+  "event": "spotted",
+  "file": "breaker-1/spotted-0666f6125a.wav",
+  "text": "YOU! YES, YOU!",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "breaker-1",
+  "event": "fight",
+  "file": "breaker-1/fight-3e7290170b.wav",
+  "text": "FOR THE BUN!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "breaker-1",
+  "event": "fight",
+  "file": "breaker-1/fight-07f02f43d6.wav",
+  "text": "TASTE MY BOOT!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-1",
+  "event": "fight",
+  "file": "breaker-1/fight-162ace345d.wav",
+  "text": "FORWARD! ALWAYS FORWARD!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-1",
+  "event": "fight",
+  "file": "breaker-1/fight-5cc29be96d.wav",
+  "text": "I EAT WALLS LIKE YOU!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "breaker-1",
+  "event": "fight",
+  "file": "breaker-1/fight-9d961fafb2.wav",
+  "text": "NO GRILL CAN HOLD ME!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "breaker-1",
+  "event": "friend-down",
+  "file": "breaker-1/friend-down-1e83d34516.wav",
+  "text": "SING FOR OUR BROTHER!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "breaker-1",
+  "event": "friend-down",
+  "file": "breaker-1/friend-down-007bb7790f.wav",
+  "text": "I'LL BREAK TEN DOORS FOR HIM!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "breaker-1",
+  "event": "friend-down",
+  "file": "breaker-1/friend-down-04852dd2c0.wav",
+  "text": "HIS BOOTS WILL MARCH AGAIN!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "breaker-1",
+  "event": "wander",
+  "file": "breaker-1/wander-8f0666c4af.wav",
+  "text": "I SMELL A DOOR! A BIG ONE!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "breaker-1",
+  "event": "wander",
+  "file": "breaker-1/wander-946cf8a664.wav",
+  "text": "MY LEFT BOOT IS CALLED THUNDER!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "breaker-1",
+  "event": "stunned",
+  "file": "breaker-1/stunned-d4250a54c9.wav",
+  "text": "WHO RANG THAT BELL?",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "breaker-1",
+  "event": "stunned",
+  "file": "breaker-1/stunned-248f4acd07.wav",
+  "text": "I'LL FIGHT ALL THREE OF YOU!",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "breaker-1",
+  "event": "broken",
+  "file": "breaker-1/broken-2bc4f55a5e.wav",
+  "text": "BREAK THE REST! I DARE YOU!",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "breaker-1",
+  "event": "suppressed",
+  "file": "breaker-1/suppressed-b972971ece.wav",
+  "text": "BULLETS FEAR ME!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "breaker-1",
+  "event": "suppressed",
+  "file": "breaker-1/suppressed-aaf97e810c.wav",
+  "text": "SHOOT STRAIGHT, COWARD!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "breaker-1",
+  "event": "suppressed",
+  "file": "breaker-1/suppressed-4c5e7b771c.wav",
+  "text": "I LOVE THAT SOUND!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-1",
+  "event": "reload",
+  "file": "breaker-1/reload-a81a9fc3ab.wav",
+  "text": "EMPTY! FEED THE BEAST!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "breaker-1",
+  "event": "reload",
+  "file": "breaker-1/reload-bf2b206799.wav",
+  "text": "MORE BULLETS! MORE GLORY!",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "breaker-1",
+  "event": "reload",
+  "file": "breaker-1/reload-4b32408762.wav",
+  "text": "THE GUN IS HUNGRY!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "breaker-1",
+  "event": "lost-gun",
+  "file": "breaker-1/lost-gun-672d23f291.wav",
+  "text": "GO, GUN! FIGHT WITHOUT ME!",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "breaker-1",
+  "event": "got-one",
+  "file": "breaker-1/got-one-6164c32037.wav",
+  "text": "VICTORY! VICTORY!",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "breaker-1",
+  "event": "got-one",
+  "file": "breaker-1/got-one-da7403d831.wav",
+  "text": "FLATTER THAN A DOOR!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-1",
+  "event": "got-one",
+  "file": "breaker-1/got-one-c9d66a0c7e.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "breaker-1",
+  "event": "help",
+  "file": "breaker-1/help-3c363b771a.wav",
+  "text": "HOLD ON, BROTHER! I BRING BOOTS!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "breaker-1",
+  "event": "help",
+  "file": "breaker-1/help-7b6c6b3032.wav",
+  "text": "ROUND THE SIDE! FOR GLORY!",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "breaker-1",
+  "event": "door",
+  "file": "breaker-1/door-36257cac02.wav",
+  "text": "Thunder is ready! Is the door ready?",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "breaker-1",
+  "event": "door",
+  "file": "breaker-1/door-9a600bcaf1.wav",
+  "text": "Say goodbye to your hinges!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-1",
+  "event": "breach",
+  "file": "breaker-1/breach-ed14df01a6.wav",
+  "text": "THUNDER SAYS HELLO!",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "breaker-1",
+  "event": "breach",
+  "file": "breaker-1/breach-336d2b02ba.wav",
+  "text": "DOWN GOES THE DOOR! IN! IN!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "breaker-1",
+  "event": "clear",
+  "file": "breaker-1/clear-22d7962370.wav",
+  "text": "THE ROOM SURRENDERED!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "breaker-1",
+  "event": "clear",
+  "file": "breaker-1/clear-564ac7e5a2.wav",
+  "text": "COWARDS! THEY HEARD MY BOOTS!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "stalker",
+  "event": "pain",
+  "file": "stalker/pain-9cca9696ec.wav",
+  "text": "(a quiet hiss)",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "stalker",
+  "event": "pain",
+  "file": "stalker/pain-5e4a6f94dd.wav",
+  "text": "(a held-back groan)",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "stalker",
+  "event": "pain",
+  "file": "stalker/pain-20295c8a36.wav",
+  "text": "Tch.",
+  "by": "",
+  "seconds": 0.3
+ },
+ {
+  "who": "stalker",
+  "event": "pain",
+  "file": "stalker/pain-4acc4e5a1c.wav",
+  "text": "(a sharp breath)",
+  "by": "",
+  "seconds": 0.5
+ },
+ {
+  "who": "stalker",
+  "event": "pain",
+  "file": "stalker/pain-d797a1c4ce.wav",
+  "text": "(a low growl)",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "stalker",
+  "event": "death",
+  "file": "stalker/death-20b11560ce.wav",
+  "text": "You... saw me...",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "stalker",
+  "event": "death",
+  "file": "stalker/death-606144c119.wav",
+  "text": "(a long breath out)",
+  "by": "",
+  "seconds": 5.3
+ },
+ {
+  "who": "stalker",
+  "event": "death",
+  "file": "stalker/death-a16015d79d.wav",
+  "text": "Well done...",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "stalker",
+  "event": "stalk",
+  "file": "stalker/stalk-17be802179.wav",
+  "text": "I can hear you breathing.",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "stalker",
+  "event": "stalk",
+  "file": "stalker/stalk-63cc237a2f.wav",
+  "text": "Don't turn around.",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "stalker",
+  "event": "stalk",
+  "file": "stalker/stalk-cecf1c7d0c.wav",
+  "text": "(a quiet laugh)",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "stalker",
+  "event": "stalk",
+  "file": "stalker/stalk-286d4756f2.wav",
+  "text": "So close...",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "stalker",
+  "event": "stalk",
+  "file": "stalker/stalk-95b03c35c0.wav",
+  "text": "You left the door open.",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "stalker",
+  "event": "stalk",
+  "file": "stalker/stalk-1c41c08f21.wav",
+  "text": "(humming, very soft)",
+  "by": "",
+  "seconds": 3.6
+ },
+ {
+  "who": "stalker",
+  "event": "strike",
+  "file": "stalker/strike-0a114b2231.wav",
+  "text": "Behind you.",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "stalker",
+  "event": "strike",
+  "file": "stalker/strike-f8e451c14c.wav",
+  "text": "Now.",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "stalker",
+  "event": "strike",
+  "file": "stalker/strike-7c15142f20.wav",
+  "text": "Found you.",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "stalker",
+  "event": "seen",
+  "file": "stalker/seen-af59d34247.wav",
+  "text": "Not yet...",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "stalker",
+  "event": "seen",
+  "file": "stalker/seen-c258e08d0f.wav",
+  "text": "You weren't supposed to look!",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "stalker",
+  "event": "seen",
+  "file": "stalker/seen-3985feac00.wav",
+  "text": "Another time.",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "stalker",
+  "event": "stunned",
+  "file": "stalker/stunned-96db5bafa2.wav",
+  "text": "(a confused mumble)",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "stalker",
+  "event": "stunned",
+  "file": "stalker/stunned-f18fc8bf37.wav",
+  "text": "Where...?",
+  "by": "",
+  "seconds": 3.1
+ },
+ {
+  "who": "stalker",
+  "event": "broken",
+  "file": "stalker/broken-ab0bc21155.wav",
+  "text": "(a muffled scream)",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "stalker",
+  "event": "broken",
+  "file": "stalker/broken-8a65740fe3.wav",
+  "text": "No... no...",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "stalker",
+  "event": "cut",
+  "file": "stalker/cut-180c7edea9.wav",
+  "text": "(a sharp hiss)",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "stalker",
+  "event": "cut",
+  "file": "stalker/cut-6635ddcef3.wav",
+  "text": "Close. I like it.",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "stalker",
+  "event": "lost-gun",
+  "file": "stalker/lost-gun-d1c453a4cf.wav",
+  "text": "(an annoyed breath)",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "stalker",
+  "event": "lost-gun",
+  "file": "stalker/lost-gun-e96a91b475.wav",
+  "text": "No matter.",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "stalker",
+  "event": "got-one",
+  "file": "stalker/got-one-836333eda4.wav",
+  "text": "Sleep.",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "stalker",
+  "event": "got-one",
+  "file": "stalker/got-one-47e4b6ca05.wav",
+  "text": "That was easy.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "breaker-1",
+  "event": "wander",
+  "file": "breaker-1/wander-4e5adb5eaa.wav",
+  "text": "I AM WHISPERING! THIS IS WHISPERING!",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "stalker",
+  "event": "stunned",
+  "file": "stalker/stunned-1eb081e357.wav",
+  "text": "(a confused mumble)",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "warden-3",
+  "event": "pain",
+  "file": "warden-3/pain-541495d120.wav",
+  "text": "Injury, minor.",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "warden-3",
+  "event": "pain",
+  "file": "warden-3/pain-9ff0448574.wav",
+  "text": "Reporting one hit.",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "warden-3",
+  "event": "pain",
+  "file": "warden-3/pain-ea82c80273.wav",
+  "text": "Correction. Two hits.",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "warden-3",
+  "event": "pain",
+  "file": "warden-3/pain-c5295ea3ef.wav",
+  "text": "(a stiff cough)",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "warden-3",
+  "event": "pain",
+  "file": "warden-3/pain-e6b279deaa.wav",
+  "text": "Damage to bun. Logging it.",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "warden-3",
+  "event": "pain",
+  "file": "warden-3/pain-3e04724b4d.wav",
+  "text": "Still fit for duty.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "warden-3",
+  "event": "death",
+  "file": "warden-3/death-a840334b26.wav",
+  "text": "End... of report...",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "warden-3",
+  "event": "death",
+  "file": "warden-3/death-096b1e8e2f.wav",
+  "text": "Please file... my form...",
+  "by": "",
+  "seconds": 4.2
+ },
+ {
+  "who": "warden-3",
+  "event": "death",
+  "file": "warden-3/death-37bdbfabf0.wav",
+  "text": "Requesting... permission... to fall...",
+  "by": "",
+  "seconds": 3.7
+ },
+ {
+  "who": "warden-3",
+  "event": "spotted",
+  "file": "warden-3/spotted-dfabc6da7c.wav",
+  "text": "Reporting one intruder.",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "warden-3",
+  "event": "spotted",
+  "file": "warden-3/spotted-dad7dc1449.wav",
+  "text": "Contact, no visitor badge.",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "warden-3",
+  "event": "spotted",
+  "file": "warden-3/spotted-1e696035c3.wav",
+  "text": "Control, we have company.",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "warden-3",
+  "event": "fight",
+  "file": "warden-3/fight-c8cf5d5481.wav",
+  "text": "Shots fired. Many.",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "warden-3",
+  "event": "fight",
+  "file": "warden-3/fight-64884b3b23.wav",
+  "text": "Intruder still not cooperating.",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "warden-3",
+  "event": "fight",
+  "file": "warden-3/fight-d0dd9f80d1.wav",
+  "text": "Aim, breathe, squeeze. Page four.",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "warden-3",
+  "event": "fight",
+  "file": "warden-3/fight-43c7b4dadd.wav",
+  "text": "Control, fight still in progress.",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "warden-3",
+  "event": "fight",
+  "file": "warden-3/fight-2bd2f666e6.wav",
+  "text": "Sir, you must sign in!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "warden-3",
+  "event": "friend-down",
+  "file": "warden-3/friend-down-e2a5429db4.wav",
+  "text": "Control, we are one short.",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "warden-3",
+  "event": "friend-down",
+  "file": "warden-3/friend-down-520a1a6c98.wav",
+  "text": "Officer lost. Noting the time.",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "warden-3",
+  "event": "friend-down",
+  "file": "warden-3/friend-down-25e368c445.wav",
+  "text": "His badge number was seven.",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "warden-3",
+  "event": "wander",
+  "file": "warden-3/wander-15ade16140.wav",
+  "text": "Control, nothing to report. I repeat, nothing.",
+  "by": "",
+  "seconds": 3.4
+ },
+ {
+  "who": "warden-3",
+  "event": "wander",
+  "file": "warden-3/wander-7e5fa5ee55.wav",
+  "text": "That light is out. I'm writing that down.",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "warden-3",
+  "event": "wander",
+  "file": "warden-3/wander-45a66ad807.wav",
+  "text": "Patrol is two minutes late. I'll need a reason.",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "warden-3",
+  "event": "wander",
+  "file": "warden-3/wander-669ea9e42f.wav",
+  "text": "Reminder: buns must be buttoned on duty.",
+  "by": "",
+  "seconds": 3.1
+ },
+ {
+  "who": "warden-3",
+  "event": "stunned",
+  "file": "warden-3/stunned-e70fabcbbf.wav",
+  "text": "Report... unclear. Say again?",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "warden-3",
+  "event": "stunned",
+  "file": "warden-3/stunned-b859893789.wav",
+  "text": "Which way is north, please?",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-3",
+  "event": "broken",
+  "file": "warden-3/broken-00ca95b4b2.wav",
+  "text": "Reporting one part missing.",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "warden-3",
+  "event": "broken",
+  "file": "warden-3/broken-340e41ffca.wav",
+  "text": "That is not regulation shape.",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "warden-3",
+  "event": "cut",
+  "file": "warden-3/cut-70963e455b.wav",
+  "text": "Stab wound. One. Deep.",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "warden-3",
+  "event": "cut",
+  "file": "warden-3/cut-7c3c3fee15.wav",
+  "text": "Knives must be signed in!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "warden-3",
+  "event": "cut",
+  "file": "warden-3/cut-0798d4cec3.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-3",
+  "event": "suppressed",
+  "file": "warden-3/suppressed-36a77691b8.wav",
+  "text": "Incoming rounds. Lost count.",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "warden-3",
+  "event": "suppressed",
+  "file": "warden-3/suppressed-fef2a492dc.wav",
+  "text": "Near miss. Logging it.",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "warden-3",
+  "event": "suppressed",
+  "file": "warden-3/suppressed-cf323eec9d.wav",
+  "text": "Keeping head down, as trained.",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "warden-3",
+  "event": "reload",
+  "file": "warden-3/reload-b7d677e914.wav",
+  "text": "Magazine empty. Replacing.",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "warden-3",
+  "event": "reload",
+  "file": "warden-3/reload-11ce3a07e3.wav",
+  "text": "Thirty used. Thirty more.",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "warden-3",
+  "event": "reload",
+  "file": "warden-3/reload-49f39fe69f.wav",
+  "text": "Reload, step one. Step two.",
+  "by": "",
+  "seconds": 4.0
+ },
+ {
+  "who": "warden-3",
+  "event": "lost-gun",
+  "file": "warden-3/lost-gun-446737a0af.wav",
+  "text": "Reporting one rifle, missing.",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "warden-3",
+  "event": "lost-gun",
+  "file": "warden-3/lost-gun-65d83be705.wav",
+  "text": "I signed for that rifle!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "warden-3",
+  "event": "got-one",
+  "file": "warden-3/got-one-f212dcb69f.wav",
+  "text": "Intruder on the floor. Logged.",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-3",
+  "event": "got-one",
+  "file": "warden-3/got-one-d082f75961.wav",
+  "text": "Control, one arrest. Sort of.",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "warden-3",
+  "event": "help",
+  "file": "warden-3/help-54fbb98539.wav",
+  "text": "Leaving my post to assist.",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "warden-3",
+  "event": "help",
+  "file": "warden-3/help-772580000b.wav",
+  "text": "Backup coming from the side, as planned.",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "warden-3",
+  "event": "door",
+  "file": "warden-3/door-2c6856b8a6.wav",
+  "text": "Door closed. Team in position.",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "warden-3",
+  "event": "door",
+  "file": "warden-3/door-5da286ba67.wav",
+  "text": "Checklist. Door, yes. Team, yes.",
+  "by": "",
+  "seconds": 4.8
+ },
+ {
+  "who": "warden-3",
+  "event": "breach",
+  "file": "warden-3/breach-3f529240b5.wav",
+  "text": "Control, we are going in.",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "warden-3",
+  "event": "breach",
+  "file": "warden-3/breach-b97786f765.wav",
+  "text": "Entry, by the numbers. One, two.",
+  "by": "",
+  "seconds": 3.3
+ },
+ {
+  "who": "warden-3",
+  "event": "clear",
+  "file": "warden-3/clear-cc9c8e0e86.wav",
+  "text": "Zero persons found. Room checked.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "warden-3",
+  "event": "clear",
+  "file": "warden-3/clear-9748515c2c.wav",
+  "text": "All corners checked. All four.",
+  "by": "",
+  "seconds": 2.4
  }
 ]
