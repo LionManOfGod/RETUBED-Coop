@@ -44,6 +44,11 @@ namespace RetubedCoop
             internal GameObject Dropped => Main.Dropped;
             internal BotGear.Arm Arm;
             internal float NextWander;
+            // His own way for a while, without the others.
+            internal Vector3? Errand;
+            internal float ErrandUntil, WantsUntil;
+            internal Find Wants;
+            internal readonly List<(ItemDef Def, int Seed)> Loot = new List<(ItemDef, int)>();
             internal uint GunId;
             internal bool Gone;
             internal readonly float[] Marks = new float[8];
@@ -88,7 +93,7 @@ namespace RetubedCoop
         private SosigStatsProfile stats;
         private AIManager.SosigSquad squad;
         private Step step;
-        private float next, stepAt, openAt, fightUntil;
+        private float next, stepAt, openAt, fightUntil, refusedUntil;
         private Vector3 goal, doorAt, through;
         private Door door;
         private bool sprayed;
@@ -97,6 +102,7 @@ namespace RetubedCoop
             m.Alive ? $"{m.Number}:{(m.Body.isActiveAndEnabled ? m.Body.brain.CurrentBehavior?.GetType().Name.Replace("SosigBehavior", "") : "asleep")}" +
             $"@{m.Body.transform.position:F0} scares={m.Mind.Scares} rounds={(m.Held && m.Held.Gun ? m.Held.Gun.RoundsLeft : -1)}" : $"{m.Number}:dead"));
 
+        internal readonly Vector3 Start;
         internal RaidBots(Kind kind, int place, Vector3 start, IEnumerable<Vector3> rooms, int seed)
         {
             Squad = kind;
@@ -109,6 +115,17 @@ namespace RetubedCoop
                 if (link.type != NavMeshLinkExtension.NavMeshLinkType.Door || !linkDoor(link) || !link.Link) continue;
                 doors.Add((linkDoor(link), link.transform.TransformPoint(link.Link.startPoint), link.transform.TransformPoint(link.Link.endPoint)));
             }
+            // What lies here now is loot. Later on it may be a player's.
+            if (kind == Kind.Magpie) finds = Valuables();
+            if (kind == Kind.Warden)
+            {
+                ChoosePost(start);
+                // They stand there from the beginning, unless somebody is near.
+                var near = Preys?.Invoke().Select(p => p.Eye).ToList();
+                if (post is { } own && near != null && near.Count > 0 && near.All(e => (e - own).sqrMagnitude > 45 * 45) &&
+                    known.Values.All(b => b.Mates == this || !b.Body || (b.Body.transform.position - own).sqrMagnitude > 25 * 25)) start = own;
+            }
+            Start = start;
             Hire();
             int count = random.Next(style.Least, style.Most + 1);
             squad = new AIManager.SosigSquad { autoAssignNewLeader = true };
@@ -190,6 +207,7 @@ namespace RetubedCoop
             Set("walkSpeedADS", 0);
             bot.Mind = (TimmyBehavior)body.brain.AddBehavior(ScriptableObject.CreateInstance<TimmyBehavior>());
             bot.Mind.Goal = at;
+            if (Squad == Kind.Timmy) bot.Mind.Friend = danger => Friend(bot, danger);
             body.body.onTakeDamage += hit => Hurt(bot, hit.summary.source.entity);
             body.body.OnDie += () => Fell(bot);
             Arm(bot, bot.Main, arm.Capacity, true);
@@ -258,6 +276,8 @@ namespace RetubedCoop
             if (!bot.Alive || bot.Temper.Fear <= 0) return;
             var from = Place(by) ?? bot.Body.transform.position + bot.Body.transform.forward * 3;
             bot.Mind.Scare(from, bot.Temper.Fear);
+            // Hurt and with full pockets: time to go.
+            if (Squad == Kind.Magpie && !leaving && Members.Any(m => m.Loot.Count > 0)) Pack(Time.timeSinceLevelLoad);
             Fright(from, 2.5f, bot);
         }
 
@@ -316,6 +336,7 @@ namespace RetubedCoop
 
         private void Hands(Bot bot, float now)
         {
+            if (!bot.Alive && bot.Loot.Count > 0) Spill(bot);
             if (!bot.Alive && bot.Temper.Grenade && !bot.Parted && bot.Body) { bot.Parted = true; Parting(bot); }
             if (bot.Alive && bot.Temper.Bomber && bot.Body.isActiveAndEnabled) Throw(bot, now);
             Hands(bot, bot.Main, now);
@@ -372,6 +393,9 @@ namespace RetubedCoop
             if (up.Count == 0) return;
             Talk(up, now);
             if (Squad == Kind.Stalker) { Stalk(up[0], now); return; }
+            Aims(up, now);
+            up.RemoveAll(m => m.Gone);
+            if (up.Count == 0) return;
             foreach (var bot in up)
                 if (bot.Body.brain.IsDemoralized && bot.Body.brain.HasMainThreat) bot.Mind.Scare(bot.Body.brain.MainThreat.lastSeenPosition, 4);
             if (up.Any(m => m.Body.brain.HasMainThreat || m.Mind.Scared))
@@ -426,12 +450,22 @@ namespace RetubedCoop
         internal Door TrialDoor(Vector3 from) => doors.Select(d => d.Door).Where(d => d && d.IsNotOpen && d.IsFullyClosed && !d.IsLocked && d.CanLock)
             .OrderBy(d => (d.transform.position - from).sqrMagnitude).FirstOrDefault();
 
-        private bool Away(Bot bot) => !bot.Held && bot.Dropped;
+        private bool Away(Bot bot) => !bot.Held && bot.Dropped || bot.Errand != null;
 
         private void Roam(List<Bot> up, Bot leader, float now)
         {
             var here = leader.Body.transform.position;
-            if ((here - goal).sqrMagnitude < 4 || !NavMesh.CalculatePath(here, goal, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete)
+            var want = now < refusedUntil ? null : Want(up, leader, now);
+            if (want is { } there)
+            {
+                goal = there;
+                if ((here - goal).sqrMagnitude < 2.5f * 2.5f)
+                {
+                    if (Squad == Kind.Warden && quarry == null) { Guard(up, goal, now); return; }
+                }
+                else if (!NavMesh.CalculatePath(here, goal, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) { refusedUntil = now + 6; want = null; }
+            }
+            if (want == null && (here - goal).sqrMagnitude < 4 || !NavMesh.CalculatePath(here, goal, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete)
             {
                 if ((here - goal).sqrMagnitude < 4) Rooms++;
                 // Usually one of the nearest rooms, so the squad wanders on and does not cross the map.
@@ -445,9 +479,23 @@ namespace RetubedCoop
                 }
                 if (path.status != NavMeshPathStatus.PathComplete) return;
             }
-            if (now > fightUntil && Ahead(here, now)) { Begin(now); BotVoice.Say(leader, "door"); Breach(up, now); return; }
+            // Whoever runs off with the loot or after a player does not line up at doors.
+            bool rush = leaving && wayOut != null || (quarry != null || Squad == Kind.Breaker && want != null) && (here - goal).sqrMagnitude > 15 * 15;
+            if (now > fightUntil && !rush && Ahead(here, now)) { Begin(now); BotVoice.Say(leader, "door"); Breach(up, now); return; }
+            if (rush)
+            {
+                // Everybody for himself. Nobody waits.
+                foreach (var bot in up.Where(b => !Away(b)))
+                {
+                    bot.Mind.Goal = goal;
+                    bot.Mind.Walk = bot.Mind.Crouch = false;
+                    bot.Mind.Look = bot.Mind.Spray = null;
+                }
+                return;
+            }
             foreach (var bot in up)
             {
+                if (bot.Errand is { } own && bot.Held) { bot.Mind.Goal = own; bot.Mind.Walk = Squad == Kind.Timmy; bot.Mind.Crouch = false; bot.Mind.Look = bot.Mind.Spray = null; }
                 if (Away(bot)) continue;
                 bot.Mind.Look = bot.Mind.Spray = null;
                 if (bot == leader)
@@ -455,7 +503,8 @@ namespace RetubedCoop
                     // He does not run away from the others.
                     bool alone = up.Any(m => !Away(m) && (m.Body.transform.position - here).sqrMagnitude > 7 * 7);
                     bot.Mind.Goal = alone ? here : goal;
-                    bot.Mind.Walk = Squad != Kind.Breaker;
+                    // In a hurry after a player, or with the loot.
+                    bot.Mind.Walk = Squad != Kind.Breaker && !leaving && !(quarry != null && (here - goal).sqrMagnitude > 15 * 15);
                     bot.Mind.Crouch = alone && Squad != Kind.Breaker;
                 }
                 else if (now >= bot.NextWander)
@@ -466,7 +515,9 @@ namespace RetubedCoop
                         bot.NextWander = now + .5f;
                         var behind = here - leader.Body.transform.forward * (1.3f * up.IndexOf(bot)) + leader.Body.transform.right * (up.IndexOf(bot) % 2 == 0 ? .7f : -.7f);
                         if (NavMesh.SamplePosition(behind, out var step, 1, NavMesh.AllAreas) && !NavMesh.Raycast(here, step.position, out _, NavMesh.AllAreas)) bot.Mind.Goal = step.position;
-                        bot.Mind.Walk = Squad != Kind.Breaker;
+                        // No room behind him. Whoever stands still then is waited for until the end.
+                        else bot.Mind.Goal = here;
+                        bot.Mind.Walk = Squad != Kind.Breaker && !(quarry != null && (here - goal).sqrMagnitude > 15 * 15);
                         bot.Mind.Crouch = false;
                         continue;
                     }

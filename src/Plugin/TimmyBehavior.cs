@@ -17,6 +17,8 @@ namespace RetubedCoop
         internal int Scares, Sprayed;
         private Vector3 from, hideout;
         private float scaredUntil, braveUntil, nextShot;
+        // The way to a friend, away from this danger.
+        internal System.Func<Vector3, Vector3?> Friend;
         internal bool Scared => Time.timeSinceLevelLoad < scaredUntil;
 
         internal void Scare(Vector3 danger, float seconds)
@@ -35,6 +37,7 @@ namespace RetubedCoop
         // Away from the danger, but not everybody the same way.
         private Vector3 Escape()
         {
+            if (Friend?.Invoke(from) is { } friend && NavMesh.SamplePosition(friend, out var beside, 2.5f, NavMesh.AllAreas)) return beside.position;
             Vector3 here = brain.transform.position, best = here;
             float most = float.MinValue;
             for (int i = 0; i < 8; i++)

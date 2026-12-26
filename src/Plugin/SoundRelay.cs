@@ -48,6 +48,7 @@ namespace RetubedCoop
                 postfix: new HarmonyMethod(typeof(SoundRelay), nameof(AfterSound)));
             patch.Patch(AccessTools.Method(typeof(MuzzleFlashManager), nameof(MuzzleFlashManager.CreateMuzzleFlash), new[] { typeof(MuzzleVFXProfile), typeof(Transform), typeof(float), typeof(float) }),
                 postfix: new HarmonyMethod(typeof(SoundRelay), nameof(Flashed)));
+            if (!guest) NearAnyone.Open(patch, session);
             session.SoundReceived += Receive;
         }
 
@@ -55,6 +56,7 @@ namespace RetubedCoop
         {
             session.SoundReceived -= Receive;
             patch.UnpatchSelf();
+            if (!guest) NearAnyone.Close();
             if (active == this) active = null;
         }
 
@@ -62,7 +64,7 @@ namespace RetubedCoop
         {
             if (active == null || replaying || __result == null || __1 == null) return;
             // A sound must never break what made it.
-            try { active.Heard(__0, __1); }
+            try { active.Heard(GunSound.Asked, GunSound.AskedHow ?? __1); }
             catch (Exception error) { Debug.LogWarning("[Sound] " + error.Message); }
         }
 
@@ -112,11 +114,14 @@ namespace RetubedCoop
                 p is SoundParamsProjectileImpact ? CueKind.ProjectileImpact : CueKind.Plain;
             var cue = new SoundCue { Kind = kind };
             if (!Classify(p, at, kind, cue)) return;
+            // Nobody is sent what they could not hear.
+            float reach = kind == CueKind.Gunshot && GunSound.Far.Value ? GunSound.Reach(sound.Guid) : 0;
+            if (reach == 0) reach = Earshot;
             bool near = false;
             foreach (var track in session.Tracks.Values)
             {
                 var head = track.Latest.Head;
-                near |= (new Vector3(head.X, head.Y, head.Z) - at).sqrMagnitude < Earshot * Earshot;
+                near |= (new Vector3(head.X, head.Y, head.Z) - at).sqrMagnitude < reach * reach;
             }
             if (!near || !Usable(sound.Guid)) return;
             bool important = kind == CueKind.Gunshot || p.UserData is string;

@@ -14,21 +14,40 @@ namespace RetubedCoop
             private float muffle = -1, wanted;
             private long askAt;
             internal float Muffle => muffle;
-            internal float Volume => source ? source.volume : 0;
+            internal float Volume { get; private set; }
+            internal bool Mixed => line != null;
 
             internal void Hear(Vector3 ear, long now)
             {
-                if (!source) return;
-                var at = source.transform.parent.position;
+                if (!mouth || !mouth.parent) return;
+                var at = TrialShift == Vector3.zero ? mouth.parent.position : TrialShift;
                 if (now >= askAt)
                 {
                     askAt = now + 100;
                     wanted = Muffling(at);
                 }
                 muffle = muffle < 0 ? wanted : Mathf.Lerp(muffle, wanted, 1 - Mathf.Exp(-8 * Time.unscaledDeltaTime));
+                float loud = VoicePacket.Loudness(Vector3.Distance(ear, at)) * Mathf.Lerp(1, MuffledVolume, muffle);
                 // Close by in the same direction, so that only the loudness here counts.
-                source.transform.position = ear + Vector3.ClampMagnitude(at - ear, Near);
-                source.volume = VoicePacket.Loudness(Vector3.Distance(ear, at)) * Mathf.Lerp(1, MuffledVolume, muffle) * GameSound.Volume(true);
+                var near = ear + Vector3.ClampMagnitude(at - ear, Near);
+                if (line != null && !line.Alive)
+                {
+                    // The game reloads its sounds, for one after a change of language.
+                    line.Dispose();
+                    line = VoiceLine.Start();
+                    if (line == null) OpenUnity();
+                }
+                if (line != null)
+                {
+                    // The game's own volume settings work on this line.
+                    Volume = loud;
+                    line.Place(near, loud);
+                    if (Player.Fill(Stream, line.Position, muffle) && !line.Resting) line.Write(Player.Sound);
+                    return;
+                }
+                if (!source) return;
+                source.transform.position = near;
+                source.volume = Volume = loud * GameSound.Volume(true);
                 if (Player.Fill(Stream, source.timeSamples, muffle)) clip.SetData(Player.Sound, 0);
             }
         }
@@ -48,6 +67,11 @@ namespace RetubedCoop
             return muffled > 0 && Physics.Linecast(player.Head.position, at, solid(audio)) ? Mathf.Pow(muffled, .35f) : muffled;
         }
 
+        // Fainter than this nobody hears a voice, even in silence. In the open it is never reached.
+        internal const float Unheard = .003f;
+        // Speaks from here instead.
+        internal static Vector3 TrialShift;
+        internal bool TrialMixed(ulong id) => speakers.TryGetValue(id, out var speaker) && speaker.Mixed;
         internal float TrialMuffle(ulong id) => speakers.TryGetValue(id, out var speaker) ? speaker.Muffle : -1;
         internal int TrialSkips(ulong id) => speakers.TryGetValue(id, out var speaker) ? speaker.Player.Skips : -1;
         internal float TrialVolume(ulong id) => speakers.TryGetValue(id, out var speaker) ? speaker.Volume : -1;

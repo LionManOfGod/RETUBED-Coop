@@ -3,7 +3,8 @@ param(
     # Each case is "seed:stage*pieces/stage*pieces/stage*pieces", one group for
     # each section. Stages are the campaign's 0-5, and 6 is Infected Reach. One
     # stage alone loads that facility unchanged, for comparison. The variable
-    # RAID_PLANS=n only plans n maps and draws them.
+    # RAID_PLANS=n only plans n maps and draws them. RAID_SPAN=seconds for each
+    # facility measures how long maps get, and how gunshots fade.
     [string[]]$Cases = @('4101:0*3/1*3/3*3'),
     [switch]$BuildOnly,
     [int]$Seconds = 300
@@ -25,8 +26,8 @@ if ($LASTEXITCODE) { throw 'Raid probe compilation failed.' }
 if ($BuildOnly) { Remove-Item -LiteralPath $lab -Recurse; return 'Built.' }
 '{"ints": {"Footlong_SaveProfileIndex": 1}, "strings": {}}' | Set-Content "$lab\user\recomp_prefs.json"
 $info = [Diagnostics.ProcessStartInfo]::new("$root\app\python\python.exe"); $info.UseShellExecute = $false
-foreach ($value in "$game\launch.py",'--hub','--desktop','--no-sound','--','--doorstop-enabled','true','--doorstop-target-assembly',
-    "$loader\core\BepInEx.Preloader.dll",'-recomp-userdata',"$lab\user",'-screen-fullscreen','0','-screen-width','640','-screen-height','360') { $info.ArgumentList.Add($value) }
+foreach ($value in "$game\launch.py",'--hub','--desktop',$(if (!$env:RAID_SPAN) { '--no-sound' }),'--','--doorstop-enabled','true','--doorstop-target-assembly',
+    "$loader\core\BepInEx.Preloader.dll",'-recomp-userdata',"$lab\user",'-screen-fullscreen','0','-screen-width','640','-screen-height','360') { if ($value) { $info.ArgumentList.Add($value) } }
 $info.Environment['RAID_PROBE'] = $Cases -join ';'
 $info.Environment['RETUBED_LOGS'] = "$lab\logs"; $info.Environment['RECOMPLAUNCHER_DATA'] = $lab
 $info.RedirectStandardOutput = $true

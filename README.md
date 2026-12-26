@@ -48,7 +48,9 @@ mods load as usual.
   one, it appears for everybody, and the rescue counts in each player's own save.
 - **Bot squads in normal levels** — Half of the time a squad from the raids walks around, also when you play without a room.
   Upper and Infected Reach: Timmies. Offices: Magpies. Warehouses: Wardens. Habs: Breakers. Stilts: the Stalker.
-  They fight you and the guards. Change how often in the settings file (`Squads`, `Chance in normal levels`, 0 to 100).
+  Each of the other squads visits with a chance of 25%. There are never more than three in a level.
+  They fight you, the guards, the infected and each other, and leave shopkeepers alone. Change how often in the settings file
+  (`Squads`, `Chance in normal levels` and `Chance of the other squads`, 0 to 100).
   The host's setting counts. The daily run stays without them.
 - **Hosting alone** — You can start a level with your room open and nobody in it.
   Friends can join in the Hub or partway through a level.
@@ -124,11 +126,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.32.0 uses network protocol 99.
+Version 0.33.0 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.32.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.33.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -199,7 +201,11 @@ These came with versions 0.8.0 to 0.32.0. They still need checking on two headse
   to the other player's items.
 - **Shared guns** — You can both hold one gun and work its slide, magazine and grips. Both of
   you steer the aim. Grab the spot your friend holds, or pull hard, and they lose their grip.
-- **Voice** — Talk to other players. Voices are faint from far away and muffled behind walls
+- **Distant gunfire** — Shots, turrets and explosions fade and get dull behind walls, and carry much farther than in the game:
+  rifles, shotguns and explosions to 700 m, pistols and submachine guns to 350 m, turrets to 250 m, pocket pistols and .22s
+  to 150 m, silenced guns to 60 m. At the end they are only just there. What nobody can hear is not played or sent.
+  It works alone too. Switch it off in the settings file (`Sound`, `Distant gunshots`).
+- **Voice** — Talk to other players. Voices carry far, down to 1% at 700 m, and are muffled behind walls
   and closed doors. The wrist menu's Co-op tab sets your microphone and each
   player's volume. Heads jerk around while people talk. See [Proximity voice](#proximity-voice).
 - **Your own body** — Look down and you see yourself, in what you wear. The options can turn it off.
@@ -1357,11 +1363,11 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
   aims well, and Breaker 3 is hard to stop.
   Breaker 1 drops a live grenade when he dies, Breaker 2 throws grenades and Breaker 3 has a big gun in each hand.
   Every enemy runs from a live grenade.
-  - *Timmies*: three or four in yellow shirts. Full-auto, terrible aim, easily scared.
-  - *Wardens*: three. Slow, quiet, short aimed bursts.
-  - *Breakers*: three. Straight through the door together.
-  - *Magpies*: two. Nervous, and hard to pin down.
-  - *Stalker*: alone. Follows you out of sight, strikes from behind and runs when you look at it.
+  - *Timmies*: three or four in yellow shirts. Full-auto, terrible aim, easily scared. They get lost, and run to a friend when hurt.
+  - *Wardens*: three. Slow, quiet, short aimed bursts. They guard a place, and hunt whoever they spot.
+  - *Breakers*: three. Straight through the door together. They run toward gunfire up to 85 m away.
+  - *Magpies*: two. Nervous, and hard to pin down. They steal valuables and leave with them. Kill them and they drop it all.
+  - *Stalker*: alone. Follows whoever is alone or badly hurt, out of sight, strikes from behind and runs when you look at it.
     Its steps and the doors it opens make no sound.
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
   Which facilities a raid has is random. The Habs have none.
@@ -1399,7 +1405,8 @@ Open the wrist menu and pick the **Co-op** tab.
   what you hear and nobody else's game. They last until you leave the room.
 
 A player's head jerks around while they talk, even if you muted them. Voices
-fade with distance and stay very faint across the whole map. Walls, closed doors
+fade slowly with distance: about 40% at 25 m, 11% at 100 m and 1% at 700 m. They play in the
+game's own mix, on the line of its characters' speech. Walls, closed doors
 and other rooms muffle them, by the game's own rule for its characters. The mod keeps your
 microphone open while you are in a room, because opening it stops the game for
 up to a second. Changing microphones causes one such stop. It sends sound only while you talk. The host

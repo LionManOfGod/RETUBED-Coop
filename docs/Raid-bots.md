@@ -19,7 +19,11 @@ On top of the gun's spread each bot adds the shaking of his own hands.
 
 Since 0.32.0 one squad also visits normal levels: `RunSquads.cs`, `PresencePlugin.RunSquads.cs`. Test: `-Raid runs` and `-Raid solo`.
 
-Not built: looting, better gear over time, leaving through an exit, flanking, waking squadmates, and squads
+Since 0.33.0 each squad has a goal (`RaidBots.Goals.cs`, test `-Raid goals`): Timmies stray and run to a friend, Wardens guard a post
+and hunt whoever they spot, Breakers run to shots within 85 m, Magpies steal valuables and leave through an exit, the Stalker picks
+whoever is alone or badly hurt. In normal levels each squad that does not belong there comes with a chance of 25%, at most three in all.
+
+Not built: better gear over time, flanking, waking squadmates, and squads
 that are worked out roughly while far away. They sleep there instead. A gun cannot be pulled out
 of a bot's hands. A backpack taken from a bot loses its decal.
 

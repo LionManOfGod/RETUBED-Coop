@@ -68,7 +68,7 @@ namespace RetubedCoop
                 {
                     // Thinks he is in charge, until something moves.
                     new Temper(4, 3, 3, 2, 2, 2, 2, 3.5f, 8, 30, .3f, .8f, 3, 5)
-                        { Guns = new[] { "SCARL", "M4A1" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigBackpack_RifleBagLong" } },
+                        { Guns = new[] { "SterlingMk7", "Vz61Skorpion" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigBackpack_RifleBagLong" } },
                     // Cheerful. Hits nothing, but nothing gets him down for long.
                     new Temper(5, 2, 2, 3, 1, 5, 4, 4.5f, 6, 20, .3f, .9f, 4, 2)
                         { Guns = new[] { "SterlingMk7", "Vz61Skorpion" }, Wears = new[] { "SosigHeadwear_BaseballCap_Yellow", "SosigBackpack_FoodBag" } },
@@ -141,7 +141,7 @@ namespace RetubedCoop
         }
 
         // Where a real player's eyes are, where they look, and whether this is a bad moment for them.
-        internal struct Prey { internal Vector3 Eye, Look; internal bool Weak; }
+        internal struct Prey { internal Vector3 Eye, Look; internal bool Weak, Hurt; internal ulong Id; }
         internal static Func<IEnumerable<Prey>> Preys;
 
         // Alone. Follows somebody out of sight, strikes at a good moment and runs when he is looked at.
@@ -149,6 +149,7 @@ namespace RetubedCoop
         internal Hunt Hunting { get; private set; }
         private float seenFor, goodFor, huntAt, moveAt, whisperAt;
         internal int Strikes, Flights;
+        private ulong chosen;
 
         private static bool Sees(Vector3 from, Vector3 to)
         {
@@ -164,7 +165,9 @@ namespace RetubedCoop
             var head = bot.Body.body.HeadLink.transform.position;
             var preys = Preys?.Invoke().ToList();
             if (preys == null || preys.Count == 0) { mind.Spray = null; return; }
-            var prey = preys.OrderBy(p => (p.Eye - head).sqrMagnitude).First();
+            // Whoever is alone or badly hurt is worth a longer way. He does not change his mind all the time.
+            var prey = preys.OrderBy(p => (p.Eye - head).magnitude - (p.Hurt ? 30 : 0) - (preys.Any(o => o.Id != p.Id && (o.Eye - p.Eye).sqrMagnitude < 15 * 15) ? 0 : 30) - (p.Id == chosen ? 12 : 0)).First();
+            chosen = prey.Id;
             var way = head - prey.Eye;
             float away = way.magnitude;
             bool open = away < 70 && Sees(prey.Eye, head);

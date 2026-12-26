@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.32.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.33.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -839,7 +839,7 @@ namespace RetubedCoop
                         OpenEvents();
                     }
                     string mode = Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE");
-                    bool talkTrial = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "voice" or "walk";
+                    bool talkTrial = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "voice" or "walk" || raidTrial == "sounds";
                     if (pingTrial != null || talkTrial || (!smoke && mode != "Off"))
                     {
                         // Normal play follows the player's own choice in the wrist menu.

@@ -14,7 +14,9 @@ namespace RetubedCoop
         private sealed partial class Speaker : IDisposable
         {
             public readonly VoiceStream Stream = new VoiceStream();
-            private readonly AudioSource source;
+            private readonly Transform mouth;
+            private VoiceLine line;
+            private AudioSource source;
             private AudioClip clip;
             public long Last;
 
@@ -23,7 +25,14 @@ namespace RetubedCoop
                 if (trial) return;
                 var anchor = new GameObject("Co-op speech");
                 anchor.transform.SetParent(head, false);
-                source = anchor.AddComponent<AudioSource>();
+                mouth = anchor.transform;
+                line = VoiceLine.Start();
+                if (line == null) OpenUnity();
+            }
+
+            private void OpenUnity()
+            {
+                source = mouth.gameObject.AddComponent<AudioSource>();
                 try { Initialize(); }
                 catch { Dispose(); throw; }
             }
@@ -47,11 +56,10 @@ namespace RetubedCoop
             public void Dispose()
             {
                 Stream.Reset();
-                if (source)
-                {
-                    source.Stop();
-                    Object.Destroy(source.gameObject);
-                }
+                line?.Dispose();
+                line = null;
+                if (source) source.Stop();
+                if (mouth) Object.Destroy(mouth.gameObject);
                 if (clip) Object.Destroy(clip);
             }
         }

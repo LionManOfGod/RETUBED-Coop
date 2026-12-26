@@ -50,6 +50,9 @@ namespace RetubedCoop
             printGear = Config.Bind("Looks", "Use outfit on rigs and backpacks", true, "Prints the pictures of a player's outfit on their chest rig and backpack too. Only you see the difference. The Co-op page of the wrist menu changes this too.");
             customClothes = Config.Bind("Looks", "Show custom clothes", true, "Shows the pictures that players put on their own clothes. Off shows everybody in the game's clothes. The Co-op page of the wrist menu changes this too.");
             raidBots = Config.Bind("Raid", "Bots", true, "When you host a raid, squads of bots start where no player does. The multiplayer screen in the Hub changes this too.");
+            GunSound.Far = Config.Bind("Sound", "Distant gunshots", true, "Shots of other players and squads fade and get dull behind walls, like those of guards. All of them carry farther than in the game.");
+            GunSound.Start(new HarmonyLib.Harmony("lionmanofgod.coop.gunsound"));
+            RunSquads.Others = Config.Bind("Squads", "Chance of the other squads", 25, new BepInEx.Configuration.ConfigDescription("How often, in percent, each of the other squads is there as well. Never more than three squads in one level. The host's setting counts.", new BepInEx.Configuration.AcceptableValueRange<int>(0, 100)));
             RunSquads.Chance = Config.Bind("Squads", "Chance in normal levels", 50, new BepInEx.Configuration.ConfigDescription("How often, in percent, the facility's squad of bots is in a normal level when you host or play alone. Timmies in Upper and Infected Reach, Magpies in Offices, Wardens in Warehouses, Breakers in Habs and the Stalker in Stilts. 0 turns them off.", new BepInEx.Configuration.AcceptableValueRange<int>(0, 100)));
             BindMatchmaking();
             nameTags = Config.Bind("Looks", "Name tags", true, "Shows the other players' names in green on their foreheads. The Co-op page of the wrist menu changes this too.");

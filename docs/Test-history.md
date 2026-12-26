@@ -2,6 +2,19 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.33.0, protocol 99 (2026-12-26)
+
+- **Each squad has a goal, and three squads can be in a normal level.** `-Raid goals`, two copies, passed: Timmies without good rifles stray,
+  Magpies steal, drop it when killed and leave through an exit, Wardens guard a door, spot the player and hunt over 60 m, Breakers run to a
+  guard's shots 26 m away, and the guest sees the squads go. Not tried: a goal in a raid, the Stalker's new choice, Timmies running to a friend.
+- **Shots, turrets and explosions fade by one rule** (`GunSound.cs`). `-Raid sounds`, two copies, passed. Behind a wall, on the weapons' own
+  line: a player's rifle -17 dB at 20 m, -35 at 100, -42 at 200, -57 at 690. A guard's rifle -20, -37, -42, -56. A grenade -15, -26, -33, -46.
+  Pistols end between 200 and 340 m there, pocket pistols between 100 and 140, silenced rifles between 20 and 50. No turret fired in the test.
+- **A shot nobody can hear is not played**: 3 microseconds instead of 29. Forty a second from 300 m, heard, cost 0.9% of one core against 0.2% for none.
+- **Players' voices play on the game's own line for speech** and fade to 1% at 700 m, before walls. At most one skip in 12 seconds of speech.
+- **Enemies far from the host speak again.** The game only let them within 40 m of the host. The guest was sent one line in 45 seconds of walking.
+- Not in a headset, not with three players.
+
 ## 0.32.0, protocol 99 (2026-12-26)
 
 - **Trapped shopkeepers are certain in their own levels** (before: Fashion 20%, Pocket 10%, Canned 25%, Hoarding 1%), appear when any

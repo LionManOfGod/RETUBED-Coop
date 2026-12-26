@@ -15,8 +15,11 @@ namespace RetubedCoop
     // first. They are nobody's friends: they fight the players and whoever works there.
     internal static class RunSquads
     {
-        private const float Far = 90, Near = 80, Away = 45;
-        internal static ConfigEntry<int> Chance;
+        // A trial keeps them awake.
+        internal static float Far = 90;
+        private const float Near = 80, Away = 45;
+        internal static ConfigEntry<int> Chance, Others;
+        private const int Most = 3;
         internal static readonly List<RaidBots> Bots = new List<RaidBots>();
         private static readonly HashSet<GameObject> sleeping = new HashSet<GameObject>();
         private static Harmony patch;
@@ -46,14 +49,36 @@ namespace RetubedCoop
             int seed = Facility.Run.seed;
             foreach (char letter in level) seed = unchecked(seed * 31 + letter);
             var random = new System.Random(unchecked(seed ^ 0x52554e53));
-            if (random.Next(100) >= Chance.Value) { Debug.Log($"[Bots] No squad in {level} this time."); return; }
+            var kinds = new List<RaidBots.Kind>();
+            if (random.Next(100) < Chance.Value) kinds.Add(kind);
+            // The others drop by, each with its own luck.
+            foreach (var other in Enumerable.Range(0, RaidBots.Kinds).Select(k => (RaidBots.Kind)k).Where(k => k != kind).OrderBy(_ => random.Next()).ToArray())
+                if (random.Next(100) < Others.Value && kinds.Count < Most) kinds.Add(other);
+            if (kinds.Count == 0) { Debug.Log($"[Bots] No squad in {level} this time."); return; }
             var rooms = facility.levelGen.level.layout.rooms.Where(r => r.instance && !Closed(r.instance)).Select(r => r.instance.transform.position).ToList();
+            if (alone)
+            {
+                // A room brings these along.
+                patch = new Harmony("lionmanofgod.coop.squads");
+                Hush.Start(patch, false);
+                GrenadeSense.Start(patch);
+                TwinGuns.Start(patch);
+                Mercy.Start(patch);
+            }
+            foreach (var one in kinds) Spawn(one, level, eyes, rooms, random, seed);
+        }
+
+        private static readonly List<Vector3> starts = new List<Vector3>();
+        internal static void Spawn(RaidBots.Kind kind, string level, List<Vector3> eyes, List<Vector3> rooms, System.Random random, int seed)
+        {
             var path = new NavMeshPath();
             Vector3? start = null, spare = null;
             float most = 0;
             foreach (var room in rooms.OrderBy(_ => random.Next()))
             {
                 float away = eyes.Min(e => (e - room).magnitude);
+                // Not in the middle of another squad.
+                if (starts.Any(s => (s - room).sqrMagnitude < 25 * 25)) continue;
                 if (away <= most && away < Away || !NavMesh.SamplePosition(room, out var floor, 4, NavMesh.AllAreas) || !NavMesh.SamplePosition(eyes[0], out var here, 4, NavMesh.AllAreas) ||
                     !NavMesh.CalculatePath(here.position, floor.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
                 if (away >= Away) { start = floor.position; break; }
@@ -62,16 +87,10 @@ namespace RetubedCoop
             }
             if (start == null && most > 25) start = spare;
             if (start == null) { Debug.LogWarning($"[Bots] Nowhere to start in {level}."); return; }
-            if (alone)
-            {
-                // A room brings these along.
-                patch = new Harmony("lionmanofgod.coop.squads");
-                Hush.Start(patch, false);
-                GrenadeSense.Start(patch);
-                TwinGuns.Start(patch);
-            }
-            Bots.Add(new RaidBots(kind, 0, start.Value, rooms, seed));
-            Debug.Log($"[Bots] {kind} in {level}, {eyes.Min(e => (e - start.Value).magnitude):F0} m away.");
+            var squad = new RaidBots(kind, Bots.Count, start.Value, rooms, seed);
+            Bots.Add(squad);
+            starts.Add(squad.Start);
+            Debug.Log($"[Bots] {kind} in {level}, {eyes.Min(e => (e - squad.Start).magnitude):F0} m away.");
         }
 
         // Ways in and out, and whoever is locked up, stay as they are.
@@ -99,11 +118,23 @@ namespace RetubedCoop
             foreach (var squad in Bots) squad.Tick();
         }
 
+        internal static void TrialClear()
+        {
+            foreach (var squad in Bots)
+            {
+                squad.Dispose();
+                foreach (var bot in squad.Members) if (bot.Body) UnityEngine.Object.Destroy(bot.Body.gameObject);
+            }
+            Bots.Clear();
+            starts.Clear();
+        }
+
         internal static void Leave()
         {
             foreach (var squad in Bots) squad.Dispose();
             Bots.Clear();
             sleeping.Clear();
+            starts.Clear();
             if (patch == null) return;
             patch.UnpatchSelf();
             patch = null;

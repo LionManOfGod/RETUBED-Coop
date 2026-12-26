@@ -897,13 +897,13 @@ static partial class Program
             Check(muffle == 0 ? loud > .15f : muffle == 1 ? loud < .03f && loud > .001f : loud < .14f && loud > .03f, "muffled speech " + loud);
         }
         float before = 1;
-        for (float m = 0; m < 400; m += .5f)
+        for (float m = 0; m < 800; m += .5f)
         {
             float loud = VoicePacket.Loudness(m);
             Check(loud <= before && loud > 0 && before - loud < .05f, "voice fades evenly");
             before = loud;
         }
-        Check(VoicePacket.Loudness(1) == 1 && VoicePacket.Loudness(26) < .08f && before == .04f, "voice stays faint across the map");
+        Check(VoicePacket.Loudness(1) == 1 && VoicePacket.Loudness(25) > .35f && VoicePacket.Loudness(100) > .08f && Math.Abs(before - .01f) < .0001f, "voice stays faint across the map");
         Console.WriteLine("PASS Opus, loss concealment, jitter, replay, proximity and guest-to-guest voice");
     }
 

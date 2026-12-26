@@ -95,8 +95,11 @@ namespace RetubedCoop
                 log.LogInfo($"RAID assets {type}: " + string.Join(", ", ContentLoadManager.GetAssetsOfType<ReferencableAsset>().Where(x => x.GetType().Name == type).Select(x => x.RefId.ToString())));
         }
 
+        bool quiet;
         void Update()
         {
+            // Everything is mixed, nothing is played aloud.
+            if (!quiet && Environment.GetEnvironmentVariable("RAID_SPAN") != null && FMODUnity.RuntimeManager.IsInitialized) { quiet = true; Logger.LogInfo("RAID quiet " + FMODUnity.RuntimeManager.CoreSystem.setOutput(FMOD.OUTPUTTYPE.NOSOUND)); }
             try { Tick(); }
             catch (Exception ex) { Logger.LogError(ex); foreach (var f in faults) Logger.LogInfo("RAID fault " + f); Application.Quit(1); enabled = false; }
         }
@@ -111,6 +114,7 @@ namespace RetubedCoop
                 if (now < at) return;
                 if (planning) return;
                 if (int.TryParse(Environment.GetEnvironmentVariable("RAID_PLANS"), out int plans) && plans > 0) { planning = true; Plans(plans); return; }
+                if (int.TryParse(Environment.GetEnvironmentVariable("RAID_SPAN"), out int span) && span > 0) { planning = true; Span(span); return; }
                 if (next == cases.Length) { Logger.LogInfo("RAID done"); Application.Quit(0); enabled = false; return; }
                 restore?.Invoke(); restore = null; map = null;
                 errors = 0; faults.Clear(); loading = true; at = now + 200; started = now;
@@ -310,6 +314,206 @@ if (Environment.GetEnvironmentVariable("RAID_COST") == "1") { at = now + 60; set
         }
 
         bool planning;
+
+        // How far apart two places of one map can be, and what is left of a shot over a distance and behind walls.
+        async void Span(int seconds)
+        {
+            try { await Fade(); } catch (Exception ex) { Logger.LogError(ex); }
+            try
+            {
+                var names = new[] { "Upper Reach", "Offices", "Warehouses", "Habs", "Stilts", "Bridge", "Infected Reach" };
+                var levels = names.Select(n => ContentLoadManager.GetAssetsOfType<FacilityLevel>().First(l => l && l.displayName == n)).ToArray();
+                (float far, float flat, float high) Measure(LevelLayout layout)
+                {
+                    float cell = layout.cellSize;
+                    var spots = new List<Vector3>();
+                    foreach (var layer in layout.layers)
+                        foreach (var c in layer.grid.AllCoords())
+                            if ((int)layer.grid.ReadCell(c).value != 0) spots.Add(new Vector3(c.x, layer.verticalPosition, c.y) * cell);
+                    // Only the outermost ones of each row can be the farthest.
+                    var edge = spots.GroupBy(s => (s.x, s.y)).SelectMany(g => new[] { g.OrderBy(s => s.z).First(), g.OrderBy(s => s.z).Last() }).ToArray();
+                    float best = 0;
+                    foreach (var a in edge) foreach (var b in edge) best = Mathf.Max(best, (a - b).sqrMagnitude);
+                    return (Mathf.Sqrt(best), Mathf.Max(spots.Max(s => s.x) - spots.Min(s => s.x), spots.Max(s => s.z) - spots.Min(s => s.z)), spots.Max(s => s.y) - spots.Min(s => s.y));
+                }
+                void Tell(string name, List<(float far, float flat, float high, int seed)> all, int failed, float cell)
+                {
+                    if (all.Count == 0) { Logger.LogInfo($"RAID span {name}: none, failed={failed}"); return; }
+                    var far = all.OrderBy(a => a.far).ToArray();
+                    Logger.LogInfo($"RAID span {name}: maps={all.Count} failed={failed} cell={cell} shortest={far[0].far:0} middle={far[far.Length / 2].far:0} nine of ten={far[far.Length * 9 / 10].far:0} longest={far.Last().far:0} m seed={far.Last().seed} side={all.Max(a => a.flat):0} high={all.Max(a => a.high):0}");
+                }
+                for (int i = 0; i < levels.Length; ++i)
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var all = new List<(float, float, float, int)>();
+                    int failed = 0; float cell = 0; string why = "";
+                    for (int seed = 1; clock.Elapsed.TotalSeconds < seconds && seed <= 1000; ++seed)
+                    {
+                        var profile = new RaidMap(new[] { (levels[0], 3), (levels[1], 3), (levels[3], 2) }).profile.GetAsset();
+                        try
+                        {
+                            var layout = await levels[i].layout.CreateLevelLayout(profile, seed * 7919, false, new Progress<float>());
+                            var m = Measure(layout); cell = layout.cellSize;
+                            all.Add((m.far, m.flat, m.high, seed));
+                        }
+                        catch (Exception ex) { failed++; why = ex.Message; }
+                    }
+                    Tell(names[i] + (why == "" ? "" : " (" + why + ")"), all, failed, cell);
+                }
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var all = new List<(float, float, float, int)>();
+                    int failed = 0; float cell = 0;
+                    for (int seed = 1; clock.Elapsed.TotalSeconds < seconds * 4; ++seed)
+                    {
+                        var random = new System.Random(seed);
+                        int Pick(int a, int b) => random.Next(2) == 0 ? a : b;
+                        var plan = new[] { Pick(0, 6), Pick(1, 2), Pick(3, 4) }.Select(s => (s, pieces: s == 4 ? 1 : s == 3 ? 2 : 3)).ToArray();
+                        map = new RaidMap(plan.Select(l => (levels[l.s], l.pieces)).ToArray());
+                        try
+                        {
+                            var layout = await map.CreateLevelLayout(map.profile.GetAsset(), seed * 1000, false, new Progress<float>());
+                            var m = Measure(layout); cell = layout.cellSize;
+                            all.Add((m.far, m.flat, m.high, seed));
+                        }
+                        catch { failed++; }
+                        map.Cleanup();
+                    }
+                    Tell("Raid", all, failed, cell);
+                }
+            }
+            catch (Exception ex) { Logger.LogError(ex); }
+            map = null; next = cases.Length; planning = false;
+            Logger.LogInfo("RAID case span");
+            Environment.SetEnvironmentVariable("RAID_SPAN", "0");
+        }
+
+        // The guards' guns are not loaded in the Hub, but their sounds are.
+        (string, FMODUnity.EventReference)[] Guards()
+        {
+            var all = new List<(string path, FMOD.GUID id)>();
+            FMODUnity.RuntimeManager.StudioSystem.getBankList(out var banks);
+            foreach (var bank in banks)
+            {
+                if (bank.getEventList(out var events) != FMOD.RESULT.OK) continue;
+                foreach (var e in events) { e.getPath(out string path); e.getID(out var id); if (path != null) all.Add((path, id)); }
+            }
+            Logger.LogInfo($"RAID sounds {all.Count}: " + string.Join(" ", all.Select(x => x.path).Where(x => x.IndexOf("fire", StringComparison.OrdinalIgnoreCase) >= 0 || x.IndexOf("explo", StringComparison.OrdinalIgnoreCase) >= 0 || x.IndexOf("shot", StringComparison.OrdinalIgnoreCase) >= 0).Take(120)));
+            var list = new List<(string, FMODUnity.EventReference)>();
+            var seen = new HashSet<FMOD.GUID>();
+            foreach (var item in ContentLoadManager.GetAssetsOfType<ItemDef>().Where(i => i && i.TryGetProperty<ItemSosigHoldableDef>(out _)))
+            {
+                if (list.Count >= 40) break;
+                try
+                {
+                    using (var handle = item.Prefab.GetHandle())
+                    {
+                        var gun = handle.Object ? handle.Object.GetComponentInChildren<SosigGun>(true) : null;
+                        if (gun && !gun.ShotSound.IsNull && seen.Add(gun.ShotSound.Guid)) list.Add(("guard " + item.name, gun.ShotSound));
+                    }
+                }
+                catch { }
+            }
+            Logger.LogInfo($"RAID guard guns {list.Count}: " + string.Join(", ", list.Select(l => l.Item1 + "=" + all.FirstOrDefault(a => a.id.Equals(l.Item2.Guid)).path)));
+            var door = Resources.FindObjectsOfTypeAll<Door>().Select(d => AccessTools.Field(typeof(Door), "sound").GetValue(d)).FirstOrDefault(d => d != null);
+            foreach (string part in new[] { "dstr_JuicyExplosion", "Footstep", "Impact" })
+                list.AddRange(all.Where(x => x.path.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0).Take(1).Select(x => ("control " + x.path, new FMODUnity.EventReference { Guid = x.id })));
+            Logger.LogInfo("RAID bot sounds " + string.Join(" ", all.Select(x => x.path).Where(x => x.Contains("/Bot/")).OrderBy(x => x)));
+            var only = new[] { "bwpn_RifleIntermediate_Shot_A", "bwpn_Pistol_Shot_A", "bwpn_Shotgun_Shot_A", "bwpn_Suppressed_IntermediateRifle_Shot", "bwpn_Suppressed_Pistol_Shot" };
+            if (Environment.GetEnvironmentVariable("RAID_GUNS") == "1") return all.Where(x => only.Any(o => x.path.EndsWith(o))).Select(x => (x.path, new FMODUnity.EventReference { Guid = x.id })).ToArray();
+            if (Environment.GetEnvironmentVariable("RAID_GUNS") == "2")
+            {
+                var other = all.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.path, "turret|gren|expl|blast|frag|stun|cryo|volt|chaff|launch|blancher|gravsink|cleanse|force", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).OrderBy(x => x.path).ToArray();
+                Logger.LogInfo("RAID blast sounds " + string.Join(" ", other.Select(x => x.path)));
+                return other.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.path, "turret.*(shot|fire|shoot)|(gren|frag|stun|cryo|volt|chaff|gravsink|cleanse|force|wpn).*expl|blancher.*shot|launch.*shot", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Take(16)
+                    .Select(x => (x.path, new FMODUnity.EventReference { Guid = x.id })).ToArray();
+            }
+            return list.Take(3).Concat(list.Skip(System.Math.Max(3, list.Count - 3))).ToArray();
+#pragma warning disable 0162
+            return all.Where(x => x.path.IndexOf("sosig", StringComparison.OrdinalIgnoreCase) >= 0 && (x.path.IndexOf("fire", StringComparison.OrdinalIgnoreCase) >= 0 || x.path.IndexOf("shot", StringComparison.OrdinalIgnoreCase) >= 0)).Take(2)
+                .Concat(all.Where(x => x.path.IndexOf("frag", StringComparison.OrdinalIgnoreCase) >= 0 && x.path.IndexOf("explo", StringComparison.OrdinalIgnoreCase) >= 0).Take(1))
+                .Select(x => (x.path, new FMODUnity.EventReference { Guid = x.id })).ToArray();
+        }
+
+        async Awaitable Fade()
+        {
+            var audio = Singleton<Audio>.I;
+            FMODUnity.RuntimeManager.StudioSystem.getBankList(out var mixers);
+            foreach (var bank in mixers)
+            {
+                if (bank.getBusList(out var buses) == FMOD.RESULT.OK && buses.Length > 0) Logger.LogInfo("RAID blast sounds, buses " + string.Join(" ", buses.Select(b => { b.getPath(out string p); return p; })));
+                if (bank.getVCAList(out var levels) == FMOD.RESULT.OK && levels.Length > 0) Logger.LogInfo("RAID blast sounds, levels " + string.Join(" ", levels.Select(b => { b.getPath(out string p); return p; })));
+            }
+            {
+                var heard = FMODUnity.RuntimeManager.CoreSystem.get3DListenerAttributes(0, out var place, out _, out var ahead, out _);
+                var self = UnityEngine.Object.FindObjectsByType<FMODUnity.StudioListener>(FindObjectsSortMode.None).First().transform;
+                FMODUnity.RuntimeManager.CoreSystem.getSoftwareFormat(out int rate, out var mode, out _);
+                Logger.LogInfo($"RAID blast sounds, ears {heard} {place.x:F1} {place.y:F1} {place.z:F1} toward {ahead.x:F1} {ahead.z:F1}, real {self.position:F1} toward {self.forward:F1}, mixes {rate} Hz {mode}");
+            }
+            foreach (string name in new[] { "_nearOcclusionCurves", "_midOcclusionCurves", "_farOcclusionCurves" })
+            {
+                var c = AccessTools.Field(typeof(Audio), name).GetValue(audio);
+                AnimationCurve Curve(string f) => (AnimationCurve)AccessTools.Field(c.GetType(), f).GetValue(c);
+                float Most(string f) => (float)AccessTools.Field(c.GetType(), f).GetValue(c);
+                float wall = Most("LinecastMaxDistance"), zone = Most("SoundZoneMaxDistance");
+                Logger.LogInfo($"RAID muffle {name} wall over {wall} m, section over {zone} m: " + string.Join(", ", new[] { 0f, 1, 2, 5, 10, 15, 20, 30, 50, 70, 100 }.Select(d => $"{d}m wall={Curve("Linecast").Evaluate(d / wall):0.00} section={Curve("SoundZone").Evaluate(d / zone):0.00}")));
+            }
+            int mask = ((LayerMask)AccessTools.Field(typeof(Audio), "_occlusionLayerMask").GetValue(audio)).value;
+            Logger.LogInfo("RAID muffle layers " + string.Join(", ", Enumerable.Range(0, 32).Where(i => (mask & 1 << i) != 0).Select(LayerMask.LayerToName)));
+            foreach (var door in Resources.FindObjectsOfTypeAll<Door>().GroupBy(d => d.name).Take(25).Select(g => g.First()))
+                Logger.LogInfo($"RAID muffle door {door.name}: " + string.Join(", ", door.GetComponentsInChildren<Collider>(true).Where(x => !x.isTrigger).GroupBy(x => x.gameObject.layer).Select(g => $"{LayerMask.LayerToName(g.Key)}*{g.Count()} blocks={(mask & 1 << g.Key) != 0}")));
+
+            var ears = UnityEngine.Object.FindObjectsByType<FMODUnity.StudioListener>(FindObjectsSortMode.None).First().transform;
+            var shots = ContentLoadManager.GetAssetsOfType<AudioProfileGunShot>().Where(p => p && !p.Shots.IsNull).GroupBy(p => p.Shots.Guid).Select(g => g.First()).ToArray();
+            var pick = shots.Where(p => Environment.GetEnvironmentVariable("RAID_GUNS") == null && ( p.name.Contains("AK") || p.name.Contains("M4") || p.name.Contains("1911"))).Take(3).Select(p => (p.name, p.Shots))
+                .Concat(Resources.FindObjectsOfTypeAll<SosigGun>().Where(g => !g.ShotSound.IsNull).GroupBy(g => g.ShotSound.Guid).Select(g => ("guard " + g.First().name, g.Key == default ? default : g.First().ShotSound)).Take(2)).Concat(Guards()).ToArray();
+            Logger.LogInfo($"RAID fade {shots.Length} gun sounds, tries {string.Join(", ", pick.Select(p => p.Item1))}");
+            foreach (var (name, sound) in pick)
+            {
+                try
+                {
+                    var known = FMODUnity.RuntimeManager.GetEventDescription(sound.Guid);
+                    known.loadSampleData();
+                    known.getMinMaxDistance(out float near, out float far);
+                    known.getParameterDescriptionCount(out int count);
+                    var settings = new List<string>();
+                    for (int i = 0; i < count; ++i) { known.getParameterDescriptionByIndex(i, out var p); settings.Add($"{(string)p.name}:{p.minimum}-{p.maximum}({p.type},{p.flags})"); }
+                    Logger.LogInfo($"RAID fade {name} {near}-{far} m, settings {string.Join(" ", settings)}, samples {known.getSampleLoadingState(out var state)} {state}, placed {known.is3D(out bool placed)} {placed}, ears {ears.position:F0} listeners {UnityEngine.Object.FindObjectsByType<FMODUnity.StudioListener>(FindObjectsSortMode.None).Length}");
+                    await Awaitable.WaitForSecondsAsync(1);
+                    foreach (float muffle in Environment.GetEnvironmentVariable("RAID_GUNS") == "2" ? new[] { 0f, .6f } : Environment.GetEnvironmentVariable("RAID_GUNS") == "1" ? new[] { 0f, .3f, .6f, .8f, 1 } : new[] { 0f, .5f, 1 })
+                    {
+                        var line = new List<string>();
+                        foreach (float d in Environment.GetEnvironmentVariable("RAID_GUNS") == "2" ? new[] { 1f, 10, 20, 40, 80, 150 } : Environment.GetEnvironmentVariable("RAID_GUNS") == "1" ? new[] { 1f, 20, 40, 60, 80, 100, 120, 150, 180, 199, 250 } : new[] { 1f, 5, 10, 20, 40, 70, 100, 200 })
+                        {
+                            float loud = 0, final = 0;
+                            FMODUnity.RuntimeManager.CoreSystem.getMasterChannelGroup(out var master); master.getDSP(FMOD.CHANNELCONTROL_DSP_INDEX.HEAD, out var last); last.setMeteringEnabled(false, true);
+                            // The recordings differ, so the loudest of a few counts.
+                            for (int again = 0; again < 3; ++again)
+                            {
+                                known.createInstance(out var one);
+                                one.set3DAttributes(FMODUnity.RuntimeUtils.To3DAttributes(ears.position + ears.forward * d));
+                                var took = one.setParameterByName("occlusion", muffle, true); if (again == 0 && d == 1 && muffle == 1) Logger.LogInfo($"RAID fade {name} has muffling: {took}");
+                                one.setParameterByName("MuzzleVelocity", 1, true);
+                                one.setParameterByName("Intensity", 1, true);
+                                one.start();
+                                bool wired = false; FMOD.DSP meter = default;
+                                for (float until = Time.realtimeSinceStartup + .35f; Time.realtimeSinceStartup < until;)
+                                {
+                                    if (!wired && one.getChannelGroup(out var group) == FMOD.RESULT.OK && group.hasHandle() && group.getDSP(FMOD.CHANNELCONTROL_DSP_INDEX.HEAD, out meter) == FMOD.RESULT.OK) { meter.setMeteringEnabled(false, true); wired = true; }
+                                    if (wired && meter.getMeteringInfo(IntPtr.Zero, out var output) == FMOD.RESULT.OK) for (int c = 0; c < output.numchannels; ++c) loud = Mathf.Max(loud, output.rmslevel[c]);
+                                    if (last.getMeteringInfo(IntPtr.Zero, out var mix) == FMOD.RESULT.OK) for (int c = 0; c < mix.numchannels; ++c) final = Mathf.Max(final, mix.rmslevel[c]);
+                                    await Awaitable.NextFrameAsync();
+                                }
+                                one.stop(FMOD.Studio.STOP_MODE.IMMEDIATE); one.release();
+                            }
+                            line.Add($"{d}m={(loud <= 0 ? "silent" : (20 * Mathf.Log10(loud)).ToString("0"))}/{(final <= 0 ? "silent" : (20 * Mathf.Log10(final)).ToString("0"))}");
+                        }
+                        Logger.LogInfo($"RAID fade {name} muffle={muffle}: {string.Join(" ", line)}");
+                    }
+                }
+                catch (Exception ex) { Logger.LogInfo($"RAID fade {name} failed: {ex.Message}"); }
+            }
+        }
 
         // Plans many maps without building them, to find seeds that fail.
         async void Plans(int count)

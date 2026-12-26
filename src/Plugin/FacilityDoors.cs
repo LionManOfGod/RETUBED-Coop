@@ -126,7 +126,7 @@ namespace RetubedCoop
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
             Hush.Start(patch, guest);
-            if (!guest) { GrenadeSense.Start(patch); TwinGuns.Start(patch); }
+            if (!guest) { GrenadeSense.Start(patch); TwinGuns.Start(patch); Mercy.Start(patch); }
             if (guest) session.DoorsReceived += Apply;
             else session.DoorPressed += Handle;
         }
