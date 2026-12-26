@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.35.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.36.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -583,6 +583,7 @@ namespace RetubedCoop
             Clothes.Update(session);
             MirrorClothes.Update();
             UpdateRunSquads(clock.ElapsedMilliseconds);
+            UpdateRoomPage(clock.ElapsedMilliseconds);
             BotVoice.Update();
             try
             {
@@ -740,6 +741,7 @@ namespace RetubedCoop
                             if (guest) session.ReportHazard(clock.ElapsedMilliseconds);
                             else local.Damage(local.Maximum);
                         });
+                        if (!guest) session.RespawnAsked = id => squad.Respawn(id);
                         if (!guest) session.ApplyHazard = (id, revision) =>
                         {
                             if (!targets.TryGetValue(id, out var peer) || !peer.Active ||
@@ -849,10 +851,11 @@ namespace RetubedCoop
                         if (smoke || mode != "Menu") chosen = () => !smoke && mode == "PushToTalk" ? MicMode.HoldLeftStick : MicMode.Off;
                         voice = new ProximityVoice(session, avatars, chosen, () => microphoneDevice.Value,
                             pingTrial != null || talkTrial, guest, talkTrial);
-                        voicePage = new VoicePage(session, voice, microphone, microphoneDevice, printGear, customClothes, nameTags, ownFigure, RoomText);
                         voice.SetFocused(appFocused);
                         voice.SetPaused(appPaused);
                     }
+                    // The way out of the room is on this page, so it does not depend on a working microphone.
+                    if (voice != null || !smoke) voicePage = new VoicePage(session, voice, microphone, microphoneDevice, printGear, customClothes, nameTags, ownFigure, RoomText, LeaveFromWrist, LeaveText);
                     if (items == null) items = new CombatItems();
                     appearance = new AvatarSource(player, items);
                     session.RestoreAppearanceCounters(appearance.ResumeCounters);
@@ -1171,16 +1174,16 @@ namespace RetubedCoop
                 if (publishAppearance) appearance.Publish(session, now, shared, recycler);
                 if (voice != null && player.Head)
                 {
-                    try { voice.Update(player.Head, appliedPhase <= Life.Down, now, player.RightInteractionHand); voicePage?.Update(now); }
+                    try { voice.Update(player.Head, appliedPhase <= Life.Down, now, player.RightInteractionHand); }
                     catch (Exception error) when (!smoke)
                     {
                         Logger.LogWarning("Voice unavailable. " + error.Message);
-                        voicePage?.Dispose();
-                        voicePage = null;
+                        voicePage?.VoiceGone();
                         voice.Dispose();
                         voice = null;
                     }
                 }
+                if (player.Head) voicePage?.Update(now);
                 if (third != null && session.Playing)
                 {
                     third.Observe(now,viewsByPlayer);
@@ -1712,6 +1715,7 @@ namespace RetubedCoop
                     squad.Track(entry.Key, entry.Value.Latest, entry.Value.ReceivedAt);
                 SimulateBody(session.LocalId,local,now);
                 foreach (var entry in targets) SimulateBody(entry.Key,entry.Value.Member,now);
+                squad.Home = AtHome;
                 MendParty();
                 squad.Tick(now, session.WaitingForPartyPoses(now));
                 MendWounds(session.LocalId, local, now);
@@ -1754,6 +1758,7 @@ namespace RetubedCoop
                 appliedPhase = state.Phase;
                 lastAppliedAt = now;
             }
+            TickRespawn(state, now);
             ShowStars(session.LocalId, state);
             foreach (var entry in avatars)
             {
@@ -1764,6 +1769,7 @@ namespace RetubedCoop
                 }
                 else teammate = targets[entry.Key].Member.State;
                 ShowStars(entry.Key, teammate);
+                NoteRespawn(entry.Key, teammate, now);
                 var head = entry.Value[0];
                 var renderer = head.GetChild(0).GetComponent<Renderer>();
                 var color = teammate.Phase == Life.Standing ? new Color(.05f, .8f, .95f) :

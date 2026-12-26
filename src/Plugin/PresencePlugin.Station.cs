@@ -112,6 +112,8 @@ namespace RetubedCoop
             station.RoomNote = session == null ? "" : CampaignTravel.Notice is { } notice ? notice : guest ? "You go along when the host pulls a lever." :
                 "Pull the lever at the facility or range screen. Everybody comes along.";
             int action = station.Input(actor, session != null || discovery != null || entering, status, simulate, canRejoin);
+            if (leaveAsked && session != null && action < 0) action = HubStation.Disconnect;
+            leaveAsked = false;
             if (action == HubStation.KeepReward || action == HubStation.RefuseReward)
             {
                 if (action == HubStation.KeepReward) session?.Guard.Accept();
@@ -142,9 +144,10 @@ namespace RetubedCoop
                 return;
             }
             RoomBrowser.Room picked = null;
-            if (station.RoomAt(action) != null)
+            var listed = station.RoomAt(action) ?? (action < 0 && session == null && discovery == null && !entering && !matching && !autoHost ? roomPage?.Take() : null);
+            if (listed != null)
             {
-                picked = PickRoom(action);
+                picked = PickRoom(listed);
                 if (picked == null) return;
                 action = HubStation.Join;
             }

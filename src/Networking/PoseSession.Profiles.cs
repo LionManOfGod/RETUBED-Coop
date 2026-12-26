@@ -104,9 +104,12 @@ namespace RetubedCoop
         private readonly HashSet<ulong> departed = new HashSet<ulong>();
         public bool HubClosed { get; private set; }
 
+        // The host has left in the middle of a level.
+        internal bool HostLeft { get; private set; }
+
         public void DisconnectHub()
         {
-            if (CampaignSeed.HasValue && !Resting) return;
+            if (CampaignSeed.HasValue && !Resting && host != null) return;
             ClearConversation();
             var packet = new byte[32];
             PosePacket.WriteHeader(packet, session, room, 22, LocalId);
@@ -117,8 +120,8 @@ namespace RetubedCoop
 
         private bool ReceiveDisconnect(IPEndPoint source, int length)
         {
-            if (CampaignSeed.HasValue ||
-                !PosePacket.ReadHeader(incoming, length, session, room, 22, 32, out var id)) return false;
+            if (!PosePacket.ReadHeader(incoming, length, session, room, 22, 32, out var id)) return false;
+            if (CampaignSeed.HasValue) return host != null && id == leader && source.Equals(host) && (HostLeft = true);
             if (host != null) return HubClosed = true;
             if (!routes.TryGetValue(id, out var peer) || !peer.Equals(source)) return false;
             if (departed.Count >= 256) return false;

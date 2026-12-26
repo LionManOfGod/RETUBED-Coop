@@ -54,6 +54,13 @@ mods load as usual.
   The host's setting counts. The daily run stays without them.
 - **Hosting alone** — You can start a level with your room open and nobody in it.
   Friends can join in the Hub or partway through a level.
+- **Rooms on the wrist menu** — Outside a room, the **Co-op** tab lists open rooms. Press one in the
+  Hub to join it. LAN rooms still need their code, on the Hub's screen.
+- **Leaving** — In a room, the same tab has **Leave room**. Press it twice. In the Hub you stay
+  where you are. In the middle of a level you go to your own Hub and lose the run and what you carry,
+  as with the game's own **Return to Hub**. If the host leaves, the room closes for everybody.
+- **Down in the Hub** — Hold either trigger for 3 seconds to come out of a spawner with full health.
+  Nobody bleeds out in the Hub. Spawners behind locked doors or lasers are not used.
 - **Joining partway** — Join from your Hub as usual, by room list or code. You arrive at the
   level's respawner with your Hub gear and a free starting kit. The host's wrist menu shows the
   room code on the Co-op tab. If the party moves on while you load, you return to your Hub
@@ -126,11 +133,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.35.0 uses network protocol 99.
+Version 0.36.0 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.35.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.36.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.

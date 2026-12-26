@@ -2,6 +2,16 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.36.0, protocol 99 (2026-12-26)
+
+- **Hub respawn, leaving and the wrist menu's room list passed on desktop.** `-Raid homes`, two games. Both players were down in the
+  Hub at once: a trigger held since the fall and one held for 2 seconds did nothing, 3 seconds brought each out of a usable spawner
+  with full health, and each saw the other come out. The guest left in the Hub, joined again from the list, left in a level (gone for
+  the host after about 3 seconds), joined the running level from the list, and was in the Hub 8 seconds after the host left it.
+- The list was filled with made-up rooms that led to the lab's host. Real rooms over Epic and Tailscale were not tried from the wrist menu.
+- Unit tests: nobody bleeds out in the Hub, two downed players are no defeat, a spawner works only there.
+- Not tested: a headset, and the large tutorial room's spawner with a finished save.
+
 ## 0.35.0, protocol 99 (2026-12-26)
 
 - **Squads do not share machine resources or the recycler upgrade in a raid**, a dead squad's resources go to living enemies' backpacks, and

@@ -203,6 +203,7 @@ namespace RetubedCoop
             }
         }
 
+        internal IReadOnlyList<RoomBrowser.Room> AllRooms => all;
         internal RoomBrowser.Room RoomAt(int action) =>
             action >= FirstRoom && action < FirstRoom + RoomRows ? rows[action - FirstRoom] : null;
 

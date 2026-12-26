@@ -59,5 +59,26 @@ static partial class Program
         guest.ReportHazard(390);
         Check(!guest.AwaitingHazard, "no repeat while down");
         Console.WriteLine("PASS guest hazard identity, health revision, retry and acknowledgment");
+
+        // In the Hub: nobody bleeds out, both down is no defeat, and who asks stands up with full health.
+        var home = squad.Join(host.LocalId, 100);
+        host.RespawnAsked = who => squad.Respawn(who);
+        guest.AskRespawn(400);
+        Thread.Sleep(20);
+        host.Pump(410);
+        Check(member.Phase == Life.Down, "a spawner outside the Hub");
+        squad.Home = true;
+        home.Damage(home.Maximum);
+        for (long now = 500; now < 500 + Squad.BleedMs * 3; now += 500) squad.Tick(now);
+        Check(home.Phase == Life.Down && member.Phase == Life.Down && !squad.Wiped, "down for good in the Hub");
+        long later = 900; // The connection's own clock.
+        guest.Publish(Frame(2, (uint)later));
+        guest.AskRespawn(later);
+        Thread.Sleep(20);
+        host.Pump(later);
+        squad.Tick(500 + Squad.BleedMs * 3);
+        Check(member.Phase == Life.Standing && member.State.Health == member.Maximum && home.Phase == Life.Down, "respawn in the Hub");
+        Check(squad.Respawn(host.LocalId) && !squad.Respawn(host.LocalId), "respawn once");
+        Console.WriteLine("PASS downed players respawn in the Hub");
     }
 }

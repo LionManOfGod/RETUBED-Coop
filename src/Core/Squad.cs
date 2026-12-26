@@ -11,6 +11,8 @@ namespace RetubedCoop
         // In a raid only the own squad helps. Without one a fall is the end, as soon as the hands are empty.
         internal const int AloneMs = 3000;
         internal Func<ulong, ulong, bool> SameSide;
+        // In the Hub nobody is out for good. Who is down there waits for help, or comes out of a spawner.
+        internal bool Home;
         // Blunt blows wake a downed player. Progress counts hundredths of a point of damage,
         // and one blow alone is never enough.
         public const int WakeFull = 4000;
@@ -223,6 +225,15 @@ namespace RetubedCoop
             return true;
         }
 
+        // The player asked for a spawner. They start over with full health.
+        internal bool Respawn(ulong id)
+        {
+            if (!Home || !members.TryGetValue(id, out var m) || !m.Connected || m.Phase != Life.Down) return false;
+            m.Revive();
+            m.Health = m.Maximum;
+            return true;
+        }
+
         // Every hand that holds on to a downed player.
         internal IEnumerable<(ulong By, Side Side, TrackedPose Hand, bool Strong)> Holders(ulong id, long now)
         {
@@ -264,7 +275,7 @@ namespace RetubedCoop
                 any = true;
                 standing |= m.Phase == Life.Standing;
             }
-            Wiped |= any && !standing && !awaitingPeers && SameSide == null;
+            Wiped |= any && !standing && !awaitingPeers && SameSide == null && !Home;
             foreach (var entry in members)
             {
                 var m = entry.Value;
@@ -273,6 +284,7 @@ namespace RetubedCoop
                 if (m.Phase == Life.Down)
                 {
                     if (m.Deadline == 0) m.Deadline = now + BleedMs;
+                    if (Home && m.Deadline < now + BleedMs / 2) m.Deadline = now + BleedMs / 2;
                     if (SameSide != null && m.Deadline > now + AloneMs && !Helped(entry.Key)) m.Deadline = now + AloneMs;
                     if (now >= m.Deadline) m.Phase = Life.Out;
                     else

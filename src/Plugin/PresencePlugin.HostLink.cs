@@ -6,6 +6,7 @@ namespace RetubedCoop
     public sealed partial class PresencePlugin
     {
         private long lostHubAt;
+        private string leftOnPurpose;
 
         // Run after Pump and before any live campaign actions. A transient
         // interruption keeps normal pose publication and route recovery alive.
@@ -14,7 +15,8 @@ namespace RetubedCoop
             bool reconnecting = session.HostStatus == HostLink.Reconnecting;
             recoveryPrompt.Update(player,session.WaitingForGear,gearTrial || lostHostTrial,reconnecting);
             if (lostHostTrial && reconnecting) ObserveLostWarning();
-            if (session.HostStatus != HostLink.Lost || !session.Playing || session.Sandbox ||
+            bool left = session.HostLeft;
+            if ((session.HostStatus != HostLink.Lost || session.Sandbox) && !left || !session.Playing ||
                 session.Returning || session.TravelFailed || !session.CampaignSeed.HasValue) return false;
 
             if (lostHostTrial) ObserveLostTimeout();
@@ -32,7 +34,8 @@ namespace RetubedCoop
             }
             try { StopSession(); }
             catch { LostHostGuard.End(); throw; }
-            message = "Host offline. Check connection.";
+            message = left ? "The host left. The room is closed." : "Host offline. Check connection.";
+            leftOnPurpose = left ? message : null;
             lostHubAt = now;
             Logger.LogInfo("Host unavailable. Returning to the Hub.");
             StartCoroutine(ReturnAfterFailedLoad(false));
@@ -49,7 +52,9 @@ namespace RetubedCoop
             LostHostGuard.End();
             lostHubAt = 0;
             nextTicketCheck = 0;
-            if (CanReturn(now)) message = "Host offline. Retry Rejoin level.";
+            if (leftOnPurpose != null) message = leftOnPurpose;
+            else if (CanReturn(now)) message = "Host offline. Retry Rejoin level.";
+            leftOnPurpose = null;
             if (lostHostTrial) FinishLostGuest(now);
         }
     }
