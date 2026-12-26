@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.29.1")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.30.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -221,6 +221,7 @@ namespace RetubedCoop
         {
             string key = Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION");
             GuideShirt.Open();
+            LostTargets.Open(new HarmonyLib.Harmony("lionmanofgod.coop.targets"));
             try
             {
                 // The lab scripts name a session. Normal Play uses the chosen save.
@@ -296,7 +297,6 @@ namespace RetubedCoop
             uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
             session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom, internet ? EpicNet.Link(false, host == null) : null);
             session.Bundling = true;
-            session.Strangers = Clothes.Strangers = internet && EpicNet.Listed;
             session.SetName(playerName.Value);
             session.Identity = Friendship.Me;
             Reclaims.Begin(session);
@@ -568,6 +568,7 @@ namespace RetubedCoop
             ShowCount(clock.ElapsedMilliseconds);
             LogTraffic(clock.ElapsedMilliseconds);
             UpdateGuide();
+            UpdateClothesStation();
             Clothes.Update(session);
             MirrorClothes.Update();
             BotVoice.Update();

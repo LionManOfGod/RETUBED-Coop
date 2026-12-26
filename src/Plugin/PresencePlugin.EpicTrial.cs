@@ -90,7 +90,7 @@ namespace RetubedCoop
                         if (!met || session.Tracks.Count == 0) return -1;
                         foreach (ulong id in session.Tracks.Keys)
                         {
-                            if (!session.IsVoiceMuted(id) || !Clothes.IsPlain(id)) throw new InvalidOperationException("A stranger starts with voice or pictures on.");
+                            if (session.IsVoiceMuted(id) || Clothes.IsPlain(id)) throw new InvalidOperationException("A stranger starts muted or without clothes.");
                             if (now - epicAt < 15000) return -1;
                             EpicNet.Remove(session.RouteOf(id));
                         }

@@ -21,7 +21,7 @@ namespace RetubedCoop
     public sealed partial class PoseSession
     {
         private const int GuideSize = 68;
-        internal const byte GuideLines = 16, GuideChoices = 7, GuideShirts = 3;
+        internal const byte GuideLines = 17, GuideChoices = 8, GuideShirts = 3;
         internal event Action<GuideState> GuideShown;
         internal event Action<ulong, byte> GuideAsked;
         private uint guideSequence = (uint)Environment.TickCount, guideSeen;

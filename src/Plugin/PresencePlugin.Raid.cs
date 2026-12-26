@@ -204,7 +204,7 @@ namespace RetubedCoop
             if (session != null)
             {
                 int level = session.LevelIn(now), fire = session.FireIn(now);
-                if (level > 0) text = $"The level starts in {level}";
+                if (level > 0) text = $"{(guest || campaign == null ? "The level" : campaign.CountedFor)} starts in {level}";
                 if (fire > 0) text += (text == "" ? "" : "\n") + $"Friendly fire turns {(session.FireNext ? "on" : "off")} in {fire}";
             }
             ShowNote(ref countNote, text, .2f, "Co-op countdown");

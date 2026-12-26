@@ -64,7 +64,7 @@ namespace RetubedCoop
         private static float Flat(Vector3 a, Vector3 b) { a.y = b.y = 0; return Vector3.Distance(a, b); }
 
         // Where he is decided.
-        private void Flee()
+        private void Flee(GuideLine line)
         {
             if (Busy && state.Flight is Flight.None or Flight.Run or Flight.Jump) return;
             float now = Time.unscaledTime;
@@ -79,7 +79,8 @@ namespace RetubedCoop
             }
             // Found and hurt again: somewhere else.
             else Go(Flight.Hide, Cover());
-            Say(GuideLine.Ow);
+            // More shots do not cut him off.
+            if (!Speaking || state.Line != (byte)line) Say(line);
         }
 
         private void Go(Flight next, Vector3 goal)

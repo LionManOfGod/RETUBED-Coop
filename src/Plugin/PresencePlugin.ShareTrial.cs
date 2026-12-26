@@ -238,8 +238,7 @@ namespace RetubedCoop
                 case 227:
                     panel = FindFirstObjectByType<FacilityPanel>();
                     ShareRaidPicture(panel, "raid-modes.png");
-                    var card = panel.GetComponentsInChildren<UnityEngine.UI.Button>().First(b => b.transform.parent.name == "Raid");
-                    card.onClick.Invoke();
+                    ShareNeed(panel.GetComponentInChildren<RaidScreen>(true).TrialCard(), "the raid's card opens another page");
                     ShareNeed(RaidScreen.Shown && RaidScreen.Shown.ReadyToGrind(), "the raid page is not ready: " + RaidProblem());
                     raidKind.Value = RaidKind.PvE;
                     RaidScreen.NextKind(); RaidScreen.NextKind();
@@ -254,6 +253,9 @@ namespace RetubedCoop
                 case 228:
                     panel = FindFirstObjectByType<FacilityPanel>();
                     ShareRaidPicture(panel, "raid-page.png");
+                    // A choice about somebody's clothes has to outlive the way into the level.
+                    ShareNeed(!Clothes.IsPlain(session.Tracks.Keys.First()), "the friend's own clothes start hidden");
+                    Clothes.TogglePlain(session.Tracks.Keys.First());
                     panel.GoToFacility();
                     ShareNeed(campaign.PanelGrinding || campaign.Counting, "the lever did nothing");
                     InventoryStep(229, now, 0, "pulled the lever");
@@ -265,6 +267,9 @@ namespace RetubedCoop
                     InventoryStep(231, now, 12000, "is in the raid");
                     break;
                 case 231:
+                    ShareNeed(Clothes.IsPlain(session.Tracks.Keys.First()), "the level forgot whose clothes were hidden");
+                    Clothes.TogglePlain(session.Tracks.Keys.First());
+                    Debug.Log("[OwnTrial] PASS the choice about a friend's clothes came along into the level.");
                     var found = LoanItem("M1911A1", player.transform.position + player.transform.forward * .7f + Vector3.up * 1.1f);
                     found.Rigidbody.useGravity = false;
                     realGun = Seed(found);

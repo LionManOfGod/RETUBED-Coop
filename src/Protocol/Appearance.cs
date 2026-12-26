@@ -53,6 +53,11 @@ namespace RetubedCoop
         public readonly uint[] Sequence = new uint[3];
         public readonly bool[] Seen = new bool[3];
         internal readonly long[] Received = new long[3];
+        // One every 20 ms on average. What the way here held up arrives together, and the newest one matters most.
+        private const int Spacing = 20, Bunch = 8;
+        private readonly long[] paid = { long.MinValue/2, long.MinValue/2, long.MinValue/2 };
+        private bool TooMany(int part, long now) => paid[part] > now;
+        private void Pay(int part, long now) => paid[part] = Math.Max(paid[part], now - Spacing*Bunch) + Spacing;
 
         internal int Encode(byte[] b, byte[] key, uint room, ulong id, int part, uint stamp)
         {
@@ -123,7 +128,7 @@ namespace RetubedCoop
             if (first ? length != MaxSize : b[3] != Last || length <= Prefix ||
                 length > Prefix + MaxSnapshot - MaxSize) return false;
             uint seq = PosePacket.Read(b, 32), stamp = PosePacket.Read(b, 36);
-            if (Seen[0] && (unchecked((int)(seq - Sequence[0])) <= 0 || (!relayed && now - Received[0] < 20))) return false;
+            if (Seen[0] && (unchecked((int)(seq - Sequence[0])) <= 0 || (!relayed && TooMany(0, now)))) return false;
             if (pendingParts == 0 || unchecked((int)(seq - pendingSequence)) > 0)
             {
                 pendingParts = 0;
@@ -153,7 +158,7 @@ namespace RetubedCoop
         internal bool Accept(byte[] b, int length, int part, long now, bool relayed = false)
         {
             uint seq = PosePacket.Read(b, 32);
-            if (Seen[part] && (unchecked((int)(seq - Sequence[part])) <= 0 || (!relayed && now - Received[part] < 20))) return false;
+            if (Seen[part] && (unchecked((int)(seq - Sequence[part])) <= 0 || (!relayed && TooMany(part, now)))) return false;
             if (part != 0)
             {
                 if (length != HandSize && length != HandSize + 32) return false;
@@ -257,6 +262,7 @@ namespace RetubedCoop
             Sequence[part] = seq;
             Seen[part] = true;
             Received[part] = now;
+            Pay(part, now);
             return true;
         }
     }

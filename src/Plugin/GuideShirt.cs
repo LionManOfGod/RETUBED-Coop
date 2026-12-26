@@ -17,7 +17,7 @@ namespace RetubedCoop
     // The guide's shirt, as an outfit of its own that players can wear and store. It is made
     // from copies of the game's default outfit and T-shirt when the game has loaded its items,
     // so the game's own items stay as they are. A save without this mod skips it.
-    internal static class GuideShirt
+    internal static partial class GuideShirt
     {
         internal const string Reference = "extref://lionmanofgod.coop/Item/Outfit_Guide";
         private const string FoldedKey = "lionmanofgod.coop.guide.folded", WornKey = "lionmanofgod.coop.guide.worn";
@@ -70,17 +70,7 @@ namespace RetubedCoop
             shelf.gameObject.SetActive(false);
             Object.DontDestroyOnLoad(shelf.gameObject);
 
-            var item = ScriptableObject.CreateInstance<ItemDef>();
-            Copy(model, item, typeof(ItemDef), "_propertiesList", "_propertiesByType");
-            item.name = "Outfit_Guide";
-            item.RefId = new ExternalReference();
-            object reference = item.RefId;
-            AccessTools.Field(typeof(ExternalReference), "_refId").SetValue(reference, Reference);
-            AccessTools.Field(typeof(ExternalReference), "_cachedAsset").SetValue(reference, item);
-            item.RefId = (ExternalReference)reference;
-            // Without a price or a blueprint, because the guide gives it away.
-            foreach (var type in new[] { typeof(ItemWearableDef), typeof(ItemStorableDef), typeof(ItemSosigWearableDef) })
-                Copy(model.GetProperty(type), item.AddProperty(type), type);
+            var item = NewItem(model, "Outfit_Guide", Reference);
 
             var shirtModel = Load(Find("SosigClothing_Undershirt_White").Prefab).GetComponentInChildren<SosigSkinner>(true);
             var trousersModel = Load(wear.sosigWornPrefab).GetComponentsInChildren<SosigSkinner>(true).First(k => k.name == "Pants");
@@ -100,8 +90,6 @@ namespace RetubedCoop
 
             Worn = Object.Instantiate(Load(wear.sosigWornPrefab), shelf);
             Worn.name = "Outfit_Guide_Worn";
-            Refer(Worn.GetComponent<SosigWearable>(), "itemDef", item);
-            if (Worn.TryGetComponent<SerializableObjectRoot>(out var root)) Refer(root, "_itemDef", item);
             foreach (var skin in Worn.GetComponentsInChildren<SosigSkinner>(true))
             {
                 bool shirt = skin.name == "Shirt";
@@ -113,7 +101,6 @@ namespace RetubedCoop
 
             var folded = Object.Instantiate(Load(model.Prefab), shelf);
             folded.name = "Outfit_Guide_Folded";
-            Refer(folded.GetComponent<SerializableObjectRoot>(), "_itemDef", item);
             var pile = folded.GetComponentInChildren<MeshRenderer>(true);
             var fold = new Material(pile.sharedMaterial) { name = "Guide shirt, folded" };
             fold.SetTexture("_BaseMap", Print(pile.GetComponent<MeshFilter>().sharedMesh, 1024, folded.transform.worldToLocalMatrix * pile.transform.localToWorldMatrix,
@@ -123,14 +110,40 @@ namespace RetubedCoop
             pile.sharedMaterial = fold;
             Folded = pile;
 
-            AccessTools.Field(typeof(ItemDef), "_prefab").SetValue(item, Register(FoldedKey, folded));
-            item.GetProperty<ItemWearableDef>().sosigWornPrefab = Register(WornKey, Worn);
-            var byName = (IDictionary)AccessTools.Field(typeof(ContentLoadManager), "ReferencableAssetsByExtRef").GetValue(null);
-            var byType = (Dictionary<Type, List<ReferencableAsset>>)AccessTools.Field(typeof(ContentLoadManager), "ReferencableAssetsByType").GetValue(null);
-            byName[Reference] = item;
-            byType[typeof(ItemDef)].Add(item);
+            Enlist(item, Reference, Worn, WornKey, folded, FoldedKey);
+            BuildOwn(model);
             Item = item;
             Debug.Log("[Guide] Made the shirt.");
+        }
+
+        private static ItemDef NewItem(ItemDef model, string name, string id)
+        {
+            var item = ScriptableObject.CreateInstance<ItemDef>();
+            Copy(model, item, typeof(ItemDef), "_propertiesList", "_propertiesByType");
+            item.name = name;
+            item.RefId = new ExternalReference();
+            object reference = item.RefId;
+            AccessTools.Field(typeof(ExternalReference), "_refId").SetValue(reference, id);
+            AccessTools.Field(typeof(ExternalReference), "_cachedAsset").SetValue(reference, item);
+            item.RefId = (ExternalReference)reference;
+            // Without a price or a blueprint, because these are given away.
+            foreach (var type in new[] { typeof(ItemWearableDef), typeof(ItemStorableDef), typeof(ItemSosigWearableDef) })
+                Copy(model.GetProperty(type), item.AddProperty(type), type);
+            return item;
+        }
+
+        // The game finds the item and its two models from now on.
+        private static void Enlist(ItemDef item, string id, GameObject worn, string wornKey, GameObject folded, string foldedKey)
+        {
+            Refer(worn.GetComponent<SosigWearable>(), "itemDef", item, id);
+            if (worn.TryGetComponent<SerializableObjectRoot>(out var root)) Refer(root, "_itemDef", item, id);
+            Refer(folded.GetComponent<SerializableObjectRoot>(), "_itemDef", item, id);
+            AccessTools.Field(typeof(ItemDef), "_prefab").SetValue(item, Register(foldedKey, folded));
+            item.GetProperty<ItemWearableDef>().sosigWornPrefab = Register(wornKey, worn);
+            var byName = (IDictionary)AccessTools.Field(typeof(ContentLoadManager), "ReferencableAssetsByExtRef").GetValue(null);
+            var byType = (Dictionary<Type, List<ReferencableAsset>>)AccessTools.Field(typeof(ContentLoadManager), "ReferencableAssetsByType").GetValue(null);
+            byName[id] = item;
+            byType[typeof(ItemDef)].Add(item);
         }
 
         private static void Copy(object from, object to, Type type, params string[] except)
@@ -140,11 +153,11 @@ namespace RetubedCoop
                     if (!field.IsStatic && !field.Name.Contains("k__BackingField") && !except.Contains(field.Name)) field.SetValue(to, field.GetValue(from));
         }
 
-        private static void Refer(object owner, string field, ItemDef item)
+        private static void Refer(object owner, string field, ItemDef item, string id)
         {
             var info = AccessTools.Field(owner.GetType(), field);
             object value = Activator.CreateInstance(info.FieldType);
-            AccessTools.Field(info.FieldType, "_refId").SetValue(value, Reference);
+            AccessTools.Field(info.FieldType, "_refId").SetValue(value, id);
             var cached = AccessTools.Field(info.FieldType, "_cachedAsset");
             if (cached != null) cached.SetValue(value, item);
             info.SetValue(owner, value);

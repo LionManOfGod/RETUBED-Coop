@@ -152,6 +152,7 @@ namespace RetubedCoop
 
         private void UpdateGuideTrial(long now)
         {
+            Guide.LessonSeconds = 60;
             if (guideAt == 0) { guideAt = now + 4000; guideLimit = now + 90000; }
             if (now > guideLimit) throw new TimeoutException($"Guide trial stalled {ownTrial} step={guideStep} guide={guide != null} words='{guide?.Words}' line={guide?.State.Line} down={guide?.State.Down} progress={guide?.State.Progress} following={HubActors.Following}");
             if (guide != null)
@@ -383,6 +384,7 @@ namespace RetubedCoop
                     {
                         if (host && (guide.Speaking || guide.State.Flight != GuideFlight.None)) return;
                         Guide.HideSeconds = 6;
+                        guideHeard = "";
                         guideFled = 1;
                         if (host) foreach (int part in new[] { 2, 3, 1 }) ShootInTrial(body.links[part], body.links[part].transform.position - player.Head.position);
                         guideAt = now + 500;
@@ -390,7 +392,7 @@ namespace RetubedCoop
                     }
                     if (guide.State.Flight != GuideFlight.None || flightParts.Count < 4) return;
                     Debug.Log($"[Guide] Flight {string.Join(" ", flightParts)} top={guide.TopSpeed:F1} m/s high={flightHigh:F1} low={flightLow:F1}");
-                    if (!Said(GuideLine.Ow) || !Said(GuideLine.Scream) || flightHigh < .9f || flightLow > -3 || guide.TopSpeed < 5) throw new InvalidOperationException("He did not flee as he should.");
+                    if (!Said(GuideLine.DontShoot) || Said(GuideLine.Ow) || !Said(GuideLine.Scream) || flightHigh < .9f || flightLow > -3 || guide.TopSpeed < 5) throw new InvalidOperationException("He did not flee as he should.");
                     if (Vector3.Distance(body.links[0].transform.position, guideStood) > 3) throw new InvalidOperationException("He is not back.");
                     Debug.Log($"[Guide] Mustard={body.Mustard:F0}");
                     float marks = guide.Marks;
@@ -408,6 +410,7 @@ namespace RetubedCoop
                         if (guideShown == 0) { Paint("front", Color.blue, Color.yellow); Paint("back", new Color(.6f, 0, .5f), Color.green); guideShown = 1; }
                         if (Clothes.Own == null) return;
                         guideAt += 14000;
+                        StartCoroutine(ClothesInTrial());
                         Step("wears clothes from the folder");
                         guideAt = now + 14000;
                         break;
@@ -435,13 +438,13 @@ namespace RetubedCoop
                             guideAt = now + 1000;
                             return;
                         }
-                        if (plain.Value.Tailored || plain.Value.OutfitName != "Outfit_Guide") throw new InvalidOperationException("Custom clothes stay: " + plain.Value.OutfitName);
+                        if (plain.Value.Tailored || plain.Value.OutfitName != "Outfit_Handy") throw new InvalidOperationException("Custom clothes stay: " + plain.Value.OutfitName);
                     }
                     Step("can turn one player's and everybody's clothes off");
                     break;
                 case 14:
                     // The guest leaves first.
-                    if (host && session.Tracks.Count != 0) return;
+                    if (host ? session.Tracks.Count != 0 : !clothesTried) return;
                     if (!host && guideShown < 3)
                     {
                         if (guideShown == 1)

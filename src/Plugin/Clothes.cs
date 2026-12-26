@@ -32,12 +32,15 @@ namespace RetubedCoop
 
         internal static string Folder { get; private set; }
         internal static Look Own { get; private set; }
+        // For the clothes station: this player's pictures, which of front and back there are, and what went wrong.
+        internal static Texture2D Preview { get; private set; }
+        internal static readonly bool[] Found = new bool[2];
+        internal static string Problem { get; private set; }
         internal static int OwnVersion { get; private set; }
         internal static bool Shown = true;
 
-        internal static bool IsPlain(ulong id) => plain.Contains(id) != Strangers;
-        // In a public room the pictures of others start hidden.
-        internal static bool Strangers;
+        // Everybody's own clothes show until this player hides them, one by one or all at once.
+        internal static bool IsPlain(ulong id) => plain.Contains(id);
         internal static void TogglePlain(ulong id) { if (!plain.Add(id)) plain.Remove(id); }
         internal static bool Has(ulong id) => others.ContainsKey(id);
         internal static Look For(ulong id) => Shown && !IsPlain(id) && others.TryGetValue(id, out var shirt) ? shirt : null;
@@ -65,7 +68,7 @@ namespace RetubedCoop
                 if (session != null) session.ShirtChanged -= Changed;
                 foreach (var shirt in others.Values) Discard(shirt);
                 others.Clear();
-                plain.Clear();
+                // Whom this player hid stays hidden: a level or the way back to the Hub can be a new session.
                 session = current;
                 if (session != null)
                 {
@@ -84,13 +87,18 @@ namespace RetubedCoop
                 var shirt = made == null ? null : Make(made);
                 Discard(Own);
                 Own = shirt;
+                if (Preview) Object.Destroy(Preview);
+                Preview = made == null ? null : Unpack(made);
+                for (int i = 0; i < 2; i++) Found[i] = paths[i] != null;
+                Problem = null;
+                GuideShirt.ShowOwn(shirt?.Shirt, Preview);
                 OwnVersion++;
                 picture = made;
                 session?.SetShirt(made);
                 Debug.Log(made == null ? "[Clothes] No clothes of your own." : $"[Clothes] Your own clothes are on, {made.Length / 1024} KB.");
             }
             // A picture that is still being saved gets another try when it changes.
-            catch (Exception error) { Debug.LogWarning("[Clothes] Cannot use your shirt pictures: " + error.Message); }
+            catch (Exception error) { Problem = error.Message; Debug.LogWarning("[Clothes] Cannot use your shirt pictures: " + error.Message); }
             seen = now;
         }
 
@@ -263,13 +271,20 @@ namespace RetubedCoop
             return false;
         }
 
-        private static Look Make(byte[] data)
+        private static Texture2D Unpack(byte[] data)
         {
             if (!Fits(data)) throw new InvalidDataException("it has the wrong size");
             var art = new Texture2D(2, 2, TextureFormat.RGB24, true) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 8 };
+            if (art.LoadImage(data.Skip(1).ToArray()) && art.width == Side * 2 && art.height == High) return art;
+            Object.Destroy(art);
+            throw new InvalidDataException("it is not a picture");
+        }
+
+        private static Look Make(byte[] data)
+        {
+            var art = Unpack(data);
             try
             {
-                if (!art.LoadImage(data.Skip(1).ToArray()) || art.width != Side * 2 || art.height != High) throw new InvalidDataException("it is not a picture");
                 return new Look
                 {
                     Shirt = (data[0] & 1) != 0 ? GuideShirt.Tailor(art) : null,
@@ -294,6 +309,10 @@ namespace RetubedCoop
         // Where a place on the shirt is in the joined picture.
         internal static Vector2? Front(Vector3 at, Vector3 normal) => normal.z <= 0 ? (Vector2?)null : Spot(-Mathf.Atan2(at.x, at.z), at.y, 0);
         internal static Vector2? Back(Vector3 at, Vector3 normal) => normal.z >= 0 ? (Vector2?)null : Spot(Mathf.Atan2(at.x, -at.z), at.y, .5f);
+        // The same for a folded shirt, which shows the middle of a side.
+        internal static Vector2 Middle(float x, float y, float left) =>
+            new Vector2(left + .5f * Mathf.Clamp(.5f + x / .42f, .003f, .997f), (Patch + Tall * Mathf.Clamp(.5f + y / (.42f * Tall / Side), .003f, .997f)) / High);
+        internal static Rect Half(int side) => new Rect(side * .5f, Patch / (float)High, .5f, Tall / (float)High);
         private static Vector2 Spot(float angle, float y, float left) =>
             new Vector2(left + .5f * Mathf.Clamp(.5f + angle / Mathf.PI, .003f, .997f), (Patch + Tall * Mathf.Clamp((y - Low) / (Top - Low), .003f, .997f)) / High);
     }

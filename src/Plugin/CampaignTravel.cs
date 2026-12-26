@@ -137,13 +137,16 @@ namespace RetubedCoop
         private Action counted;
         private bool goNow;
         internal bool Counting => counted != null;
-        private bool CountFirst(Action pull)
+        // What the countdown is for, so nobody mistakes the campaign for a raid.
+        internal string CountedFor { get; private set; } = "The level";
+        private bool CountFirst(Action pull, string what = "The level")
         {
             if (goNow || smoke || network.Tracks.Count == 0) return true;
             if (Counting) return false;
             counted = pull;
+            CountedFor = what;
             network.CountLevel(time, true);
-            Debug.Log("[Campaign] The level starts in ten seconds.");
+            Debug.Log("[Campaign] The level starts in ten seconds. For: " + what);
             return false;
         }
 
@@ -171,7 +174,7 @@ namespace RetubedCoop
             if (c.client || !c.network.PartyReady ||
                 __0 == null || !__0.isMultiLevelRun ||
                 __0.mode.ToString() != "extref://footlong.base/FacilityGameMode/FGM_Campaign") return false;
-            return c.CountFirst(() => { if (__instance) __instance.GoToFacility(__0, __1); }) && c.BeginPull(__instance,___Grinder,__0,__1);
+            return c.CountFirst(() => { if (__instance) __instance.GoToFacility(__0, __1); }, c.network.NextRaid != PoseSession.RaidSquads.Off ? "The raid" : "The campaign") && c.BeginPull(__instance,___Grinder,__0,__1);
         }
 
         private static bool AllowInventory(ref IEnumerable<CompoundObjectState> __0)

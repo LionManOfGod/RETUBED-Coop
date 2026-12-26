@@ -55,6 +55,7 @@ namespace RetubedCoop
         private void UpdateLanding()
         {
             if (landing != null && !landing.Hub) { CloseStations(); landing.Dispose(); landing = null; stationsBroken = false; }
+            landing?.OpenEyes();
             if (landing != null && !stationsBroken) UpdateStations();
             if (landing != null || Time.unscaledTime < nextLandingLook) return;
             nextLandingLook = Time.unscaledTime + .5f;

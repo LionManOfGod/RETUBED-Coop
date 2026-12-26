@@ -5790,5 +5790,13 @@
   "text": "No one. I will wait.",
   "by": "",
   "seconds": 10.1
+ },
+ {
+  "who": "guide",
+  "event": "clothes",
+  "file": "guide/clothes-9a5d0a4642.wav",
+  "text": "Over there, to the right of the mirror.",
+  "by": "",
+  "seconds": 2.1
  }
 ]

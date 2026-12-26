@@ -25,6 +25,19 @@ namespace RetubedCoop
         private readonly Pose[] wrists = new Pose[2];
         private readonly float[] curls = new float[2];
         private bool handsPlaced;
+        // Towards the clothes station, which is behind him.
+        private const float PointSeconds = 6;
+        private float pointingUntil, pointed;
+        private bool Pointing => Time.unscaledTime < pointingUntil && !Busy;
+        private Vector3 Station => ClothesStation.At ?? post - facing * Vector3.forward * 12 + Vector3.up * 1.5f;
+
+        private void Turn()
+        {
+            if (state.Flight != GuideFlight.None) return;
+            var toward = Vector3.ProjectOnPlane(Station - post, Vector3.up);
+            stand.rotation = Pointing && toward.sqrMagnitude > .1f ? Quaternion.LookRotation(toward) : facing;
+        }
+
         private float wavingUntil, nextGloves, beat;
         internal int HandsShown => fingers.Count(f => f != null);
         internal Transform Middle => bones[2];
@@ -54,6 +67,14 @@ namespace RetubedCoop
             var rest = new Hold(.3f, -.2f + sway, .07f, new Vector3(-.08f, -1, .3f), new Vector3(1, 0, .25f), 14);
             if (!state.Down && Acting(side, now) is { } act) return act;
             if (state.Down) return new Hold(.33f, -.12f, .02f, new Vector3(.15f, -1, .1f), new Vector3(.2f, 0, 1), 30);
+            if (Pointing && side == 1)
+            {
+                var shoulder = new Vector3(.24f, .12f, .04f);
+                var way = bones[2].InverseTransformDirection(Station - bones[2].TransformPoint(shoulder)).normalized;
+                // Not through his own back while he still turns.
+                way = new Vector3(Mathf.Max(way.x, way.z < .3f ? .5f : -1), way.y, Mathf.Max(way.z, .3f)).normalized;
+                return new Hold(shoulder.x + way.x * .38f, shoulder.y + way.y * .38f, shoulder.z + way.z * .38f, way, new Vector3(.5f, .85f, 0), 70);
+            }
             if (now < wavingUntil && side == 1)
                 return new Hold(.36f, .3f, .16f, new Vector3(.45f * Mathf.Sin(now * 11), 1, .05f), Vector3.back, 4);
             if (!Speaking) return rest;
@@ -83,6 +104,7 @@ namespace RetubedCoop
             var chest = bones[2];
             float quick = Punch >= Swing ? 45 : Punch >= 0 || pulled > 0 && pulled < 1 ? 20 : HandSpeed;
             float step = handsPlaced ? 1 - Mathf.Exp(-quick * Time.unscaledDeltaTime) : 1;
+            pointed = Mathf.MoveTowards(pointed, Pointing ? 1 : 0, Time.unscaledDeltaTime * 4);
             for (int side = 0; side < 2; side++)
             {
                 var joints = fingers[side];
@@ -95,7 +117,7 @@ namespace RetubedCoop
                 curls[side] = Mathf.Lerp(curls[side], want.Curl, step);
                 joints[1].SetPositionAndRotation(chest.TransformPoint(wrists[side].position), chest.rotation * wrists[side].rotation);
                 foreach (int k in knuckles)
-                    if (k < joints.Length && joints[k]) joints[k].localRotation = straight[side][k] * Quaternion.Euler(curls[side], 0, 0);
+                    if (k < joints.Length && joints[k]) joints[k].localRotation = straight[side][k] * Quaternion.Euler(side == 1 && k < 10 ? curls[side] * (1 - pointed) : curls[side], 0, 0);
             }
             handsPlaced = true;
         }

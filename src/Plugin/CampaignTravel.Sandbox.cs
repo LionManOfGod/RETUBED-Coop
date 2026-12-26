@@ -23,7 +23,7 @@ namespace RetubedCoop
         internal bool LaunchRaid(PoseSession.RaidSquads squads, int? seed = null)
         {
             if (client || PanelGrinding || network.CampaignSeed.HasValue || !network.PartyReady) return false;
-            if (!CountFirst(() => LaunchRaid(squads, seed))) return true;
+            if (!CountFirst(() => LaunchRaid(squads, seed), "The raid")) return true;
             network.NextRaid = squads;
             try { Load(seed ?? BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0), false, 0); }
             catch { network.NextRaid = PoseSession.RaidSquads.Off; throw; }

@@ -18,7 +18,7 @@ namespace RetubedCoop
             internal ulong Owner;
             internal FriendStash Stash;
             internal FriendVendo Vendo;
-            internal TextMeshProUGUI Name, Note;
+            internal TextMeshProUGUI Name, Note, StashName, StashNote;
             internal SharePanel Sharing;
         }
 
@@ -29,8 +29,8 @@ namespace RetubedCoop
         private readonly List<(Mesh Mesh, Material[] Materials, Matrix4x4 At)> vendo, stash;
         private readonly GameObject template;
         private readonly Vendo machine;
-        private readonly TextMeshProUGUI ownName;
-        private readonly GameObject ownSign;
+        private readonly TextMeshProUGUI ownName, ownStashName;
+        private readonly GameObject ownSign, ownStashSign;
         private readonly SharePanel ownSharing;
         // This player's own choice of who may use what.
         internal Action<int, Sharing.Who> Choose;
@@ -54,7 +54,8 @@ namespace RetubedCoop
             hidden.transform.SetParent(root, false);
             template = FriendStash.Template(landing.Stash.GetComponent<InVentO>(), hidden.transform);
             for (int i = 0; i < spots.Length; i++) spots[i] = new Spot();
-            ownSign = Sign(0, out ownName, out _);
+            ownSign = Sign(0, false, out ownName, out _);
+            ownStashSign = Sign(0, true, out ownStashName, out _);
             if (OwnSaves.Active) ownSharing = new SharePanel(root, true);
             Sit(0);
         }
@@ -104,7 +105,7 @@ namespace RetubedCoop
             return copy.gameObject;
         }
 
-        private GameObject Sign(int station, out TextMeshProUGUI name, out TextMeshProUGUI note)
+        private GameObject Sign(int station, bool stashSide, out TextMeshProUGUI name, out TextMeshProUGUI note)
         {
             var sign = HubStyle.Screen("Station name");
             sign.sizeDelta = new Vector2(1600, 190);
@@ -114,15 +115,15 @@ namespace RetubedCoop
             name.fontSizeMax = 96;
             name.fontSizeMin = 40;
             note = HubStyle.Label(sign, 0, -62, 1540, 48, "", 36, HubStyle.Soft);
-            Put(sign, station);
+            Put(sign, station, stashSide);
             return sign.gameObject;
         }
 
-        private static void Put(Transform sign, int station)
+        // Above the machine it names, which stand across from each other.
+        private static void Put(Transform sign, int station, bool stashSide)
         {
-            HubLanding.Place(station, false, out var one, out var turn);
-            HubLanding.Place(station, true, out var two, out _);
-            sign.SetPositionAndRotation((one + two) / 2 + Vector3.up * 2.24f + turn * Vector3.forward * .1f, turn * Quaternion.Euler(0, 180, 0));
+            HubLanding.Place(station, stashSide, out var at, out var turn);
+            sign.SetPositionAndRotation(at + Vector3.up * 2.24f + turn * Vector3.forward * .1f, turn * Quaternion.Euler(0, 180, 0));
         }
 
         private void Sit(int station)
@@ -130,7 +131,8 @@ namespace RetubedCoop
             if (own == station) return;
             own = station;
             landing.Sit(station);
-            Put(ownSign.transform, station);
+            Put(ownSign.transform, station, false);
+            Put(ownStashSign.transform, station, true);
             ownSharing?.Put(station);
             for (int i = 0; i < spots.Length; i++) Free(i);
         }
@@ -145,7 +147,7 @@ namespace RetubedCoop
             spot.Stash = null;
             spot.Vendo = null;
             spot.Lit = null;
-            spot.Name = spot.Note = null;
+            spot.Name = spot.Note = spot.StashName = spot.StashNote = null;
             spot.Sharing = null;
             spot.Owner = 0;
             if (station == own) { if (spot.Dark) UnityEngine.Object.Destroy(spot.Dark); spot.Dark = null; return; }
@@ -168,8 +170,8 @@ namespace RetubedCoop
             spot.Vendo = new FriendVendo(session, catalog, owner, VendoTemplate.Make(spot.Lit.transform, front, facing));
             HubLanding.Place(station, true, out var at, out var turn);
             spot.Stash = new FriendStash(template, session, owner, at, turn, spot.Lit.transform, borrowed);
-            var sign = Sign(station, out spot.Name, out spot.Note);
-            sign.transform.SetParent(spot.Lit.transform, true);
+            Sign(station, false, out spot.Name, out spot.Note).transform.SetParent(spot.Lit.transform, true);
+            Sign(station, true, out spot.StashName, out spot.StashNote).transform.SetParent(spot.Lit.transform, true);
             spot.Sharing = new SharePanel(spot.Lit.transform, false);
             spot.Sharing.Put(station);
             Debug.Log($"[Station] Station {station + 1} belongs to player={owner}.");
@@ -182,7 +184,8 @@ namespace RetubedCoop
             bool alone = session == null || session.Tracks.Count == 0;
             Sit(alone || session.Station < 0 || session.Station >= spots.Length ? 0 : session.Station);
             ownSign.SetActive(!alone);
-            if (!alone) ownName.text = session.NameOf(session.LocalId) ?? "Your station";
+            ownStashSign.SetActive(!alone);
+            if (!alone) ownName.text = ownStashName.text = session.NameOf(session.LocalId) ?? "Your station";
             if (ownSharing != null)
             {
                 ownSharing.Show("", SharePanel.Pack());
@@ -201,10 +204,11 @@ namespace RetubedCoop
                 ulong owner = here.TryGetValue(i, out ulong id) ? id : 0;
                 if (owner != spot.Owner) { if (owner == 0) Free(i); else Light(i, owner, session, catalog, borrowed); }
                 if (spot.Owner == 0) continue;
-                spot.Name.text = session.NameOf(owner) ?? "Player " + (i + 1);
+                spot.Name.text = spot.StashName.text = session.NameOf(owner) ?? "Player " + (i + 1);
                 spot.Sharing.Show(spot.Name.text, session.CardOf(owner)?.Choices ?? 0);
                 spot.Stash.Update(player, now, TrialOpen);
-                spot.Note.text = spot.Vendo.Message != "" ? spot.Vendo.Message : spot.Stash.Note;
+                spot.Note.text = spot.Vendo.Message;
+                spot.StashNote.text = spot.Stash.Note;
                 spot.Vendo.Update(now, TrialOpen || (player.Head.position - spot.Vendo.Machine.transform.position).sqrMagnitude < 3.5f * 3.5f);
             }
         }

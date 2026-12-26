@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Footlong;
 using Footlong.AI;
 using Footlong.Content;
@@ -63,6 +64,25 @@ namespace RetubedCoop
             // A sound must never break what made it.
             try { active.Heard(__0, __1); }
             catch (Exception error) { Debug.LogWarning("[Sound] " + error.Message); }
+        }
+
+        // For trials: from where to where a shot fades, for the guns of players and of enemies.
+        internal static void TrialReach()
+        {
+            string Reach(EventReference sound)
+            {
+                try
+                {
+                    var known = RuntimeManager.GetEventDescription(sound.Guid);
+                    known.getMinMaxDistance(out float near, out float far);
+                    known.is3D(out bool placed);
+                    known.getPath(out string path);
+                    return $"{path} {near:0.#}-{far:0.#} m placed={placed}";
+                }
+                catch (Exception error) { return error.Message; }
+            }
+            foreach (var line in Footlong.Content.ContentLoadManager.GetAssetsOfType<Footlong.Content.AudioProfileGunShot>().Where(p => !p.Shots.IsNull).Select(p => Reach(p.Shots)).Distinct()) Debug.Log("[Sound] Player gun " + line);
+            foreach (var line in Resources.FindObjectsOfTypeAll<SosigGun>().Where(g => !g.ShotSound.IsNull).Select(g => Reach(g.ShotSound)).Distinct()) Debug.Log("[Sound] Enemy gun " + line);
         }
 
         private bool Usable(FMOD.GUID id)
@@ -219,6 +239,9 @@ namespace RetubedCoop
             }
             if (follow) p.Transform = follow; else p.WorldPos = at;
             p.OcclusionGroup = (AudioOcclusionGroup)cue.Occlusion;
+            // The game never muffles what the player does, because it is always beside the ears. Here it can be behind walls.
+            if (cue.Enemy == 0 && p.OcclusionGroup == AudioOcclusionGroup.None)
+                p.OcclusionGroup = cue.Kind == CueKind.Gunshot ? AudioOcclusionGroup.Far : AudioOcclusionGroup.Near;
             if (cue.Parameters.Length != 0) p.ExtraParameters = cue.Parameters;
             if (cue.Speech.Length != 0) p.UserData = cue.Speech;
             replaying = true;

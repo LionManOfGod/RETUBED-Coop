@@ -1342,6 +1342,7 @@ static partial class Program
         SecureLink.Plain = true;
         if (args.Length == 1 && args[0] == "quick") { ItemPartsTest(); ZeroPackTest(); MatchTest(); FarEnemies(); return; }
         if (args.Length == 1 && args[0] == "join") { NewcomerTests(); return; }
+        if (args.Length == 1 && args[0] == "looks") { BunchedLooks(); return; }
         if (args.Length != 0) { CheckoutChild(args); return; }
         ItemPartsTest();
         ZeroPackTest();
@@ -1367,6 +1368,7 @@ static partial class Program
         GuestTicketTests();
         GuestRejoinTests();
         NewcomerTests();
+        BunchedLooks();
         DownedInteractions();
         DelayedControls();
         RetainedDeadline();

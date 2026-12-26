@@ -7,7 +7,7 @@ Requested by the owner on 2026-12-25. In the code since 0.17.0. Desktop test gam
 - **Shared levels.** Everybody in the room plays with the best level that anyone has of each base upgrade.
   Each player still pays for an upgrade with their own resources, and only the buyer's save keeps it.
   This replaces today's one-way rule (`HostUpgrades`), including raising a guest's stash for good.
-- **A station for each player.** Their own inventory stash and their own vendo machine side by side, holding
+- **A station for each player.** Their own inventory stash and their own vendo machine across from each other, the host at the game's own places, holding
   their resources and upgrades. The player's name is above it.
 - **Looking.** Anybody can look at a player's upgrades and at what is in their stash.
 - **Permissions.** Each player sets who may do each of these:

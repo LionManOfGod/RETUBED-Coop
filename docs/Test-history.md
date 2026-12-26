@@ -2,6 +2,20 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.30.0, protocol 99 (2026-12-25)
+
+- **The raid's card opened the campaign page as well** in 0.29.x, so the lever started a campaign level. The copied card kept
+  click entries of the original. The trial only pressed its button and missed it; it now presses the card as a ray does.
+- **Things popped in and out on the longer landing.** The Hub's baked hiding still knows the old wall. 20 of 48 views lost
+  something. All cameras in the Hub go without it now, for no measurable cost.
+- Stations stand across from each other. Other players' gunshots end at 20 m; whether that sounds right is for ears.
+- Clothes and voices of strangers start on. A choice about somebody's clothes outlives the way into a level.
+- The clothes station, the guide pointing at it, and his new line. He gets up after 20 s without a blow.
+- **An enemy whose target had just been removed stood still** and failed every frame. 62 errors in one raid trial, and also in
+  the owner's logs of 2026-12-23. It is the game's own code; `LostTargets` answers with where the target was last seen.
+- 197 unit tests passed, with hand positions that arrive in bunches played out evenly.
+- Open: how clothes choices were reset on the way into a level was not caught in a log. Both possible causes are gone.
+
 ## 0.29.1, protocol 98 (2026-12-25)
 
 - **The mod's menus did not bring the game's ray from 0.20.0 to 0.29.0.** The game shows it only to who looks at a screen that

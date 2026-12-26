@@ -20,6 +20,22 @@ namespace RetubedCoop
         private static Harmony patch;
         private TMP_Text kind, choice, about, start;
         private FacilityPanel panel;
+        private GameObject card;
+
+        // For trials: a real click on the card, with everything that listens to it. True if the raid's page is what the lever uses then.
+        internal bool TrialCard()
+        {
+            chosen = -1;
+            panel.GoToModeSelectionScreen();
+            var target = card.GetComponentInChildren<Button>(true).gameObject;
+            var click = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current) { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left };
+            UnityEngine.EventSystems.ExecuteEvents.Execute(target, click, UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+            UnityEngine.EventSystems.ExecuteEvents.Execute(target, click, UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+            UnityEngine.EventSystems.ExecuteEvents.Execute(target, click, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+            bool good = current(panel) == this && Shown == this;
+            Debug.Log($"[OwnTrial] {(good ? "PASS" : "FAIL")} the raid's card opens the raid: the lever uses {(current(panel) ? current(panel).GetType().Name : "nothing")}");
+            return good;
+        }
         internal static RaidScreen Shown { get; private set; }
 
         private static readonly AccessTools.FieldRef<FacilityPanel, FacilityPanelScreen> current = AccessTools.FieldRefAccess<FacilityPanel, FacilityPanelScreen>("_currentScreen");
@@ -40,11 +56,20 @@ namespace RetubedCoop
             patch = null;
         }
 
-        private static void Leave() { if (Shown) Shown.Close(); }
+        // One click on the raid's card must not open another page as well.
+        private static int chosen = -1;
+        private static bool Leave()
+        {
+            if (Time.frameCount == chosen) { Debug.Log("[Raid] Kept the raid's page."); return false; }
+            if (Shown) Shown.Close();
+            return true;
+        }
 
         private static bool PullLever(FacilityPanel __instance)
         {
+            Debug.Log($"[Raid] Lever pulled on {(current(__instance) ? current(__instance).GetType().Name : "no page")}.");
             if (!(current(__instance) is RaidScreen screen)) return true;
+            chosen = -1;
             if (!screen.ReadyToGrind() || Launch?.Invoke() != true) AccessTools.Method(typeof(HubPanel), "DoErrorSound").Invoke(__instance, null);
             return false;
         }
@@ -91,6 +116,14 @@ namespace RetubedCoop
                 button.onClick = new Button.ButtonClickedEvent();
                 button.onClick.AddListener(screen.Choose);
             }
+            // The copied card must not also open the page that the first card belongs to.
+            foreach (var trigger in card.GetComponentsInChildren<UnityEngine.EventSystems.EventTrigger>(true))
+            {
+                Debug.Log("[Raid] The card also had " + string.Join(", ", trigger.triggers.Select(t => $"{t.eventID}:{string.Join("+", Enumerable.Range(0, t.callback.GetPersistentEventCount()).Select(i => t.callback.GetPersistentMethodName(i)))}")));
+                trigger.triggers = trigger.triggers.Where(t => t.eventID == UnityEngine.EventSystems.EventTriggerType.PointerEnter || t.eventID == UnityEngine.EventSystems.EventTriggerType.PointerExit).ToList();
+            }
+            Debug.Log("[Raid] Card parts: " + string.Join(", ", card.GetComponentsInChildren<MonoBehaviour>(true).Where(b => b).Select(b => b.name + "/" + b.GetType().Name)));
+            screen.card = card;
             Debug.Log("[Raid] Added to the facility's modes.");
             return screen;
         }
@@ -128,11 +161,13 @@ namespace RetubedCoop
 
         internal void Choose()
         {
+            Debug.Log("[Raid] The page was chosen.");
             panel.GoToModeSelectionScreen();
             Part<FacilityModeSelectScreen>(panel, "_modeSelectScreen").Close();
             current(panel) = this;
             Part<GameObject>(panel, "_backButton").SetActive(true);
             Open();
+            chosen = Time.frameCount;
         }
 
         public override void Open()

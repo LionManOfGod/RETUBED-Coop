@@ -15,14 +15,16 @@ namespace RetubedCoop
         private Texture2D rigUsed, packUsed;
         internal const float Waist = 1.05f;
         private Clothes.Look own;
-        private bool plainClothes, refit;
+        // The guide's shirt is this mod's too, so it goes with the players' own pictures when all of them are hidden.
+        private bool plainClothes, allHidden, refit;
         internal bool Tailored { get; private set; }
         internal string OutfitName => parts[Outfit] != null && items.TryGetValue(parts[Outfit].Id, out var item) ? item.name : "";
 
         internal void Wear(Clothes.Look look, bool plain)
         {
-            if (look == own && plain == plainClothes) return;
+            if (look == own && plain == plainClothes && allHidden == !Clothes.Shown) return;
             own = look;
+            allHidden = !Clothes.Shown;
             plainClothes = plain;
             refit = true;
         }
@@ -30,7 +32,7 @@ namespace RetubedCoop
         // Takes off what new pictures change. The next look puts it on again.
         private bool Refit()
         {
-            var (rig, pack) = Clothes.OnGear(own, !plainClothes && items.TryGetValue(shown.Worn[Outfit], out var outfit) ? outfit : null);
+            var (rig, pack) = Clothes.OnGear(own, !plainClothes && items.TryGetValue(shown.Worn[Outfit], out var outfit) && !(allHidden && GuideShirt.IsMade(outfit)) ? outfit : null);
             bool rigNews = rig != rigUsed, packNews = pack != packUsed, news = refit || rigNews || packNews;
             if (rigNews) Remove(2);
             if (packNews) Remove(4);
@@ -84,7 +86,8 @@ namespace RetubedCoop
         {
             if (i == Outfit)
             {
-                if (plainClothes && GuideShirt.Default && items.TryGetId(GuideShirt.Default, out uint usual)) id = usual;
+                bool made = allHidden && items.TryGetValue(id, out var item) && GuideShirt.IsMade(item);
+                if ((plainClothes || made) && GuideShirt.Default && items.TryGetId(GuideShirt.Default, out uint usual)) id = usual;
             }
             if (parts[i]?.Id == id) return;
             Put(i, id);

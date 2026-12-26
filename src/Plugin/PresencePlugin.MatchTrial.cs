@@ -41,7 +41,7 @@ namespace RetubedCoop
                 ulong other = session.Tracks.Keys.First();
                 ShareRaidPicture(FindFirstObjectByType<FacilityPanel>(), "match-found.png");
                 Debug.Log($"[Match] Trial screen: {RaidStatus()}");
-                if (!session.IsVoiceMuted(other)) { if (now - matchAt > 140000) MatchNeed(false, "a stranger can talk at once"); return -1; }
+                MatchNeed(!session.IsVoiceMuted(other), "a stranger starts muted");
                 MatchPass(guest ? "found the other's room" : "was found by the other", now);
             }
             else if (matchStep == 3 && guest) { matchStep = 4; matchAt = now; }
@@ -115,7 +115,7 @@ namespace RetubedCoop
                 if (session.Newcoming.Count(session.CameWith) != 1) return -1;
                 groupFriend = session.Newcoming.First(session.CameWith);
                 ulong other = session.Tracks.Keys.First(k => k != groupFriend);
-                if (session.IsVoiceMuted(groupFriend) || !session.IsVoiceMuted(other)) return -1;
+                MatchNeed(!session.IsVoiceMuted(groupFriend) && !session.IsVoiceMuted(other), "somebody starts muted");
                 MatchPass("went to the other room together with the friend", now);
             }
             else if (matchStep == 3 && session != null && !session.CampaignSeed.HasValue && !soloMatch && session.Tracks.Count == 1 && (guest || session.PartyReady) && now - matchAt > 5000)
@@ -221,7 +221,7 @@ namespace RetubedCoop
                 if (matchPlays == 0) matchPlays = now;
                 ulong other = session.Tracks.Keys.First();
                 MatchNeed(session.Raid && matched && !session.Teammate(other), "they are not enemies");
-                MatchNeed(session.IsVoiceMuted(other), "the stranger's voice is on");
+                MatchNeed(!session.IsVoiceMuted(other), "the stranger is muted");
                 MatchNeed(RaidMods.Even, "Sprint Bob still runs");
                 if (now - matchPlays < 20000) return;
                 if (!guest)

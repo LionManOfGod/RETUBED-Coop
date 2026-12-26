@@ -21,10 +21,9 @@ namespace RetubedCoop
         private long matchUntil, nextMatchSearch, autoUntil, launchedAt;
         private string matchNote;
         private readonly HashSet<string> triedRooms = new HashSet<string>();
-        private readonly HashSet<ulong> ownSquad = new HashSet<ulong>(), hushed = new HashSet<ulong>(), greeted = new HashSet<ulong>();
+        private readonly HashSet<ulong> ownSquad = new HashSet<ulong>();
         private readonly Dictionary<ulong, long> silent = new Dictionary<ulong, long>();
         private readonly Dictionary<ulong, MotionCheck> motions = new Dictionary<ulong, MotionCheck>();
-        private PoseSession hushedIn;
         private readonly List<System.Net.IPEndPoint> strangerRoutes = new List<System.Net.IPEndPoint>();
 
         // A group that goes to another room: how it finds together again, and where it goes.
@@ -428,17 +427,6 @@ namespace RetubedCoop
             if (guest && session.HeardMatch != null && session.CampaignSeed.HasValue) { matching = false; matched = true; }
             bool playing = matched && session.Raid;
             if (playing || RaidMods.Even) RaidMods.SetEven(playing);
-            // Whoever comes in from outside starts without a voice and without pictures.
-            if (hushedIn != session) { hushedIn = session; hushed.Clear(); greeted.Clear(); }
-            // Friends who came along from the old room keep theirs. The first news may not know them yet.
-            foreach (ulong id in session.Newcoming)
-            {
-                if (id == session.LocalId || !session.Tracks.ContainsKey(id)) continue;
-                bool quiet = !session.CameWith(id);
-                if (!(quiet ? !greeted.Contains(id) && hushed.Add(id) : greeted.Add(id))) continue;
-                if (session.IsVoiceMuted(id) != quiet) session.ToggleVoiceMute(id);
-                if (Clothes.IsPlain(id) != quiet) Clothes.TogglePlain(id);
-            }
             if (playing && !guest) WatchMotion(now);
         }
 

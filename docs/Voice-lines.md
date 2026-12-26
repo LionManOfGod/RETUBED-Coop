@@ -19,7 +19,7 @@ Every moment can have up to **20 recordings** for each character. One is enough.
 | Magpie 1 | 52 | 28 |
 | Magpie 2 | 52 | 28 |
 | Stalker | 31 | 21 |
-| The guide | 33 | 26 |
+| The guide | 34 | 27 |
 
 ## What can be recorded
 
@@ -52,13 +52,14 @@ Every moment can have up to **20 recordings** for each character. One is enough.
 | **Asks to be hit** (`beat-me`) | He lies on the ground and says one of these every few seconds until he is up again. | 5 | The guide |
 | Nearly awake (`almost`) | More than half of the stars are gone. Once per lesson. | 2 | The guide |
 | **Is awake again** (`awake`) | He gets up. The lesson worked. | 2 | The guide |
-| Nobody helped (`gave-up`) | Two minutes went by and nobody woke him up. | 2 | The guide |
+| Nobody helped (`gave-up`) | Nobody hit him for twenty seconds, so he gets up by himself. | 2 | The guide |
 | **Is shot in the lesson** (`dont-shoot`) | Somebody shoots him while he lies there. | 3 | The guide |
 | **Is cut in the lesson** (`dont-cut`) | Somebody uses a blade on him while he lies there. | 3 | The guide |
 | Is hit for no reason (`ow`) | Somebody hits, shoots or cuts him while he just stands there. | 3 | The guide |
 | **God** (`god`) | They pick "God". He puts a hand on his heart. | 1 | The guide |
 | **Offers his shirt** (`shirt`) | They like his shirt. He has just pulled it off and holds it out to them. | 2 | The guide |
 | **What shirt?** (`huh`) | They say "Nice shirt", but he is not wearing one any more. | 2 | The guide |
+| **Custom clothes** (`clothes`) | They ask how to get custom clothes. He turns around and points at the menu beside the mirror. | 1 | The guide |
 | **Says goodbye** (`goodbye`) | They pick "Goodbye". He waves. | 3 | The guide |
 
 ## Timmy
@@ -1458,7 +1459,7 @@ The friendly one in the Hub who shows new players how to revive their friends. T
 1. I'm up! That's how you revive your friends.
 2. There we go! Do that when a friend goes down.
 
-**Nobody helped.** Two minutes went by and nobody woke him up.
+**Nobody helped.** Nobody hit him for twenty seconds, so he gets up by himself.
 
 1. Fine, I'll get up by myself.
 2. Remind me not to go into the tubes with you.
@@ -1494,6 +1495,10 @@ The friendly one in the Hub who shows new players how to revive their friends. T
 
 1. Huh?
 2. Huh? What shirt?
+
+**Custom clothes.** They ask how to get custom clothes. He turns around and points at the menu beside the mirror.
+
+1. Over there, to the right of the mirror.
 
 **Says goodbye.** They pick "Goodbye". He waves.
 

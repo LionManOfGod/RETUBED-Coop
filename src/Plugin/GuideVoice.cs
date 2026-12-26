@@ -7,7 +7,7 @@ using Random = UnityEngine.Random;
 
 namespace RetubedCoop
 {
-    internal enum GuideLine : byte { None, Hello, ShowYou, BeatMe, DontShoot, DontCut, Awake, God, Shirt, Goodbye, ShirtFrom, Almost, Ow, GaveUp, Huh, Scream }
+    internal enum GuideLine : byte { None, Hello, ShowYou, BeatMe, DontShoot, DontCut, Awake, God, Shirt, Goodbye, ShirtFrom, Almost, Ow, GaveUp, Huh, Scream, Clothes }
 
     // The guide's lines. Each one is a recording, or only its text until there is one. A line
     // can have several recordings: guide/hello.wav, guide/hello-2.wav and so on.
@@ -30,6 +30,7 @@ namespace RetubedCoop
             [GuideLine.Scream] = ("ow", new[] { "Aaaah!" }),
             [GuideLine.GaveUp] = ("gave-up", new[] { "Fine, I'll get up by myself." }),
             [GuideLine.Huh] = ("huh", new[] { "Huh?" }),
+            [GuideLine.Clothes] = ("clothes", new[] { "Over there, to the right of the mirror." }),
             [GuideLine.ShirtFrom] = ("shirt-from", new[] { Guide.ShopAnswer ?? "" })
         };
         internal static int Takes(GuideLine line) => VoiceBank.Takes("guide", Lines[line].File).Count;

@@ -18,9 +18,9 @@ namespace RetubedCoop
     // decides what he does, and each player gets their own choices.
     internal sealed partial class Guide : IDisposable
     {
-        internal enum Choice : byte { Revive, God, Shirt, Goodbye, Hello, ShirtFrom, Take }
-        internal static readonly string[] Options = { "How do I revive my friends?", "God", "Nice shirt", "Where did you get that shirt?", "Goodbye" };
-        private static readonly Choice[] choices = { Choice.Revive, Choice.God, Choice.Shirt, Choice.ShirtFrom, Choice.Goodbye };
+        internal enum Choice : byte { Revive, God, Shirt, Goodbye, Hello, ShirtFrom, Take, Clothes }
+        internal static readonly string[] Options = { "How do I revive my friends?", "God", "Nice shirt", "Where did you get that shirt?", "How do I get custom clothes?", "Goodbye" };
+        private static readonly Choice[] choices = { Choice.Revive, Choice.God, Choice.Shirt, Choice.ShirtFrom, Choice.Clothes, Choice.Goodbye };
         // The only page he ever opens, and only when this player presses the button.
         // It comes from shop.txt in the build: his answer, the address and the button. Without that file nobody is asked.
         private static readonly string[] shop = ReadShop();
@@ -38,7 +38,8 @@ namespace RetubedCoop
         internal static Action<string> OpenPage = Application.OpenURL;
         // As the game does it for its own characters.
         private const float TalkWithin = 3, LeaveBeyond = 5;
-        private const float LessonSeconds = 120;
+        // How long he waits for the next blow before he gets up by himself.
+        internal static float LessonSeconds = 20;
 
         internal static Guide Current { get; private set; }
         internal static Sosig Actor => Current?.actor;
@@ -194,6 +195,7 @@ namespace RetubedCoop
             // A guest shows what the host's guide does. Alone, or without word from the host, he acts by himself.
             if (!Follows || now - lastHostWord > 4) Act(now);
             MoveFlight();
+            Turn();
             Show(player, now);
             if (player && player.Head) Listen(player);
             Gifts_(now);
@@ -282,7 +284,7 @@ namespace RetubedCoop
         private void Hear()
         {
             heard = state.Count;
-            if (!voice || state.Line == 0 || state.Line > (byte)GuideLine.Scream) return;
+            if (!voice || state.Line == 0 || state.Line > (byte)GuideLine.Clothes) return;
             var (clip, text) = GuideVoice.Pick((GuideLine)state.Line, state.Count);
             voice.Stop();
             voice.clip = clip;
@@ -291,6 +293,7 @@ namespace RetubedCoop
             // Nothing is written over his head, so a line without a recording is only a pause.
             speakingUntil = Time.unscaledTime + (clip ? clip.length : 1);
             if (state.Line is (byte)GuideLine.Hello or (byte)GuideLine.Goodbye) wavingUntil = Time.unscaledTime + 1.6f;
+            pointingUntil = state.Line == (byte)GuideLine.Clothes ? Time.unscaledTime + Mathf.Max(PointSeconds, clip ? clip.length + .5f : 0) : 0;
             Debug.Log($"[Guide] Says: {text}{(clip ? "" : " (no recording yet)")}");
         }
 
@@ -300,10 +303,10 @@ namespace RetubedCoop
             if (choice == Choice.Take) { Taken(who); return; }
             if (Busy) return;
             // He needs both hands, or nobody is there to take it any more.
-            if (choice == Choice.Revive || choice == Choice.Goodbye && who == state.For) KeepShirt(Time.unscaledTime);
+            if (choice is Choice.Revive or Choice.Clothes || choice == Choice.Goodbye && who == state.For) KeepShirt(Time.unscaledTime);
             if (choice == Choice.Shirt) Compliment(who);
             else if (choice == Choice.Revive) { downUntil = -1; Say(GuideLine.ShowYou); }
-            else Say(choice == Choice.God ? GuideLine.God : choice == Choice.Hello ? GuideLine.Hello : choice == Choice.ShirtFrom ? GuideLine.ShirtFrom : GuideLine.Goodbye);
+            else Say(choice == Choice.God ? GuideLine.God : choice == Choice.Hello ? GuideLine.Hello : choice == Choice.ShirtFrom ? GuideLine.ShirtFrom : choice == Choice.Clothes ? GuideLine.Clothes : GuideLine.Goodbye);
         }
 
         // Guest: what the host's guide does.
@@ -504,7 +507,7 @@ namespace RetubedCoop
         {
             if (Follows && Time.unscaledTime - lastHostWord <= 4) return;
             if (line == GuideLine.DontShoot) Shot++; else Cut++;
-            if (!state.Down) { Flee(); return; }
+            if (!state.Down) { Flee(line); return; }
             // He complains even in the middle of a plea, but does not cut himself off.
             if (Speaking && state.Line == (byte)line) return;
             Say(line);
@@ -519,12 +522,13 @@ namespace RetubedCoop
             // The game makes the sound of a hard blow itself where it also makes the dent.
             if (Echoes || hit.strength <= 3) PresencePlugin.Thud(hit.position, hit.strength, (byte)(fist ? 3 : Mathf.Min((int)hit.soundClass, 2)));
             if (Follows && Time.unscaledTime - lastHostWord <= 4) return;
-            if (!state.Down) { if (met < HardEnough) Complain(); else Flee(); return; }
+            if (!state.Down) { if (met < HardEnough) Complain(); else Flee(GuideLine.Ow); return; }
             // As much as the same blow does to a downed friend.
             float curve = Mathf.Sqrt(met + .5f) - 1;
             float damage = fist ? curve * 6 : Mathf.Clamp(hit.strength, 10 * Mathf.Min(1.5f, curve / 1.55f), 60);
             state.Progress = System.Math.Min((uint)Squad.WakeFull, state.Progress + (uint)(Mathf.Min(damage, Squad.HardestBlow) * 100));
             Blows++;
+            downUntil = Mathf.Max(downUntil, Time.unscaledTime + LessonSeconds);
             Debug.Log($"[Guide] Hit for {damage:F1}, {state.Progress / 100f:F0} of {Squad.WakeFull / 100}.");
             Tell(Time.unscaledTime);
         }

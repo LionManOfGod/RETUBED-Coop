@@ -29,13 +29,13 @@ namespace RetubedCoop
         internal Transform Vendo { get; private set; }
         internal Transform Stash { get; private set; }
 
-        // Left and right take turns, from the stairs to the lever; the last two stand next to the stairs.
+        // As the game has it: the vendo on the left, its stash across on the right. The first place is the game's own.
+        // The others follow towards the lever; the last two stand next to the stairs.
         internal static void Place(int station, bool stash, out Vector3 position, out Quaternion rotation)
         {
-            bool right = station % 2 == 1;
-            float z = station < 10 ? 14.7f + station / 2 * 4.2f : 10.4f;
-            position = new Vector3((stash ? 2.73f : 2.6f) * (right ? 1 : -1), Top, z + (stash ? 3.15f : 1.05f));
-            rotation = Quaternion.Euler(0, right ? 270 : 90, 0);
+            float z = station < 10 ? 15.75f + station * 2.1f : 13.55f - (station - 10) * 2.1f;
+            position = new Vector3(stash ? 2.73f : -2.6f, Top, z);
+            rotation = Quaternion.Euler(0, stash ? 270 : 90, 0);
         }
 
         internal HubLanding(HubManager hub)
@@ -115,8 +115,69 @@ namespace RetubedCoop
             Stash.SetPositionAndRotation(at, turn);
         }
 
+        // The Hub knows what hides what from when it was made, with the block in its old place. Seen from the new
+        // walkway, and along it, that makes things vanish that are in plain view. So in this Hub nothing is hidden that way.
+        private readonly List<Camera> seeing = new List<Camera>();
+        private float nextEyes;
+        internal void OpenEyes()
+        {
+            if (Time.unscaledTime < nextEyes) return;
+            nextEyes = Time.unscaledTime + .25f;
+            foreach (var camera in Camera.allCameras)
+                if (camera.useOcclusionCulling) { camera.useOcclusionCulling = false; seeing.Add(camera); }
+        }
+
+        // For trials: how many of these views lose something with the Hub's own hiding, and what drawing it all costs.
+        internal static System.Collections.IEnumerator TrialEyes()
+        {
+            var camera = new GameObject("Trial eyes").AddComponent<Camera>();
+            camera.enabled = false;
+            camera.fieldOfView = 95;
+            camera.nearClipPlane = .05f;
+            if (Camera.main) camera.cullingMask = Camera.main.cullingMask;
+            var texture = RenderTexture.GetTemporary(160, 160, 24);
+            camera.targetTexture = texture;
+            var frame = new Texture2D(160, 160, TextureFormat.RGB24, false);
+            var watch = new System.Diagnostics.Stopwatch();
+            var took = new double[2];
+            int views = 0, bad = 0;
+            var worst = new List<string>();
+            foreach (float z in new[] { 2f, 10f, 16f, 22f, 28f, 36f })
+                for (int turn = 0; turn < 360; turn += 45)
+                {
+                    camera.transform.SetPositionAndRotation(new Vector3(0, Top + 1.6f, z), Quaternion.Euler(0, turn, 0));
+                    var shots = new Color32[2][];
+                    for (int open = 0; open < 2; open++)
+                    {
+                        camera.useOcclusionCulling = open == 0;
+                        camera.Render();
+                        watch.Restart();
+                        camera.Render();
+                        took[open] += watch.Elapsed.TotalMilliseconds;
+                        var before = RenderTexture.active;
+                        RenderTexture.active = texture;
+                        frame.ReadPixels(new Rect(0, 0, 160, 160), 0, 0);
+                        RenderTexture.active = before;
+                        shots[open] = frame.GetPixels32();
+                    }
+                    int other = 0;
+                    for (int i = 0; i < shots[0].Length; i++)
+                        if (Math.Abs(shots[0][i].r - shots[1][i].r) + Math.Abs(shots[0][i].g - shots[1][i].g) + Math.Abs(shots[0][i].b - shots[1][i].b) > 45) other++;
+                    views++;
+                    if (other > 250) { bad++; worst.Add($"z={z}/{turn}:{other * 100 / shots[0].Length}%"); }
+                    yield return null;
+                }
+            RenderTexture.ReleaseTemporary(texture);
+            UnityEngine.Object.Destroy(camera.gameObject);
+            UnityEngine.Object.Destroy(frame);
+            var left = Camera.allCameras.Where(c => c.useOcclusionCulling).Select(c => c.name).ToArray();
+            Debug.Log($"[Landing] {bad} of {views} views lose something with the Hub's own hiding: {string.Join(" ", worst)}. Drawing takes {took[0] / views:F2} ms with it, {took[1] / views:F2} ms without. Rooms={Footlong.PROcclusion.PROcclusion.Exists}");
+            Debug.Log($"[OwnTrial] {(left.Length == 0 ? "PASS" : "FAIL")} no eye hides things in the longer Hub: {string.Join(", ", left)}");
+        }
+
         internal void Dispose()
         {
+            foreach (var camera in seeing) if (camera) camera.useOcclusionCulling = true;
             if (root) UnityEngine.Object.Destroy(root.gameObject);
             foreach (var mesh in meshes) if (mesh) UnityEngine.Object.Destroy(mesh);
         }

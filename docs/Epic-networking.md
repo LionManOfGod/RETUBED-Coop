@@ -100,7 +100,7 @@ first four characters of the friend code beside the name, such as `Jo #7K2M`.
   remembered. A new identity gets around a ban, so this only slows people down.
 - Mute and hide clothes already exist per player. Add "block", which does both and
   is remembered.
-- Voice and other players' pictures start off in public rooms.
+- Voice starts off in public rooms. Other players' pictures start on (the owner, 2026-12-25), and can all be hidden on the wrist menu.
 - A word filter for player and server names.
 - The host decides much of what guests earn. Review every host message that writes
   to a guest's save, because a stranger may send it. `SaveGuard` asks only about

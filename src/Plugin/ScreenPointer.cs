@@ -84,6 +84,8 @@ namespace RetubedCoop
                 Destroy(screen.gameObject);
                 yield return new WaitForSeconds(.5f);
                 Debug.Log($"[OwnTrial] {(there && Shown() == before ? "PASS" : "FAIL")} the game's ray comes for a screen of this mod: before={before} there={there} after={Shown()}");
+                yield return HubLanding.TrialEyes();
+                SoundRelay.TrialReach();
             }
         }
 

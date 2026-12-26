@@ -115,11 +115,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.29.1 uses network protocol 98.
+Version 0.30.0 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.29.1. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.30.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -165,13 +165,15 @@ These came with versions 0.8.0 to 0.29.1. They still need checking on two headse
 - **Wounds** — Everybody sees the same holes, dents, cuts and mustard on enemies, also who joins later.
 - **Your own clothes** — Put `front.png` and `back.png` in `BepInEx/config/RETUBED Co-op/My clothes`
   and your shirt shows them to everybody, and to you in a mirror. The folder has templates to draw
-  on and a short guide. Changes show within seconds. The pictures also go on your chest rig and
+  on and a short guide. A screen right of the Hub's mirror explains it, opens the folder and hands out
+  your shirt. Changes show within seconds. The pictures also go on your chest rig and
   backpack. Optional `rig.png` and `backpack.png` replace them there.
 - **Name tags** — Teammates have their name in green on their forehead. Turn it off in the
   options or on the wrist menu's **Co-op** tab.
 - **Going prone** — Get low and your body lies down. Roll on your side or back to reach your gear.
-- **Other people's clothes** — On the wrist menu's **Co-op** tab, put one player in the default
-  outfit, turn all custom clothes off, or stop outfits from showing on rigs and backpacks. It
+- **Other people's clothes** — Everybody's own clothes show from the start, also those of strangers in
+  public rooms. On the wrist menu's **Co-op** tab, put one player in the default
+  outfit, hide all custom clothes, or stop outfits from showing on rigs and backpacks. It
   only changes what you see.
 - **Blueprints** — A blueprint that anybody uploads goes into everybody's save. **Share my blueprints**
   beside the upload button gives the others all the blueprints you have.
@@ -262,7 +264,7 @@ and connected, and LAN otherwise. **Network** changes it, and your choice is rem
   **Public** puts the room in everybody's server browser under your name. **Friends** shows it only to people you added.
   **Private** gives a 12-digit code.
   **Join** opens the server browser, with the players and what they are doing. **Code** there joins a private room.
-  In a public room the voices and custom pictures of others start off. Turn them on per player on the wrist menu's
+  In a public room the voices of others start off. Turn them on per player on the wrist menu's
   Co-op tab, where the host can also remove a player.
 
 - **Same trusted LAN** — Select **Network → Use LAN** on both stations. The room code is six digits.
@@ -1311,7 +1313,7 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
 - **PvE** — Your room is one squad against bots. Without a room, the lever opens one.
 - **PvP online** — The lever looks for other players over the internet for 30 to 180 seconds. Bots take the places that
   nobody fills. If you host an internet room, everybody in it stays one squad. Pull the lever again to cancel. Strangers
-  start muted and in plain clothes, and leave when the raid ends.
+  start muted, and leave when the raid ends.
   When two rooms of friends find each other, the smaller one moves to the other for that raid as one squad, then goes back
   to a room of its own.
 - **PvP in your room** — The players in your room fight each other, in pairs or each alone, with or without bots.

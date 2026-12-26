@@ -258,7 +258,7 @@ namespace RetubedCoop
             Show(source, device.Value == "" ? "Windows default microphone" : device.Value);
             Show(gear, printGear.Value ? "Outfit on rigs, packs: on" : "Outfit on rigs, packs: off");
             Show(figure, body.Value ? "See own body: on" : "See own body: off");
-            Show(clothes, custom.Value ? "Custom clothes: on" : "Custom clothes: off");
+            Show(clothes, custom.Value ? "All custom clothes: shown" : "All custom clothes: hidden");
             Show(names, tags.Value ? "Name tags: on" : "Name tags: off");
             Show(note, voice.Broken ? "Microphone not working. Try another." : voice.Sending ? "<color=#5CF08A>They can hear you</color>" :
                 mode == MicMode.Off ? "Nobody can hear you" : voice.DeviceMissing ? "Not connected. Using the Windows default." : "Not sending");
@@ -283,7 +283,7 @@ namespace RetubedCoop
                 if (kick.activeSelf != host) kick.SetActive(host);
                 float width = host ? 38 : 58;
                 if (row.Name.rectTransform.sizeDelta.x != width) Place(row.Name.transform, row.Name.transform.parent, host ? -24 : -14, 6 - (count - 1) * 17.5f, width, 7);
-                Show(row.Clothes, Clothes.IsPlain(id) ? "Default outfit" : "Own outfit");
+                Show(row.Clothes, !custom.Value ? "All hidden" : Clothes.IsPlain(id) ? "Default outfit" : "Own outfit");
             }
             for (int i = count; i < Rows; i++) { Buttons["remove" + i].gameObject.SetActive(false); Buttons["friend" + i].gameObject.SetActive(false); }
             for (int i = 0; i < Rows; i++)

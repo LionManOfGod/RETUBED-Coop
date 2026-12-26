@@ -22,8 +22,8 @@ namespace RetubedCoop
             HubLanding.Place(0, false, out var one, out var turn);
             HubLanding.Place(0, true, out var two, out _);
             var spot = new GameObject("Look").transform;
-            spot.position = wide ? (one + two) / 2 + Vector3.up * 1.25f : name.StartsWith("station-stash") ? two + Vector3.up * 1.35f : one + Vector3.up * 1.4f;
-            StashPanel.Capture(spot.position + turn * Vector3.forward * (wide ? 3.6f : 1.5f), spot, name, 0, 2, 70);
+            spot.position = wide ? new Vector3(0, one.y + 1.3f, one.z + 3) : name.StartsWith("station-stash") ? two + Vector3.up * 1.35f : one + Vector3.up * 1.4f;
+            StashPanel.Capture(wide ? new Vector3(0, one.y + 1.7f, one.z - 4) : spot.position + (name.StartsWith("station-stash") ? Quaternion.Euler(0, 180, 0) * turn : turn) * Vector3.forward * 1.5f, spot, name, 0, 2, 70);
             Destroy(spot.gameObject);
         }
 
