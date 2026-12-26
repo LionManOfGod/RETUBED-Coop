@@ -41,6 +41,12 @@ namespace RetubedCoop
             internal float Roam, Fear;
             // His kit. One of the guns, chosen by chance.
             internal string[] Guns, Wears;
+            // Drops a live grenade when he dies.
+            internal bool Grenade;
+            // Throws one grenade after the other.
+            internal bool Bomber;
+            // Big guns, one in each hand.
+            internal bool Twin;
             internal Temper(int alacrity, int brawn, int perception, int reflex, int aim, int grit, int nerve, float shaking, int least, int most, float shortest, float longest, float roam, float fear)
             {
                 Alacrity = alacrity; Brawn = brawn; Perception = perception; Reflex = reflex; Aim = aim; Grit = grit; Nerve = nerve;
@@ -93,13 +99,13 @@ namespace RetubedCoop
                 {
                     // Charges in first and sprays.
                     new Temper(8, 7, 3, 6, 3, 7, 10, 2.6f, 12, 30, .2f, .5f, 2.4f, 0)
-                        { Guns = new[] { "P90_USG", "P90_Tactical" }, Wears = new[] { "SosigHeadwear_OldGasMask1", "SosigBackpack_Russo" } },
+                        { Guns = new[] { "P90_USG", "P90_Tactical" }, Wears = new[] { "SosigHeadwear_OldGasMask1", "SosigBackpack_Russo" }, Grenade = true },
                     // Laughs when he is hit. Pain hardly slows him.
                     new Temper(6, 6, 4, 5, 5, 10, 9, 1.8f, 6, 14, .3f, .7f, 1.6f, 0)
-                        { Guns = new[] { "SterlingMk4", "SterlingMk5", "SterlingMk7" }, Wears = new[] { "SosigHeadwear_OldGasMask2", "SosigBackpack_Bandito" } },
-                    // Slow and heavy. Hard to move, and he takes his time to aim.
-                    new Temper(3, 10, 5, 3, 7, 9, 10, 1.2f, 4, 8, .6f, 1.1f, .4f, 0)
-                        { Guns = new[] { "AKM", "SCARH_CQC" }, Wears = new[] { "SosigHeadwear_OperatorGasmask", "SosigBackpack_WorkPack" } },
+                        { Guns = new[] { "SterlingMk4", "SterlingMk5", "SterlingMk7" }, Wears = new[] { "SosigHeadwear_OldGasMask2", "SosigBackpack_Bandito" }, Bomber = true },
+                    // Slow and heavy. Hard to move. A gun with a big magazine in each hand, and he holds both triggers down.
+                    new Temper(3, 10, 5, 3, 7, 9, 10, 3.2f, 18, 40, .4f, .9f, .4f, 0)
+                        { Twin = true, Guns = new[] { "M4A1", "SCARL_CQC", "AKM" }, Wears = new[] { "SosigHeadwear_OperatorGasmask", "SosigBackpack_WorkPack" } },
                 } },
             new Style { Name = "Magpie", Shirt = "magpies", Least = 2, Most = 2, Door = .8f, Gap = .6f,
                 Skittish = true,
@@ -122,6 +128,7 @@ namespace RetubedCoop
                 } },
         };
         internal static Style StyleOf(int kind) => styles[kind];
+        internal static bool HasTwo(int kind, int number) => styles[kind].Each[Mathf.Clamp(number, 1, styles[kind].Each.Length) - 1].Twin;
         internal static string NameOf(int kind, int number) => "Bot " + styles[kind].Name + (styles[kind].Most > 1 ? " " + number : "");
 
         // Two different squads in a raid, by the raid's number.

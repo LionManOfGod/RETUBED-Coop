@@ -126,6 +126,7 @@ namespace RetubedCoop
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
             Hush.Start(patch, guest);
+            if (!guest) { GrenadeSense.Start(patch); TwinGuns.Start(patch); }
             if (guest) session.DoorsReceived += Apply;
             else session.DoorPressed += Handle;
         }
@@ -262,6 +263,7 @@ namespace RetubedCoop
             {
                 nextSend = now + 100;
                 Hush.Tick();
+                GrenadeSense.Tick();
                 for (int i = 0; i < entries.Length; i++)
                 {
                     var door = entries[i].Door;

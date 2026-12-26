@@ -75,7 +75,7 @@ namespace RetubedCoop
 
         public override void Update()
         {
-            if (Scared || !(Spray is { } target)) return;
+            if (Scared || !(Spray is { } target) || TwinGuns.Busy(brain.Hands)) return;
             brain.Hands.AimAt(target, .3f);
             if (Time.timeSinceLevelLoad < nextShot || !HoldingGun(brain.Hands.dominantHandSide, out var gun) || !gun || gun.RoundsLeft < 1) return;
             var hand = brain.Hands.DominantHand;

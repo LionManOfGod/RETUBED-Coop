@@ -135,7 +135,7 @@ namespace RetubedCoop
             Hide(Get<GameObject>(pin, "objectUnpulled")?.transform);
         }
 
-        internal static void TrialPull(HandGrenade grenade)
+        internal static void PullPins(HandGrenade grenade)
         {
             foreach (var (has, pin) in new[] { ("hasSafetyPin", "safetyPin"), ("hasSpoonPin", "spoonPin") })
                 if (Get<bool>(grenade, has)) Pull(Get<HandGrenade.Pin>(grenade, pin));

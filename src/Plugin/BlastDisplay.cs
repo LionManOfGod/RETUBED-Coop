@@ -103,10 +103,11 @@ namespace RetubedCoop
             return burst;
         }
 
+        internal static float Reach = 65;
         private void Show(BlastKind kind, uint prefab, float x, float y, float z)
         {
             var origin = new Vector3(x,y,z);
-            if (!listener || (listener.position-origin).sqrMagnitude > 65*65) return;
+            if (!listener || (listener.position-origin).sqrMagnitude > Reach*Reach) return;
             if (ShowNative(prefab, origin)) return;
             StandIns++;
             float now = Time.unscaledTime;

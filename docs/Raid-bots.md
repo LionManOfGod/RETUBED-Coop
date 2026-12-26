@@ -95,10 +95,32 @@ Fear is how many seconds he runs after a hit. Health is the same for all.
 | Warden 3, by the book | 5 | 4 | 9 | 6 | 6 | 5 | 7 | 0 | M4A1, short SCAR-L | Light helmet, rack |
 | Breaker 1, loud | 8 | 7 | 3 | 6 | 3 | 7 | 10 | 0 | P90 | Gas mask |
 | Breaker 2, laughs | 6 | 6 | 4 | 5 | 5 | 10 | 9 | 0 | Sterling | Gas mask, bandito pack |
-| Breaker 3, slow and deep | 3 | 10 | 5 | 3 | 7 | 9 | 10 | 0 | AKM, short SCAR-H | Operator mask, work pack |
+| Breaker 3, slow and deep | 3 | 10 | 5 | 3 | 7 | 9 | 10 | 0 | Two of the M4A1, short SCAR-L or AKM | Operator mask, work pack |
 | Magpie 1, greedy | 5 | 4 | 7 | 5 | 5 | 4 | 5 | 3 | P90, short SCAR-L | Green cap, work pack |
 | Magpie 2, nervous | 8 | 2 | 6 | 7 | 3 | 2 | 1 | 7 | vz. 61, Sterling Mk7 | Gray cap, food bag |
 | Stalker | 8 | 5 | 9 | 8 | 8 | 3 | 6 | 0 | vz. 61, vz. 68, Sterling Mk5 | Gray cap, short rifle bag |
+
+### Breaker 1's last joke
+
+He drops an M67 with the pin out when he dies (the owner 2026-12-25). The game's own fuse burns, it hurts his friends too, and a quick
+player can throw it away. It counts as his.
+
+### Breaker 2 throws grenades
+
+One every 3.5 to 6.5 s while the squad knows where somebody is, and up to 12 s after it lost him. He throws 4.5 to 24 m, only
+where the arc is free and no friend stands within 2 m. He uses every grenade that tears or blasts, burns 3 s or longer and does
+not go off on touch: M67, M111, Mk2 and the tech frag. He keeps his gun in his hands, so there is no throwing motion.
+
+### Breaker 3 has two guns
+
+The same gun in each hand, with the biggest single magazine it takes: 50 rounds for the M4A1 and the short SCAR-L, 40 for the AKM.
+The game fires only one hand's gun and would put one away to reload. TwinGuns fires the other along with it and reloads both
+together, which takes 1.7 times as long. Both guns can be picked up when he is dead.
+
+### Everybody avoids grenades
+
+GrenadeSense: any enemy who fights and sees a burning grenade within 9 m, or has one within 3.5 m, runs from it after 0.3 to
+0.8 s, best behind something. It does not matter who threw it. This holds in the facility mode too.
 
 ### The Stalker is silent
 

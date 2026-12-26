@@ -115,11 +115,11 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.28.0 uses network protocol 97.
+Version 0.29.0 uses network protocol 98.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.28.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.29.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -1325,6 +1325,8 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
 - **Bots** — Up to two squads of bots start where no player does. They carry real guns with that gun's own fire rate, bullet speed, magazine and sound, and drop them when they fall.
   Each one has his own stats, guns, gear and words. Learn who is who: Timmy 4 hears everything and panics, Warden 2 is slow to notice but
   aims well, and Breaker 3 is hard to stop.
+  Breaker 1 drops a live grenade when he dies, Breaker 2 throws grenades and Breaker 3 has a big gun in each hand.
+  Every enemy runs from a live grenade.
   - *Timmies*: three or four in yellow shirts. Full-auto, terrible aim, easily scared.
   - *Wardens*: three. Slow, quiet, short aimed bursts.
   - *Breakers*: three. Straight through the door together.

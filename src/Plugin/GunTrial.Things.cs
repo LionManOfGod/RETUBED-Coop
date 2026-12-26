@@ -124,7 +124,7 @@ namespace RetubedCoop
                 case 3:
                     if (!Take(Frag, now)) return false;
                     blasts = Blasts;
-                    Charge.TrialPull(carried.GetComponent<HandGrenade>());
+                    Charge.PullPins(carried.GetComponent<HandGrenade>());
                     if (!Charge.Live(carried.gameObject)) throw new InvalidOperationException("The pin is still in.");
                     LetGo();
                     Next(now, "guest let a live grenade go");

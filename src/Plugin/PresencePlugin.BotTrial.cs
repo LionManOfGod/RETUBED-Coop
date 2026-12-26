@@ -49,7 +49,7 @@ namespace RetubedCoop
                 if (bots == null) { RaidNeed(now < raidAt + 20000, "no bots came"); return; }
                 RaidNeed(raid.Bots.Count == 1 && raid.Bots[0].Squad != raid.Bots.ElementAtOrDefault(1)?.Squad || raid.Bots.Count == 2, "wrong number of squads");
                 Debug.Log("[Bots] Squads: " + string.Join(", ", raid.Bots.Select(b => $"{b.Members.Count} {b.Squad}")));
-                RaidNeed(bots.Members.All(b => b.Figure != null && b.Figure.Meshes > 0 && b.Figure.Hands == 2), "a bot has no gun or hands");
+                RaidNeed(bots.Members.All(b => b.Figure != null && b.Figure.Meshes > 0 && b.Figure.Hands == (b.Second != null ? 1 : 2) && (b.Second == null || b.Second.Figure?.Meshes > 0 && b.Second.Figure.Hands == 1)), "a bot has no gun or hands");
                 var spot = bots.Members[0].Body.transform.position;
                 float apart = Mathf.Min((spot - player.Head.position).magnitude, targets.Values.Min(t => (t.HeadPosition - spot).magnitude));
                 RaidPass($"has {bots.Members.Count} {bots.Squad} with guns in their hands, {apart:F0} m away");
@@ -75,8 +75,9 @@ namespace RetubedCoop
                 foreach (var a in Singleton<AIManager>.I.sosigs.Where(s => s && s.isActiveAndEnabled && s.brain).OrderBy(s => (s.transform.position - player.Head.position).sqrMagnitude).Take(5)) Debug.Log("[Bots] mind " + Mind(a));
                 for (int i = 0; i < 24; i++)
                 {
-                    var at = one.transform.position + Quaternion.Euler(0, i * 15, 0) * one.transform.forward * (i < 12 ? 6 : 3.5f);
-                    if (!NavMesh.SamplePosition(at, out var floor, 1, NavMesh.AllAreas) || NavMesh.Raycast(one.transform.position, floor.position, out _, NavMesh.AllAreas)) continue;
+                    var at = one.transform.position + Quaternion.Euler(0, i * 15, 0) * one.transform.forward * (bots.Squad == RaidBots.Kind.Breaker ? i < 12 ? 11 : 8 : i < 12 ? 6 : 3.5f);
+                    if (!NavMesh.SamplePosition(at, out var floor, 1, NavMesh.AllAreas) || NavMesh.Raycast(one.transform.position, floor.position, out _, NavMesh.AllAreas) ||
+                        Singleton<AIManager>.I.EnvironmentLineCast(chest, floor.position + Vector3.up * 1.5f)) continue;
                     player.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(chest - floor.position, Vector3.up));
                     break;
                 }
@@ -87,10 +88,14 @@ namespace RetubedCoop
             }
             else if (raidStep == 4)
             {
-                if (local.Health < local.Maximum * .6f) local.Health = local.Maximum;
-                if (now < raidAt + 25000 && botShots < 40) return;
+                if (local.Health < local.Maximum * .6f) local.Heal(local.Maximum);
+                foreach (var (item, from) in bots.Flying) if (item) flown = Mathf.Max(flown, (item.transform.position - from).magnitude);
+                // Away before the first one goes off.
+                if (bots.Squad == RaidBots.Kind.Breaker && (bots.Thrown < 2 || TwinGuns.Together < 6) && now < raidAt + 60000) return;
+                if (now < raidAt + 25000 && botShots < 40 && bots.Thrown < 2) return;
                 RaidNeed(botShots > 5, "they did not shoot: " + bots.State);
                 RaidPass($"was shot at {botShots} times in {(now - raidAt) / 1000} s");
+                Debug.Log($"[Bots] Threw {bots.Thrown}, kept: {bots.Kept}.");
                 botScares = bots.Members.Sum(b => b.Mind.Scares);
                 var hurt = bots.Members.Last(b => b.Alive).Body.body;
                 foreach (int part in new[] { 2, 1 }) ShootInTrial(hurt.links[part], -hurt.links[part].transform.forward);
@@ -98,9 +103,21 @@ namespace RetubedCoop
                 bots.Members.First(b => b.Alive).Body.body.Die(new Footlong.Damage.DamageSummary { source = player.GetDamageSource() });
                 raidStep = 5;
                 raidAt = now;
+                grenadeSeen = false;
+                // The host stands close, and Breaker 1 leaves something behind.
+                if (bots.Squad == RaidBots.Kind.Breaker)
+                    for (int i = 0; i < 72; i++)
+                    {
+                        var far = chestSpot(bots) + Quaternion.Euler(0, i * 25, 0) * Vector3.forward * (16 - i % 6);
+                        if (!NavMesh.SamplePosition(far, out var floor, 1, NavMesh.AllAreas) || !Singleton<AIManager>.I.EnvironmentLineCast(floor.position + Vector3.up * 1.6f, chestSpot(bots))) continue;
+                        player.Teleport(floor.position + Vector3.up * .05f, player.Head.forward);
+                        break;
+                    }
             }
             else if (raidStep == 5)
             {
+                if (local.Health < local.Maximum * .8f) local.Heal(local.Maximum);
+                grenadeSeen |= bots.LastGrenade && bots.LastGrenade.PinPulled();
                 if (now < raidAt + 3000) return;
                 bool nervous = bots.Squad == RaidBots.Kind.Timmy || bots.Squad == RaidBots.Kind.Magpie;
                 RaidNeed(nervous == (bots.Members.Sum(b => b.Mind.Scares) > botScares || bots.Members.Any(b => b.Mind.Scared)), "fear is wrong for " + bots.Squad);
@@ -115,8 +132,26 @@ namespace RetubedCoop
                 raidStep = 6;
                 raidAt = now + 12000;
             }
-            else if (raidStep == 6 && now >= raidAt) { raidStep = 7; Debug.Log("[Bots] " + bots.State); VoicesHeard(5); FinishAloneTrial(); }
+            else if (raidStep == 6)
+            {
+                if (local.Health < local.Maximum * .8f) local.Heal(local.Maximum);
+                foreach (var (item, from) in bots.Flying) if (item) flown = Mathf.Max(flown, (item.transform.position - from).magnitude);
+                if (now < raidAt) return;
+                raidStep = 7;
+                bool joker = bots.Squad == RaidBots.Kind.Breaker;
+                RaidNeed(bots.Grenades == (joker ? 1 : 0) && (!joker || grenadeSeen && !bots.LastGrenade), $"the last grenade is wrong: {bots.Grenades}, seen={grenadeSeen}, gone={!bots.LastGrenade}");
+                if (joker) RaidPass("saw Breaker 1 drop a live grenade, and it went off");
+                RaidNeed(!joker || bots.Thrown > 1, "Breaker 2 hardly threw anything");
+                RaidNeed(!joker || flown > 4, $"the grenades flew only {flown:F1} m");
+                RaidNeed(!joker || TwinGuns.Together > 5 && GrenadeSense.Dodges > 0, $"two guns fired {TwinGuns.Single} and {TwinGuns.Together}, dodged {GrenadeSense.Dodges}");
+                if (joker) RaidPass($"saw {TwinGuns.Together} shots from second guns, {TwinGuns.Reloads} double reloads and {GrenadeSense.Dodges} dodges");
+                if (joker) RaidPass($"saw Breaker 2 throw {bots.Thrown} grenades, up to {flown:F0} m");
+                Debug.Log("[Bots] " + bots.State); VoicesHeard(5); FinishAloneTrial(); }
         }
+
+        private bool grenadeSeen;
+        private float flown;
+        private static Vector3 chestSpot(RaidBots bots) => bots.Members[0].Body.body.links[2].transform.position;
 
         // The host turns his back until he is shot at, and then looks at the Stalker.
         private float stalkerNearest = float.MaxValue;
@@ -130,7 +165,7 @@ namespace RetubedCoop
             var way = Vector3.ProjectOnPlane(one.Body.body.HeadLink.transform.position - player.Head.position, Vector3.up);
             stalkerNearest = Mathf.Min(stalkerNearest, way.magnitude);
             void Turn(Vector3 to) => player.Teleport(player.transform.position, to);
-            if (local.Health < local.Maximum * .6f) local.Health = local.Maximum;
+            if (local.Health < local.Maximum * .6f) local.Heal(local.Maximum);
             if (raidStep == 10)
             {
                 PortGameEvents.Shot += CountBotShot;
@@ -207,10 +242,13 @@ namespace RetubedCoop
         private void BotGuest(long now)
         {
             var seen = enemies.Bots.ToArray();
+            // This guest is far away from them.
+            BlastDisplay.Reach = 1000;
+            grenadeSeen |= seen.Any(b => b.BotKind == (int)RaidBots.Kind.Breaker);
             if (raidStep == 1)
             {
                 if (seen.Length < 1 || now < raidAt + 6000 || seen.Any(b => b.Figure == null)) return;
-                RaidNeed(seen.All(b => b.OwnShirt && b.Figure.Hands == 2), "a bot looks wrong here");
+                RaidNeed(seen.All(b => b.OwnShirt && b.Figure.Hands == (RaidBots.HasTwo(b.BotKind, b.BotNumber) ? 1 : 2) && (b.Second != null) == RaidBots.HasTwo(b.BotKind, b.BotNumber)), "a bot looks wrong here");
                 OwnBodyInTrial("raid");
                 RaidPass($"sees {seen.Length} bots in their shirts with hands on their guns");
                 raidStep = 2;
@@ -242,6 +280,11 @@ namespace RetubedCoop
                 {
                     RaidNeed(Hush.Steps > 0 && Hush.Motors > 0, $"the Stalker is heard: silent steps={Hush.Steps} doors={Hush.Motors}");
                     RaidPass($"did not hear {Hush.Steps} steps and {Hush.Motors} doors of the Stalker");
+                }
+                if (grenadeSeen)
+                {
+                    RaidNeed(BlastDisplay.Natives > 0 && BlastDisplay.StandIns == 0, $"the grenade's blast is not shown: {BlastDisplay.Natives}, {BlastDisplay.StandIns} stand-ins");
+                    RaidPass($"saw {BlastDisplay.Natives} grenades go off");
                 }
                 VoicesHeard(3); FinishAloneTrial(); }
         }

@@ -62,7 +62,10 @@ namespace RetubedCoop
         private static List<Arm> arms;
         // Fully automatic player guns with a frangible round, the simplest first.
         internal static List<Arm> Arms => arms ??= Find();
-        private static List<Arm> Find()
+        private static List<Arm> big;
+        // The same guns with the biggest magazine there is, forty rounds or more. Two that are taped together do not count.
+        internal static List<Arm> Big => big ??= Find(40, 250);
+        private static List<Arm> Find(int least = 15, int most = 50)
         {
             var found = new List<Arm>();
             var mags = ItemDb.GetAllItems().Where(i => i.TryGetProperty<ItemRoundContainerDef>(out _)).ToArray();
@@ -74,13 +77,13 @@ namespace RetubedCoop
                 var round = gun.RoundTypes.Select(Frangible).FirstOrDefault(r => r);
                 if (!round || !round.ProjectileDef) continue;
                 var mag = mags.Where(m => m.GetProperty<ItemRoundContainerDef>() is var box && gun.CompatibleContainers.Contains(box.Type) &&
-                        box.CompatibleRoundTypes.Contains(round.ParentType) && box.Capacity >= 15 && box.Capacity <= 50)
-                    .OrderBy(m => Mathf.Abs(m.GetProperty<ItemRoundContainerDef>().Capacity - 30)).ThenBy(m => m.RefId.RefId, StringComparer.Ordinal).FirstOrDefault();
+                        box.CompatibleRoundTypes.Contains(round.ParentType) && box.Capacity >= least && box.Capacity <= most && !m.name.Contains("Coupled"))
+                    .OrderBy(m => least > 15 ? -m.GetProperty<ItemRoundContainerDef>().Capacity : Mathf.Abs(m.GetProperty<ItemRoundContainerDef>().Capacity - 30)).ThenBy(m => m.RefId.RefId, StringComparer.Ordinal).FirstOrDefault();
                 if (mag) found.Add(new Arm { Gun = item, Mag = mag, Round = round, Capacity = (int)mag.GetProperty<ItemRoundContainerDef>().Capacity });
             }
             found = found.OrderBy(a => GearRanks.Tier(a.Gun.RefId.RefId)).ThenBy(a => a.Gun.RefId.RefId, StringComparer.Ordinal).ToList();
             foreach (var arm in found) Measure(arm);
-            Debug.Log("[Bots] Guns: " + string.Join(", ", found.Select(a => $"{a.Gun.name}/{a.Mag.name}/{a.Round.Item.name}")));
+            Debug.Log($"[Bots] Guns from {least} rounds: " + string.Join(", ", found.Select(a => $"{a.Gun.name}/{a.Mag.name} {a.Capacity}/{a.Round.Item.name}")));
             return found;
         }
 
@@ -113,9 +116,10 @@ namespace RetubedCoop
             }
         }
 
-        internal static Figure Build(ItemDef item, Transform parent)
+        // Who has two guns holds each with one hand.
+        internal static Figure Build(ItemDef item, Transform parent, bool twin = false, bool left = false)
         {
-            var arm = Arms.FirstOrDefault(a => a.Gun == item);
+            var arm = (twin ? Big : Arms).FirstOrDefault(a => a.Gun == item);
             if (arm == null) return null;
             var made = new Figure { Root = Child(parent, "Bot gun " + item.name), Shot = arm.Shot };
             var gun = made.Open(item).GetComponentInChildren<FirearmBase>(true);
@@ -135,7 +139,8 @@ namespace RetubedCoop
             var main = gun.mainGrip;
             if (!main) return made;
             made.Grip = gun.transform.InverseTransformPoint(main.transform.position);
-            Hold(made, gun.transform, main, Hand.Right);
+            Hold(made, gun.transform, main, left ? Hand.Left : Hand.Right);
+            if (twin) return made;
             var other = SharedItems.Foregrips(gun.gameObject, main)?.OrderBy(p => (p.transform.position - main.transform.position).sqrMagnitude).First() ??
                 SharedItems.SupportPoint(gun.gameObject, main);
             if (other) Hold(made, gun.transform, other, Hand.Left);

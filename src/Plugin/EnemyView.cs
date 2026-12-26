@@ -283,7 +283,7 @@ namespace RetubedCoop
             if (BotNumber != 0)
             {
                 weapon = Child(root.transform, "Bot's hands");
-                Figure = BotGear.Build(item, weapon);
+                Figure = BotGear.Build(item, weapon, RaidBots.HasTwo(BotKind, BotNumber));
                 weaponMeshes = Figure?.Meshes ?? 0;
                 Debug.Log($"[Bots] Sees {BotNumber} with {item.name}, meshes={weaponMeshes} hands={Figure?.Hands}");
                 return;
@@ -296,16 +296,20 @@ namespace RetubedCoop
             Debug.Log($"[CoopTrial] Guest weapon {item.name}, meshes={weaponMeshes} gun={(bool)gun}");
         }
 
+        internal BotGear.Figure Second { get; private set; }
         private void ChangeSpare(uint id)
         {
+            Second?.Dispose();
+            Second = null;
             if (spare) Object.Destroy(spare.gameObject);
             spareHandle?.Release();
             spareHandle = null;
             spare = null;
             spareId = id;
             if (id == 0 || !items.TryGetValue(id, out var item)) return;
-            spareHandle = item.Prefab.GetHandle();
             spare = Child(root.transform, "Held in the other hand");
+            if (BotNumber != 0) { Second = BotGear.Build(item, spare, true, true); return; }
+            spareHandle = item.Prefab.GetHandle();
             int meshes = AddRigidMeshes(spareHandle.Object.transform, spare, shownOnly: !spareHandle.Object.GetComponent<SosigGun>());
             Debug.Log($"[CoopTrial] Guest second weapon {item.name}, meshes={meshes}");
         }
@@ -353,11 +357,16 @@ namespace RetubedCoop
             {
                 shots = state.Shots;
                 PresencePlugin.Move(flash.transform, state.Muzzle, 1);
-                if (weapon && state.WeaponPose.IsValid)
+                // Whichever gun it came from.
+                float From(in TrackedPose gun) => (new Vector3(gun.X, gun.Y, gun.Z) - flash.transform.position).sqrMagnitude;
+                bool second = Second != null && spare && From(state.SparePose) < From(state.WeaponPose);
+                var weapon = second ? spare : this.weapon;
+                var pose = second ? state.SparePose : state.WeaponPose;
+                if (weapon && pose.IsValid)
                 {
                     // On the gun as it is shown here, which is a moment behind.
-                    var turn = weapon.rotation * Quaternion.Inverse(new Quaternion(state.WeaponPose.Qx, state.WeaponPose.Qy, state.WeaponPose.Qz, state.WeaponPose.Qw));
-                    var at = weapon.position + turn * (flash.transform.position - new Vector3(state.WeaponPose.X, state.WeaponPose.Y, state.WeaponPose.Z));
+                    var turn = weapon.rotation * Quaternion.Inverse(new Quaternion(pose.Qx, pose.Qy, pose.Qz, pose.Qw));
+                    var at = weapon.position + turn * (flash.transform.position - new Vector3(pose.X, pose.Y, pose.Z));
                     if ((at - flash.transform.position).sqrMagnitude < 4) flash.transform.SetPositionAndRotation(at, turn * flash.transform.rotation);
                 }
                 flashEnd = Time.unscaledTime + .065f;
@@ -433,6 +442,7 @@ namespace RetubedCoop
             foreach (var limb in limbs) if (limb) Object.Destroy(limb.gameObject);
             tag?.Dispose();
             Figure?.Dispose();
+            Second?.Dispose();
             weaponHandle?.Release();
             spareHandle?.Release();
             foreach (var handle in handles) handle.Dispose();

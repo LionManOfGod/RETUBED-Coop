@@ -22,23 +22,36 @@ namespace RetubedCoop
         private readonly Style style;
         private string They => style.Most > 1 ? "The " + style.Name.Replace("my", "mie") + "s" : "The " + style.Name;
 
+        // A hand, its gun and what became of it.
+        internal sealed class Grip
+        {
+            internal SosigHoldable Held;
+            internal BotGear.Figure Figure;
+            internal GameObject Dropped;
+            internal float LooseSince = -1, DroppedAt;
+        }
+
         internal sealed class Bot
         {
             internal int Number, KindNumber, ShotsAtStrike;
             internal Sosig Body;
             internal TimmyBehavior Mind;
-            internal SosigHoldable Held;
-            internal BotGear.Figure Figure;
-            internal GameObject Dropped;
+            internal readonly Grip Main = new Grip();
+            // The gun in his other hand, for who has two.
+            internal Grip Second;
+            internal SosigHoldable Held => Main.Held;
+            internal BotGear.Figure Figure => Main.Figure;
+            internal GameObject Dropped => Main.Dropped;
             internal BotGear.Arm Arm;
-            internal float LooseSince = -1, DroppedAt, NextWander;
+            internal float NextWander;
             internal uint GunId;
             internal bool Gone;
             internal readonly float[] Marks = new float[8];
             internal RaidBots Mates;
             internal readonly Dictionary<string, float> SaysAgain = new Dictionary<string, float>();
             // Has said his last words.
-            internal bool Silent, Fights;
+            internal bool Silent, Fights, Parted;
+            internal float NextThrow;
             internal Temper Temper => styles[KindNumber].Each[Mathf.Clamp(Number, 1, styles[KindNumber].Each.Length) - 1];
             internal SosigStatsProfile Stats;
             internal bool Alive => Body && !Body.Dead;
@@ -104,7 +117,8 @@ namespace RetubedCoop
             {
                 var at = start + Quaternion.Euler(0, i * 360f / count, 0) * Vector3.forward * .9f;
                 if (NavMesh.SamplePosition(at, out var floor, 3, NavMesh.AllAreas)) at = floor.position;
-                var arms = BotGear.Arms.Where(a => style.Each[i - 1].Guns.Contains(a.Gun.name)).ToArray();
+                bool twin = style.Each[i - 1].Twin;
+                var arms = (twin ? BotGear.Big : BotGear.Arms).Where(a => style.Each[i - 1].Guns.Contains(a.Gun.name)).ToArray();
                 if (arms.Length == 0) arms = BotGear.Arms.Take(8).ToArray();
                 Members.Add(Spawn(i, at, arms[random.Next(arms.Length)]));
             }
@@ -178,15 +192,19 @@ namespace RetubedCoop
             bot.Mind.Goal = at;
             body.body.onTakeDamage += hit => Hurt(bot, hit.summary.source.entity);
             body.body.OnDie += () => Fell(bot);
-            Arm(bot, arm.Capacity, true);
+            Arm(bot, bot.Main, arm.Capacity, true);
+            if (!temper.Twin) return bot;
+            Arm(bot, bot.Second = new Grip(), arm.Capacity, false);
+            TwinGuns.Give(bot);
             return bot;
         }
 
-        private void Arm(Bot bot, int rounds, bool first)
+        private void Arm(Bot bot, Grip hold, int rounds, bool first)
         {
+            var hand = hold == bot.Main ? bot.Body.hands.DominantHand : bot.Body.hands.NonDominantHand;
             var model = ContentLoadManager.GetAssetsOfType<ItemDef>().First(i => i && i.name == "SosigGun_APC9k");
-            var thing = Items.SpawnItem(model, bot.Body.hands.DominantHand.GetDefaultHoldPos, bot.Body.transform.rotation);
-            var held = bot.Held = thing.GetComponent<SosigHoldable>();
+            var thing = Items.SpawnItem(model, hand.GetDefaultHoldPos, bot.Body.transform.rotation);
+            var held = hold.Held = thing.GetComponent<SosigHoldable>();
             var gun = held.Gun;
             var arm = bot.Arm;
             gun.fireMode = SosigGun.FireMode.Auto;
@@ -207,18 +225,18 @@ namespace RetubedCoop
 
             // Its own shape goes. The player's gun takes its place, with the grip where the grip was.
             var grip = thing.GetComponentInChildren<GrabPoint>(true);
-            Vector3 hold = grip ? thing.transform.InverseTransformPoint(grip.transform.position) : Vector3.zero;
+            Vector3 palm = grip ? thing.transform.InverseTransformPoint(grip.transform.position) : Vector3.zero;
             foreach (var part in thing.GetComponentsInChildren<Renderer>(true)) part.enabled = false;
-            bot.Figure?.Dispose();
-            bot.Figure = BotGear.Build(arm.Gun, thing.transform);
-            var root = bot.Figure.Root;
-            root.localRotation = Quaternion.Inverse(thing.transform.rotation) * gun.Muzzle.rotation * Quaternion.Inverse(bot.Figure.MuzzleTurn);
-            root.localPosition = hold - root.localRotation * bot.Figure.Grip;
-            gun.Muzzle.position = root.TransformPoint(bot.Figure.Muzzle);
+            hold.Figure?.Dispose();
+            var figure = hold.Figure = BotGear.Build(arm.Gun, thing.transform, bot.Temper.Twin, hold != bot.Main);
+            var root = figure.Root;
+            root.localRotation = Quaternion.Inverse(thing.transform.rotation) * gun.Muzzle.rotation * Quaternion.Inverse(figure.MuzzleTurn);
+            root.localPosition = palm - root.localRotation * figure.Grip;
+            gun.Muzzle.position = root.TransformPoint(figure.Muzzle);
             // Nobody pulls the stand-in out of his hands.
             if (held.PlayerInteractable) held.PlayerInteractable.enabled = false;
             items.TryGetId(arm.Gun, out bot.GunId);
-            bot.Body.hands.DominantHand.Grab(held);
+            hand.Grab(held);
             if (!first) return;
             var ammo = ContentLoadManager.GetAssetsOfType<ItemDef>().Where(i => i && i.TryGetProperty<ItemSosigHoldableDef>(out var def) && def.IsAmmo && def.ammoType == held.Def.ammoType)
                 .OrderBy(i => i.name, StringComparer.Ordinal).FirstOrDefault();
@@ -261,22 +279,22 @@ namespace RetubedCoop
         }
 
         // The stand-in turns into the real gun, with the rounds that were left.
-        private void Drop(Bot bot)
+        private void Drop(Bot bot, Grip hold)
         {
-            var held = bot.Held;
-            bot.Held = null;
-            bot.LooseSince = -1;
-            if (!held) { bot.Figure?.Dispose(); bot.Figure = null; return; }
+            var held = hold.Held;
+            hold.Held = null;
+            hold.LooseSince = -1;
+            if (!held) { hold.Figure?.Dispose(); hold.Figure = null; return; }
             int rounds = held.Gun ? held.Gun.RoundsLeft : 0;
-            var at = new Pose(bot.Figure.Root.position, bot.Figure.Root.rotation);
+            var at = new Pose(hold.Figure.Root.position, hold.Figure.Root.rotation);
             if (held.IsBeingHeld) held.ForceDrop();
-            bot.Figure.Dispose();
-            bot.Figure = null;
+            hold.Figure.Dispose();
+            hold.Figure = null;
             Object.Destroy(held.gameObject);
-            bot.Dropped = Items.SpawnItem(bot.Arm.Gun, at.position, at.rotation);
+            hold.Dropped = Items.SpawnItem(bot.Arm.Gun, at.position, at.rotation);
             var mag = Items.SpawnItem(bot.Arm.Mag, at.position, at.rotation).GetComponent<Magazine>();
             // One of them is in the chamber, as after any shot. Open bolts keep it in the magazine.
-            var real = bot.Dropped.GetComponentInChildren<FirearmBase>();
+            var real = hold.Dropped.GetComponentInChildren<FirearmBase>();
             real.SetFiringMode(Footlong.FirearmModules.FireControlGroup.SelectorPositionType.FullAuto);
             int left = rounds;
             if (left > 0 && real is SelfLoadingFirearm self && self.GetBreechFromBarrelIndex(0)?.HasFixedFiringPin == false && !self.GetBarrel(0).chamber.Loaded())
@@ -288,43 +306,53 @@ namespace RetubedCoop
             if (left > 0) mag.LoadWithRound(bot.Arm.Round.Item, left);
             var well = real.GetMagazineWell(0);
             bool seated = well && well.TryInsertMagazine(mag, 1, true);
-            bot.DroppedAt = Time.timeSinceLevelLoad;
+            hold.DroppedAt = Time.timeSinceLevelLoad;
             Drops++;
             if (bot.Alive) BotVoice.Say(bot, "lost-gun");
-            Share?.Invoke(bot.Dropped.GetComponent<Interactable>());
+            Share?.Invoke(hold.Dropped.GetComponent<Interactable>());
             if (!seated) Share?.Invoke(mag.GetComponent<Interactable>());
             Debug.Log($"[Bots] {bot.Name} dropped {bot.Arm.Gun.name}, rounds={rounds} loaded={mag.RoundCount()} seated={seated}.");
         }
 
         private void Hands(Bot bot, float now)
         {
-            if (bot.Held)
+            if (!bot.Alive && bot.Temper.Grenade && !bot.Parted && bot.Body) { bot.Parted = true; Parting(bot); }
+            if (bot.Alive && bot.Temper.Bomber && bot.Body.isActiveAndEnabled) Throw(bot, now);
+            Hands(bot, bot.Main, now);
+            if (bot.Second != null) Hands(bot, bot.Second, now);
+        }
+
+        private void Hands(Bot bot, Grip hold, float now)
+        {
+            if (hold.Held)
             {
-                bool safe = bot.Alive && (bot.Held.IsBeingHeld || bot.Held.storable && bot.Held.storable.IsInStorage || bot.Body.hands.Reloading);
-                if (safe) { bot.LooseSince = -1; return; }
-                if (bot.LooseSince < 0) bot.LooseSince = now;
-                if (!bot.Alive || now > bot.LooseSince + .4f) Drop(bot);
+                bool safe = bot.Alive && (hold.Held.IsBeingHeld || hold.Held.storable && hold.Held.storable.IsInStorage || bot.Body.hands.Reloading);
+                if (safe) { hold.LooseSince = -1; return; }
+                if (hold.LooseSince < 0) hold.LooseSince = now;
+                if (!bot.Alive || now > hold.LooseSince + .4f) Drop(bot, hold);
                 return;
             }
-            if (!bot.Alive || !bot.Dropped || now < bot.DroppedAt + 4 || bot.Mind.Scared) return;
+            if (!bot.Alive || !hold.Dropped || now < hold.DroppedAt + 4 || bot.Mind.Scared) return;
+            // One after the other.
+            if (hold != bot.Main && !bot.Held && bot.Dropped) return;
             // He wants it back, unless somebody else has it by now.
-            var item = SharedItems.Primary(bot.Dropped.GetComponent<Interactable>());
-            if (!bot.Dropped.activeInHierarchy || item.IsBeingHeld || bot.Dropped.TryGetComponent<Storable>(out var kept) && kept.IsInStorage) { bot.Dropped = null; return; }
-            var at = bot.Dropped.transform.position;
+            var item = SharedItems.Primary(hold.Dropped.GetComponent<Interactable>());
+            if (!hold.Dropped.activeInHierarchy || item.IsBeingHeld || hold.Dropped.TryGetComponent<Storable>(out var kept) && kept.IsInStorage) { hold.Dropped = null; return; }
+            var at = hold.Dropped.transform.position;
             if ((at - bot.Body.transform.position).magnitude > 1.6f)
             {
                 if (NavMesh.SamplePosition(at, out var floor, 2, NavMesh.AllAreas)) { bot.Mind.Goal = floor.position; bot.Mind.Walk = false; }
                 return;
             }
-            if (!bot.Body.hands.DominantHand.Available) return;
-            var mag = bot.Dropped.GetComponentInChildren<FirearmBase>().GetMagazineWell(0)?.CurrentMagazine;
+            if (!(hold == bot.Main ? bot.Body.hands.DominantHand : bot.Body.hands.NonDominantHand).Available) return;
+            var mag = hold.Dropped.GetComponentInChildren<FirearmBase>().GetMagazineWell(0)?.CurrentMagazine;
             int rounds = mag ? mag.RoundCount() : 0;
-            if (bot.Dropped.GetComponentInChildren<FirearmBase>().GetBarrel(0).chamber.LoadedRound() is { } chambered && !chambered.fired) rounds++;
+            if (hold.Dropped.GetComponentInChildren<FirearmBase>().GetBarrel(0).chamber.LoadedRound() is { } chambered && !chambered.fired) rounds++;
             if (mag) Object.Destroy(mag.gameObject);
-            Object.Destroy(bot.Dropped);
-            bot.Dropped = null;
+            Object.Destroy(hold.Dropped);
+            hold.Dropped = null;
             Regrabs++;
-            Arm(bot, rounds, false);
+            Arm(bot, hold, rounds, false);
             Debug.Log($"[Bots] {bot.Name} has the gun back.");
         }
 
@@ -339,7 +367,7 @@ namespace RetubedCoop
             float now = Time.timeSinceLevelLoad;
             if (now < next) return;
             next = now + .2f;
-            foreach (var bot in Members) if (!bot.Gone) { if (bot.Body) Hands(bot, now); else { bot.Figure?.Dispose(); bot.Gone = true; } }
+            foreach (var bot in Members) if (!bot.Gone) { if (bot.Body) Hands(bot, now); else { bot.Figure?.Dispose(); bot.Second?.Figure?.Dispose(); bot.Gone = true; } }
             var up = Members.Where(m => m.Alive && m.Body.isActiveAndEnabled).ToList();
             if (up.Count == 0) return;
             Talk(up, now);
