@@ -5046,5 +5046,53 @@
   "text": "All corners checked. All four.",
   "by": "",
   "seconds": 2.4
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-ac50db8ef7.wav",
+  "text": "PAIN IS BREAKFAST!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-4c771ddb62.wav",
+  "text": "HIT ME LIKE YOU MEAN IT!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-edcf679aa7.wav",
+  "text": "(a war cry, cut short)",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-ffccd2a189.wav",
+  "text": "I'VE HAD WORSE FROM DOORS!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-060a736af8.wav",
+  "text": "MY MUSTARD IS WAR PAINT!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "breaker-1",
+  "event": "pain",
+  "file": "breaker-1/pain-1f892d3b16.wav",
+  "text": "RAAAH! NOT ENOUGH!",
+  "by": "",
+  "seconds": 2.3
  }
 ]

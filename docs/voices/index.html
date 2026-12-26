@@ -194,8 +194,20 @@ const warn = () => { if (inApp && !target) page.append($('section', { className:
 
 // What others have sent in and is on this page to hear.
 let heard = [];
-const hearing = fetch('heard/list.json').then(a => a.ok ? a.json() : []).then(l => { heard = l; }).catch(() => { });
-let tape = null;
+// The number changes every minute, or the browser would show a list it saved before.
+const look = () => fetch('heard/list.json?' + Math.floor(Date.now() / 60000)).then(a => a.ok ? a.json() : heard).catch(() => heard);
+const hearing = look().then(l => { heard = l; });
+let tape = null, redraw = [];
+// New ones appear by themselves, and nobody's recording or place on the page is disturbed.
+async function news() {
+  if (document.hidden || now || tape && !tape.paused) return;
+  const list = await look();
+  if (now || tape && !tape.paused || list.length === heard.length && list.every((t, i) => t.file === heard[i].file)) return;
+  heard = list;
+  redraw.forEach(f => f());
+}
+setInterval(news, 60000);
+document.addEventListener('visibilitychange', news);
 function listen(button, take) {
   const same = tape && tape.button === button && !tape.paused;
   if (tape) { tape.pause(); tape.button.textContent = 'Play'; tape = null; }
@@ -216,6 +228,7 @@ function others(c, e) {
 
 function home() {
   now && now.stop(); quiet(); foot.hidden = true; page.replaceChildren(); scrollTo(0, 0);
+  redraw = [() => { const at = scrollY; home(); scrollTo(0, at); }];
   warn();
   page.append($('h1', { textContent: 'Hot dog voice booth' }),
     $('p', { textContent: 'Lend your voice to a talking hot dog in H3VR2 RETUBED Multiplayer, a free fan-made game mod. Pick your character, tap record and act it out. Any phone, computer or headset browser works.' }),
@@ -232,6 +245,7 @@ function home() {
 
 function booth(c) {
   now && now.stop(); quiet(); page.replaceChildren(); scrollTo(0, 0);
+  redraw = [];
   const name = $('input', { value: nameOf(), placeholder: 'Name for the credits (optional)', maxLength: 40 });
   name.setAttribute('aria-label', 'Name for the credits, optional');
   name.oninput = () => { try { localStorage.setItem('voice-name', name.value); } catch { } };
@@ -246,8 +260,10 @@ function booth(c) {
     document.getElementById('send').disabled = !n;
   };
   for (const e of eventsOf(c)) {
-    const box = $('section', { className: 'event' }), list = $('div'), ideas = (DATA.members[c.id] || {})[e.key] || e.say[c.squad];
-    box.append($('h3', { textContent: e.title }, ...(e.first ? [$('span', { className: 'tag', textContent: 'First' })] : [])), $('p', { className: 'dim', textContent: e.when }), ...[others(c, e)].filter(Boolean), list);
+    const box = $('section', { className: 'event' }), list = $('div'), theirs = $('div'), ideas = (DATA.members[c.id] || {})[e.key] || e.say[c.squad];
+    box.append($('h3', { textContent: e.title }, ...(e.first ? [$('span', { className: 'tag', textContent: 'First' })] : [])), $('p', { className: 'dim', textContent: e.when }), theirs, list);
+    const tell = () => theirs.replaceChildren(...[others(c, e)].filter(Boolean));
+    tell(); redraw.push(tell);
     const add = n => {
       const key = slot(c, e, n), had = memory.get(key), text = $('input', { value: had ? had.text : ideas[n - 1] || '', placeholder: 'What do you say?', maxLength: 160 });
       text.setAttribute('aria-label', `${e.title}, take ${n}, words`);
