@@ -499,6 +499,29 @@ namespace RetubedCoop
             !Physics.Linecast(Position(head), Position(item), Singleton<AIManager>.I.environmentLayerMask &
                 ~(1 << 11), QueryTriggerInteraction.Ignore);
 
+        // The origin of a hat or a pack lies below the floor when the thing rests on it, and the floor would hide
+        // it from everybody. What a player sees is its body.
+        private static bool Seen(TrackedPose head, Interactable item)
+        {
+            if (!item) return false;
+            bool any = false;
+            Bounds whole = default;
+            foreach (var part in item.GetComponentsInChildren<Collider>())
+            {
+                if (!part.enabled || part.isTrigger) continue;
+                if (any) whole.Encapsulate(part.bounds); else whole = part.bounds;
+                any = true;
+            }
+            if (!any) return false;
+            var middle = whole.center;
+            return Clear(head, new TrackedPose(middle.x, middle.y, middle.z, 0, 0, 0, 1)) ||
+                Clear(head, new TrackedPose(middle.x, whole.max.y, middle.z, 0, 0, 0, 1));
+        }
+
+        private Func<TrackedPose, TrackedPose, bool> clearToAsk;
+        private bool ClearToAsk(TrackedPose head, TrackedPose item) =>
+            Clear(head, item) || bodies[asking].Lease.Owner == 0 && Seen(head, asking);
+
         private static void Restore(Interactable item, Body body, bool throwing, RemoteTarget thrower = null)
         {
             if (body.Control != null)
@@ -596,7 +619,7 @@ namespace RetubedCoop
                 pose = new TrackedPose(center.x,center.y,center.z,0,0,0,1);
             }
             asking = item;
-            lease.Resolve(session.Tracks, now, pose, MayHold == null ? Allowed : (mayHold ??= MayStillHold), Clear, body.Grenade?.Pulled == true ? null : CanStow, required, support);
+            lease.Resolve(session.Tracks, now, pose, MayHold == null ? Allowed : (mayHold ??= MayStillHold), clearToAsk ??= ClearToAsk, body.Grenade?.Pulled == true ? null : CanStow, required, support);
             if (old != 0 && lease.Owner == 0 && CampaignStorage.TradeParkEnabled && session.Tracks.TryGetValue(old,out var priorGrip))
                 Debug.Log($"[Carry] Released {lease.Id} side={previousHand} age={now-priorGrip.ReceivedAt} allowed={Allowed(old)} right={priorGrip.Latest.RightGrip.Id}/{priorGrip.Latest.RightGrip.Epoch}");
             bool switched = old != 0 && old == lease.Owner && previousHand != lease.Hand &&

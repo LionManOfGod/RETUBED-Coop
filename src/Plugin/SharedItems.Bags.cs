@@ -104,7 +104,7 @@ namespace RetubedCoop
                 var pose = PresencePlugin.Capture(item.transform);
                 pose = new TrackedPose(pose.X,pose.Y+.03f,pose.Z,0,0,0,1);
                 float far = ItemLease.DistanceSquared(track.Latest.Head,pose);
-                if (far > 6.5f*6.5f || !Clear(track.Latest.Head,pose) || AcceptPickup != null && !AcceptPickup(item))
+                if (far > 6.5f*6.5f || !Clear(track.Latest.Head,pose) && !Seen(track.Latest.Head,item) || AcceptPickup != null && !AcceptPickup(item))
                 {
                     Debug.Log($"[Hand] Pull of {item.name} refused: distance={Mathf.Sqrt(far):F1} head={Position(track.Latest.Head)} item={item.transform.position}");
                     return null;
@@ -125,6 +125,13 @@ namespace RetubedCoop
                 return item;
             }
             return null;
+        }
+
+        internal static bool TrialSeen(TrackedPose head, Interactable item, out bool origin)
+        {
+            var pose = PresencePlugin.Capture(item.transform);
+            origin = Clear(head,new TrackedPose(pose.X,pose.Y+.03f,pose.Z,0,0,0,1));
+            return origin || Seen(head,item);
         }
 
         // Guest: free items of the same kind within reach of the hand.

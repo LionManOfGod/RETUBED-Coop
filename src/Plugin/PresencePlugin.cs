@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.31.4")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.31.5")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -900,6 +900,7 @@ namespace RetubedCoop
                     if (guest && smoke && session.Playing && !session.Sandbox && HandoffTrial.TravelTrial && !CampaignTravel.RestartTrial)
                         appearance.TrialBelt();
                     if (guest && handoff != null && handoff.TestBelt) appearance.TrialBelt();
+                    placed = true;
                     Logger.LogInfo(session.Sandbox ? "Sandbox player found." : session.Playing ? "Facility player found." : "Hub player found.");
                 }
                 if (sceneHandle != SceneManager.GetActiveScene().handle)
@@ -915,8 +916,13 @@ namespace RetubedCoop
                     if (shopTrial || MenuShopHub)
                     {
                         if (hostFlags != null && HostShopLifetime.Faulted)
-                            throw new InvalidOperationException("Host merchant failed before publication.");
-                        if (hostFlags == null) wrist.ShopMask = nativeShopMask;
+                        {
+                            if (smoke) throw new InvalidOperationException("Host merchant failed before publication.");
+                            // Nobody can buy, but the room goes on. Guests must see the same shops as before.
+                            ShopsShut();
+                            wrist.ShopMask ??= hostFlags.Visibility();
+                        }
+                        else if (hostFlags == null) wrist.ShopMask = nativeShopMask;
                         else if (!HostShopLifetime.ReadyForSales) wrist.ShopMask = null;
                         else wrist.ShopMask ??= hostFlags.Visibility();
                     }
@@ -1146,11 +1152,13 @@ namespace RetubedCoop
                     stores?.Update(now,stashPanel?.Verified == true);
                     if (MenuShopHub && guest)
                     {
-                        if (GuestShopLifetime.Faulted || guestProjection == null || !HubShopRuntime.IsBound(guestProjection))
+                        bool shut = !smoke && GuestShopLifetime.Faulted;
+                        if (shut) ShopsShut();
+                        else if (GuestShopLifetime.Faulted || guestProjection == null || !HubShopRuntime.IsBound(guestProjection))
                             throw new InvalidOperationException("Guest shop projection lost.");
-                        bool ready = wrist.ShopMask.HasValue && stores.GuestShopsReady && guestProjection.Apply(wrist.ShopMask);
+                        bool ready = !shut && wrist.ShopMask.HasValue && stores.GuestShopsReady && guestProjection.Apply(wrist.ShopMask);
                         session.ConfirmMenuShops(now,ready ? wrist.ShopMask : null);
-                        if (ready || !wrist.ShopMask.HasValue) menuShopWaitUntil = 0;
+                        if (ready || shut || !wrist.ShopMask.HasValue) menuShopWaitUntil = 0;
                         else if (menuShopWaitUntil == 0) menuShopWaitUntil = now + PoseSession.MenuBoardTimeoutMs;
                         else if (now >= menuShopWaitUntil) throw new TimeoutException("Guest shop stock could not be isolated.");
                     }
@@ -1620,6 +1628,7 @@ namespace RetubedCoop
                     AbortGuestReturn();
                     return;
                 }
+                if (CarriesOn(error)) return;
                 Fail(error);
             }
         }
@@ -2008,6 +2017,32 @@ namespace RetubedCoop
             Application.Quit();
         }
 
+        // One thing that vanished at the wrong moment must not end everybody's run. The next frame starts afresh.
+        // What the mod itself declares wrong still ends the session, and so does an error that stays.
+        private bool placed;
+        private float slips;
+        private long lastSlip;
+        private bool CarriesOn(Exception error)
+        {
+            if (smoke || ownTrial != null || !placed || session == null ||
+                error is not (NullReferenceException or MissingReferenceException or KeyNotFoundException or IndexOutOfRangeException)) return false;
+            long now = clock.ElapsedMilliseconds;
+            slips = Mathf.Max(0, slips - (now - lastSlip) / 250f) + 1;
+            lastSlip = now;
+            if (slips > 60) return false;
+            if (slips < 4) Logger.LogError(error);
+            return true;
+        }
+
+        private bool shopsShut;
+        private void ShopsShut()
+        {
+            if (shopsShut) return;
+            shopsShut = true;
+            message = "A shopkeeper died. Shops open again after a run.";
+            Logger.LogWarning("[Shops] A shopkeeper died. The shops stay shut in this Hub. The room goes on.");
+        }
+
         private void Fail(Exception error)
         {
             Logger.LogError(error);
@@ -2119,6 +2154,7 @@ namespace RetubedCoop
             helpingHand = Side.None;
             leftHold.Release();
             rightHold.Release();
+            placed = shopsShut = false;
             if (player && local != null) player.OnTakeDamage -= Damaged;
             deliveries?.Dispose();
             deliveries = null;

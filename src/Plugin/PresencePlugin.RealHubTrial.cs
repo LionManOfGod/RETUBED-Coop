@@ -18,6 +18,7 @@ namespace RetubedCoop
         private Interactable realItem, realPart;
         private int realGun, realMagazine, realKnife, realPocketed;
         private long trialNow;
+        private readonly System.Collections.Generic.List<Interactable> lying = new System.Collections.Generic.List<Interactable>();
 
         private bool HoldHub(long now)
         {
@@ -197,6 +198,8 @@ namespace RetubedCoop
                     var knife = LoanItem("M3TrenchKnife", at + player.Head.right * .4f);
                     realKnife = Seed(knife);
                     foreach (var item in new[] { gun, knife }) { item.Rigidbody.useGravity = false; shared.Register(item, true); }
+                    foreach (var name in new[] { "SosigHeadwear_HardHat", "SosigBackpack_HEDCSling", "SosigHeadwear_LightEyepro" })
+                        lying.Add(Items.SpawnItem(GunTrial.Named(name), at - player.transform.forward * (1 + .4f * lying.Count), Quaternion.identity).GetComponent<Interactable>());
                     InventoryStep(141, now, 0, "put a pistol and a knife down");
                     break;
                 case 141:
@@ -231,6 +234,24 @@ namespace RetubedCoop
                     InventoryStep(realLeaveTrial ? 147 : 145, now, 1500, "sees the guest hold the knife");
                     break;
                 case 145:
+                    // From where somebody kneels beside them.
+                    foreach (var thing in lying)
+                    {
+                        var eye = thing.transform.position + new Vector3(.2f, .85f, .2f);
+                        bool seen = SharedItems.TrialSeen(new TrackedPose(eye.x, eye.y, eye.z, 0, 0, 0, 1), thing, out bool origin);
+                        Debug.Log($"[Lying] {thing.name} at={thing.transform.position} middle={HeldSolid.Middle(thing.transform)} origin={origin} seen={seen}");
+                        if (!seen) throw new InvalidOperationException($"{thing.name} lies there and nobody can see it.");
+                    }
+                    Debug.Log("[OwnTrial] PASS everything on the floor can be seen from above.");
+                    foreach (var thing in lying) Destroy(thing.gameObject);
+                    // An empty slot has only the first shop, whose seller the game does not count. This is what the others' death calls.
+                    var shop = FindObjectsByType<Store>(FindObjectsInactive.Include, FindObjectsSortMode.None).First(x => x.storeDef.RefId.EndsWith("StoreHub_1_PocketMeat"));
+                    HarmonyLib.AccessTools.Method(typeof(Store), "MerchantDied").Invoke(shop, null);
+                    InventoryStep(149, now, 4000, "lost a shopkeeper");
+                    break;
+                case 149:
+                    if (!HubShopRuntime.Faulted || !shopsShut || session.Tracks.Count == 0) throw new InvalidOperationException($"fault={HubShopRuntime.Faulted} shut={shopsShut} guests={session.Tracks.Count}");
+                    Debug.Log("[OwnTrial] PASS the room outlived a shopkeeper.");
                     campaign.StartOwnTrial();
                     InventoryStep(146, now, 0, "starts the run");
                     break;

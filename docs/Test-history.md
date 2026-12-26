@@ -2,6 +2,16 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.31.5, protocol 99 (2026-12-26)
+
+- **Guests can pick up hats and packs that lie on the floor.** The host looked from the guest's head to the item's origin, which lies
+  below the floor for some of them, and refused. In two real sessions that was 28 refused pulls from about a meter. Now the middle or
+  top of the item's body counts too. In the trial a hard hat and a sling pack failed the old check, depending on how they fell, and passed the new one.
+- **A shopkeeper who dies in the Hub no longer ends the room.** The shops stay shut until the Hub loads again. This ended a real session on 0.29.1.
+- One error from something that just vanished no longer ends the session. Lasting errors and the mod's own checks still do. Not provoked in the game.
+- `-Real` with two copies passed. It now also drops three things on the floor and loses a shopkeeper before the run. Not tried in a headset,
+  and not checked: the shops opening again after the run, and a shopkeeper who dies only in the guest's game.
+
 ## 0.31.4, protocol 99 (2026-12-26)
 
 - **Raids load in less than half the time, with the same maps.** The totals given before left out the filling step that follows

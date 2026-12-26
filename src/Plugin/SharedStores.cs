@@ -106,6 +106,8 @@ namespace RetubedCoop
         public void Update(long time,bool ready)
         {
             now = time;
+            // A seller died here. The shops stay shut until this Hub is loaded again.
+            if (!trial && (guestShops != null || hostMerchants != null) && HubShopRuntime.Faulted) { GuestShopsReady = false; return; }
             if (guestShops != null)
             {
                 GuestShopsReady = HideGuestShopStock();
