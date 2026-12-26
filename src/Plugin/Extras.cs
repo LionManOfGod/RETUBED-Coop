@@ -98,7 +98,9 @@ namespace RetubedCoop
             if (bob == null || !page.PortTabs.TryGetValue(Sprint, out var tab)) throw new InvalidOperationException("There is no Sprint Bob page.");
             tab.onClick.Invoke();
             Footlong.VendOS.UI.VendOSToggle power = null;
-            foreach (var part in page.PortTabRows(Sprint)) if (!power) part.TryGetComponent(out power);
+            int lines = 0;
+            foreach (var part in page.PortTabRows(Sprint)) { lines++; if (!power) part.TryGetComponent(out power); }
+            if (lines != 1) throw new InvalidOperationException($"The Sprint Bob page has {lines} rows.");
             if (!power || power.IsOn != bob.Value) throw new InvalidOperationException("The Sprint Bob switch is missing or wrong.");
             bool was = bob.Value;
             var walker = UnityEngine.Object.FindFirstObjectByType<Footlong.LocomotionController>();
@@ -135,11 +137,15 @@ namespace RetubedCoop
                 var held = Try(false, true, false);
                 var toggled = Try(false, false, false);
                 var (onHeld, onToggled, onAlready) = (Try(true, true, false), Try(true, false, false), Try(true, false, true));
+                // More boost than any bobbing gives.
+                var motion = AccessTools.Field(Chainloader.PluginInfos[Sprint].Instance.GetType(), "motion").GetValue(null);
+                AccessTools.PropertySetter(motion.GetType(), "Boost").Invoke(motion, new object[] { 50f });
+                var top = Try(true, true, false);
                 RaidMods.SetEven(true);
                 var raid = Try(true, true, false);
                 RaidMods.SetEven(false);
                 if (!held.Sprints || !toggled.Sprints || !raid.Sprints || onHeld.Sprints || onToggled.Sprints || onAlready.Sprints ||
-                    held.Speed <= onHeld.Speed + .5f || onHeld.Speed < .5f || raid.Speed < held.Speed - .1f)
+                    held.Speed <= onHeld.Speed + .5f || onHeld.Speed < .5f || raid.Speed < held.Speed - .1f || Mathf.Abs(top.Speed - 7) > .01f)
                     throw new InvalidOperationException("Stick sprint is wrong:" + report);
                 Debug.Log("[OwnTrial] PASS Sprint Bob's switch turns the stick's sprint off and on:" + report);
             }

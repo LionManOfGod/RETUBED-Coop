@@ -2,6 +2,11 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.31.2, protocol 99 (2026-12-26)
+
+- Sprint Bob 1.10.0 is inside: 7 m/s at most, no settings except its switch. Older saved values are ignored.
+- In the game, a boost far beyond what bobbing gives still moved the player at 7.0 m/s, and the page has one row. Its offline checks passed.
+
 ## 0.31.1, protocol 99 (2026-12-26)
 
 - Sprint Bob 1.9.0 is inside. Its page is always in the options, with a switch that works right away. It is off for new players.
