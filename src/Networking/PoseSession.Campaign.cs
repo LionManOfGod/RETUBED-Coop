@@ -174,7 +174,7 @@ namespace RetubedCoop
         {
             // Freeze before the first transmission. A rescue during play affects
             // subsequent stages, never retransmissions or a current-stage rejoin.
-            if (host == null) eligibility = Sandbox ? 0u : NextRaid != RaidSquads.Off ? RaidStage(squads[LocalId]) : (CaptureRoomEligibility?.Invoke() ?? 0u);
+            if (host == null) eligibility = Sandbox ? 0u : NextRaid != RaidSquads.Off ? RaidStage(squads[LocalId], CaptureRoomEligibility?.Invoke() ?? 0u) : (CaptureRoomEligibility?.Invoke() ?? 0u);
             if (!ValidStageValue(eligibility))
                 throw new InvalidOperationException("Unknown campaign room eligibility.");
             RoomEligibility = eligibility;

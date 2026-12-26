@@ -2,6 +2,19 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.32.0, protocol 99 (2026-12-26)
+
+- **Trapped shopkeepers are certain in their own levels** (before: Fashion 20%, Pocket 10%, Canned 25%, Hoarding 1%), appear when any
+  player still needs them, and count in each player's own save.
+- **They also appear in raids**, in a part from their own facility, behind that room's own card lock.
+- **The bot squads visit normal levels**, one per facility, half of the time.
+- `-Raid runs`, two copies: all five levels with everybody rescued on the host and nobody on the guest. Every shopkeeper was there on both,
+  all five ended up in the guest's save, and both saw each squad. Its last check failed: the bots knocked out the test's host after every level had passed.
+- `-Raid rescue`, seeds 4 and 5: same rooms and locks on both. Seed 5 passed in full. In seed 4 only the host's half ran, a mistake in the test.
+  Cards for each lock lay in the seed 5 map. Nobody walked from a card to its room.
+- `-Raid solo`: a level without a room, with its shopkeeper and three Timmies who fought the player.
+- Not in a headset. Not tried: the Stalker or thrown grenades in a normal level.
+
 ## 0.31.5, protocol 99 (2026-12-26)
 
 - **Guests can pick up hats and packs that lie on the floor.** The host looked from the guest's head to the item's origin, which lies

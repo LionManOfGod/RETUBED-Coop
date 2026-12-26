@@ -98,7 +98,7 @@ namespace RetubedCoop
         private static readonly Dictionary<ItemDef, IDisposable> kept = new Dictionary<ItemDef, IDisposable>();
         internal static void Keep(ItemDef item)
         {
-            if (RaidMode.Active && !kept.ContainsKey(item)) kept.Add(item, item.Prefab.GetHandle());
+            if (!kept.ContainsKey(item)) kept.Add(item, item.Prefab.GetHandle());
         }
         internal static void Release()
         {

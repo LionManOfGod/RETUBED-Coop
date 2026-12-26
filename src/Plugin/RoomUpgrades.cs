@@ -79,6 +79,9 @@ namespace RetubedCoop
             return limit;
         }
 
+        // One of the other players has this flag at this value in their own save.
+        internal static bool SomebodyHas(FacilityFlagDef flag, int value) => session != null && OwnSaves.Active && session.AnyLevel(Id(flag), value);
+
         internal static uint Id(FacilityFlagDef flag)
         {
             if (ids.TryGetValue(flag, out uint id)) return id;
@@ -121,6 +124,8 @@ namespace RetubedCoop
             flags ??= ContentLoadManager.GetAssetsOfType<BaseUpgradeDef>().Where(u => u && u.Flag).Select(u => u.Flag).Distinct()
                 .Select(f => new KeyValuePair<uint, FacilityFlagDef>(Id(f), f)).OrderBy(f => f.Key).ToArray();
             var mine = flags.Select(f => new KeyValuePair<uint, int>(f.Key, FlagManager.GetFlagValue(f.Value))).ToArray();
+            // The host has to know which shopkeepers a player still has to rescue.
+            if (OwnSaves.Active) mine = mine.Concat(Rescues.Flags.Select(f => new KeyValuePair<uint, int>(Id(f), FlagManager.GetFlagValue(f)))).ToArray();
             string own = string.Join(",", mine.Select(l => l.Value));
             if (own != told && session.SetLevels(mine)) told = own;
             if (guest) return;

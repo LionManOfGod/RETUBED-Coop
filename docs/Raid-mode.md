@@ -377,7 +377,7 @@ Four maps, desktop, one player, 640x360:
 - The furthest room is about 860 m on foot in the first map.
 - An early reading of 14 ms was the test's own search for the level every frame.
 
-Still missing: more lanes and crossings, special rooms (trapped merchants, bonus exits), fog and
+Still missing: more lanes and crossings, special rooms (bonus exits; trapped shopkeepers came with 0.32.0, `RaidMode.Rescues.cs`), fog and
 music per facility, alarms per facility, and shorter joining hallways. They are now straight
 and up to about 100 m, which favors snipers.
 

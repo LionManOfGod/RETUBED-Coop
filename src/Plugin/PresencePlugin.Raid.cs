@@ -75,10 +75,10 @@ namespace RetubedCoop
         // Host: a player hurt another one.
         private void Grudge(ulong victim, Entity attacker)
         {
-            if (guest || session?.Raid != true) return;
+            if (guest || session == null) return;
             ulong by = PlayerOf(attacker);
-            if (by == 0) foreach (var bots in campaign.Raid.Bots) bots.Mark(attacker, session.SquadOf(victim));
-            if (by == 0 || session.SameSquad(by, victim)) return;
+            if (by == 0) foreach (var bots in AllBots) bots.Mark(attacker, SquadNumber(victim));
+            if (by == 0 || !session.Raid || session.SameSquad(by, victim)) return;
             grudges[(by, session.SquadOf(victim))] = clock.ElapsedMilliseconds + MarkMs;
         }
 
@@ -97,20 +97,21 @@ namespace RetubedCoop
         private void ShowBotTags()
         {
             BotTagsShown = 0;
-            if (!session.Raid || !session.Playing || !player || !player.Head) return;
-            var eye = player.Head.position;
-            if (guest)
+            var viewer = Singleton<Player>.I;
+            if (session != null && !session.Playing || !viewer || !viewer.Head) return;
+            var eye = viewer.Head.position;
+            int own = SquadNumber(session?.LocalId ?? 0);
+            if (guest && session != null)
             {
                 if (enemies == null) return;
                 foreach (var view in enemies.Bots)
                 {
-                    view.ShowTag(eye, (view.BotLook >> (8 + session.OwnSquad) & 1) != 0 ? NameTag.Marked : NameTag.Enemy);
+                    view.ShowTag(eye, (view.BotLook >> (8 + own) & 1) != 0 ? NameTag.Marked : NameTag.Enemy);
                     if (view.Tagged) BotTagsShown++;
                 }
                 return;
             }
-            if (campaign == null) return;
-            foreach (var bot in campaign.Raid.Bots.SelectMany(b => b.Members))
+            foreach (var bot in AllBots.SelectMany(b => b.Members))
             {
                 botTags.TryGetValue(bot, out var tag);
                 if (!bot.Alive || !bot.Body.isActiveAndEnabled) { tag?.Hide(); continue; }
@@ -119,7 +120,7 @@ namespace RetubedCoop
                 var head = body.links[3].transform;
                 tag.Show(head, body.skeleton, body.GetComponentsInChildren<SosigSkinner>(true)[0].Renderer, 1, () => body.wearing.Where(w => w && w.hardAttaches != null)
                     .SelectMany(w => w.hardAttaches).Where(p => p.attachObject && (int)p.link == 3).SelectMany(p => p.attachObject.GetComponentsInChildren<Renderer>()),
-                    bot.Name, eye, (bot.Look >> (8 + session.OwnSquad) & 1) != 0 ? NameTag.Marked : NameTag.Enemy);
+                    bot.Name, eye, (bot.Look >> (8 + own) & 1) != 0 ? NameTag.Marked : NameTag.Enemy);
                 if (tag.Shown) BotTagsShown++;
             }
         }
@@ -165,7 +166,7 @@ namespace RetubedCoop
         {
             if (phase == Life.Standing) { standing.Add(id); return; }
             if (!standing.Remove(id) || campaign?.Raid == null) return;
-            foreach (var bots in campaign.Raid.Bots) bots.Boast(session.SquadOf(id));
+            foreach (var bots in AllBots) bots.Boast(SquadNumber(id));
         }
 
         private void MendRaider(Squad.Member member, long now)

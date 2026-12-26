@@ -101,6 +101,16 @@ namespace RetubedCoop
             _ => 0u
         };
 
+        internal static uint BitOf(TrappedNPC npc) => CampaignTravel.RoomBit(CaptiveFlag(npc).RefId);
+        // Host: as if somebody opened the door.
+        internal bool TrialFree(uint bit)
+        {
+            var actor = captives.FirstOrDefault(c => c.Bit == bit)?.Actor;
+            if (!actor) return false;
+            FreeCaptive.Invoke(actor,null);
+            return true;
+        }
+
         private void FindCaptive()
         {
             if (session.Sandbox || (session.RoomEligibility & PoseSession.RoomEligibilityMask) == 0) return;

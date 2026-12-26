@@ -66,6 +66,8 @@ namespace RetubedCoop
             return best;
         }
 
+        internal bool AnyLevel(uint id, int value) => levels.Values.Any(entry => entry.Of.TryGetValue(id,out int level) && level == value);
+
         private void UpdateLevels(long now)
         {
             if (LocalId == 0 || now < nextLevels) return;

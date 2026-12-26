@@ -23,6 +23,8 @@ namespace RetubedCoop
         private int raidFrames;
         private void UpdateRaidTrial(long now)
         {
+            if (raidTrial == "runs") { UpdateRunTrial(now); return; }
+            if (raidTrial == "solo") return;
             if (guest && enemies != null) WoundsInTrial();
             raidFrames++;
             if (now > raidSaidAt + 10000)
@@ -42,6 +44,7 @@ namespace RetubedCoop
             {
                 if (hub)
                 {
+                    if (raidTrial == "rescue" && (guest || session.PartyReady) && session.HasPage && session.Tracks.Count == 1) PrepareRescues();
                     if (guest || !session.PartyReady || !session.HasPage || session.Tracks.Count != 1) { raidAt = 0; return; }
                     if (raidAt == 0) raidAt = now + 14000;
                     if (now < raidAt) return;
@@ -72,6 +75,7 @@ namespace RetubedCoop
                 return;
             }
             if (now < raidAt) return;
+            if (raidTrial == "rescue") { if (!hub) RescueInRaid(now, raid); return; }
             if (raidTrial == "rates") { if (!hub && raidStep == 1) UpdateRateTrial(now); return; }
             if (raidTrial == "sight") { if (!hub && raidStep == 1) UpdateSightTrial(now); return; }
             if (raidTrial == "cost") { if (!hub && raidStep == 1) UpdateCostTrial(now); return; }

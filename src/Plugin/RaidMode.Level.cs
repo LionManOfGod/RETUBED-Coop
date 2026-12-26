@@ -64,6 +64,7 @@ namespace RetubedCoop
             // Its creator forgets the room once the level stands.
             AlarmRoom = RaidMap.EndRoom(AlarmPart);
             BossPart = map.Parts[random.Next(map.Parts.Length)];
+            PlaceCaptives(whole, seed);
         }
 
         // The level is built. Everybody does this the same way, before they compare doors.
@@ -88,19 +89,8 @@ namespace RetubedCoop
             if (exitIcon.GetValue(hidden) is FacilityMapIcon secret && secret) secret.gameObject.SetActive(false);
             foreach (var exit in new[] { hidden, guarded, alarmed }) ((SosigGrinder)exitGrinder.GetValue(exit)).Locked = false;
             var every = UnityEngine.Object.FindObjectsByType<Door>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            // An entrance beside another doorway shares that one's door, and the room does not know it.
-            Door Shared(RoomPlan room, RoomProfile.Entrance entrance)
-            {
-                if (!room.IsEntranceOpen(entrance) || room.entranceDoors != null && room.entranceDoors[entrance.index]) return null;
-                var at = room.GetEntranceCoordPrecise(entrance) * map.CellSize;
-                float height = room.instance.transform.position.y;
-                var near = every.Where(d => Mathf.Abs(d.transform.position.y - height) < 2.5f).OrderBy(d => (new Vector2(d.transform.position.x, d.transform.position.z) - at).sqrMagnitude).FirstOrDefault();
-                float away = near ? (new Vector2(near.transform.position.x, near.transform.position.z) - at).magnitude : 99;
-                Debug.Log($"[Raid] Shared door at an exit: {(near ? near.name : "none")} {away:0.00} m away.");
-                return away < 1.5f ? near : null;
-            }
             Door[] Ways(RoomPlan room, FacilityLevelExit exit) => (room.entranceDoors ?? Array.Empty<Door>()).Append((Door)exitDoor.GetValue(exit))
-                .Concat(room.profile.entrances.Select(e => Shared(room, e))).Where(d => d).Distinct().ToArray();
+                .Concat(room.profile.entrances.Select(e => Shared(every, room, e))).Where(d => d).Distinct().ToArray();
             bossDoors = Ways(BossRoom, guarded);
             alarmDoors = Ways(end, alarmed);
             foreach (var door in bossDoors) { door.SetSecLockDef(card); door.SetCoinLockCost(null); door.Lock(); }
@@ -112,6 +102,18 @@ namespace RetubedCoop
             if (!bossDoors.Any(d => d.IsLocked) || !alarmDoors.Any(d => d.IsLocked)) throw new InvalidOperationException("A raid exit cannot be locked.");
             if (readers == 0) throw new InvalidOperationException("The boss exit has no card reader.");
             foreach (var room in hot) Mark(room);
+        }
+
+        // An entrance beside another doorway shares that one's door, and the room does not know it.
+        private Door Shared(Door[] every, RoomPlan room, RoomProfile.Entrance entrance)
+        {
+            if (!room.IsEntranceOpen(entrance) || room.entranceDoors != null && room.entranceDoors[entrance.index]) return null;
+            var at = room.GetEntranceCoordPrecise(entrance) * map.CellSize;
+            float height = room.instance.transform.position.y;
+            var near = every.Where(d => Mathf.Abs(d.transform.position.y - height) < 2.5f).OrderBy(d => (new Vector2(d.transform.position.x, d.transform.position.z) - at).sqrMagnitude).FirstOrDefault();
+            float away = near ? (new Vector2(near.transform.position.x, near.transform.position.z) - at).magnitude : 99;
+            Debug.Log($"[Raid] Shared door at an exit: {(near ? near.name : "none")} {away:0.00} m away.");
+            return away < 1.5f ? near : null;
         }
 
         private string Tiers() => string.Join(" ", Enumerable.Range(0, 3).Select(s => string.Join("/", Enumerable.Range(0, 5).Select(t => loot.Rolled[s, t]))));
@@ -131,10 +133,11 @@ namespace RetubedCoop
         internal void Populate(LevelLayout whole, int seed)
         {
             PlayerView.WarmRaid();
+            LockCaptives();
             // A guest would open every gun at the first bot it sees.
             if (guest) Debug.Log($"[Bots] Knows {BotGear.Arms.Count} and {BotGear.Big.Count} guns.");
             var random = new System.Random(unchecked(seed ^ 0x424f5353));
-            var rooms = BossPart.Plan.rooms.Where(r => r.instance && r != HiddenRoom && r != BossRoom && r != BossPart.Start).OrderBy(_ => random.Next()).Take(6).ToArray();
+            var rooms = BossPart.Plan.rooms.Where(r => r.instance && r != HiddenRoom && r != BossRoom && r != BossPart.Start && !IsCaptive(r)).OrderBy(_ => random.Next()).Take(6).ToArray();
             LevelLayoutUtils.SpawnSquad(boss, patrol, LevelLayoutUtils.GetPatrolRouteThroughRooms(rooms, whole, 3, random.Next()), random.Next());
             foreach (var room in hot)
             {
@@ -159,7 +162,7 @@ namespace RetubedCoop
             if (part == null || part.Lane != (Facility.Run.seed >> 4 & 0xff) % raid.map.Parts.Count(p => p.Tier == part.Tier) + raid.map.Parts.Where(p => p.Tier == part.Tier).Min(p => p.Lane) ||
                 raid.hot.Any(r => raid.map.At(r.position)?.Tier == part.Tier)) return;
             var random = new System.Random(unchecked(Facility.Run.seed + 977 * part.Tier));
-            foreach (var room in part.Plan.rooms.Where(r => r.instance && r != part.Start && r != raid.HiddenRoom && r != raid.BossRoom).Where(r => !r.profile.name.Contains("HallwayBreak") && !r.profile.name.Contains("Bathroom")).OrderBy(r => r.profile.name.Contains("Supply") ? 0 : 1).ThenBy(_ => random.Next()))
+            foreach (var room in part.Plan.rooms.Where(r => r.instance && r != part.Start && r != raid.HiddenRoom && r != raid.BossRoom && !raid.IsCaptive(r)).Where(r => !r.profile.name.Contains("HallwayBreak") && !r.profile.name.Contains("Bathroom")).OrderBy(r => r.profile.name.Contains("Supply") ? 0 : 1).ThenBy(_ => random.Next()))
             {
                 var points = room.instance.GetComponentsInChildren<LootPoint>().Where(p => p.Type == LootPointType.Loot && p.lootClass is LootClass.Any or LootClass.Firearm).ToArray();
                 if (points.Length < 2) continue;
@@ -318,7 +321,7 @@ namespace RetubedCoop
                     var kinds = RaidBots.Drawn(Facility.Run.seed);
                     foreach (int free in Enumerable.Range(0, starts.Length).Where(i => !taken.Contains(i)).Take(2))
                         Bots.Add(new RaidBots(kinds[Bots.Count], Bots.Count, starts[free].transform.position, map.Parts.SelectMany(p => p.Plan.rooms)
-                        .Where(r => r.instance && r != HiddenRoom && r != BossRoom && r != AlarmRoom).Select(r => r.instance.transform.position), Facility.Run.seed));
+                        .Where(r => r.instance && r != HiddenRoom && r != BossRoom && r != AlarmRoom && !IsCaptive(r)).Select(r => r.instance.transform.position), Facility.Run.seed));
                 }
                 // A raid works without them.
                 catch (Exception error) { Debug.LogError("[Bots] No bots in this raid: " + error); }

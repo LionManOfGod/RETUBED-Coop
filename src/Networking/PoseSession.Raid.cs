@@ -29,9 +29,9 @@ namespace RetubedCoop
             return bits == 0 || ((bits & 1u) != 0 && bits >> 1 >= 1 && bits >> 1 <= MaxSquads);
         }
 
-        // Everything else in a raid's word is neutral. Facility Shuffle leaves the level
-        // alone and no trapped shopkeeper waits in it.
-        internal static uint RaidStage(int squad) => WithLevelOptions(0, (int)LevelOptionsMask) | 1u << RaidShift | (uint)squad << SquadShift;
+        // Facility Shuffle leaves a raid's level alone. The word still says which trapped
+        // shopkeepers somebody in the raid needs.
+        internal static uint RaidStage(int squad, uint rooms = 0) => WithLevelOptions(rooms & RoomEligibilityMask, (int)LevelOptionsMask) | 1u << RaidShift | (uint)squad << SquadShift;
 
         internal int SquadOf(ulong id) => id == LocalId ? OwnSquad : squads.TryGetValue(id, out int squad) ? squad : 0;
         // Outside a raid everybody is on the same side.
@@ -65,7 +65,7 @@ namespace RetubedCoop
         }
 
         private uint StageFor(ulong id) => squads.Count != 0 && (RoomEligibility >> RaidShift & 1u) != 0 ?
-            RaidStage(squads.TryGetValue(id, out int squad) ? squad : 1) : RoomEligibility;
+            RaidStage(squads.TryGetValue(id, out int squad) ? squad : 1, RoomEligibility) : RoomEligibility;
 
         // What the host tells everybody several times a second.
         internal Func<ulong, ulong, bool> RaidHostile;

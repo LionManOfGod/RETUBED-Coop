@@ -133,6 +133,7 @@ namespace RetubedCoop
             Bots.Clear();
             botsTried = false;
             hot.Clear();
+            Captives.Clear();
             foreach (var (armor, before) in vests) if (armor) passthrough(armor) = before;
             vests.Clear();
             sleeping.Clear();

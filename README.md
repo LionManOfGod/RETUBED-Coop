@@ -43,6 +43,13 @@ mods load as usual.
 - **Tasks** — The host's tasks and shopkeepers drive the shared campaign.
   Progress on them is saved in the host's slot. Each guest's own tasks
   continue to pay that guest.
+- **Locked-up shopkeepers** — They are in their own levels every time: Starter Meat in the Upper and Infected Reach, Fashion and
+  Pocket Meat in the Offices, Canned Meat in the Warehouses, Hoarding Meat on the Stilts. If anybody in the room still needs
+  one, it appears for everybody, and the rescue counts in each player's own save.
+- **Bot squads in normal levels** — Half of the time a squad from the raids walks around, also when you play without a room.
+  Upper and Infected Reach: Timmies. Offices: Magpies. Warehouses: Wardens. Habs: Breakers. Stilts: the Stalker.
+  They fight you and the guards. Change how often in the settings file (`Squads`, `Chance in normal levels`, 0 to 100).
+  The host's setting counts. The daily run stays without them.
 - **Hosting alone** — You can start a level with your room open and nobody in it.
   Friends can join in the Hub or partway through a level.
 - **Joining partway** — Join from your Hub as usual, by room list or code. You arrive at the
@@ -117,11 +124,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.31.5 uses network protocol 99.
+Version 0.32.0 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.31.5. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.32.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -1356,6 +1363,8 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
   - *Magpies*: two. Nervous, and hard to pin down.
   - *Stalker*: alone. Follows you out of sight, strikes from behind and runs when you look at it.
     Its steps and the doors it opens make no sound.
+- **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
+  Which facilities a raid has is random. The Habs have none.
 - **Name tags** — Orange for enemies, red for whoever hurt your squad in the last two minutes.
 - **Limits** — Up to four players. If the host quits, the raid ends. Bots do not loot or use exits yet. So far raids have only
   been tested on a desktop with two copies of the game.

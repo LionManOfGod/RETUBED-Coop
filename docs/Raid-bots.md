@@ -17,6 +17,8 @@ rate. It follows from the moving parts, once per frame. `-Raid rates` fires ever
 and `assets/bots/rates.txt` holds the result. At 33 frames a second the same guns fire at less than half that rate.
 On top of the gun's spread each bot adds the shaking of his own hands.
 
+Since 0.32.0 one squad also visits normal levels: `RunSquads.cs`, `PresencePlugin.RunSquads.cs`. Test: `-Raid runs` and `-Raid solo`.
+
 Not built: looting, better gear over time, leaving through an exit, flanking, waking squadmates, and squads
 that are worked out roughly while far away. They sleep there instead. A gun cannot be pulled out
 of a bot's hands. A backpack taken from a bot loses its decal.

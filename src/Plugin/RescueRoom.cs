@@ -91,7 +91,8 @@ namespace RetubedCoop
                 if (bit == 0) continue;
                 if ((seen & bit) != 0) throw new InvalidOperationException("Duplicate trapped NPC flag.");
                 seen |= bit;
-                if (FlagManager.GetFlagValue(flag) == 1) mask |= bit;
+                // Somebody here still needs this one.
+                if (FlagManager.GetFlagValue(flag) == 1 || RoomUpgrades.SomebodyHas(flag,1)) mask |= bit;
             }
             if (seen != PoseSession.RoomEligibilityMask) throw new InvalidOperationException("Missing trapped NPC flags.");
             return mask;
@@ -148,6 +149,7 @@ namespace RetubedCoop
             {
                 if (active.rescuedRole == "mixed" && flag.RefId.RefId == RescueFlagId)
                     FacilityDoors.ObserveMixedSuppression(value);
+                if (value == 2) Rescues.Keep(flag);
                 return;
             }
             FlagManager.SetFlagValue(flag,value,option);

@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.31.5")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.32.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -224,6 +224,7 @@ namespace RetubedCoop
             string key = Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION");
             Extras.OpenFirst(Config);
             GuideShirt.Open();
+            Rescues.Open();
             LostTargets.Open(new HarmonyLib.Harmony("lionmanofgod.coop.targets"));
             GameSound.Open();
             Present.Open();
@@ -579,6 +580,7 @@ namespace RetubedCoop
             UpdateClothesStation();
             Clothes.Update(session);
             MirrorClothes.Update();
+            UpdateRunSquads(clock.ElapsedMilliseconds);
             BotVoice.Update();
             try
             {
@@ -2066,6 +2068,7 @@ namespace RetubedCoop
             menuShopWaitUntil = 0;
             entering = false;
             LeaveRaid();
+            LeaveRunSquads();
             fairness?.Dispose();
             fairness = null;
             EndRest();

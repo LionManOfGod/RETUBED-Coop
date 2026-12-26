@@ -304,6 +304,7 @@ namespace RetubedCoop
         public bool TrialStashDone, TrialExit, TrialHub;
 
         private float restartTravelAt;
+        internal SosigGrinder TrialNext => TrialTarget(false)?.Grinder;
         internal void AdvanceRestartTrial()
         {
             // The native starter kit waits in the spawn volume on the game clock.

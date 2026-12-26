@@ -62,6 +62,8 @@ namespace RetubedCoop
         internal float CellSize => Parts[0].Plan.cellSize;
         // Set for a real raid. The lab builds maps without one.
         internal RaidMode Raid;
+        // What the game would add to each facility, such as a trapped shopkeeper's room.
+        internal readonly (FacilityLevel Level, LevelLayoutModifier[] Mods)[] Mods;
         internal static RoomPlan EndRoom(Part part) => Room(part, "endRoom");
 
         // Each section is one facility made of one to three pieces.
@@ -72,6 +74,7 @@ namespace RetubedCoop
             Parts = sections.SelectMany((s, tier) => (s.pieces == 1 ? new[] { 1 } : Enumerable.Range(0, s.pieces))
                 .Select(lane => new Part { Lane = lane, Tier = tier, Level = s.level, Creator = (LevelLayoutCreator)copy.Invoke(s.level.layout, null) })).ToArray();
             for (int i = 0; i < Parts.Length; ++i) Parts[i].Index = i;
+            Mods = sections.Select(s => (s.level, s.level.layoutMods ?? Array.Empty<LevelLayoutModifier>())).ToArray();
             // Squads arrive the way later levels do, not on the first level's
             // landing.
             var arrival = Parts.FirstOrDefault(p => !(p.Creator is LevelLayoutCreatorSimpleBranch))?.Creator;
