@@ -47,6 +47,7 @@ namespace RetubedCoop
         private static readonly AccessTools.FieldRef<GeneratedLevel.Layer, List<HallChunk>> Chunks =
             AccessTools.FieldRefAccess<GeneratedLevel.Layer, List<HallChunk>>("hallChunks");
         private static RaidMap current;
+        internal static bool Building => current != null;
 
         internal readonly Part[] Parts;
         internal readonly List<Link> Links = new List<Link>();
@@ -159,7 +160,8 @@ namespace RetubedCoop
         public override async Awaitable<LevelLayout> CreateLevelLayout(LevelProfile level, int seed, bool debugStep, IProgress<float> progress)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            int best = -1, last = -1;
+            int best = -1;
+            Kept kept = null;
             float lowest = float.MaxValue;
             Exception failure = null;
             for (int i = 0; i < Tries; ++i)
@@ -167,19 +169,55 @@ namespace RetubedCoop
                 try
                 {
                     await Weave(level, unchecked(seed + i * 104729), debugStep, progress);
-                    last = i;
                     float cost = Cost();
-                    if (cost < lowest) { lowest = cost; best = i; }
+                    if (cost < lowest) { lowest = cost; best = i; kept = new Kept(this); }
                 }
                 catch (NoRoomException ex) { failure = ex; }
             }
             if (best < 0) throw failure;
-            if (best != last || last != Tries - 1) await Weave(level, unchecked(seed + best * 104729), debugStep, progress);
+            kept.Restore(this);
             Chosen = (best, lowest, Cost());
             whole = Merge(level);
             Raid?.PlaceExits(whole, seed);
             Debug.Log($"[Raid] Planned the map in {clock.ElapsedMilliseconds} ms.");
             return whole;
+        }
+
+        // The best map so far. Every try makes new plans and new copies of the creators,
+        // so remembering them is enough.
+        private sealed class Kept
+        {
+            private readonly (LevelLayoutCreator creator, LevelLayout plan, RoomPlan start, RectInt box, (Vector2Int, int) exit, Dictionary<int, HashSet<Vector2Int>> solid)[] parts;
+            private readonly Link[] links;
+            private readonly string[] missing;
+            private readonly int[,] owner;
+            private readonly bool[,] near;
+
+            internal Kept(RaidMap map)
+            {
+                parts = map.Parts.Select(p => (p.Creator, p.Plan, p.Start, p.Box, p.Exit, new Dictionary<int, HashSet<Vector2Int>>(p.Solid))).ToArray();
+                links = map.Links.ToArray();
+                missing = map.Missing.ToArray();
+                owner = map.owner;
+                near = map.near;
+            }
+
+            internal void Restore(RaidMap map)
+            {
+                for (int i = 0; i < parts.Length; ++i)
+                {
+                    var part = map.Parts[i];
+                    (part.Creator, part.Plan, part.Start, part.Box, part.Exit, _) = parts[i];
+                    part.Solid.Clear();
+                    foreach (var height in parts[i].solid) part.Solid[height.Key] = height.Value;
+                }
+                map.Links.Clear();
+                map.Links.AddRange(links);
+                map.Missing.Clear();
+                map.Missing.AddRange(missing);
+                map.owner = owner;
+                map.near = near;
+            }
         }
 
         private const int Tries = 8;
@@ -447,38 +485,112 @@ namespace RetubedCoop
         // straight. The first and last cells may be taken.
         private List<Vector2Int> Route(IEnumerable<Vector2Int> from, Func<Vector2Int, bool> goal, Func<Vector2Int, bool> blocked, int limit = 100)
         {
-            var cost = new Dictionary<(Vector2Int at, int way, int run), int>();
-            var back = new Dictionary<(Vector2Int at, int way, int run), (Vector2Int at, int way, int run)>();
-            var open = new List<(Vector2Int at, int way, int run)>[limit + 16];
-            void Push((Vector2Int, int, int) state, int price) { cost[state] = price; (open[price] ??= new List<(Vector2Int, int, int)>()).Add(state); }
-            foreach (var c in from) Push((c, -1, 0), 0);
+            search.Begin();
+            var open = new List<int>[limit + 16];
+            void Push(int slot, int price) { search.Cost[slot] = price; (open[price] ??= new List<int>()).Add(slot); }
+            foreach (var c in from)
+            {
+                int slot = search.Slot(Search.Pack(c, -1, 0), out _);
+                search.Back[slot] = -1;
+                Push(slot, 0);
+            }
             for (int price = 0; price < limit; ++price)
                 for (int i = 0; open[price] != null && i < open[price].Count; ++i)
                 {
-                    var state = open[price][i];
-                    if (cost[state] < price) continue;
-                    if (goal(state.at) && state.way >= 0)
+                    int slot = open[price][i];
+                    if (search.Cost[slot] < price) continue;
+                    var (here, facing, straight) = Search.Unpack(search.Keys[slot]);
+                    var known = search.Look(here, goal, blocked);
+                    if (known.goal && facing >= 0)
                     {
-                        var path = new List<Vector2Int> { state.at };
-                        while (back.TryGetValue(state, out var previous)) path.Add((state = previous).at);
+                        var path = new List<Vector2Int>();
+                        for (int step = slot; step >= 0; step = search.Back[step]) path.Add(Search.Unpack(search.Keys[step]).at);
                         path.Reverse();
                         return path;
                     }
-                    if (state.way >= 0 && blocked(state.at) && cost[state] > 0) continue;
+                    if (facing >= 0 && known.blocked && search.Cost[slot] > 0) continue;
                     for (int way = 0; way < 4; ++way)
                     {
-                        if (state.way >= 0 && way == (state.way + 2) % 4) continue;
-                        var at = state.at + Ways[way];
-                        if (blocked(at) && !goal(at)) continue;
-                        int run = way == state.way ? Mathf.Min(state.run + 1, Straight + 1) : 1;
-                        var next = (at, way, run);
-                        int sum = price + 2 + (run > Straight ? 5 : 0) + (state.way >= 0 && way != state.way ? 1 : 0);
-                        if (cost.TryGetValue(next, out int known) && known <= sum) continue;
-                        back[next] = state;
+                        if (facing >= 0 && way == (facing + 2) % 4) continue;
+                        var at = here + Ways[way];
+                        var ahead = search.Look(at, goal, blocked);
+                        if (ahead.blocked && !ahead.goal) continue;
+                        int run = way == facing ? Mathf.Min(straight + 1, Straight + 1) : 1;
+                        int sum = price + 2 + (run > Straight ? 5 : 0) + (facing >= 0 && way != facing ? 1 : 0);
+                        int next = search.Slot(Search.Pack(at, way, run), out bool seen);
+                        if (seen && search.Cost[next] <= sum) continue;
+                        search.Back[next] = slot;
                         Push(next, sum);
                     }
                 }
             return null;
+        }
+
+        // What a search knows: the price of each state, where it came from, and which
+        // cells are taken or wanted. One map plans hundreds of hallways, so it is kept.
+        private static readonly Search search = new Search();
+        private sealed class Search
+        {
+            internal int[] Keys = new int[1 << 16], Cost = new int[1 << 16], Back = new int[1 << 16];
+            private int[] table = new int[1 << 18];
+            private int count;
+            private readonly byte[] cells = new byte[Half * Half * 4];
+            private readonly List<int> looked = new List<int>();
+
+            internal void Begin()
+            {
+                if (count > 0) Array.Clear(table, 0, table.Length);
+                foreach (int cell in looked) cells[cell] = 0;
+                looked.Clear();
+                count = 0;
+            }
+
+            internal static int Pack(Vector2Int at, int way, int run) => (((at.x + Half) * Half * 2 + at.y + Half) * 5 + way + 1) * 8 + run;
+            internal static (Vector2Int at, int way, int run) Unpack(int key)
+            {
+                int cell = key / 40;
+                return (new Vector2Int(cell / (Half * 2) - Half, cell % (Half * 2) - Half), key / 8 % 5 - 1, key % 8);
+            }
+
+            internal (bool goal, bool blocked) Look(Vector2Int at, Func<Vector2Int, bool> goal, Func<Vector2Int, bool> blocked)
+            {
+                int cell = (at.x + Half) * Half * 2 + at.y + Half, known = cells[cell];
+                if (known == 0)
+                {
+                    known = 1 | (goal(at) ? 2 : 0) | (blocked(at) ? 4 : 0);
+                    cells[cell] = (byte)known;
+                    looked.Add(cell);
+                }
+                return ((known & 2) != 0, (known & 4) != 0);
+            }
+
+            internal int Slot(int key, out bool seen)
+            {
+                int place = Find(key);
+                seen = table[place] != 0;
+                if (seen) return table[place] - 1;
+                if (count == Keys.Length)
+                {
+                    int more = count * 2;
+                    Array.Resize(ref Keys, more);
+                    Array.Resize(ref Cost, more);
+                    Array.Resize(ref Back, more);
+                    table = new int[more * 4];
+                    for (int i = 0; i < count; ++i) table[Find(Keys[i])] = i + 1;
+                    place = Find(key);
+                }
+                Keys[count] = key;
+                table[place] = ++count;
+                return count - 1;
+            }
+
+            // The place of a key, or the free one where it belongs.
+            private int Find(int key)
+            {
+                int place = (int)((uint)key * 2654435769u >> 8) & table.Length - 1;
+                while (table[place] != 0 && Keys[table[place] - 1] != key) place = place + 1 & table.Length - 1;
+                return place;
+            }
         }
 
         public override async Awaitable PreBakeHallLighting(GeneratedLevel level, int seed, bool debugStep, IProgress<float> progress, CancellationToken cancel)
@@ -494,6 +606,7 @@ namespace RetubedCoop
 
         public override async Awaitable PostGenerateLevel(GeneratedLevel level, FacilityLootTableDef loot, LootBudget budget, int seed, bool debugStep, IProgress<float> progress, CancellationToken cancel)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             foreach (var part in Parts)
             {
                 // The first part keeps the table the game chose for this visit,
@@ -508,6 +621,7 @@ namespace RetubedCoop
             if (Raid == null) return;
             Raid.Populate(whole, seed);
             EveryStart.Use(Raid.OwnStart(this));
+            Debug.Log($"[Raid] Filled the map in {clock.ElapsedMilliseconds} ms.");
         }
 
         public override void Cleanup()

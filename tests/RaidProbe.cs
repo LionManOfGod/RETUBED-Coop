@@ -42,6 +42,16 @@ namespace RetubedCoop
             // "seed:stage*pieces/stage*pieces/stage*pieces", one group for each section
             cases = Environment.GetEnvironmentVariable("RAID_PROBE").Split(';');
             new Harmony("local.retubed.raidprobe").PatchAll(typeof(RaidProbe).Assembly);
+            // RAID_OLD=1 leaves the game's own pace, for comparison.
+            if (Environment.GetEnvironmentVariable("RAID_OLD") == "1")
+                foreach (var method in Harmony.GetAllPatchedMethods().ToArray())
+                {
+                    var known = Harmony.GetPatchInfo(method);
+                    foreach (var one in known.Prefixes.Concat(known.Postfixes).Concat(known.Transpilers).Where(x => x.PatchMethod.DeclaringType.DeclaringType == typeof(RaidLoad)))
+                        new Harmony("local.retubed.raidprobe").Unpatch(method, one.PatchMethod);
+                }
+            Watch();
+            if (int.TryParse(Environment.GetEnvironmentVariable("RAID_FPS"), out int fps)) { QualitySettings.vSyncCount = 0; Application.targetFrameRate = fps; Application.runInBackground = true; }
             Application.logMessageReceived += (text, stack, type) => {
                 if (!loading || type != LogType.Exception && type != LogType.Error) return;
                 errors++;
@@ -120,6 +130,8 @@ namespace RetubedCoop
             if (settle == 0)
             {
                 Logger.LogInfo($"RAID loaded in {now - started:0.0}s");
+                Times("loaded");
+                Stock(facility, "early");
                 foreach (var door in UnityEngine.Object.FindObjectsByType<NavMeshObstacle>(FindObjectsSortMode.None)) door.enabled = false;
                 settle = now + 8; frames.Clear(); phase = 0; cost = "";
                 return;
@@ -150,6 +162,7 @@ namespace RetubedCoop
             settle = 0;
             last = facility;
 if (Environment.GetEnvironmentVariable("RAID_COST") == "1") { at = now + 60; settle = float.PositiveInfinity; StartCoroutine(Stages()); return; }
+            Stock(facility, "late");
             loading = false; next++; at = now + .5f;
         }
 
@@ -214,6 +227,88 @@ if (Environment.GetEnvironmentVariable("RAID_COST") == "1") { at = now + 60; set
             Script[__originalMethod] = (x.time + spent, x.calls + 1);
         }
 
+        // RAID_TIMES=1 logs what each step of planning and laying out costs.
+        static void Watch()
+        {
+            if (Environment.GetEnvironmentVariable("RAID_TIMES") != "1") return;
+            var harmony = new Harmony("local.retubed.raidtimes");
+            void All(Type type, params string[] names)
+            {
+                foreach (var method in type.GetMethods(AccessTools.allDeclared).Where(m => names.Contains(m.Name) && !m.IsAbstract && !m.ContainsGenericParameters))
+                    try { harmony.Patch(method, new HarmonyMethod(typeof(RaidProbe), nameof(Tock)), new HarmonyMethod(typeof(RaidProbe), nameof(Tick2))); }
+                    catch (Exception ex) { log.LogWarning($"RAID no time for {method.Name}: {ex.Message}"); }
+            }
+            All(typeof(RaidMap), "CreateLevelLayout", "Weave", "Settle", "Cross", "Route", "Walls", "Flood", "Cells", "Trim", "Merge", "Move", "Add", "Halls", "Spread");
+            foreach (var type in new[] { typeof(LevelLayoutCreatorHabs), typeof(LevelLayoutCreatorLoop), typeof(LevelLayoutCreatorLinear2Layer), typeof(LevelLayoutCreatorStilts), typeof(LevelLayoutCreatorSimpleBranch) }) All(type, "CreateLevelLayout");
+            All(typeof(LevelLayoutUtils), "Pathfind", "DepenetrateRooms", "CompressRooms", "TryPlaceSideRoomInternal", "StampRoomFootprint", "FinalizeRooms", "MakeGridEncapsulateRooms", "EdgesToHallways");
+            All(typeof(GridLevelGenerator), "PlaceHallInsertRooms", "CreateHallChunks", "FixHallTransitions", "PopulateHallTiles", "CreateHallChunk");
+            All(typeof(HallwayTileset), "LoadAssets", "GetPermutation");
+            All(typeof(HallChunk), "AddHallTile");
+            // Filling the level.
+            All(typeof(LevelLayoutUtils.DoorSpawner), "Spawn");
+            All(typeof(LevelLayoutUtils.VendoSpawner), "Spawn");
+            All(typeof(LevelLayoutUtils), "SpawnEnemyEncounter", "SpawnHallPatrol", "SpawnPatrollingEnemies", "SpawnSquad");
+            All(typeof(LevelLayoutUtils.GenericLootSpawner), "GetAllLootRooms", "TryToSpawnItemInContainer");
+            All(typeof(LootPatternDef), "GenerateLoot");
+            All(typeof(LootPoint), "TryAddLootItem");
+            All(typeof(AIManager), "SpawnSosig");
+            All(typeof(HallwayContents), "SpawnAmbientEnemies", "SpawnStatic");
+            foreach (var inner in typeof(LevelLayoutUtils.GenericLootSpawner).GetNestedTypes(AccessTools.all).Where(t => t.Name.Contains("Spawn"))) All(inner, "MoveNext");
+        }
+
+        static void Times(string what)
+        {
+            if (Script.Count > 0) log.LogInfo($"RAID times {what}: " + string.Join(", ", Script.OrderByDescending(x => x.Value.time).Take(32)
+                .Select(x => $"{x.Key.DeclaringType.Name}.{x.Key.Name} {x.Value.time * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0}ms/{x.Value.calls}")));
+            Script.Clear();
+        }
+
+        // One number for everything a plan decides. Equal numbers mean the same map.
+        static string Digest(LevelLayout layout)
+        {
+            var text = new System.Text.StringBuilder();
+            foreach (var r in layout.rooms)
+                text.Append(r.profile.name).Append(r.position).Append(r.verticalPosition).Append(r.rotation).Append(string.Join("", r.profile.entrances.Select(e => r.IsEntranceOpen(e) ? 1 : 0))).Append(';');
+            foreach (var l in layout.layers)
+            {
+                text.Append(l.verticalPosition).Append(l.grid.size).Append(l.grid.offset);
+                foreach (var c in l.grid.AllCoords()) { var x = l.grid.ReadCell(c); text.Append((int)x.value).Append(',').Append(x.edges).Append(x.hallTileset ? x.hallTileset.name : ""); }
+            }
+            foreach (var l in map.Links) text.Append(l.From.Index).Append(l.To.Index).Append(l.Height).Append(string.Join("", l.Path));
+            foreach (var p in map.Parts)
+            {
+                text.Append(p.Box).Append(p.Exit).Append(p.Start == null ? "" : p.Start.position.ToString()).Append(p.Plan.rooms.Count).Append(p.Plan.heightMin).Append(p.Plan.heightMax);
+                foreach (var name in new[] { "startRoom", "endRoom" }) text.Append(((RoomPlan)AccessTools.Field(p.Creator.GetType(), name).GetValue(p.Creator))?.position);
+                foreach (var cells in (List<List<Vector2Int>>)AccessTools.Method(typeof(RaidMap), "Remembered").Invoke(null, new object[] { p })) text.Append(string.Join("", cells)).Append('|');
+                foreach (var l in p.Plan.layers) { text.Append(l.verticalPosition).Append(l.grid.offset); foreach (var x in l.grid.AllCells()) text.Append((int)x.value).Append(',').Append(x.edges); }
+            }
+            var owner = (int[,])AccessTools.Field(typeof(RaidMap), "owner").GetValue(map);
+            foreach (int o in owner) text.Append(o);
+            text.Append(string.Join(",", map.Missing));
+            using (var md5 = System.Security.Cryptography.MD5.Create()) return BitConverter.ToString(md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes(text.ToString()))).Replace("-", "");
+        }
+
+        static readonly System.Reflection.FieldInfo spread = AccessTools.Field(typeof(LootPoint), "_currentLayout");
+        static string Holds(LootPoint point) => point.name + " " + string.Join(" ", ((System.Collections.IEnumerable)spread.GetValue(point) ?? new object[0]).Cast<object>().Select(item => {
+            var field = item.GetType().GetFields(AccessTools.all).FirstOrDefault(f => f.FieldType == typeof(LootItem));
+            var loot = field?.GetValue(item) as LootItem;
+            return loot == null ? "?" : $"{loot.ItemDef.RefId.ObjectPath}*{loot.FillRoundCount}{loot.FillRound?.name}";
+        })) + " ";
+
+        // Everything that was put into the level: what, and in which cell.
+        static void Stock(Facility facility, string when)
+        {
+            float cell = facility.levelGen.level.layout.cellSize;
+            string All<T>(Func<T, string> name) where T : Component
+            {
+                var list = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Select(x => name(x) + LevelLayoutUtils.WorldPosToGridCoord(x.transform.position, cell)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                File.WriteAllLines(Path.Combine(Folder, $"{typeof(T).Name}-{when}.txt"), list);
+                using (var md5 = System.Security.Cryptography.MD5.Create()) return $"{typeof(T).Name} {list.Length} {BitConverter.ToString(md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes(string.Join(";", list)))).Replace("-", "").Substring(0, 8)}";
+            }
+            log.LogInfo($"RAID stock {when} map={Digest(facility.levelGen.level.layout)} {All<Storable>(x => x.name)}, {All<LootPoint>(Holds)}, {All<Door>(x => x.name)}, {All<Vendo>(x => x.name)}, {All<Sosig>(x => "")}");
+        }
+
         bool planning;
 
         // Plans many maps without building them, to find seeds that fail.
@@ -236,7 +331,13 @@ if (Environment.GetEnvironmentVariable("RAID_COST") == "1") { at = now + 60; set
                     {
                         var layout = await map.CreateLevelLayout(map.profile.GetAsset(), seed * 1000, false, new Progress<float>());
                         string Lengths(bool crossing) => string.Join("/", map.Links.Where(l => l.Crossing == crossing).Select(l => (l.Path.Count - 1) * 6));
-                        Logger.LogInfo($"RAID plan {text} time={clock.Elapsed.TotalSeconds:0.0}s rooms={layout.rooms.Count} size={layout.layers[0].grid.size} links={Lengths(false)} crossings={Lengths(true)} missing={string.Join(",", map.Missing)} chosen={map.Chosen}");
+                        Logger.LogInfo($"RAID plan {text} time={clock.Elapsed.TotalSeconds:0.0}s rooms={layout.rooms.Count} size={layout.layers[0].grid.size} links={Lengths(false)} crossings={Lengths(true)} missing={string.Join(",", map.Missing)} chosen={map.Chosen} ms={clock.ElapsedMilliseconds} digest={Digest(layout)}");
+                        // The small rooms the game puts into the hallways afterwards.
+                        clock.Restart();
+                        AccessTools.Field(typeof(RaidMap), "current").SetValue(null, map);
+                        AccessTools.Method(typeof(GridLevelGenerator), "PlaceHallInsertRooms").Invoke(null, new object[] { layout, seed * 31 });
+                        Logger.LogInfo($"RAID small {text} ms={clock.ElapsedMilliseconds} rooms={layout.rooms.Count} digest={Digest(layout)}");
+                        Times(text);
                         Plan(layout, $"seed{seed}.png");
                     }
                     catch (Exception ex) { Logger.LogInfo($"RAID plan {text} FAILED time={clock.Elapsed.TotalSeconds:0.0}s {ex.GetType().Name} {ex.Message} {ex.StackTrace?.Split('\n')[0]}"); }
@@ -261,7 +362,7 @@ if (Environment.GetEnvironmentVariable("RAID_COST") == "1") { at = now + 60; set
                 seed = int.Parse(text.Split(':')[0]), randomizeSeed = false, disableRepopulation = true };
             config.loadout = mode.GetLoadouts().Select(x => x.GetAsset()).First(x => x && !x.paid && x.IsUnlocked()).RefId;
             Facility.StartRun(config);
-            Facility.Run.currentStage = new FacilityRun.StagePointer(0, sections[0][0]);
+            Facility.Run.currentStage = new FacilityRun.StagePointer(0, sections[0][0] % 6);
             FLSceneManager.SceneTransitionAsync(scene, false, false);
         }
 

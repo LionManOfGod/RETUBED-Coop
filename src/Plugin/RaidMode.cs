@@ -59,6 +59,8 @@ namespace RetubedCoop
             patch.Patch(AccessTools.Method(typeof(SecuritySystem), nameof(SecuritySystem.Alert)), prefix: Own(nameof(ChooseResponders)));
             // A raid loads without it, only slower.
             try { LightPoints.Open(patch); } catch (Exception error) { Debug.LogWarning("[Raid] Light points load one by one: " + error.Message); }
+            foreach (var step in new[] { typeof(RaidLoad.Loot), typeof(RaidLoad.Doorways), typeof(RaidLoad.SmallRooms) })
+                try { patch.CreateClassProcessor(step).Patch(); } catch (Exception error) { Debug.LogWarning($"[Raid] {step.Name} load at the game's own pace: {error.Message}"); }
             patch.CreateClassProcessor(typeof(RaidMap.OwnMachines)).Patch();
             patch.CreateClassProcessor(typeof(RaidMap.EveryStart)).Patch();
         }

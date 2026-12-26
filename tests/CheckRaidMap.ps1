@@ -20,7 +20,7 @@ New-Item -ItemType Directory -Force "$loader\core","$loader\plugins","$lab\user\
 Copy-Item "$core\*.dll" "$loader\core"
 $refs = Get-ChildItem "$game\RETUBED_Data\Managed\*.dll","$core\BepInEx.dll","$core\0Harmony.dll" | ForEach-Object { "-r:$($_.FullName)" }
 $env:DOTNET_ROLL_FORWARD = 'Major'
-& "$root\app\dotnet\dotnet.exe" "$root\app\tools\roslyn\tasks\net6.0\bincore\csc.dll" -noconfig -nologo -nostdlib+ -target:library -langversion:latest '-nowarn:1701,1702' "-out:$loader\plugins\RaidProbe.dll" $refs "$PSScriptRoot\RaidProbe.cs" "$project\src\Plugin\RaidMap.cs"
+& "$root\app\dotnet\dotnet.exe" "$root\app\tools\roslyn\tasks\net6.0\bincore\csc.dll" -noconfig -nologo -nostdlib+ -target:library -langversion:latest '-nowarn:1701,1702' "-out:$loader\plugins\RaidProbe.dll" $refs "$PSScriptRoot\RaidProbe.cs" "$project\src\Plugin\RaidMap.cs" "$project\src\Plugin\RaidLoad.cs"
 if ($LASTEXITCODE) { throw 'Raid probe compilation failed.' }
 if ($BuildOnly) { Remove-Item -LiteralPath $lab -Recurse; return 'Built.' }
 '{"ints": {"Footlong_SaveProfileIndex": 1}, "strings": {}}' | Set-Content "$lab\user\recomp_prefs.json"

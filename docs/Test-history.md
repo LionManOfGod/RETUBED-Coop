@@ -2,6 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.31.4, protocol 99 (2026-12-26)
+
+- **Raids load in less than half the time, with the same maps.** The totals given before left out the filling step that follows
+  "Completed generation". At 72 frames a second it took 20 s alone, since the game waits a frame after each piece of loot.
+- `RaidLoad.cs`: 16 pieces of loot per frame (20 s before, 3.5 s after), doorway light read at once (rooms 5.6 s before, 1.1 s after),
+  the game's small hallway rooms with plain numbers (3.2 s before, 1.6 s after on average). `RaidMap.Route` without dictionaries and no
+  repeated try (map plan 3.3 s before, 1.7 s after on average).
+- `RAID_PLANS=30` with `CheckRaidMap.ps1`: 30 maps, each equal before and after the small rooms, down to every cell and patrol.
+  One full map: all 1,119 loot spots hold the same, 1,011 items in both.
+- `-Raid exit` with two copies passed. Same exits and hot rooms on host and guest. Built in 14 s, filled in 5 to 6 s. Not in a headset.
+
 ## 0.31.3, protocol 99 (2026-12-26)
 
 - Sprint Bob 1.10.1 is inside: its fixed sensitivity is 50% instead of 100%. Its offline checks and `-Extras all -Real` passed.
