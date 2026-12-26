@@ -5510,5 +5510,285 @@
   "text": "All ours! Well, all mine.",
   "by": "",
   "seconds": 2.7
+ },
+ {
+  "who": "breaker-3",
+  "event": "pain",
+  "file": "breaker-3/pain-6c34d0a0a1.wav",
+  "text": "No.",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "breaker-3",
+  "event": "pain",
+  "file": "breaker-3/pain-d0dabbde81.wav",
+  "text": "Mosquito.",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "breaker-3",
+  "event": "pain",
+  "file": "breaker-3/pain-77ac8ffe8a.wav",
+  "text": "(one deep, low hum)",
+  "by": "",
+  "seconds": 3.3
+ },
+ {
+  "who": "breaker-3",
+  "event": "death",
+  "file": "breaker-3/death-795a4853e0.wav",
+  "text": "Now... I rest.",
+  "by": "",
+  "seconds": 5.5
+ },
+ {
+  "who": "breaker-3",
+  "event": "spotted",
+  "file": "breaker-3/spotted-0893d0e489.wav",
+  "text": "You.",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "breaker-3",
+  "event": "spotted",
+  "file": "breaker-3/spotted-d039285718.wav",
+  "text": "There you are.",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "breaker-3",
+  "event": "spotted",
+  "file": "breaker-3/spotted-44a1555039.wav",
+  "text": "Bad day for you.",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "breaker-3",
+  "event": "fight",
+  "file": "breaker-3/fight-df83a0e658.wav",
+  "text": "I am not in a hurry.",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "breaker-3",
+  "event": "fight",
+  "file": "breaker-3/fight-d4c300b4e3.wav",
+  "text": "Stand still.",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "breaker-3",
+  "event": "fight",
+  "file": "breaker-3/fight-346a76ac20.wav",
+  "text": "You are small.",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "breaker-3",
+  "event": "friend-down",
+  "file": "breaker-3/friend-down-a7cdaee11b.wav",
+  "text": "Sleep, little brother.",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "breaker-3",
+  "event": "wander",
+  "file": "breaker-3/wander-21265113db.wav",
+  "text": "Mother makes good soup.",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "breaker-3",
+  "event": "wander",
+  "file": "breaker-3/wander-eb8ba56d2d.wav",
+  "text": "Silence is nice. Keep it.",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "breaker-3",
+  "event": "stunned",
+  "file": "breaker-3/stunned-fce09cf7f7.wav",
+  "text": "Hm. The floor is moving.",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "breaker-3",
+  "event": "stunned",
+  "file": "breaker-3/stunned-d041778e23.wav",
+  "text": "Wait. I am... thinking.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "breaker-3",
+  "event": "broken",
+  "file": "breaker-3/broken-4b6b70a4d6.wav",
+  "text": "I did not need it.",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "breaker-3",
+  "event": "broken",
+  "file": "breaker-3/broken-2be71c6aa0.wav",
+  "text": "Hm. That was attached.",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "breaker-3",
+  "event": "cut",
+  "file": "breaker-3/cut-eb508efb4a.wav",
+  "text": "Small knife.",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "breaker-3",
+  "event": "cut",
+  "file": "breaker-3/cut-967226a5cc.wav",
+  "text": "You will want that back.",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "breaker-3",
+  "event": "suppressed",
+  "file": "breaker-3/suppressed-fce3c4115e.wav",
+  "text": "Noisy flies.",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "breaker-3",
+  "event": "suppressed",
+  "file": "breaker-3/suppressed-24f7dc6e17.wav",
+  "text": "Rain.",
+  "by": "",
+  "seconds": 1.0
+ },
+ {
+  "who": "breaker-3",
+  "event": "suppressed",
+  "file": "breaker-3/suppressed-5ca1cc07e2.wav",
+  "text": "You waste metal.",
+  "by": "",
+  "seconds": 0.5
+ },
+ {
+  "who": "breaker-3",
+  "event": "reload",
+  "file": "breaker-3/reload-af5b8d28a6.wav",
+  "text": "Empty. Not for long.",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "breaker-3",
+  "event": "reload",
+  "file": "breaker-3/reload-6d8880643e.wav",
+  "text": "One moment. Then you.",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "breaker-3",
+  "event": "reload",
+  "file": "breaker-3/reload-2e295ba118.wav",
+  "text": "Empty again. Patience.",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "breaker-3",
+  "event": "lost-gun",
+  "file": "breaker-3/lost-gun-8162ba0e03.wav",
+  "text": "I have hands.",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "breaker-3",
+  "event": "lost-gun",
+  "file": "breaker-3/lost-gun-21c9150373.wav",
+  "text": "Guns come. Guns go.",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "breaker-3",
+  "event": "got-one",
+  "file": "breaker-3/got-one-b844be8ace.wav",
+  "text": "Told you.",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "breaker-3",
+  "event": "got-one",
+  "file": "breaker-3/got-one-d2ea8420e8.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "breaker-3",
+  "event": "help",
+  "file": "breaker-3/help-5d2e7027da.wav",
+  "text": "Brother. I am here.",
+  "by": "",
+  "seconds": 0.5
+ },
+ {
+  "who": "breaker-3",
+  "event": "help",
+  "file": "breaker-3/help-55106e95ac.wav",
+  "text": "I walk. You hold.",
+  "by": "",
+  "seconds": 0.8
+ },
+ {
+  "who": "breaker-3",
+  "event": "door",
+  "file": "breaker-3/door-a54b0672e2.wav",
+  "text": "Sorry, door.",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "breaker-3",
+  "event": "breach",
+  "file": "breaker-3/breach-126aa2e472.wav",
+  "text": "We are inside now.",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "breaker-3",
+  "event": "clear",
+  "file": "breaker-3/clear-a81e739044.wav",
+  "text": "Empty. Poor door.",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "breaker-3",
+  "event": "clear",
+  "file": "breaker-3/clear-f823f06fc6.wav",
+  "text": "No one. I will wait.",
+  "by": "",
+  "seconds": 10.1
  }
 ]
