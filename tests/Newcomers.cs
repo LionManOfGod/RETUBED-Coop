@@ -15,19 +15,19 @@ static partial class Program
         // A player keeps the key for one room between two starts of the game.
         string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "coop-newcomers-" + key);
         System.IO.Directory.CreateDirectory(folder);
-        using var host = new PoseSession(key, hub, bind) { CampaignEnabled = true, UploadScope = scope };
+        using var host = new PoseSession(key, hub, bind) { CampaignEnabled = true, UploadScope = scope, Bundling = true };
         host.SetProfile(Guid.NewGuid());
         int joined = 0;
         (int Money, int Applied)? cash = null;
         host.ProfileJoined += (_, __) => { joined++; cash = host.JoiningCash; };
         PoseSession Client(Guid owner)
         {
-            var peer = new PoseSession(key, hub, bind, host.LocalEndpoint) { CampaignEnabled = true };
+            var peer = new PoseSession(key, hub, bind, host.LocalEndpoint) { CampaignEnabled = true, Bundling = true };
             peer.OwnCash = _ => (120, 7);
             peer.SetProfile(owner, folder);
             return peer;
         }
-        void Pump(PoseSession peer, long now) { Thread.Sleep(10); peer.Pump(now); }
+        void Pump(PoseSession peer, long now) { Thread.Sleep(10); peer.Pump(now); peer.Flush(); }
         long clock = 0;
         PoseSession.JoinAnswer Ask(PoseSession peer)
         {

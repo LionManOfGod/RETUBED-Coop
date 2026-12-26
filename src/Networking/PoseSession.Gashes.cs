@@ -14,6 +14,8 @@ namespace RetubedCoop
         // Part of the body for each end. A line goes from one to the other.
         internal byte Link, EndLink;
         internal bool Line, Spray;
+        // From before this player came.
+        internal bool Old;
         internal float X, Y, Z;
         // The other end, or which way it bleeds.
         internal float EndX, EndY, EndZ;
@@ -31,18 +33,20 @@ namespace RetubedCoop
         private const int GashSize = 84;
         private uint gashSequence = (uint)Environment.TickCount;
 
-        internal bool PublishGash(Gash gash)
+        // To everybody, or to one newcomer.
+        internal bool PublishGash(Gash gash, ulong only = 0)
         {
-            if (host != null || !gash.Valid) return false;
+            IPEndPoint route = null;
+            if (host != null || !gash.Valid || only != 0 && !routes.TryGetValue(only, out route)) return false;
             var data = new byte[GashSize];
             PosePacket.WriteHeader(data,session,room,101,gash.Target);
             PosePacket.Write(data,32,++gashSequence);
-            PosePacket.Write(data,36,(uint)(gash.Link | gash.EndLink << 8 | (byte)gash.Kind << 16 | (gash.Line ? 1 : 0) << 24 | (gash.Spray ? 1 : 0) << 25));
+            PosePacket.Write(data,36,(uint)(gash.Link | gash.EndLink << 8 | (byte)gash.Kind << 16 | (gash.Line ? 1 : 0) << 24 | (gash.Spray ? 1 : 0) << 25 | (gash.Old ? 1 : 0) << 26));
             PosePacket.WriteFloat(data,40,gash.X); PosePacket.WriteFloat(data,44,gash.Y); PosePacket.WriteFloat(data,48,gash.Z);
             PosePacket.WriteFloat(data,52,gash.EndX); PosePacket.WriteFloat(data,56,gash.EndY); PosePacket.WriteFloat(data,60,gash.EndZ);
             PosePacket.WriteFloat(data,64,gash.Radius); PosePacket.WriteFloat(data,68,gash.EndRadius);
             PosePacket.WriteFloat(data,72,gash.Damage); PosePacket.WriteFloat(data,76,gash.Deform); PosePacket.WriteFloat(data,80,gash.Char);
-            Tell(data,data.Length,0,true);
+            if (route != null) Send(data,route,data.Length); else Tell(data,data.Length,0,true);
             return true;
         }
 
@@ -52,7 +56,7 @@ namespace RetubedCoop
             uint word = PosePacket.Read(incoming,36);
             var gash = new Gash
             {
-                Target = target, Link = (byte)word, EndLink = (byte)(word >> 8), Kind = (GashKind)(byte)(word >> 16), Line = (word & 1u << 24) != 0, Spray = (word & 1u << 25) != 0,
+                Target = target, Link = (byte)word, EndLink = (byte)(word >> 8), Kind = (GashKind)(byte)(word >> 16), Line = (word & 1u << 24) != 0, Spray = (word & 1u << 25) != 0, Old = (word & 1u << 26) != 0,
                 X = PosePacket.ReadFloat(incoming,40), Y = PosePacket.ReadFloat(incoming,44), Z = PosePacket.ReadFloat(incoming,48),
                 EndX = PosePacket.ReadFloat(incoming,52), EndY = PosePacket.ReadFloat(incoming,56), EndZ = PosePacket.ReadFloat(incoming,60),
                 Radius = PosePacket.ReadFloat(incoming,64), EndRadius = PosePacket.ReadFloat(incoming,68),

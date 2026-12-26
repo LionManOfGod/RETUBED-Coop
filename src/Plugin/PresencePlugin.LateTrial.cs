@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Footlong;
+using Footlong.AI;
 using Footlong.Content;
 using UnityEngine;
 
@@ -11,6 +12,7 @@ namespace RetubedCoop
         // The host sets out alone. A guest joins on the second level, with a knife from
         // the Hub, and both go on to the third.
         private int lateStep, lateStage;
+        private bool lateWound;
         private long lateAt;
         private bool LateTrial => ownTrial == "late-host" || ownTrial == "late-guest";
         internal static bool LateHands;
@@ -22,7 +24,7 @@ namespace RetubedCoop
             if (session != null || discovery != null || pendingLevel != null) return -1;
             if (ownTrial == "late-host") return ownStep == 0 ? HubStation.Host : -1;
             var actor = Singleton<Player>.I;
-            if (now < 70000 || ownStep == 5 || !actor) return -1;
+            if (now < 100000 || ownStep == 5 || !actor) return -1;
             LateHands = true;
             AvatarSource.PrepareDesktopHands(actor);
             var hand = actor.RightInteractionHand;
@@ -58,6 +60,12 @@ namespace RetubedCoop
                 if (session.StageNumber == 0) { if (session.Tracks.Count == 0) campaign.AdvanceRestartTrial(); return; }
                 if (session.StageNumber == 1)
                 {
+                    if (lateStep == 1 && !lateWound && session.Tracks.Count == 0)
+                    {
+                        // Wounds from before the guest comes.
+                        var one = Singleton<AIManager>.I.sosigs.FirstOrDefault(s => s && !s.Dead && s.isActiveAndEnabled && s.team != AIManager.Team.Friendly && s.body && s.body.links.Length == EnemySnapshot.LinkCount);
+                        if (one) { lateWound = true; ShootInTrial(one.body.links[2], -one.body.links[2].transform.forward); Debug.Log($"[Wounds] Shot {one.name} before the guest came, passed on {WoundRelay.Sent}."); }
+                    }
                     if (session.Tracks.Count == 0) { lateAt = now + 12000; return; }
                     if (lateStep == 1) { Debug.Log($"[OwnTrial] PASS late-host let a new player into level 2. {RoomText()}"); lateStep = 2; }
                     if (now >= lateAt) campaign.AdvanceRestartTrial();
@@ -87,6 +95,7 @@ namespace RetubedCoop
                     return;
                 }
                 if (session.StageNumber == lateStage) return;
+                if (lateStep == 1 && EnemyReplication.OldWounds == 0) throw new InvalidOperationException("The wounds from before did not come.");
                 Debug.Log("[OwnTrial] PASS late-guest went on to the next level.");
                 if (lateStep == 1) { lateStep = 2; lateAt = now + 4000; return; }
             }

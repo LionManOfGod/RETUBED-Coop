@@ -162,7 +162,7 @@ These came with versions 0.8.0 to 0.28.0. They still need checking on two headse
   public domain scan. Everybody in the room sees the same lesson. He speaks with a recorded voice.
   Shoot, stab or beat him for no reason and he runs, jumps over a railing and hides for a while. Hits leave holes, dents and
   mustard on him that heal after a minute. Nothing can kill him.
-- **Wounds** — Everybody sees the same holes, dents, cuts and mustard on enemies.
+- **Wounds** — Everybody sees the same holes, dents, cuts and mustard on enemies, also who joins later.
 - **Your own clothes** — Put `front.png` and `back.png` in `BepInEx/config/RETUBED Co-op/My clothes`
   and your shirt shows them to everybody, and to you in a mirror. The folder has templates to draw
   on and a short guide. Changes show within seconds. The pictures also go on your chest rig and
@@ -1323,6 +1323,8 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
   head by other players. Health comes back at 1% a second, up to half. Loot is limited. Terminals give frangible rounds,
   except for small derringers.
 - **Bots** — Up to two squads of bots start where no player does. They carry real guns with that gun's own fire rate, bullet speed, magazine and sound, and drop them when they fall.
+  Each one has his own stats, guns, gear and words. Learn who is who: Timmy 4 hears everything and panics, Warden 2 is slow to notice but
+  aims well, and Breaker 3 is hard to stop.
   - *Timmies*: three or four in yellow shirts. Full-auto, terrible aim, easily scared.
   - *Wardens*: three. Slow, quiet, short aimed bursts.
   - *Breakers*: three. Straight through the door together.

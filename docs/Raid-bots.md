@@ -15,7 +15,7 @@ flight, dropped guns, the Hub switch. Code:
 Guns: spread, bullet speed, sound, round and magazine come from the gun itself. The game states no fire
 rate. It follows from the moving parts, once per frame. `-Raid rates` fires every gun at 90 frames a second
 and `assets/bots/rates.txt` holds the result. At 33 frames a second the same guns fire at less than half that rate.
-On top of the gun's spread each squad adds the shaking of its hands.
+On top of the gun's spread each bot adds the shaking of his own hands.
 
 Not built: looting, better gear over time, leaving through an exit, flanking, waking squadmates, and squads
 that are worked out roughly while far away. They sleep there instead. A gun cannot be pulled out
@@ -78,6 +78,27 @@ The owner 2026-12-24: bots get custom decals like the players. They use the same
 - The front, rig and backpack show the emblem, the back the emblem with the name.
 - A bot's gear keeps the decal after it falls. A player who wears it shows the own custom
   outfit instead, if there is one (the owner 2026-12-24).
+
+### Everybody is different
+
+Built (the owner 2026-12-25). `RaidBots.Kinds.cs` gives each member all seven of the game's stats, from 1 to 10, and a kit.
+Fear is how many seconds he runs after a hit. Health is the same for all.
+
+| Bot | Speed | Strength | Senses | Reflex | Aim | Grit | Nerve | Fear | Guns | Wears |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Timmy 1, bossy | 4 | 3 | 3 | 2 | 2 | 2 | 2 | 5 | SCAR-L, M4A1 | Big helmet, long rifle bag |
+| Timmy 2, cheerful | 5 | 2 | 2 | 3 | 1 | 5 | 4 | 2 | Sterling Mk7, vz. 61 | Yellow cap, food bag |
+| Timmy 3, complains | 2 | 4 | 2 | 1 | 2 | 1 | 3 | 4 | AKM, AK-74 | Hard hat, work pack |
+| Timmy 4, jumpy | 7 | 1 | 8 | 7 | 1 | 1 | 1 | 8 | vz. 68, vz. 61 | Glasses, sling pack |
+| Warden 1, leader | 5 | 5 | 7 | 6 | 8 | 6 | 9 | 0 | SCAR-L, M4A1 | Helmet, sling |
+| Warden 2, bored | 3 | 5 | 4 | 3 | 8 | 8 | 10 | 0 | AKM, AK-74 | Gray cap, sling pack |
+| Warden 3, by the book | 5 | 4 | 9 | 6 | 6 | 5 | 7 | 0 | M4A1, short SCAR-L | Light helmet, rack |
+| Breaker 1, loud | 8 | 7 | 3 | 6 | 3 | 7 | 10 | 0 | P90 | Gas mask |
+| Breaker 2, laughs | 6 | 6 | 4 | 5 | 5 | 10 | 9 | 0 | Sterling | Gas mask, bandito pack |
+| Breaker 3, slow and deep | 3 | 10 | 5 | 3 | 7 | 9 | 10 | 0 | AKM, short SCAR-H | Operator mask, work pack |
+| Magpie 1, greedy | 5 | 4 | 7 | 5 | 5 | 4 | 5 | 3 | P90, short SCAR-L | Green cap, work pack |
+| Magpie 2, nervous | 8 | 2 | 6 | 7 | 3 | 2 | 1 | 7 | vz. 61, Sterling Mk7 | Gray cap, food bag |
+| Stalker | 8 | 5 | 9 | 8 | 8 | 3 | 6 | 0 | vz. 61, vz. 68, Sterling Mk5 | Gray cap, short rifle bag |
 
 ### Timmies
 

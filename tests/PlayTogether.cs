@@ -235,6 +235,11 @@ static partial class Program
         Check(!a.PublishGash(mark) && !host.PublishGash(broken) && !host.PublishGash(worse),"guests and broken wounds are refused");
         Run();
         Check(gashes.Count == 4 && new[] { 1, 2 }.All(w => gashes.Where(g => g.Who == w).Select(g => g.Gash).SequenceEqual(new[] { mark, bleed })),"both guests get every wound once");
+        gashes.Clear();
+        var before = mark; before.Old = true;
+        Check(host.PublishGash(before,a.LocalId) && !host.PublishGash(before,12345),"a newcomer gets the wounds from before");
+        Run();
+        Check(gashes.Count == 1 && gashes[0].Who == 1 && gashes[0].Gash.Equals(before),"and nobody else gets them again");
         Console.WriteLine("PASS wounds reach everybody once");
         var dressed = new List<(int Who, ulong From, byte[] Picture)>();
         for (int i = 0; i < 3; i++) { int who = i; all[i].ShirtChanged += (from,data) => dressed.Add((who,from,data)); }

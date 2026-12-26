@@ -54,8 +54,39 @@ namespace RetubedCoop
         private void OnWound(Sosig owner, Gash gash)
         {
             if (owner == Guide.Actor) Guide.Wounded();
+            else if (gash.Kind == GashKind.Mark)
+            {
+                if (!kept.TryGetValue(owner, out var list)) kept.Add(owner, list = new List<Gash>());
+                if (list.Count >= MostGashes) list.RemoveAt(0);
+                list.Add(gash);
+            }
             if (session.Tracks.Count == 0 || (gash.Target = IdOf(owner)) == 0) return;
             session.PublishGash(gash);
+        }
+
+        // Host: who comes later gets the wounds from before. Twice, in case some are lost or their level was still loading.
+        private readonly Dictionary<Sosig, List<Gash>> kept = new Dictionary<Sosig, List<Gash>>();
+        private readonly Dictionary<ulong, long> greeted = new Dictionary<ulong, long>();
+        private readonly Queue<(ulong Who, Sosig Owner, Gash Gash)> late = new Queue<(ulong, Sosig, Gash)>();
+        private void Greet(long now)
+        {
+            foreach (ulong id in targets.Keys)
+            {
+                bool known = greeted.TryGetValue(id, out long again);
+                if (known && now < again) continue;
+                greeted[id] = known ? long.MaxValue : now + 5000;
+                foreach (var owner in kept.Keys.Where(k => !k).ToArray()) kept.Remove(owner);
+                foreach (var pair in kept) foreach (var gash in pair.Value) late.Enqueue((id, pair.Key, gash));
+                if (Told) Debug.Log($"[Wounds] {late.Count} from {kept.Count} enemies go to {id:X}, again={known}.");
+            }
+            if (greeted.Count > targets.Count) foreach (ulong id in greeted.Keys.Where(k => !targets.ContainsKey(k)).ToArray()) greeted.Remove(id);
+            for (int i = 0; i < 4 && late.Count > 0; i++)
+            {
+                var (who, owner, gash) = late.Dequeue();
+                if (!owner || (gash.Target = IdOf(owner)) == 0) continue;
+                gash.Old = true;
+                session.PublishGash(gash, who);
+            }
         }
 
         // Guest: an enemy that comes into view later still shows its wounds.
@@ -78,13 +109,21 @@ namespace RetubedCoop
                     if (gashes.Count >= 300) gashes.Clear();
                     gashes.Add(gash.Target, list = new List<Gash>());
                 }
+                bool old = gash.Old;
+                gash.Old = false;
+                if (old && (list.Count >= MostGashes || list.Contains(gash))) return;
                 if (list.Count >= MostGashes) list.RemoveAt(0);
                 list.Add(gash);
+                gash.Old = old;
             }
             bool known = views.TryGetValue(gash.Target, out var view);
-            if (known) view.Wound(gash, true);
-            if (Told) Debug.Log($"[Wounds] {gash.Kind} on {gash.Target} known={known} link={gash.Link} at=({gash.X:F2},{gash.Y:F2},{gash.Z:F2}) line={gash.Line} radius={gash.Radius:F3} damage={gash.Damage:F2} deform={gash.Deform:F2} {view?.TrialWounds}");
+            if (known) view.Wound(gash, !gash.Old);
+            if (known && gash.Old) OldWounds++;
+            if (Told) Debug.Log($"[Wounds] {gash.Kind} on {gash.Target} known={known} link={gash.Link} at=({gash.X:F2},{gash.Y:F2},{gash.Z:F2}) line={gash.Line} radius={gash.Radius:F3} damage={gash.Damage:F2} old={gash.Old} deform={gash.Deform:F2} {view?.TrialWounds}");
         }
+
+        // Guest: wounds painted without a splash, for trials.
+        internal static int OldWounds;
 
         // Host: a guest's fist or weapon met an enemy in the guest's own game.
         private void OnStrike(ulong player, Strike strike)
@@ -245,6 +284,7 @@ namespace RetubedCoop
                 sources.Remove(enemy);
             }
             session.PublishEnemies(batch);
+            Greet(now);
         }
 
         private bool TrySource(Sosig enemy, out EnemySnapshot state)
@@ -352,7 +392,7 @@ namespace RetubedCoop
                 }
                 if (!entry.Value.Motion.Sample(moment, shown)) EnemyTrack.Fill(shown, snapshot);
                 view.Apply(snapshot, shown);
-                if (fresh && gashes.TryGetValue(entry.Key, out var old)) foreach (var gash in old) view.Wound(gash, false);
+                if (fresh && gashes.TryGetValue(entry.Key, out var old)) foreach (var gash in old) { view.Wound(gash, false); OldWounds++; }
                 if (!Verified && view.Verified)
                 {
                     Verified = true;

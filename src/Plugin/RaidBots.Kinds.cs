@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Footlong;
 using Footlong.AI;
+using Footlong.Content;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -17,29 +18,106 @@ namespace RetubedCoop
         internal sealed class Style
         {
             internal string Name, Shirt;
-            internal int Least, Most, Aim, Nerve;
+            internal int Least, Most;
+            // Seconds at a closed door, and between two who go in.
+            internal float Door, Gap;
+            internal bool Quiet, Skittish;
+            // One for each member.
+            internal Temper[] Each;
+        }
+
+        // What makes one member different from the next. The stats are the game's own, from 1 to 10. Health is the same for all.
+        internal sealed class Temper
+        {
+            // Speed; strength and recoil; eyes and ears; reflexes; aim; pain and stagger; nerve.
+            internal int Alacrity, Brawn, Perception, Reflex, Aim, Grit, Nerve;
             // Degrees that the hands add to the gun's own spread.
             internal float Shaking;
             internal Vector2Int Burst;
             internal Vector2 Pause;
-            // Seconds at a closed door, and between two who go in.
-            internal float Door, Gap;
-            internal bool Quiet, Skittish;
-            internal string[] Wears, Guns;
+            // How much he moves about in a fight, and how many seconds he runs when he is hurt. Zero never runs.
+            internal float Roam, Fear;
+            // His kit. One of the guns, chosen by chance.
+            internal string[] Guns, Wears;
+            internal Temper(int alacrity, int brawn, int perception, int reflex, int aim, int grit, int nerve, float shaking, int least, int most, float shortest, float longest, float roam, float fear)
+            {
+                Alacrity = alacrity; Brawn = brawn; Perception = perception; Reflex = reflex; Aim = aim; Grit = grit; Nerve = nerve;
+                Shaking = shaking; Burst = new Vector2Int(least, most); Pause = new Vector2(shortest, longest); Roam = roam; Fear = fear;
+            }
+            internal void Give(SosigStatsProfile stats)
+            {
+                stats.Alacrity = Alacrity; stats.Brawn = Brawn; stats.Perception = Perception; stats.Reflex = Reflex;
+                stats.Coordination = Aim; stats.Grit = Grit; stats.Nerve = Nerve;
+            }
+            public override string ToString() => $"speed={Alacrity} strength={Brawn} senses={Perception} reflex={Reflex} aim={Aim} grit={Grit} nerve={Nerve} fear={Fear}";
         }
 
         private static readonly Style[] styles =
         {
-            new Style { Name = "Timmy", Shirt = "timmy-", Least = 3, Most = 4, Aim = 1, Nerve = 1, Shaking = 4, Burst = new Vector2Int(10, 50), Pause = new Vector2(.25f, .8f), Door = 3, Gap = 1.6f,
-                Skittish = true, Wears = new[] { "SosigHeadwear_BaseballCap_Yellow|SosigHeadwear_HardHat", "SosigBackpack_HSling" } },
-            new Style { Name = "Warden", Shirt = "wardens", Least = 3, Most = 3, Aim = 7, Nerve = 8, Shaking = .8f, Burst = new Vector2Int(2, 4), Pause = new Vector2(.5f, 1.1f), Door = 2, Gap = 1.2f,
-                Quiet = true, Wears = new[] { "helmet", "SosigBackpack_HSling" }, Guns = new[] { "AK74", "AKM", "M4A1", "SCARL" } },
-            new Style { Name = "Breaker", Shirt = "breakers", Least = 3, Most = 3, Aim = 5, Nerve = 9, Shaking = 1.8f, Burst = new Vector2Int(6, 14), Pause = new Vector2(.3f, .7f), Door = .4f, Gap = .35f,
-                Wears = new[] { "mask", "SosigBackpack_HSling" }, Guns = new[] { "SterlingMk4", "SterlingMk5", "SterlingMk7", "P90_USG", "P90_Tactical" } },
-            new Style { Name = "Magpie", Shirt = "magpies", Least = 2, Most = 2, Aim = 4, Nerve = 3, Shaking = 2.2f, Burst = new Vector2Int(4, 10), Pause = new Vector2(.4f, 1), Door = .8f, Gap = .6f,
-                Skittish = true, Wears = new[] { "SosigHeadwear_BaseballCap_Green", "SosigBackpack_HSling" } },
-            new Style { Name = "Stalker", Shirt = "", Least = 1, Most = 1, Aim = 8, Nerve = 6, Shaking = .7f, Burst = new Vector2Int(3, 6), Pause = new Vector2(.3f, .6f), Door = .3f, Gap = .3f,
-                Quiet = true, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", "SosigBackpack_RifleBagShort" }, Guns = new[] { "Vz61Skorpion", "Vz68Skorpion", "SterlingMk5" } },
+            new Style { Name = "Timmy", Shirt = "timmy-", Least = 3, Most = 4, Door = 3, Gap = 1.6f,
+                Skittish = true,
+                Each = new[]
+                {
+                    // Thinks he is in charge, until something moves.
+                    new Temper(4, 3, 3, 2, 2, 2, 2, 3.5f, 8, 30, .3f, .8f, 3, 5)
+                        { Guns = new[] { "SCARL", "M4A1" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigBackpack_RifleBagLong" } },
+                    // Cheerful. Hits nothing, but nothing gets him down for long.
+                    new Temper(5, 2, 2, 3, 1, 5, 4, 4.5f, 6, 20, .3f, .9f, 4, 2)
+                        { Guns = new[] { "SterlingMk7", "Vz61Skorpion" }, Wears = new[] { "SosigHeadwear_BaseballCap_Yellow", "SosigBackpack_FoodBag" } },
+                    // His feet hurt, so he is slow, and every scratch is a drama. Too lazy to let go of the trigger.
+                    new Temper(2, 4, 2, 1, 2, 1, 3, 3.5f, 15, 50, .6f, 1.4f, 1, 4)
+                        { Guns = new[] { "AKM", "AK74" }, Wears = new[] { "SosigHeadwear_HardHat", "SosigBackpack_WorkPack" } },
+                    // Hears everything, shoots at all of it and runs the furthest.
+                    new Temper(7, 1, 8, 7, 1, 1, 1, 5, 20, 50, .2f, .5f, 4.5f, 8)
+                        { Guns = new[] { "Vz68Skorpion", "Vz61Skorpion" }, Wears = new[] { "SosigHeadwear_LightEyepro", "SosigBackpack_HSling" } },
+                } },
+            new Style { Name = "Warden", Shirt = "wardens", Least = 3, Most = 3, Door = 2, Gap = 1.2f,
+                Quiet = true,
+                Each = new[]
+                {
+                    // The leader. Sharp all round, two or three rounds at a time.
+                    new Temper(5, 5, 7, 6, 8, 6, 9, .7f, 2, 3, .5f, 1, .6f, 0)
+                        { Guns = new[] { "SCARL", "M4A1" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigBackpack_HEDCSling" } },
+                    // Bored. In no hurry and slow to notice, but he does not flinch and does not miss much.
+                    new Temper(3, 5, 4, 3, 8, 8, 10, .6f, 1, 3, .8f, 1.6f, .3f, 0)
+                        { Guns = new[] { "AKM", "AK74" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", "SosigBackpack_HSling" } },
+                    // By the book. Watches and listens, and always shoots three.
+                    new Temper(5, 4, 9, 6, 6, 5, 7, 1, 3, 3, .6f, .9f, .8f, 0)
+                        { Guns = new[] { "M4A1", "SCARL_CQC" }, Wears = new[] { "SosigHeadwear_LightHelmet", "SosigBackpack_Rack" } },
+                } },
+            new Style { Name = "Breaker", Shirt = "breakers", Least = 3, Most = 3, Door = .4f, Gap = .35f,
+               
+                Each = new[]
+                {
+                    // Charges in first and sprays.
+                    new Temper(8, 7, 3, 6, 3, 7, 10, 2.6f, 12, 30, .2f, .5f, 2.4f, 0)
+                        { Guns = new[] { "P90_USG", "P90_Tactical" }, Wears = new[] { "SosigHeadwear_OldGasMask1", "SosigBackpack_Russo" } },
+                    // Laughs when he is hit. Pain hardly slows him.
+                    new Temper(6, 6, 4, 5, 5, 10, 9, 1.8f, 6, 14, .3f, .7f, 1.6f, 0)
+                        { Guns = new[] { "SterlingMk4", "SterlingMk5", "SterlingMk7" }, Wears = new[] { "SosigHeadwear_OldGasMask2", "SosigBackpack_Bandito" } },
+                    // Slow and heavy. Hard to move, and he takes his time to aim.
+                    new Temper(3, 10, 5, 3, 7, 9, 10, 1.2f, 4, 8, .6f, 1.1f, .4f, 0)
+                        { Guns = new[] { "AKM", "SCARH_CQC" }, Wears = new[] { "SosigHeadwear_OperatorGasmask", "SosigBackpack_WorkPack" } },
+                } },
+            new Style { Name = "Magpie", Shirt = "magpies", Least = 2, Most = 2, Door = .8f, Gap = .6f,
+                Skittish = true,
+                Each = new[]
+                {
+                    // Greedy. Good eyes for anything worth having, and bullets cost money.
+                    new Temper(5, 4, 7, 5, 5, 4, 5, 2, 3, 8, .5f, 1.1f, 2.5f, 3)
+                        { Guns = new[] { "P90_Tactical", "SCARL_CQC" }, Wears = new[] { "SosigHeadwear_BaseballCap_Green", "SosigBackpack_WorkPack" } },
+                    // Nervous. Quick on his feet, mostly away from here.
+                    new Temper(8, 2, 6, 7, 3, 2, 1, 2.8f, 6, 14, .3f, .9f, 4, 7)
+                        { Guns = new[] { "Vz61Skorpion", "SterlingMk7" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", "SosigBackpack_FoodBag" } },
+                } },
+            new Style { Name = "Stalker", Shirt = "", Least = 1, Most = 1, Door = .3f, Gap = .3f,
+                Quiet = true,
+                Each = new[]
+                {
+                    // Quiet, quick and patient. He hears and sees you first, but he cannot take much.
+                    new Temper(8, 5, 9, 8, 8, 3, 6, .7f, 3, 6, .3f, .6f, .6f, 0)
+                        { Guns = new[] { "Vz61Skorpion", "Vz68Skorpion", "SterlingMk5" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", "SosigBackpack_RifleBagShort" } },
+                } },
         };
         internal static Style StyleOf(int kind) => styles[kind];
         internal static string NameOf(int kind, int number) => "Bot " + styles[kind].Name + (styles[kind].Most > 1 ? " " + number : "");

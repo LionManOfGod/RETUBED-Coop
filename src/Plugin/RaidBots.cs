@@ -39,6 +39,8 @@ namespace RetubedCoop
             internal readonly Dictionary<string, float> SaysAgain = new Dictionary<string, float>();
             // Has said his last words.
             internal bool Silent, Fights;
+            internal Temper Temper => styles[KindNumber].Each[Mathf.Clamp(Number, 1, styles[KindNumber].Each.Length) - 1];
+            internal SosigStatsProfile Stats;
             internal bool Alive => Body && !Body.Dead;
             internal string Name => NameOf(KindNumber, Number);
             // Number in the squad, then who was hurt lately, one bit for each squad.
@@ -96,13 +98,13 @@ namespace RetubedCoop
             Hire();
             int count = random.Next(style.Least, style.Most + 1);
             squad = new AIManager.SosigSquad { autoAssignNewLeader = true };
-            var arms = style.Guns == null ? BotGear.Arms.Take(8).ToArray() : BotGear.Arms.Where(a => style.Guns.Contains(a.Gun.name)).ToArray();
-            if (arms.Length == 0) arms = BotGear.Arms.Take(8).ToArray();
-            if (arms.Length == 0) throw new InvalidOperationException("No fully automatic gun for bots.");
+            if (BotGear.Arms.Count == 0) throw new InvalidOperationException("No fully automatic gun for bots.");
             for (int i = 1; i <= count; i++)
             {
                 var at = start + Quaternion.Euler(0, i * 360f / count, 0) * Vector3.forward * .9f;
                 if (NavMesh.SamplePosition(at, out var floor, 3, NavMesh.AllAreas)) at = floor.position;
+                var arms = BotGear.Arms.Where(a => style.Each[i - 1].Guns.Contains(a.Gun.name)).ToArray();
+                if (arms.Length == 0) arms = BotGear.Arms.Take(8).ToArray();
                 Members.Add(Spawn(i, at, arms[random.Next(arms.Length)]));
             }
             goal = start;
@@ -125,21 +127,8 @@ namespace RetubedCoop
             AccessTools.Field(typeof(SosigProfile), "behaviors").SetValue(profile, model.Behaviors?.Where(b => b.TryGetAsset(out var mind) && Combat.IsInstanceOfType(mind)).ToArray() ??
                 Array.Empty<ExternalReference<SosigBehavior>>());
             stats = Object.Instantiate(model.Stats.GetAsset());
-            stats.name = "Co-op Timmy";
-            AccessTools.Field(typeof(SosigStatsProfile), "_coordination").SetValue(stats, style.Aim);
-            AccessTools.Field(typeof(SosigStatsProfile), "_nerve").SetValue(stats, style.Nerve);
+            stats.name = "Co-op bot";
             Debug.Log($"[Bots] {They} are like {model.name}, {model.Stats.GetAsset().name}.");
-        }
-
-        private static string Headwear(params string[] words)
-        {
-            foreach (string word in words)
-            {
-                var found = ItemDb.GetAllItems().Concat(ContentLoadManager.GetAssetsOfType<ItemDef>()).Where(i => i && i.name.StartsWith("SosigHeadwear", StringComparison.Ordinal) && i.name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)
-                    .OrderBy(i => i.name.IndexOf("FaceShield", StringComparison.OrdinalIgnoreCase) >= 0).ThenBy(i => i.name, StringComparer.Ordinal).FirstOrDefault();
-                if (found) return found.name;
-            }
-            return "SosigHeadwear_HardHat";
         }
 
         private Bot Spawn(int number, Vector3 at, BotGear.Arm arm)
@@ -148,7 +137,10 @@ namespace RetubedCoop
             var bot = new Bot { Number = number, KindNumber = (int)Squad, Mates = this, Body = body, Arm = arm };
             known[body] = bot;
             body.name = "Co-op " + bot.Name;
-            body.stats = stats;
+            bot.Stats = Object.Instantiate(stats);
+            var temper = bot.Temper;
+            temper.Give(bot.Stats);
+            body.stats = bot.Stats;
             body.AddToSquad(squad, number == 1);
             if (GuideShirt.Worn && style.Shirt != null)
             {
@@ -163,12 +155,7 @@ namespace RetubedCoop
                 if (item && Items.SpawnItem(item, at, Quaternion.identity).TryGetComponent<SosigWearable>(out var thing)) body.body.WearWearable(thing);
                 else Debug.LogWarning("[Bots] Cannot wear " + name);
             }
-            foreach (string piece in style.Wears)
-            {
-                var either = piece.Split('|');
-                string name = either[(number - 1) % either.Length];
-                Wear(name == "helmet" ? Headwear("Helmet") : name == "mask" ? Headwear("GasMask", "Gasmask", "Mask") : name);
-            }
+            foreach (string piece in bot.Temper.Wears) Wear(piece);
 
             // Only fighting stays. Everything else comes from the squad.
             SosigBehavior fight = null;
@@ -177,9 +164,9 @@ namespace RetubedCoop
             if (!fight) fight = body.brain.AddBehavior((SosigBehavior)ScriptableObject.CreateInstance(Combat));
             void Set(string name, float value) => AccessTools.Field(Combat, name).SetValue(fight, value);
             // Runs about, ducks and empties the magazine.
-            Set("randomMovementAmount", style.Skittish ? 3.5f : style.Quiet ? .6f : 1.6f);
+            Set("randomMovementAmount", temper.Roam);
             Set("evasionAmount", 2);
-            Set("panicDistance", style.Skittish ? 14 : 3);
+            Set("panicDistance", 3 + Mathf.Min(14, temper.Fear * 2));
             Set("randomCrouchAmount", .7f);
             Set("reloadCrouchAmount", 1);
             Set("speakAmount", style.Quiet ? 0 : 2);
@@ -202,15 +189,15 @@ namespace RetubedCoop
             gun.fireMode = SosigGun.FireMode.Auto;
             gun.fullAutoFireTime = arm.Interval;
             // A Timmy holds the trigger down and often empties the magazine.
-            gun.fullAutoBurstLengthRange = new Vector2Int(style.Burst.x, Mathf.Min(style.Burst.y, arm.Capacity));
+            gun.fullAutoBurstLengthRange = new Vector2Int(Mathf.Min(bot.Temper.Burst.x, arm.Capacity), Mathf.Min(bot.Temper.Burst.y, arm.Capacity));
             if (!arm.Shot.IsNull) gun.ShotSound = arm.Shot;
-            gun.fullAutoBurstSpacingRange = style.Pause;
+            gun.fullAutoBurstSpacingRange = bot.Temper.Pause;
             gun.projectileType = SosigGun.ProjectileType.Bullet;
             gun.ProjectileDef = ExternalReference<Footlong.Ballistics.Content.ProjectileDefinition>.Create(arm.Round.ProjectileDef.RefId.RefId);
             gun.ProjectileCount = System.Math.Max(1, arm.Round.NumProjectiles);
             gun.MuzzleVelocity = arm.Speed;
             // The gun is as true as the real one. The rest is his shaking hands.
-            gun.ProjectileSpreadDegrees = arm.Moa / 60 + style.Shaking;
+            gun.ProjectileSpreadDegrees = arm.Moa / 60 + bot.Temper.Shaking;
             capacity(gun) = System.Math.Max(1, rounds);
             gun.Reload();
             capacity(gun) = arm.Capacity;
@@ -235,7 +222,7 @@ namespace RetubedCoop
             var spare = ammo ? Items.SpawnItem(ammo, bot.Body.transform.position, Quaternion.identity) : null;
             bool kept = spare && spare.TryGetComponent<Storable>(out var stored) && bot.Body.body.TryStoreInInventory(stored, false);
             if (spare && !kept) Object.Destroy(spare);
-            Debug.Log($"[Bots] {bot.Name} has {arm.Gun.name}, meshes={bot.Figure.Meshes} hands={bot.Figure.Hands} grip={(bool)grip} ammo={(ammo ? ammo.name : "none")} kept={kept}.");
+            Debug.Log($"[Bots] {bot.Name} has {arm.Gun.name}, meshes={bot.Figure.Meshes} hands={bot.Figure.Hands} grip={(bool)grip} ammo={(ammo ? ammo.name : "none")} kept={kept}. {bot.Temper}");
         }
 
         private static Vector3? Place(Entity thing)
@@ -247,9 +234,9 @@ namespace RetubedCoop
 
         private void Hurt(Bot bot, Entity by)
         {
-            if (!bot.Alive || !style.Skittish) return;
+            if (!bot.Alive || bot.Temper.Fear <= 0) return;
             var from = Place(by) ?? bot.Body.transform.position + bot.Body.transform.forward * 3;
-            bot.Mind.Scare(from, 5);
+            bot.Mind.Scare(from, bot.Temper.Fear);
             Fright(from, 2.5f, bot);
         }
 
@@ -266,7 +253,7 @@ namespace RetubedCoop
         private void Fright(Vector3 from, float seconds, Bot except)
         {
             foreach (var other in Members)
-                if (other != except && other.Alive && other.Body.isActiveAndEnabled && (other.Body.transform.position - except.Body.transform.position).sqrMagnitude < 15 * 15) other.Mind.Scare(from, seconds);
+                if (other != except && other.Temper.Fear > 0 && other.Alive && other.Body.isActiveAndEnabled && (other.Body.transform.position - except.Body.transform.position).sqrMagnitude < 15 * 15) other.Mind.Scare(from, seconds * other.Temper.Fear / 5);
             step = Step.Roam;
         }
 
@@ -570,6 +557,7 @@ namespace RetubedCoop
                 if (bot.Body) bot.Body.gameObject.SetActive(false);
             }
             if (profile) Object.Destroy(profile);
+            foreach (var bot in Members) if (bot.Stats) Object.Destroy(bot.Stats);
             if (stats) Object.Destroy(stats);
         }
     }

@@ -26,9 +26,10 @@ namespace RetubedCoop
         internal long WirePackets { get; private set; }
         internal long WireBytes { get; private set; }
 
-        private bool SharesHeader(byte[] data, int length)
+        // Somebody who wants to join is still in the Hub's room. Each message checks the room it needs.
+        private bool SharesHeader(byte[] data, int length, bool anyRoom = false)
         {
-            if (length < Shared || data[0] != 'R' || data[1] != 'C' || data[2] != PosePacket.Version || PosePacket.Read(data,20) != room) return false;
+            if (length < Shared || data[0] != 'R' || data[1] != 'C' || data[2] != PosePacket.Version || !anyRoom && PosePacket.Read(data,20) != room) return false;
             for (int i = 0; i < 16; i++) if (data[4+i] != session[i]) return false;
             return true;
         }
@@ -86,7 +87,7 @@ namespace RetubedCoop
         private void Take(IPEndPoint source, int length, long now)
         {
             if (length < 4 || incoming[3] != BundlePacket) { Judge(source,length,now); return; }
-            if (!SharesHeader(incoming,length)) { Refuse(length); return; }
+            if (!SharesHeader(incoming,length,true)) { Refuse(length); return; }
             Buffer.BlockCopy(incoming,0,bundled,0,length);
             for (int at = Shared; at < length;)
             {

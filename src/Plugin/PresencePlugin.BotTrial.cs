@@ -158,6 +158,7 @@ namespace RetubedCoop
                 if (bots.Hunting != RaidBots.Hunt.Flee) { RaidNeed(now < raidAt + 12000, "the Stalker did not flee: " + bots.State); return; }
                 RaidPass($"saw the Stalker flee {(bots.Flights > botPictures ? "when looked at" : "after his shots")}");
                 stalkerNearest = way.magnitude;
+                foreach (int part in new[] { 2, 1 }) ShootInTrial(one.Body.body.links[part], -one.Body.body.links[part].transform.forward);
                 raidStep = 13;
                 raidAt = now;
             }
