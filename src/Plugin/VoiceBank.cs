@@ -10,8 +10,9 @@ using Random = UnityEngine.Random;
 namespace RetubedCoop
 {
     // Recorded lines, by character and by what happens: timmy-1/pain.wav, timmy-1/pain-2.wav and so on.
-    // They come from inside the plugin and from a folder that players can put recordings into, as files
-    // or as the zip that the recorder page makes. What is in the folder replaces what is in the plugin.
+    // They come with the mod, in a folder beside the plugin, and from a folder that players can put
+    // recordings into, as files or as the zip that the recorder page makes. The players' replace the mod's.
+    // Inside the plugin they made it too large for the launcher to read, which then refused its updates.
     internal static class VoiceBank
     {
         internal const int MaxTakes = 20;
@@ -68,6 +69,19 @@ namespace RetubedCoop
             catch (Exception error) { Debug.LogWarning("[Voices] Cannot prepare the folder: " + error.Message); }
         }
 
+        // The recordings that come with the mod.
+        internal static string[] Own()
+        {
+            try
+            {
+                string folder = Path.Combine(Path.GetDirectoryName(typeof(VoiceBank).Assembly.Location), "Voices");
+                if (Directory.Exists(folder)) return Directory.GetFiles(folder, "*.zip").OrderBy(f => f, StringComparer.Ordinal).ToArray();
+                Debug.LogWarning("[Voices] The mod's own recordings are missing.");
+            }
+            catch (Exception error) { Debug.LogWarning("[Voices] Cannot read the mod's own recordings: " + error.Message); }
+            return new string[0];
+        }
+
         // Before a level needs them. Does nothing while the folder is as it was.
         internal static void Refresh()
         {
@@ -86,8 +100,7 @@ namespace RetubedCoop
             lines.Clear();
             last.Clear();
             var words = new Dictionary<string, string>();
-            foreach (string name in typeof(VoiceBank).Assembly.GetManifestResourceNames().Where(n => n.EndsWith(".zip", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal))
-                Unpack(name, () => typeof(VoiceBank).Assembly.GetManifestResourceStream(name), words);
+            foreach (string path in Own()) Unpack(Path.GetFileName(path), () => File.OpenRead(path), words);
             foreach (var file in files)
             {
                 if (file.Extension.ToLowerInvariant() == ".zip") { Unpack(file.Name, () => file.OpenRead(), words); continue; }

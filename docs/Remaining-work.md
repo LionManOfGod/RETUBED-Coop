@@ -18,6 +18,12 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.31.0 (protocol 99)
+
+| Change | Still to check |
+| --- | --- |
+| Five extra mods inside this one | The switches by hand in the headset, and one player with a separate mod beside one with the built-in one |
+
 ## Version 0.30.1 (protocol 99)
 
 | Change | Still to check |

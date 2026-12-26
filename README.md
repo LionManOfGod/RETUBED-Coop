@@ -115,11 +115,13 @@ old one. Your saves and co-op progress stay where they are. Everyone needs the s
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. Update every PC before you play together, because only
 the same version of this mod and Facility Shuffle can connect.
-Version 0.30.1 uses network protocol 99.
+**On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
+once. After that, updates work again.
+Version 0.31.0 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.30.1. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.31.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -390,6 +392,24 @@ ports off the public internet. Explicit bind and host launch options
 below still allow direct connections without discovery.
 
 See the [work and test plan](docs/Test-plan.md) for grouped checks and the [remaining work](docs/Remaining-work.md) for release requirements.
+
+### Extra mods
+
+Five more mods by LionManOfGod are inside this one. All are **off** until you turn them on in the game's
+options, on the page **Extra mods**. Restart the game after a change.
+
+| Extra | What it does |
+| --- | --- |
+| [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) 1.16.0 | Shuffles the facility's maps and sets level sizes, enemies and loot |
+| [Sprint Bob](https://github.com/LionManOfGod/RETUBED-SprintBob) 1.8.2 | Bob your head to run faster |
+| [Hit Feedback & Regen](https://github.com/LionManOfGod/RETUBED-HitFeedback) 1.2.0 | Hits sound as hard as they are, health comes back slowly |
+| [Quiet Facility](https://github.com/LionManOfGod/RETUBED-QuietFacility) 1.2.1 | Music only plays when enemies are after you |
+| [Conventional Dispenser Ammo](https://github.com/LionManOfGod/RETUBED-ConventionalDispenserAmmo) 1.1.2 | Ammo dispensers give conventional rounds |
+
+- Everybody in a room needs the same choice for Facility Shuffle. The others can differ.
+- If you already have one of them installed, the installed one is used and its switch is hidden.
+  To move to the built-in one, turn the separate mod off in the launcher and turn the switch on here. Your settings stay.
+- They are the files of those mods' own releases. `scripts/Get-Mods.ps1` downloads them and checks their hashes.
 
 ### Facility Shuffle
 

@@ -136,7 +136,7 @@ if ($Smoke) { & "$project/tests/CheckLabBuild.ps1" -Project $project }
 New-Item -ItemType Directory -Force -Path "$loader\core","$loader\plugins",$logs,$profile | Out-Null
 Copy-Item "$Root\recompdata\mods\BepInEx\core\*.dll" "$loader\core" -Force
 Copy-Item "$project\build\RetubedCoop.dll" "$loader\plugins" -Force
-Copy-Item "$project\build\Concentus.dll" "$loader\plugins" -Force
+Copy-Item "$project\build\Concentus.dll","$project\build\Voices" "$loader\plugins" -Recurse -Force
 if ($FacilityShuffle) { Copy-Item -LiteralPath $shuffleFile -Destination "$loader\plugins" -Force }
 $menu = (!$Smoke -and !$HostAddress -and !$PSBoundParameters.ContainsKey('Session') -and !$PSBoundParameters.ContainsKey('BindAddress') -and (!$Combat -or $Campaign)) -or ($Pair -and $Campaign -and $env:RETUBED_COOP_TRIAL_MENU -eq '1')
 $variables = @{

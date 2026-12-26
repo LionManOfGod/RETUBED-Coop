@@ -96,6 +96,7 @@ namespace RetubedCoop
             for (int i = 0; i < 3; i++) mic.GetComponentInParent<UnityEngine.UI.Button>(true).onClick.Invoke();
             if (count != switches.Count || microphone.Value != before) throw new InvalidOperationException($"The page has {count} toggles, microphone={microphone.Value}.");
             Debug.Log($"[OwnTrial] PASS the options screen has a Co-op page with {count} working toggles.");
+            Extras.Trial(tried);
             return true;
         }
         private static bool opened;

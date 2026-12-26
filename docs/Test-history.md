@@ -2,6 +2,20 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.31.0, protocol 99 (2026-12-26)
+
+- **Automatic updates were broken from 0.29.0 to 0.30.1.** The recordings made the plugin 76 MB, and the launcher reads none over
+  64 MB, so it did not know the mod and refused the update. They are now in a `Voices` folder beside the plugin, which is 6 MB.
+  With the launcher's own code: 0.28.0 to 0.30.1 refused, 0.28.0 to 0.31.0 accepted, 0.30.1 to 0.31.0 refused but installs by hand.
+  All 666 recordings load, and both players heard the same ones in a raid. `Package.ps1` now stops at 60 MB.
+- Five other mods travel inside the plugin (`Extras.cs`), off by default. New lab option `-Extras all|off` installs only this mod.
+- **All on**: the five started in both games and the pair connected. In a run, both built the same shuffled order and level sizes over three levels.
+- **All off**: none started, and the switches on the options page worked.
+- The launcher still sees one plugin ID in the file, which its automatic updates need.
+- Errors seen in these runs: one to two on the guest, inside the game's own code, when a level unloads while a hand holds something.
+  They were there before this version. The late join trial counts them and reports a failure, although each of its own checks passed.
+- Not tested: a real update from GitHub through the launcher, or a player with a separate mod joining one with the built-in one. Both are the same file, so they should match.
+
 ## 0.30.1, protocol 99 (2026-12-26)
 
 - For RETUBED 0.3.2 and game build v200609. **0.30.0 froze the host there** when a melee hit landed: a rewritten game method lost

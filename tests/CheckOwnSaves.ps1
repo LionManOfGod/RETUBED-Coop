@@ -65,6 +65,8 @@ param(
     [switch]$Network,
     # With -Solo -Network: writes down what stands where in the Hub.
     [switch]$Map,
+    # Only this mod is installed, with the extra mods inside it turned on (all) or left alone (off).
+    [ValidateSet('','all','off')][string]$Extras = '',
     [ValidateRange(60,600)][int]$Seconds = 170
 )
 # Starts two desktop games the way the launcher's Play button does, with every
@@ -76,17 +78,23 @@ $game = Join-Path $Root 'recompdata\game'
 $mods = Join-Path $Root 'recompdata\mods\BepInEx'
 if (!$Alongside -and (Get-Process RETUBED -ErrorAction SilentlyContinue | Where-Object Path -eq "$game\RETUBED.exe")) { throw 'Close the game first.' }
 $lab = Join-Path $project 'build\lab'
-$loader = Join-Path $lab 'OwnLoader\BepInEx'
+$loader = Join-Path $lab ($Extras ? 'ExtrasLoader\BepInEx' : 'OwnLoader\BepInEx')
 New-Item -ItemType Directory -Force "$loader\core","$loader\plugins" | Out-Null
 Copy-Item "$mods\core\*.dll" "$loader\core" -Force
-$names = foreach ($mod in Get-ChildItem "$mods\plugins" -Directory) {
+$names = foreach ($mod in Get-ChildItem "$mods\plugins" -Directory | Where-Object { !$Extras -or $_.Name -eq 'LionManOfGod-LionMan_Coop' }) {
     Copy-Item -LiteralPath $mod.FullName -Destination "$loader\plugins" -Recurse -Force
     $mod.Name
 }
 $own = Join-Path $loader 'plugins\LionManOfGod-LionMan_Coop'
 New-Item -ItemType Directory -Force $own | Out-Null
-Copy-Item "$project\build\RetubedCoop.dll","$project\build\Concentus.dll" $own -Force
+Copy-Item "$project\build\RetubedCoop.dll","$project\build\Concentus.dll","$project\build\Voices" $own -Recurse -Force
 if ($Epic) { Copy-Item "$project\build\EOSSDK-Win64-Shipping.dll" $own -Force }
+if ($Extras) {
+    New-Item -ItemType Directory -Force "$loader\config" | Out-Null
+    $on = ($Extras -eq 'all').ToString().ToLower()
+    @('[Extra mods]') + @('Facility Shuffle','Sprint Bob','Hit feedback and regen','Quiet Facility','Plain dispenser ammo' | ForEach-Object { "$_ = $on" }) |
+        Set-Content "$loader\config\lionmanofgod.coop.cfg"
+}
 $started = Get-Date
 function Test-Room([double]$Needed) {
     $os = Get-CimInstance Win32_OperatingSystem

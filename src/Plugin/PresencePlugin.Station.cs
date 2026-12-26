@@ -259,7 +259,7 @@ namespace RetubedCoop
             {
                 bool mismatch = discovery?.BuildMismatch == true;
                 StopSession();
-                message = mismatch ? "Game or mod versions differ" :
+                message = mismatch ? "Versions or Facility Shuffle differ" :
                     internet ? "Could not connect. Check the code or try again." :
                     privateRoom == null ? "Room unavailable. Check code and LAN." : "Check code and Tailscale";
                 if (smoke) throw new TimeoutException(message);

@@ -496,7 +496,7 @@ namespace RetubedCoop
                     return;
                 }
                 var (room, wire) = rooms[0];
-                if (!room.Compatible) { Entry = Step.Failed; Fail("Game or mod versions differ", null); return; }
+                if (!room.Compatible) { Entry = Step.Failed; Fail("Versions or Facility Shuffle differ", null); return; }
                 room.Selector = selector;
                 Join(room, wire, false);
             });
