@@ -73,6 +73,9 @@ namespace RetubedCoop
         private sealed class Mouth
         {
             internal AudioSource Source;
+            // The same line in the game's own sound. Source is only for when that fails.
+            internal IPlayingSound Line;
+            internal bool Speaks => GameSound.Plays(Line) || Source.isPlaying;
             internal AudioLowPassFilter Wall;
             internal int Rank;
             internal float AskAt, Muffled;
@@ -96,7 +99,11 @@ namespace RetubedCoop
         {
             patch?.UnpatchSelf();
             patch = null;
-            foreach (var mouth in mouths.Values) if (mouth.Source) Object.Destroy(mouth.Source.gameObject);
+            foreach (var mouth in mouths.Values)
+            {
+                if (GameSound.Plays(mouth.Line)) mouth.Line.Stop();
+                if (mouth.Source) Object.Destroy(mouth.Source.gameObject);
+            }
             mouths.Clear();
         }
 
@@ -132,7 +139,7 @@ namespace RetubedCoop
             if (!bot.Body || !bot.Body.body.HeadLink || bot.Body.body.HeadLink.IsExploded || !bot.Body.isActiveAndEnabled || bot.Silent) return false;
             if (bot.SaysAgain.TryGetValue(line, out float after) && now < after && moment.Rank < 4) return false;
             var head = bot.Body.body.HeadLink.transform;
-            if (mouths.TryGetValue(head, out var mouth) && mouth.Source && mouth.Source.isPlaying && mouth.Rank >= moment.Rank) return false;
+            if (mouths.TryGetValue(head, out var mouth) && mouth.Source && mouth.Speaks && mouth.Rank >= moment.Rank) return false;
             // A squad does not chat all at once.
             if (moment.Rank <= 1 && now < bot.Mates.QuietUntil) return false;
             var take = VoiceBank.Next(character, line);
@@ -165,8 +172,8 @@ namespace RetubedCoop
                 mouth.Source.playOnAwake = false;
                 mouth.Source.spatialBlend = 1;
                 mouth.Source.dopplerLevel = 0;
-                mouth.Source.minDistance = 2.5f;
-                mouth.Source.maxDistance = 45;
+                mouth.Source.minDistance = 4;
+                mouth.Source.maxDistance = 60;
             }
             mouth.Rank = rank;
             mouth.AskAt = 0;
@@ -174,15 +181,20 @@ namespace RetubedCoop
             mouth.Muffled = ProximityVoice.Muffling(head.position);
             Muffle(mouth, 1);
             mouth.Source.Stop();
-            mouth.Source.clip = clip;
-            mouth.Source.Play();
+            if (GameSound.Plays(mouth.Line)) mouth.Line.Stop();
+            mouth.Line = GameSound.Play(clip, mouth.Source.transform);
+            if (mouth.Line == null)
+            {
+                mouth.Source.clip = clip;
+                mouth.Source.Play();
+            }
             Said++;
             if (Heard.Add(take.Name)) Debug.Log("[Voices] Plays " + take.Name);
         }
 
         private static void Muffle(Mouth mouth, float step)
         {
-            mouth.Source.volume = Mathf.Lerp(mouth.Source.volume, Mathf.Lerp(1, .55f, mouth.Muffled), step);
+            mouth.Source.volume = Mathf.Lerp(mouth.Source.volume, Mathf.Lerp(1, .55f, mouth.Muffled) * GameSound.Volume(true), step);
             mouth.Wall.cutoffFrequency = Mathf.Lerp(mouth.Wall.cutoffFrequency, Mathf.Lerp(20000, 1100, mouth.Muffled), step);
         }
 
@@ -194,7 +206,7 @@ namespace RetubedCoop
                 var mouth = pair.Value;
                 if (!mouth.Source) { mouths.Remove(pair.Key); continue; }
                 if (pair.Key) mouth.Source.transform.position = pair.Key.position;
-                else if (!mouth.Source.isPlaying) { Object.Destroy(mouth.Source.gameObject); mouths.Remove(pair.Key); continue; }
+                else if (!mouth.Speaks) { Object.Destroy(mouth.Source.gameObject); mouths.Remove(pair.Key); continue; }
                 if (!mouth.Source.isPlaying) continue;
                 if (Time.unscaledTime >= mouth.AskAt)
                 {

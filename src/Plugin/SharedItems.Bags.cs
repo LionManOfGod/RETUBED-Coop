@@ -21,7 +21,7 @@ namespace RetubedCoop
         {
             if (!session.Playing || session.Sandbox || now < nextBags) return;
             nextBags = now+500;
-            foreach (var bag in UnityEngine.Object.FindObjectsByType<Bag>(FindObjectsSortMode.None))
+            foreach (var bag in Present.All<Bag>())
             {
                 if (!bag.TryGetComponent<SosigWearable>(out var worn) || worn.Wearing || !bag.Interactable ||
                     bag.Storable && bag.Storable.IsInStorage) continue;
@@ -31,9 +31,9 @@ namespace RetubedCoop
                 if (bodies.ContainsKey(bag.Interactable)) knownBags.Add(bag);
             }
             // Weapons and hats that a fallen enemy no longer holds or wears.
-            foreach (var weapon in UnityEngine.Object.FindObjectsByType<SosigHoldable>(FindObjectsSortMode.None))
+            foreach (var weapon in Present.All<SosigHoldable>())
                 if (!weapon.IsBeingHeld && !weapon.GetOwner() && weapon.PlayerInteractable) Drop(weapon.PlayerInteractable);
-            foreach (var worn in UnityEngine.Object.FindObjectsByType<SosigWearable>(FindObjectsSortMode.None))
+            foreach (var worn in Present.All<SosigWearable>())
                 if (!worn.Wearing && !worn.GetComponent<Bag>() && worn.TryGetComponent<Interactable>(out var hat)) Drop(hat);
             knownBags.RemoveWhere(b => !b);
             packed.RemoveWhere(i => !i);

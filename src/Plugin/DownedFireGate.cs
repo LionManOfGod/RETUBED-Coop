@@ -15,6 +15,7 @@ namespace RetubedCoop
         private static Player owner;
         private static bool blocked;
         private static float hostVisibleSince;
+        internal static string State => $"{blocked}/{hostVisibleSince:F1}";
 
         private static Action scriptedDeath;
         private readonly FallRecovery fall = new FallRecovery();

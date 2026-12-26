@@ -48,7 +48,7 @@ namespace RetubedCoop
             if (!Singleton<StoryWorkOrderManager>.I) return result;
             WithStoryOffers(() =>
             {
-                foreach (var c in UnityEngine.Object.FindObjectsByType<Conversation>(FindObjectsSortMode.None))
+                foreach (var c in Everyone())
                 {
                     if (!c.npc || !Offers(c) || string.IsNullOrEmpty(c.npc.identity.RefId)) continue;
                     int? group = null;

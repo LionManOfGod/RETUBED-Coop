@@ -39,7 +39,7 @@ namespace RetubedCoop
         {
             if (started == 0) started = now;
             if (now-started > (whole ? 50000 : 25000))
-                throw new TimeoutException($"Pack trial stalled guest={guest} pack={gunId} sent={Handovers.Sent} returned={Handovers.Returned} worked={worked} dropped={dropped} holding={Handovers.Holding}");
+                throw new TimeoutException($"Pack trial stalled guest={guest} pack={gunId} sent={Handovers.Sent} returned={Handovers.Returned} worked={worked} dropped={dropped} holding={Handovers.Holding} kept: {Handovers.WhyKept()}");
             AvatarSource.PrepareDesktopHands(player);
             if (guest && !dropped) player.RightInteractionHand.doNotDrop.Set(3);
             if (whole) return guest ? GuestGun(now) : HostGun(now);

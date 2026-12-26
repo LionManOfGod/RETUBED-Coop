@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.30.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.30.1")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -222,6 +222,11 @@ namespace RetubedCoop
             string key = Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION");
             GuideShirt.Open();
             LostTargets.Open(new HarmonyLib.Harmony("lionmanofgod.coop.targets"));
+            GameSound.Open();
+            Present.Open();
+            RunSaves.Open();
+            LooseItems.Open();
+            Mirrors.Open();
             try
             {
                 // The lab scripts name a session. Normal Play uses the chosen save.
@@ -792,6 +797,7 @@ namespace RetubedCoop
                             if (smoke && session.StageNumber == 0 && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "1" or "packs" or "handover" or "things" or "together" or "grip" or "gear" or "knock" or "voice" or "walk")
                                 gunTrial = new GunTrial(session,shared,guest,player);
                             handovers?.Dispose();
+                            if (!guest) { CarriedLoot.Clear(); CarriedLoot.Credit = (id, items) => orders?.CreditCarried(id, items, clock.ElapsedMilliseconds); }
                             handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest, !smoke || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "handover" or "things" or "together" or "grip" or "gear" or "knock",
                                 (id, record, at) => orders?.CreditExtraction(id, record, at, null, false), campaign.Doors, !smoke && realHub || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "things" or "together" or "grip" or "gear" or "knock");
                             if (gunTrial != null) { gunTrial.Handovers = handovers; gunTrial.Doors = campaign.Doors; GunTrial.TrialArrive = id => arriving[id] = clock.ElapsedMilliseconds + 12000; gunTrial.View = () => viewsByPlayer.Values.FirstOrDefault(v => v.Dressed); }

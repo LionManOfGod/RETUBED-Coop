@@ -158,6 +158,7 @@ namespace RetubedCoop
         // gives the same map, so host and guests agree.
         public override async Awaitable<LevelLayout> CreateLevelLayout(LevelProfile level, int seed, bool debugStep, IProgress<float> progress)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             int best = -1, last = -1;
             float lowest = float.MaxValue;
             Exception failure = null;
@@ -177,6 +178,7 @@ namespace RetubedCoop
             Chosen = (best, lowest, Cost());
             whole = Merge(level);
             Raid?.PlaceExits(whole, seed);
+            Debug.Log($"[Raid] Planned the map in {clock.ElapsedMilliseconds} ms.");
             return whole;
         }
 

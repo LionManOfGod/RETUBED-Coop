@@ -20,6 +20,23 @@ namespace RetubedCoop
         internal int Wounds { get; private set; }
         internal static int Painted, OwnPainted;
 
+        // How the game paints blood on a player and which burst goes with it. Finding them goes through
+        // everything that is loaded, so a raid does it while the level loads and not at the first hit.
+        private static readonly List<(System.Reflection.FieldInfo Field, object Value)> look = new List<(System.Reflection.FieldInfo, object)>();
+        internal static void Warm()
+        {
+            if (look.Count > 0) return;
+            var mirror = Resources.FindObjectsOfTypeAll<PlayerMirrorBody>().FirstOrDefault(m => m.damageRenderer);
+            if (!mirror) return;
+            foreach (var name in new[] { "damageMapResolution", "texelSizeMultiplier", "bloodColor", "useScale" })
+            {
+                var field = AccessTools.Field(typeof(SosigDamageRenderer), name);
+                look.Add((field, field.GetValue(mirror.damageRenderer)));
+            }
+        }
+        private static SosigVFX FindSpray() => spray ? spray : spray = Resources.FindObjectsOfTypeAll<SosigVFX>().FirstOrDefault(v => v && v != Singleton<GoreManager>.I?.ConfettiSosigVFX);
+        internal static void WarmRaid() { Warm(); FindSpray(); }
+
         // The point is relative to the head, where the wound was made.
         internal void Wound(Vector3 fromHead, float amount, bool fresh = true, float left = 1)
         {
@@ -30,16 +47,8 @@ namespace RetubedCoop
                 part.SetActive(false);
                 damage = part.AddComponent<SosigDamageRenderer>();
                 AccessTools.Field(typeof(SosigDamageRenderer), "skeleton").SetValue(damage, skeleton);
-                foreach (var mirror in Resources.FindObjectsOfTypeAll<PlayerMirrorBody>())
-                {
-                    if (!mirror.damageRenderer) continue;
-                    foreach (var name in new[] { "damageMapResolution", "texelSizeMultiplier", "bloodColor", "useScale" })
-                    {
-                        var field = AccessTools.Field(typeof(SosigDamageRenderer), name);
-                        field.SetValue(damage, field.GetValue(mirror.damageRenderer));
-                    }
-                    break;
-                }
+                Warm();
+                foreach (var (field, value) in look) field.SetValue(damage, value);
                 part.SetActive(true);
                 // Its own start is a frame away, and the first wound is now.
                 AccessTools.Method(typeof(SosigDamageRenderer), "UpdateSettings").Invoke(damage, null);
@@ -111,6 +120,8 @@ namespace RetubedCoop
         }
 
         // Players have no mustard of their own. The burst makes the hit easy to notice.
+        // A guest has no enemies of its own to take it from, and looked for it at every hit.
+        private static SosigVFX spray;
         private void Spray(Vector3 surface, float strength)
         {
             var gore = Singleton<GoreManager>.I;
@@ -119,7 +130,7 @@ namespace RetubedCoop
             SosigVFX effects = null;
             if (gore.UseConfettiVFX) effects = gore.ConfettiSosigVFX;
             else foreach (var actor in manager.sosigs) if (actor && actor.body && (effects = actor.body.VFX)) break;
-            if (!effects) effects = Resources.FindObjectsOfTypeAll<SosigVFX>().FirstOrDefault(v => v && v != gore.ConfettiSosigVFX);
+            if (!effects) effects = FindSpray();
             var prefab = effects && effects.Damage ? effects.Damage.GetPrefabDirect(strength) : null;
             if (!prefab) return;
             var way = surface - bones[2].position;
@@ -158,19 +169,23 @@ namespace RetubedCoop
 
         internal static void FadeOwn(float left)
         {
-            foreach (var mirror in Object.FindObjectsByType<PlayerMirrorBody>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            foreach (var mirror in Mirrors.All)
                 if (mirror.damageRenderer) Fade(mirror.damageRenderer, left);
         }
 
         // This player's own figure in the wrist menu and in mirrors.
+        private static bool ownShown;
         internal static void WoundOwn(Vector3 at, float amount)
         {
             OwnPainted++;
             var show = AccessTools.Method(typeof(PlayerMirrorBody), "PlayerTakeDamage");
-            foreach (var mirror in Object.FindObjectsByType<PlayerMirrorBody>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            foreach (var mirror in Mirrors.All)
                 // A menu that was never opened has no figure yet.
                 if (mirror.damageRenderer && mirror.skeleton && AccessTools.Field(typeof(SosigDamageRenderer), "originalMesh").GetValue(mirror.damageRenderer) as Mesh)
+                {
                     show.Invoke(mirror, new object[] { new Footlong.Damage.DamageSummary { amount = amount, position = at } });
+                    if (!ownShown) { ownShown = true; Debug.Log($"[Wounds] The first hit shows on this player's own figure {mirror.name}."); }
+                }
         }
     }
 }

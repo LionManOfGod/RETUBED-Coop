@@ -28,7 +28,7 @@ namespace RetubedCoop
                 muffle = muffle < 0 ? wanted : Mathf.Lerp(muffle, wanted, 1 - Mathf.Exp(-8 * Time.unscaledDeltaTime));
                 // Close by in the same direction, so that only the loudness here counts.
                 source.transform.position = ear + Vector3.ClampMagnitude(at - ear, Near);
-                source.volume = VoicePacket.Loudness(Vector3.Distance(ear, at)) * Mathf.Lerp(1, MuffledVolume, muffle);
+                source.volume = VoicePacket.Loudness(Vector3.Distance(ear, at)) * Mathf.Lerp(1, MuffledVolume, muffle) * GameSound.Volume(true);
                 if (Player.Fill(Stream, source.timeSamples, muffle)) clip.SetData(Player.Sound, 0);
             }
         }

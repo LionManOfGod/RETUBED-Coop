@@ -162,7 +162,7 @@ namespace RetubedCoop
                 {
                     if (Time.unscaledTime < nextStationLook) return;
                     nextStationLook = Time.unscaledTime + 1;
-                    if (smoke || FLSceneManager.IsLoadingNewScene || !GuideShirt.Item || !FindFirstObjectByType<HubManager>()) return;
+                    if (smoke || FLSceneManager.IsLoadingNewScene || !GuideShirt.Item || !Present.First<HubManager>()) return;
                     var mirror = FindObjectsByType<PlayerMirror>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(m => m.gameObject.scene.IsValid());
                     if (mirror) clothesStation = new ClothesStation(mirror);
                 }

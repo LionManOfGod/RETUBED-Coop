@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using Footlong;
 using Footlong.Serialization;
@@ -59,6 +60,15 @@ namespace RetubedCoop
             {
                 if (probe != null) manager.runningWorkOrders.Remove(probe);
             }
+        }
+
+        internal void CreditCarried(ulong player, IReadOnlyList<Footlong.Content.ItemDef> items, long now)
+        {
+            var manager = Singleton<WorkOrderManager>.I;
+            if (!manager) return;
+            var changed = active ? WatchProgress(manager) : null;
+            foreach (var item in items) OrderCredit.CarriedOut(player, item);
+            if ((changed == null || changed()) && !Save(now,true)) Debug.LogWarning("[Orders] Carried loot checkpoint deferred.");
         }
 
         internal void CheckTrialExtraction(string phase)

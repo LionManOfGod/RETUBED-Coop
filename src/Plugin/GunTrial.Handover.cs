@@ -77,6 +77,8 @@ namespace RetubedCoop
             return true;
         }
 
+        private bool counted;
+        private Storable pocketed;
         private int blastCount;
         private long blastAt;
         private Queue<ItemDef> grenades;
@@ -141,6 +143,12 @@ namespace RetubedCoop
                     real.GetComponentInChildren<AttachmentMount>() == null || !barrel.AttachedMuzzles.Any())
                     throw new InvalidOperationException("The real gun arrived incomplete.");
                 real.Fire(barrel.chamber,barrel);
+                if (!real.GetComponent<SerializableObjectRoot>().ScoreableLoot) throw new InvalidOperationException("The gun is no longer loot.");
+                // The game counts what is worn and in pockets, not what is in a hand.
+                pocketed = Items.SpawnItem(Named(Extra),player.Head.position+Vector3.up,Quaternion.identity).GetComponent<Storable>();
+                pocketed.GetComponent<SerializableObjectRoot>().ScoreableLoot = true;
+                player.pockets.AllPockets().First(p => p && p.isActiveAndEnabled && !p.Occupied && p.CanStore(pocketed,true)).Store(pocketed,false,true);
+                if (CarriedLoot.Mine(player).Length != 1) throw new InvalidOperationException($"{CarriedLoot.Mine(player).Length} pieces of loot in the pocket.");
                 Debug.Log("[Hand] Guest fired the real gun.");
                 CheckPause(right);
             }
@@ -163,6 +171,7 @@ namespace RetubedCoop
                 var kept = GuestTube.Own(sent);
                 if (kept.Count != 1 || kept[0].Objects[0].ItemDef.GetAsset().name != Extra)
                     throw new InvalidOperationException($"The guest's own extraction kept {kept.Count} of {sent.Count}.");
+                if (pocketed) { pocketed.gameObject.SetActive(false); UnityEngine.Object.Destroy(pocketed.gameObject); }
                 own.SetActive(false);
                 UnityEngine.Object.Destroy(own);
             }
@@ -271,10 +280,21 @@ namespace RetubedCoop
                 var obj = HandoffTrial.TravelPistol(items,player.Head.position+Vector3.up*.3f+Vector3.right*.35f);
                 real = obj.GetComponent<SelfLoadingFirearm>();
                 real.SetSafetyEngaged(false);
+                real.GetComponent<SerializableObjectRoot>().ScoreableLoot = true;
                 real.GetComponent<Interactable>().Rigidbody.useGravity = false;
                 seed = Seed(real);
                 shared.Register(real.GetComponent<Interactable>(),true);
                 return false;
+            }
+            if (!counted && CarriedLoot.Reported != 0)
+            {
+                counted = true;
+                var before = OrderCredit.Counted;
+                int loot = CarriedLoot.Reported;
+                CarriedLoot.Leave(true, true);
+                Handovers.TrialCredits += loot; // A later step counts them all.
+                if (OrderCredit.Counted != before + 2 * loot) throw new InvalidOperationException($"Carried loot counted {OrderCredit.Counted - before} times for {loot}.");
+                Debug.Log($"[Hand] PASS what the guest carries counts for the orders: {loot}");
             }
             if (reader >= 0) return HostCard(now) && !(Handovers.All = false);
             if (Handovers.Returned < 4 || Handovers.Sent < 3 || Handovers.Credited < 1 || GuestFire.TrialShots == 0) return false;
@@ -286,6 +306,8 @@ namespace RetubedCoop
                 shared.LooseId(m.GetComponent<Interactable>()) != 0).ToArray();
             if (loose.Length != 1 || loose[0].RoundCount() is < 2 or > 3) throw new InvalidOperationException($"Host has {loose.Length} loose magazines.");
             Debug.Log($"[Hand] PASS gun and magazine came back once. rounds={loose[0].RoundCount()} chamber={SharedItems.Chambered(gun)}");
+            if (!counted) throw new InvalidOperationException("The guest never told what it carries.");
+            if (!gun.GetComponent<SerializableObjectRoot>().ScoreableLoot) throw new InvalidOperationException("The gun came back as something else than loot.");
             HostCard(now);
             return false;
         }

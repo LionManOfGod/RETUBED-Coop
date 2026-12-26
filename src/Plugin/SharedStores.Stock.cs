@@ -33,7 +33,7 @@ namespace RetubedCoop
 
         private void RefreshStock()
         {
-            foreach (var shop in Object.FindObjectsByType<Store>(FindObjectsSortMode.None))
+            foreach (var shop in Present.All<Store>())
             {
                 if (!shop.isActiveAndEnabled || !shop.storeDef.TryGetAsset(out _)) continue;
                 RestoreParcels(shop);

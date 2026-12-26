@@ -18,6 +18,15 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.30.1 (protocol 99)
+
+| Change | Still to check |
+| --- | --- |
+| RETUBED 0.3.2 with game build v200609 | A headset raid for both players, and internet play |
+| Fewer long frames in raids, for host and guest | How smooth it feels in the headset |
+| Recorded voices go through the game's sound, voice chat follows its volume | How loud they are |
+| Loot that a guest wears or carries counts for the host's orders | A real walk out with loot |
+
 ## Version 0.30.0 (protocol 99)
 
 | Change | Still to check |

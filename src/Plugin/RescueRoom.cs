@@ -44,6 +44,7 @@ namespace RetubedCoop
                 ?? throw new MissingMemberException("Missing trapped NPC layout state machine.");
             patch.Patch(AccessTools.Method(state,"MoveNext"),
                 transpiler:new HarmonyMethod(typeof(CampaignTravel),nameof(RescueLayoutRead)));
+            Jumps.Keep(patch,AccessTools.Method(state,"MoveNext"));
             if (client)
             {
                 var permit = new HarmonyMethod(typeof(FacilityDoors),nameof(FacilityDoors.PermitRelease));

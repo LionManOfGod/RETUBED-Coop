@@ -231,7 +231,7 @@ namespace RetubedCoop
             if (!hub || !guest) return false;
             if (leftAt == 0) leftAt = now;
             leaving = true;
-            Report();
+            Report(now);
             bool waiting = receipts.Count != 0 || reported.Count != 0;
             foreach (var item in mine.Keys.ToArray())
             {

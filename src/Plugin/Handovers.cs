@@ -17,7 +17,7 @@ namespace RetubedCoop
         // Pose, hand or command, velocity, spin, gift and the length of the extra state.
         internal const int HeaderSize = GiftAt + 17;
         private const long Lost = 30000;
-        private const byte Tubed = 200, Wanted = 201, Swiped = 202, KeptByGuest = 203, Far = 8; // More in Handovers.Native.cs.
+        private const byte Tubed = 200, Wanted = 201, Swiped = 202, KeptByGuest = 203, Carries = 223, Far = 8; // More in Handovers.Native.cs.
         internal const byte OwnItem = 204;
         internal static bool Scripted;
         internal static int TrialCredits;
@@ -324,6 +324,12 @@ namespace RetubedCoop
                     data[PoseSize] = 0;
                     Array.Clear(data, PoseSize + 1, 12);
                 }
+                if (!hub && data[PoseSize] == Carries)
+                {
+                    CarriedLoot.Told(owner, data, HeaderSize);
+                    session.AnswerLoan(id, LoanState.Settled);
+                    continue;
+                }
                 if (data.Length > HeaderSize && data[PoseSize] == Tubed)
                 {
                     try
@@ -487,7 +493,7 @@ namespace RetubedCoop
                     Discard(item);
                     Debug.LogWarning("[Hand] The host put this item back into the level.");
                 }
-            Report();
+            Report(now);
             Watch(player.LeftInteractionHand);
             Watch(player.RightInteractionHand);
             GatherBoth(now);
@@ -499,7 +505,9 @@ namespace RetubedCoop
 
         // Shared work orders count what this player sent up the tube.
         private readonly List<Guid> reported = new List<Guid>();
-        private void Report()
+        private long nextCarried;
+        private byte[] lastCarried; // The first report always goes, so that an old one never counts.
+        private void Report(long now)
         {
             while (tube != null && tube.Next(out var record))
             {
@@ -508,6 +516,19 @@ namespace RetubedCoop
                 data[PoseSize] = Tubed;
                 saved.CopyTo(data, HeaderSize);
                 if (data.Length <= PoseSession.MaxLoan) receipts.Enqueue((Guid.NewGuid(), data));
+            }
+            if (tube != null && now >= nextCarried)
+            {
+                nextCarried = now + 1000;
+                var loot = CarriedLoot.Pack(CarriedLoot.Mine(player));
+                if (lastCarried == null || !loot.SequenceEqual(lastCarried))
+                {
+                    lastCarried = loot;
+                    var data = new byte[HeaderSize + loot.Length];
+                    data[PoseSize] = Carries;
+                    loot.CopyTo(data, HeaderSize);
+                    if (data.Length <= PoseSession.MaxLoan) receipts.Enqueue((Guid.NewGuid(), data));
+                }
             }
             while (receipts.Count != 0 && session.Lend(receipts.Peek().Id, receipts.Peek().Data)) reported.Add(receipts.Dequeue().Id);
             for (int i = reported.Count - 1; i >= 0; i--)
@@ -616,6 +637,18 @@ namespace RetubedCoop
             entry.TakenAt = 0;
             entry.Sent = Everything(item);
         }
+
+        // For trials: what keeps each thing with this guest.
+        internal string WhyKept() => string.Join("; ", mine.Where(m => m.Key).Select(m =>
+        {
+            var i = m.Key;
+            var s = i.throwable ? i.throwable.Storable : null;
+            var root = i.Root ? i.Root.GetComponent<Storable>() : null;
+            var group = i.virtualRigidbody ? i.virtualRigidbody.parent : null;
+            return $"{i.name} active={i.gameObject.activeInHierarchy} held={i.IsBeingHeldCompound}/{i.Root.IsBeingHeld} throwable={(bool)i.throwable} multi={i.throwable && i.throwable.IsMultiGrabChild} " +
+                $"body={(bool)i.Rigidbody} compound={i.IsCompoundBody} stored={s && s.IsInStorage}/{root && root.IsInStorage} harnessed={s && s.IsHarnessed}/{root && root.IsHarnessed} " +
+                $"group={(group ? group.name + "<" + (group.root ? group.root.name : "-") : "-")} declined={m.Value.Declined} loan={m.Value.Loan != Guid.Empty} loose={Loose(i)} own={IsOwn(i.gameObject)}";
+        }));
 
         private static bool Loose(Interactable item)
         {

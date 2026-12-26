@@ -27,6 +27,9 @@ namespace RetubedCoop
         private readonly Material material;
         private readonly float[,] radius = new float[Turns, Tilts], full = new float[Turns, Tilts];
         private Texture2D picture;
+        // Every name is drawn once and every head measured once.
+        private static readonly Dictionary<(string, byte, byte), (Texture2D Picture, float Wide, float Half)> pictures = new Dictionary<(string, byte, byte), (Texture2D, float, float)>();
+        private static readonly Dictionary<string, (float[,] Radius, float[,] Full, float Brim)> heads = new Dictionary<string, (float[,], float[,], float)>();
         private string name;
         private Color32 shade;
         private float wide, half, brim;
@@ -59,9 +62,31 @@ namespace RetubedCoop
             band.SetActive(false);
         }
 
+        internal static bool Measured(IEnumerable<(Renderer Piece, Matrix4x4 Into)> pieces) => heads.ContainsKey(HeadKey(pieces));
+        // Which meshes, and where on the head to the half centimetre.
+        private static string HeadKey(IEnumerable<(Renderer Piece, Matrix4x4 Into)> pieces)
+        {
+            var key = new System.Text.StringBuilder();
+            foreach (var (piece, into) in pieces)
+            {
+                key.Append(piece.GetComponent<MeshFilter>().sharedMesh.GetInstanceID());
+                for (int i = 0; i < 12; i++) key.Append(' ').Append(Mathf.RoundToInt(into[i % 3, i / 3] * 200));
+                key.Append(';');
+            }
+            return key.ToString();
+        }
         // Pieces are what is on the head, with the way into the space of the head.
         internal void Fit(IEnumerable<(Renderer Piece, Matrix4x4 Into)> pieces)
         {
+            string key = HeadKey(pieces);
+            name = null;
+            if (heads.TryGetValue(key, out var head))
+            {
+                Array.Copy(head.Radius, radius, radius.Length);
+                Array.Copy(head.Full, full, full.Length);
+                brim = head.Brim;
+                return;
+            }
             Array.Clear(radius, 0, radius.Length);
             foreach (var (piece, into) in pieces)
             {
@@ -79,6 +104,8 @@ namespace RetubedCoop
             Close();
             Array.Copy(radius, full, radius.Length);
             Trim();
+            if (heads.Count >= 200) heads.Clear();
+            heads[key] = ((float[,])radius.Clone(), (float[,])full.Clone(), brim);
             name = null;
         }
 
@@ -141,17 +168,23 @@ namespace RetubedCoop
             return Mathf.Lerp(Mathf.Lerp(radius[a, c], radius[b, c], x - (int)x), Mathf.Lerp(radius[a, c + 1], radius[b, c + 1], x - (int)x), y - c);
         }
 
-        internal void Show(Transform head, string text, Vector3 eye, Color32 color)
+        internal void Show(Transform head, string text, Vector3 eye, Color32 color, bool patient = false)
         {
             var sight = eye - head.position;
             float distance = sight.magnitude;
             if (distance < .3f) { Hide(); return; }
             if (text != name || !picture || color.r != shade.r || color.g != shade.g)
             {
+                if (patient && !pictures.ContainsKey((text, color.r, color.g)) && !Heavy.Room()) { Hide(); return; }
                 name = text;
                 shade = color;
-                if (picture) Object.Destroy(picture);
-                material.mainTexture = picture = Draw(text);
+                if (!pictures.TryGetValue((text, color.r, color.g), out var known) || !known.Picture)
+                {
+                    var drawn = Draw(text);
+                    pictures[(text, color.r, color.g)] = known = (drawn, wide, half);
+                }
+                (picture, wide, half) = known;
+                material.mainTexture = picture;
             }
             sight /= distance;
             var up = Vector3.ProjectOnPlane(Mathf.Abs(sight.y) < .98f ? Vector3.up : head.up, sight).normalized;
@@ -278,7 +311,7 @@ namespace RetubedCoop
             if (band) Object.Destroy(band);
             Object.Destroy(mesh);
             Object.Destroy(material);
-            if (picture) Object.Destroy(picture);
+
         }
     }
 }

@@ -2,6 +2,21 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.30.1, protocol 99 (2026-12-26)
+
+- For RETUBED 0.3.2 and game build v200609. **0.30.0 froze the host there** when a melee hit landed: a rewritten game method lost
+  its way out of a try block. `Jumps` keeps it.
+- **0.30.0 made enemies forget whoever they saw clearly.** `LostTargets` patched a method of a struct that returns a struct, and the
+  answer was written over the enemy's memory. The new `sight` trial stands the host in front of enemies and sends the guest
+  past them. Before, nearly none noticed. After, nearly all with a clear look did, mostly within about a second. 11 went for the guest.
+- **Long frames in a raid.** The host had one of 45 to 50 ms every second from searching the level for order givers. Now 22 to 26 ms at worst,
+  where the trial's own limit is 22 ms. A guest had up to 160 ms when a squad came near, 24 ms for each hit it took and 40 ms for
+  the first. No part of the mod took longer than 35 ms in the last run. All on one desktop PC, not in a headset.
+- **Loading a raid**: 39 s in the owner's headset raid on 0.30.0, 23 s for the same map in the lab.
+- Recordings go through the game's own voice sound, at one loudness. Voice chat follows the game's volume. Nobody has listened yet.
+- Loot that a guest wears or carries counts for the host's orders after a level. Tested up to the credit, not with a real walk out.
+- Internet play was not tried on the new game build.
+
 ## 0.30.0, protocol 99 (2026-12-25)
 
 - **The raid's card opened the campaign page as well** in 0.29.x, so the lever started a campaign level. The copied card kept

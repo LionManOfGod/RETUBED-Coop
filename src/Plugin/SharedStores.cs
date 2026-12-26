@@ -119,7 +119,7 @@ namespace RetubedCoop
             if (now >= nextSearch)
             {
                 nextSearch = now + 1000;
-                tills = Object.FindObjectsByType<StoreCheckOut>(FindObjectsSortMode.None);
+                tills = Present.All<StoreCheckOut>();
                 stock.RemoveWhere(box => !box);
                 RefreshStock();
                 foreach (var box in stock) if (box) box.UpdatePriceDisplay();

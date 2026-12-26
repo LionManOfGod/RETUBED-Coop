@@ -33,7 +33,9 @@ namespace RetubedCoop
             patch.Patch(AccessTools.Method(typeof(Store), "GetDiscountMultiplier"), transpiler: Hook(nameof(RoomLevel)));
             patch.Patch(AccessTools.Method(typeof(EconomyManager), nameof(EconomyManager.GetCurrencyCaps)), transpiler: Hook(nameof(RoomLevel)));
             // The size of the extraction container, chosen while a level loads.
-            patch.Patch(AccessTools.Method(AccessTools.FirstInner(typeof(PneumaticStation), t => t.Name.Contains("CreateContainer")), "MoveNext"), transpiler: Hook(nameof(RoomLevel)));
+            var container = AccessTools.Method(AccessTools.FirstInner(typeof(PneumaticStation), t => t.Name.Contains("CreateContainer")), "MoveNext");
+            patch.Patch(container, transpiler: Hook(nameof(RoomLevel)));
+            Jumps.Keep(patch, container);
             patch.Patch(AccessTools.PropertyGetter(typeof(InVentO), "ValidPageCount"), transpiler: Hook(nameof(RoomLevel)));
             patch.Patch(AccessTools.Method(typeof(EconomyManager), nameof(EconomyManager.AddCurrency)), transpiler: Hook(nameof(KeepFull)));
         }

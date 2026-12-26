@@ -94,6 +94,18 @@ namespace RetubedCoop
             return null;
         }
 
+        // A squad comes and goes many times in a raid. What it carries stays loaded until the raid is over.
+        private static readonly Dictionary<ItemDef, IDisposable> kept = new Dictionary<ItemDef, IDisposable>();
+        internal static void Keep(ItemDef item)
+        {
+            if (RaidMode.Active && !kept.ContainsKey(item)) kept.Add(item, item.Prefab.GetHandle());
+        }
+        internal static void Release()
+        {
+            foreach (var handle in kept.Values) handle.Dispose();
+            kept.Clear();
+        }
+
         internal sealed class Figure : IDisposable
         {
             internal Transform Root;
@@ -104,6 +116,7 @@ namespace RetubedCoop
             private readonly List<IDisposable> handles = new List<IDisposable>();
             internal GameObject Open(ItemDef item)
             {
+                Keep(item);
                 var handle = item.Prefab.GetHandle();
                 handles.Add(handle);
                 return handle.Object;

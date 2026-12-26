@@ -59,7 +59,7 @@ namespace RetubedCoop
             if (landing != null && !stationsBroken) UpdateStations();
             if (landing != null || Time.unscaledTime < nextLandingLook) return;
             nextLandingLook = Time.unscaledTime + .5f;
-            var hub = FindFirstObjectByType<HubManager>();
+            var hub = Present.First<HubManager>();
             if (!hub || hub == landingTried) return;
             landingTried = hub;
             var clock = System.Diagnostics.Stopwatch.StartNew();

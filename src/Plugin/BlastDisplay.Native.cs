@@ -23,6 +23,7 @@ namespace RetubedCoop
         private readonly List<VisualEffectDef> loading = new List<VisualEffectDef>();
         private readonly List<ObjectHandle<GameObject>> grenades = new List<ObjectHandle<GameObject>>();
         private GameObject workshop;
+        private float searchAgain;
         internal static int Natives, StandIns;
 
         // The game loads some effects only once a grenade needs them. That grenade is
@@ -67,14 +68,18 @@ namespace RetubedCoop
         {
             if (name == 0) return null;
             if (prefabs.TryGetValue(name, out var known) && known) return known;
+            // One search notes every explosion that is loaded. One that nobody knows does not repeat it at each blast.
+            if (Time.unscaledTime < searchAgain) return null;
+            searchAgain = Time.unscaledTime + 20;
             foreach (var type in payloads)
                 foreach (Component part in Resources.FindObjectsOfTypeAll(type))
                 {
                     if (part.gameObject.scene.IsValid()) continue;
                     var root = part.transform.root.gameObject;
-                    if (Name(root) == name) return prefabs[name] = root;
+                    uint found = Name(root);
+                    if (!prefabs.TryGetValue(found, out var before) || !before) prefabs[found] = root;
                 }
-            return null;
+            return prefabs.TryGetValue(name, out known) && known ? known : null;
         }
 
         private bool ShowNative(uint name, Vector3 origin)

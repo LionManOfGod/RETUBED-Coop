@@ -62,6 +62,9 @@ namespace RetubedCoop
         private readonly List<Renderer> skins = new List<Renderer>();
         private readonly MaterialPropertyBlock matrices = new MaterialPropertyBlock();
         private AudioSource voice;
+        private IPlayingSound spoken;
+        private float spokenAt;
+        private bool Sounds => voice && (GameSound.Plays(spoken) || voice.isPlaying);
         private NPCDialogBox box;
         private bool talking, waking;
         private GuideState state;
@@ -75,7 +78,7 @@ namespace RetubedCoop
         internal Func<byte, bool> Ask;
         internal GuideState State => state;
         internal bool Talking => talking && box;
-        internal string Recording => voice && voice.isPlaying && voice.clip ? voice.clip.name : null;
+        internal string Recording => Sounds && voice.clip ? voice.clip.name : null;
         internal bool Speaking => Time.unscaledTime < speakingUntil;
         internal NPCDialogBox Box => box;
         internal int StarsShown => stars.Count;
@@ -288,7 +291,11 @@ namespace RetubedCoop
             var (clip, text) = GuideVoice.Pick((GuideLine)state.Line, state.Count);
             voice.Stop();
             voice.clip = clip;
-            if (clip) voice.Play();
+            if (GameSound.Plays(spoken)) spoken.Stop();
+            spoken = GameSound.Play(clip, voice.transform);
+            spokenAt = Time.unscaledTime;
+            voice.volume = GameSound.Volume(true);
+            if (clip && spoken == null) voice.Play();
             said = text;
             // Nothing is written over his head, so a line without a recording is only a pause.
             speakingUntil = Time.unscaledTime + (clip ? clip.length : 1);
@@ -355,8 +362,8 @@ namespace RetubedCoop
         {
             if (!Speaking) return 0;
             var clip = voice.clip;
-            if (!clip || !voice.isPlaying) return clip ? 0 : .04f;
-            int from = Mathf.Clamp(voice.timeSamples, 0, Mathf.Max(0, clip.samples - window.Length));
+            if (!clip || !Sounds) return clip ? 0 : .04f;
+            int from = Mathf.Clamp(spoken != null ? (int)((Time.unscaledTime - spokenAt) * clip.frequency) : voice.timeSamples, 0, Mathf.Max(0, clip.samples - window.Length));
             if (clip.samples < window.Length || !clip.GetData(window, from)) return .04f;
             float sum = 0;
             foreach (float sample in window) sum += sample * sample;

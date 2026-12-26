@@ -26,11 +26,16 @@ namespace RetubedCoop
             {
                 var patch = new HarmonyMethod(typeof(OrderCredit), nameof(TeamCheck));
                 foreach (var type in new[] { typeof(GenericWorkOrderScript), typeof(ProcGenWorkOrderScript) })
+                {
                     hooks.Patch(AccessTools.Method(type, "OnEventTracked"), transpiler: patch);
+                    Jumps.Keep(hooks, AccessTools.Method(type, "OnEventTracked"));
+                }
                 hooks.Patch(AccessTools.Method(typeof(EventTracker), nameof(EventTracker.IsEventValid),
                     new[] { typeof(EventTracker.EventType), typeof(List<EventFilter>), typeof(object), typeof(bool), typeof(object[]) }),
                     prefix: new HarmonyMethod(typeof(OrderCredit), nameof(ActorConditions)),
                     transpiler: new HarmonyMethod(typeof(OrderCredit), nameof(ActorFilters)));
+                Jumps.Keep(hooks, AccessTools.Method(typeof(EventTracker), nameof(EventTracker.IsEventValid),
+                    new[] { typeof(EventTracker.EventType), typeof(List<EventFilter>), typeof(object), typeof(bool), typeof(object[]) }));
             }
             catch { Dispose(); throw; }
         }
@@ -58,6 +63,7 @@ namespace RetubedCoop
             TrackActor(tracker,squad != null && squad.TryGetValue(player,out var actor) ? actor : null,kind,source,data);
         }
 
+        internal static int Counted;
         internal static void TrackActor(EventTracker tracker,RemoteTarget actor,EventTracker.EventType kind,
             object source,object[] data,
             UnityEngine.Events.UnityAction<EventTracker.EventType,object,object[]> isolatedTrial = null)
@@ -70,7 +76,7 @@ namespace RetubedCoop
             {
                 if (data.Length == 0) data = new object[0];
                 dispatch = (kind,data,actor);
-                if (isolatedTrial == null) tracker.Track(kind,source,data);
+                if (isolatedTrial == null) { tracker.Track(kind,source,data); Counted++; }
                 else isolatedTrial(kind,source,data);
             }
             finally { dispatch = previous; }
@@ -162,6 +168,14 @@ namespace RetubedCoop
                 yield return op;
             }
             if (replaced != 1) throw new InvalidOperationException("Unrecognized work order kill check.");
+        }
+
+        // The same pair for loot that a guest walked out with.
+        internal static void CarriedOut(ulong player, ItemDef item)
+        {
+            object[] payload = { item };
+            TrackGuest(player,EventTracker.EventType.FacilityItemExtractedViaTube, Singleton<Facility>.I, payload);
+            TrackGuest(player,EventTracker.EventType.FacilityItemExtracted, Singleton<Facility>.I, payload);
         }
 
         // Match Facility.ExtractLoot's pair of events for each saved object.

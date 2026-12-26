@@ -14,6 +14,11 @@ namespace RetubedCoop
     // The host resolves its own NPC for discovery and assignment requests.
     internal sealed partial class OrderGreetings : IDisposable
     {
+        // The game keeps a list of its own. Searching the level for them took 40 ms of a raid, every second.
+        private static readonly AccessTools.FieldRef<List<Conversation>> all =
+            AccessTools.StaticFieldRefAccess<List<Conversation>>(AccessTools.Field(typeof(Conversation),"all"));
+        private static Conversation[] Everyone() => all().Where(c => c).ToArray();
+
         private static readonly AccessTools.FieldRef<Conversation,float> Radius =
             AccessTools.FieldRefAccess<Conversation,float>("interactRadius");
         private readonly PoseSession session;
@@ -77,7 +82,7 @@ namespace RetubedCoop
         private bool Receive(ulong id,string identity,PoseFrame frame)
         {
             if (!targets.TryGetValue(id,out var actor) || !actor.Active || !tracker) return false;
-            foreach (var c in Object.FindObjectsByType<Conversation>(FindObjectsSortMode.None))
+            foreach (var c in Everyone())
             {
                 if (!Available(c) || c.npc.identity.RefId != identity || !Near(c,frame.Head)) continue;
                 contacts[id] = c;

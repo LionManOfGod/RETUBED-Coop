@@ -40,7 +40,7 @@ namespace RetubedCoop
                         var c = part.AddComponent<CapsuleCollider>(); c.center = capsule.center; c.radius = capsule.radius;
                         c.height = capsule.height; c.direction = capsule.direction; copy = c; break;
                     case MeshCollider mesh when mesh.sharedMesh && mesh.convex:
-                        var m = part.AddComponent<MeshCollider>(); m.sharedMesh = mesh.sharedMesh; m.convex = true; copy = m; break;
+                        var m = part.AddComponent<MeshCollider>(); m.convex = true; m.cookingOptions = mesh.cookingOptions; m.sharedMesh = mesh.sharedMesh; copy = m; break;
                     default: Destroy(part); continue;
                 }
                 // Found by the hand's ray, felt by nothing.

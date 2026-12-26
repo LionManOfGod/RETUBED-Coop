@@ -29,8 +29,8 @@ namespace RetubedCoop
         {
             if (now < nextWeather) return;
             nextWeather = now + 2000;
-            if (!gravity) gravity = Object.FindFirstObjectByType<GravityStormWeather>();
-            if (!clock) clock = Object.FindFirstObjectByType<TimeStormWeather>();
+            if (!gravity) gravity = Present.First<GravityStormWeather>();
+            if (!clock) clock = Present.First<TimeStormWeather>();
         }
 
         private static float Weight(Volume volume) => volume ? Mathf.Clamp01(volume.weight) : 0;

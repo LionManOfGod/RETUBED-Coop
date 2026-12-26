@@ -97,7 +97,7 @@ namespace RetubedCoop
             sound.minDistance = 3;
             sound.maxDistance = 65;
             sound.rolloffMode = AudioRolloffMode.Linear;
-            sound.volume = .55f;
+            sound.volume = .55f * GameSound.Volume(false);
             var burst = new Burst { Sparks = sparks, Sound = sound };
             pool.Add(burst);
             return burst;

@@ -389,6 +389,7 @@ namespace RetubedCoop
                 bool fresh = false;
                 if (!views.TryGetValue(entry.Key, out var view))
                 {
+                    if (!Heavy.Room()) continue;
                     view = new EnemyView(items, entry.Value.InitialShots, entry.Key);
                     views.Add(entry.Key, view);
                     fresh = true;

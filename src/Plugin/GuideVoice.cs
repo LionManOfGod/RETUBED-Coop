@@ -49,6 +49,7 @@ namespace RetubedCoop
         internal static AudioClip Clip(string name, byte[] data)
         {
             var (samples, rate) = Decode(data);
+            Loudness.Level(samples, rate);
             var clip = AudioClip.Create(name, samples.Length, 1, rate, false);
             clip.SetData(samples, 0);
             return clip;

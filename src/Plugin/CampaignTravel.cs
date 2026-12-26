@@ -646,6 +646,7 @@ namespace RetubedCoop
             {
                 ending = true;
                 network.NextRaid = PoseSession.RaidSquads.Off;
+                CarriedLoot.Leave(network.Extracted && !network.Raid);
                 scoreboardAt = 0;
                 leave();
                 if (network.Extracted)
@@ -868,6 +869,7 @@ namespace RetubedCoop
                     Add(cell.edges);
                 }
             }
+            RaidMode.Hurry(false);
             if (session.Raid) Raid.Prepare();
             Doors = new FacilityDoors(Add);
             if (rescuedRole is "release" or "mixed") Doors.ArmRelease(trappedForRelease,releaseEntrances,RescueFlag());

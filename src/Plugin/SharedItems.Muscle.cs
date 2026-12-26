@@ -19,6 +19,7 @@ namespace RetubedCoop
             {
                 var route = new HarmonyMethod(typeof(SharedItems),nameof(RouteMelee));
                 muscleHooks.Patch(AccessTools.Method(typeof(MeleeWeapon),"OnCollisionEnter"),transpiler:route);
+                Jumps.Keep(muscleHooks,AccessTools.Method(typeof(MeleeWeapon),"OnCollisionEnter"));
                 muscleHooks.Patch(AccessTools.Method(typeof(MeleeWeapon),"GetBluntDamageMultiplier"),transpiler:route);
                 muscleHooks.Patch(AccessTools.Method(typeof(MeleeWeapon),nameof(MeleeWeapon.GetCutEffectivenessMultiplier)),transpiler:route);
                 muscleHooks.Patch(AccessTools.Method(typeof(MeleeWeapon),nameof(MeleeWeapon.IsBeingUsedByPlayer)),

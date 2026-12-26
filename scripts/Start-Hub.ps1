@@ -1215,7 +1215,7 @@ try {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS reload host=False items=1' -Quiet)) {
                     throw 'Missing guest stash reload confirmation.'
                 }
-                $parts = if ($env:RETUBED_COOP_TRIAL_GUN_GRID -eq '1') { 3 } elseif ($env:RETUBED_COOP_TRIAL_GUNS -eq 'handover') { 2 } else { 1 }
+                $parts = if ($env:RETUBED_COOP_TRIAL_GUN_GRID -eq '1') { 3 } elseif ($env:RETUBED_COOP_TRIAL_GUNS -eq 'handover') { 3 } else { 1 }
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch "[Orders] PASS guest tube and extraction objectives parts=$parts" -Quiet)) {
                     throw 'Guest extraction was missing native work order credit.'
                 }

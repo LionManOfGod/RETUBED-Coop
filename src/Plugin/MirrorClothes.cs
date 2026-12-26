@@ -66,7 +66,7 @@ namespace RetubedCoop
             try
             {
                 foreach (var gone in states.Keys.Where(m => !m).ToArray()) { Clear(states[gone]); states.Remove(gone); }
-                foreach (var mirror in Object.FindObjectsByType<PlayerMirrorBody>(FindObjectsSortMode.None)) Dress(mirror);
+                foreach (var mirror in Present.All<PlayerMirrorBody>()) Dress(mirror);
             }
             catch (Exception error)
             {

@@ -244,6 +244,7 @@ namespace RetubedCoop
                 if (id == 0 || !items.TryGetValue(id, out var item)) continue;
                 var handle = item.Prefab.GetHandle();
                 handles.Add(handle);
+                if (BotNumber != 0) BotGear.Keep(item);
                 // The folded shirt is another object than the one that is worn.
                 var look = BotNumber != 0 && item == GuideShirt.Item && GuideShirt.Worn ? GuideShirt.Worn : handle.Object;
                 AddSkins(look, true);
@@ -347,10 +348,10 @@ namespace RetubedCoop
                 skins[i].SetPropertyBlock(matrices);
             }
             severed = state.Severed;
-            bool snapWeapon = state.Weapon != weaponId;
-            if (state.Weapon != weaponId) ChangeWeapon(state.Weapon);
+            bool snapWeapon = state.Weapon != weaponId && (state.Weapon == 0 || Heavy.Room());
+            if (snapWeapon) ChangeWeapon(state.Weapon);
             if (weapon) PresencePlugin.Move(weapon, places[EnemySnapshot.LinkCount], snapWeapon ? 1 : blend);
-            bool snapSpare = state.Spare != spareId;
+            bool snapSpare = state.Spare != spareId && (state.Spare == 0 || Heavy.Room());
             if (snapSpare) ChangeSpare(state.Spare);
             if (spare) PresencePlugin.Move(spare, places[EnemySnapshot.LinkCount + 1], snapSpare ? 1 : blend);
             if (state.Shots != shots)

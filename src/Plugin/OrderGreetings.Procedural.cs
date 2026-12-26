@@ -82,7 +82,7 @@ namespace RetubedCoop
         internal Dictionary<string,ProceduralOffer> CaptureGenerated()
         {
             var result = new Dictionary<string,ProceduralOffer>(StringComparer.Ordinal);
-            foreach (var c in UnityEngine.Object.FindObjectsByType<Conversation>(FindObjectsSortMode.None))
+            foreach (var c in Everyone())
             {
                 if (!c.npc || !Offers(c) || !Generated(c) || string.IsNullOrEmpty(c.npc.identity.RefId)) continue;
                 var offer = HostOffer(c);

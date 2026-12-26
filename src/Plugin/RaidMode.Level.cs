@@ -130,6 +130,9 @@ namespace RetubedCoop
         // Once everything stands. Guests remove enemies again and follow the host's.
         internal void Populate(LevelLayout whole, int seed)
         {
+            PlayerView.WarmRaid();
+            // A guest would open every gun at the first bot it sees.
+            if (guest) Debug.Log($"[Bots] Knows {BotGear.Arms.Count} and {BotGear.Big.Count} guns.");
             var random = new System.Random(unchecked(seed ^ 0x424f5353));
             var rooms = BossPart.Plan.rooms.Where(r => r.instance && r != HiddenRoom && r != BossRoom && r != BossPart.Start).OrderBy(_ => random.Next()).Take(6).ToArray();
             LevelLayoutUtils.SpawnSquad(boss, patrol, LevelLayoutUtils.GetPatrolRouteThroughRooms(rooms, whole, 3, random.Next()), random.Next());
@@ -342,6 +345,7 @@ namespace RetubedCoop
             }
             // It rises toward the end.
             siren.pitch = Mathf.Lerp(1.25f, .9f, session.ExitAlarm.Remaining / (float)UnlockMs);
+            siren.volume = .5f * GameSound.Volume(false);
             if (!siren.isPlaying) siren.Play();
         }
 
@@ -369,7 +373,6 @@ namespace RetubedCoop
         private const float Far = 90, Near = 80;
         internal Func<IEnumerable<Vector3>> Players;
         private readonly HashSet<GameObject> sleeping = new HashSet<GameObject>();
-        private Storable[] things = Array.Empty<Storable>();
         private int cursor;
         private long nextList, nextActors;
         internal int Sleeping => sleeping.Count;
@@ -397,16 +400,14 @@ namespace RetubedCoop
             {
                 nextList = now + 15000;
                 sleeping.RemoveWhere(s => !s);
-                things = UnityEngine.Object.FindObjectsByType<Storable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                cursor = 0;
             }
-            for (int i = 0; i < 40 && cursor < things.Length; i++, cursor++)
+            for (int i = 0; i < 40 && cursor < LooseItems.Count; i++, cursor++)
             {
-                var thing = things[cursor];
+                var thing = LooseItems.At(cursor);
                 if (!thing || !sleeping.Contains(thing.gameObject) && (!thing.gameObject.activeInHierarchy || thing.IsInStorage || thing.GetComponentInParent<Sosig>())) continue;
                 Judge(thing.gameObject, thing.transform.position);
             }
-            if (cursor >= things.Length) cursor = 0;
+            if (cursor >= LooseItems.Count) cursor = 0;
         }
     }
 }

@@ -57,6 +57,8 @@ namespace RetubedCoop
                 prefix: Own(nameof(RollLoot), Priority.First), postfix: Own(nameof(SiftLoot), Priority.Last));
             patch.Patch(AccessTools.Method(typeof(LevelLayoutUtils.GenericLootSpawner), "GetAllLootRooms"), postfix: Own(nameof(StockHotRoom)));
             patch.Patch(AccessTools.Method(typeof(SecuritySystem), nameof(SecuritySystem.Alert)), prefix: Own(nameof(ChooseResponders)));
+            // A raid loads without it, only slower.
+            try { LightPoints.Open(patch); } catch (Exception error) { Debug.LogWarning("[Raid] Light points load one by one: " + error.Message); }
             patch.CreateClassProcessor(typeof(RaidMap.OwnMachines)).Patch();
             patch.CreateClassProcessor(typeof(RaidMap.EveryStart)).Patch();
         }
@@ -120,6 +122,8 @@ namespace RetubedCoop
         // Puts back what belongs to the game's own levels.
         private void Leave()
         {
+            Hurry(false);
+            BotGear.Release();
             restore?.Invoke();
             restore = null;
             map = null;
@@ -139,6 +143,14 @@ namespace RetubedCoop
         {
             var random = new System.Random(unchecked(seed ^ 0x52414944));
             return new[] { random.Next(2) == 0 ? 0 : 6, random.Next(2) + 1, random.Next(2) + 3 };
+        }
+
+        // The screen is black while a raid is built, so loading may take more of each frame.
+        private static ThreadPriority? usualLoading;
+        internal static void Hurry(bool on)
+        {
+            if (on) { usualLoading ??= Application.backgroundLoadingPriority; Application.backgroundLoadingPriority = ThreadPriority.High; }
+            else if (usualLoading.HasValue) { Application.backgroundLoadingPriority = usualLoading.Value; usualLoading = null; }
         }
 
         private static void Begin()
@@ -165,6 +177,7 @@ namespace RetubedCoop
             raid.loot = new RaidLoot();
             foreach (var part in raid.map.Parts) raid.loot.Add(part.Level.lootTable.GetAsset());
             raid.WeakenVests();
+            Hurry(true);
             Debug.Log($"[Raid] Seed {Facility.Run.seed}: {string.Join(", ", raid.map.Parts.Select(p => p.Name))}. Squad {raid.session.OwnSquad}.");
         }
 

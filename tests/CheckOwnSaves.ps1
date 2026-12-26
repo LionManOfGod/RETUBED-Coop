@@ -41,7 +41,7 @@ param(
     # The host uploads blueprints and the guest shares its own.
     [switch]$Blueprints,
     # Two enemies in a raid. One gets out alone, or dies. Both meet in the Hub again.
-    [ValidateSet('','exit','death','bots','rates')][string]$Raid = '',
+    [ValidateSet('','exit','death','bots','rates','cost','sight')][string]$Raid = '',
     [int]$RaidSeed,
     # Which squad comes first in a raid with bots.
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
@@ -127,6 +127,7 @@ $runs = foreach ($role in $roles) {
     if ($RealBoxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'realshop'; $Boxes = $true }
     elseif ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
     if ($Blueprints) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'blueprints' }
+    if ($env:RETUBED_COOP_TRIAL_QUIET) { $info.Environment['RETUBED_COOP_TRIAL_QUIET'] = $env:RETUBED_COOP_TRIAL_QUIET }
     if ($Raid) { $info.Environment['RETUBED_COOP_TRIAL_RAID'] = $Raid; if ($RaidSeed) { $info.Environment['RETUBED_COOP_TRIAL_RAID_SEED'] = "$RaidSeed" } }
     if ($Lever) { $info.Environment['RETUBED_COOP_TRIAL_LEVER'] = $Lever }
     if ($Match) { $info.Environment['RETUBED_COOP_TRIAL_MATCH'] = $Match }
@@ -213,6 +214,8 @@ foreach ($run in $runs) {
     if ($Network) { $wanted = 'PASS solo falls back to LAN','PASS solo types a name','PASS solo makes a friend code','PASS solo hosts on Tailscale by default' }
     if ($Raid) {
         $wanted = if ($Raid -eq 'rates') { if ($run.Role -eq 'host') { 'measured the guns' } }
+        elseif ($Raid -eq 'cost') { if ($run.Role -eq 'host') { 'measured the frames' } }
+        elseif ($Raid -eq 'sight') { if ($run.Role -eq 'host') { 'measured what the enemies see' } }
         elseif ($Raid -eq 'bots') { if ($run.Role -eq 'guest') { 'entered the raid as squad','bots in their shirts','sees them shoot' } elseif ($Squad -eq 'Stalker') { 'entered the raid as squad','with guns in their hands','ambushed from behind','saw the Stalker flee' } else { 'entered the raid as squad','with guns in their hands','breach a door','was shot at','found a real' } }
         elseif ($run.Role -eq 'guest') { 'entered the raid as squad','sees who hurt their squad in red','meets the host in the reopened room' } else { 'entered the raid as squad','gets standard rounds for a small derringer only','heals slowly','and stays','is back in the Hub with the other player' }
         $lines -match '^\[(Raid|Bots)\]' | ForEach-Object { "$($run.Role): $_" }
