@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.31.3, protocol 99 (2026-12-26)
+
+- Sprint Bob 1.10.1 is inside: its fixed sensitivity is 50% instead of 100%. Its offline checks and `-Extras all -Real` passed.
+
 ## 0.31.2, protocol 99 (2026-12-26)
 
 - Sprint Bob 1.10.0 is inside: 7 m/s at most, no settings except its switch. Older saved values are ignored.

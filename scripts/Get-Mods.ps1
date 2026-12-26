@@ -9,7 +9,7 @@ $mods = @(
     @('FacilityShuffle', 'Facility_Shuffle', '1.16.0', 'FacilityShuffle.dll', '10CF33FC87AAA31C6AF77D5D573B3841804A7CABE4ED8FE5ED90EF8D7EFBB773'),
     @('HitFeedback', 'Hit_Feedback_Regen', '1.2.0', 'HitFeedback.dll', 'DF3450C5DC11FF3445CBD032C30B2C9EBCE143AC40EE14E828BC95B7AD2F39D0'),
     @('QuietFacility', 'Quiet_Facility', '1.2.1', 'QuietFacility.dll', '09A732240086A2E93DA79B15AA480BFDE7543AB1047797F5A970D99DFCDC1FC7'),
-    @('SprintBob', 'Sprint_Bob', '1.10.0', 'SprintBob.dll', 'A3DEAB0374B4820E9512053ADE0294AAF33E8746899770C3C48E2A476F64E197')
+    @('SprintBob', 'Sprint_Bob', '1.10.1', 'SprintBob.dll', 'BA6B6DACFA024E0419FA057D4E49CDD26A6BEAAC9E5089676B6128C40206119F')
 )
 foreach ($mod in $mods) {
     $repo, $name, $version, $file, $hash = $mod
