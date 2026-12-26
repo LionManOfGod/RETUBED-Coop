@@ -42,7 +42,7 @@ param(
     [switch]$Blueprints,
     # rescue: shopkeepers the guest still needs are in the raid. runs: they and the squads are in every level.
     # Two enemies in a raid. One gets out alone, or dies. Both meet in the Hub again.
-    [ValidateSet('','exit','death','bots','rates','cost','sight','rescue','runs','solo','goals','sounds','trio','triohub','timmys')][string]$Raid = '',
+    [ValidateSet('','exit','death','bots','rates','cost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','timmys')][string]$Raid = '',
     [int]$RaidSeed,
     # Which squad comes first in a raid with bots.
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
@@ -236,6 +236,7 @@ foreach ($run in $runs) {
             elseif ($run.Role -eq 'guest') { 'sees the other guest move evenly','muted only the other guest','saw its own hits on an enemy at once','handed the gun to the other guest','was shot with the gun it gave away','was not hurt with friendly fire off','was punched by the other guest','was woken by the other guest','blew the other guest up','leaves with the gun in hand' }
             else { 'sees the other guest move evenly','muted only the other guest','was shot while running','took the other guest''s gun','woke the other guest','was blown up by the other guest''s grenade','took the gun of the one who left' }
         }
+        elseif ($Raid -eq 'trioraid') { 'entered the raid with','meets both others in the Hub again'; if ($run.Role -eq 'host') { 'nobody their own squad','sees the friend get out' } }
         elseif ($Raid -eq 'triohub') { if ($run.Role -eq 'host') { 'gave one item to one of two guests','sold one upgrade to two guests' } else { 'took an item out of the other guest''s stash','has its own things back','at level' } }
         elseif ($Raid -eq 'timmys') { if ($run.Role -eq 'host') { 'fire and reload','pick up his gun again','with the rounds that were left' } else { 'sees all four guns' } }
         elseif ($Raid -eq 'goals') { if ($run.Role -eq 'host') { 'saw every squad do what it is after' } }

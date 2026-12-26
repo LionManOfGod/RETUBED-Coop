@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.34.1, protocol 99 (2026-12-26)
+
+- **Whoever is out of a raid early waits in the Hub until it ends.** Before, the shops gave up on the host after 20 seconds and closed the
+  connection with "Lost the host shop board". Two-player trials missed it, because their host leaves within seconds.
+- `-Raid trioraid`, three games, 35 ms and 1 % loss: host and one guest as a pair, the other guest 98 m away as their enemy. Name colors, no
+  harm inside a squad, red after a hit, the enemy dies and waits 35 s and more in the Hub, the friend leaves, then the host, all three meet again.
+- Not tried: two guests in one squad against the host, and a raid with four.
+
 ## 0.34.0, protocol 99 (2026-12-26)
 
 Three desktop games on one PC with 35 ms, 10 ms jitter and 1 % loss. No headset.

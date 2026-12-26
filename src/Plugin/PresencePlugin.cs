@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.34.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.34.1")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -508,6 +508,7 @@ namespace RetubedCoop
             if (menu && !guest)
                 discovery = new HubDiscovery(address, RoomFingerprint(), roomCode, key, privateRoom, null, internet ? EpicNet.Link(true, true) : null);
             deadline = now + (waitingForRaid ? RaidWaitMs : 120000);
+            session.WaitsForRaid = guest && waitingForRaid;
             if (waitingForRaid) message = "Your raid is still going. You rejoin when it ends.";
             waitingForRaid = false;
             Logger.LogInfo(successfulReturn ? "Reopened co-op Hub after extraction." : "Reopened co-op Hub after squad wipe.");

@@ -79,12 +79,15 @@ namespace RetubedCoop
             menuBoard = new MenuBoardWatch();
         }
 
+        internal bool WaitsForRaid { get; set; }
+
         internal bool MenuBoardReady(long now)
         {
             if (menuBoard == null || !CampaignEnabled || CampaignSeed.HasValue || Returning || HubClosed)
                 throw new InvalidOperationException("Guest Hub closed during shop synchronization.");
             // The host answers from a loading screen or a scoreboard. There is no shop to show yet.
-            if (host != null && tracks.Count == 0 && Joining == JoinAnswer.Loading && now - JoiningAt < 5000) menuBoard.Wait(now);
+            // Somebody who left a raid early hears nothing until the last player is out.
+            if (host != null && tracks.Count == 0 && (WaitsForRaid || Joining == JoinAnswer.Loading && now - JoiningAt < 5000)) menuBoard.Wait(now);
             return menuBoard.Ready(now,tracks.ContainsKey(menuBoard.Owner));
         }
 
