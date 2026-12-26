@@ -5094,5 +5094,421 @@
   "text": "RAAAH! NOT ENOUGH!",
   "by": "",
   "seconds": 2.3
+ },
+ {
+  "who": "magpie-1",
+  "event": "pain",
+  "file": "magpie-1/pain-c818213354.wav",
+  "text": "That's coming out of your pocket!",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "magpie-1",
+  "event": "pain",
+  "file": "magpie-1/pain-fc45099450.wav",
+  "text": "Do you know what I'm worth?",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "magpie-1",
+  "event": "pain",
+  "file": "magpie-1/pain-ae9d9c617b.wav",
+  "text": "(a gasp, like seeing a big bill)",
+  "by": "",
+  "seconds": 0.7
+ },
+ {
+  "who": "magpie-1",
+  "event": "pain",
+  "file": "magpie-1/pain-5cf2dfe582.wav",
+  "text": "You'll get a bill for that!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "magpie-1",
+  "event": "pain",
+  "file": "magpie-1/pain-a40365c55d.wav",
+  "text": "Not the gold tooth!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "magpie-1",
+  "event": "pain",
+  "file": "magpie-1/pain-95307a6e18.wav",
+  "text": "Ow! Ten coins for that!",
+  "by": "",
+  "seconds": 3.5
+ },
+ {
+  "who": "magpie-1",
+  "event": "death",
+  "file": "magpie-1/death-58b8b6f25a.wav",
+  "text": "Bury me... with the money...",
+  "by": "",
+  "seconds": 3.7
+ },
+ {
+  "who": "magpie-1",
+  "event": "death",
+  "file": "magpie-1/death-91da88eb7b.wav",
+  "text": "My boat... I never bought... my boat...",
+  "by": "",
+  "seconds": 4.6
+ },
+ {
+  "who": "magpie-1",
+  "event": "death",
+  "file": "magpie-1/death-f2d00cc91b.wav",
+  "text": "Did we... at least... make a profit?",
+  "by": "",
+  "seconds": 5.0
+ },
+ {
+  "who": "magpie-1",
+  "event": "spotted",
+  "file": "magpie-1/spotted-54f37b0ab9.wav",
+  "text": "Ooh! A walking wallet!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "magpie-1",
+  "event": "spotted",
+  "file": "magpie-1/spotted-785200d288.wav",
+  "text": "Customer! Customer!",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "magpie-1",
+  "event": "spotted",
+  "file": "magpie-1/spotted-63e5a741cf.wav",
+  "text": "Those boots are worth a fortune!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "magpie-1",
+  "event": "fight",
+  "file": "magpie-1/fight-d237cc9719.wav",
+  "text": "Not the helmet, I can sell that!",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "magpie-1",
+  "event": "fight",
+  "file": "magpie-1/fight-5a67683e61.wav",
+  "text": "Your money AND your life!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "magpie-1",
+  "event": "fight",
+  "file": "magpie-1/fight-1da2eae2b7.wav",
+  "text": "Think of the boat!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "magpie-1",
+  "event": "fight",
+  "file": "magpie-1/fight-cdee6ef314.wav",
+  "text": "Every bullet costs me money!",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "magpie-1",
+  "event": "fight",
+  "file": "magpie-1/fight-69b298accc.wav",
+  "text": "Hand over the watch!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "magpie-1",
+  "event": "friend-down",
+  "file": "magpie-1/friend-down-05b0814ba5.wav",
+  "text": "I'll look after his share!",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "magpie-1",
+  "event": "friend-down",
+  "file": "magpie-1/friend-down-1a8c011b5c.wav",
+  "text": "He owed me twenty!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "magpie-1",
+  "event": "friend-down",
+  "file": "magpie-1/friend-down-a398062bb9.wav",
+  "text": "A hundred percent for me? Oh. Oh no.",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "magpie-1",
+  "event": "run",
+  "file": "magpie-1/run-d498784e3e.wav",
+  "text": "Save the money! Then me!",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "magpie-1",
+  "event": "run",
+  "file": "magpie-1/run-09f9ce2c13.wav",
+  "text": "I can't spend it if I'm dead!",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "magpie-1",
+  "event": "run",
+  "file": "magpie-1/run-23b28dbc01.wav",
+  "text": "Sale's over! Shop's closed!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "magpie-1",
+  "event": "run",
+  "file": "magpie-1/run-5e0a7f7c2f.wav",
+  "text": "Not my pockets! They're full!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "magpie-1",
+  "event": "wander",
+  "file": "magpie-1/wander-0376925d2b.wav",
+  "text": "Two more rooms and I can buy the boat.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "magpie-1",
+  "event": "wander",
+  "file": "magpie-1/wander-e105b5a2ed.wav",
+  "text": "I counted the money again. It's still not enough.",
+  "by": "",
+  "seconds": 5.2
+ },
+ {
+  "who": "magpie-1",
+  "event": "wander",
+  "file": "magpie-1/wander-8ef0eb9195.wav",
+  "text": "How much for that lamp, do you think?",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "magpie-1",
+  "event": "wander",
+  "file": "magpie-1/wander-a6a89cf0de.wav",
+  "text": "You carry it, I'll own it. That's teamwork.",
+  "by": "",
+  "seconds": 6.0
+ },
+ {
+  "who": "magpie-1",
+  "event": "stunned",
+  "file": "magpie-1/stunned-a261bc69c9.wav",
+  "text": "Forty, sixty... a hundred and banana...",
+  "by": "",
+  "seconds": 3.7
+ },
+ {
+  "who": "magpie-1",
+  "event": "stunned",
+  "file": "magpie-1/stunned-14391709ef.wav",
+  "text": "Who's holding my wallet?",
+  "by": "",
+  "seconds": 4.2
+ },
+ {
+  "who": "magpie-1",
+  "event": "broken",
+  "file": "magpie-1/broken-1a4c528296.wav",
+  "text": "That was my counting side!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "magpie-1",
+  "event": "broken",
+  "file": "magpie-1/broken-1dba43f160.wav",
+  "text": "I'll sell you that piece!",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "magpie-1",
+  "event": "cut",
+  "file": "magpie-1/cut-fd3e3534b7.wav",
+  "text": "Nice knife! How much?",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "magpie-1",
+  "event": "cut",
+  "file": "magpie-1/cut-3a9b5a09e8.wav",
+  "text": "It's in me, so it's mine!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "magpie-1",
+  "event": "suppressed",
+  "file": "magpie-1/suppressed-6ad85a8e9a.wav",
+  "text": "Careful! That wall's worth money!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "magpie-1",
+  "event": "suppressed",
+  "file": "magpie-1/suppressed-c855b9a842.wav",
+  "text": "You can't afford to hit me!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "magpie-1",
+  "event": "suppressed",
+  "file": "magpie-1/suppressed-7cb82e761d.wav",
+  "text": "Keep shooting, I'll sell the shells!",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "magpie-1",
+  "event": "reload",
+  "file": "magpie-1/reload-0b6ede8e66.wav",
+  "text": "Empty! There goes my profit!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "magpie-1",
+  "event": "reload",
+  "file": "magpie-1/reload-0081071956.wav",
+  "text": "Another mag? They cost a fortune!",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "magpie-1",
+  "event": "reload",
+  "file": "magpie-1/reload-5dfd9c63bc.wav",
+  "text": "Empty gun, empty wallet!",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "magpie-1",
+  "event": "lost-gun",
+  "file": "magpie-1/lost-gun-f8f3f9ad98.wav",
+  "text": "I hadn't finished paying for that!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "magpie-1",
+  "event": "lost-gun",
+  "file": "magpie-1/lost-gun-d367a62bab.wav",
+  "text": "Finder's fee! Finder's fee!",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "magpie-1",
+  "event": "got-one",
+  "file": "magpie-1/got-one-18e7561683.wav",
+  "text": "Ka-ching!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "magpie-1",
+  "event": "got-one",
+  "file": "magpie-1/got-one-345c298aa6.wav",
+  "text": "Everything he's got is half price!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "magpie-1",
+  "event": "door",
+  "file": "magpie-1/door-ff69a36440.wav",
+  "text": "I can smell gold behind this one.",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "magpie-1",
+  "event": "door",
+  "file": "magpie-1/door-772348216e.wav",
+  "text": "Locked doors mean good stuff. Get ready.",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "magpie-1",
+  "event": "noise",
+  "file": "magpie-1/noise-64d32fdc40.wav",
+  "text": "Something's rattling! It'd better be coins!",
+  "by": "",
+  "seconds": 2.0
+ },
+ {
+  "who": "magpie-1",
+  "event": "noise",
+  "file": "magpie-1/noise-1af8be3d7a.wav",
+  "text": "Hands off my treasure, whoever you are!",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "magpie-1",
+  "event": "breach",
+  "file": "magpie-1/breach-41f33dbbb8.wav",
+  "text": "Mine! Mine! All mine!",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "magpie-1",
+  "event": "breach",
+  "file": "magpie-1/breach-31954cd342.wav",
+  "text": "Open for business!",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "magpie-1",
+  "event": "clear",
+  "file": "magpie-1/clear-9f3cafb615.wav",
+  "text": "No people. Just prices.",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "magpie-1",
+  "event": "clear",
+  "file": "magpie-1/clear-fb131efd3d.wav",
+  "text": "All ours! Well, all mine.",
+  "by": "",
+  "seconds": 2.7
  }
 ]
