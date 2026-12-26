@@ -5,7 +5,7 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
 ## 0.31.5, protocol 99 (2026-12-26)
 
 - **Guests can pick up hats and packs that lie on the floor.** The host looked from the guest's head to the item's origin, which lies
-  below the floor for some of them, and refused. In two real sessions that was 28 refused pulls from about a meter. Now the middle or
+  below the floor for some of them, and refused. In two real sessions that was 27 refused pulls from about a meter. Now the middle or
   top of the item's body counts too. In the trial a hard hat and a sling pack failed the old check, depending on how they fell, and passed the new one.
 - **A shopkeeper who dies in the Hub no longer ends the room.** The shops stay shut until the Hub loads again. This ended a real session on 0.29.1.
 - One error from something that just vanished no longer ends the session. Lasting errors and the mod's own checks still do. Not provoked in the game.
