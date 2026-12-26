@@ -125,6 +125,7 @@ namespace RetubedCoop
             FindCaptive();
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
+            Hush.Start(patch, guest);
             if (guest) session.DoorsReceived += Apply;
             else session.DoorPressed += Handle;
         }
@@ -247,6 +248,7 @@ namespace RetubedCoop
                 byte value = flags[i] = packet[offset + i];
                 bool locked = (value & 2) != 0;
                 if (door.CanLock && locked != door.IsLocked) door.SetLocked(locked);
+                Hush.Set(door, (value & 4) != 0);
                 door.SetOpen((value & 1) != 0);
             }
         }
@@ -259,10 +261,11 @@ namespace RetubedCoop
             if (!guest && now >= nextSend)
             {
                 nextSend = now + 100;
+                Hush.Tick();
                 for (int i = 0; i < entries.Length; i++)
                 {
                     var door = entries[i].Door;
-                    if (door) flags[i] = (byte)((door.IsNotOpen ? 0 : 1) | (door.IsLocked ? 2 : 0));
+                    if (door) flags[i] = (byte)((door.IsNotOpen ? 0 : 1) | (door.IsLocked ? 2 : 0) | (Hush.Is(door) ? 4 : 0));
                 }
                 session.PublishDoors(flags, CaptureLocks(), CaptiveState());
                 PublishReaders();
@@ -390,6 +393,7 @@ namespace RetubedCoop
             StopReaders();
             StopLocks();
             patch.UnpatchSelf();
+            Hush.Clear();
             session = null;
         }
     }

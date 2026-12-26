@@ -100,6 +100,12 @@ Fear is how many seconds he runs after a hit. Health is the same for all.
 | Magpie 2, nervous | 8 | 2 | 6 | 7 | 3 | 2 | 1 | 7 | vz. 61, Sterling Mk7 | Gray cap, food bag |
 | Stalker | 8 | 5 | 9 | 8 | 8 | 3 | 6 | 0 | vz. 61, vz. 68, Sterling Mk5 | Gray cap, short rifle bag |
 
+### The Stalker is silent
+
+Nobody hears his steps (the owner 2026-12-25). The doors he opens are silent too: the button, the motor, and when they close by
+themselves. Once somebody else uses such a door, it sounds again. His shots and his voice are heard as before.
+The host marks a quiet door with a third flag in message 10, so the network protocol is 98.
+
 ### Timmies
 
 Decided by the owner:

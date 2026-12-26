@@ -35,7 +35,8 @@ namespace RetubedCoop
             if (hopAt < 1) return;
             hopAt %= 1;
             Steps++;
-            Footfall.Play(bones[0].position, effortSum / strides);
+            if (BotNumber != 0 && RaidBots.StyleOf(BotKind).Silent) Hush.Steps++;
+            else Footfall.Play(bones[0].position, effortSum / strides);
             effortSum = strides = 0;
         }
     }

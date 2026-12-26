@@ -694,7 +694,7 @@ static partial class Program
         guest.DoorsReceived += (buffer, offset, count, captives) =>
         {
             Check(captives.Known == 0 && captives.Freed == 0 && captives.Leaving == 0 && !captives.Canned.HasValue &&
-                count == 8 && buffer[offset + 7] == 3, "door open and locked flags");
+                count == 8 && buffer[offset + 7] == 7, "door open, locked and quiet flags");
             states++;
         };
         Check(!host.PressDoor(7, 5900) && !guest.PressDoor(PoseSession.MaxDoors, 5900) &&
@@ -768,9 +768,9 @@ static partial class Program
         var locks = new uint[PoseSession.MaxCoinLocks];
         locks[0] = 25;
         locks[locks.Length-1] = 0x80000032u;
-        host.PublishDoors(new byte[] { 0, 0, 0, 0, 0, 0, 0, 3 }, locks);
+        host.PublishDoors(new byte[] { 0, 0, 0, 0, 0, 0, 0, 7 }, locks);
         host.PublishDoors(new byte[0], new uint[PoseSession.MaxCoinLocks+1]);
-        host.PublishDoors(new byte[] { 4 });
+        host.PublishDoors(new byte[] { 8 });
         Thread.Sleep(20);
         host.Pump(5910);
         guest.Pump(5990);

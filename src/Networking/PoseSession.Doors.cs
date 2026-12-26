@@ -96,7 +96,7 @@ namespace RetubedCoop
                 if (!captives.Valid(Sandbox ? 0u : RoomEligibility)) return false;
                 if (receivedDoors && unchecked((int)(sequence - doorSequence)) <= 0)
                     return false;
-                for (int i = 0; i < count; i++) if (incoming[DoorHeader + i] > 3) return false;
+                for (int i = 0; i < count; i++) if (incoming[DoorHeader + i] > 7) return false;
                 receivedDoors = true;
                 doorSequence = sequence;
                 DoorsReceived?.Invoke(incoming, DoorHeader, (int)count, captives);

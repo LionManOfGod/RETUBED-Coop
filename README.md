@@ -1330,6 +1330,7 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
   - *Breakers*: three. Straight through the door together.
   - *Magpies*: two. Nervous, and hard to pin down.
   - *Stalker*: alone. Follows you out of sight, strikes from behind and runs when you look at it.
+    Its steps and the doors it opens make no sound.
 - **Name tags** — Orange for enemies, red for whoever hurt your squad in the last two minutes.
 - **Limits** — Up to four players. If the host quits, the raid ends. Bots do not loot or use exits yet. So far raids have only
   been tested on a desktop with two copies of the game.

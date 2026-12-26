@@ -320,7 +320,7 @@ static partial class Program
             Frame10(5,0x301,false); // a reserved bit
             Frame10(5,0x10300,false); // one coin lock too many
             Frame10(5,0x300,false,address:hub);
-            Frame10(5,0x300,false,end:4);
+            Frame10(5,0x300,false,end:8);
             Frame10(5,0x300,false,trim:4);
             Check(state.Canned==false,"malformed release does not replace trapped actor");
             Frame10(5,0x300,true); // skipped first release, same sequence as rejected datagrams

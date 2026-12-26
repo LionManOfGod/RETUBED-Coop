@@ -22,6 +22,8 @@ namespace RetubedCoop
             // Seconds at a closed door, and between two who go in.
             internal float Door, Gap;
             internal bool Quiet, Skittish;
+            // Nobody hears his steps or the doors he opens.
+            internal bool Silent;
             // One for each member.
             internal Temper[] Each;
         }
@@ -111,7 +113,7 @@ namespace RetubedCoop
                         { Guns = new[] { "Vz61Skorpion", "SterlingMk7" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", "SosigBackpack_FoodBag" } },
                 } },
             new Style { Name = "Stalker", Shirt = "", Least = 1, Most = 1, Door = .3f, Gap = .3f,
-                Quiet = true,
+                Quiet = true, Silent = true,
                 Each = new[]
                 {
                     // Quiet, quick and patient. He hears and sees you first, but he cannot take much.

@@ -22,7 +22,8 @@ namespace RetubedCoop
             if (Hop != null) return true;
             if (Time.unscaledTime < askAt) return false;
             askAt = Time.unscaledTime + 2;
-            var body = Resources.FindObjectsOfTypeAll<SosigBody>().FirstOrDefault(b => b);
+            // The Stalker has no footstep.
+            var body = Resources.FindObjectsOfTypeAll<SosigBody>().FirstOrDefault(b => b && !((EventReference)AccessTools.Field(typeof(SosigBody), "footstepSound").GetValue(b)).IsNull);
             if (!body) return false;
             object Of(string name) => AccessTools.Field(typeof(SosigBody), name).GetValue(body);
             AnimationCurve Copy(string name)

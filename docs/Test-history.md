@@ -2,7 +2,7 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
-## After 0.28.0, not released yet, protocol 97 (2026-12-25)
+## After 0.28.0, not released yet, protocol 98 (2026-12-25)
 
 - **Joining a running level was broken from 0.20.0 to 0.28.0.** Messages travel in bundles since 0.20.0. The host refused a
   bundle from anybody still in the Hub's room, so it never saw the question to join. The unit test did not bundle and missed it.
@@ -11,8 +11,10 @@ Use the [current work list](Remaining-work.md) for open issues. Each entry descr
   Only 1 of 5 wounds survived the first sending. The second one now follows after 5 s instead of 15 s; not run in the game since.
 - A raid against each of the five squads passed in 227 to 237 s, every bot with his own stats, guns and gear. The Timmies,
   Magpie 2, Breaker 2 and the Stalker spoke with recorded lines.
+- The silent Stalker passed in 241 s. He opened two doors on his own, and the guest skipped 52 of his steps and 10 door sounds.
+  A door that somebody else used afterwards sounded again.
 - Unit tests: 196 passed.
-- Not tested: a headset, two PCs, the voices of Warden 2, Warden 3 and Breaker 1 in a raid.
+- Not tested: a headset, two PCs, how the silence is to the ear, the voices of Warden 2, Warden 3 and Breaker 1 in a raid.
 
 ## 0.28.0, protocol 97 (2026-12-25)
 

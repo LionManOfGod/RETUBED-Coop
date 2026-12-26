@@ -43,6 +43,7 @@ namespace RetubedCoop
             internal SosigStatsProfile Stats;
             internal bool Alive => Body && !Body.Dead;
             internal string Name => NameOf(KindNumber, Number);
+            internal bool Sneaks => styles[KindNumber].Silent;
             // Number in the squad, then who was hurt lately, one bit for each squad.
             internal uint Look
             {
@@ -156,6 +157,8 @@ namespace RetubedCoop
                 else Debug.LogWarning("[Bots] Cannot wear " + name);
             }
             foreach (string piece in bot.Temper.Wears) Wear(piece);
+            // The game plays nothing for a sound without a name.
+            if (style.Silent) AccessTools.Field(typeof(SosigBody), "footstepSound").SetValue(body.body, default(FMODUnity.EventReference));
 
             // Only fighting stays. Everything else comes from the squad.
             SosigBehavior fight = null;
@@ -392,6 +395,9 @@ namespace RetubedCoop
             if (bot != null) Later(.8f, bot, "got-one");
         }
 
+        internal Door TrialDoor(Vector3 from) => doors.Select(d => d.Door).Where(d => d && d.IsNotOpen && d.IsFullyClosed && !d.IsLocked && d.CanLock)
+            .OrderBy(d => (d.transform.position - from).sqrMagnitude).FirstOrDefault();
+
         private bool Away(Bot bot) => !bot.Held && bot.Dropped;
 
         private void Roam(List<Bot> up, Bot leader, float now)
@@ -512,7 +518,7 @@ namespace RetubedCoop
                     // Something moved in there.
                     if (style.Skittish && !sprayed && up.Any(m => m.Body.brain.memory.lastSound.time > stepAt && Vector3.Dot(m.Body.brain.memory.lastSound.position - doorAt, through) > .5f &&
                         (m.Body.brain.memory.lastSound.position - doorAt).sqrMagnitude < 20 * 20)) { sprayed = true; Debug.Log($"[Bots] {They} heard something."); BotVoice.Say(up[random.Next(up.Count)], "noise"); To(Step.Spray); }
-                    else if (now >= openAt) { if (!door.IsOpen) door.AgentOpen(); openAt = now + style.Door * .5f * (1 + (float)random.NextDouble()); To(Step.Open); }
+                    else if (now >= openAt) { if (!door.IsOpen) Hush.Open(door, style.Silent); openAt = now + style.Door * .5f * (1 + (float)random.NextDouble()); To(Step.Open); }
                     break;
                 case Step.Spray:
                     for (int i = 0; i < up.Count; i++)

@@ -121,6 +121,8 @@ namespace RetubedCoop
         // The host turns his back until he is shot at, and then looks at the Stalker.
         private float stalkerNearest = float.MaxValue;
         private NavMeshPath stalkerWay;
+        private Door hushDoor;
+        private int hushMotors, hushButtons;
         private void StalkerTrial(long now, RaidBots bots)
         {
             stalkerWay ??= new NavMeshPath();
@@ -174,6 +176,23 @@ namespace RetubedCoop
                 RaidNeed(one.Dropped, "no gun was dropped");
                 PortGameEvents.Shot -= CountBotShot;
                 raidStep = 15;
+                Debug.Log($"[Hush] On his own: {Hush.Motors} motors, {Hush.Buttons} buttons.");
+                hushDoor = bots.TrialDoor(player.Head.position);
+                RaidNeed(hushDoor, "no closed door to try");
+                hushMotors = Hush.Motors;
+                hushButtons = Hush.Buttons;
+                Hush.Open(hushDoor, true);
+                raidAt = now;
+            }
+            else if (raidStep == 15 && now > raidAt + 3000)
+            {
+                RaidNeed(!hushDoor.IsNotOpen && Hush.Is(hushDoor) && Hush.Motors > hushMotors && Hush.Buttons > hushButtons,
+                    $"his door is not quiet: open={!hushDoor.IsNotOpen} quiet={Hush.Is(hushDoor)} motors={Hush.Motors} buttons={Hush.Buttons}");
+                // Somebody else uses it.
+                hushDoor.AgentOpen();
+                RaidNeed(!Hush.Is(hushDoor), "a door stays quiet for others");
+                RaidPass("opened a door without a sound, and it sounds again for others");
+                raidStep = 16;
                 Debug.Log("[Bots] " + bots.State);
                 VoicesHeard(3);
                 FinishAloneTrial();
@@ -219,6 +238,11 @@ namespace RetubedCoop
                 raidStep = 4;
                 RaidNeed(woundMarks > 0, $"no wounds are shown, heard of {EnemyReplication.Gashes}");
                 RaidPass($"sees wounds: {EnemyReplication.Gashes} heard, {WoundPainter.Painted} painted, {WoundPainter.Bleeding} bleeding, {woundMarks:F0} on one body");
+                if (seen.Any(b => b.BotKind == (int)RaidBots.Kind.Stalker) || Hush.Steps > 0)
+                {
+                    RaidNeed(Hush.Steps > 0 && Hush.Motors > 0, $"the Stalker is heard: silent steps={Hush.Steps} doors={Hush.Motors}");
+                    RaidPass($"did not hear {Hush.Steps} steps and {Hush.Motors} doors of the Stalker");
+                }
                 VoicesHeard(3); FinishAloneTrial(); }
         }
     }
