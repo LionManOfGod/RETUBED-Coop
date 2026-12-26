@@ -117,11 +117,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.31.0 uses network protocol 99.
+Version 0.31.1 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.31.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.31.1. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -396,12 +396,13 @@ See the [work and test plan](docs/Test-plan.md) for grouped checks and the [rema
 ### Extra mods
 
 Five more mods by LionManOfGod are inside this one. All are **off** until you turn them on in the game's
-options, on the page **Extra mods**. Restart the game after a change.
+options, on the page **Extra mods**. Restart the game after a change. Sprint Bob has its switch on its own page,
+**Sprint Bob**, and needs no restart.
 
 | Extra | What it does |
 | --- | --- |
 | [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) 1.16.0 | Shuffles the facility's maps and sets level sizes, enemies and loot |
-| [Sprint Bob](https://github.com/LionManOfGod/RETUBED-SprintBob) 1.8.2 | Bob your head to run faster |
+| [Sprint Bob](https://github.com/LionManOfGod/RETUBED-SprintBob) 1.9.0 | Bob your head to run faster. The stick does not sprint while it is on |
 | [Hit Feedback & Regen](https://github.com/LionManOfGod/RETUBED-HitFeedback) 1.2.0 | Hits sound as hard as they are, health comes back slowly |
 | [Quiet Facility](https://github.com/LionManOfGod/RETUBED-QuietFacility) 1.2.1 | Music only plays when enemies are after you |
 | [Conventional Dispenser Ammo](https://github.com/LionManOfGod/RETUBED-ConventionalDispenserAmmo) 1.1.2 | Ammo dispensers give conventional rounds |

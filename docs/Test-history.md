@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.31.1, protocol 99 (2026-12-26)
+
+- Sprint Bob 1.9.0 is inside. Its page is always in the options, with a switch that works right away. It is off for new players.
+- While it is on, clicking the stick does not sprint. Checked in the game with a pressed stick, hold and toggle: 2.5 m/s with it on, also when
+  a sprint was already running, and 4.5 m/s with it off. In a raid against strangers, where co-op takes its boost away, the stick sprints.
+- `-Extras all -Real` passed. Not tried in a headset.
+
 ## 0.31.0, protocol 99 (2026-12-26)
 
 - **Automatic updates were broken from 0.29.0 to 0.30.1.** The recordings made the plugin 76 MB, and the launcher reads none over

@@ -22,6 +22,7 @@ restart scenario uses a direct handover for normal play.
 
 | Change | Still to check |
 | --- | --- |
+| Sprint Bob replaces the stick's sprint (0.31.1) | How it feels in the headset |
 | Five extra mods inside this one | The switches by hand in the headset, and one player with a separate mod beside one with the built-in one |
 
 ## Version 0.30.1 (protocol 99)
