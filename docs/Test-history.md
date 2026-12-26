@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.29.1, protocol 98 (2026-12-25)
+
+- **The mod's menus did not bring the game's ray from 0.20.0 to 0.29.0.** The game shows it only to who looks at a screen that
+  asks for it, from less than 2.5 m. The trials clicked buttons without the ray's own switch and missed it. The trial with
+  inventories now checks that the ray comes for a screen of this mod and goes again. The owner pressed Host in the headset.
+- Open: in one run of `-Inventory` the host lost a knife that the guest had put down. The next run was stopped before that step.
+
 ## 0.29.0, protocol 98 (2026-12-25)
 
 - **Joining a running level was broken from 0.20.0 to 0.28.0.** Messages travel in bundles since 0.20.0. The host refused a

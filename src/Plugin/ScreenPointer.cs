@@ -15,6 +15,8 @@ namespace RetubedCoop
         {
             screen.gameObject.AddComponent<GraphicRaycaster>();
             screen.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>().ignoreReversedGraphics = true;
+            // The game only shows its ray to who looks at a screen that asks for it, from less than 2.5 m.
+            screen.gameObject.AddComponent<UiInteractorsVisibility>().farInteractor = true;
             return new ScreenPointer();
         }
 
@@ -54,6 +56,35 @@ namespace RetubedCoop
             int index = Time.frameCount - frame <= 3 ? clicked : -1;
             clicked = -1;
             return index;
+        }
+
+        // For trials: a screen before the player's eyes has to bring the ray, and it has to go again.
+        internal sealed class TrialRay : MonoBehaviour
+        {
+            private System.Collections.IEnumerator Start()
+            {
+                yield return new WaitForSeconds(2);
+                var player = Footlong.Singleton<Footlong.Player>.I;
+                var ray = player.UiInteractorsManager;
+                bool Shown() => ray.UIObjectsFar_Left.Concat(ray.UIObjectsFar_Right).Any(o => o && o.activeSelf);
+                bool before = Shown();
+                var screen = HubStyle.Screen("Trial screen");
+                On(screen);
+                for (float end = Time.time + 1; Time.time < end;)
+                {
+                    screen.SetPositionAndRotation(player.Head.position + player.Head.forward * 1.2f, player.Head.rotation);
+                    yield return null;
+                }
+                bool there = Shown();
+                string Way(GameObject o) { string way = ""; for (var t = o.transform; t; t = t.parent) way = $"/{t.name}{(t.gameObject.activeSelf ? "" : "(off)")}" + way; return way; }
+                foreach (var hand in new[] { ray.InteractionHandLeft, ray.InteractionHandRight })
+                    Debug.Log($"[Pointer] hand holds={hand.IsHoldingSomething} hovers={(hand.HoveringInteractable ? hand.HoveringInteractable.name : "nothing")}");
+                foreach (var o in ray.UIObjectsFar_Left.Concat(ray.UIObjectsFar_Right)) Debug.Log($"[Pointer] ray {Way(o)}");
+                Debug.Log($"[Pointer] manager on={ray.isActiveAndEnabled} screens={ray.UIHoldersFar.Count(o => o)} mine={ray.UIHoldersFar.Contains(screen.gameObject)} time={Time.timeScale} distance={Vector3.Distance(screen.position, player.Head.position):F2}");
+                Destroy(screen.gameObject);
+                yield return new WaitForSeconds(.5f);
+                Debug.Log($"[OwnTrial] {(there && Shown() == before ? "PASS" : "FAIL")} the game's ray comes for a screen of this mod: before={before} there={there} after={Shown()}");
+            }
         }
 
         // For trials: what the ray of a hand in front of this button finds, and a click on it.

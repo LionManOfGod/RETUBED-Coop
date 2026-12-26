@@ -83,6 +83,7 @@ namespace RetubedCoop
                 player.CharacterController.Motor.StableGroundLayers)) floor = hit.point;
             root = HubStyle.Screen("Hub multiplayer");
             pointer = ScreenPointer.On(root);
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INVENTORY"))) root.gameObject.AddComponent<ScreenPointer.TrialRay>();
             root.SetPositionAndRotation(floor + Vector3.up * 1.32f + Vector3.Cross(Vector3.up, forward) * 1.05f +
                 forward * .45f, Quaternion.LookRotation(-forward));
             header = Text(-1, 0, 191, 440, 50, "", 30);
