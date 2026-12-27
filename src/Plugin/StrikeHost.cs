@@ -18,6 +18,7 @@ namespace RetubedCoop
             AccessTools.FieldRefAccess<SosigBody, FMODUnity.EventReference>("cutStartSound");
         private static readonly System.Reflection.MethodInfo spray = AccessTools.Method(typeof(SosigLink), "StabVFX");
 
+        internal static int Slits;
         internal static float LastPush, LastMet, LastLean;
         internal static bool Reaches(Sosig enemy, Strike strike, TrackedPose head)
         {
@@ -42,7 +43,7 @@ namespace RetubedCoop
                 DamageSourceUtility.GetWeaponName(weapon) : "Hands";
             DamageSummary summary;
             // The blade itself is in the guest's game, so its marks are made here.
-            if (strike.Kind is StrikeKind.CutStart or StrikeKind.Cut && body.damageRenderer) body.damageRenderer.AddDamage(at, .06f, .2f, .1f, 0);
+            if (strike.Kind == StrikeKind.CutStart && body.damageRenderer) body.damageRenderer.AddDamage(at, .06f, .2f, .1f, 0);
             switch (strike.Kind)
             {
                 case StrikeKind.Blunt:
@@ -80,6 +81,15 @@ namespace RetubedCoop
                 case StrikeKind.Cut:
                     blade(link, strike.Amount, 0, velocity, normal, at, source, out summary);
                     body.DepleteMustard(strike.Amount, summary);
+                    break;
+                case StrikeKind.Slit:
+                    // The whole length of the blade, as the game paints it for the host's own.
+                    if (!body.damageRenderer || velocity.sqrMagnitude > 2 * 2) return;
+                    var from = link.transform.position + link.transform.rotation * velocity;
+                    float wide = Mathf.Clamp(strike.Push, .05f, .3f);
+                    for (int i = 0; i < Mathf.Clamp((int)strike.Amount, 1, 4); i++)
+                        body.damageRenderer.AddDamageLine(from, wide, from + link.transform.rotation * normal, wide, .2f, .1f, 0);
+                    Slits++;
                     break;
                 case StrikeKind.Sever:
                     if (!link.IsJointSevered) link.PartiallySever(strike.Amount, source);

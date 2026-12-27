@@ -42,7 +42,7 @@ param(
     [switch]$Blueprints,
     # rescue: shopkeepers the guest still needs are in the raid. runs: they and the squads are in every level.
     # Two enemies in a raid. One gets out alone, or dies. Both meet in the Hub again.
-    [ValidateSet('','exit','death','bots','rates','cost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','server','servermods','timmys')][string]$Raid = '',
+    [ValidateSet('','exit','death','walk','bots','rates','cost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','server','servermods','timmys','modes')][string]$Raid = '',
     [int]$RaidSeed,
     # Which squad comes first in a raid with bots.
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
@@ -86,6 +86,8 @@ $names = foreach ($mod in Get-ChildItem "$mods\plugins" -Directory | Where-Objec
     Copy-Item -LiteralPath $mod.FullName -Destination "$loader\plugins" -Recurse -Force
     $mod.Name
 }
+# Newer versions of other mods than the installed ones, to see that they still fit.
+if ($env:RETUBED_LAB_PLUGINS) { Copy-Item "$env:RETUBED_LAB_PLUGINS\*" "$loader\plugins" -Recurse -Force }
 $own = Join-Path $loader 'plugins\LionManOfGod-LionMan_Coop'
 New-Item -ItemType Directory -Force $own | Out-Null
 Copy-Item "$project\build\RetubedCoop.dll","$project\build\Concentus.dll","$project\build\Voices" $own -Recurse -Force
@@ -106,7 +108,7 @@ $lowest = [double]::MaxValue
 $alone = $Solo -or $GuestLeaves -or $Late
 $roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } elseif ($Late) { 'late-host','late-guest' } elseif ($Match -eq 'group' -or $Raid -match '^(trio|against|server)') { 'host','guest','third-guest' } else { 'host','guest' }
 $meet = Join-Path $lab "OwnSaves\meet-$($started.ToString('yyyyMMdd-HHmmss'))"
-if ($Raid -match '^(trio|against|homes|server)') { New-Item -ItemType Directory -Force $meet | Out-Null }
+if ($Raid -match '^(trio|against|homes|server|modes)') { New-Item -ItemType Directory -Force $meet | Out-Null }
 $runs = foreach ($role in $roles) {
     $data = Join-Path $lab "OwnSaves\$role"
     if (!$Again) {
@@ -117,12 +119,21 @@ $runs = foreach ($role in $roles) {
         if ($slot) { Copy-Item -LiteralPath $slot -Destination "$data\SaveData\Profile1" -Recurse }
         '{"ints": {"Footlong_SaveProfileIndex": 1}, "strings": {}}' | Set-Content "$data\recomp_prefs.json"
     }
+    # Mods that only one of them has.
+    $odd = $env:RETUBED_LAB_ODD_ROLE ? $env:RETUBED_LAB_ODD_ROLE : 'guest'
+    if ($env:RETUBED_LAB_GUEST_PLUGINS -and $role -eq $odd) {
+        $guestLoader = Join-Path $lab 'GuestLoader\BepInEx'
+        if (Test-Path -LiteralPath $guestLoader) { Remove-Item -LiteralPath $guestLoader -Recurse -Force }
+        New-Item -ItemType Directory -Force (Split-Path $guestLoader) | Out-Null
+        Copy-Item -LiteralPath $loader -Destination $guestLoader -Recurse
+        Copy-Item "$env:RETUBED_LAB_GUEST_PLUGINS\*" "$guestLoader\plugins" -Recurse -Force
+    }
     $logs = Join-Path $lab "OwnSaves\logs-$role"
     New-Item -ItemType Directory -Force $logs | Out-Null
     $info = [Diagnostics.ProcessStartInfo]::new((Join-Path $Root 'app\python\python.exe'))
     $info.UseShellExecute = $false
     foreach ($value in "$game\launch.py",$(if ($Raid -notlike 'server*' -or $role -ne 'host') { '--hub' }),'--desktop',$(if ($Raid -notin 'sounds','trio') { '--no-sound' }),'--','--doorstop-enabled','true',
-        '--doorstop-target-assembly',"$loader\core\BepInEx.Preloader.dll",'-recomp-userdata',$data,
+        '--doorstop-target-assembly',"$($role -eq $odd -and $guestLoader ? $guestLoader : $loader)\core\BepInEx.Preloader.dll",'-recomp-userdata',$data,
         '-screen-fullscreen','0','-screen-width','960','-screen-height','540',$(if ($env:RETUBED_BULLETS) { '-porttest-ballistics' })) { if ($value) { $info.ArgumentList.Add($value) } }
     foreach ($key in @($info.Environment.Keys)) { if ($key -like 'RETUBED_COOP_*') { [void]$info.Environment.Remove($key) } }
     $info.Environment['RETUBED_COOP_TRIAL_OWNSAVE'] = $role
@@ -139,7 +150,7 @@ $runs = foreach ($role in $roles) {
     elseif ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
     if ($Blueprints) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'blueprints' }
     if ($env:RETUBED_COOP_TRIAL_QUIET) { $info.Environment['RETUBED_COOP_TRIAL_QUIET'] = $env:RETUBED_COOP_TRIAL_QUIET }
-    if ($Raid -match '^(trio|against|homes|server)') { $info.Environment['RETUBED_COOP_TRIAL_MEET'] = $meet; if ($env:TRIO_NET) { $info.Environment['RETUBED_COOP_TRIAL_NET'] = $env:TRIO_NET } }
+    if ($Raid -match '^(trio|against|homes|server|modes)') { $info.Environment['RETUBED_COOP_TRIAL_MEET'] = $meet; if ($env:TRIO_NET) { $info.Environment['RETUBED_COOP_TRIAL_NET'] = $env:TRIO_NET } }
     if ($Raid) { $info.Environment['RETUBED_COOP_TRIAL_RAID'] = $Raid; if ($RaidSeed) { $info.Environment['RETUBED_COOP_TRIAL_RAID_SEED'] = "$RaidSeed" } }
     if ($Raid -in 'runs','solo','goals','timmys') { $info.Environment['RETUBED_COOP_TRIAL_SQUADS'] = '1' }
     if ($Lever) { $info.Environment['RETUBED_COOP_TRIAL_LEVER'] = $Lever }
@@ -238,6 +249,7 @@ foreach ($run in $runs) {
         }
         elseif ($Raid -eq 'trioraid') { 'entered the raid with','meets both others in the Hub again'; if ($run.Role -eq 'host') { 'nobody their own squad','sees the friend get out' } }
         elseif ($Raid -eq 'againsthost') { 'entered the raid with','meets both others in the Hub again'; if ($run.Role -eq 'host') { 'keeps its own resources while','lets no enemy wake a guest','resource packs to','keeps the raid going for the two guests' } }
+        elseif ($Raid -eq 'modes') { 'sees what the other one broke','plays the match that the guest asked for','is back in the Hub after the matches'; if ($run.Role -eq 'host') { 'counts what the guest shot','respawned with a gun','the guest won the match','lost survival once both' } else { 'got the next gun','respawned with a gun','won the match for everybody','follows the host''s rounds','lost survival with the host' } }
         elseif ($Raid -eq 'servermods') { if ($run.Role -eq 'host') { 'opened a room by itself','left the empty level','stopped and stays closed' } else { 'hears of the server''s mods','may not stay without','left the server''s level' } }
         elseif ($Raid -eq 'server') { if ($run.Role -eq 'host') { 'opened a room by itself','starts by itself','runs level 1 without a player','came back to the Hub after','came back from the range','came back from the raid','left the empty level','opened a new room after','stopped and stays closed' } else { 'sees only the other player','hears of the server''s mods','may not stay without','plays the level that the lever','went on from the scoreboard','is back in the Hub after','went to a range and back','is in a raid as squad','left the server''s level' } }
         elseif ($Raid -eq 'homes') { 'respawned at'; if ($run.Role -eq 'host') { 'plays on after the guest left the level','closed the room in the middle of a level' } else { 'left the room in the Hub','joined the room from','left in the middle of a level','joined the running level','after the host left' } }
@@ -246,6 +258,7 @@ foreach ($run in $runs) {
         elseif ($Raid -eq 'goals') { if ($run.Role -eq 'host') { 'saw every squad do what it is after' } }
         elseif ($Raid -eq 'solo') { if ($run.Role -eq 'host') { 'was hurt by them','played a level without a room' } else { 'left' } }
         elseif ($Raid -eq 'sight') { if ($run.Role -eq 'host') { 'measured what the enemies see' } }
+        elseif ($Raid -eq 'walk') { if ($run.Role -eq 'host') { 'entered the raid as squad','walk away from its start' } else { 'entered the raid as squad' } }
         elseif ($Raid -eq 'bots') { if ($run.Role -eq 'guest') { 'entered the raid as squad','bots in their shirts','sees them shoot' } elseif ($Squad -eq 'Stalker') { 'entered the raid as squad','with guns in their hands','ambushed from behind','saw the Stalker flee' } else { 'entered the raid as squad','with guns in their hands','breach a door','was shot at','found a real' } }
         elseif ($run.Role -eq 'guest') { 'entered the raid as squad','sees who hurt their squad in red','meets the host in the reopened room' } else { 'entered the raid as squad','gets standard rounds for a small derringer only','heals slowly','and stays','is back in the Hub with the other player' }
         $lines -match '^\[(Raid|Bots|Trio|Goal)\]' | ForEach-Object { "$($run.Role): $_" }
@@ -293,7 +306,7 @@ foreach ($run in $runs) {
         # The game lists an enemy that it does not have.
         if ($stack -match 'Parameter name: profile' -and $stack -match 'Footlong\.SosigSpawner\.SpawnAsync') { $native++; continue }
         # Who leaves a level at once is still in its first room, which waits for them to walk out.
-        if ($Raid -in 'homes','server','servermods' -and $stack -match 'Footlong\.FacilitySpawnRoom\.WaitAndGiveEquipment') { $native++; continue }
+        if ($Raid -in 'homes','server','servermods','modes' -and $stack -match 'Footlong\.FacilitySpawnRoom\.WaitAndGiveEquipment') { $native++; continue }
         # The game destroys the old hands before it drops what they hold.
         if (($Real -or $Travel -or $Late) -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
         # The same, when the old level's item goes before the hand lets go of it.

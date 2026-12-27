@@ -167,7 +167,9 @@ namespace RetubedCoop
             {
                 if (HoldTravel?.Invoke(now) == true) return true;
                 loading = true;
-                if (client) sandboxMap = SandboxMaps().Single(s => MapKey(s) == network.CampaignSeed);
+                if (client) sandboxMap = SandboxMaps().FirstOrDefault(s => MapKey(s) == network.CampaignSeed);
+                if (!sandboxMap) throw new InvalidOperationException("The host went to a map that you do not have. Install the same mods.");
+                MapMods.Arrive(network, client);
                 Debug.Log("[Sandbox] Loading " + sandboxMap.RefId);
                 leave();
                 FLSceneManager.SceneTransitionAsync(sandboxMap, sandboxMap.GameMode.KeepPlayerStateFromHub, false);

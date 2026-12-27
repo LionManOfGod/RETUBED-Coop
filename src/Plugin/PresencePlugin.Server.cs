@@ -213,12 +213,20 @@ namespace RetubedCoop
             Row(1, "rules text", () => "Host settings\nThey also work while the server runs. Players are warned 10 seconds before friendly fire changes.", null, 72);
             Row(1, "fire", () => "Friendly fire: " + (friendlyFire.Value ? "on" : "off"), () => friendlyFire.Value = !friendlyFire.Value);
             Row(1, "level", () => "Difficulty: " + serverLevel.Value.ToString().ToLowerInvariant(), () => serverLevel.Value = (ServerLevel)(((int)serverLevel.Value + 1) % 3));
-            Row(1, "bots", () => "Bot squads in normal levels: " + (RunSquads.On.Value ? "on" : "off"), () => RunSquads.On.Value = !RunSquads.On.Value);
+            Row(1, "bots", () => "Bosses in normal levels: " + (RunSquads.On.Value ? "on..." : "off..."), () => serverPage = 3);
             Row(1, "exits", () => "Better guns at the exits: " + (LevelExtras.Guns.Value ? "on" : "off"), () => LevelExtras.Guns.Value = !LevelExtras.Guns.Value);
             Row(1, "keepers", () => "Shopkeepers always in their levels: " + (LevelExtras.Keepers.Value ? "on" : "off"), () => LevelExtras.Keepers.Value = !LevelExtras.Keepers.Value);
-            Row(1, "squads", () => !RunSquads.On.Value ? null : $"The level's bot squad appears: {RunSquads.Chance.Value}%", () => RunSquads.Chance.Value = Next(RunSquads.Chance.Value));
-            Row(1, "others", () => !RunSquads.On.Value ? null : $"Other bot squads appear: {RunSquads.Others.Value}%", () => RunSquads.Others.Value = Next(RunSquads.Others.Value));
             Row(1, "rules back", () => "Back", () => serverPage = 0);
+
+            Row(3, "bosses text", () => "Bosses\nSquads from the raids in normal levels. Each one that is not there yet can come as an additional boss.", null, 72);
+            Row(3, "bosses on", () => "Bosses in normal levels: " + (RunSquads.On.Value ? "on" : "off"), () => RunSquads.On.Value = !RunSquads.On.Value);
+            for (int i = 0; i < RunSquads.Bosses.Length; i++)
+            {
+                int at = i;
+                Row(3, "boss" + i, () => !RunSquads.On.Value ? null : $"Level {at + 1} {RunSquads.Bosses[at].Name}: {RunSquads.Chances[at].Value}%", () => RunSquads.Chances[at].Value = Next(RunSquads.Chances[at].Value));
+            }
+            Row(3, "others", () => !RunSquads.On.Value ? null : $"Additional bosses per level: {RunSquads.Others.Value}%", () => RunSquads.Others.Value = Next(RunSquads.Others.Value));
+            Row(3, "bosses back", () => "Back", () => serverPage = 1);
 
             Row(2, "mods text", () => "Mods\nOn now: " + (HostMods.Own() is var on && on.Count == 0 ? "none" : HostMods.Names(on, 6)) + "\nTurn other mods on or off in the launcher.", null, 122);
             Row(2, "same", () => "Players need the same mods: " + YesNo(serverMods.Value), () => serverMods.Value = !serverMods.Value);
@@ -227,7 +235,7 @@ namespace RetubedCoop
             Row(2, "mods back", () => "Back", () => serverPage = 0);
             return panel;
         }
-        // Whatever was set elsewhere moves on to the next quarter.
-        private static int Next(int percent) => percent >= 100 ? 0 : (percent / 25 + 1) * 25;
+        // Whatever was set elsewhere moves on to the next step.
+        private static int Next(int percent) => percent >= 100 ? 0 : (percent / 20 + 1) * 20;
     }
 }

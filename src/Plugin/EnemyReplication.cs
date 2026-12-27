@@ -131,6 +131,11 @@ namespace RetubedCoop
             if (!targets.TryGetValue(player, out var target) || !target.Active) return;
             Sosig struck = null;
             foreach (var entry in sources) if (entry.Value.Id == strike.Target) { struck = entry.Key; break; }
+            if (strike.Kind == StrikeKind.Bullet)
+            {
+                if (struck && struck.body) Bullet?.Invoke(player, struck, strike);
+                return;
+            }
             if (!struck) struck = Other?.Invoke(strike.Target);
             if (!struck || !struck.body || !StrikeHost.Reaches(struck, strike, session.Tracks[player].Latest.Head))
             {
@@ -141,6 +146,7 @@ namespace RetubedCoop
             Struck++;
         }
 
+        internal Action<ulong, Sosig, Strike> Bullet;
         internal Func<ulong, Sosig> Other;
         internal Func<Sosig, ulong> OtherId;
         internal Func<ulong, int, Transform> OtherLimb;

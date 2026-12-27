@@ -19,10 +19,32 @@ namespace RetubedCoop
         internal static float Far = 90;
         private const float Near = 80, Away = 45;
         internal static ConfigEntry<bool> On;
-        internal static ConfigEntry<int> Chance, Others;
-        private const int Most = 3;
+        internal static ConfigEntry<int> Others;
+        // The boss of each level of a run, easy ones first.
+        internal static readonly (RaidBots.Kind Kind, string Name)[] Bosses =
+        {
+            (RaidBots.Kind.Timmy, "Timmies"), (RaidBots.Kind.Magpie, "Magpies"), (RaidBots.Kind.Warden, "Wardens"), (RaidBots.Kind.Breaker, "Breakers"), (RaidBots.Kind.Stalker, "Stalker")
+        };
+        internal static readonly ConfigEntry<int>[] Chances = new ConfigEntry<int>[Bosses.Length];
+        internal static bool Any => On.Value && (Others.Value > 0 || Chances.Any(c => c.Value > 0));
+
+        internal static void Bind(ConfigFile file)
+        {
+            var range = new AcceptableValueRange<int>(0, 100);
+            On = file.Bind("Bosses", "Bosses in normal levels", false, "Whether the squads from the raids are in normal levels at all, when you host or play alone. Raids have them either way.");
+            for (int i = 0; i < Bosses.Length; i++)
+                Chances[i] = file.Bind("Bosses", $"Level {i + 1} {Bosses[i].Name}", 100, new ConfigDescription($"How often, in percent, the {Bosses[i].Name} are in level {i + 1} of a run. In a room the host's setting counts.", range));
+            Others = file.Bind("Bosses", "Additional bosses per level", 20, new ConfigDescription("Each squad that is not in the level yet gets this chance, in percent, to be there as well. All five can be. In a room the host's setting counts.", range));
+        }
+
+        internal static void TrialOdds(int own, int others)
+        {
+            foreach (var chance in Chances) chance.Value = own;
+            Others.Value = others;
+        }
         internal static readonly List<RaidBots> Bots = new List<RaidBots>();
         private static readonly HashSet<GameObject> sleeping = new HashSet<GameObject>();
+        private static int errors;
         private static Harmony patch;
         private static float next;
 
@@ -41,7 +63,12 @@ namespace RetubedCoop
             level = Facility.Run?.GetCurrentLevel()?.GetLevel()?.displayName;
             // Everybody's daily run has to be the same.
             var mode = Facility.Run?.config?.GetMode();
-            return mode && mode.name.IndexOf("Daily", StringComparison.OrdinalIgnoreCase) < 0 ? Of(level) : null;
+            var usual = mode && mode.name.IndexOf("Daily", StringComparison.OrdinalIgnoreCase) < 0 ? Of(level) : null;
+            // The boss goes with the level's number, also when the maps come in another order. A single map has its usual one.
+            var run = Facility.Run;
+            if (usual == null || run.bakedCampaign == null || run.bakedCampaign.Length == 0 || run.config.isMultiLevelRun == false) return usual;
+            int number = run.bakedCampaign.Take(run.currentStage.biome).Sum(b => b.levels.Length) + run.currentStage.stage;
+            return number >= 0 && number < Bosses.Length ? Bosses[number].Kind : usual;
         }
 
         internal static void Spawn(Facility facility, bool alone, List<Vector3> eyes)
@@ -51,10 +78,10 @@ namespace RetubedCoop
             foreach (char letter in level) seed = unchecked(seed * 31 + letter);
             var random = new System.Random(unchecked(seed ^ 0x52554e53));
             var kinds = new List<RaidBots.Kind>();
-            if (random.Next(100) < Chance.Value && On.Value) kinds.Add(kind);
-            // The others drop by, each with its own luck.
-            foreach (var other in Enumerable.Range(0, RaidBots.Kinds).Select(k => (RaidBots.Kind)k).Where(k => k != kind).OrderBy(_ => random.Next()).ToArray())
-                if (random.Next(100) < Others.Value && On.Value && kinds.Count < Most) kinds.Add(other);
+            if (On.Value && random.Next(100) < Chances[Array.FindIndex(Bosses, b => b.Kind == kind)].Value) kinds.Add(kind);
+            // Everybody who is not there yet rolls once, each with their own luck. All of them can be.
+            foreach (var other in Enumerable.Range(0, RaidBots.Kinds).Select(k => (RaidBots.Kind)k).Where(k => !kinds.Contains(k)).OrderBy(_ => random.Next()).ToArray())
+                if (On.Value && random.Next(100) < Others.Value) kinds.Add(other);
             if (kinds.Count == 0) { Debug.Log($"[Bots] No squad in {level} this time."); return; }
             var rooms = facility.levelGen.level.layout.rooms.Where(r => r.instance && !Closed(r.instance)).Select(r => r.instance.transform.position).ToList();
             if (alone)
@@ -66,6 +93,7 @@ namespace RetubedCoop
                 TwinGuns.Start(patch);
                 Mercy.Start(patch);
             }
+            Debug.Log($"[Bots] Bosses in {level}: {string.Join(", ", kinds)}.");
             foreach (var one in kinds) Spawn(one, level, eyes, rooms, random, seed);
         }
 
@@ -75,16 +103,21 @@ namespace RetubedCoop
             var path = new NavMeshPath();
             Vector3? start = null, spare = null;
             float most = 0;
+            // Five squads do not always fit at that distance from each other.
+            foreach (float apart in new[] { 25f, 12f })
+            {
+            if (start != null || most > 25) break;
             foreach (var room in rooms.OrderBy(_ => random.Next()))
             {
                 float away = eyes.Min(e => (e - room).magnitude);
                 // Not in the middle of another squad.
-                if (starts.Any(s => (s - room).sqrMagnitude < 25 * 25)) continue;
+                if (starts.Any(s => (s - room).sqrMagnitude < apart * apart)) continue;
                 if (away <= most && away < Away || !NavMesh.SamplePosition(room, out var floor, 4, NavMesh.AllAreas) || !NavMesh.SamplePosition(eyes[0], out var here, 4, NavMesh.AllAreas) ||
                     !NavMesh.CalculatePath(here.position, floor.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
                 if (away >= Away) { start = floor.position; break; }
                 most = away;
                 spare = floor.position;
+            }
             }
             if (start == null && most > 25) start = spare;
             if (start == null) { Debug.LogWarning($"[Bots] Nowhere to start in {level}."); return; }
@@ -110,13 +143,15 @@ namespace RetubedCoop
                     // They wake up together.
                     var up = squad.Members.Where(m => m.Body).ToList();
                     if (up.Count == 0) continue;
-                    float away = up.Min(m => eyes.Min(e => (e - m.Body.transform.position).magnitude));
+                    float away = RaidBots.Turn(Bots, squad) ? 0 : up.Min(m => eyes.Min(e => (e - m.Body.transform.position).magnitude));
                     foreach (var body in up.Select(m => m.Body.gameObject))
-                        if (sleeping.Contains(body)) { if (away < Near) { sleeping.Remove(body); body.SetActive(true); } }
-                        else if (away > Far && body.activeInHierarchy) { sleeping.Add(body); body.SetActive(false); }
+                        if (sleeping.Contains(body)) { if (away < Near) { sleeping.Remove(body); EnemyRest.Wake(body); } }
+                        else if (away > Far && body.activeInHierarchy) { sleeping.Add(body); EnemyRest.Sleep(body); }
                 }
             }
-            foreach (var squad in Bots) squad.Tick();
+            foreach (var squad in Bots)
+                try { squad.Tick(); }
+                catch (Exception error) { if (errors++ < 20) Debug.LogError($"[Bots] The {squad.Squad} squad: " + error); }
         }
 
         internal static void TrialClear()

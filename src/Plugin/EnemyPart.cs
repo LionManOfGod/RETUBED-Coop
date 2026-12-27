@@ -15,7 +15,7 @@ namespace RetubedCoop
     {
         internal static Func<Strike, bool> Report;
         internal static CombatItems Items;
-        internal static int Reported, Blunts, Cuts, Shoves, Leans;
+        internal static int Reported, Bullets, Blunts, Cuts, Shoves, Leans;
         internal ulong Target;
         internal byte Link;
         internal float Radius;
@@ -30,6 +30,17 @@ namespace RetubedCoop
             if (View == null || !player || hit.Source.Source.entity != player.AIEntity) return;
             try { View.Guess(Link, hit); }
             catch (Exception error) { Debug.LogWarning("[Wounds] Could not show a hit. " + error); View = null; }
+            // What is a hit here is one for the host too. The rest of a big shell is left to the host.
+            for (int i = 0; i < hit.Hits.Length && i < 9; i++)
+            {
+                var one = hit.Hits[i];
+                float speed = one.Velocity.magnitude;
+                if (!(speed > 1)) continue;
+                var way = one.Velocity / speed;
+                var on = Quaternion.Inverse(transform.rotation) * (one.Hit.point - transform.position);
+                Tell(new Strike { Target = Target, Link = Link, Kind = StrikeKind.Bullet, Amount = Mathf.Min(speed, 2000), X = one.Hit.point.x, Y = one.Hit.point.y, Z = one.Hit.point.z,
+                    Nx = way.x, Ny = way.y, Nz = way.z, Vx = on.x, Vy = on.y, Vz = on.z });
+            }
         }
 
         public void BluntHit(BluntHitSummary hit)
@@ -63,7 +74,7 @@ namespace RetubedCoop
         {
             if (Report == null || !Report(strike)) return;
             Reported++;
-            if (strike.Kind == StrikeKind.Blunt) Blunts++; else if (strike.Kind == StrikeKind.Shove) Shoves++; else if (strike.Kind == StrikeKind.Lean) Leans++; else Cuts++;
+            if (strike.Kind == StrikeKind.Blunt) Blunts++; else if (strike.Kind == StrikeKind.Shove) Shoves++; else if (strike.Kind == StrikeKind.Lean) Leans++; else if (strike.Kind == StrikeKind.Bullet) Bullets++; else Cuts++;
         }
 
         internal static void ReportBlunt(ulong target, byte link, BluntHitSummary hit)
@@ -108,7 +119,9 @@ namespace RetubedCoop
         {
             private sealed class Tally
             {
-                internal float Depth, Left, Right, Pending, Inner, Sever;
+                internal float Depth, Left, Right, Pending, Inner, Sever, Drawn;
+                internal int Lines;
+                internal Vector3 Base, Tip;
                 internal int SeverLink = -1;
                 internal float NextSend;
                 internal uint Weapon;
@@ -142,6 +155,16 @@ namespace RetubedCoop
                 }
                 float inside = Mathf.Max(0, cut.ExitDepthClamped - cut.EnterDepthClamped);
                 if (gain > 0) tally.Pending += power * gain * inside;
+                // SosigLink.UpdateCut paints the whole blade once for every two centimeters that it moves.
+                tally.Drawn += gain;
+                if (tally.Drawn > .02f)
+                {
+                    tally.Drawn = Mathf.Repeat(tally.Drawn, .02f);
+                    tally.Lines++;
+                    var turn = Quaternion.Inverse(limb.rotation);
+                    tally.Base = turn * (cut.blade.GetBasePos() - limb.position);
+                    tally.Tip = turn * (cut.blade.GetTipPos() - limb.position);
+                }
                 if (Time.unscaledTime < tally.NextSend) return;
                 Flush(cut, tally, target, link);
             }
@@ -156,6 +179,14 @@ namespace RetubedCoop
                     Send(StrikeKind.Cut, cut, tally, target, link, cut.GetEnterPosition(), velocity,
                         tally.Pending * 900 * cut.blade.bleedingMultiplier);
                     tally.Pending = 0;
+                }
+                if (tally.Lines > 0)
+                {
+                    // Both ends as the limb sees them: it is a moment behind on the host.
+                    var along = Vector3.ClampMagnitude(tally.Tip - tally.Base, 1.09f);
+                    Tell(new Strike { Target = target, Link = link, Kind = StrikeKind.Slit, Weapon = tally.Weapon, X = cut.GetEnterPosition().x, Y = cut.GetEnterPosition().y, Z = cut.GetEnterPosition().z,
+                        Nx = along.x, Ny = along.y, Nz = along.z, Vx = tally.Base.x, Vy = tally.Base.y, Vz = tally.Base.z, Amount = Mathf.Min(tally.Lines, 4), Push = Mathf.Clamp(cut.blade.width + .05f, .05f, .3f) });
+                    tally.Lines = 0;
                 }
                 if (tally.Sever > .001f && tally.SeverLink >= 0)
                 {

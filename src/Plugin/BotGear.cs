@@ -65,7 +65,7 @@ namespace RetubedCoop
         // Fully automatic player guns with a frangible round, the simplest first.
         internal static List<Arm> Arms => arms ??= Find();
         private static List<Arm> big;
-        // The same guns with the biggest magazine there is, forty rounds or more. Two that are taped together do not count.
+        // The same guns with the biggest magazine there is, forty rounds or more. Several that are joined together do not count.
         internal static List<Arm> Big => big ??= Find(40, 250);
         private static List<Arm> plain;
         // Plain guns with the cheapest ordinary round there is for them, one shot at a time.
@@ -109,7 +109,7 @@ namespace RetubedCoop
                 var round = gun.RoundTypes.Select(Frangible).FirstOrDefault(r => r);
                 if (!round || !round.ProjectileDef) continue;
                 var mag = mags.Where(m => m.GetProperty<ItemRoundContainerDef>() is var box && gun.CompatibleContainers.Contains(box.Type) &&
-                        box.CompatibleRoundTypes.Contains(round.ParentType) && box.Capacity >= least && box.Capacity <= most && !m.name.Contains("Coupled"))
+                        box.CompatibleRoundTypes.Contains(round.ParentType) && box.Capacity >= least && box.Capacity <= most && !m.name.Contains("Coupled") && !m.name.Contains("Pentamag"))
                     .OrderBy(m => least > 15 ? -m.GetProperty<ItemRoundContainerDef>().Capacity : Mathf.Abs(m.GetProperty<ItemRoundContainerDef>().Capacity - 30)).ThenBy(m => m.RefId.RefId, StringComparer.Ordinal).FirstOrDefault();
                 if (mag) found.Add(new Arm { Gun = item, Mag = mag, Round = round, Capacity = (int)mag.GetProperty<ItemRoundContainerDef>().Capacity });
             }

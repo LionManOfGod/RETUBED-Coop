@@ -61,7 +61,11 @@ namespace RetubedCoop
                     transpiler: new HarmonyMethod(typeof(GuestFire), nameof(Observe)));
                 local = this;
             }
-            else session.ShotReceived += OnRequest;
+            else
+            {
+                session.ShotReceived += OnRequest;
+                Judge();
+            }
         }
 
         // Observe the final projectile vector after native spread and muzzle device
@@ -145,12 +149,18 @@ namespace RetubedCoop
         {
             var track = session.Tracks[shot.Player];
             bool held = session.OwnsShot(shot);
+            if (HitGuess.Told)
+            {
+                var f = track.Latest;
+                Debug.Log($"[Shot] asked: held={held} devices={session.AwaitingShotDevices(shot,false,directMuzzle)} draw={session.AwaitingDraw(shot,track)} input={track.AllowsInput(shot.TimeMilliseconds,shot.HealthRevision)} gun {shot.Weapon}/{shot.Token} left {f.LeftGun.Item}/{f.LeftGun.Token}/{f.LeftGrip.Id} right {f.RightGun.Item}/{f.RightGun.Token}/{f.RightGrip.Id} apart {Mathf.Sqrt(ItemLease.DistanceSquared(f.RightGun.Muzzle, shot.Muzzle)):F2} spawned={Spawned}");
+            }
             if (held && !session.AwaitingShotDevices(shot,false,directMuzzle)) Spawn(shot);
             else if (awaitingPose.Count < 64 && (held || session.AwaitingDraw(shot,track)))
                 awaitingPose.Add((track, shot, clock.ElapsedMilliseconds + 250, RangeScores.ShotGeneration, held));
         }
 
         // The first body in the line is the one that was meant.
+        private Vector3? cover;
         private Vector3 MakeUp(ShotRequest shot, TrackedPose pose, Vector3 forward)
         {
             float body = float.PositiveInfinity;
@@ -163,11 +173,29 @@ namespace RetubedCoop
             var (x, y, z) = session.AimShift(shot, head, out float along);
             if (along >= body) return way;
             AimedShots++;
+            cover = Cover(shot, new Vector3(pose.X, pose.Y, pose.Z), forward, new Vector3(head.X, head.Y, head.Z));
             var shift = new Vector3(x, y, z);
             if (!EnemyReplication.Free(pose, shift)) return Vector3.zero;
             MovedForPlayers++;
             LastShift = shift.magnitude;
             return shift;
+        }
+
+        private static readonly RaycastHit[] between = new RaycastHit[16];
+        private static bool Blocked(Vector3 eye, Vector3 muzzle)
+        {
+            var way = muzzle - eye;
+            int count = Physics.RaycastNonAlloc(eye, way.normalized, between, way.magnitude, Physics.DefaultRaycastLayers & ~(1 << 11 | 1 << HeldSolid.Layer), QueryTriggerInteraction.Ignore);
+            // More than fits: who knows what else is there.
+            if (count == between.Length) return true;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = between[i].collider;
+                bool item = hit.GetComponentInParent<Footlong.Serialization.SerializableObjectRoot>();
+                if (HitGuess.Told) Debug.Log($"[Shot] between the head and the muzzle: {hit.name}/{hit.gameObject.layer} of {hit.transform.root.name}, an item: {item}");
+                if (!item) return true;
+            }
+            return false;
         }
 
         private void Spawn(ShotRequest shot)
@@ -177,7 +205,10 @@ namespace RetubedCoop
                 !weapon.TryGetProperty<ItemFirearmDef>(out var firearm) ||
                 !ammo.TryGetProperty<ItemRoundDef>(out var round) || round.NumProjectiles != shot.Count ||
                 !round.ProjectileDef || !round.ParentType || Array.IndexOf(firearm.RoundTypes, round.ParentType) < 0)
+            {
+                if (HitGuess.Told) Debug.Log($"[Shot] refused: weapon {shot.Weapon}, round {shot.Round}, {shot.Count} projectiles");
                 return;
+            }
 
             var frame = session.Tracks[shot.Player].Latest;
             var head = frame.Head;
@@ -191,8 +222,8 @@ namespace RetubedCoop
 
             // Prevent firing through the wall between a tracked player and the muzzle.
             // Neither a body nor a held item is a wall. The shot's own gun lies on this line.
-            if (Physics.Linecast(eye, muzzle, Physics.DefaultRaycastLayers & ~(1 << 11 | 1 << HeldSolid.Layer),
-                QueryTriggerInteraction.Ignore)) return;
+            // Nor is an item: whoever stands close by may hold one there.
+            if (Blocked(eye, muzzle)) return;
 
             var source = Singleton<Player>.I.GetDamageSource();
             source.entity = target.Id;
@@ -204,7 +235,11 @@ namespace RetubedCoop
                 var d = shot.Additional(i);
                 if (Vector3.Dot(forward, new Vector3(d.X, d.Y, d.Z)) <= 0) return;
             }
+            var seen = muzzle;
+            cover = null;
             muzzle += MakeUp(shot, pose, forward);
+            if (cover is { } inFront) muzzle = inFront;
+            if (TrialMiss) muzzle += Vector3.up * 6;
             if (HitGuess.Told && shot.Aimed != 0)
             {
                 Physics.SyncTransforms();
@@ -214,9 +249,31 @@ namespace RetubedCoop
                 var line = Physics.RaycastAll(muzzle, forward, 20, ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance).Take(5);
                 Debug.Log($"[Shot] t={Time.fixedTime:F3} speed={speed:F0} way={forward} from={muzzle} {shot.Player:X} at {shot.Aimed:X} moved {(muzzle - new Vector3(pose.X, pose.Y, pose.Z)).magnitude:F2} passes the chest at {gap.magnitude:F2} ({gap.y:F2} up, {Vector3.Dot(gap, pace.normalized):F2} ahead at {pace.magnitude:F1} m/s), {Vector3.Dot(chest - muzzle, forward):F1} m away, meets {string.Join(", ", line.Select(h => $"{h.collider.name}/{h.collider.gameObject.layer} {h.distance:F2}"))}");
             }
+            else if (HitGuess.Told)
+            {
+                var line = Physics.RaycastAll(muzzle, forward, 20, ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance).Take(6);
+                foreach (var one in Singleton<AIManager>.I.sosigs)
+                {
+                    if (!one || !one.body || !one.body.links[3]) continue;
+                    var top = one.body.links[3];
+                    var part = top.collider;
+                    if (!part || Vector3.Cross(forward, part.bounds.center - muzzle).magnitude > .5f || Vector3.Dot(forward, part.bounds.center - muzzle) is < 0 or > 6) continue;
+                    var ray = new Ray(muzzle, forward);
+                    bool before = part.Raycast(ray, out var met, 20);
+                    string near = string.Join("+", Physics.OverlapSphere(part.bounds.center, .1f, ~0, QueryTriggerInteraction.Collide).Select(c => c.name + (c.isTrigger ? "(trigger)" : "")));
+                    Physics.SyncTransforms();
+                    Debug.Log($"[Shot] head {top.name} dead={one.Dead} on={part.enabled}/{part.gameObject.activeInHierarchy} trigger={part.isTrigger} body={(part.attachedRigidbody ? $"{part.attachedRigidbody.name} {part.attachedRigidbody.position} detects={part.attachedRigidbody.detectCollisions}" : "none")} bounds={part.bounds} off the line {Vector3.Cross(forward, part.bounds.center - muzzle).magnitude:F3} radius={part.radius} height={part.height} ray={before} after sync={part.Raycast(ray, out met, 20)} around=[{near}] exact way={forward.x:F4},{forward.y:F4},{forward.z:F4} from={muzzle.x:F3},{muzzle.y:F3},{muzzle.z:F3}");
+                }
+                Debug.Log($"[Shot] flies from {muzzle} by {forward} at {speed:F0} m/s, meets {string.Join(", ", line.Select(h => $"{h.collider.name}/{h.collider.gameObject.layer} of {h.transform.root.name} {h.distance:F2}"))}");
+            }
             var prefab = round.ProjectileDef.Baked();
             LastVelocity = forward * speed;
             HeldSolid.Fired(shot.Player);
+            var ways = new PelletDirection[shot.Count];
+            ways[0] = new PelletDirection(forward.x, forward.y, forward.z);
+            for (int i = 1; i < ways.Length; i++) ways[i] = shot.Additional(i - 1);
+            flown.Add(new Flown { Player = shot.Player, At = clock.ElapsedMilliseconds, Seen = seen, Ways = ways, Speed = speed, Left = shot.Count, Prefab = prefab, Source = source,
+                Stale = shot.Seen == 0 || unchecked((int)((uint)clock.ElapsedMilliseconds - shot.Seen)) > Freshest });
             for (int i = 0; i < shot.Count; i++)
             {
                 var direction = forward;
@@ -243,6 +300,7 @@ namespace RetubedCoop
         // so even a failing native listener cannot replay the projectile.
         internal void ResolveShots(long now)
         {
+            if (judge == this) Settle(now);
             for (int i = awaitingPose.Count - 1; i >= 0; i--)
             {
                 var entry = awaitingPose[i];
@@ -297,11 +355,9 @@ namespace RetubedCoop
 
         public void Dispose()
         {
-            if (local == this)
-            {
-                local = null;
-                patch.UnpatchSelf();
-            }
+            if (local == this) local = null;
+            if (judge == this) judge = null;
+            patch.UnpatchSelf();
             session.ShotReceived -= OnRequest;
         }
     }

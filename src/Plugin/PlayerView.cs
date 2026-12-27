@@ -310,15 +310,18 @@ namespace RetubedCoop
 
         private const int FirstHeld = FirstFitting + Appearance.MaxFittings;
         public bool HasLooseMagazine => parts[FirstHeld]?.Mount &&
-            parts[FirstHeld].Mount.childCount > 0 && parts[FirstHeld].Asset.Object.GetComponent<Magazine>();
+            parts[FirstHeld].Mount.childCount > 0 && IsMagazine(parts[FirstHeld].Asset.Object);
+        // Two taped together, or five on a wheel, are one thing with a magazine on each part.
+        private static bool IsMagazine(GameObject thing) => thing.GetComponent<Magazine>() || thing.GetComponent<CompoundMagazine>();
 
         internal ulong Owner;
         private readonly HeldSolid[] solids = new HeldSolid[2];
+        private readonly HeldRounds[] rounds = { new HeldRounds(), new HeldRounds() };
         private void PersonalItem(int side, Appearance state, float blend)
         {
             int index = FirstHeld + side;
             uint id = (side == 0 ? state.LeftStack : state.RightStack) > 0 ? 0 : state.HeldItems[side];
-            if (id == 0) { HeldSolid.Drop(ref solids[side]); Remove(index); return; }
+            if (id == 0) { rounds[side].Clear(); HeldSolid.Drop(ref solids[side]); Remove(index); return; }
             if (parts[index]?.Id != id)
             {
                 HeldSolid.Drop(ref solids[side]);
@@ -332,6 +335,7 @@ namespace RetubedCoop
                 blend = 1;
             }
             Local(parts[index].Mount, state.HeldOffsets[side], blend);
+            rounds[side].Show(items, Owner, side == 0 ? Side.Left : Side.Right, id, parts[index].Mount);
             if (Owner != 0 && !solids[side]) solids[side] = HeldSolid.Add(parts[index].Mount, parts[index].Asset.Object.transform, Owner, side == 0 ? Side.Left : Side.Right);
         }
 
@@ -540,7 +544,7 @@ namespace RetubedCoop
                     if (!items.TryGetValue(f.Item, out var item) || !item.HasProperty<ItemStorableDef>()) continue;
                     part = parts[index] = new Part { Id = f.Item, Asset = item.Prefab.GetHandle(), Mount = parent };
                     var template = part.Asset.Object;
-                    if (!template.GetComponent<Magazine>() && !template.GetComponent<Attachment>()) continue;
+                    if (!IsMagazine(template) && !template.GetComponent<Attachment>()) continue;
                     var child = Child(parent, item.name);
                     EnemyView.AddRigidMeshes(template.transform, child);
                     part.Visuals.Add(child.gameObject);

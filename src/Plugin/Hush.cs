@@ -29,6 +29,7 @@ namespace RetubedCoop
             patch.Patch(AccessTools.Method(typeof(DoorSoundPlayer), nameof(DoorSoundPlayer.Play)), prefix: Mine(nameof(Motor)));
             patch.Patch(AccessTools.Method(typeof(DoorSlidingPhysical), nameof(DoorSlidingPhysical.OnUpdate)), postfix: Mine(nameof(Slid)));
             if (guest) return;
+            DoorFire.Start(patch);
             patch.Patch(AccessTools.Method(typeof(Door), nameof(Door.AgentOpen)), prefix: Mine(nameof(MayPress)));
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)), prefix: Mine(nameof(Pressed)));
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), "PlayPressSound"), prefix: Mine(nameof(Button)));

@@ -40,6 +40,7 @@ namespace RetubedCoop
         private readonly Task<RoomExchange> own;
         private long next;
         public bool BuildMismatch { get; private set; }
+        internal string Difference { get; private set; } = "";
         internal int Players { get; set; } = 1;
         // Wrong codes received by this host. The room stops answering at the limit.
         internal int Failures { get; private set; }
@@ -190,7 +191,12 @@ namespace RetubedCoop
             if (type == Mismatch && length == Head)
             {
                 // LAN rooms share this port. Keep listening for a compatible host.
-                BuildMismatch |= PosePacket.Read(buffer, 4) != build;
+                uint theirs = PosePacket.Read(buffer, 4);
+                if (theirs != build)
+                {
+                    BuildMismatch = true;
+                    Difference = RoomBrowser.Differs(build, theirs, true);
+                }
                 return false;
             }
             if (PosePacket.Read(buffer, 4) != build || length < Named) return false;

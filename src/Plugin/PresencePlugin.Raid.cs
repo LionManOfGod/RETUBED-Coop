@@ -12,7 +12,7 @@ namespace RetubedCoop
     public sealed partial class PresencePlugin
     {
         private const int MarkMs = 120000, RaidHealAfterMs = 1000;
-        private const float RaidHealPercent = 1, RaidHealUpTo = .5f;
+        private const float RaidHealPercent = 1, RaidHealUpTo = .2f;
         // Who hurt somebody of which squad, and until when that marks them.
         private readonly Dictionary<(ulong By, int Squad), long> grudges = new Dictionary<(ulong, int), long>();
         private readonly Dictionary<Squad.Member, (float Health, long At)> raidHurt = new Dictionary<Squad.Member, (float, long)>();

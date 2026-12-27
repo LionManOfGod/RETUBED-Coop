@@ -6,12 +6,16 @@ using UnityEngine;
 
 namespace RetubedCoop
 {
-    // Down in the Hub: hold either trigger for three seconds and come out of a random spawner there.
+    // Down in the Hub: hold either trigger for three seconds and come out of a random spawner there. On a range the same
+    // brings the player back to where they arrived, and in a match it goes by itself.
     public sealed partial class PresencePlugin
     {
         internal const int RespawnMs = 3000;
         private bool AtHome => session != null && !session.CampaignSeed.HasValue && !session.Playing && !session.Sandbox;
-        private long heldSince;
+        private bool OnRange => session != null && session.Sandbox && session.Playing && !session.Returning;
+        private bool MayRespawn => AtHome || OnRange;
+        private long heldSince, matchBack;
+        private bool matchDown;
         // Whoever was shooting when they fell still pulls a trigger. It has to be let go first.
         private bool triggerFree, respawning;
         private TextMeshProUGUI respawnNote;
@@ -23,12 +27,19 @@ namespace RetubedCoop
         private void TickRespawn(HealthSnapshot state, long now)
         {
             string text = "";
-            if (respawning && state.Phase == Life.Standing) { respawning = false; ComeOut(); }
-            if (!AtHome || state.Phase != Life.Down || !player) { heldSince = 0; triggerFree = respawning = false; }
+            if (OnRange) NoteDeath(state, now); else { matchDown = false; matchBack = 0; }
+            if (respawning && state.Phase == Life.Standing)
+            {
+                respawning = false;
+                if (OnRange) { player.ResetPlayer(true, true); Respawns++; } else ComeOut();
+            }
+            if (!MayRespawn || state.Phase != Life.Down || !player) { heldSince = 0; triggerFree = respawning = false; }
             else
             {
                 bool Pulls(InteractionHand hand) => hand && Pressure(hand) > 150;
-                bool pulls = TrialHold || Pulls(player.LeftInteractionHand) || Pulls(player.RightInteractionHand);
+                bool match = SharedMatch.Running;
+                triggerFree |= match;
+                bool pulls = match || TrialHold || Pulls(player.LeftInteractionHand) || Pulls(player.RightInteractionHand);
                 if (!pulls) { triggerFree = true; heldSince = 0; }
                 else if (triggerFree && heldSince == 0) heldSince = now;
                 long left = heldSince == 0 ? RespawnMs : RespawnMs - (now - heldSince);
@@ -41,6 +52,19 @@ namespace RetubedCoop
                 }
             }
             ShowNote(ref respawnNote, text, .1f, "Co-op respawn note");
+        }
+
+        // The match counts it, and hands out the gun once the player is back on their feet.
+        private void NoteDeath(HealthSnapshot state, long now)
+        {
+            SharedMatch.LocalPhase = state.Phase;
+            bool down = state.Phase == Life.Down;
+            if (down && !matchDown) { matchBack = 0; SharedMatch.Died(); }
+            else if (!down && matchDown) matchBack = now + 1500;
+            matchDown = down;
+            if (matchBack == 0 || now < matchBack) return;
+            matchBack = 0;
+            SharedMatch.CameBack();
         }
 
         private static List<SosigExtruder> Spawners() => SosigExtruder.All.Where(m => m && m.isActiveAndEnabled && !m.ExtrudingPlayer && !m.ExtrudingSosig && !Shut(m)).ToList();

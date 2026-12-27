@@ -98,9 +98,40 @@ namespace RetubedCoop
         private Door door;
         private bool sprayed;
         internal int Breached, Rooms, Drops, Regrabs;
-        internal string State => $"{step} breached={Breached} rooms={Rooms} drops={Drops} regrabs={Regrabs} " + string.Join(" ", Members.Select(m =>
+        // Somebody has to be near a squad for it to be switched on. Those that are not take turns, two at a time, so that
+        // none of them waits where it began. The Stalker has to come to people, so he always goes on.
+        internal static bool Turn(IReadOnlyList<RaidBots> all, RaidBots squad)
+        {
+            if (squad.Squad == Kind.Stalker || squad.Called) return true;
+            int count = 0, own = -1;
+            foreach (var one in all)
+            {
+                if (one.Squad == Kind.Stalker || !one.Members.Any(m => m.Alive)) continue;
+                if (one == squad) own = count;
+                count++;
+            }
+            return own >= 0 && (count < 3 || (int)((own + (long)(Time.timeSinceLevelLoad / 25)) % count) < 2);
+        }
+
+        // Metres on foot, and how far from where they began they have been.
+        internal float Walked, Strayed;
+        private Vector3 walkedAt;
+        private float upAt = -99;
+        private void Count(List<Bot> up, float now)
+        {
+            var here = up[0].Body.transform.position;
+            float leg = (here - walkedAt).magnitude;
+            if (leg < 3) Walked += leg;
+            walkedAt = here;
+            Strayed = Mathf.Max(Strayed, (here - Start).magnitude);
+            // They were switched off meanwhile. That does not count as standing still.
+            if (now > upAt + 3) { stoodSince = aloneSince = now; stoodAt = here; }
+            upAt = now;
+        }
+
+        internal string State => $"{step} walked={Walked:F0} strayed={Strayed:F0} breached={Breached} rooms={Rooms} drops={Drops} regrabs={Regrabs} " + string.Join(" ", Members.Select(m =>
             m.Alive ? $"{m.Number}:{(m.Body.isActiveAndEnabled ? m.Body.brain.CurrentBehavior?.GetType().Name.Replace("SosigBehavior", "") : "asleep")}" +
-            $"@{m.Body.transform.position:F0} scares={m.Mind.Scares} rounds={(m.Held && m.Held.Gun ? m.Held.Gun.RoundsLeft : -1)}" : $"{m.Number}:dead"));
+            $"@{m.Body.transform.position:F0} scares={m.Mind.Scares} back={m.Mind.Covered} reloads={m.Mind.Reloads} rounds={(m.Held && m.Held.Gun ? m.Held.Gun.RoundsLeft : -1)}" : $"{m.Number}:dead"));
 
         internal readonly Vector3 Start;
         internal RaidBots(Kind kind, int place, Vector3 start, IEnumerable<Vector3> rooms, int seed)
@@ -283,6 +314,15 @@ namespace RetubedCoop
             Fright(from, 2.5f, bot);
         }
 
+        // What a frightened one shoots at: whoever stands where the danger is, or the place itself.
+        private static Vector3 Feared(Bot bot)
+        {
+            var at = bot.Body.brain.HasMainThreat ? bot.Body.brain.MainThreat.lastSeenPosition : bot.Mind.Danger;
+            foreach (var prey in Preys?.Invoke() ?? Enumerable.Empty<Prey>())
+                if ((prey.Eye - at).sqrMagnitude < 3 * 3) return prey.Eye + Vector3.down * .35f;
+            return at + Vector3.up * .9f;
+        }
+
         private void Fell(Bot bot)
         {
             Debug.Log($"[Bots] {bot.Name} is dead.");
@@ -315,7 +355,7 @@ namespace RetubedCoop
             Object.Destroy(held.gameObject);
             hold.Dropped = Items.SpawnItem(bot.Arm.Gun, at.position, at.rotation);
             // A tube is part of the gun.
-            var mag = bot.Arm.Mag ? Items.SpawnItem(bot.Arm.Mag, at.position, at.rotation).GetComponent<Magazine>() : Tube(hold.Dropped);
+            var mag = bot.Arm.Mag ? Items.SpawnItem(bot.Arm.Mag, at.position, at.rotation).GetComponentInChildren<Magazine>(true) : Tube(hold.Dropped); // The Pentamag has it on a part.
             // One of them is in the chamber, as after any shot. Open bolts keep it in the magazine.
             var real = hold.Dropped.GetComponentInChildren<FirearmBase>();
             if (bot.Arm.Pulls.y == 0) real.SetFiringMode(Footlong.FirearmModules.FireControlGroup.SelectorPositionType.FullAuto);
@@ -336,7 +376,7 @@ namespace RetubedCoop
             Drops++;
             if (bot.Alive) BotVoice.Say(bot, "lost-gun");
             Share?.Invoke(hold.Dropped.GetComponent<Interactable>());
-            if (!seated) Share?.Invoke(mag.GetComponent<Interactable>());
+            if (!seated && mag) Share?.Invoke(mag.GetComponentInParent<Interactable>());
             Debug.Log($"[Bots] {bot.Name} dropped {bot.Arm.Gun.name}, rounds={rounds} loaded={(mag ? mag.RoundCount() : -1)} of {tube}, chamber={inside} seated={seated}.");
         }
 
@@ -378,7 +418,7 @@ namespace RetubedCoop
             var mag = bot.Arm.Mag ? hold.Dropped.GetComponentInChildren<FirearmBase>().GetMagazineWell(0)?.CurrentMagazine : Tube(hold.Dropped);
             int rounds = mag ? mag.RoundCount() : 0;
             if (hold.Dropped.GetComponentInChildren<FirearmBase>().GetBarrel(0).chamber.LoadedRound() is { } chambered && !chambered.fired) rounds++;
-            if (mag && bot.Arm.Mag) Object.Destroy(mag.gameObject);
+            if (mag && bot.Arm.Mag) Object.Destroy(mag.GetComponentInParent<Interactable>().gameObject);
             Object.Destroy(hold.Dropped);
             hold.Dropped = null;
             Regrabs++;
@@ -399,7 +439,13 @@ namespace RetubedCoop
             next = now + .2f;
             foreach (var bot in Members) if (!bot.Gone) { if (bot.Body) Hands(bot, now); else { bot.Figure?.Dispose(); bot.Second?.Figure?.Dispose(); bot.Gone = true; } }
             var up = Members.Where(m => m.Alive && m.Body.isActiveAndEnabled).ToList();
-            if (up.Count == 0) return;
+            if (up.Count == 0)
+            {
+                // They sleep far away from everybody. Shots wake them.
+                if (Squad == Kind.Breaker && Members.Where(m => m.Alive).ToList() is { Count: > 0 } asleep) Listen(asleep, now);
+                return;
+            }
+            Count(up, now);
             Talk(up, now);
             if (Squad == Kind.Stalker) { Stalk(up[0], now); return; }
             Aims(up, now);
@@ -407,7 +453,8 @@ namespace RetubedCoop
             if (up.Count == 0) return;
             foreach (var bot in up)
                 if (bot.Body.brain.IsDemoralized && bot.Body.brain.HasMainThreat) bot.Mind.Scare(bot.Body.brain.MainThreat.lastSeenPosition, 4);
-            if (up.Any(m => m.Body.brain.HasMainThreat || m.Mind.Scared))
+            if (Squad == Kind.Timmy) foreach (var bot in up) bot.Mind.Cover = bot.Mind.Scared && bot.Held ? Feared(bot) : (Vector3?)null;
+            if (!Standoff(up, now) && up.Any(m => m.Body.brain.HasMainThreat || m.Mind.Scared))
             {
                 fightUntil = now + 3;
                 foreach (var bot in up) { bot.Mind.Spray = bot.Mind.Look = null; bot.Mind.Crouch = false; }
@@ -417,6 +464,41 @@ namespace RetubedCoop
             // The first one who still has a gun leads.
             var leader = up.FirstOrDefault(m => m.Held) ?? up[0];
             if (step == Step.Roam) { if (!Unstick(up, leader, now)) Roam(up, leader, now); } else Breach(up, now);
+        }
+
+        // They see somebody through the window of a door, or where no shot goes. The game would let them stare at each
+        // other for good. After a while without a shot they go there, or on their way, until a shot is possible.
+        private float shotAt, passUntil;
+        private int roundsThen;
+        internal int Standoffs;
+        private bool Standoff(List<Bot> up, float now)
+        {
+            int rounds = up.Sum(m => (m.Held && m.Held.Gun ? m.Held.Gun.RoundsLeft : 0) + (m.Second?.Held is { } other && other && other.Gun ? other.Gun.RoundsLeft : 0));
+            var eager = up.FirstOrDefault(m => m.Body.brain.HasMainThreat);
+            bool hurt = up.Any(m => m.Body.brain.memory.TimeSinceHit < 2);
+            if (rounds != roundsThen || eager == null && now >= passUntil || hurt || shotAt == 0) shotAt = now;
+            roundsThen = rounds;
+            if (now < passUntil)
+            {
+                bool free = up.Any(m => m.Body.brain.HasMainThreat && m.Body.brain.MainThreat.canSee && Sees(m.Body.body.HeadLink.transform.position, m.Body.brain.MainThreat.GetPosition()));
+                if (!hurt && !(free && now > passUntil - 17)) return true;
+                passUntil = 0;
+            }
+            else if (eager != null && now > shotAt + 8)
+            {
+                Standoffs++;
+                passUntil = now + 20;
+                shotAt = now + 20;
+                fightUntil = 0;
+                var at = eager.Body.brain.MainThreat.lastSeenPosition;
+                bool way = Floor(at, 2.5f) is { } spot && Reachable(eager.Body.transform.position, spot);
+                if (way) goal = Floor(at, 2.5f).Value;
+                Debug.Log($"[Bots] {They} see somebody {(at - eager.Body.transform.position).magnitude:F0} m away and cannot shoot. They go {(way ? "there" : "on")}. seen={eager.Body.brain.MainThreat.canSee} free={Sees(eager.Body.body.HeadLink.transform.position, eager.Body.brain.MainThreat.GetPosition())} from {eager.Name} at {eager.Body.transform.position:F1} to {eager.Body.brain.MainThreat.GetPosition():F1}: " +
+                    string.Join(", ", Physics.OverlapSphere(eager.Body.brain.MainThreat.GetPosition(), .3f, ~0, QueryTriggerInteraction.Collide).Select(c => c.transform.root.name + "/" + c.name).Distinct().Take(5)));
+            }
+            bool pass = now < passUntil;
+            foreach (var bot in up) bot.Mind.Pass = pass;
+            return pass;
         }
 
         internal float QuietUntil;
@@ -664,10 +746,12 @@ namespace RetubedCoop
                     else if (now >= openAt) { if (!door.IsOpen) Hush.Open(door, style.Silent); openAt = now + style.Door * .5f * (1 + (float)random.NextDouble()); To(Step.Open); }
                     break;
                 case Step.Spray:
+                    // Nothing goes through a closed door. One of them opens it, and then all of them let go.
+                    if (spent > .5f && !door.IsOpen) Hush.Open(door, style.Silent);
                     for (int i = 0; i < up.Count; i++)
                     {
                         Go(up[i], doorAt - through * (3 + i * .5f) + side * ((i % 2 == 0 ? 1 : -1) * (.6f + i * .3f)), false, false, doorAt + Vector3.up);
-                        up[i].Mind.Spray = spent > .8f ? doorAt + Vector3.up * 1.1f : (Vector3?)null;
+                        up[i].Mind.Spray = spent > .8f && door.IsOpen ? beyond : (Vector3?)null;
                     }
                     if (spent < 2.6f) break;
                     foreach (var bot in up) bot.Mind.Spray = null;

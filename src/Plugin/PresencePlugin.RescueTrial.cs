@@ -20,8 +20,7 @@ namespace RetubedCoop
             if (rescueStep != 0) return;
             rescueStep = 1;
             RunSquads.On.Value = true;
-            RunSquads.Chance.Value = 100;
-            RunSquads.Others.Value = raidTrial == "goals" ? 100 : 0;
+            RunSquads.TrialOdds(100, raidTrial == "goals" ? 100 : 0);
             foreach (var flag in Rescues.Flags) FlagManager.SetFlagValue(flag, guest ? 1 : 2, true);
             RaidNeed(StillLocked() == (guest ? 5 : 0), $"{StillLocked()} are locked up in the own save");
         }

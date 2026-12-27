@@ -12,6 +12,8 @@ namespace RetubedCoop
         // Whether the first one's hits leave the second one unhurt.
         internal static Func<Entity, Entity, bool> Spares;
         internal static int Spared;
+        // Who hurt whom last.
+        internal static readonly System.Collections.Generic.Dictionary<Entity, Entity> Last = new System.Collections.Generic.Dictionary<Entity, Entity>();
         private readonly Harmony patch = new Harmony("lionmanofgod.coop.friendlyfire");
 
         internal FriendlyFire(Func<Entity, Entity, bool> spares)
@@ -23,7 +25,7 @@ namespace RetubedCoop
 
         internal static bool Stops(Entity attacker, Entity victim)
         {
-            if (Spares?.Invoke(attacker, victim) != true) return false;
+            if (Spares?.Invoke(attacker, victim) != true) { Last[victim] = attacker; return false; }
             Spared++;
             return true;
         }
@@ -33,6 +35,7 @@ namespace RetubedCoop
         public void Dispose()
         {
             Spares = null;
+            Last.Clear();
             patch.UnpatchSelf();
         }
     }

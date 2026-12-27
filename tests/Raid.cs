@@ -10,7 +10,7 @@ static partial class Program
     static void RaidTests()
     {
         for (int squad = 0; squad < 16; squad++)
-            Check(PoseSession.ValidStageValue(PoseSession.RaidStage(squad)) == (squad >= 1 && squad <= PoseSession.MaxSquads), "raid words name a squad");
+            Check(PoseSession.ValidStageValue(PoseSession.RaidStage(squad)) == (squad < 8 && (squad & 3) != 0), "raid words name a squad");
         const uint hub = 78 ^ 0x434F4F50u;
         var key = Guid.NewGuid();
         var bind = new IPEndPoint(IPAddress.Loopback, 0);

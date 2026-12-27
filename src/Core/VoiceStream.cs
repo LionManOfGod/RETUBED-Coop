@@ -45,6 +45,17 @@ namespace RetubedCoop
         private volatile float gain = 1;
         // Zero for a muted voice. Decoding goes on, so Level still follows the speech.
         public float Gain { get => gain; set => gain = value; }
+        // Microphones record speech far quieter than the game's own sounds.
+        public const float Boost = 2;
+        // Straight up to here. Louder peaks are rounded off below full instead of cut.
+        private const float Knee = .6f;
+        private static float Soft(float sample)
+        {
+            float size = Math.Abs(sample);
+            if (size <= Knee) return sample;
+            float over = (size - Knee) / (1 - Knee);
+            return Math.Sign(sample) * (Knee + (1 - Knee) * over / (1 + over));
+        }
         // Loudness of the newest decoded frame, before the gain.
         public float Level { get; private set; }
         public int Decoded { get; private set; }
@@ -156,7 +167,7 @@ namespace RetubedCoop
                 queued -= n;
                 Array.Clear(output, n, output.Length - n);
                 if (gain != 1)
-                    for (int i = 0; i < n; i++) output[i] = Math.Max(-1f, Math.Min(1f, output[i] * gain));
+                    for (int i = 0; i < n; i++) output[i] = gain > 1 ? Soft(output[i] * gain) : output[i] * gain;
             }
         }
     }

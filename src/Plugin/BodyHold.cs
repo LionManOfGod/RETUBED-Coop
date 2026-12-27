@@ -24,11 +24,37 @@ namespace RetubedCoop
         internal static int Shown;
         internal static string Grip;
 
+        // The grips outlive the level they were taken from, but the game may drop the hand shapes they point to.
+        private static bool Fit(GrabPoint point) => point && point.mainPose;
+        private static float off;
+        internal static int Failed;
+
+        // Only a picture. Whatever goes wrong here must not end the session, as it once did.
         internal void Update(InteractionHand hand, TrackedPose[] body)
+        {
+            if (Time.unscaledTime < off) return;
+            try { Follow(hand, body); }
+            catch (System.Exception error)
+            {
+                off = Time.unscaledTime + 3;
+                if (Failed++ < 3) Debug.LogWarning("[Carry] The glove does not close: " + error);
+                try { Release(); } catch { glove = null; spot = null; }
+                Forget();
+            }
+        }
+
+        private static void Forget()
+        {
+            if (holder) Object.Destroy(holder);
+            holder = null;
+            spots = null;
+        }
+
+        private void Follow(InteractionHand hand, TrackedPose[] body)
         {
             var animator = hand ? hand.animator : null;
             if (body == null || !animator || hand.IsHoldingSomething) { Release(); return; }
-            if (glove && glove != animator || spot != null && !spot.Point) Release();
+            if (glove && glove != animator || spot != null && !Fit(spot.Point)) Release();
             if (!glove && !Take(hand, animator, body)) return;
             Place(spot, body[part]);
         }
@@ -41,6 +67,7 @@ namespace RetubedCoop
 
         private bool Take(InteractionHand hand, HandAnimator animator, TrackedPose[] body)
         {
+            if (holder && spots.Any(list => list.Any(s => !Fit(s.Point)))) { Debug.Log("[Carry] Takes the grips anew."); Forget(); }
             if (!holder && !Create()) return false;
             var palm = animator.GetUnanimatedPalmPosition();
             float Far(int i) => (new Vector3(body[i].X, body[i].Y, body[i].Z) - palm).sqrMagnitude;
@@ -48,7 +75,7 @@ namespace RetubedCoop
             for (int i = 1; i < body.Length; i++) if (Far(i) < Far(part)) part = i;
             // Each hand has its own copies, so both can hold the same part.
             var here = mine[part];
-            if (here == null || here.Any(s => !s.Point))
+            if (here == null || here.Any(s => !Fit(s.Point)))
                 here = mine[part] = spots[part].Select(s => new Spot { Point = Copy(s.Point), At = s.At, Turn = s.Turn }).ToList();
             if (here.Count == 0) return false;
             foreach (var s in here) { s.Out = Vector3.zero; Place(s, body[part]); }
@@ -99,7 +126,7 @@ namespace RetubedCoop
             holder = new GameObject("Co-op body grips");
             holder.SetActive(false);
             Object.DontDestroyOnLoad(holder);
-            spots = actor.links.Select(link => link.GetComponentsInChildren<GrabPoint>(true).Select(model =>
+            spots = actor.links.Select(link => link.GetComponentsInChildren<GrabPoint>(true).Where(Fit).Select(model =>
             {
                 var back = Quaternion.Inverse(link.transform.rotation);
                 return new Spot { Point = Copy(model), At = back * (model.transform.position - link.transform.position), Turn = back * model.transform.rotation };

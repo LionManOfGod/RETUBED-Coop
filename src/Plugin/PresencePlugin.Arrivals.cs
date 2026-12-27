@@ -58,6 +58,7 @@ namespace RetubedCoop
         private void OnHurt(ulong id, Transform head, Vector3 at, float amount)
         {
             if (session == null || !head) return;
+            if (markStyle != null) { MarkBlow(id, head, at, amount); return; }
             var local = Vector3.ClampMagnitude(head.InverseTransformPoint(at), 3.5f);
             session.PublishWound(id, local.x, local.y, local.z, amount);
         }

@@ -102,6 +102,16 @@ static partial class Program
         }
         float full = Peak(1, out float open), half = Peak(.5f, out _), none = Peak(0, out float shut);
         Check(full > .1f && Math.Abs(half / full - .5f) < .1f && none == 0, "gain scales playback " + full + " " + half);
+        float twice = Peak(VoiceStream.Boost, out _), most = Peak(VoiceStream.Boost * 4, out _);
+        Check(Math.Abs(twice / full - 2) < .2f && most > .8f && most < 1, "voices are boosted and never cut off " + twice + " " + most);
+        var gate = new VoiceGate();
+        for (int i = 0; i < 100; i++) gate.Hear(.0005f);
+        Check(gate.Hear(.004f), "quiet speech opens a quiet microphone");
+        int still = 0;
+        for (int i = 0; i < 1000; i++) if (gate.Hear(i % 25 < 20 ? .02f : .001f)) still++;
+        Check(still == 800, "a long sentence stays open " + still);
+        for (int i = 0; i < 1500; i++) gate.Hear(.004f);
+        Check(!gate.Hear(.004f) && gate.Hear(.012f), "a fan does not keep it open " + gate.Threshold);
         Check(open > .08f && Math.Abs(open - shut) < .03f, "a muted voice keeps its loudness " + open + " " + shut);
         Console.WriteLine("PASS local per-player voice mute, fresh press and relay independence");
     }

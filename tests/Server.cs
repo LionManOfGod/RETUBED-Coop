@@ -54,12 +54,26 @@ static partial class Program
         host.SetMods(Enumerable.Range(0, 60).Select(i => new PoseSession.ModEntry("some.long.mod.id." + i, "1.0.0", "A mod with a name " + i)), false);
         Turn(60);
         Check(one.HostMods.Count > 10 && one.HostMods.Count < 60 && one.ModsCut && !one.ModsNeeded, "a long list is cut to one packet");
+        host.SetWord(1, new byte[] { 1, 2 });
+        one.SetWord(1, new byte[] { 3 });
+        one.SetWord(2, new byte[1100]);
+        Turn(10);
+        var said = two.WordOf(one.LocalId, 1);
+        Check(two.WordOf(host.LocalId, 1).SequenceEqual(new byte[] { 1, 2 }) && said.SequenceEqual(new byte[] { 3 }) && host.WordOf(one.LocalId, 2).Length == 1100 &&
+            one.WordOf(one.LocalId, 1) == null && two.WordOf(one.LocalId, 0) == null, "words reach everybody");
+        one.SetWord(1, new byte[] { 3 });
+        Turn(40);
+        Check(ReferenceEquals(said, two.WordOf(one.LocalId, 1)), "the same word is not news");
+        one.SetWord(1, new byte[0]);
+        Turn(10);
+        Check(two.WordOf(one.LocalId, 1).Length == 0, "the newest word counts");
         host.NextRaid = PoseSession.RaidSquads.Alone;
         host.StartCampaign(9, clock);
         Turn(12);
         foreach (var s in all) s.ConfirmLayout(5);
         Turn(20);
         Check(all.All(s => s.Playing && s.Raid), "the raid runs");
+        Check(all.All(s => all.All(o => s.WordOf(o.LocalId, 1) == null)), "words stay where they were said");
         Check(new[] { one.OwnSquad, two.OwnSquad }.OrderBy(s => s).SequenceEqual(new[] { 1, 2 }), "the server takes no squad of its own");
         Console.WriteLine("PASS a server without a player");
     }

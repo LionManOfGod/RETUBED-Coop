@@ -22,6 +22,9 @@ namespace RetubedCoop
             // A server counts as one of the four, but is no player.
             internal string Count => Place != null && Place.StartsWith("Server") ? $"{Math.Max(0, Players - 1)} of 3" : $"{Players} of 4";
             internal bool Compatible;
+            // Why not, in a few words.
+            internal string Other;
+            internal uint Theirs = 0;
             internal long Seen;
         }
 
@@ -88,9 +91,29 @@ namespace RetubedCoop
                 room.Selector = compatible ? selector : 0;
                 room.Players = compatible ? (int)players : 0;
                 room.Compatible = compatible;
+                room.Other = compatible ? null : Differs(PosePacket.Read(request, 4), PosePacket.Read(buffer, 4), false);
                 room.Seen = now;
             }
             Rooms.RemoveAll(r => now - r.Seen > 3 * interval + 500);
+        }
+
+        // The mod in the lower half, the game in the upper one.
+        internal static uint Build(string mod, string game)
+        {
+            uint Half(string text)
+            {
+                uint hash = 2166136261;
+                foreach (char ch in text) hash = unchecked((hash ^ ch) * 16777619);
+                return (hash ^ hash >> 16) & 0xFFFF;
+            }
+            return Half(game) << 16 | Half(mod);
+        }
+
+        internal static string Differs(uint own, uint theirs, bool whole)
+        {
+            bool mod = (own & 0xFFFF) != (theirs & 0xFFFF);
+            return mod ? whole ? "They have another Multiplayer version. Update both and restart RETUBED." : "Other Multiplayer version" :
+                whole ? "They have another RETUBED version. Update RETUBED on both PCs." : "Other RETUBED version";
         }
 
         // Host side. Another build learns only that it cannot join.

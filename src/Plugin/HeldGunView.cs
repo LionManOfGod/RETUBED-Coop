@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace RetubedCoop
 {
-    internal sealed class HeldGunView : IDisposable
+    internal sealed partial class HeldGunView : IDisposable
     {
         private uint id;
         private ObjectHandle<GameObject> handle;
@@ -22,6 +22,7 @@ namespace RetubedCoop
         internal ulong Owner;
         internal Side Side;
         private HeldSolid solid;
+        private readonly HeldRounds rounds = new HeldRounds();
         internal static int Actions, Shots;
         public Transform RootFor(uint item) => id == item ? root : null;
 
@@ -130,6 +131,7 @@ namespace RetubedCoop
                         {
                             cycles = gun is SelfLoadingFirearm;
                             BindAction(gun, copies);
+                            BindShape(gun.transform, copies);
                             PresencePlugin.Move(root, state.Root, 1);
                             if (Owner != 0) solid = HeldSolid.Add(root, gun.transform, Owner, Side);
                             Debug.Log($"[Coop] Remote firearm {item.name}, meshes={count} action={(bool)slide}");
@@ -141,6 +143,8 @@ namespace RetubedCoop
             if (!root) return default;
             PresencePlugin.Move(root, state.Root, blend);
             Animate(state.Bolt);
+            Fold();
+            rounds.Show(items, Owner, Side, id, root);
             var m = state.Muzzle;
             return new ArmedComp.FirearmAim
             {
@@ -153,9 +157,13 @@ namespace RetubedCoop
         public void Dispose()
         {
             HeldSolid.Drop(ref solid);
+            rounds.Clear();
             if (root) UnityEngine.Object.Destroy(root.gameObject);
             root = slide = null;
             muzzle = null;
+            plan = null;
+            shape = null;
+            pieces.Clear();
             kick = 0;
             shown = 0;
             handle?.Release();

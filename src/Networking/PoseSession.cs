@@ -147,6 +147,21 @@ namespace RetubedCoop
 
         // Host: how far to move a guest's shot, because the player it was aimed at has moved on since.
         // The guest saw them later than the host did, and later still if both are guests.
+        internal bool AimedThen(ShotRequest shot, out TrackedPose then, out int age)
+        {
+            then = default;
+            age = 0;
+            uint latest = shot.Aimed == LocalId ? localFrame.TimeMilliseconds : tracks.TryGetValue(shot.Aimed, out var track) && shot.Aimed != shot.Player ? track.Latest.TimeMilliseconds : 0;
+            if (latest == 0) return false;
+            uint at = shot.AimedAt(latest);
+            age = unchecked((int)(latest - at));
+            if (age > Rewind.Oldest) return false;
+            if (shot.Aimed != LocalId) return tracks[shot.Aimed].HeadAt(at, out then);
+            if (!ownPast.Sample(at, ownThen)) return false;
+            then = ownThen[0];
+            return true;
+        }
+
         internal (float X, float Y, float Z) AimShift(ShotRequest shot, TrackedPose headNow, out float along)
         {
             along = float.PositiveInfinity;
@@ -388,6 +403,7 @@ namespace RetubedCoop
             UpdateMatch(now);
             UpdateRules(now);
             UpdateMods(now);
+            UpdateWords(now);
             UpdateLevels(now);
             TickFriends(now);
             TickStations(now);
@@ -450,6 +466,7 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == RaidPacket) return ReceiveRaid(length);
             if (length >= 4 && incoming[3] == RulesPacket) return ReceiveRules(length, now);
             if (length >= 4 && incoming[3] == ModsPacket) return ReceiveMods(length);
+            if (length >= 4 && incoming[3] == WordPacket) return ReceiveWord(source, length);
             if (length >= 4 && incoming[3] == LeverPacket) return ReceiveLever(source, length);
             if (length >= 4 && incoming[3] == CardPacket) return ReceiveCard(source,length,now);
             if (length >= 4 && incoming[3] == CallPacket) return ReceiveCall(source,length,now);

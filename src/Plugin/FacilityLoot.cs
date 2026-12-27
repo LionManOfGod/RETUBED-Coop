@@ -13,14 +13,71 @@ namespace RetubedCoop
 {
     internal sealed class FacilityLoot
     {
+        private static readonly System.Reflection.FieldInfo layout = AccessTools.Field(typeof(LootPoint), "_currentLayout");
+        private static readonly System.Type entry = AccessTools.Inner(typeof(LootPoint), "LayoutItem");
+        private static readonly System.Reflection.PropertyInfo loot = AccessTools.Property(entry, "LootItem");
+        private static readonly System.Reflection.FieldInfo transform = AccessTools.Field(entry, "Transform");
+
+        // Loot that is planned and does not lie there yet. The game loads it in the background, and in a map as big as a
+        // raid's that goes on after the map is done. What came after the count was everybody's own: two of each thing.
+        private static List<object> Missing()
+        {
+            var missing = new List<object>();
+            foreach (var point in Object.FindObjectsByType<LootPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                foreach (var item in (IEnumerable)layout.GetValue(point))
+                    if (loot.GetValue(item, null) != null && !(Transform)transform.GetValue(item)) missing.Add(item);
+            return missing;
+        }
+
+        // True when everything lies there, or when nothing more has come for a while.
+        internal sealed class Wait
+        {
+            private long since, next, begun;
+            private int left = -1;
+            internal bool Done(long now)
+            {
+                if (now < next) return false;
+                next = now + 200;
+                int still = Missing().Count;
+                if (begun == 0) begun = now;
+                if (still != left) { left = still; since = now; }
+                if (still > 0 && now - since < 4000 && now - begun < 30000) return false;
+                Debug.Log($"[Loot] Waited {now - begun} ms for the loot, still missing={still}.");
+                return true;
+            }
+        }
+
+        private readonly List<object> late = Missing();
+        private long nextLate;
+        internal int Late { get; private set; }
+
+        // Whatever comes later still is shared as well: the host's counts and the guest's goes.
+        internal void Sweep(SharedItems shared, bool guest, long now)
+        {
+            if (late.Count == 0 || now < nextLate) return;
+            nextLate = now + 500;
+            for (int i = late.Count - 1; i >= 0; i--)
+            {
+                var root = (Transform)transform.GetValue(late[i]);
+                if (!root) continue;
+                late.RemoveAt(i);
+                if (Reason(root, out var item) != null || item.IsBeingHeld) continue;
+                if (guest) shared.BindLoot(item); else shared.Register(item, true);
+                Late++;
+                Debug.Log($"[Loot] {root.name} came late.");
+            }
+        }
+
+        private static string Reason(Transform root, out Interactable item) =>
+            !root.TryGetComponent(out item) ? "fixed" : !item.throwable ? "not throwable" :
+            !item.Rigidbody ? "no body" : item.IsCompoundBody ? "part of another" :
+            !root.TryGetComponent<SerializableObjectRoot>(out _) ? "unsaved" :
+            item.throwable.Storable && item.throwable.Storable.IsInStorage ? "packed" : null;
+
         private static IEnumerable<Transform> Generated()
         {
-            var layout = AccessTools.Field(typeof(LootPoint), "_currentLayout");
-            var entry = AccessTools.Inner(typeof(LootPoint), "LayoutItem");
-            var loot = AccessTools.Property(entry, "LootItem");
-            var transform = AccessTools.Field(entry, "Transform");
             var seen = new HashSet<Transform>();
-            foreach (var point in Object.FindObjectsByType<LootPoint>(FindObjectsSortMode.None))
+            foreach (var point in Object.FindObjectsByType<LootPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 foreach (var item in (IEnumerable)layout.GetValue(point))
                 {
@@ -56,10 +113,7 @@ namespace RetubedCoop
             var names = new List<string>();
             foreach (var root in Generated())
             {
-                var why = !root.TryGetComponent<Interactable>(out var item) ? "fixed" : !item.throwable ? "not throwable" :
-                    !item.Rigidbody ? "no body" : item.IsCompoundBody ? "part of another" :
-                    !root.TryGetComponent<SerializableObjectRoot>(out _) ? "unsaved" :
-                    item.throwable.Storable && item.throwable.Storable.IsInStorage ? "packed" : null;
+                var why = Reason(root, out var item);
                 if (why != null)
                 {
                     skipped.TryGetValue(why,out int count);

@@ -184,7 +184,7 @@ namespace RetubedCoop
                 var room = rows[i] = at < all.Count ? all[at] : null;
                 if (room == null) continue;
                 buttons[FirstRoom + i].transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = room.Name;
-                rowNotes[i].text = !room.Compatible ? "Other version" : room.Where == "" ? room.Count : $"{(room.Friend ? "Friend, " : "")}{room.Count}\n{room.Where}";
+                rowNotes[i].text = !room.Compatible ? room.Other ?? "Other version" : room.Where == "" ? room.Count : $"{(room.Friend ? "Friend, " : "")}{room.Count}\n{room.Where}";
             }
         }
 

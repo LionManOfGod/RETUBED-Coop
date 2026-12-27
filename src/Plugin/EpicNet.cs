@@ -452,12 +452,13 @@ namespace RetubedCoop
             string wire = Text("wire");
             if (wire.Length != 30 || !wire.All(c => c >= '0' && c <= '9' || c >= 'A' && c <= 'F') || removed.Contains(info.Value.LobbyOwnerUserId)) return null;
             uint.TryParse(Text("selector"), out uint selector);
+            uint.TryParse(Text("build"), out uint theirs);
             int here = (int)Math.Min(info.Value.MaxMembers, 64) - (int)Math.Min(info.Value.AvailableSlots, 64);
             string title = PlayerName.Clean(Text("title"));
             return (new RoomBrowser.Room
             {
                 Address = AddressOf(info.Value.LobbyOwnerUserId), Lobby = info.Value.LobbyId, Name = title == "" ? "A player's room" : PlayerName.Clean(Text("place")).StartsWith("Server") ? title : title + "'s room",
-                Place = PlayerName.Clean(Text("place")), Selector = selector, Open = Text("open") == "1", Modded = Text("mods") == "1", Friend = Text("open") == "2" && Friendship.Hosts(Text("friend")), Players = Math.Max(1, Math.Min(Members, here)), Compatible = Text("build") == build.ToString()
+                Place = PlayerName.Clean(Text("place")), Selector = selector, Open = Text("open") == "1", Modded = Text("mods") == "1", Friend = Text("open") == "2" && Friendship.Hosts(Text("friend")), Players = Math.Max(1, Math.Min(Members, here)), Compatible = theirs == build, Theirs = theirs, Other = theirs == build ? null : RoomBrowser.Differs(build, theirs, false)
             }, wire);
         }
 
@@ -497,7 +498,7 @@ namespace RetubedCoop
                     return;
                 }
                 var (room, wire) = rooms[0];
-                if (!room.Compatible) { Entry = Step.Failed; Fail("Versions or Facility Shuffle differ", null); return; }
+                if (!room.Compatible) { Entry = Step.Failed; Fail(RoomBrowser.Differs(build, room.Theirs, true), null); return; }
                 room.Selector = selector;
                 Join(room, wire, false);
             });

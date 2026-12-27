@@ -48,19 +48,19 @@ namespace RetubedCoop
             playerName.SettingChanged += (sender, change) => session?.SetName(OwnRoomName);
             knockback = Config.Bind("Knockback", "Knockback", false, "Punches and melee weapons knock you back, from the other player and from enemies.");
             comfort = Config.Bind("Knockback", "Comfort vignette", false, "Darkens the edges of your view while you are knocked back or pushed. For motion sickness.");
+            HeavyHands.On = Config.Bind("Knockback", "Heavy punches on enemies", false, "Your hands and blunt weapons push enemies back and hurt them more the harder you hit. A hard blow knocks them down. In a room the host's setting counts.");
+            HeavyHands.Start(new HarmonyLib.Harmony("lionmanofgod.coop.heavyhands"));
             printGear = Config.Bind("Looks", "Use outfit on rigs and backpacks", true, "Prints the pictures of a player's outfit on their chest rig and backpack too. Only you see the difference. The Co-op page of the wrist menu changes this too.");
             customClothes = Config.Bind("Looks", "Show custom clothes", true, "Shows the pictures that players put on their own clothes. Off shows everybody in the game's clothes. The Co-op page of the wrist menu changes this too.");
             raidBots = Config.Bind("Raid", "Bots", true, "When you host a raid, squads of bots start where no player does. The multiplayer screen in the Hub changes this too.");
             GunSound.Far = Config.Bind("Sound", "Distant gunshots", false, "Shots of other players and squads fade and get dull behind walls, like those of guards. All of them carry farther than in the game.");
             GunSound.Start(new HarmonyLib.Harmony("lionmanofgod.coop.gunsound"));
-            RunSquads.On = Config.Bind("Squads", "In normal levels", false, "Whether squads of bots are in normal levels at all, when you host or play alone. Raids have them either way.");
+            RunSquads.Bind(Config);
             LevelExtras.Bind(Config);
             // The trials that look at these need them.
             if (raidTrial == "runs") RunSquads.On.Value = true;
             if (raidTrial == "exit" || raidTrial == "rescue") LevelExtras.Guns.Value = LevelExtras.Keepers.Value = true;
             if (raidTrial == "sounds") GunSound.Far.Value = true;
-            RunSquads.Others = Config.Bind("Squads", "Chance of the other squads", 25, new BepInEx.Configuration.ConfigDescription("How often, in percent, each of the other squads is there as well. Never more than three squads in one level. The host's setting counts.", new BepInEx.Configuration.AcceptableValueRange<int>(0, 100)));
-            RunSquads.Chance = Config.Bind("Squads", "Chance in normal levels", 50, new BepInEx.Configuration.ConfigDescription("How often, in percent, the facility's squad of bots is in a normal level when you host or play alone. Timmies in Upper and Infected Reach, Magpies in Offices, Wardens in Warehouses, Breakers in Habs and the Stalker in Stilts. 0 turns them off.", new BepInEx.Configuration.AcceptableValueRange<int>(0, 100)));
             BindMatchmaking();
             nameTags = Config.Bind("Looks", "Name tags", true, "Shows the other players' names in green on their foreheads. The Co-op page of the wrist menu changes this too.");
             ownFigure = Config.Bind("Looks", "See your own body", false, "Shows your own body and clothes when you look down, without the head. The Co-op page of the wrist menu changes this too.");
@@ -88,7 +88,7 @@ namespace RetubedCoop
             OwnFigure.Start();
             // The old name was saved as off in everybody's settings.
             friendlyMelee = Config.Bind("Knockback", "Players hurt each other in melee", true, "The other players' punches, blades and blows with a gun hurt you.");
-            OptionsPage.Open(microphone, ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure), ("Distant gunshots", GunSound.Far), ("Bot squads in normal levels", RunSquads.On), ("Better guns at the exits", LevelExtras.Guns), ("Shopkeepers always in their levels", LevelExtras.Keepers));
+            OptionsPage.Open(microphone, ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Heavy punches on enemies", HeavyHands.On), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure), ("Distant gunshots", GunSound.Far), ("Better guns at the exits", LevelExtras.Guns), ("Shopkeepers always in their levels", LevelExtras.Keepers));
             PlayerView.Tags = nameTags.Value;
             nameTags.SettingChanged += (sender, change) => PlayerView.Tags = nameTags.Value;
             Clothes.Shown = customClothes.Value;
@@ -101,6 +101,24 @@ namespace RetubedCoop
         internal const float LimbMass = 10;
         // The hand behind a held weapon keeps pushing. The game gives a fist this weight.
         private const float HandMass = 5;
+        private const float FistCarries = 3.4f, FistMost = 5, ShoveMost = 3.5f;
+        private float shoveNoted;
+        private readonly Dictionary<ulong, float> shoveAgain = new Dictionary<ulong, float>();
+        internal static int Shoved;
+
+        // A hand that rests on somebody's body and goes on pushing moves them along. A light touch does not.
+        private void PressOn(ulong victim, InteractionHand hand, Contact contact, float depth, Vector3 head)
+        {
+            if (shoveAgain.TryGetValue(victim, out float again) && Time.fixedTime < again && again - Time.fixedTime < 1) return;
+            var way = new Vector3(-contact.Way.x, 0, -contact.Way.z);
+            if (way.sqrMagnitude < .1f) return;
+            way.Normalize();
+            float speed = Mathf.Min(ShoveMost, Mathf.Max(0, Vector3.Dot(HandSpeed(hand, contact.At), way)) + Mathf.Max(0, depth - .06f) * 6);
+            if (speed < .3f) return;
+            shoveAgain[victim] = Time.fixedTime + .1f;
+            if (session.PublishKnock(Describe(victim, KnockKind.Shove, contact.At - head, way * (speed * LimbMass), 0, 0, 0))) Shoved++;
+        }
+
         private Vector3 thrown;
         private float shoved;
 
@@ -190,6 +208,31 @@ namespace RetubedCoop
             Debug.Log($"[Wake] Player {attacker} hit {knock.Victim} for {knock.Damage:F1}{(woke ? " and woke them" : "")}.");
         }
 
+        // Host: what kind of blow the damage right now comes from, and where it goes.
+        private byte? markStyle;
+        private Vector3 markWay;
+        internal static int BlowMarks;
+
+        // The game's marks on a player are made for bullets: ten points leave a dot. A blade leaves a long cut, a stab a
+        // deep hole and a fist or a club a wide bruise. These are the points a mark is drawn for, not what the blow took.
+        private void MarkBlow(ulong id, Transform head, Vector3 at, float amount)
+        {
+            var side = Vector3.Cross(markWay.sqrMagnitude > .001f ? markWay.normalized : head.forward, Vector3.up);
+            if (side.sqrMagnitude < .01f) side = head.right;
+            void Mark(Vector3 spot, float size)
+            {
+                var local = Vector3.ClampMagnitude(head.InverseTransformPoint(spot), 3.5f);
+                session.PublishWound(id, local.x, local.y, local.z, size);
+            }
+            BlowMarks++;
+            if (markStyle == Knock.Slash)
+            {
+                var line = (side.normalized + Vector3.up * .5f).normalized;
+                for (int i = -2; i <= 2; i++) Mark(at + line * (i * .055f), 9 + Mathf.Min(8, amount * .4f));
+            }
+            else Mark(at, markStyle == Knock.Stab ? 16 + Mathf.Min(14, amount * .5f) : 14 + Mathf.Min(18, amount * .6f));
+        }
+
         private void OnKnock(ulong attacker, Knock knock)
         {
             if (knock.Kind == KnockKind.Wake) { WakeBlow(attacker, knock); return; }
@@ -202,23 +245,37 @@ namespace RetubedCoop
                 // Their armor counts, as it does against an enemy.
                 var blow = player.GetDamageSource();
                 blow.entity = by;
-                if (part) part.ReceiveMelee(new DamageSummary { amount = knock.Damage, collider = part.Collider, position = target.HeadPosition + new Vector3(knock.X, knock.Y, knock.Z), source = blow });
+                markStyle = knock.Sound;
+                markWay = new Vector3(knock.Ix, knock.Iy, knock.Iz);
+                try { if (part) part.ReceiveMelee(new DamageSummary { amount = knock.Damage, collider = part.Collider, position = target.HeadPosition + new Vector3(knock.X, knock.Y, knock.Z), source = blow }); }
+                finally { markStyle = null; }
                 return;
             }
             if (appliedPhase != Life.Standing || !player || !player.Head) return;
             // The blow after the one that woke them does not put them down again.
             if (knock.Kind == KnockKind.Player && clock.ElapsedMilliseconds - wokeAt < 1500) return;
+            if (knock.Kind == KnockKind.Shove)
+            {
+                // The hand leads. Nobody is pushed faster than it.
+                var way = Vector3.ClampMagnitude(new Vector3(knock.Ix, 0, knock.Iz), ShoveMost * LimbMass);
+                knock.Ix = way.x; knock.Iy = 0; knock.Iz = way.z;
+                Apply(knock, false);
+                return;
+            }
             Apply(knock, knock.Kind == KnockKind.Enemy);
             if (knock.Kind == KnockKind.Enemy) return;
             var at = player.Head.position + new Vector3(knock.X, knock.Y, knock.Z);
             Thud(at, knock.Strength, knock.Sound);
             if (!friendlyMelee.Value || knock.Damage <= 0) return;
             Wounded++;
-            if (guest) { session.PublishKnock(Describe(attacker, KnockKind.Hurt, at - player.Head.position, Vector3.zero, 0, knock.Damage, 0)); return; }
+            if (guest) { session.PublishKnock(Describe(attacker, KnockKind.Hurt, at - player.Head.position, new Vector3(knock.Ix, knock.Iy, knock.Iz), 0, knock.Damage, knock.Sound)); return; }
             var box = (PlayerHitbox)AccessTools.Field(typeof(Player), knock.Y > -.15f ? "_hitboxHead" : "_hitboxTorso").GetValue(player);
             var source = player.GetDamageSource();
             if (targets.TryGetValue(attacker, out var striker)) source.entity = striker.Id;
-            box.MeleeHit(new DamageSummary { amount = knock.Damage, collider = box.Collider, position = at, source = source });
+            markStyle = knock.Sound;
+            markWay = new Vector3(knock.Ix, knock.Iy, knock.Iz);
+            try { box.MeleeHit(new DamageSummary { amount = knock.Damage, collider = box.Collider, position = at, source = source }); }
+            finally { markStyle = null; }
         }
 
         private void Apply(Knock knock, bool enemy)
@@ -230,7 +287,9 @@ namespace RetubedCoop
             push = push.normalized * Mathf.Max(0, push.magnitude - Mathf.Max(0, already));
             thrown += push;
             Taken++;
-            Debug.Log($"[Knock] {(enemy ? "An enemy" : "Another player")} knocked this player back at {push.magnitude:F2} m/s.");
+            if (knock.Kind != KnockKind.Shove || Time.time - shoveNoted > 1)
+                Debug.Log($"[Knock] {(knock.Kind == KnockKind.Shove ? "A hand" : enemy ? "An enemy" : "Another player")} knocked this player back at {push.magnitude:F2} m/s.");
+            if (knock.Kind == KnockKind.Shove) shoveNoted = Time.time;
         }
 
         private static readonly Dictionary<byte, FMODUnity.EventReference> thuds = new Dictionary<byte, FMODUnity.EventReference>();
@@ -402,9 +461,9 @@ namespace RetubedCoop
             bool fist = !swing.Held && Singleton<Footlong.Input>.I.GetButton(Footlong.Input.XRKeyCode.Grip, hand.collider.hand);
             if (met > 1.5f)
             {
-                // The game's own curve for speed, and what makes this player stronger.
-                float curve = Mathf.Sqrt(met + .5f) - 1, own = Mathf.Max(1, muscle) * player.CurrentWeightClass.MeleeDamageScale;
-                if (!swing.Held) damage = curve * 2 * (fist ? 3 : 1) * own;
+                // Twice as fast hurts nearly three times as much. And what makes this player stronger.
+                float hard = Mathf.Pow(met / 6, 1.5f), own = Mathf.Max(1, muscle) * player.CurrentWeightClass.MeleeDamageScale;
+                if (!swing.Held) damage = Mathf.Min(60, hard * (fist ? 25 : 8) * own);
                 else
                 {
                     // What an enemy does to a player with the same item, at a good swing of 6 m/s.
@@ -412,10 +471,11 @@ namespace RetubedCoop
                     var root = part.GetComponentInParent<SerializableObjectRoot>();
                     var item = weapon && weapon.itemDef ? weapon.itemDef : root ? root.ItemDef.GetAsset() : null;
                     if (item && item.TryGetProperty<ItemSosigHoldableDef>(out var def) && def.playerMeleeDamage > 0) usual = def.playerMeleeDamage;
-                    damage = usual * own * Mathf.Min(1.5f, curve / 1.55f);
+                    damage = usual * own * Mathf.Min(3, hard * 1.4f);
                     if (stab || slash) damage *= (stab ? 2 : 1.5f) * Mathf.Clamp(blade.bleedingMultiplier, .5f, 2);
                     // What the game reckons for this weapon's weight and shape.
-                    else damage = Mathf.Clamp(strength, damage, 60);
+                    else damage = Mathf.Max(damage, Mathf.Min(strength, 60));
+                    damage = Mathf.Min(damage, 90);
                 }
             }
             // Only blunt blows wake somebody.
@@ -426,16 +486,24 @@ namespace RetubedCoop
             if (met > 1.5f && (stab || slash)) sound = stab ? Knock.Stab : Knock.Slash;
             if (swing.Held) swing.Body.AddForceAtPosition(-along * impulse, at, ForceMode.Impulse);
             else swing.Body.AddForce(-along * impulse, ForceMode.Impulse);
-            var blow = Describe(victim, down ? KnockKind.Wake : KnockKind.Player, at - head, along * impulse, Mathf.Max(0, strength), damage, sound);
+            var push = along * impulse;
+            // A fist weighs little, and a standing player brakes at once: a good punch moved them by a hand's width.
+            if (!swing.Held && !down)
+            {
+                push = new Vector3(push.x * FistCarries, push.y, push.z * FistCarries);
+                push = Vector3.ClampMagnitude(push, FistMost * LimbMass);
+            }
+            var blow = Describe(victim, down ? KnockKind.Wake : KnockKind.Player, at - head, push, Mathf.Max(0, strength), damage, sound);
             if (!session.PublishKnock(blow)) return;
             if (down && !guest) OnKnock(session.LocalId, blow);
             Dealt++;
             if (!swing.Held) Punches++;
             if (sound == Knock.Stab) Stabs++;
             Thud(at, strength, sound);
-            hand.PlayHapticBuzz(Mathf.Clamp01(met / 6), .08f);
+            hand.PlayHapticBuzz(Mathf.Clamp01(met / 4), .12f);
             Debug.Log($"[Knock] Hit player={victim} with {(swing.Held ? swing.Held.name : "a fist")} at {met:F1} m/s, mass={mass:F2} impulse={impulse:F1} damage={damage:F1} {(stab ? "stab" : slash ? "slash" : "blunt")}.");
-            if (Handovers.Scripted && weapon) Debug.Log($"[Knock] part={part.name} blade={(bool)blade} points={string.Join(" ", weapon.blades.Where(b => b).Select(b => Vector3.Dot(b.transform.forward, along).ToString("F2")))} hand={Vector3.Dot(hand.ControllerRefTransform().forward, along):F2}");
+            if (swing.Held) Debug.Log($"[Knock] item={(part.GetComponentInParent<SerializableObjectRoot>() is { } what && what.ItemDef.GetAsset() is { } known ? known.name : "?")} weapon={(bool)weapon}");
+            if (weapon) Debug.Log($"[Knock] part={part.name} blade={(bool)blade} points={string.Join(" ", weapon.blades.Where(b => b).Select(b => Vector3.Dot(b.transform.forward, along).ToString("F2")))} hand={Vector3.Dot(hand.ControllerRefTransform().forward, along):F2}");
         }
     }
 }

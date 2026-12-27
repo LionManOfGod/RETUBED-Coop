@@ -114,12 +114,14 @@ namespace RetubedCoop
                 var turn = Quaternion.LookRotation(Vector3.Scale(want.Fingers, mirror), Vector3.Scale(want.Back, mirror));
                 wrists[side] = new Pose(Vector3.Lerp(wrists[side].position, Vector3.Scale(want.At, mirror), step),
                     handsPlaced ? Quaternion.Slerp(wrists[side].rotation, turn, step) : turn);
-                curls[side] = Mathf.Lerp(curls[side], want.Curl, step);
                 joints[1].SetPositionAndRotation(chest.TransformPoint(wrists[side].position), chest.rotation * wrists[side].rotation);
+                Touch(side, joints, chest, now);
+                curls[side] = Mathf.Lerp(curls[side], HandHeld(side) ? 40 : want.Curl, step);
                 foreach (int k in knuckles)
                     if (k < joints.Length && joints[k]) joints[k].localRotation = straight[side][k] * Quaternion.Euler(side == 1 && k < 10 ? curls[side] * (1 - pointed) : curls[side], 0, 0);
             }
             handsPlaced = true;
+            Remember();
         }
     }
 }

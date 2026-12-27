@@ -68,7 +68,7 @@ namespace RetubedCoop
         }
 
         // Fainter than this nobody hears a voice, even in silence. In the open it is never reached.
-        internal const float Unheard = .003f;
+        internal const float Unheard = .0015f;
         // Speaks from here instead.
         internal static Vector3 TrialShift;
         internal bool TrialMixed(ulong id) => speakers.TryGetValue(id, out var speaker) && speaker.Mixed;

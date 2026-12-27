@@ -145,8 +145,14 @@ namespace RetubedCoop
         internal static int[] Sections(int seed)
         {
             var random = new System.Random(unchecked(seed ^ 0x52414944));
-            return new[] { random.Next(2) == 0 ? 0 : 6, random.Next(2) + 1, random.Next(2) + 3 };
+            int first = random.Next(2) == 0 ? 0 : 6, second = random.Next(2) + 1, third = random.Next(2) + 3;
+            // The Stilts are one cavern and little else, so more of the second facility lies behind it.
+            return third == 4 ? new[] { first, second, third, second } : new[] { first, second, third };
         }
+
+        // One piece of each facility, and a start for every squad in the first one. Three of each made a map
+        // where nobody met anybody, and it cost frames and loading time.
+        internal static int Pieces(int section, int starts) => section == 0 ? starts : 1;
 
         // The screen is black while a raid is built, so loading may take more of each frame.
         private static ThreadPriority? usualLoading;
@@ -170,7 +176,7 @@ namespace RetubedCoop
             var stages = Sections(Facility.Run.seed);
             // The boss and the lock on its exit belong to the Warehouses. A raid has them everywhere.
             raid.FindBoss(ContentLoadManager.GetAssetsOfType<FacilityLevel>());
-            raid.map = RaidMap.Install(Facility.Run.GetCurrentLevel().GetLevel(), stages.Select(i => (Stage(i), i == 4 ? 1 : i == 3 ? 2 : 3)).ToArray(), out raid.restore);
+            raid.map = RaidMap.Install(Facility.Run.GetCurrentLevel().GetLevel(), stages.Select((s, i) => (Stage(s), Pieces(i, raid.session.RaidStarts))).ToArray(), out raid.restore);
             raid.map.Raid = raid;
             foreach (var part in raid.map.Parts.Where(p => p.Creator is LevelLayoutCreatorLinear2Layer))
             {
@@ -243,13 +249,13 @@ namespace RetubedCoop
         private static bool RollLoot(LootPatternDef __instance, LootGenerationContext __0)
         {
             var part = Current?.map?.Filling;
-            return part == null || !current.loot.Fill(__instance, __0, part.Tier);
+            return part == null || !current.loot.Fill(__instance, __0, part.Depth);
         }
 
         private static void SiftLoot(LootGenerationContext __0)
         {
             var part = Current?.map?.Filling;
-            if (part != null) current.loot.Sift(__0, part.Tier);
+            if (part != null) current.loot.Sift(__0, part.Depth);
         }
     }
 }

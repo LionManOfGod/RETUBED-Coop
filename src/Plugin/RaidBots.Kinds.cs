@@ -131,7 +131,7 @@ namespace RetubedCoop
         internal static bool HasTwo(int kind, int number) => styles[kind].Each[Mathf.Clamp(number, 1, styles[kind].Each.Length) - 1].Twin;
         internal static string NameOf(int kind, int number) => "Bot " + styles[kind].Name + (styles[kind].Most > 1 ? " " + number : "");
 
-        // Two different squads in a raid, by the raid's number.
+        // The order in which the squads get their places in a raid, by the raid's number.
         internal static Kind[] Drawn(int seed)
         {
             var random = new System.Random(unchecked(seed ^ 0x53515544));
@@ -164,7 +164,7 @@ namespace RetubedCoop
             mind.Hold = true;
             var head = bot.Body.body.HeadLink.transform.position;
             var preys = Preys?.Invoke().ToList();
-            if (preys == null || preys.Count == 0) { mind.Spray = null; return; }
+            if (preys == null || preys.Count == 0) { mind.Spray = mind.Cover = null; return; }
             // Whoever is alone or badly hurt is worth a longer way. He does not change his mind all the time.
             var prey = preys.OrderBy(p => (p.Eye - head).magnitude - (p.Hurt ? 30 : 0) - (preys.Any(o => o.Id != p.Id && (o.Eye - p.Eye).sqrMagnitude < 15 * 15) ? 0 : 30) - (p.Id == chosen ? 12 : 0)).First();
             chosen = prey.Id;
@@ -173,7 +173,7 @@ namespace RetubedCoop
             bool open = away < 70 && Sees(prey.Eye, head);
             bool seen = open && preys.Any(p => Vector3.Angle(p.Look, head - p.Eye) < 14 && (p.Eye == prey.Eye || Sees(p.Eye, head)));
             seenFor = seen ? seenFor + .2f : Mathf.Max(0, seenFor - .1f);
-            void To(Hunt next) { Hunting = next; huntAt = now; moveAt = 0; mind.Spray = null; Debug.Log($"[Bots] The Stalker: {next} at {away:F0} m, seen={seen}."); }
+            void To(Hunt next) { Hunting = next; huntAt = now; moveAt = 0; mind.Spray = mind.Cover = null; Debug.Log($"[Bots] The Stalker: {next} at {away:F0} m, seen={seen}."); }
 
             if (Hunting != Hunt.Flee && seenFor >= .5f && !(Hunting == Hunt.Strike && away < 5))
             {
@@ -186,13 +186,17 @@ namespace RetubedCoop
                 case Hunt.Flee:
                     mind.Walk = mind.Crouch = false;
                     mind.Look = null;
+                    // He keeps running and shoots back whenever the way is free.
+                    mind.CoverSpread = .6f;
+                    mind.CoverFacing = true;
+                    mind.Cover = open && bot.Held ? prey.Eye + Vector3.down * .35f : (Vector3?)null;
                     if (now >= moveAt || (bot.Body.transform.position - mind.Goal).sqrMagnitude < 2)
                     {
                         moveAt = now + 3;
                         mind.Goal = Hide(bot, preys, prey.Eye, 14, 40, true) ?? mind.Goal;
                     }
                     // No way out. Then he fights.
-                    if (seen && away < 4 && now > huntAt + 1.5f) { seenFor = 0; Strikes++; To(Hunt.Strike); }
+                    if (seen && away < 4 && now > huntAt + 1.5f) { seenFor = 0; Strikes++; bot.ShotsAtStrike = mind.Sprayed; To(Hunt.Strike); }
                     else if (now > huntAt + 9 && !open) { seenFor = 0; To(Hunt.Follow); }
                     break;
                 case Hunt.Follow:
@@ -229,7 +233,7 @@ namespace RetubedCoop
                         mind.Spray = prey.Eye + Vector3.down * .35f;
                     }
                     // A few shots, then he is gone.
-                    if (mind.Sprayed >= bot.ShotsAtStrike + 9 || now > huntAt + 40 || !bot.Held) To(Hunt.Flee);
+                    if (mind.Sprayed >= bot.ShotsAtStrike + 9 || mind.Sprayed >= bot.ShotsAtStrike + 3 && !open || now > huntAt + 40 || !bot.Held) To(Hunt.Flee);
                     break;
             }
         }

@@ -67,7 +67,7 @@ namespace RetubedCoop
             {
                 if (!session.PartyReady || !session.HasPage || session.Tracks.Count != 2) { trioAt = 0; return; }
                 if (guest) return;
-                if (trioAt == 0) { trioAt = now + 14000; Config.SaveOnConfigSet = false; RunSquads.Chance.Value = RunSquads.Others.Value = 0; friendlyFire.Value = true; }
+                if (trioAt == 0) { trioAt = now + 14000; Config.SaveOnConfigSet = false; RunSquads.TrialOdds(0, 0); friendlyFire.Value = true; }
                 if (now < trioAt) return;
                 trioAt = now + 90000;
                 campaign.StartOwnTrial();

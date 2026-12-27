@@ -13,7 +13,8 @@ using UnityEngine;
 namespace RetubedCoop
 {
     // Several facilities joined into one level. Each section is one facility
-    // in up to three fused pieces, with three ways on to the next. Each
+    // in up to three fused pieces, with three ways on to the next. The Stilts
+    // have one door in and one out, so everybody passes there. Each
     // facility's own creator plans and fills its part. This class packs the
     // plans together and joins them.
     // The game builds a doorway by itself where two hallway styles meet.
@@ -22,6 +23,11 @@ namespace RetubedCoop
         internal sealed class Part
         {
             internal int Index, Lane, Tier;
+            // How good the loot is. A section behind the Stilts counts like them.
+            internal int Depth => System.Math.Min(Tier, 2);
+            // Its facility also has another section, so each keeps only what it is known for.
+            internal bool Shared;
+            internal bool Funnel => Creator is LevelLayoutCreatorStilts;
             internal FacilityLevel Level;
             // The facility's own rooms, and the copy this map trimmed from it.
             internal LevelLayoutCreator Creator, Full;
@@ -74,12 +80,14 @@ namespace RetubedCoop
             Parts = sections.SelectMany((s, tier) => (s.pieces == 1 ? new[] { 1 } : Enumerable.Range(0, s.pieces))
                 .Select(lane => new Part { Lane = lane, Tier = tier, Level = s.level, Creator = (LevelLayoutCreator)copy.Invoke(s.level.layout, null) })).ToArray();
             for (int i = 0; i < Parts.Length; ++i) Parts[i].Index = i;
-            Mods = sections.Select(s => (s.level, s.level.layoutMods ?? Array.Empty<LevelLayoutModifier>())).ToArray();
-            // Squads arrive the way later levels do, not on the first level's
-            // landing.
+            foreach (var part in Parts) part.Shared = Parts.Any(p => p.Level == part.Level && p.Tier != part.Tier);
+            Mods = sections.Select(s => s.level).Distinct().Select(l => (l, l.layoutMods ?? Array.Empty<LevelLayoutModifier>())).ToArray();
+            // One squad arrives in the Reach's own cavern, the others the way later levels do.
+            // Which squad it is changes with the seed.
+            var cavern = Parts.FirstOrDefault(p => p.Creator is LevelLayoutCreatorSimpleBranch);
             var arrival = Parts.FirstOrDefault(p => !(p.Creator is LevelLayoutCreatorSimpleBranch))?.Creator;
             if (arrival != null)
-                foreach (var part in Parts.Where(p => p.Creator is LevelLayoutCreatorSimpleBranch))
+                foreach (var part in Parts.Where(p => p != cavern && p.Creator is LevelLayoutCreatorSimpleBranch))
                     Arrival(part.Creator).SetValue(part.Creator, Arrival(arrival).GetValue(arrival));
             profile = Parts[0].Creator.profile;
         }
@@ -107,15 +115,16 @@ namespace RetubedCoop
         private static readonly MethodInfo Copy = AccessTools.Method(typeof(object), "MemberwiseClone");
 
         // Whole facilities make a raid too long. The rooms a facility is known for always
-        // stay: the first stilts room, the Habs hub, a stair pair, the loop's corners, one
-        // big Reach room, arrivals, shops and ways out. Every other room may be missing.
+        // stay: the stilts cavern, the Habs hub and quarters, a warehouse with a pit and the
+        // stairs between them, the sunken and raised offices, one two-story Reach room and its
+        // checkpoint, shops and ways out. Every other room may be missing. No bathrooms.
         private static void Trim(Part part, int seed)
         {
             part.Full ??= part.Creator;
             var random = new System.Random(unchecked(seed ^ 0x5452494D));
             var c = part.Creator = (LevelLayoutCreator)Copy.Invoke(part.Full, null);
             FieldInfo Field(string name) => AccessTools.Field(c.GetType(), name) ?? throw new InvalidOperationException("Map setting changed: " + name);
-            int Some(int count) => Enumerable.Range(0, System.Math.Max(0, count)).Count(_ => random.Next(2) == 0);
+            int Some(int count) => part.Shared ? 0 : Enumerable.Range(0, System.Math.Max(0, count)).Count(_ => random.Next(2) == 0);
             void Rooms(string name, int always)
             {
                 int count = (int)Field(name).GetValue(c);
@@ -126,7 +135,9 @@ namespace RetubedCoop
             if (Field("bathroomGenerator").GetValue(c) is LevelLayoutUtils.BathroomGenerator baths)
             {
                 baths = (LevelLayoutUtils.BathroomGenerator)Copy.Invoke(baths, null);
-                baths.bathroomSpacing *= 6 + 6 * (float)random.NextDouble();
+                // Only along these halls, and there are none.
+                baths.restrictToCertainHallTilesets = true;
+                baths.validHallTilesets = Array.Empty<ExternalReference<HallwayTileset>>();
                 Field("bathroomGenerator").SetValue(c, baths);
             }
             switch (c)
@@ -139,11 +150,12 @@ namespace RetubedCoop
                     break;
                 case LevelLayoutCreatorStilts:
                     Rooms("stiltRoomCount", 1);
+                    // Its other rooms are the Offices' checkpoints. The section behind it has better ones.
                     foreach (var name in new[] { "startIntermediateRoomChance", "middleIntermediateRoomChance", "endIntermediateRoomChance", "intermediateSupplyRoomChance" })
-                        Field(name).SetValue(c, (float)Field(name).GetValue(c) * .5f);
+                        Field(name).SetValue(c, 0f);
                     break;
                 case LevelLayoutCreatorSimpleBranch:
-                    foreach (var (name, always) in new[] { ("branchRoomPoolsRight", 1), ("branchRoomPoolsLeft", 0) })
+                    foreach (var (name, always) in new[] { ("branchRoomPoolsRight", part.Lane == 1 ? 2 : 1), ("branchRoomPoolsLeft", 0) })
                     {
                         var pools = (ExternalReference<RoomPool>[])Field(name).GetValue(c);
                         Field(name).SetValue(c, pools.Where((_, i) => i < always || random.Next(2) == 0).ToArray());
@@ -274,11 +286,14 @@ namespace RetubedCoop
                             if (seam != null) Add(seam);
                         }
                 foreach (var part in section.Where(p => section.Length > 1 && !Links.Any(l => l.Crossing && (l.From == p || l.To == p)))) Missing.Add($"way across to {part.Name}");
-                // Three ways from every section into the next, well apart.
+                // Three ways from every section into the next, well apart. The Stilts have
+                // one door on each side, so there one way is enough.
+                bool funnel = last.Concat(section).Any(p => p.Funnel);
                 if (tier == 0) continue;
                 while (Links.Count(l => l.From.Tier == tier - 1 && l.To.Tier == tier) < 3)
                 {
                     var way = Cross(last, section, 200, 12) ?? Cross(last, section, 200, 6) ?? Cross(last, section, 200, 3) ?? Cross(last, section, 200, 6, 1);
+                    if (way == null && funnel) break;
                     if (way == null) { Missing.Add($"third way into {section[0].Level.displayName}"); break; }
                     Add(way);
                 }

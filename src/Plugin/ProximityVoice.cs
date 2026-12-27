@@ -80,8 +80,11 @@ namespace RetubedCoop
         private bool broken, openReady;
         private long loudUntil;
         // An open microphone sends nothing until somebody speaks, and a little longer.
-        private const float SpeechLevel = .012f;
-        private const int SpeechHoldMs = 400;
+        private readonly VoiceGate gate = new VoiceGate();
+        private const int SpeechHoldMs = 600;
+        // The start of a word is quieter than the rest of it, so what came just before goes along.
+        private readonly float[][] before = { new float[VoicePacket.Samples], new float[VoicePacket.Samples], new float[VoicePacket.Samples] };
+        private int kept;
         internal static ProximityVoice Current { get; private set; }
         internal bool Broken => broken;
         internal void Retry() => broken = false;
@@ -99,7 +102,7 @@ namespace RetubedCoop
             if (speak) Capture(now, false); else Rest();
         }
         internal float Level(ulong id) => speakers.TryGetValue(id, out var speaker) ? speaker.Stream.Level : 0;
-        internal float TrialGain(ulong id) => speakers.TryGetValue(id, out var speaker) ? speaker.Stream.Gain : -1;
+        internal float TrialGain(ulong id) => speakers.TryGetValue(id, out var speaker) ? speaker.Stream.Gain / VoiceStream.Boost : -1;
         private readonly float[] pcm = new float[VoicePacket.Samples];
         private VoiceEncoder encoder;
         private AudioClip mic;
@@ -180,7 +183,7 @@ namespace RetubedCoop
                     continue;
                 }
                 var stream = pair.Value.Stream;
-                stream.Gain = session.VoiceGain(pair.Key);
+                stream.Gain = session.VoiceGain(pair.Key) * VoiceStream.Boost;
                 stream.Update(now);
                 pair.Value.Hear(head.position, now);
                 if (trial && !audible && !passed)
@@ -284,6 +287,7 @@ namespace RetubedCoop
         {
             Sending = false;
             loudUntil = 0;
+            kept = 0;
             cursor = -1;
         }
 
@@ -302,10 +306,16 @@ namespace RetubedCoop
             while (available >= pcm.Length)
             {
                 if (!mic.GetData(pcm, cursor)) throw new InvalidOperationException("Microphone read failed.");
-                if (!open || VoiceStream.Loudness(pcm) >= SpeechLevel) loudUntil = now + SpeechHoldMs;
+                if (!open || gate.Hear(VoiceStream.Loudness(pcm))) loudUntil = now + SpeechHoldMs;
                 Sending = now < loudUntil;
                 TrialFrames++;
-                if (Sending && !trial) session.SendVoice(encoder.Encode(pcm), now);
+                if (Sending && !trial)
+                {
+                    for (int i = System.Math.Max(0, kept - before.Length); i < kept; i++) session.SendVoice(encoder.Encode(before[i % before.Length]), now);
+                    kept = 0;
+                    session.SendVoice(encoder.Encode(pcm), now);
+                }
+                else if (!Sending) Array.Copy(pcm, before[kept++ % before.Length], pcm.Length);
                 cursor = (cursor + pcm.Length) % mic.samples;
                 available -= pcm.Length;
             }

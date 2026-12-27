@@ -150,7 +150,7 @@ namespace RetubedCoop
                 row.Id = id;
                 bool muted = session.IsVoiceMuted(id);
                 string name = session.NameOf(id) ?? (session.Others == 1 ? "Other player" : "Player " + (count + 1));
-                Show(row.Name, voice?.Level(id) > .008f ? "<color=#5CF08A>" + name + " (talking)</color>" : name);
+                Show(row.Name, voice?.Level(id) > .004f ? "<color=#5CF08A>" + name + " (talking)</color>" : name);
                 Show(row.Volume, muted ? "Muted" : session.VoiceVolume(id) + "%");
                 Show(row.Mute, muted ? "Unmute" : "Mute");
                 bool known = session.CodeOf(id) != null;

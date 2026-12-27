@@ -114,10 +114,10 @@ namespace RetubedCoop
                 randomizeSeed = false, seed = seed, loadout = free.RefId }, mode);
         }
 
-        internal string PullRangeTrial()
+        internal string PullRangeTrial(string name = "")
         {
-            var panel = Panels().First(p => Machine(p) && Machine(p).isActiveAndEnabled && SandboxMaps().Any(s => s.GameMode == Mode(p)));
-            var place = SandboxMaps().First(s => s.GameMode == Mode(panel));
+            var panel = Panels().First(p => Machine(p) && Machine(p).isActiveAndEnabled && SandboxMaps().Any(s => s.GameMode == Mode(p) && s.name.Contains(name)));
+            var place = SandboxMaps().First(s => s.GameMode == Mode(panel) && s.name.Contains(name));
             panel.LoadSceneDefPage(place);
             panel.GoToDestination();
             return place.RefId.ToString();

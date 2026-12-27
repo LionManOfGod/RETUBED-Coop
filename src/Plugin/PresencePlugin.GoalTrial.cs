@@ -58,7 +58,7 @@ namespace RetubedCoop
                 goalHome = player.Head.position;
                 RunSquads.Far = 9999;
                 RaidPass("has squads " + string.Join(", ", RunSquads.Bots.Select(b => b.Squad)));
-                RaidNeed(RunSquads.Bots.Count == 3 && RunSquads.Bots.Select(b => b.Squad).Distinct().Count() == 3, "not three squads");
+                RaidNeed(RunSquads.Bots.Count == RaidBots.Kinds && RunSquads.Bots.Select(b => b.Squad).Distinct().Count() == RaidBots.Kinds, "not all five squads");
                 // Nobody else fights them now.
                 foreach (var body in Singleton<AIManager>.I.sosigs.ToArray())
                     if (body && RaidBots.Of(body) == null && !SosigNPCSpawner.All.Any(s => s && s.Sosig == body)) Destroy(body.gameObject);
@@ -144,7 +144,7 @@ namespace RetubedCoop
                     }
                     if (now >= goalMoved) { goalMoved = now + 5000; var loud = Singleton<AIManager>.I.defaultSounds; Debug.Log($"[Goal] shot at {goalShot:F0}, a shot reaches {loud.GetGunshot(false, false).GetAsset().MaxDistance:F0} m, a silenced one {loud.GetGunshot(true, true).GetAsset().MaxDistance:F0} m, known={Gunfire.Shots.Count}"); }
                     if (bots.Alarms == 0 && now % 1500 < 40) Footlong.PortCompat.PortGameEvents.RaiseShot(goalShot, Resources.FindObjectsOfTypeAll<SosigGun>().First());
-                    if (bots.Alarms == 0 || (at - goalShot).magnitude > 9) return;
+                    if (bots.Alarms == 0 || (at - goalShot).magnitude > 9 && (at - bots.Goal).magnitude > 9) return;
                     RaidPass($"saw the Breakers come to the shots from {goalFar:F0} m");
                     RaidPass("saw every squad do what it is after");
                     RunSquads.TrialClear();

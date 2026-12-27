@@ -21,13 +21,13 @@ namespace RetubedCoop
             RetryHazard(now);
         }
 
-        // Guest, down in the Hub: the host makes them stand again, and they come out of a spawner.
+        // Guest, down in the Hub or on a range: the host makes them stand again, and they come out of a spawner.
         private const uint RespawnMark = uint.MaxValue;
         internal Func<ulong,bool> RespawnAsked;
         private long nextRespawn;
         internal void AskRespawn(long now)
         {
-            if (host == null || CampaignSeed.HasValue || LocalHealth?.Phase != Life.Down || now < nextRespawn) return;
+            if (host == null || CampaignSeed.HasValue && !(Sandbox && Playing) || LocalHealth?.Phase != Life.Down || now < nextRespawn) return;
             nextRespawn = now + 100;
             PosePacket.WriteHeader(hazard, session, room, 43, LocalId);
             PosePacket.Write(hazard, 32, RespawnMark);
@@ -55,7 +55,7 @@ namespace RetubedCoop
                 !routes.TryGetValue(id, out var route) || !route.Equals(source) ||
                 !tracks.TryGetValue(id, out var track) || now - track.ReceivedAt > 500) return false;
             uint revision = PosePacket.Read(incoming, 32);
-            if (revision == RespawnMark) return !CampaignSeed.HasValue && RespawnAsked?.Invoke(id) == true;
+            if (revision == RespawnMark) return (!CampaignSeed.HasValue || Sandbox && Playing) && RespawnAsked?.Invoke(id) == true;
             return ApplyHazard?.Invoke(id, revision) == true;
         }
     }

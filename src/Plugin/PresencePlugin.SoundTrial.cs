@@ -26,7 +26,7 @@ namespace RetubedCoop
             {
                 if (!session.PartyReady || !session.HasPage || session.Tracks.Count != 1) { soundAt = 0; return; }
                 if (guest) return;
-                if (soundAt == 0) { soundAt = now + 14000; RunSquads.Chance.Value = RunSquads.Others.Value = 0; }
+                if (soundAt == 0) { soundAt = now + 14000; RunSquads.TrialOdds(0, 0); }
                 if (now < soundAt) return;
                 soundAt = now + 60000;
                 campaign.StartOwnTrial();

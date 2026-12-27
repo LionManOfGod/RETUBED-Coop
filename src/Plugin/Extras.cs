@@ -22,7 +22,7 @@ namespace RetubedCoop
         private static readonly (string Id, string File, string Type, string Label, string Section, string Name, string Help)[] all =
         {
             (CampaignTravel.ShuffleId, "FacilityShuffle", "FacilityShuffle", "Facility Shuffle", "Options", "On", "Shuffles the facility's maps and sets level sizes, enemies and loot. In a room the host's choice counts."),
-            (Sprint, "SprintBob", "SprintBob", "Sprint Bob", "Movement", "On", "Bob your head to run faster. While it is on, the stick does not sprint."),
+            (Sprint, "SprintBob", "SprintBob", "Sprint Bob", "Movement", "On", "Bob your head to run faster. Disables stick sprint while on."),
             ("local.retubed.hitfeedback", "HitFeedback", "HitFeedback", "Hit feedback and regen", "General", "On", "Hits sound as hard as they are, and health comes back slowly. In co-op the host's healing counts for everybody."),
             ("local.retubed.quietfacility", "QuietFacility", "QuietFacility.Plugin", "Quiet Facility", "General", "On", "Music only plays when enemies are after you."),
             ("local.retubed.dispenserammo", "DispenserAmmo", "DispenserAmmo", "Plain dispenser ammo", "General", "Conventional ammo", "Ammo dispensers give conventional rounds. The mod's own page sets which.")
@@ -66,6 +66,21 @@ namespace RetubedCoop
             if (IsOn(power) != on) power.BoxedValue = on ? power.DefaultValue : Activator.CreateInstance(power.SettingType);
         }
 
+        // Unity knows a component by the names of its class and assembly. With the separate mod loaded it would start that one
+        // again. The build ID stays the same, so it still counts as the same Facility Shuffle.
+        private static Assembly Renamed(string name)
+        {
+            using (var source = new MemoryStream(Read(name)))
+            using (var made = Mono.Cecil.AssemblyDefinition.ReadAssembly(source))
+            using (var result = new MemoryStream())
+            {
+                made.Name.Name = name + ".Coop";
+                made.MainModule.Name = name + ".Coop.dll";
+                made.Write(result);
+                return Assembly.Load(result.ToArray());
+            }
+        }
+
         private static void Open(ConfigFile file, bool first)
         {
             var place = AccessTools.PropertySetter(typeof(PluginInfo), nameof(PluginInfo.Location));
@@ -73,14 +88,29 @@ namespace RetubedCoop
             {
                 if (mod.Id == CampaignTravel.ShuffleId != first) continue;
                 var wanted = file.Bind("Extra mods", mod.Label, false, mod.Help + " Not used while the separate mod is installed.");
-                if (Chainloader.PluginInfos.ContainsKey(mod.Id)) { Debug.Log($"[Extras] {mod.Label} is installed separately."); continue; }
+                Chainloader.PluginInfos.TryGetValue(mod.Id, out var separate);
+                if (separate != null && (!first || !separate.Instance)) { Debug.Log($"[Extras] {mod.Label} is installed separately."); continue; }
                 try
                 {
                     var type = Assembly.Load(Read(mod.File)).GetType(mod.Type, true);
+                    if (separate != null)
+                    {
+                        // Everybody in a room builds the same maps, so all need the same Facility Shuffle. The one in here
+                        // takes over from a separate one of another version. It has the same settings file and stays as it was.
+                        if (separate.Instance.GetType().Module.ModuleVersionId == type.Module.ModuleVersionId) { Debug.Log($"[Extras] {mod.Label} is installed separately."); continue; }
+                        Debug.Log($"[Extras] {mod.Label} {separate.Metadata.Version} is installed separately. The version in here is used in its place.");
+                        UnityEngine.Object.DestroyImmediate(separate.Instance);
+                        var build = type.Module.ModuleVersionId;
+                        type = Renamed(mod.File).GetType(mod.Type, true);
+                        if (type.Module.ModuleVersionId != build) Debug.LogWarning($"[Extras] {mod.Label} has another build ID now.");
+                        Chainloader.PluginInfos.Remove(mod.Id);
+                    }
                     var plugin = (BaseUnityPlugin)Chainloader.ManagerObject.AddComponent(type);
+                    if (plugin.GetType() != type) throw new InvalidOperationException($"Another copy of it started, from {plugin.GetType().Assembly.FullName}.");
                     // The mod loader does this for the plugins it finds itself.
                     place.Invoke(plugin.Info, new object[] { typeof(Extras).Assembly.Location });
                     Chainloader.PluginInfos[mod.Id] = plugin.Info;
+                    if (separate != null) continue;
                     var power = Power(plugin, mod.Section, mod.Name) ?? throw new InvalidOperationException("It has no switch.");
                     var left = LeftOff(file, mod.Label);
                     Set(power, wanted.Value);

@@ -6,12 +6,12 @@ namespace RetubedCoop
     {
         public const int Rate = 16000, Samples = 320, Milliseconds = 20;
         public const int Payload = 60, Offset = 40, Size = Offset + Payload;
-        private const float Full = 4, Afar = 700, Faintest = .01f;
+        private const float Full = 4, Afar = 700, Faintest = .01f / VoiceStream.Boost;
 
         // Voices reach everybody in the room. Loudness makes the far ones faint.
         public static bool Audible(TrackedPose a, TrackedPose b) => a.IsValid && b.IsValid;
 
-        // Full beside a player, then a slow fade down to one percent at the far end of the longest raid map.
+        // Full beside a player, then a slow fade down to one percent, with the boost, at the far end of the longest raid map.
         // The same distance sounds the same on every map (the owner 2026-12-26).
         public static float Loudness(float metres)
         {

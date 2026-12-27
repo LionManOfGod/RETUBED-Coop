@@ -59,7 +59,9 @@ namespace RetubedCoop
             }
             HiddenRoom = Place(random.Next(2) == 0 ? new[] { 0, 1, 2 } : new[] { 1, 0, 2 }, "hidden");
             BossRoom = Place(new[] { 1, 2, 0 }, "boss");
-            var deep = map.Parts.Where(p => p.Tier == 2).ToArray();
+            // Only the last section still has its own way out.
+            int end = map.Parts.Max(p => p.Tier);
+            var deep = map.Parts.Where(p => p.Tier == end).ToArray();
             AlarmPart = deep[random.Next(deep.Length)];
             // Its creator forgets the room once the level stands.
             AlarmRoom = RaidMap.EndRoom(AlarmPart);
@@ -125,7 +127,7 @@ namespace RetubedCoop
         internal FacilitySpawnRoom OwnStart(RaidMap level)
         {
             var starts = InOrder(level);
-            if (starts.Length < PoseSession.MaxSquads) throw new InvalidOperationException($"Only {starts.Length} starts in this raid.");
+            if (starts.Length < session.RaidStarts) throw new InvalidOperationException($"Only {starts.Length} starts in this raid.");
             return starts[StartOf(Mathf.Max(1, session.OwnSquad), Facility.Run.seed, starts.Length)];
         }
 
@@ -170,7 +172,7 @@ namespace RetubedCoop
                 for (int i = 0; i < 2; i++)
                 {
                     var context = new LootGenerationContext(random.Next());
-                    raid.loot.Generate(context, false, raid.loot.Roll(part.Tier, context.Random, true));
+                    raid.loot.Generate(context, false, raid.loot.Roll(part.Depth, context.Random, true));
                     foreach (var item in context.GeneratedLoot) if (points.OrderBy(_ => random.Next()).Any(p => p.TryAddLootItem(item))) placed++;
                 }
                 if (placed == 0) continue;
@@ -298,11 +300,42 @@ namespace RetubedCoop
             Sound();
         }
 
-        // Bots begin where no squad of players does.
+        // Every squad is in every raid. The first ones begin where no squad of players does, the others deeper in.
+        // One after another, so that nobody's picture stops for all of them at once.
+        private int botsNext;
+        internal bool BotsReady => botsNext >= RaidBots.Kinds;
+        private Vector3? BotStart(int number)
+        {
+            var starts = InOrder(map);
+            var taken = session.Raiders.Select(id => StartOf(System.Math.Max(1, session.SquadOf(id)), Facility.Run.seed, starts.Length)).ToArray();
+            var free = Enumerable.Range(0, starts.Length).Where(i => !taken.Contains(i)).ToArray();
+            if (number < free.Length) return starts[free[number]].transform.position;
+            var random = new System.Random(unchecked(Facility.Run.seed ^ 0x57414954 + number * 7919));
+            var path = new UnityEngine.AI.NavMeshPath();
+            Vector3? spare = null;
+            var rooms = BotRooms().OrderBy(_ => random.Next()).ToArray();
+            // A small map may have no room that far from everybody. Then a little closer will do.
+            foreach (var (apart, room) in new[] { 25f, 12f }.SelectMany(a => rooms.Select(r => (a, r))))
+            {
+                if (apart < 25 && spare.HasValue) break;
+                if (eyes.Any(e => (e - room).sqrMagnitude < 45 * 45) || Bots.Any(b => (b.Start - room).sqrMagnitude < apart * apart) ||
+                    starts.Any(s => (s.transform.position - room).sqrMagnitude < apart * apart)) continue;
+                if (!UnityEngine.AI.NavMesh.SamplePosition(room, out var floor, 4, UnityEngine.AI.NavMesh.AllAreas)) continue;
+                spare = spare ?? floor.position;
+                if (UnityEngine.AI.NavMesh.SamplePosition(starts[0].transform.position, out var from, 4, UnityEngine.AI.NavMesh.AllAreas) &&
+                    UnityEngine.AI.NavMesh.CalculatePath(from.position, floor.position, UnityEngine.AI.NavMesh.AllAreas, path) &&
+                    path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete) return floor.position;
+            }
+            return spare;
+        }
+        private IEnumerable<Vector3> BotRooms() => map.Parts.SelectMany(p => p.Plan.rooms)
+            .Where(r => r.instance && r != HiddenRoom && r != BossRoom && r != AlarmRoom && !IsCaptive(r)).Select(r => r.instance.transform.position);
+
         internal readonly List<RaidBots> Bots = new List<RaidBots>();
         internal static bool WithBots = true;
         private bool botsTried;
         private long botsAt;
+        private int botErrors;
         private void TickBots(long now)
         {
             if (!botsTried)
@@ -312,21 +345,23 @@ namespace RetubedCoop
             }
             if (botsAt != 0 && now >= botsAt)
             {
-                botsAt = 0;
-                if (!WithBots || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RAID") == "rates") return;
+                botsAt = BotsReady ? 0 : now + 1500;
+                if (!WithBots || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RAID") == "rates") { botsAt = 0; return; }
+                if (BotsReady) { botsAt = 0; return; }
+                int number = botsNext++;
                 try
                 {
-                    var starts = InOrder(map);
-                    var taken = session.Raiders.Select(id => StartOf(System.Math.Max(1, session.SquadOf(id)), Facility.Run.seed, starts.Length)).ToArray();
-                    var kinds = RaidBots.Drawn(Facility.Run.seed);
-                    foreach (int free in Enumerable.Range(0, starts.Length).Where(i => !taken.Contains(i)).Take(2))
-                        Bots.Add(new RaidBots(kinds[Bots.Count], Bots.Count, starts[free].transform.position, map.Parts.SelectMany(p => p.Plan.rooms)
-                        .Where(r => r.instance && r != HiddenRoom && r != BossRoom && r != AlarmRoom && !IsCaptive(r)).Select(r => r.instance.transform.position), Facility.Run.seed));
+                    var kind = RaidBots.Drawn(Facility.Run.seed)[number];
+                    if (BotStart(number) is { } start) Bots.Add(new RaidBots(kind, number, start, BotRooms(), Facility.Run.seed));
+                    else Debug.LogWarning($"[Bots] Nowhere for the {kind} squad to start.");
                 }
                 // A raid works without them.
-                catch (Exception error) { Debug.LogError("[Bots] No bots in this raid: " + error); }
+                catch (Exception error) { Debug.LogError("[Bots] A squad is missing in this raid: " + error); }
             }
-            foreach (var squad in Bots) squad.Tick();
+            // Something wrong with a bot must not end the raid for everybody.
+            foreach (var squad in Bots)
+                try { squad.Tick(); }
+                catch (Exception error) { if (botErrors++ < 20) Debug.LogError($"[Bots] The {squad.Squad} squad: " + error); }
         }
 
         private void Sound()
@@ -380,6 +415,7 @@ namespace RetubedCoop
         private long nextList, nextActors;
         internal int Sleeping => sleeping.Count;
         private readonly List<Vector3> eyes = new List<Vector3>();
+        private readonly HashSet<GameObject> called = new HashSet<GameObject>(), resting = new HashSet<GameObject>();
         private void Rest(long now)
         {
             eyes.Clear();
@@ -390,13 +426,26 @@ namespace RetubedCoop
             {
                 bool rests = sleeping.Contains(thing);
                 float away = Closest(at);
-                if (rests && away < Near * Near) { sleeping.Remove(thing); thing.SetActive(true); }
+                if (called.Contains(thing)) away = 0;
+                else if (resting.Contains(thing)) away = float.MaxValue;
+                if (rests && away < Near * Near) { sleeping.Remove(thing); EnemyRest.Wake(thing); }
                 // Whatever the game itself put away stays the game's business.
-                else if (!rests && away > Far * Far && thing.activeInHierarchy) { sleeping.Add(thing); thing.SetActive(false); }
+                else if (!rests && away > Far * Far && thing.activeInHierarchy) { sleeping.Add(thing); EnemyRest.Sleep(thing); }
             }
             if (now >= nextActors)
             {
                 nextActors = now + 500;
+                called.Clear();
+                resting.Clear();
+                foreach (var squad in Bots)
+                {
+                    // All of them or none.
+                    var bodies = squad.Members.Where(m => m.Body && m.Alive).Select(m => m.Body).ToList();
+                    if (bodies.Count == 0) continue;
+                    float limit = bodies.Any(b => sleeping.Contains(b.gameObject)) ? Near : Far;
+                    bool up = RaidBots.Turn(Bots, squad) || bodies.Any(b => Closest(b.transform.position) < limit * limit);
+                    foreach (var body in bodies) (up ? called : resting).Add(body.gameObject);
+                }
                 foreach (var actor in Singleton<AIManager>.I.sosigs.ToArray()) if (actor) Judge(actor.gameObject, actor.body && actor.body.links.Length > 1 && actor.body.links[1] ? actor.body.links[1].transform.position : actor.transform.position);
             }
             if (now >= nextList)
@@ -407,7 +456,7 @@ namespace RetubedCoop
             for (int i = 0; i < 40 && cursor < LooseItems.Count; i++, cursor++)
             {
                 var thing = LooseItems.At(cursor);
-                if (!thing || !sleeping.Contains(thing.gameObject) && (!thing.gameObject.activeInHierarchy || thing.IsInStorage || thing.GetComponentInParent<Sosig>())) continue;
+                if (!thing || !sleeping.Contains(thing.gameObject) && (!thing.gameObject.activeInHierarchy || thing.IsInStorage || thing.GetComponentInParent<Sosig>() || GrenadeSense.Live(thing))) continue;
                 Judge(thing.gameObject, thing.transform.position);
             }
             if (cursor >= LooseItems.Count) cursor = 0;

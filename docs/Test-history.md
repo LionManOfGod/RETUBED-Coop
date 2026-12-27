@@ -2,6 +2,22 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.40.0, protocol 99 (2026-12-27)
+
+All on desktop on one PC, two or three players.
+
+- **Raid maps**: 30 seeds checked piece by piece, all follow the rules in [Raid mode](Raid-mode.md). In play: five seeds, the same loot count for every player.
+- **Bot squads walk around**: `-Raid walk`, seeds 6 and 8, 200 seconds with no player near. Every squad got 14 to 86 m from its start. `-Raid bots` for Timmies,
+  Breakers and the Stalker; the Magpies and Wardens in `-Raid goals`, with five squads in one normal level.
+- **Raids with three players** in two squads, shopkeepers freed in a raid, and a Gun Game and a Survival match on Nuketown with two players: passed.
+- **A guest's hit counts** when the host's own bullet misses (`-Raid modes`).
+- **Melee**: hammer, fist, stab and leaning on somebody, host and guest, on players and on enemies.
+- **The guide** gives way with his hand and can be held by it.
+- **A server that needs a mod**: guests are sent off, told why, and get the mod from a list in the test. Not tried with the real list on GitHub.
+- **An old separate Facility Shuffle** (1.16.0) on the guest in a raid, and on the host through five shuffled levels: same maps and loot for both.
+- Not tried: how voices, marks and shoves feel in a headset, folding guns and rounds in held magazines by eye,
+  and grabbing a downed player again after a journey.
+
 ## 0.39.0, protocol 99 (2026-12-26)
 
 - **Everything that changes the normal game starts off, and each part has a switch.** `-Extras off -Real`: 11 switches on the Co-op page and one for each of the

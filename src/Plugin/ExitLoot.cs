@@ -16,7 +16,8 @@ namespace RetubedCoop
     internal static class ExitLoot
     {
         // A bit the game does not use. It tells the exit room from the others that ask for loot.
-        private const LootClass Mark = (LootClass)(1 << 30);
+        // Not 1 << 30: that is VendO, and taking it away gave the machines blueprints of anything, mustard included.
+        private const LootClass Mark = (LootClass)(1 << 29);
         private const int Best = 5;
         private static readonly AccessTools.FieldRef<LootGenerationContext, List<LootItem>> made = AccessTools.FieldRefAccess<LootGenerationContext, List<LootItem>>("_generatedLoot");
         private static readonly AccessTools.FieldRef<LootPoint, LootPoint> holder = AccessTools.FieldRefAccess<LootPoint, LootPoint>("_parent");

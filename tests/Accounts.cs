@@ -79,6 +79,10 @@ static partial class Program
             results[1].Route == null && results[1].Key == Guid.Empty, "private unicast discovery");
         Check(results[2].Route == null && results[2].Key == Guid.Empty &&
             mismatch.BuildMismatch && !wrong.BuildMismatch && !probe.BuildMismatch, "private build mismatch");
+        uint build = RoomBrowser.Build("mod 1", "game 1");
+        Check(build == RoomBrowser.Build("mod 1", "game 1") && mismatch.Difference.Contains("Multiplayer") &&
+            RoomBrowser.Differs(build, RoomBrowser.Build("mod 2", "game 1"), false) == "Other Multiplayer version" &&
+            RoomBrowser.Differs(build, RoomBrowser.Build("mod 1", "game 2"), false) == "Other RETUBED version", "says which version differs");
         // The open room list, on the same host socket.
         using (var list = new RoomBrowser(loop, 2))
         using (var other = new RoomBrowser(loop, 3))

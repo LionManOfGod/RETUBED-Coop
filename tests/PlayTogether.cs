@@ -96,7 +96,7 @@ static partial class Program
         Bad(s => { s.Push = -1; return s; });
         Bad(s => { s.Link = EnemySnapshot.LinkCount; return s; });
         Bad(s => { s.Target = 0; return s; });
-        Bad(s => { s.Kind = StrikeKind.Lean+1; return s; });
+        Bad(s => { s.Kind = StrikeKind.Slit+1; return s; });
         Bad(s => { s.Style = 8; return s; });
 
         var raw = new byte[Strike.Size];
@@ -190,6 +190,12 @@ static partial class Program
         }
         hit.Damage = -1;
         Check(!a.PublishKnock(hit),"negative damage");
+        hit.Damage = 0;
+        hit.Kind = KnockKind.Shove;
+        Check(a.PublishKnock(hit),"a shove");
+        Run();
+        Check(got.Count == 1 && got[0].Who == 2 && got[0].Knock.Equals(hit),"only who is shoved hears of it");
+        got.Clear();
         hit.Damage = 9;
         hit.Kind = KnockKind.Wake;
         Check(a.PublishKnock(hit),"a waking blow");

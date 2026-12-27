@@ -19,7 +19,11 @@ namespace RetubedCoop
         // Host: how the next campaign start becomes a raid. Used up by that start.
         internal RaidSquads NextRaid { get; set; }
         public bool Raid => CampaignSeed.HasValue && !Sandbox && (RoomEligibility >> RaidShift & 1u) != 0;
-        public int OwnSquad => (int)(RoomEligibility >> SquadShift & 15u);
+        public int OwnSquad => (int)(RoomEligibility >> SquadShift & 3u);
+        // The map needs a start for each squad, and guests build it before they hear who is in which.
+        private const int ThirdSquad = 4;
+        internal int RaidStarts => (RoomEligibility >> SquadShift & ThirdSquad) != 0 ? MaxSquads : 2;
+        private int StageSquad(int squad) => squad | (squads.Values.Any(s => s > 2) ? ThirdSquad : 0);
         private readonly Dictionary<ulong, int> squads = new Dictionary<ulong, int>();
         private readonly Dictionary<ulong, RaidMark> marks = new Dictionary<ulong, RaidMark>();
 
@@ -28,7 +32,7 @@ namespace RetubedCoop
             uint bits = stage >> RaidShift & 31u;
             // A raid has its own gear and shopkeepers.
             if (LevelExtrasOf(stage) != 0) return bits == 0 && LevelExtrasOf(stage) <= 3;
-            return bits == 0 || ((bits & 1u) != 0 && bits >> 1 >= 1 && bits >> 1 <= MaxSquads);
+            return bits == 0 || ((bits & 1u) != 0 && bits >> 1 < 8 && (bits >> 1 & 3u) >= 1 && (bits >> 1 & 3u) <= MaxSquads);
         }
 
         // Facility Shuffle leaves a raid's level alone. The word still says which trapped
@@ -69,7 +73,7 @@ namespace RetubedCoop
         }
 
         private uint StageFor(ulong id) => squads.Count != 0 && (RoomEligibility >> RaidShift & 1u) != 0 ?
-            RaidStage(squads.TryGetValue(id, out int squad) ? squad : 1, RoomEligibility) : RoomEligibility;
+            RaidStage(StageSquad(squads.TryGetValue(id, out int squad) ? squad : 1), RoomEligibility) : RoomEligibility;
 
         // What the host tells everybody several times a second.
         internal Func<ulong, ulong, bool> RaidHostile;

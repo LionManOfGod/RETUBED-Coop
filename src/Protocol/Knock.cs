@@ -2,11 +2,11 @@ using System;
 
 namespace RetubedCoop
 {
-    internal enum KnockKind : byte { Player, Enemy, Hurt, Wake }
+    internal enum KnockKind : byte { Player, Enemy, Hurt, Wake, Shove }
 
     // A blow that landed on a player. Whoever saw it land measures it, and the
     // player it landed on applies it. Hurt is the victim's answer to the host.
-    // Wake is a blow on somebody who is down.
+    // Wake is a blow on somebody who is down. Shove is a hand that keeps pushing.
     internal struct Knock
     {
         internal const int Size = 80;
@@ -20,7 +20,7 @@ namespace RetubedCoop
 
         private static bool Bound(float value, float limit) => Math.Abs(value) <= limit;
 
-        internal bool Valid => Victim != 0 && Kind <= KnockKind.Wake && Sound <= Slash && Bound(X,4) && Bound(Y,4) && Bound(Z,4) &&
+        internal bool Valid => Victim != 0 && Kind <= KnockKind.Shove && Sound <= Slash && Bound(X,4) && Bound(Y,4) && Bound(Z,4) &&
             Bound(Ix,500) && Bound(Iy,500) && Bound(Iz,500) && Strength >= 0 && Strength <= 2000 && Damage >= 0 && Damage <= 1000;
 
         internal void Write(byte[] b, uint sequence)

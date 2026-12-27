@@ -572,6 +572,7 @@ namespace RetubedCoop
         }
         private Facility generated;
         public FacilityLoot Loot { get; private set; }
+        private FacilityLoot.Wait lootWait;
         public FacilityDoors Doors { get; private set; }
         public FacilityWorld World { get; private set; }
         private int removed;
@@ -818,6 +819,8 @@ namespace RetubedCoop
             var facility = UnityEngine.Object.FindFirstObjectByType<Facility>();
             if (!facility || facility.State != Facility.GameState.Playing ||
                 !facility.levelGen.DoneGenerating) return true;
+            if (!(lootWait ??= new FacilityLoot.Wait()).Done(now)) return true;
+            lootWait = null;
             var run = Facility.Run;
             if (run.seed != session.CampaignSeed.Value || !run.config.isMultiLevelRun)
                 throw new InvalidOperationException("Wrong campaign loaded.");

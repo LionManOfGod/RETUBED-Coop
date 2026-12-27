@@ -11,7 +11,7 @@ foreach ($required in @($compiler, $dotnet, "$managed\Footlong.dll", "$core\BepI
     if (!(Test-Path -LiteralPath $required)) { throw "Missing $required. Set RETUBED_ROOT to your installation." }
 }
 New-Item -ItemType Directory -Path $output -Force | Out-Null
-$refs = Get-ChildItem "$managed\*.dll","$core\BepInEx.dll","$core\0Harmony.dll" | ForEach-Object { '-r:"{0}"' -f $_.FullName }
+$refs = Get-ChildItem "$managed\*.dll","$core\BepInEx.dll","$core\0Harmony.dll","$core\Mono.Cecil.dll" | ForEach-Object { '-r:"{0}"' -f $_.FullName }
 [Array]::Sort($refs, [StringComparer]::Ordinal)
 & "$PSScriptRoot/Get-Codec.ps1"
 & "$PSScriptRoot/Get-Mods.ps1"

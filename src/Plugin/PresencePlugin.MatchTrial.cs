@@ -149,7 +149,7 @@ namespace RetubedCoop
             if (Loner)
             {
                 MatchNeed(mates.Length == 0, "a stranger is in the squad");
-                MatchNeed(campaign.Raid.Bots.Count == 1, $"{campaign.Raid.Bots.Count} squads of bots for one empty place");
+                MatchNeed(campaign.Raid.Bots.Count == RaidBots.Kinds, $"{campaign.Raid.Bots.Count} squads of bots instead of all");
                 foreach (var pair in motions) MatchNeed(pair.Value.Strikes == 0, "an honest player is suspected");
             }
             else MatchNeed(mates.Length == 1 && mates[0] == groupFriend, "the friends are not one squad");
@@ -204,7 +204,7 @@ namespace RetubedCoop
             if (matchPlays == 0) matchPlays = now;
             if (now - matchPlays < 15000) return;
             MatchNeed(session.Raid && matched == (matchStep == 1) && RaidMods.Even == matched, "this is the wrong kind of raid");
-            MatchNeed(campaign.Raid.Bots.Count == 2, $"{campaign.Raid.Bots.Count} squads of bots");
+            MatchNeed(campaign.Raid.Bots.Count == RaidBots.Kinds, $"{campaign.Raid.Bots.Count} squads of bots instead of all");
             MatchPass(matchStep == 1 ? "plays against bots because nobody came" : "is in a raid against bots", now);
             if (matchStep == 4) FinishAloneTrial(); else local.Damage(9999);
         }
@@ -226,7 +226,7 @@ namespace RetubedCoop
                 if (now - matchPlays < 20000) return;
                 if (!guest)
                 {
-                    MatchNeed(campaign.Raid.Bots.Count == 1, $"{campaign.Raid.Bots.Count} squads of bots for one empty place");
+                    MatchNeed(campaign.Raid.Bots.Count == RaidBots.Kinds, $"{campaign.Raid.Bots.Count} squads of bots instead of all");
                     MatchNeed(motions.TryGetValue(other, out var check) && check.Strikes == 0, "an honest player is suspected");
                 }
                 MatchPass($"is in the raid as squad {session.OwnSquad} against a stranger", now);

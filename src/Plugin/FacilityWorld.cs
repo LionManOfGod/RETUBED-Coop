@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Footlong;
+using Footlong.PCG;
 using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -51,8 +52,29 @@ namespace RetubedCoop
             Object.FindObjectsByType<T>(FindObjectsInactive.Include,FindObjectsSortMode.None)
                 .Where(o => !o.GetComponentInParent<Throwable>(true) && !o.GetComponentInParent<Sosig>(true) &&
                     !o.GetComponentInParent<Weenie>(true) && !o.GetComponentInParent<Player>(true))
-                .OrderBy(o => o.transform.position.x).ThenBy(o => o.transform.position.y).ThenBy(o => o.transform.position.z)
-                .ThenBy(o => o.transform.eulerAngles.y).ThenBy(o => o.name,StringComparer.Ordinal).ToArray();
+                .Select(o => (Item: o, Place: Place(o.transform), At: o.transform.position))
+                .OrderBy(o => o.Place.Room.x).ThenBy(o => o.Place.Room.y).ThenBy(o => o.Place.Room.z)
+                .ThenBy(o => o.Place.Names,StringComparer.Ordinal).ThenBy(o => o.Place.Order,StringComparer.Ordinal)
+                .ThenBy(o => o.At.x).ThenBy(o => o.At.y).ThenBy(o => o.At.z).ThenBy(o => o.Item.transform.eulerAngles.y)
+                .Select(o => o.Item).ToArray();
+
+        // Which room something is in and what it hangs on. Some hardware moves from the first moment, so where it
+        // stands right now is not the same on two PCs, and one such part used to cost a guest everything in here.
+        private static (Vector3Int Room, string Names, string Order) Place(Transform item)
+        {
+            var room = item.GetComponentInParent<RoomInstance>(true);
+            var root = room ? room.transform : null;
+            var names = new List<string>();
+            var order = new List<string>();
+            for (var at = item; at && at != root; at = at.parent)
+            {
+                names.Add(at.name);
+                order.Add(at.parent ? at.GetSiblingIndex().ToString("D5") : "");
+            }
+            names.Reverse();
+            order.Reverse();
+            return (root ? Vector3Int.RoundToInt(root.position * 2) : default,string.Join("/",names),string.Join("/",order));
+        }
 
         // Built with the layout check, before anything can move or break.
         internal FacilityWorld()
@@ -67,17 +89,20 @@ namespace RetubedCoop
             lidRest = lids.Select(l => lidHinge(l) ? lidHinge(l).transform.localRotation : Quaternion.identity).ToArray();
             turrets = Fixed<TurretFloorCeiling>().Take(WorldSnapshot.MaxTurrets).Select(t => new Turret { Unit = t }).ToArray();
             uint hash = 2166136261;
+            var parts = new List<uint>();
             void Mix(int value) => hash = unchecked((hash ^ (uint)value) * 16777619);
             foreach (var group in new Component[][] { fuses, props, cubes, machines, grids, turrets.Select(t => (Component)t.Unit).ToArray() })
             {
                 Mix(group.Length);
                 foreach (var item in group)
                 {
-                    var p = item.transform.position;
-                    Mix(Mathf.RoundToInt(p.x*10));
-                    Mix(Mathf.RoundToInt(p.y*10));
-                    Mix(Mathf.RoundToInt(p.z*10));
+                    var (room, names, _) = Place(item.transform);
+                    Mix(room.x);
+                    Mix(room.y);
+                    Mix(room.z);
+                    foreach (char c in names) Mix(c);
                 }
+                parts.Add(hash);
             }
             // A lid can settle a little before the check, so only the count is compared.
             Mix(lids.Length);
@@ -88,7 +113,7 @@ namespace RetubedCoop
             foreach (var cube in cubes) index[cube] = next++;
             foreach (var machine in machines) index[machine] = next++;
             for (int i = 0; i < turrets.Length; i++) turretIndex[turrets[i].Unit] = turrets[i];
-            Debug.Log($"[World] fuses={fuses.Length} breakables={props.Length} growth={cubes.Length} machines={machines.Length} lasers={grids.Length} turrets={turrets.Length} lids={lids.Length} signature={signature:X8}");
+            Debug.Log($"[World] fuses={fuses.Length} breakables={props.Length} growth={cubes.Length} machines={machines.Length} lasers={grids.Length} turrets={turrets.Length} lids={lids.Length} signature={signature:X8} parts={string.Join("/",parts.Select(p => p.ToString("X8")))}");
         }
 
         internal void Start(PoseSession network, bool isGuest, Dictionary<ulong,RemoteTarget> peers, SharedItems items, bool smoke)

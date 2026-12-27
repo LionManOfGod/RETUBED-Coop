@@ -906,7 +906,7 @@ static partial class Program
             Check(loud <= before && loud > 0 && before - loud < .05f, "voice fades evenly");
             before = loud;
         }
-        Check(VoicePacket.Loudness(1) == 1 && VoicePacket.Loudness(25) > .35f && VoicePacket.Loudness(100) > .08f && Math.Abs(before - .01f) < .0001f, "voice stays faint across the map");
+        Check(VoicePacket.Loudness(1) == 1 && VoicePacket.Loudness(25) * VoiceStream.Boost > .6f && VoicePacket.Loudness(100) * VoiceStream.Boost > .1f && Math.Abs(before * VoiceStream.Boost - .01f) < .0001f, "voice stays faint across the map");
         Console.WriteLine("PASS Opus, loss concealment, jitter, replay, proximity and guest-to-guest voice");
     }
 
@@ -1428,6 +1428,7 @@ static partial class Program
         FallenBodies();
         BlastCues();
         PlayTogether();
+        GetMods();
         RouteRecovery();
         Greetings();
         Assignments();

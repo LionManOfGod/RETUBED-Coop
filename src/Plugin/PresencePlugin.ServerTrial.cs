@@ -24,7 +24,7 @@ namespace RetubedCoop
             trioStarted = homeLeft = true;
             Config.SaveOnConfigSet = false;
             serverName.Value = "Test server";
-            RunSquads.Chance.Value = RunSquads.Others.Value = 0;
+            RunSquads.TrialOdds(0, 0);
             StartCoroutine(Guarded(Nested(ServerHost())));
             StartCoroutine(HomeFault());
         }
@@ -249,6 +249,21 @@ namespace RetubedCoop
             Tell("gone");
             yield return Until(() => lostHubAt == 0 && !FLSceneManager.IsLoadingNewScene && FindFirstObjectByType<HubManager>(), "did not get to the Hub", 90);
             RaidPass("left the server's level");
+            if (first)
+            {
+                lacking = new System.Collections.Generic.List<PoseSession.ModEntry> { new PoseSession.ModEntry("flickpull.retubed", "1.3.0", "Flick Pull") };
+                yield return Until(() => roomPage?.Page && roomPage.Offer != null, "offers no mods", 60);
+                roomPage.Buttons["more"].DebugClick();
+                yield return Until(() => fetch != null && fetch.Now != ModFetch.Step.Looking, "never found the list", 60);
+                RaidNeed(fetch.Now == ModFetch.Step.Asking && fetch.Items.Count == 1, "cannot get the mod: " + fetch.Why);
+                string home = System.IO.Path.Combine(BepInEx.Paths.PluginPath, "flickpull.retubed");
+                RaidNeed(!System.IO.Directory.Exists(home), "got the mod without asking");
+                roomPage.Buttons["more"].DebugClick();
+                yield return Until(() => fetch.Now != ModFetch.Step.Getting, "never got the mod", 120);
+                RaidNeed(fetch.Now == ModFetch.Step.Done && System.IO.Directory.GetFiles(home, "*.dll", System.IO.SearchOption.AllDirectories).Length > 0, "has no mod: " + fetch.Why);
+                System.IO.Directory.Delete(home, true);
+                RaidPass("gets the mod that the server needs");
+            }
             StartCoroutine(QuitAfterCleanup());
         }
     }

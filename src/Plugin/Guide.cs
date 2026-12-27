@@ -556,7 +556,8 @@ namespace RetubedCoop
             void Hook(Type type, string prefix, params string[] names)
             {
                 foreach (var method in type.GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
-                    if (names.Contains(method.Name)) patch.Patch(method, prefix: new HarmonyMethod(typeof(Guide), prefix));
+                    // Bullets come in through the interface, and its method has a body of its own.
+                    if (names.Contains(method.Name.Substring(method.Name.LastIndexOf('.') + 1))) patch.Patch(method, prefix: new HarmonyMethod(typeof(Guide), prefix));
             }
             Hook(typeof(SosigLink), nameof(OnShot), nameof(SosigLink.OnHit), nameof(SosigLink.OnWearableHit), nameof(SosigLink.ShockwaveHit));
             Hook(typeof(SosigLink), nameof(OnBlunt), nameof(SosigLink.BluntHit));
@@ -572,9 +573,12 @@ namespace RetubedCoop
                 patch.Patch(method, prefix: new HarmonyMethod(typeof(Guide), nameof(Hush)));
         }
 
+        private static float lastShot;
         private static bool OnShot(SosigLink __instance)
         {
             if (!Is(__instance.body)) return true;
+            if (Time.unscaledTime - lastShot > .25f) Debug.Log("[Guide] Shot.");
+            lastShot = Time.unscaledTime;
             Current.Hurt(GuideLine.DontShoot);
             return Marks_(__instance);
         }

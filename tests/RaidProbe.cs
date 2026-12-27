@@ -366,9 +366,7 @@ if (Environment.GetEnvironmentVariable("RAID_COST") == "1") { at = now + 60; set
                     int failed = 0; float cell = 0;
                     for (int seed = 1; clock.Elapsed.TotalSeconds < seconds * 4; ++seed)
                     {
-                        var random = new System.Random(seed);
-                        int Pick(int a, int b) => random.Next(2) == 0 ? a : b;
-                        var plan = new[] { Pick(0, 6), Pick(1, 2), Pick(3, 4) }.Select(s => (s, pieces: s == 4 ? 1 : s == 3 ? 2 : 3)).ToArray();
+                        var plan = RaidMode.Sections(seed).Select((s, i) => (s, pieces: RaidMode.Pieces(i, 3))).ToArray();
                         map = new RaidMap(plan.Select(l => (levels[l.s], l.pieces)).ToArray());
                         try
                         {
@@ -525,9 +523,7 @@ if (Environment.GetEnvironmentVariable("RAID_COST") == "1") { at = now + 60; set
                 var clock = new System.Diagnostics.Stopwatch();
                 for (int seed = 1; seed <= count; ++seed)
                 {
-                    var random = new System.Random(seed);
-                    int Pick(int a, int b) => random.Next(2) == 0 ? a : b;
-                    var plan = new[] { Pick(0, 6), Pick(1, 2), Pick(3, 4) }.Select(s => (s, pieces: s == 4 ? 1 : s == 3 ? 2 : 3)).ToArray();
+                    var plan = RaidMode.Sections(seed).Select((s, i) => (s, pieces: RaidMode.Pieces(i, 3))).ToArray();
                     string text = $"{seed}:{string.Join("/", plan.Select(l => $"{l.s}*{l.pieces}"))}";
                     map = new RaidMap(plan.Select(l => (levels[l.s], l.pieces)).ToArray());
                     clock.Restart();
@@ -649,7 +645,7 @@ if (Environment.GetEnvironmentVariable("RAID_COST") == "1") { at = now + 60; set
             var min = level.layers.Select(l => l.grid.min).Aggregate(Vector2Int.Min);
             var max = level.layers.Select(l => l.grid.max).Aggregate(Vector2Int.Max);
             var size = max - min + Vector2Int.one;
-            var tints = new[] { new Color(.35f, .75f, .45f), new Color(.35f, .6f, .95f), new Color(.95f, .55f, .3f) };
+            var tints = new[] { new Color(.35f, .75f, .45f), new Color(.35f, .6f, .95f), new Color(.95f, .55f, .3f), new Color(.7f, .5f, .95f) };
             var pixels = Enumerable.Repeat(new Color(.08f, .09f, .11f), size.x * size.y * s * s).ToArray();
             void Fill(Vector2Int c, Color tint, int inset)
             {
@@ -670,6 +666,19 @@ if (Environment.GetEnvironmentVariable("RAID_COST") == "1") { at = now + 60; set
             var picture = new Texture2D(size.x * s, size.y * s, TextureFormat.RGB24, false);
             picture.SetPixels(pixels);
             File.WriteAllBytes(Path.Combine(Folder, name), picture.EncodeToPNG());
+            // The same in words, for a drawing with names: tools can read this.
+            var lines = new List<string>();
+            foreach (var room in level.rooms)
+            {
+                int part = map == null ? 0 : Array.FindIndex(map.Parts, p => p.Plan.rooms.Contains(room));
+                var b = room.Bounds2D;
+                lines.Add($"room {(part < 0 || map == null ? -1 : map.Parts[part].Tier)} {b.Min.x} {b.Min.y} {b.Max.x} {b.Max.y} {room.verticalPosition} {(map != null && map.Parts.Any(p => p.Start == room) ? "start" : "room")} {room.profile.name}");
+                foreach (var e in room.profile.entrances.Where(room.IsEntranceOpen)) { var c = room.GetEntranceCoord(e); lines.Add($"door {c.x} {c.y} {room.verticalPosition + e.verticalPosition}"); }
+            }
+            foreach (var layer in level.layers)
+                foreach (var c in layer.grid.AllCoords().Where(c => layer.grid.ReadCell(c).value == GridValue.Hallway)) lines.Add($"hall {c.x} {c.y} {layer.verticalPosition}");
+            if (map != null) foreach (var link in map.Links) lines.Add($"link {link.From.Tier} {link.To.Tier} {link.Height} {string.Join(" ", link.Path.Select(c => c.x + "," + c.y))}");
+            File.WriteAllLines(Path.Combine(Folder, Path.ChangeExtension(name, ".txt")), lines);
         }
 
         // Looks along each connecting hallway, at both sides of the join.
@@ -728,6 +737,14 @@ namespace RetubedCoop
     // The probe builds the map without a raid's rules.
     internal sealed class RaidMode
     {
+        // The same choice as src/Plugin/RaidMode.cs.
+        internal static int[] Sections(int seed)
+        {
+            var random = new System.Random(unchecked(seed ^ 0x52414944));
+            int first = random.Next(2) == 0 ? 0 : 6, second = random.Next(2) + 1, third = random.Next(2) + 3;
+            return third == 4 ? new[] { first, second, third, second } : new[] { first, second, third };
+        }
+        internal static int Pieces(int section, int starts) => section == 0 ? starts : 1;
         internal void PlaceExits(LevelLayout whole, int seed) { }
         internal void Populate(LevelLayout whole, int seed) { }
         internal FacilitySpawnRoom OwnStart(RaidMap map) => null;

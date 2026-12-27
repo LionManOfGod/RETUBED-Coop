@@ -54,8 +54,40 @@ namespace RetubedCoop
                 microphone.Value = microphone.Value == MicMode.HoldLeftStick ? MicMode.AlwaysOn :
                     microphone.Value == MicMode.AlwaysOn ? MicMode.Off : MicMode.HoldLeftStick;
             });
+            AddBosses(page);
             Name();
             Debug.Log($"[Options] Co-op page added with {switches.Count} toggles.");
+        }
+
+        private const string BossKey = "lionmanofgod.coop.bosses";
+        private static void AddBosses(ConfigPage page)
+        {
+            if (page.PortTabs.ContainsKey(BossKey)) return;
+            page.PortAddPage(BossKey, "Bosses");
+            var power = page.PortAddRow(BossKey, page.PortTogglePrefab);
+            power.SetValues("Bosses in normal levels", "Off", "On", () => RunSquads.On.Value ? 1 : 0);
+            power.OnChange.AddListener(value => RunSquads.On.Value = value);
+            for (int i = 0; i < RunSquads.Bosses.Length; i++) Slide(page, $"Level {i + 1} {RunSquads.Bosses[i].Name} (%)", RunSquads.Chances[i]);
+            Slide(page, "Additional bosses per level (%)", RunSquads.Others);
+        }
+
+        private static void Slide(ConfigPage page, string label, ConfigEntry<int> setting)
+        {
+            int Snap(float value) => Mathf.Clamp(Mathf.RoundToInt(value / 5) * 5, 0, 100);
+            var row = page.PortAddRow(BossKey, page.PortFreeSliderPrefab);
+            var slider = row.GetComponentInChildren<UnityEngine.UI.Slider>(true);
+            slider.wholeNumbers = true;
+            row.RoundToInt = true;
+            row.SetOptions(label, 0, 100, () => Snap(setting.Value));
+            // The number beside it only follows a change.
+            slider.SetValueWithoutNotify(slider.value == 0 ? 100 : 0);
+            slider.value = Snap(setting.Value);
+            row.OnChange.AddListener(value =>
+            {
+                int now = Snap(value);
+                if (setting.Value != now) setting.Value = now;
+                if (slider.value != now) slider.value = now;
+            });
         }
 
         // Opens the options screen on a machine in the Hub, as a player does, and uses the page.
@@ -96,6 +128,10 @@ namespace RetubedCoop
             for (int i = 0; i < 3; i++) mic.GetComponentInParent<UnityEngine.UI.Button>(true).onClick.Invoke();
             if (count != switches.Count || microphone.Value != before) throw new InvalidOperationException($"The page has {count} toggles, microphone={microphone.Value}.");
             Debug.Log($"[OwnTrial] PASS the options screen has a Co-op page with {count} working toggles.");
+            int slides = 0;
+            foreach (var part in tried.PortTabRows(BossKey)) if (part.GetComponentInChildren<UnityEngine.UI.Slider>(true)) slides++;
+            if (slides != RunSquads.Bosses.Length + 1) throw new InvalidOperationException($"The Bosses page has {slides} sliders.");
+            Debug.Log("[OwnTrial] PASS the options screen has a Bosses page.");
             Extras.Trial(tried);
             return true;
         }

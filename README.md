@@ -48,11 +48,10 @@ mods load as usual.
   one, it appears for everybody, and the rescue counts in each player's own save.
 - **Better guns at the exits** (off at first) — Turn it on in the options, on the **Co-op** page. Then every exit room with shelves has a gun,
   one tier better than the game would put there. The host's setting counts.
-- **Bot squads in normal levels** (off at first) — Turn them on in the options, on the **Co-op** page. Then half of the time a squad from the raids walks around, also when you play without a room.
-  Upper and Infected Reach: Timmies. Offices: Magpies. Warehouses: Wardens. Habs: Breakers. Stilts: the Stalker.
-  Each of the other squads visits with a chance of 25%. There are never more than three in a level.
-  They fight you, the guards, the infected and each other, and leave shopkeepers alone. Change how often in the settings file
-  (`Squads`, `Chance in normal levels` and `Chance of the other squads`, 0 to 100).
+- **Bosses** (off at first) — Turn them on in the options, on the **Bosses** page. Then the squads from the raids walk around in normal levels, also when you play without a room.
+  Level 1: Timmies. Level 2: Magpies. Level 3: Wardens. Level 4: Breakers. Level 5: the Stalker. Each has a slider, 100% unless changed.
+  **Additional bosses per level** gives every squad that is not there yet a chance too, 20% unless changed. With luck all five are in one level.
+  They fight you, the guards, the infected and each other, and leave shopkeepers alone.
   The host's setting counts. The daily run stays without them.
 - **Hosting alone** — You can start a level with your room open and nobody in it.
   Friends can join in the Hub or partway through a level.
@@ -120,6 +119,10 @@ Your game, not the host's, writes your save. As a guest:
 - **Tailscale** — With Tailscale installed, the multiplayer screen runs `tailscale status` to list your
   PCs and asks each one for an open room. **Open Tailscale** starts the app.
   **Get Tailscale** opens its download page. The mod does not download or run installers.
+- **Mods that a server needs** — If a server turns you away because you lack its mods, the Co-op tab offers to look for them.
+  It asks before it reads RETUBED's public [mod list](https://github.com/TimBuckrue/RETUBED-Mods) on GitHub, and again before it
+  downloads anything. It then takes those mods from their authors' GitHub releases, and only if size and SHA-256 match the list. GitHub
+  sees your IP address, as with any download. The server sends only the mods' names and versions, never a file or an address.
 
 **Room codes are checked.** Both PCs prove they know the code without sending it,
 so someone else on the network cannot answer in the host's place. Traffic is then
@@ -136,11 +139,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.39.0 uses network protocol 99.
+Version 0.40.0 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.39.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.40.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -182,7 +185,8 @@ These came with versions 0.8.0 to 0.39.0. They still need checking on two headse
   Its back shows *Saint Michael* by Martin Schongauer (1400s), made from the Metropolitan Museum of Art's
   public domain scan. Everybody in the room sees the same lesson. He speaks with a recorded voice.
   Shoot, stab or beat him for no reason and he runs, jumps over a railing and hides for a while. Hits leave holes, dents and
-  mustard on him that heal after a minute. Nothing can kill him.
+  mustard on him that heal after a minute. Nothing can kill him. His hands are solid: slap them, push them aside,
+  or close your hand on one to hold it and pull him along.
 - **Wounds** — Everybody sees the same holes, dents, cuts and mustard on enemies, also who joins later.
 - **Your own clothes** — Put `front.png` and `back.png` in `BepInEx/config/RETUBED Co-op/My clothes`
   and your shirt shows them to everybody, and to you in a mirror. The folder has templates to draw
@@ -224,9 +228,12 @@ These came with versions 0.8.0 to 0.39.0. They still need checking on two headse
   [script](docs/Voice-lines.md) lists every moment. Recordings go in
   `BepInEx/config/RETUBED Co-op/Voices`.
 - **Knockback** (off at first) — Turn it on in the options. Then punches and melee weapons knock you back, from other players and from
-  enemies. A comfort vignette can go with it.
+  enemies. A push with your hands moves another player who has it on. A comfort vignette can go with it.
+- **Heavy punches on enemies** (off at first) — Turn it on in the options. Then hands and blunt weapons push enemies back and
+  hurt them more the harder you hit, and a hard blow
+  knocks them down. In a room the host's setting counts.
 - **Melee between players** — Punches, blades and blows with a gun hurt the other player.
-  A stab hurts most. Turn off **Melee hurts you** in the options to stop it.
+  The harder the blow, the more it hurts. A stab hurts most. Turn off **Melee hurts you** in the options to stop it.
 - **Options** — ConfiguR, the game's options screen, has a **Co-op** page for melee damage,
   knockback, the comfort vignette, clothes, distant gunfire, bot squads and the microphone. Each player sets their own.
 - **Packs** — A guest can grab a dropped pack by any part of it. A guest can also pull a pack or
@@ -241,7 +248,7 @@ These came with versions 0.8.0 to 0.39.0. They still need checking on two headse
 - **Enemy melee weapons** — A guest sees the knives, bats and shields that enemies hold.
 - **Health regeneration** — With [Hit Feedback & Regen](https://github.com/LionManOfGod/RETUBED-HitFeedback)
   1.2.0 on the host's PC, the host's rate heals everybody
-  up to the host's limit, half of full health unless changed.
+  up to the host's limit, 20% of full health unless changed. In a raid it is always 20%, with or without that mod.
 - **Hub characters** — They move as they do in the host's game, and a guest's punches reach
   them. Each player still talks and trades with them alone.
 
@@ -453,15 +460,15 @@ None needs a restart. Facility Shuffle applies to the next level, and its map or
 
 | Extra | What it does |
 | --- | --- |
-| [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) 1.17.0 | Shuffles the facility's maps and sets level sizes, enemies and loot |
-| [Sprint Bob](https://github.com/LionManOfGod/RETUBED-SprintBob) 1.10.1 | Bob your head to run up to 7 m/s. The stick does not sprint while it is on |
-| [Hit Feedback & Regen](https://github.com/LionManOfGod/RETUBED-HitFeedback) 1.3.0 | Hits sound as hard as they are, health comes back slowly |
+| [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) 1.17.1 | Shuffles the facility's maps and sets level sizes, enemies and loot |
+| [Sprint Bob](https://github.com/LionManOfGod/RETUBED-SprintBob) 1.10.2 | Bob your head to run up to 7 m/s. The stick does not sprint while it is on |
+| [Hit Feedback & Regen](https://github.com/LionManOfGod/RETUBED-HitFeedback) 1.3.1 | Hits sound as hard as they are, health comes back slowly |
 | [Quiet Facility](https://github.com/LionManOfGod/RETUBED-QuietFacility) 1.3.0 | Music only plays when enemies are after you |
 | [Conventional Dispenser Ammo](https://github.com/LionManOfGod/RETUBED-ConventionalDispenserAmmo) 1.2.0 | Ammo dispensers give conventional rounds: off, standard (.22s only) or everything |
 
 - In a room the host's choice counts for Facility Shuffle and healing. The others are each player's own.
 - If you already have one of them installed, the installed one is used, and it is on by default.
-  A separate Facility Shuffle has to be 1.17.0, or you cannot join players who use the built-in one.
+  If a separate Facility Shuffle is another version, the built-in one takes its place, so everybody can still join.
 - They are the files of those mods' own releases. `scripts/Get-Mods.ps1` downloads them and checks their hashes.
 
 ### Facility Shuffle
@@ -469,9 +476,8 @@ None needs a restart. Facility Shuffle applies to the next level, and its map or
 [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) changes
 the facility order each run and adds tiered loot. It is built in, and also a separate download.
 
-The host turns it on or off for the whole room. Guests need nothing. If somebody has the separate mod installed,
-it must be the [1.17.0 release](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.17.0). A copy compiled from
-source has a different build ID and cannot join.
+The host turns it on or off for the whole room. Guests need nothing. If somebody has another version of the separate mod,
+the built-in one is used instead.
 
 The host's Facility Shuffle options, level sizes and enemy settings apply to
 everyone. A resumed run keeps its map order even if the host has since changed
@@ -1371,7 +1377,7 @@ while downed. These gestures still need a headset check.
 ## Raids (early test)
 
 Pick **Raid** on the facility's own screen, next to Campaign, Free Play and Daily Run, choose a mode and pull the lever.
-One large map joins three facilities, with better loot deeper in. Players in other squads are enemies. Get out through any of three exits: a hidden one, one
+One map joins parts of three facilities, with better loot deeper in. Players in other squads are enemies. Get out through any of three exits: a hidden one, one
 opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each player leaves on their own.
 
 - **PvE** — Your room is one squad against bots. Without a room, the lever opens one.
@@ -1386,18 +1392,18 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
 - **Cheating** — The host keeps everybody's health, limits how fast guests shoot and puts out guests who cross the map in no
   time. This stops simple cheats. Nothing stops a host who cheats, or somebody who changed this mod or their save.
 - **Rules** — Enemies are on Normal. Damage to players is 35%, with full damage for shots to the
-  head by other players. Health comes back at 1% a second, up to half. Loot is limited. Terminals give frangible rounds,
+  head by other players. Health comes back at 1% a second, up to 20%. Loot is limited. Terminals give frangible rounds,
   except for small derringers.
-- **Bots** — Up to two squads of bots start where no player does. They carry real guns with that gun's own fire rate, bullet speed, magazine and sound, and drop them when they fall.
+- **Bots** — All five squads of bots are in every raid. The first ones start where no player does, the others deeper in the map. They all walk around, also far away from everybody. They carry real guns with that gun's own fire rate, bullet speed, magazine and sound, and drop them when they fall.
   Each one has his own stats, guns, gear and words. Learn who is who: Timmy 4 hears everything and panics, Warden 2 is slow to notice but
   aims well, and Breaker 3 is hard to stop.
   Breaker 1 drops a live grenade when he dies, Breaker 2 throws grenades and Breaker 3 has a big gun in each hand.
   Every enemy runs from a live grenade.
-  - *Timmies*: three or four in yellow shirts. Full-auto, terrible aim, easily scared. They get lost, and run to a friend when hurt.
+  - *Timmies*: three or four in yellow shirts. Full-auto, terrible aim, easily scared. They get lost, and run to a friend when hurt, shooting wildly behind them.
   - *Wardens*: three. Slow, quiet, short aimed bursts. They guard a place, and hunt whoever they spot.
   - *Breakers*: three. Straight through the door together. They run toward gunfire up to 85 m away.
   - *Magpies*: two. Nervous, and hard to pin down. They steal valuables and leave with them. Kill them and they drop it all.
-  - *Stalker*: alone. Follows whoever is alone or badly hurt, out of sight, strikes from behind and runs when you look at it.
+  - *Stalker*: alone. Follows whoever is alone or badly hurt, out of sight, strikes from behind, and runs when you look at it, shooting back as it goes.
     Its steps and the doors it opens make no sound.
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
   Which facilities a raid has is random. The Habs have none.

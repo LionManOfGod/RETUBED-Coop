@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.39.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.40.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -414,15 +414,13 @@ namespace RetubedCoop
         private uint RoomFingerprint()
         {
             // Build IDs protect the prototype against mismatched binaries.
-            string identity = "Hub-v5/" + Application.unityVersion + "/" +
-                typeof(Player).Assembly.ManifestModule.ModuleVersionId + "/" +
-                typeof(PresencePlugin).Assembly.ManifestModule.ModuleVersionId;
+            // The halves are apart so that a refusal can say which one differs.
+            string game = Application.unityVersion + "/" + typeof(Player).Assembly.ManifestModule.ModuleVersionId;
+            string identity = "Hub-v6/" + typeof(PresencePlugin).Assembly.ManifestModule.ModuleVersionId;
             if (CampaignTravel.ShuffleAssembly is System.Reflection.Assembly shuffle)
                 identity += "/Shuffle/" + shuffle.ManifestModule.ModuleVersionId;
             if (menuShops) identity += "/HostShops";
-            uint hash = 2166136261;
-            foreach (char ch in identity) hash = unchecked((hash ^ ch) * 16777619);
-            return hash;
+            return RoomBrowser.Build(identity, game);
         }
 
         private bool sandboxReturn, returned, successfulReturn, testingWipe;
@@ -568,8 +566,14 @@ namespace RetubedCoop
         private void LateUpdate()
         {
             // The frame can end anywhere below. What it has to say goes out now.
+            LagLog.Begin();
             try { UpdateFrame(); }
-            finally { session?.Flush(); }
+            finally
+            {
+                session?.Flush();
+                LagLog.End();
+                LagLog.Frame(session, guest, enemies?.Count ?? 0, clock.ElapsedMilliseconds);
+            }
         }
 
         private void UpdateFrame()
@@ -595,6 +599,10 @@ namespace RetubedCoop
                 SceneCleanup.Drain();
                 long now = clock.ElapsedMilliseconds;
                 LivePause.Set(session != null);
+                HeldGunView.Shapes = session == null ? null : id => session?.WordOf(id, GunShape.Channel);
+                GunShape.Tell(session, player, items, now);
+                HeldRounds.Said = session == null ? null : id => session?.WordOf(id, HeldRounds.Channel);
+                HeldRounds.Tell(session, player, items, now);
                 if (session != null) OwnGear.Start();
                 OwnGear.On = session != null && appliedPhase == Life.Standing;
                 OwnFigure.Fallen = session != null && appliedPhase != Life.Standing;
@@ -774,6 +782,7 @@ namespace RetubedCoop
                         if (session.Sandbox)
                         {
                             orders?.TestRangeIsolation();
+                            MapMods.Begin(targets);
                             sandboxItems = new SandboxItems(shared, guest, smoke, items, player, session, targets);
                         }
                         else if (session.Playing)
@@ -843,6 +852,7 @@ namespace RetubedCoop
                             guest, bankingTrial || CashRestart, stores);
                         enemies = new EnemyReplication(session, guest, items, targets, clock);
                         fire = new GuestFire(session, items, targets, clock, guest, smoke && reply != null, gun => appearance?.GunToken(gun,recycler) ?? 0) { Shift = guest ? null : enemies.Shift };
+                        if (!guest) enemies.Bullet = fire.Claimed;
                         if (!guest && reply != null) reply.ObserveRequests(session,fire);
                         OpenEvents();
                     }
@@ -1114,6 +1124,7 @@ namespace RetubedCoop
                     {
                         campaign.Doors.Update(now);
                         campaign.World.Update(now);
+                        campaign.Loot?.Sweep(shared, guest, now);
                     }
                     enemies.Update(now);
                     RoomUpgrades.Update(now);
@@ -1144,6 +1155,7 @@ namespace RetubedCoop
                     }
                     if (!guest && session.Playing && carried.Count > 0) shared.Unpack(carried, now, storage);
                     sandboxItems?.Update(now);
+                    MapMods.Update();
                     shared.Update(now, smoke);
                     if (third?.BeltArmed == true) shared.CheckDisconnect(now,third.Actor);
                     if (guest && !TradePeerReady) ObserveTradePeer(now);
@@ -1719,7 +1731,7 @@ namespace RetubedCoop
                     squad.Track(entry.Key, entry.Value.Latest, entry.Value.ReceivedAt);
                 SimulateBody(session.LocalId,local,now);
                 foreach (var entry in targets) SimulateBody(entry.Key,entry.Value.Member,now);
-                squad.Home = AtHome;
+                squad.Home = MayRespawn;
                 MendParty();
                 if (session.Server) KeepServer(now);
                 squad.Tick(now, session.WaitingForPartyPoses(now) || ServerWaits(now));
@@ -2084,6 +2096,7 @@ namespace RetubedCoop
             LeaveRunSquads();
             fairness?.Dispose();
             fairness = null;
+            MapMods.Leave();
             EndRest();
             restLeave = false;
             try { StopCampaign(); }

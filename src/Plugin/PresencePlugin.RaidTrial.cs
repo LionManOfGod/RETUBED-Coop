@@ -31,6 +31,7 @@ namespace RetubedCoop
             if (raidTrial == "trioraid") { UpdateTrioRaidTrial(now); return; }
             if (raidTrial == "againsthost") { UpdateAgainstRaidTrial(now); return; }
             if (raidTrial == "homes") { UpdateHomeTrial(); return; }
+            if (raidTrial == "modes") { UpdateModeTrial(); return; }
             if (ServerTrial) { UpdateServerTrial(); return; }
             if (raidTrial == "timmys") { UpdateTimmyTrial(now); return; }
             if (raidTrial == "goals") { UpdateGoalTrial(now); return; }
@@ -43,7 +44,7 @@ namespace RetubedCoop
                     Debug.Log($"[Raid] step={raidStep} frame={(now - raidSaidAt) / (float)raidFrames:F0} ms alarm={session.ExitAlarm} door={campaign.Raid.TrialDoor.IsLocked} health={player.CurrentHealth} {(guest ? "" : local.Phase.ToString())}");
                     Debug.Log($"[Raid] exits: last {campaign.ExitState(campaign.Raid.TrialExit(true), player.Head.position)}; hidden {campaign.ExitState(campaign.Raid.TrialExit(false), player.Head.position)}");
                 }
-                if (raidTrial == "bots" && !guest && campaign?.Raid != null) foreach (var squad in campaign.Raid.Bots) Debug.Log($"[Bots] {squad.Squad} " + squad.State);
+                if ((raidTrial == "bots" || raidTrial == "walk") && !guest && campaign?.Raid != null) foreach (var squad in campaign.Raid.Bots) Debug.Log($"[Bots] {squad.Squad} " + squad.State);
                 raidSaidAt = now;
                 raidFrames = 0;
             }
@@ -88,6 +89,7 @@ namespace RetubedCoop
             if (raidTrial == "rates") { if (!hub && raidStep == 1) UpdateRateTrial(now); return; }
             if (raidTrial == "sight") { if (!hub && raidStep == 1) UpdateSightTrial(now); return; }
             if (raidTrial == "cost") { if (!hub && raidStep == 1) UpdateCostTrial(now); return; }
+            if (raidTrial == "walk") { if (!hub) UpdateWalkTrial(now, raid); return; }
             if (raidTrial == "bots") { if (!hub) UpdateBotTrial(now, raid); return; }
             if (guest) RaidGuest(now, raid, hub); else RaidHost(now, raid, hub);
         }

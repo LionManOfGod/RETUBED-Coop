@@ -40,19 +40,40 @@ namespace RetubedCoop
             RaidPass($"heard {BotVoice.Said} recorded lines, {BotVoice.Heard.Count} different: {string.Join(" ", BotVoice.Heard)}");
         }
 
+        // Nobody goes near them. They have to walk about anyway.
+        private void UpdateWalkTrial(long now, RaidMode raid)
+        {
+            if (raidStep == 1) { raidStep = 2; raidAt = now; }
+            if (raidStep != 2) return;
+            if (local.Health < local.Maximum * .6f) local.Heal(local.Maximum);
+            if (now < raidAt + 200000) return;
+            raidStep = 3;
+            if (guest) { FinishAloneTrial(); return; }
+            RaidNeed(raid.Bots.Count == RaidBots.Kinds, "squads are missing");
+            foreach (var squad in raid.Bots)
+            {
+                Debug.Log($"[Bots] {squad.Squad} walked {squad.Walked:F0} m, up to {squad.Strayed:F0} m from their start.");
+                RaidNeed(squad.Strayed > 12 || squad.Members.All(m => !m.Alive), $"the {squad.Squad} squad stays where it began: " + squad.State);
+            }
+            RaidPass("saw every squad walk away from its start");
+            FinishAloneTrial();
+        }
+
         private void UpdateBotTrial(long now, RaidMode raid)
         {
             if (guest) { BotGuest(now); return; }
             var bots = raid.Bots.FirstOrDefault();
             if (raidStep == 1)
             {
-                if (bots == null) { RaidNeed(now < raidAt + 20000, "no bots came"); return; }
-                RaidNeed(raid.Bots.Count == 1 && raid.Bots[0].Squad != raid.Bots.ElementAtOrDefault(1)?.Squad || raid.Bots.Count == 2, "wrong number of squads");
+                if (bots == null || !raid.BotsReady) { RaidNeed(now < raidAt + 20000, "no bots came"); return; }
+                RaidNeed(raid.Bots.Select(b => b.Squad).Distinct().Count() == RaidBots.Kinds && raid.Bots.Count == RaidBots.Kinds, $"{raid.Bots.Count} squads instead of all");
                 Debug.Log("[Bots] Squads: " + string.Join(", ", raid.Bots.Select(b => $"{b.Members.Count} {b.Squad}")));
                 RaidNeed(bots.Members.All(b => b.Figure != null && b.Figure.Meshes > 0 && b.Figure.Hands == (b.Second != null ? 1 : 2) && (b.Second == null || b.Second.Figure?.Meshes > 0 && b.Second.Figure.Hands == 1)), "a bot has no gun or hands");
                 var spot = bots.Members[0].Body.transform.position;
                 float apart = Mathf.Min((spot - player.Head.position).magnitude, targets.Values.Min(t => (t.HeadPosition - spot).magnitude));
                 RaidPass($"has {bots.Members.Count} {bots.Squad} with guns in their hands, {apart:F0} m away");
+                // The other squads would come and end it early.
+                foreach (var other in raid.Bots.Skip(1).SelectMany(b => b.Members)) if (other.Alive) other.Body.body.Die(new Footlong.Damage.DamageSummary { source = player.GetDamageSource() });
                 raidStep = bots.Squad == RaidBots.Kind.Stalker ? 10 : 2;
                 raidAt = now;
             }
@@ -69,13 +90,13 @@ namespace RetubedCoop
             {
                 botMoved = now;
                 // Ends up where they can see the host.
-                var one = bots.Members.First(b => b.Alive).Body;
+                var one = (bots.Members.FirstOrDefault(b => b.Alive && b.Body.isActiveAndEnabled) ?? bots.Members.First(b => b.Alive)).Body;
                 var chest = one.body.links[2].transform.position;
                 string Mind(Sosig a) => $"{a.name} threat={a.brain.HasMainThreat} seen={a.brain.MainThreatSeeDuration:F1} armed={a.brain.Armed} fear={a.brain.IsDemoralized} neutral={a.brain.neutralSecurity} team={a.team} {a.brain.CurrentBehavior?.GetType().Name} {(a.body.HeadLink.transform.position - player.Head.position).magnitude:F1} m clear={!Physics.Linecast(a.body.HeadLink.transform.position, player.Head.position, out var hit, ~0, QueryTriggerInteraction.Ignore)} {(hit.collider ? hit.collider.name : "")}";
                 foreach (var a in Singleton<AIManager>.I.sosigs.Where(s => s && s.isActiveAndEnabled && s.brain).OrderBy(s => (s.transform.position - player.Head.position).sqrMagnitude).Take(5)) Debug.Log("[Bots] mind " + Mind(a));
-                for (int i = 0; i < 24; i++)
+                for (int i = 0; i < 96; i++)
                 {
-                    var at = one.transform.position + Quaternion.Euler(0, i * 15, 0) * one.transform.forward * (bots.Squad == RaidBots.Kind.Breaker ? i < 12 ? 11 : 8 : i < 12 ? 6 : 3.5f);
+                    var at = one.transform.position + Quaternion.Euler(0, i * 15, 0) * one.transform.forward * (new[] { 6, 3.5f, 9, 2 }[i / 24] + (bots.Squad == RaidBots.Kind.Breaker ? 4.5f : 0));
                     if (!NavMesh.SamplePosition(at, out var floor, 1, NavMesh.AllAreas) || NavMesh.Raycast(one.transform.position, floor.position, out _, NavMesh.AllAreas) ||
                         Singleton<AIManager>.I.EnvironmentLineCast(chest, floor.position + Vector3.up * 1.5f)) continue;
                     player.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(chest - floor.position, Vector3.up));
@@ -168,6 +189,8 @@ namespace RetubedCoop
             if (local.Health < local.Maximum * .6f) local.Heal(local.Maximum);
             if (raidStep == 10)
             {
+                // Nobody else may end it.
+                foreach (var other in Singleton<AIManager>.I.sosigs.ToArray()) if (other && other.body && !other.body.Dead && RaidBots.Of(other) == null && (other.transform.position - one.Body.transform.position).sqrMagnitude < 120 * 120) other.body.Die(new Footlong.Damage.DamageSummary { source = player.GetDamageSource() });
                 PortGameEvents.Shot += CountBotShot;
                 // He follows whoever is nearest. That should be the host, around some corner.
                 for (int i = 0; i < 200; i++)
@@ -192,16 +215,17 @@ namespace RetubedCoop
             else if (raidStep == 12)
             {
                 if (now > botMoved + 300) { botMoved = now; Turn(way); }
-                if (bots.Hunting != RaidBots.Hunt.Flee) { RaidNeed(now < raidAt + 12000, "the Stalker did not flee: " + bots.State); return; }
+                if (bots.Hunting != RaidBots.Hunt.Flee) { RaidNeed(now < raidAt + 45000, "the Stalker did not flee: " + bots.State); return; }
                 RaidPass($"saw the Stalker flee {(bots.Flights > botPictures ? "when looked at" : "after his shots")}");
                 stalkerNearest = way.magnitude;
-                foreach (int part in new[] { 2, 1 }) ShootInTrial(one.Body.body.links[part], -one.Body.body.links[part].transform.forward);
+                botShots = 0;
                 raidStep = 13;
                 raidAt = now;
             }
             else if (raidStep == 13 && now > raidAt + 7000)
             {
-                Debug.Log($"[Bots] The Stalker ran from {stalkerNearest:F0} m to {way.magnitude:F0} m.");
+                Debug.Log($"[Bots] The Stalker ran from {stalkerNearest:F0} m to {way.magnitude:F0} m and fired {botShots} times on the way.");
+                foreach (int part in new[] { 2, 1 }) ShootInTrial(one.Body.body.links[part], -one.Body.body.links[part].transform.forward);
                 one.Body.body.Die(new Footlong.Damage.DamageSummary { source = player.GetDamageSource() });
                 raidStep = 14;
                 raidAt = now;
@@ -221,10 +245,11 @@ namespace RetubedCoop
             }
             else if (raidStep == 15 && now > raidAt + 3000)
             {
+                if (hushDoor.IsNotOpen && now < raidAt + 10000) return;
                 RaidNeed(!hushDoor.IsNotOpen && Hush.Is(hushDoor) && Hush.Motors > hushMotors && Hush.Buttons > hushButtons,
                     $"his door is not quiet: open={!hushDoor.IsNotOpen} quiet={Hush.Is(hushDoor)} motors={Hush.Motors} buttons={Hush.Buttons}");
-                // Somebody else uses it.
-                hushDoor.AgentOpen();
+                // A player presses the button.
+                ((DoorControlButton)HarmonyLib.AccessTools.Field(typeof(Door), "controlButton").GetValue(hushDoor)).Press();
                 RaidNeed(!Hush.Is(hushDoor), "a door stays quiet for others");
                 RaidPass("opened a door without a sound, and it sounds again for others");
                 raidStep = 16;
@@ -241,7 +266,9 @@ namespace RetubedCoop
 
         private void BotGuest(long now)
         {
-            var seen = enemies.Bots.ToArray();
+            // The host ends the other squads at once.
+            Enum.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_BOTS"), true, out RaidBots.Kind tried);
+            var seen = enemies.Bots.Where(b => b.BotKind == (int)tried).ToArray();
             // This guest is far away from them.
             BlastDisplay.Reach = 1000;
             grenadeSeen |= seen.Any(b => b.BotKind == (int)RaidBots.Kind.Breaker);

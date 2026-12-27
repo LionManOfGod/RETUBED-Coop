@@ -37,7 +37,7 @@ namespace RetubedCoop
         private Vector3? Want(List<Bot> up, Bot leader, float now) => Squad switch
         {
             Kind.Magpie => leaving ? wayOut : leader.Wants != null ? Floor(leader.Wants.At, 2) : null,
-            Kind.Warden => quarry != null ? Floor(track, 4) : post,
+            Kind.Warden => quarry != null ? Floor(track, 4) : now < roundsUntil && Rooms < roundsTo ? null : post,
             Kind.Breaker => now < noiseAt + 45 ? noise : (Vector3?)null,
             _ => null
         };
@@ -311,8 +311,21 @@ namespace RetubedCoop
         }
 
         // Each one has his own side and looks away from what they guard.
+        // After a while they walk through a few rooms and come back.
+        private float guardSince, guardAt = -99, roundsUntil = -99;
+        private int roundsTo;
         private void Guard(List<Bot> up, Vector3 middle, float now)
         {
+            if (now > guardAt + 40) guardSince = now;
+            guardAt = now;
+            if (now > guardSince + 35)
+            {
+                roundsUntil = now + 240;
+                roundsTo = Rooms + 4;
+                guardAt = -99;
+                Debug.Log($"[Bots] {They} make their rounds.");
+                return;
+            }
             for (int i = 0; i < up.Count; i++)
             {
                 var bot = up[i];
@@ -331,18 +344,28 @@ namespace RetubedCoop
 
         internal bool TrialReach(Vector3 to) => Floor(to, 4) is { } spot && Reachable(Members[0].Body.transform.position, spot);
         private Vector3 noise;
-        private float noiseAt = -99, heardAt;
+        private float noiseAt = -99, heardAt, deafAt = -99;
+        // Loud guns carry through the whole map, but only a player's fight brings them from that far.
+        private const float FarEars = 220, Loud = 60;
+        // On their way to the shots they stay awake, however far from everybody they are.
+        internal bool Called => Squad == Kind.Breaker && Time.timeSinceLevelLoad < noiseAt + 45;
 
         private void Listen(List<Bot> up, float now)
         {
             var first = up[0].Body.transform.position;
             foreach (var (at, when, reach) in Gunfire.Shots)
             {
-                if (when <= heardAt || now > when + 5 || (at - first).sqrMagnitude > reach * reach) continue;
+                if (when <= heardAt || now > when + 5) continue;
+                if ((at - first).sqrMagnitude > reach * reach && (reach < Loud || (at - first).sqrMagnitude > FarEars * FarEars ||
+                    Preys?.Invoke().Any(p => (p.Eye - at).sqrMagnitude < 12 * 12) != true)) continue;
                 // Not their own shots.
                 if (Members.Any(m => m.Alive && (m.Body.transform.position - at).sqrMagnitude < 6 * 6)) continue;
                 heardAt = when + .5f;
-                if (!(Floor(at, 4) is { } spot) || !Reachable(first, spot)) continue;
+                if (!(Floor(at, 4) is { } spot) || !Reachable(first, spot))
+                {
+                    if (now > deafAt + 30) { deafAt = now; Debug.Log($"[Bots] {They} hear shots {(at - first).magnitude:F0} m away and find no way there."); }
+                    continue;
+                }
                 if (now > noiseAt + 45)
                 {
                     Alarms++;

@@ -26,6 +26,7 @@ namespace RetubedCoop
             roomPage.Busy = discovery != null || entering || !NetworkIdle || matching || autoHost;
             roomPage.Note = !hub ? "Go to the Hub to see and join rooms." : roomPage.Busy ? message : !station.Browse ? "LAN rooms need their code. Use the screen in the Hub." :
                 station.RoomMessage ?? "Looking for open rooms...";
+            OfferMods();
             roomPage.Refresh = () => nextSearch = System.Math.Min(nextSearch, lastSearch + 2000);
             roomPage.Update(now);
         }

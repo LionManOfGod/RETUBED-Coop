@@ -256,6 +256,7 @@ namespace RetubedCoop
                     Pats++;
                     hand.PlayHapticBuzz(.15f, .04f);
                 }
+                if (contact.On) PressOn(id, hand, contact, push.magnitude, avatars[id][0].position);
             }
             else contact.On = false;
             contact.Seen = true;

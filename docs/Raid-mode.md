@@ -11,10 +11,26 @@ Start it on the facility screen's Raid page, the only way since 0.16.0. A button
 picks squads: together, pairs or alone. Code: `RaidMode*.cs`, `RaidMap.cs`,
 `RaidLoot.cs`, `PresencePlugin.Raid.cs`, `PoseSession.Raid.cs`.
 
-Map size (the owner: about half, key rooms always, others random): `RaidMap.Trim`
-always keeps the first stilts room, the Habs hub, a stair pair, three loop rooms, one
-big Reach room, arrivals and exits. Every other room has a 50% chance per raid.
-Hallways are 30 to 40% shorter, bathrooms rare, Habs uses two pieces. All 24 planned
+Rooms found in one facility only (read from the game's room lists, 2026-12-26). Supply
+and shop rooms are the same everywhere.
+
+| Facility | Its own rooms | Always in a raid |
+|---|---|---|
+| Upper / Infected Reach | giant arrival cavern, two-story rooms, checkpoints (infected ones in Infected) | the cavern once, a two-story room per piece, one checkpoint |
+| Offices | raised and sunken offices on the loop, small offices beside it | three loop rooms with their side offices |
+| Warehouses | warehouses above, pits below, collapsed shafts and warehouse stairs | one of each |
+| Habs | hub, living quarters, spiral stairs, shafts and greenery halls | hub, quarters, stairs |
+| Stilts | one cavern, about 340 by 170 m, one door in at the top, one out ten levels down | the cavern |
+
+One squad starts in the giant arrival cavern (the owner, 2026-12-26), the others in small rooms.
+The seed decides which squad. With a single squad it is always the cavern.
+Stilts shares its checkpoints with the Offices. So a raid with Stilts has four sections:
+Reach, second facility, the cavern, second facility again (`Part.Shared`, both at their
+smallest). Everybody passes the cavern's two doors. No bathrooms.
+
+Map size (the owner: about half, key rooms always, others random): `RaidMap.Trim`.
+Every room outside the last column has a 50% chance per raid.
+Hallways are 30 to 40% shorter, Habs uses two pieces. All 24 planned
 maps fit with three ways between sections, at 57 to 89 planned rooms. The game adds
 hallway pieces and bathrooms afterwards: 104 in all for seed 6.
 

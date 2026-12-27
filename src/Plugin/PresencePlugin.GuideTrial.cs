@@ -197,6 +197,7 @@ namespace RetubedCoop
                         StashPanel.Capture(chest.position + chest.forward * 3.2f + chest.right * 1.4f + Vector3.up * .5f, chest, "guide-place.png");
                         var legs = body.links[1].transform;
                         StashPanel.Capture(legs.position + legs.forward * 1.3f, legs, "guide-legs.png");
+                        guide.TouchTrial();
                         OwnBodyInTrial("stand");
                         Step("took pictures of the guide and of their own body");
                         break;

@@ -30,6 +30,8 @@ namespace RetubedCoop
 
         private static void Made(Component __instance) { if (!all.Contains(__instance)) all.Add(__instance); }
 
+        internal static bool Live(Component thing) => thing.TryGetComponent<HandGrenade>(out var grenade) && burning(grenade);
+
         internal static void Tick()
         {
             float now = Time.timeSinceLevelLoad;
@@ -38,6 +40,7 @@ namespace RetubedCoop
             for (int i = all.Count - 1; i >= 0; i--)
             {
                 if (!all[i]) { all.RemoveAt(i); continue; }
+                if (!all[i].gameObject.activeInHierarchy) continue;
                 if (all[i] is HandGrenade grenade ? burning(grenade) : ((TechGrenade)all[i]).Activated) Warn(all[i], now);
             }
         }
@@ -63,7 +66,9 @@ namespace RetubedCoop
 
     internal sealed class DodgeBehavior : SosigBehavior
     {
-        internal Component From { get; private set; }
+        // One that was put away does not go off, and nobody runs for good.
+        internal Component From => from && from.gameObject.activeInHierarchy && Time.timeSinceLevelLoad < starts + 12 ? from : null;
+        private Component from;
         private float starts, safeAt;
         private Vector3 refuge;
         private bool running;
@@ -71,7 +76,7 @@ namespace RetubedCoop
 
         internal void Notice(Component grenade, float now)
         {
-            From = grenade;
+            from = grenade;
             // It takes a moment to understand what lies there.
             starts = now + Random.Range(.3f, .8f);
             safeAt = 0;

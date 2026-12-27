@@ -48,6 +48,8 @@ namespace RetubedCoop
             if (missing.Count == 0) return false;
             if (session.CampaignSeed.HasValue && !session.Playing) return false; // On the way into a level. Leaves once there.
             lacking = missing;
+            fetchHidden = false;
+            if (fetch?.Now == ModFetch.Step.Asking || fetch?.Now == ModFetch.Step.Failed) fetch = null; // Perhaps another server.
             Logger.LogInfo("[Mods] This server needs " + HostMods.Names(missing, 20));
             bool level = session.CampaignSeed.HasValue;
             if (level)
@@ -63,6 +65,41 @@ namespace RetubedCoop
             return true;
         }
 
-        private string LackingText => "This server needs " + HostMods.Names(lacking, 2) + ". Get them with the Mod browser in the RETUBED launcher.";
+        private string LackingText => "This server needs " + HostMods.Names(lacking, 2) + ". The Co-op tab on your wrist can get them.";
+
+        private ModFetch fetch;
+        private bool fetchHidden;
+
+        // The Co-op tab after a server turned this player away: what is missing, and a button that gets it.
+        private bool OfferMods()
+        {
+            if (lacking.Count == 0 || fetchHidden) { roomPage.Offer = null; return false; }
+            var offer = roomPage.Offer ??= new RoomPage.Mods();
+            var step = fetch?.Now;
+            offer.Lines = (fetch != null && fetch.Items.Count > 0 ? fetch.Items.Select(i => (i.Name + " " + i.Version, $"by {i.Author}, {Mathf.Max(.1f, i.Size / 1048576f):0.#} MB")) :
+                lacking.Select(m => (m.Name + " " + m.Version, "needed by the server"))).ToList();
+            roomPage.Note = step == null ? "The server needs these mods. Look for them in RETUBED's public mod list on GitHub?" :
+                step == ModFetch.Step.Looking ? "Looking in the mod list..." :
+                step == ModFetch.Step.Asking ? $"Download {(fetch.Items.Count == 1 ? "this mod" : $"these {fetch.Items.Count} mods")} from GitHub, {Mathf.Max(.1f, fetch.Bytes / 1048576f):0.#} MB, and install?" :
+                step == ModFetch.Step.Getting ? "Downloading... You can go on playing." :
+                step == ModFetch.Step.Done ? "Installed. Close RETUBED, start it again and join the server." : "Not installed: " + fetch.Why + ".";
+            offer.Yes = step == null ? "Look" : step == ModFetch.Step.Asking ? "Download" : step == ModFetch.Step.Failed ? "Try again" : "";
+            offer.No = step == ModFetch.Step.Getting ? "Stop" : step == ModFetch.Step.Done ? "Rooms" : "Not now";
+            offer.Accept = () =>
+            {
+                if (fetch?.Now == ModFetch.Step.Asking) { fetch.Yes(); return; }
+                if (fetch != null && fetch.Now != ModFetch.Step.Failed) return;
+                ModFetch.Log = text => Logger.LogWarning(text);
+                fetch = new ModFetch(lacking, BepInEx.Bootstrap.Chainloader.PluginInfos.Keys, BepInEx.Paths.PluginPath, System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "disabled"));
+            };
+            offer.Refuse = () =>
+            {
+                fetchHidden = true;
+                if (fetch?.Now == ModFetch.Step.Done) return;
+                fetch?.Stop();
+                fetch = null;
+            };
+            return true;
+        }
     }
 }
