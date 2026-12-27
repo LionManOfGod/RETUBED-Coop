@@ -48,6 +48,7 @@ namespace RetubedCoop
             ["wander"] = new Moment { Rank = 0, Rest = 15 },
             ["stalk"] = new Moment { Rank = 0, Rest = 20 },
             ["charge"] = new Moment { Rank = 2, Rest = 5, Else = "fight" },
+            ["torpedo"] = new Moment { Rank = 3, Rest = 5, Else = "charge" },
             ["tired"] = new Moment { Rank = 1, Rest = 6 },
             ["aim"] = new Moment { Rank = 1, Rest = 10 },
             ["close"] = new Moment { Rank = 2, Rest = 8, Else = "run" }
@@ -93,7 +94,7 @@ namespace RetubedCoop
         private static Harmony patch;
         // Twice as loud as they were recorded. The Stalker stays quiet.
         private const float Louder = 2;
-        private static float Volume(string name) => name.StartsWith("stalker/", StringComparison.Ordinal) ? 1 : Louder;
+        private static float Volume(string name) => name.StartsWith("stalker/", StringComparison.Ordinal) ? 1 : name.Contains("/torpedo") ? 2 * Louder : Louder;
         // Lines that are still being unpacked.
         private sealed class Wait { internal VoiceBank.Take Take; internal int Rank; internal float Since; internal RaidBots.Bot Bot; internal string Line; }
         private static readonly Dictionary<Transform, Wait> waits = new Dictionary<Transform, Wait>();

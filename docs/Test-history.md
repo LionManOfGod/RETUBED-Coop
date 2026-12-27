@@ -2,6 +2,11 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.42.0, protocol 103 (2026-12-27)
+
+- The Berserker's torpedo, in the Bosses mod alone with the headset at 1.83 m: launched when his friends died, 8 m, 100 to 20 health, thrown at 11.7 m/s. Then about 112 m of way through halls and doors in 9.7 seconds, 22 m/s, flat in the air, 100 to 20 health. Not run: with a guest, the launch after lost health, the scream (no recording yet).
+- Every test now keeps the headset 1.83 m above the floor. Not run in a co-op trial yet.
+
 ## 0.41.3, protocol 103 (2026-12-27)
 
 - The Berserker's lean. Before: 60 to 95 degrees at 7 to 9 m/s, chest flat. Now the chest stays within 20 degrees of upright at 10 m/s. The lower body still trails behind, up to 63 degrees from head to foot. Measured in the Bosses mod alone, not at 6 ft head height and not as a guest.

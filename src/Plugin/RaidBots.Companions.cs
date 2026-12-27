@@ -22,10 +22,12 @@ namespace RetubedCoop
         // Host: a fist met this player. Zero is whoever plays alone.
         internal static Action<ulong, Sosig, Vector3, Vector3, float> Beat;
         internal const float FistDamage = 25, FistThrows = 8;
+        // The torpedo: he throws himself at somebody, wherever they are.
+        internal const float FlyDamage = 80, FlyThrows = 11.6f, FlySpeed = 22;
         // The first blow of a charge that he really ran. Nobody is thrown faster than 12 (Throw).
         internal const float RamDamage = 40, RamThrows = 11;
 
-        internal enum Rage { Wait, Charge, Breathe }
+        internal enum Rage { Wait, Charge, Breathe, Torpedo }
         internal sealed class Fury
         {
             internal Rage State;
@@ -37,6 +39,13 @@ namespace RetubedCoop
             internal Vector3 Run;
             internal float RanAt = -99;
             internal bool Rammed;
+            // A friend died or he lost a third of his health. Until when he may still launch himself.
+            internal float WishUntil = -99, LaunchAt, FlewAt = -99, MovedAt;
+            internal float Lost = 1;
+            internal ulong Mark;
+            internal bool Flat;
+            internal float LeanStrength, LeanLimit;
+            internal int Flights, Hits;
             internal bool Struck;
             internal Prey? Prey;
         }
@@ -153,6 +162,16 @@ namespace RetubedCoop
         private static readonly AccessTools.FieldRef<SosigBody, float> lies = AccessTools.FieldRefAccess<SosigBody, float>("recoveringFromBallisticTick");
         private static readonly AccessTools.FieldRef<SosigBody, BoolTimer> knockedOut = AccessTools.FieldRefAccess<SosigBody, BoolTimer>("_stunned");
 
+        // Half of the time, and not again right away.
+        private void Wish(Bot bot, float now, string why)
+        {
+            var rage = bot.Fury;
+            if (rage.State == Rage.Torpedo || now < rage.FlewAt + 15) return;
+            bool will = random.NextDouble() < .5;
+            Debug.Log($"[Bots] {why}. The Berserker {(will ? "wants to launch himself" : "stays on his feet")}.");
+            if (will) rage.WishUntil = now + 10;
+        }
+
         // Every picture: whatever dazes him or knocks him out, it is over after two seconds.
         private void Dizzy(Bot bot, float now)
         {
@@ -169,7 +188,7 @@ namespace RetubedCoop
             if (rage.DazedAt < 0)
             {
                 rage.DazedAt = now;
-                if (rage.State == Rage.Charge) Rest(bot, now, Daze, "he is dazed");
+                if (rage.State is Rage.Charge or Rage.Torpedo) Rest(bot, now, Daze, "he is dazed");
                 else rage.StunnedUntil = Mathf.Max(rage.StunnedUntil, now + Daze);
             }
             else if (now >= rage.DazedAt + Daze) { trauma(body) = 0; return; }
@@ -221,13 +240,23 @@ namespace RetubedCoop
                 if (boss != null && Floor(boss.Body.transform.position, 2) is { } beside) mind.Goal = beside;
                 return;
             }
-            var prey = preys.OrderBy(p => (p.Eye - head).sqrMagnitude).First();
+            var prey = preys.OrderBy(p => (rage.State == Rage.Torpedo && p.Id == rage.Mark ? 0 : 1e6f) + (p.Eye - head).sqrMagnitude).First();
             float away = (prey.Eye - head).magnitude;
             bool open = away < 40 && Sees(prey.Eye, head);
             rage.Prey = prey;
             var feet = Floor(prey.Eye + Vector3.down * 1.5f, 2.5f);
+            if (rage.State != Rage.Torpedo && now < rage.WishUntil && now >= rage.StunnedUntil && bot.Body.body.FullyInControl && away > 5 && feet is { } target && Reachable(here, target)) Launch();
             switch (rage.State)
             {
+                case Rage.Torpedo:
+                    mind.Walk = false;
+                    mind.Look = now < rage.LaunchAt ? prey.Eye : (Vector3?)null;
+                    // Right at them, wherever they run.
+                    mind.Goal = now < rage.LaunchAt || !(feet is { } mark) ? here : mark;
+                    rage.Rush = now < rage.LaunchAt ? .1f : FlySpeed;
+                    if (now < rage.LaunchAt + .5f || bot.Body.brain.Locomotor.Velocity.magnitude > 1) rage.MovedAt = now;
+                    if (now > rage.Until || now > rage.MovedAt + 4) Rest(bot, now, 1, "nobody was in his way");
+                    break;
                 case Rage.Wait:
                     rage.Rush = 0;
                     mind.Look = null;
@@ -268,6 +297,21 @@ namespace RetubedCoop
                     break;
             }
 
+            void Launch()
+            {
+                rage.State = Rage.Torpedo;
+                rage.WishUntil = -99;
+                rage.Mark = prey.Id;
+                rage.LaunchAt = rage.MovedAt = now + 1;
+                rage.Until = now + 14;
+                rage.FlewAt = now;
+                rage.Flights++;
+                rage.Struck = false;
+                mind.Goal = here;
+                if (BotVoice.Say(bot, "torpedo") == null) bot.Body.brain.Speak(SosigVoice.Line.CombatAffirm);
+                Debug.Log($"[Bots] The Berserker launches himself at somebody {away:F0} m away.");
+            }
+
             void Charge()
             {
                 rage.State = Rage.Charge;
@@ -286,6 +330,8 @@ namespace RetubedCoop
 
         // The game leans a body by how hard it speeds up and has no real limit. At his speed he would lie flat in the air.
         internal const float LeanMost = 16;
+        private static readonly AccessTools.FieldRef<SosigBody, float> leans = AccessTools.FieldRefAccess<SosigBody, float>("leaningStrength");
+        private static readonly AccessTools.FieldRef<SosigBody, float> leansMost = AccessTools.FieldRefAccess<SosigBody, float>("leaningMaxAngle");
         internal static void Upright(Sosig one)
         {
             var strength = AccessTools.Field(typeof(SosigBody), "leaningStrength");
@@ -303,7 +349,16 @@ namespace RetubedCoop
             float fit = Singleton<AIManager>.I.StatEffects.movementSpeed.Get(bot.Body);
             rage.Usual = Mathf.Max(rage.Usual, fit);
             legs.nav.speed = rage.Rush * Mathf.Clamp01(fit / Mathf.Max(.01f, rage.Usual));
-            legs.nav.acceleration = 28;
+            bool flies = rage.State == Rage.Torpedo;
+            legs.nav.acceleration = flies ? 200 : 28;
+            // Flat in the air, head first. The game's limit is in turns and not in degrees, so 1.4 are 80 degrees.
+            if (flies != rage.Flat)
+            {
+                rage.Flat = flies;
+                if (rage.LeanStrength == 0) { rage.LeanStrength = leans(bot.Body.body); rage.LeanLimit = leansMost(bot.Body.body); }
+                leans(bot.Body.body) = flies ? 40 : rage.LeanStrength;
+                leansMost(bot.Body.body) = flies ? 1.4f : rage.LeanLimit;
+            }
         }
 
         // Every picture: his fists go on while he runs. One after the other, as fast as they come back.
@@ -312,8 +367,10 @@ namespace RetubedCoop
             var rage = bot.Fury;
             var body = bot.Body.body;
             Dizzy(bot, now);
+            float left = Mathf.Ceil(body.Mustard / 180 * 3) / 3;
+            if (left < rage.Lost - .1f && left > 0) { rage.Lost = left; Wish(bot, now, $"He has {body.Mustard / 180:P0} of his health left"); }
             Crash(bot, now, body.links[2] ? body.links[2].transform.position : bot.Body.transform.position + Vector3.up);
-            if (!body.FullyInControl || body.Concussed || now < rage.StunnedUntil || rage.State == Rage.Wait) { Swing(bot, now); return; }
+            if (!body.FullyInControl || body.Concussed || now < rage.StunnedUntil || rage.State == Rage.Wait || rage.State == Rage.Torpedo && now < rage.LaunchAt) { Swing(bot, now); return; }
             var chest = body.links[2].transform.position;
             bool Near(Prey p, float reach) { var way = p.Eye - chest; return Mathf.Abs(way.y) < 1.3f && Vector3.ProjectOnPlane(way, Vector3.up).magnitude < reach; }
             // He covers two meters between two of his thoughts, so how close he came is measured here.
@@ -332,10 +389,13 @@ namespace RetubedCoop
                     rage.Landed++;
                     BotVoice.Say(bot, "fight");
                     var way = Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up).normalized;
+                    bool flew = rage.State == Rage.Torpedo;
                     bool ram = rage.State == Rage.Charge && !rage.Rammed && now < rage.RanAt + .4f;
                     rage.Rammed = true;
                     if (ram) Debug.Log("[Bots] The Berserker hits with the whole charge behind it.");
-                    Beat?.Invoke(prey.Id, bot.Body, prey.Eye + Vector3.down * .4f - way * .15f, way * (ram ? RamThrows : FistThrows) + Vector3.up * (ram ? 3 : 2.2f), ram ? RamDamage : FistDamage);
+                    Beat?.Invoke(prey.Id, bot.Body, prey.Eye + Vector3.down * .4f - way * .15f, way * (flew ? FlyThrows : ram ? RamThrows : FistThrows) + Vector3.up * (flew || ram ? 3 : 2.2f), flew ? FlyDamage : ram ? RamDamage : FistDamage);
+                    // Whoever survives it has a moment to hit back.
+                    if (flew) { rage.Hits++; Rest(bot, now, 1.5f, "he hit like a torpedo"); }
                     break;
                 }
             }
@@ -358,6 +418,8 @@ namespace RetubedCoop
                 // Up in front of his face. While he runs they pump.
                 var at = new Vector3(.2f * mirror, .1f + step * (runs ? .05f : .012f), .34f + step * (runs ? .1f : 0));
                 var fingers = new Vector3(-.15f * mirror, .55f, 1);
+                // Both fists first, over his head.
+                if (rage.State == Rage.Torpedo && now >= rage.LaunchAt) { at = new Vector3(.13f * mirror, .85f, .12f); fingers = new Vector3(0, 1, .05f); swings = false; }
                 if (swings && since < Blow + .08f && rage.Prey is { } prey)
                 {
                     float far = Mathf.Sin(Mathf.Clamp01(since / (Blow + .08f)) * Mathf.PI);
@@ -557,7 +619,7 @@ namespace RetubedCoop
         private void Alone(Bot fallen)
         {
             foreach (var bot in Members.Where(m => m != fallen && m.Alive))
-                if (bot.Fury != null) { bot.Fury.Angry = true; if (bot.Fury.State == Rage.Wait) bot.Fury.Until = 0; }
+                if (bot.Fury != null) { bot.Fury.Angry = true; if (bot.Fury.State == Rage.Wait) bot.Fury.Until = 0; Wish(bot, Time.timeSinceLevelLoad, "A friend is dead"); }
                 else if (bot.Number == Boss && Hunting != Hunt.Flee) { Hunting = Hunt.Flee; huntAt = Time.timeSinceLevelLoad; moveAt = seenFor = 0; bot.Mind.Spray = bot.Mind.Cover = null; }
         }
     }
