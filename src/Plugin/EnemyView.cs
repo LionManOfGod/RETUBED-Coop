@@ -267,6 +267,7 @@ namespace RetubedCoop
                 if (BotNumber != 0) BotGear.Keep(item);
                 // The folded shirt is another object than the one that is worn.
                 var look = BotNumber != 0 && item == GuideShirt.Item && GuideShirt.Worn ? GuideShirt.Worn : handle.Object;
+                if (BotNumber != 0 && !look.GetComponent<SosigWearable>() && BotGear.WornModel(item) is { } model && model) look = model;
                 AddSkins(look, true);
                 var wearable = look.GetComponent<SosigWearable>();
                 if (!wearable || wearable.hardAttaches == null) continue;

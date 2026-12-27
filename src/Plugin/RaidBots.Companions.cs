@@ -31,6 +31,8 @@ namespace RetubedCoop
             // Meters a second while he runs. Zero is the game's own speed.
             internal float Rush, Usual, Since, Until, Closest = 99, HitAt = -99, PunchAt = -99, StunnedUntil;
             internal int Punches, Landed, Charges, Broken;
+            internal float DazedAt = -1, OutAt = -1;
+            internal Vector3 Run;
             internal bool Struck;
             internal Prey? Prey;
         }
@@ -50,7 +52,7 @@ namespace RetubedCoop
             internal Pose Rest;
         }
 
-        private const float Charging = 10, Tired = 4.5f, Reach = 1.45f, Blow = .2f;
+        private const float Charging = 10, Tired = 4.5f, Reach = 1.45f, Blow = .2f, Daze = 2;
         private const float Warns = 1.1f, KeepsAway = 40, TooClose = 15;
 
         // ---- Berserker
@@ -74,7 +76,20 @@ namespace RetubedCoop
             }
             Part(3, .35f);
             Part(2, .4f);
+            // An enemy's vest is only for show. What stops bullets is the soft armor the game puts under a uniform,
+            // and it is the same that this vest gives a player: good against pistols, not against rifles.
+            var uniform = ContentLoadManager.GetAssetsOfType<ItemDef>().FirstOrDefault(i => i && i.name == "SosigClothing_MilitaryUniform");
+            bool vest = uniform && uniform.TryGetProperty<ItemSosigWearableDef>(out _);
+            if (vest)
+            {
+                var chest = AccessTools.Field(typeof(SosigLinkStatsProfile), "_link2");
+                var one = (SosigLinkStatsProfile.SosigLinkStats)chest.GetValue(parts);
+                one.linkMaterial = (ExternalReference<SurfaceMaterialDef>)AccessTools.Field(typeof(ItemSosigWearableDef), "materialOverrideTorso").GetValue(uniform.GetProperty<ItemSosigWearableDef>());
+                chest.SetValue(parts, one);
+            }
             bot.LinkStats = bot.Body.linkStats = parts;
+            bot.Body.body.links[2].UpdateLinkMaterial();
+            Debug.Log($"[Bots] The Berserker's chest is {bot.Body.body.links[2].surfaceMaterial.Def?.name}. He wears {string.Join(", ", bot.Body.body.wearing.Select(w => w ? w.name : "nothing"))}.");
             bot.Body.brain.feelsFear = false;
         }
 
@@ -125,8 +140,57 @@ namespace RetubedCoop
             rage.State = Rage.Breathe;
             rage.StunnedUntil = now + stunned;
             rage.Until = now + stunned + (rage.Angry ? .8f : 2.5f);
-            Later(.5f, bot, "tired");
+            Later(stunned + .3f, bot, "tired");
             Debug.Log($"[Bots] The Berserker catches his breath, {why}. charges={rage.Charges} punches={rage.Punches} landed={rage.Landed}.");
+        }
+
+        private static readonly AccessTools.FieldRef<SosigBody, float> trauma = AccessTools.FieldRefAccess<SosigBody, float>("headTraumaAmount");
+        private static readonly AccessTools.FieldRef<SosigBody, float> lies = AccessTools.FieldRefAccess<SosigBody, float>("recoveringFromBallisticTick");
+        private static readonly AccessTools.FieldRef<SosigBody, BoolTimer> knockedOut = AccessTools.FieldRefAccess<SosigBody, BoolTimer>("_stunned");
+
+        // Every picture: whatever dazes him or knocks him out, it is over after two seconds.
+        private void Dizzy(Bot bot, float now)
+        {
+            var rage = bot.Fury;
+            var body = bot.Body.body;
+            if (body.Stunned)
+            {
+                if (rage.OutAt < 0) { rage.OutAt = now; Debug.Log("[Bots] The Berserker is knocked out."); }
+                lies(body) = Mathf.Min(lies(body), Mathf.Max(0, rage.OutAt + Daze - now));
+                if (now >= rage.OutAt + Daze) knockedOut(body) = default;
+            }
+            else rage.OutAt = -1;
+            if (!body.Concussed) { rage.DazedAt = -1; return; }
+            if (rage.DazedAt < 0)
+            {
+                rage.DazedAt = now;
+                if (rage.State == Rage.Charge) Rest(bot, now, Daze, "he is dazed");
+                else rage.StunnedUntil = Mathf.Max(rage.StunnedUntil, now + Daze);
+            }
+            else if (now >= rage.DazedAt + Daze) { trauma(body) = 0; return; }
+            // He staggers about on the spot.
+            rage.Rush = 1.5f;
+        }
+
+        // Every picture of a charge: whoever he was after stepped aside, and a wall is in his way.
+        private void Crash(Bot bot, float now, Vector3 chest)
+        {
+            var rage = bot.Fury;
+            var legs = bot.Body.brain.Locomotor.nav;
+            var ran = rage.Run;
+            rage.Run = rage.State == Rage.Charge && legs && legs.enabled ? Vector3.ProjectOnPlane(legs.velocity, Vector3.up) : Vector3.zero;
+            if (rage.State != Rage.Charge || ran.magnitude < 6 || rage.Closest > 4 || now < rage.HitAt + 1 || !(rage.Prey is { } prey)) return;
+            if (Vector3.Angle(ran, Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up)) < 45) return;
+            if (!Physics.Raycast(chest, ran, out var wall, 1.1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || Vector3.Dot(wall.normal, ran.normalized) > -.7f ||
+                wall.rigidbody || wall.collider.GetComponentInParent<Player>() || wall.collider.GetComponentInParent<Sosig>()) return;
+            HitWall(bot, now);
+        }
+
+        private void HitWall(Bot bot, float now)
+        {
+            Rest(bot, now, Daze, "he ran into a wall");
+            // The game's own daze, with its stars. Dizzy ends it.
+            bot.Body.body.Concuss(Daze);
         }
 
         private void Rampage(Bot bot, List<Bot> up, float now)
@@ -137,6 +201,7 @@ namespace RetubedCoop
             mind.Crouch = false;
             mind.Spray = mind.Cover = null;
             var here = bot.Body.transform.position;
+            if (bot.Body.body.Concussed) { mind.Goal = here; mind.Look = null; return; }
             var head = bot.Body.body.HeadLink.transform.position;
             var preys = Preys?.Invoke().ToList();
             var boss = up.FirstOrDefault(m => m.Number == Boss);
@@ -184,7 +249,7 @@ namespace RetubedCoop
                     if (rage.Closest < 2.6f && away > 4.5f && now > rage.HitAt + 2)
                     {
                         bool wall = Physics.Raycast(head, bot.Body.transform.forward, 1.8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                        Rest(bot, now, wall ? 1.8f : .8f, wall ? "he ran into a wall" : "he missed");
+                        if (wall) HitWall(bot, now); else Rest(bot, now, .8f, "he missed");
                     }
                     else if (now > rage.Until) { if (open || away < 30) Rest(bot, now, 0, "he ran long enough"); else { rage.State = Rage.Wait; } }
                     break;
@@ -229,7 +294,9 @@ namespace RetubedCoop
         {
             var rage = bot.Fury;
             var body = bot.Body.body;
-            if (!body.FullyInControl || now < rage.StunnedUntil || rage.State == Rage.Wait) { Swing(bot, now); return; }
+            Dizzy(bot, now);
+            Crash(bot, now, body.links[2] ? body.links[2].transform.position : bot.Body.transform.position + Vector3.up);
+            if (!body.FullyInControl || body.Concussed || now < rage.StunnedUntil || rage.State == Rage.Wait) { Swing(bot, now); return; }
             var chest = body.links[2].transform.position;
             bool Near(Prey p, float reach) { var way = p.Eye - chest; return Mathf.Abs(way.y) < 1.3f && Vector3.ProjectOnPlane(way, Vector3.up).magnitude < reach; }
             // He covers two meters between two of his thoughts, so how close he came is measured here.

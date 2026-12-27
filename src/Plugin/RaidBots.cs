@@ -238,7 +238,7 @@ namespace RetubedCoop
             body.stats = bot.Stats;
             body.AddToSquad(squad, number == 1);
             LagLog.Step("squad: nerves");
-            if (GuideShirt.Worn && style.Shirt != null)
+            if (GuideShirt.Worn && style.Shirt != null && !temper.Vest)
             {
                 var clothes = Object.Instantiate(GuideShirt.Worn);
                 body.body.WearWearable(clothes.GetComponent<SosigWearable>());
@@ -249,7 +249,9 @@ namespace RetubedCoop
             void Wear(string name)
             {
                 var item = ItemDb.GetAllItems().Concat(ContentLoadManager.GetAssetsOfType<ItemDef>()).FirstOrDefault(i => i.name == name);
-                if (item && Items.SpawnItem(item, at, Quaternion.identity).TryGetComponent<SosigWearable>(out var thing)) body.body.WearWearable(thing);
+                if (item && BotGear.VestPart(name) && BotGear.WornModel(item) is { } model && model)
+                    body.body.WearWearable(Object.Instantiate(model, at, Quaternion.identity).GetComponent<SosigWearable>());
+                else if (item && Items.SpawnItem(item, at, Quaternion.identity).TryGetComponent<SosigWearable>(out var thing)) body.body.WearWearable(thing);
                 else Debug.LogWarning("[Bots] Cannot wear " + name);
             }
             foreach (string piece in bot.Temper.Wears) { Wear(piece); LagLog.Step("squad: " + piece); }

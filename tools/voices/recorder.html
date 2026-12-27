@@ -251,7 +251,7 @@ function booth(c) {
   name.oninput = () => { try { localStorage.setItem('voice-name', name.value); } catch { } };
   warn();
   page.append($('button', { textContent: 'All characters', onclick: () => go('') }), $('h1', { textContent: c.name }), $('p', { textContent: `${c.squadAbout} ${c.about}` }),
-    $('p', { className: 'dim', textContent: `The words are suggestions. Change them or make up your own. One take is enough for a moment, ${DATA.max} is the most. Skip whatever you like and start with the ones marked "First".` }),
+    $('p', { className: 'dim', textContent: `There is no script. Read what happens, picture it and say whatever fits, or only make a sound. One take is enough for a moment, ${DATA.max} is the most. Skip whatever you like and start with the ones marked "First".` }),
     $('div', { className: 'take' }, name));
   const update = () => {
     const n = counted(c);
@@ -260,12 +260,12 @@ function booth(c) {
     document.getElementById('send').disabled = !n;
   };
   for (const e of eventsOf(c)) {
-    const box = $('section', { className: 'event' }), list = $('div'), theirs = $('div'), ideas = (DATA.members[c.id] || {})[e.key] || e.say[c.squad];
-    box.append($('h3', { textContent: e.title }, ...(e.first ? [$('span', { className: 'tag', textContent: 'First' })] : [])), $('p', { className: 'dim', textContent: e.when }), theirs, list);
+    const box = $('section', { className: 'event' }), list = $('div'), theirs = $('div'), how = (e.how || {})[c.squad];
+    box.append($('h3', { textContent: e.title }, ...(e.first ? [$('span', { className: 'tag', textContent: 'First' })] : [])), $('p', { textContent: e.when }), ...(how ? [$('p', { className: 'dim', textContent: how })] : []), theirs, list);
     const tell = () => theirs.replaceChildren(...[others(c, e)].filter(Boolean));
     tell(); redraw.push(tell);
     const add = n => {
-      const key = slot(c, e, n), had = memory.get(key), text = $('input', { value: had ? had.text : ideas[n - 1] || '', placeholder: 'What do you say?', maxLength: 160 });
+      const key = slot(c, e, n), had = memory.get(key), text = $('input', { value: had ? had.text : '', placeholder: 'What did you say? (optional)', maxLength: 160 });
       text.setAttribute('aria-label', `${e.title}, take ${n}, words`);
       const rec = $('button', { className: 'rec' }), hear = $('button', { textContent: 'Play' }), away = $('button', { textContent: 'Delete' }), meter = $('div', { className: 'meter', hidden: true }, $('i')), state = $('span', { className: 'done small' });
       const show = () => { const t = memory.get(key); rec.textContent = t ? 'Record again' : 'Record'; hear.hidden = away.hidden = !t; state.textContent = t ? `Saved, ${(t.pcm.length / RATE).toFixed(1)} s` : ''; update(); };

@@ -51,6 +51,7 @@ namespace RetubedCoop
             internal bool Twin;
             // Has no gun, only brass knuckles.
             internal bool Fists;
+            internal bool Vest;
             // One slow shot at a time, from far away.
             internal bool Scoped;
             internal Temper(int alacrity, int brawn, int perception, int reflex, int aim, int grit, int nerve, float shaking, int least, int most, float shortest, float longest, float roam, float fear)
@@ -131,9 +132,9 @@ namespace RetubedCoop
                     // Quiet, quick and patient. He hears and sees you first, but he cannot take much.
                     new Temper(8, 5, 9, 8, 8, 3, 6, .7f, 3, 6, .3f, .6f, .6f, 0)
                         { Guns = new[] { "Vz61Skorpion", "Vz68Skorpion", "SterlingMk5" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", "SosigBackpack_RifleBagShort" } },
-                    // Loud, fast and hard to stop. The best helmet and face shield there are.
+                    // Loud, fast and hard to stop. The best helmet, face shield and vest there are. The vest takes the place of a shirt.
                     new Temper(10, 10, 6, 9, 1, 10, 10, 0, 1, 1, 1, 1, 0, 0)
-                        { Fists = true, Guns = new[] { "BrassKnuckles_Beat" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigHeadwear_FaceShield" } },
+                        { Fists = true, Vest = true, Guns = new[] { "BrassKnuckles_Beat" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigHeadwear_FaceShield", BotGear.Vest, BotGear.Trousers } },
                     // Patient. Sees everything far away, and is helpless when somebody stands next to him.
                     new Temper(6, 3, 10, 5, 10, 3, 5, 0, 1, 1, 3, 5, 0, 0)
                         { Scoped = true, Guns = new[] { "M24A2" }, Wears = new[] { "SosigHeadwear_BaseballCap_Green", "SosigBackpack_RifleBagLong" } },

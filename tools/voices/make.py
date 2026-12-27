@@ -1,5 +1,6 @@
-# Makes the script (docs/Voice-lines.md, docs/voices/script.html) and the recorder page (docs/voices/index.html) from lines.json
-# and members.json, which has the words of everybody in a squad who does not say the squad's own ones from lines.json.
+# Makes the list of moments (docs/Voice-lines.md, docs/voices/script.html) and the recorder page (docs/voices/index.html) from lines.json.
+# They show what happens and how to play it ("how"), and no words: everybody makes up their own. The words in lines.json ("say") and
+# members.json are what earlier recordings were made from. They stay here and are shown nowhere.
 import json, os, re, sys, html
 here = os.path.dirname(os.path.abspath(sys.argv[0])); root = os.path.join(here, '..', '..')
 read = lambda *p: open(os.path.join(root, *p), encoding='utf-8').read()
@@ -31,13 +32,14 @@ assert bots == set(re.findall(r'\["([a-z-]+)"\] = new Moment', read('src', 'Plug
 assert {e['key'] for e in events if e['who'] == ['guide']} == set(re.findall(r'GuideLine\.\w+\] = \("([a-z-]+)"', read('src', 'Plugin', 'GuideVoice.cs'))) - {'shirt-from'}
 
 mine = lambda s: [e for e in events if s in e['who']]
+direct = lambda s, e: e.get('how', {}).get(s, '')
 count = lambda s: sum(e['takes'] for e in mine(s))
 short = lambda s: sum(e['takes'] for e in mine(s) if e.get('first'))
 def names(s, i): return squads[s]['name'] + (f' {i + 1}' if squads[s]['count'] > 1 else '')
 
 md = ['# Voice lines', '', 'Made by `tools/voices/make.py` from `tools/voices/lines.json`. Change that file, not this one.', '',
-      f'Every moment can have up to **{data["max"]} recordings** for each character. One is enough. The game picks one at random and never the same one twice in a row. A moment without a recording keeps the game\'s own voice, so nobody has to do all of them. The words are only suggestions.', '',
-      '| Character | Suggested lines | The most important ones |', '| --- | --- | --- |']
+      f'Every moment can have up to **{data["max"]} recordings** for each character. One is enough. The game picks one at random and never the same one twice in a row. A moment without a recording keeps the game\'s own voice, so nobody has to do all of them. There is no script: make up your own words, or only make a sound.', '',
+      '| Character | Good number of recordings | The most important ones |', '| --- | --- | --- |']
 md += [f'| {names(s, i)} | {count(s)} | {short(s)} |' for s in squads for i in range(squads[s]['count'])]
 md += ['', '## What can be recorded', '', '| Moment | When it plays | Good number | Who |', '| --- | --- | --- | --- |']
 md += [f'| {"**" + e["title"] + "**" if e.get("first") else e["title"]} (`{e["key"]}`) | {e["when"]} | {e["takes"]} | {", ".join(squads[s]["name"] for s in e["who"])} |' for e in events]
@@ -45,25 +47,26 @@ for s in squads:
     md += ['', f'## {squads[s]["name"]}', '', squads[s]['about'], '']
     for i, v in enumerate(squads[s]['voices']):
         if squads[s]['count'] > 1: md += [f'### {names(s, i)}', '', v, '']
-        for e in mine(s): md += [f'**{e["title"]}.** {e["when"]}', ''] + [f'{n}. {t}' for n, t in enumerate(says(s, i, e), 1)] + ['']
+        for e in mine(s): md += [f'- **{e["title"]}.** {e["when"]}' + (f' *{direct(s, e)}*' if direct(s, e) else '')]
+        md += ['']
 open(os.path.join(root, 'docs', 'Voice-lines.md'), 'w', encoding='utf-8', newline='\n').write('\n'.join(md).rstrip() + '\n')
 
 q = html.escape
 page = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voice lines</title><style>',
  ':root{color-scheme:light dark}body{font:17px/1.5 system-ui,sans-serif;max-width:44rem;margin:0 auto;padding:1rem 1.1rem 4rem}h1{line-height:1.15}h2{margin-top:2.6rem;border-top:3px solid #d99a00;padding-top:.7rem}h3{margin:2rem 0 .1rem;font-size:1.35rem}h4{margin:1.6rem 0 .1rem}ol{margin:.4rem 0;padding-left:1.6rem}li{margin:.2rem 0}.w{opacity:.72;margin:0}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem .5rem .4rem 0;border-bottom:1px solid #8885}a{color:inherit}',
  '</style><h1>Voice lines</h1>',
- f'<p>Every moment can have up to <b>{data["max"]} recordings</b> per character, and one is enough. The game picks one at random. Without a recording the game\'s own voice stays. The words are suggestions: say it your way. A star marks the moments to do first.</p>',
- '<table><tr><th>Character<th>Suggested lines<th>First ones']
+ f'<p>Every moment can have up to <b>{data["max"]} recordings</b> per character, and one is enough. The game picks one at random. Without a recording the game\'s own voice stays. There is no script: make up your own words, or only make a sound. A star marks the moments to do first.</p>',
+ '<table><tr><th>Character<th>Good number<th>First ones']
 page += [f'<tr><td><a href="#{key(s, i)}">{names(s, i)}</a><td>{count(s)}<td>{short(s)}' for s in squads for i in range(squads[s]['count'])]
 page += ['</table>']
 for s in squads:
     page += [f'<h2 id="{s}">{squads[s]["name"]}</h2><p>{q(squads[s]["about"])}</p>']
     for i, v in enumerate(squads[s]['voices']):
         if squads[s]['count'] > 1: page += [f'<h3 id="{key(s, i)}">{names(s, i)}</h3><p>{q(v)}</p>']
-        for e in mine(s): page += [f'<h4>{"★ " if e.get("first") else ""}{q(e["title"])}</h4><p class="w">{q(e["when"])}</p><ol>'] + [f'<li>{q(t)}' for t in says(s, i, e)] + ['</ol>']
+        for e in mine(s): page += [f'<h4>{"★ " if e.get("first") else ""}{q(e["title"])}</h4><p class="w">{q(e["when"])}</p>' + (f'<p>{q(direct(s, e))}</p>' if direct(s, e) else '')]
 os.makedirs(os.path.join(root, 'docs', 'voices'), exist_ok=True)
 open(os.path.join(root, 'docs', 'voices', 'script.html'), 'w', encoding='utf-8', newline='\n').write('\n'.join(page) + '\n')
 source = open(os.path.join(here, 'recorder.html'), encoding='utf-8').read()
 assert source.count('/*DATA*/null') == 1
-open(os.path.join(root, 'docs', 'voices', 'index.html'), 'w', encoding='utf-8', newline='\n').write(source.replace('/*DATA*/null', json.dumps(data, ensure_ascii=False).replace('<', '\\u003c')))
+open(os.path.join(root, 'docs', 'voices', 'index.html'), 'w', encoding='utf-8', newline='\n').write(source.replace('/*DATA*/null', json.dumps({'max': data['max'], 'squads': squads, 'events': [{k: v for k, v in e.items() if k != 'say'} for e in events]}, ensure_ascii=False).replace('<', '\\u003c')))
 print({names(s, 0): (len(mine(s)), count(s), short(s)) for s in squads}, sum(count(s) * squads[s]['count'] for s in squads))

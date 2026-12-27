@@ -161,6 +161,21 @@ namespace RetubedCoop
 
         // A squad comes and goes many times in a raid. What it carries stays loaded until the raid is over.
         private static readonly Dictionary<ItemDef, IDisposable> kept = new Dictionary<ItemDef, IDisposable>();
+        // Vests and trousers lie around as another object than the one an enemy wears.
+        private static readonly Dictionary<ItemDef, IDisposable> worn = new Dictionary<ItemDef, IDisposable>();
+        private static readonly Dictionary<ItemDef, GameObject> models = new Dictionary<ItemDef, GameObject>();
+        internal const string Vest = "OperatorRiflerRig", Trousers = "SosigClothing_WorkPants_Black";
+        internal static bool VestPart(string name) => name is Vest or Trousers;
+        internal static GameObject WornModel(ItemDef item)
+        {
+            if (models.TryGetValue(item, out var model) && model) return model;
+            if (!item.TryGetProperty<ItemWearableDef>(out var wear) || wear.sosigWornPrefab == null) return null;
+            var handle = wear.sosigWornPrefab.GetHandle();
+            if (worn.TryGetValue(item, out var old)) old.Dispose();
+            worn[item] = handle;
+            return models[item] = handle.Object;
+        }
+
         internal static void Keep(ItemDef item)
         {
             if (!kept.ContainsKey(item)) kept.Add(item, item.Prefab.GetHandle());
@@ -169,6 +184,9 @@ namespace RetubedCoop
         {
             foreach (var handle in kept.Values) handle.Dispose();
             kept.Clear();
+            foreach (var handle in worn.Values) handle.Dispose();
+            worn.Clear();
+            models.Clear();
         }
 
         internal sealed class Figure : IDisposable
