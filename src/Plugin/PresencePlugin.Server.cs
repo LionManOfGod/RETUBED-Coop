@@ -214,6 +214,8 @@ namespace RetubedCoop
             Row(1, "fire", () => "Friendly fire: " + (friendlyFire.Value ? "on" : "off"), () => friendlyFire.Value = !friendlyFire.Value);
             Row(1, "level", () => "Difficulty: " + serverLevel.Value.ToString().ToLowerInvariant(), () => serverLevel.Value = (ServerLevel)(((int)serverLevel.Value + 1) % 3));
             Row(1, "bots", () => "Bot squads in normal levels: " + (RunSquads.On.Value ? "on" : "off"), () => RunSquads.On.Value = !RunSquads.On.Value);
+            Row(1, "exits", () => "Better guns at the exits: " + (LevelExtras.Guns.Value ? "on" : "off"), () => LevelExtras.Guns.Value = !LevelExtras.Guns.Value);
+            Row(1, "keepers", () => "Shopkeepers always in their levels: " + (LevelExtras.Keepers.Value ? "on" : "off"), () => LevelExtras.Keepers.Value = !LevelExtras.Keepers.Value);
             Row(1, "squads", () => !RunSquads.On.Value ? null : $"The level's bot squad appears: {RunSquads.Chance.Value}%", () => RunSquads.Chance.Value = Next(RunSquads.Chance.Value));
             Row(1, "others", () => !RunSquads.On.Value ? null : $"Other bot squads appear: {RunSquads.Others.Value}%", () => RunSquads.Others.Value = Next(RunSquads.Others.Value));
             Row(1, "rules back", () => "Back", () => serverPage = 0);
@@ -221,7 +223,7 @@ namespace RetubedCoop
             Row(2, "mods text", () => "Mods\nOn now: " + (HostMods.Own() is var on && on.Count == 0 ? "none" : HostMods.Names(on, 6)) + "\nTurn other mods on or off in the launcher.", null, 122);
             Row(2, "same", () => "Players need the same mods: " + YesNo(serverMods.Value), () => serverMods.Value = !serverMods.Value);
             foreach (var (label, setting) in Extras.Switches)
-                Row(2, label, () => $"{label}: {(setting.Value ? "on" : "off")}{(setting.Value == Extras.Loaded(label) ? "" : "   (after a restart)")}", () => setting.Value = !setting.Value);
+                Row(2, label, () => $"{label}: {(setting.Value ? "on" : "off")}", () => setting.Value = !setting.Value);
             Row(2, "mods back", () => "Back", () => serverPage = 0);
             return panel;
         }

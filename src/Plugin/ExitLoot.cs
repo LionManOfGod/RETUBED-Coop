@@ -46,14 +46,14 @@ namespace RetubedCoop
         private static void MarkExits(GeneratedLevel level)
         {
             // A raid has its own gear in every section.
-            bool raid = RaidMode.Active;
+            bool own = RaidMode.Active || !LevelExtras.BetterGuns;
             owed.Clear();
             Exits = Guns = 0;
             foreach (var room in level.layout.rooms)
             {
                 var profile = room.profile;
                 if (!profile || !room.instance || !room.instance.GetComponentInChildren<FacilityExtractRoom>(true)) continue;
-                if (raid) { profile.lootClass &= ~Mark; continue; }
+                if (own) { profile.lootClass &= ~Mark; continue; }
                 profile.lootClass |= Mark;
                 if (room.instance.GetComponentsInChildren<LootPoint>().Any(p => p.Type == LootPointType.Loot && (p.lootClass == LootClass.Any || (p.lootClass & (LootClass.Weapon | LootClass.Firearm)) != 0)) &&
                     owed.Add(room.instance)) Exits++;

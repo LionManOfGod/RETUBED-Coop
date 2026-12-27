@@ -36,6 +36,12 @@ namespace RetubedCoop
         public int LevelOptions => LevelOptionsOf(RoomEligibility);
         internal static int LevelOptionsOf(uint stage) => (int)(stage >> LevelOptionsShift & LevelOptionsMask);
         internal static uint WithLevelOptions(uint stage,int off) => stage | ((uint)off & LevelOptionsMask) << LevelOptionsShift;
+        // After the raid's bits: what this mod itself adds to the host's levels.
+        // 1 is better guns at the exits, 2 is shopkeepers who are always there.
+        private const int LevelExtrasShift = 21;
+        public int LevelExtras => LevelExtrasOf(RoomEligibility);
+        internal static int LevelExtrasOf(uint stage) => (int)(stage >> LevelExtrasShift & 7u);
+        internal static uint WithLevelExtras(uint stage,int on) => stage | ((uint)on & 3u) << LevelExtrasShift;
         public bool RescueRoomEligible => (RoomEligibility & 1u) != 0;
         public bool StarterRoomEligible => (RoomEligibility & 2u) != 0;
         private readonly byte[] travel = new byte[TravelSize+20];

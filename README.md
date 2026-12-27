@@ -43,9 +43,11 @@ mods load as usual.
 - **Tasks** — The host's tasks and shopkeepers drive the shared campaign.
   Progress on them is saved in the host's slot. Each guest's own tasks
   continue to pay that guest.
-- **Locked-up shopkeepers** — They are in their own levels every time: Starter Meat in the Upper and Infected Reach, Fashion and
+- **Locked-up shopkeepers** — The game puts them in by chance. With **Shopkeepers always in their levels** on (**Co-op** page of the options, off at first) they are in their own levels every time: Starter Meat in the Upper and Infected Reach, Fashion and
   Pocket Meat in the Offices, Canned Meat in the Warehouses, Hoarding Meat on the Stilts. If anybody in the room still needs
   one, it appears for everybody, and the rescue counts in each player's own save.
+- **Better guns at the exits** (off at first) — Turn it on in the options, on the **Co-op** page. Then every exit room with shelves has a gun,
+  one tier better than the game would put there. The host's setting counts.
 - **Bot squads in normal levels** (off at first) — Turn them on in the options, on the **Co-op** page. Then half of the time a squad from the raids walks around, also when you play without a room.
   Upper and Infected Reach: Timmies. Offices: Magpies. Warehouses: Wardens. Habs: Breakers. Stilts: the Stalker.
   Each of the other squads visits with a chance of 25%. There are never more than three in a level.
@@ -134,11 +136,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.38.0 uses network protocol 99.
+Version 0.39.0 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.38.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.39.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -313,8 +315,8 @@ not forward game ports on your router.
 
 **Troubleshooting.** If no Tailscale peers appear, check both invitations
 and both Windows tray icons, then choose **Use Tailscale** again. For a
-version mismatch, compare game versions, rebuild the same mod revision
-and match the [Facility Shuffle](#facility-shuffle) setting on both PCs.
+version mismatch, compare game versions and the version of this mod. A separate
+[Facility Shuffle](#facility-shuffle) must be the version named there.
 
 [Voice settings](#proximity-voice) · [Campaign accounts](#campaign-accounts) · [Two-PC test checklist](#two-pc-headset-check)
 
@@ -445,40 +447,31 @@ See the [work and test plan](docs/Test-plan.md) for grouped checks and the [rema
 
 ### Extra mods
 
-Five more mods by LionManOfGod are inside this one. All are **off** until you turn them on in the game's
-options, on the page **Extra mods**. Restart the game after a change. Sprint Bob has its switch on its own page,
-**Sprint Bob**, and needs no restart.
+Five more mods by LionManOfGod are inside this one. All are **off** until you turn them on. Each has its own page in the
+game's options with a switch: **Shuffle: Options**, **Sprint Bob**, **Health regen**, **Quiet Facility** and **Dispenser ammo**.
+None needs a restart. Facility Shuffle applies to the next level, and its map order to the next run.
 
 | Extra | What it does |
 | --- | --- |
-| [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) 1.16.0 | Shuffles the facility's maps and sets level sizes, enemies and loot |
+| [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) 1.17.0 | Shuffles the facility's maps and sets level sizes, enemies and loot |
 | [Sprint Bob](https://github.com/LionManOfGod/RETUBED-SprintBob) 1.10.1 | Bob your head to run up to 7 m/s. The stick does not sprint while it is on |
-| [Hit Feedback & Regen](https://github.com/LionManOfGod/RETUBED-HitFeedback) 1.2.0 | Hits sound as hard as they are, health comes back slowly |
-| [Quiet Facility](https://github.com/LionManOfGod/RETUBED-QuietFacility) 1.2.1 | Music only plays when enemies are after you |
-| [Conventional Dispenser Ammo](https://github.com/LionManOfGod/RETUBED-ConventionalDispenserAmmo) 1.1.2 | Ammo dispensers give conventional rounds |
+| [Hit Feedback & Regen](https://github.com/LionManOfGod/RETUBED-HitFeedback) 1.3.0 | Hits sound as hard as they are, health comes back slowly |
+| [Quiet Facility](https://github.com/LionManOfGod/RETUBED-QuietFacility) 1.3.0 | Music only plays when enemies are after you |
+| [Conventional Dispenser Ammo](https://github.com/LionManOfGod/RETUBED-ConventionalDispenserAmmo) 1.2.0 | Ammo dispensers give conventional rounds: off, standard (.22s only) or everything |
 
-- Everybody in a room needs the same choice for Facility Shuffle. The others can differ.
-- If you already have one of them installed, the installed one is used and its switch is hidden.
-  To move to the built-in one, turn the separate mod off in the launcher and turn the switch on here. Your settings stay.
+- In a room the host's choice counts for Facility Shuffle and healing. The others are each player's own.
+- If you already have one of them installed, the installed one is used, and it is on by default.
+  A separate Facility Shuffle has to be 1.17.0, or you cannot join players who use the built-in one.
 - They are the files of those mods' own releases. `scripts/Get-Mods.ps1` downloads them and checks their hashes.
 
 ### Facility Shuffle
 
 [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) changes
-the facility order each run and adds tiered loot. It is a separate download.
+the facility order each run and adds tiered loot. It is built in, and also a separate download.
 
-With the normal **Play** button, add the same [1.16.0 release zip](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.16.0)
-through the launcher's mod list on **each PC**. Turn it on for everyone or off
-for everyone. A copy compiled from source has a different build ID and
-cannot join the release build.
-
-For the lab scripts, put that release's DLL at
-`ModDev/FacilityShuffle/FacilityShuffle.dll` under the game root on each PC.
-Start each player with `./scripts/Start-Hub.ps1 -FacilityShuffle`. The host
-uses the normal campaign controls. Each PC uses the host's seed and stage
-choices to generate the same shuffled route. Keep the switch on when
-rejoining or resuming. The launcher uses a separate plugin folder so a
-normal launch leaves Shuffle off. The co-op download excludes Shuffle.
+The host turns it on or off for the whole room. Guests need nothing. If somebody has the separate mod installed,
+it must be the [1.17.0 release](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/tag/v1.17.0). A copy compiled from
+source has a different build ID and cannot join.
 
 The host's Facility Shuffle options, level sizes and enemy settings apply to
 everyone. A resumed run keeps its map order even if the host has since changed

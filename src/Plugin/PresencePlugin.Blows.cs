@@ -54,7 +54,10 @@ namespace RetubedCoop
             GunSound.Far = Config.Bind("Sound", "Distant gunshots", false, "Shots of other players and squads fade and get dull behind walls, like those of guards. All of them carry farther than in the game.");
             GunSound.Start(new HarmonyLib.Harmony("lionmanofgod.coop.gunsound"));
             RunSquads.On = Config.Bind("Squads", "In normal levels", false, "Whether squads of bots are in normal levels at all, when you host or play alone. Raids have them either way.");
+            LevelExtras.Bind(Config);
+            // The trials that look at these need them.
             if (raidTrial == "runs") RunSquads.On.Value = true;
+            if (raidTrial == "exit" || raidTrial == "rescue") LevelExtras.Guns.Value = LevelExtras.Keepers.Value = true;
             if (raidTrial == "sounds") GunSound.Far.Value = true;
             RunSquads.Others = Config.Bind("Squads", "Chance of the other squads", 25, new BepInEx.Configuration.ConfigDescription("How often, in percent, each of the other squads is there as well. Never more than three squads in one level. The host's setting counts.", new BepInEx.Configuration.AcceptableValueRange<int>(0, 100)));
             RunSquads.Chance = Config.Bind("Squads", "Chance in normal levels", 50, new BepInEx.Configuration.ConfigDescription("How often, in percent, the facility's squad of bots is in a normal level when you host or play alone. Timmies in Upper and Infected Reach, Magpies in Offices, Wardens in Warehouses, Breakers in Habs and the Stalker in Stilts. 0 turns them off.", new BepInEx.Configuration.AcceptableValueRange<int>(0, 100)));
@@ -85,7 +88,7 @@ namespace RetubedCoop
             OwnFigure.Start();
             // The old name was saved as off in everybody's settings.
             friendlyMelee = Config.Bind("Knockback", "Players hurt each other in melee", true, "The other players' punches, blades and blows with a gun hurt you.");
-            OptionsPage.Open(microphone, ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure), ("Distant gunshots", GunSound.Far), ("Bot squads in normal levels", RunSquads.On));
+            OptionsPage.Open(microphone, ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure), ("Distant gunshots", GunSound.Far), ("Bot squads in normal levels", RunSquads.On), ("Better guns at the exits", LevelExtras.Guns), ("Shopkeepers always in their levels", LevelExtras.Keepers));
             PlayerView.Tags = nameTags.Value;
             nameTags.SettingChanged += (sender, change) => PlayerView.Tags = nameTags.Value;
             Clothes.Shown = customClothes.Value;

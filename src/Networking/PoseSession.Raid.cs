@@ -25,7 +25,9 @@ namespace RetubedCoop
 
         internal static bool ValidRaidBits(uint stage)
         {
-            uint bits = stage >> RaidShift;
+            uint bits = stage >> RaidShift & 31u;
+            // A raid has its own gear and shopkeepers.
+            if (LevelExtrasOf(stage) != 0) return bits == 0 && LevelExtrasOf(stage) <= 3;
             return bits == 0 || ((bits & 1u) != 0 && bits >> 1 >= 1 && bits >> 1 <= MaxSquads);
         }
 

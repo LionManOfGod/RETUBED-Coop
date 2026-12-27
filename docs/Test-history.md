@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.39.0, protocol 99 (2026-12-26)
+
+- **Everything that changes the normal game starts off, and each part has a switch.** `-Extras off -Real`: 11 switches on the Co-op page and one for each of the
+  five mods inside work without a restart. Dispenser ammo goes through its three settings. Two players, on desktop.
+- `-Extras off -Solo`: two levels and the way home with all five loaded but off. Facility Shuffle reports its features off and enemies at 100%.
+- `-Solo` beside GameModes 0.2.8, Nuketown 0.1.0, Configurable Wrist Menus 0.1.0, ShoulderTweaks 1.0.0 and TubeKit 1.4.0: all load, no errors. Nuketown and matches were not played.
+- 201 offline checks. Not tried: the sounds, music and dispensers by ear and hand with the switches off, and the exit guns and shopkeepers after they got switches.
+
 ## 0.38.0, protocol 99 (2026-12-26)
 
 - **Host settings and mods in the server's window passed on desktop.** `-Raid server`, three games: the pages, the difficulty reaching both guests and the

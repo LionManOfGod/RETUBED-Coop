@@ -5,8 +5,8 @@ using HarmonyLib;
 
 namespace RetubedCoop
 {
-    // The locked-up shopkeepers. In their own levels they are there every time, also without
-    // a room. The game would roll a chance as low as one in a hundred.
+    // The locked-up shopkeepers. With the setting on they are in their own levels every
+    // time, also without a room. The game rolls a chance as low as one in a hundred.
     internal static class Rescues
     {
         private static readonly AccessTools.FieldRef<LevelLayoutModifierTrappedNPC, float> chance =
@@ -20,7 +20,13 @@ namespace RetubedCoop
             prefix: new HarmonyMethod(typeof(Rescues), nameof(Always)));
 
         // The game still rolls, so everything after it stays as the seed says.
-        private static void Always(LevelLayoutModifierTrappedNPC __instance) => chance(__instance) = 1;
+        private static void Always(LevelLayoutModifierTrappedNPC __instance)
+        {
+            // The level's own settings stay loaded, so the game's chance has to come back.
+            if (!usual.TryGetValue(__instance, out float own)) usual[__instance] = own = chance(__instance);
+            chance(__instance) = RaidMode.Active || LevelExtras.AlwaysKeepers ? 1 : own;
+        }
+        private static readonly System.Collections.Generic.Dictionary<LevelLayoutModifierTrappedNPC, float> usual = new System.Collections.Generic.Dictionary<LevelLayoutModifierTrappedNPC, float>();
 
         // A guest was there. It counts in their own save too.
         internal static void Keep(FacilityFlagDef flag)

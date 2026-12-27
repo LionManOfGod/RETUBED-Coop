@@ -56,6 +56,13 @@ static partial class Program
                 (word & PoseSession.RoomEligibilityMask)==0x15 && Valid(4,true,word) && Guest(4,true,word,word) &&
                 (off==0 || !Guest(4,true,word,PoseSession.WithLevelSize(0x15,150))),"level options range");
         }
+        for (int on=0;on<4;on++)
+        {
+            uint word = PoseSession.WithLevelExtras(PoseSession.WithLevelOptions(PoseSession.WithLevelSize(0x15,150),63),on);
+            Check(PoseSession.LevelExtrasOf(word)==on && PoseSession.LevelOptionsOf(word)==63 && Valid(4,true,word) &&
+                (on==0 || !PoseSession.ValidStageValue(word|1u<<16|1u<<17)),"level extras range");
+        }
+        Check(!PoseSession.ValidStageValue(1u<<23),"no third level extra");
         Check(!PoseSession.ValidStageValue(1u<<16) && !PoseSession.ValidStageValue(uint.MaxValue),"unknown stage bits");
         Check(!new CaptiveSnapshot(32,0).Valid(PoseSession.WithLevelOptions(0,63)),"level options are not captives");
         Check(!Guest(4,true,PoseSession.WithLevelSize(1,150),PoseSession.WithLevelSize(1,100)),"guest checkpoint size must match host");

@@ -76,6 +76,9 @@ namespace RetubedCoop
             return HostLevelOptions() << 1 | RouteToggle(saved);
         }
 
+        // Every PC builds the level itself, so a guest goes by what the host has on.
+        internal static int HostLevelExtras => active?.network is { } s && s.CampaignSeed.HasValue && !s.Sandbox ? s.LevelExtras : LevelExtras.Own;
+
         private static int RouteToggle(uint route) => (route & CampaignRoute.Shuffled) == 0 ? 1 : 0;
 
         // Every stage of an unshuffled run still holds one of its own maps.
