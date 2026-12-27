@@ -6,15 +6,21 @@ using Footlong.Content;
 using Footlong.ProcGen;
 using HarmonyLib;
 using UnityEngine;
+using Math = System.Math;
 
 namespace RetubedCoop
 {
-    // What lies around in a raid. Guns and ammunition get better with every section.
-    // The tiers and the way a gun gets its magazine come from Facility Shuffle.
+    // What lies around in a raid. Every section has the list of its own facility, and its guns roll a bit better,
+    // by the same rules as a normal level with Facility Shuffle.
     internal sealed class RaidLoot
     {
-        // Chances of gear tiers 1 to 5 in the first, second and third section.
-        private static readonly int[][] Odds = { new[] { 55, 35, 9, 1, 0 }, new[] { 15, 30, 35, 17, 3 }, new[] { 0, 10, 30, 40, 20 } };
+        // Chances of gear tiers 1 to 5, by the facility's usual level. The same as in Facility Shuffle's TierLoot.
+        private static readonly int[][] Odds = { new[] { 40, 45, 15, 0, 0 }, new[] { 5, 45, 40, 10, 0 }, new[] { 0, 10, 50, 35, 5 }, new[] { 0, 0, 20, 55, 25 }, new[] { 0, 0, 0, 40, 60 } };
+        // The guns that lie in each facility so far.
+        private readonly List<ItemDef>[] placed = Enumerable.Range(0, 5).Select(_ => new List<ItemDef>()).ToArray();
+        private static readonly AccessTools.FieldRef<LootPatternDef, int> numMags = AccessTools.FieldRefAccess<LootPatternDef, int>("_numMags");
+        private static readonly AccessTools.FieldRef<LootPatternDef, float> fillMin = AccessTools.FieldRefAccess<LootPatternDef, float>("_magFillMin");
+        private static readonly AccessTools.FieldRef<LootPatternDef, float> fillMax = AccessTools.FieldRefAccess<LootPatternDef, float>("_magFillMax");
         private const string Root = "extref://footlong.base/";
         internal const byte Frangible = 0x80;
 
@@ -63,73 +69,84 @@ namespace RetubedCoop
             }
         }
 
-        internal int Roll(int section, System.Random random, bool hot)
+        // Level is from 0 to 4.
+        internal int Roll(int section, int level, System.Random random, bool hot)
         {
             int left = random.Next(100), tier = 0;
-            var odds = Odds[Mathf.Clamp(section, 0, 2)];
+            var odds = Odds[Mathf.Clamp(level, 0, 4)];
             while (tier < 4 && (left -= odds[tier]) >= 0) tier++;
             if (hot) tier = Mathf.Min(tier + 1, 4);
             Rolled[Mathf.Clamp(section, 0, 2), tier]++;
             return tier + 1;
         }
 
-        // False when this is not a gun or ammunition, which the game rolls itself.
-        internal bool Fill(LootPatternDef pattern, LootGenerationContext context, int section)
+        // False when the game rolls this one itself.
+        internal bool Fill(LootPatternDef pattern, LootGenerationContext context, int section, int level)
         {
             if (!rolls.TryGetValue((pattern, context.OverrideItemsSource), out bool ammo)) return false;
+            var here = placed[Mathf.Clamp(level, 0, 4)];
+            if (ammo)
+            {
+                // Loose magazines and rounds are the game's own. One in three fits a gun of this facility instead.
+                if (context.Random.Next(3) != 0 || here.Count == 0) return false;
+                var one = here[context.Random.Next(here.Count)];
+                return Supply(context, one.GetProperty<ItemFirearmDef>(), Rank(one), 1, .6, 1, 8);
+            }
             // A table cannot always pay for what was rolled. Then the next lower tier has to do.
-            for (int tier = Roll(section, context.Random, false); tier > 0 && !Generate(context, ammo, tier); tier--) { }
+            for (int tier = Roll(section, level, context.Random, false); tier > 0; tier--)
+                if (Generate(context, tier, Math.Max(1, numMags(pattern)), Math.Min(1, Math.Max(.2f, fillMin(pattern)) + .2f), Math.Min(1, Math.Max(.5f, fillMax(pattern)) + .2f)))
+                {
+                    here.Add(context.GeneratedLoot.First(l => l.ItemDef.TryGetProperty<ItemFirearmDef>(out _)).ItemDef);
+                    break;
+                }
             return true;
         }
 
-        internal bool Generate(LootGenerationContext context, bool ammoOnly, int tier)
+        // A gun of this tier, with as many magazines and as full as asked.
+        internal bool Generate(LootGenerationContext context, int tier, int most = 1, double least = .45, double full = .8)
         {
-            int budget = System.Math.Min(context.MaterialBudgetTarget, context.MaterialBudgetRemaining);
-            ItemDef Pick(IEnumerable<ItemDef> items) => LootUtils.SelectRandomWeighted(items.Where(i => Cost(i) <= budget), context.Random);
-            ItemDef Supply(IEnumerable<ItemDef> items) => Pick(items.Where(i => Rank(i) == tier)) ?? (ammoOnly ? null : Pick(items.Where(i => Rank(i) < tier)));
+            int budget = Math.Min(context.MaterialBudgetTarget, context.MaterialBudgetRemaining);
+            var item = LootUtils.SelectRandomWeighted(guns.Where(i => Rank(i) == tier && Cost(i) <= budget), context.Random);
+            if (item == null) return false;
+            context.AddLootItem(new LootItem(item));
+            Supply(context, item.GetProperty<ItemFirearmDef>(), tier, most, least, full, 6);
+            return true;
+        }
 
-            ItemFirearmDef gun = null;
-            if (!ammoOnly)
+        private bool Supply(LootGenerationContext context, ItemFirearmDef gun, int tier, int most, double least, double full, int loose)
+        {
+            int Left() => Math.Min(context.MaterialBudgetTarget, context.MaterialBudgetRemaining);
+            ItemDef Pick(IEnumerable<ItemDef> items)
             {
-                var item = Pick(guns.Where(i => Rank(i) == tier));
-                if (item == null) return false;
-                context.AddLootItem(new LootItem(item));
-                budget -= Cost(item);
-                gun = item.GetProperty<ItemFirearmDef>();
+                var list = items.Where(i => Cost(i) <= Left()).ToList();
+                return LootUtils.SelectRandomWeighted(list.Where(i => Rank(i) == tier), context.Random) ?? LootUtils.SelectRandomWeighted(list.Where(i => Rank(i) < tier), context.Random);
             }
-            // Blanks lie around loose only. A gun comes with something to shoot.
-            var fitting = rounds.Where(i => ammoOnly || !i.RefId.RefId.EndsWith("_Blank", StringComparison.Ordinal) &&
-                gun.RoundTypes.Contains(i.GetProperty<ItemRoundDef>().ParentType));
-            LootItem supply = null;
-            int count = ammoOnly ? 8 : 5;
-            if (!ammoOnly || context.Random.Next(2) == 0)
+            // Something to shoot, never blanks.
+            var fitting = rounds.Where(i => !i.RefId.RefId.EndsWith("_Blank", StringComparison.Ordinal) && gun.RoundTypes.Contains(i.GetProperty<ItemRoundDef>().ParentType)).ToList();
+            var mag = Pick(mags.Where(i => gun.CompatibleContainers.Contains(i.GetProperty<ItemRoundContainerDef>().Type) &&
+                fitting.Any(r => i.GetProperty<ItemRoundContainerDef>().CompatibleRoundTypes.Contains(r.GetProperty<ItemRoundDef>().ParentType))));
+            var container = mag ? mag.GetProperty<ItemRoundContainerDef>() : null;
+            if (container) fitting.RemoveAll(r => !container.CompatibleRoundTypes.Contains(r.GetProperty<ItemRoundDef>().ParentType));
+            var round = Pick(fitting);
+            bool any = false;
+            for (int i = 0; container && i < most && Cost(mag) <= Left(); i++)
             {
-                var mag = Supply(mags.Where(i => ammoOnly || gun.CompatibleContainers.Contains(i.GetProperty<ItemRoundContainerDef>().Type) &&
-                    fitting.Any(r => i.GetProperty<ItemRoundContainerDef>().CompatibleRoundTypes.Contains(r.GetProperty<ItemRoundDef>().ParentType))));
-                if (mag != null)
-                {
-                    supply = new LootItem(mag);
-                    budget -= supply.MaterialCost;
-                    var container = mag.GetProperty<ItemRoundContainerDef>();
-                    fitting = fitting.Where(r => container.CompatibleRoundTypes.Contains(r.GetProperty<ItemRoundDef>().ParentType));
-                    count = System.Math.Max(1, (int)(container.Capacity * ((ammoOnly ? .4 : .2) + context.Random.NextDouble() * .3)));
-                }
-            }
-            var round = Supply(fitting);
-            if (round != null)
-            {
-                int cost = Cost(round);
-                if (cost > 0) count = System.Math.Min(count, budget / cost);
+                var one = new LootItem(mag);
+                int count = round ? Math.Max(1, (int)(container.Capacity * (least + (full - least) * context.Random.NextDouble()))) : 0;
+                if (round && Cost(round) > 0) count = Math.Min(count, (Left() - one.MaterialCost) / Cost(round));
                 if (count > 0)
                 {
-                    supply ??= new LootItem(box) { MaterialCost = 0 };
-                    supply.FillRound = round.GetProperty<ItemRoundDef>();
-                    supply.FillRoundCount = count;
-                    supply.MaterialCost += count * cost;
+                    one.FillRound = round.GetProperty<ItemRoundDef>();
+                    one.FillRoundCount = count;
+                    one.MaterialCost += count * Cost(round);
                 }
+                context.AddLootItem(one);
+                any = true;
             }
-            if (supply == null) return !ammoOnly;
-            context.AddLootItem(supply);
+            if (any || !round) return any;
+            if (Cost(round) > 0) loose = Math.Min(loose, Left() / Cost(round));
+            if (loose <= 0) return false;
+            context.AddLootItem(new LootItem(box) { FillRound = round.GetProperty<ItemRoundDef>(), FillRoundCount = Math.Min(8, loose), MaterialCost = Math.Min(8, loose) * Cost(round) });
             return true;
         }
 
@@ -141,6 +158,14 @@ namespace RetubedCoop
             AccessTools.FieldRefAccess<LootGenerationContext, List<LootItem>>("_generatedLoot");
         internal void Sift(LootGenerationContext context, int section) => generated(context).RemoveAll(loot =>
         {
+            // The game's own rolls can load frangible rounds. Here those come from the dispensers only.
+            if (loot.FillRound && ((byte)loot.FillRound.Properties & Frangible) != 0)
+            {
+                var caliber = loot.FillRound.ParentType;
+                var plain = rounds.Where(r => r.GetProperty<ItemRoundDef>().ParentType == caliber && !r.RefId.RefId.EndsWith("_Blank", StringComparison.Ordinal)).OrderBy(Rank).ThenBy(r => r.name, StringComparer.Ordinal).FirstOrDefault();
+                if (!plain) return true;
+                loot.FillRound = plain.GetProperty<ItemRoundDef>();
+            }
             if (loot.ItemDef && loot.ItemDef.TryGetProperty<ItemRoundDef>(out var round) && ((byte)round.Properties & Frangible) != 0) return true;
             if (!IsVest(loot.ItemDef)) return false;
             if (section == 2 && Vests == 0) { Vests++; return false; }

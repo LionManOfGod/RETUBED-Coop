@@ -25,6 +25,8 @@ namespace RetubedCoop
             internal int Index, Lane, Tier;
             // How good the loot is. A section behind the Stilts counts like them.
             internal int Depth => System.Math.Min(Tier, 2);
+            // The facility's usual level, from 0 to 4. Its guns follow that level's rules.
+            internal int Worth => Tier > 2 ? 4 : Level.displayName switch { "Offices" => 1, "Warehouses" => 2, "Habs" => 3, "Stilts" => 4, _ => 0 };
             // Its facility also has another section, so each keeps only what it is known for.
             internal bool Shared;
             internal bool Funnel => Creator is LevelLayoutCreatorStilts;
@@ -633,6 +635,8 @@ namespace RetubedCoop
                 bool chosen = part.Index == 0 && Raid == null;
                 var table = chosen ? loot : part.Level.lootTable.GetAsset();
                 var money = chosen ? budget : new LootBudget { RemainingBudget = table.TotalBudget, BaseBudgetValue = table.BaseBudgetValue };
+                // As on the last level of a normal run.
+                if (Raid != null && part.Funnel) money = new LootBudget { RemainingBudget = table.TotalBudget * 5 / 4, BaseBudgetValue = table.BaseBudgetValue * 5 / 4 };
                 var restore = Narrow(level, part);
                 try { await part.Creator.PostGenerateLevel(level, table, money, unchecked(seed + part.Index * 7919), debugStep, progress, cancel); }
                 finally { restore(); }

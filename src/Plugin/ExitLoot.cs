@@ -24,6 +24,8 @@ namespace RetubedCoop
         private static Harmony patch;
         private static RaidLoot gear;
         private static bool waiting;
+        // From 0 to 4, by the level's own list.
+        private static int level;
         // Exit rooms of this level that have a shelf for a gun and none on it yet.
         private static readonly HashSet<RoomInstance> owed = new HashSet<RoomInstance>();
         internal static int Exits, Guns;
@@ -46,8 +48,8 @@ namespace RetubedCoop
 
         private static void MarkExits(GeneratedLevel level)
         {
-            // A raid has its own gear in every section.
-            bool own = RaidMode.Active || !LevelExtras.BetterGuns;
+            // The exits of a raid always have one.
+            bool own = !RaidMode.Active && !LevelExtras.BetterGuns;
             owed.Clear();
             Exits = Guns = 0;
             foreach (var room in level.layout.rooms)
@@ -84,6 +86,7 @@ namespace RetubedCoop
         // The game fills what it chose right after this.
         private static void Wait(FacilityLootTableDef __instance, System.Random __1, bool __state, ref FacilityLootTableDef.LootTableEntry __result)
         {
+            if (__state) level = Array.IndexOf(levels, __instance.name);
             waiting = __state && __result != null && (__result.LootClass & LootClass.Firearm) != 0;
             // Guns and what they shoot have their own way to get better.
             if (!__state || waiting || __result == null || (__result.LootClass & LootClass.Ammunition) != 0 || Better(__instance) is not { } table) return;
@@ -134,9 +137,9 @@ namespace RetubedCoop
             if (tier == 0 || tier >= Best) return false;
             gear ??= new RaidLoot();
             var better = new LootGenerationContext(context.Random.Next()) { MaterialBudgetTotal = 1000000, MaterialBudgetTarget = 1000000 };
-            // One time in three it is two tiers.
-            int up = Math.Min(Best, tier + (better.Random.Next(3) == 0 ? 2 : 1));
-            if (!gear.Generate(better, false, up)) return false;
+            // One time in three it is two tiers, but not on the first two levels.
+            int up = Math.Min(Best, tier + (better.Random.Next(3) == 0 && level > 1 ? 2 : 1));
+            if (!gear.Generate(better, up, 1, .6, .9)) return false;
             var found = better.GeneratedLoot.ToList();
             int cost = loot.Sum(l => l.MaterialCost);
             foreach (var item in found) item.MaterialCost = 0;

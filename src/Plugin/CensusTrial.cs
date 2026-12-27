@@ -49,6 +49,9 @@ namespace RetubedCoop
                 .SelectMany(p => ((IEnumerable)layout.GetValue(p)).Cast<object>().Select(i => (Item: (ItemDef)what.GetValue(i, null), At: Where(p.transform.position)))).Where(i => i.Item).ToList();
             foreach (var place in found.GroupBy(i => i.At).OrderBy(g => g.Key))
             {
+                var wells = place.Where(i => i.Item.TryGetProperty<ItemFirearmDef>(out _)).SelectMany(i => i.Item.GetProperty<ItemFirearmDef>().CompatibleContainers).ToHashSet();
+                var loaders = place.Where(i => i.Item.TryGetProperty<ItemRoundContainerDef>(out _)).ToList();
+                Debug.Log($"[Census] magazines {place.Key}: {loaders.Count}, {loaders.Count(i => wells.Contains(i.Item.GetProperty<ItemRoundContainerDef>().Type))} fit a gun there, {place.Count(i => i.Item.name == "AmmoBox")} boxes: {string.Join(", ", loaders.Select(i => i.Item.name))}");
                 string Tiers<T>() where T : ItemDefProperty => string.Join("/", Enumerable.Range(0, 6).Select(t => place.Count(i => i.Item.TryGetProperty<T>(out _) && GearRanks.Tier(i.Item.RefId.RefId) == t)));
                 Debug.Log($"[Census] loot {place.Key}: {place.Count()} things worth {place.Sum(i => i.Item.TryGetProperty<ItemVendableDef>(out var v) ? v.TotalMaterials : 0)}, by tier 0-5: guns {Tiers<ItemFirearmDef>()} mags {Tiers<ItemRoundContainerDef>()} rounds {Tiers<ItemRoundDef>()}; guns: {string.Join(", ", place.Where(i => i.Item.TryGetProperty<ItemFirearmDef>(out _)).Select(i => i.Item.name))}");
             }

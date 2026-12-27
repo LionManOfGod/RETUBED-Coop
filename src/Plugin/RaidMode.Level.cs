@@ -175,7 +175,7 @@ namespace RetubedCoop
                     var points = room.instance.GetComponentsInChildren<LootPoint>().Where(p => p.Type == LootPointType.Loot && (p.lootClass == LootClass.Any || (p.lootClass & (LootClass.Firearm | LootClass.Weapon)) != 0)).OrderBy(_ => random.Next()).ToArray();
                     if (points.Length == 0) continue;
                     var context = new LootGenerationContext(random.Next()) { MaterialBudgetTotal = 100000, MaterialBudgetTarget = 1200 };
-                    if (!loot.Generate(context, false, 1 + random.Next(2))) continue;
+                    if (!loot.Generate(context, 1 + random.Next(2))) continue;
                     var gun = context.GeneratedLoot[0];
                     if (!points.Any(p => p.TryAddLootItem(gun))) continue;
                     foreach (var item in context.GeneratedLoot.Skip(1)) if (points.Any(p => p.TryAddLootItem(item))) { }
@@ -202,7 +202,7 @@ namespace RetubedCoop
                 for (int i = 0; i < 2; i++)
                 {
                     var context = new LootGenerationContext(random.Next());
-                    raid.loot.Generate(context, false, raid.loot.Roll(part.Depth, context.Random, true));
+                    raid.loot.Generate(context, raid.loot.Roll(part.Depth, part.Worth, context.Random, true));
                     foreach (var item in context.GeneratedLoot) if (points.OrderBy(_ => random.Next()).Any(p => p.TryAddLootItem(item))) placed++;
                 }
                 if (placed == 0) continue;

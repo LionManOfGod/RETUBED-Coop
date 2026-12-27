@@ -249,7 +249,10 @@ namespace RetubedCoop
         private static bool RollLoot(LootPatternDef __instance, LootGenerationContext __0)
         {
             var part = Current?.map?.Filling;
-            return part == null || !current.loot.Fill(__instance, __0, part.Depth);
+            if (part == null) return true;
+            try { return !current.loot.Fill(__instance, __0, part.Depth, part.Worth); }
+            // Then this shelf has the game's own loot. The raid goes on.
+            catch (Exception error) { Debug.LogWarning("[Raid] " + error.Message); return true; }
         }
 
         private static void SiftLoot(LootGenerationContext __0)
