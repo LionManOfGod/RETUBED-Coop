@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.41.3, protocol 103 (2026-12-27)
+
+- The Berserker's lean. Before: 60 to 95 degrees at 7 to 9 m/s, chest flat. Now the chest stays within 20 degrees of upright at 10 m/s. The lower body still trails behind, up to 63 degrees from head to foot. Measured in the Bosses mod alone, not at 6 ft head height and not as a guest.
+
 ## 0.41.2, protocol 103 (2026-12-27)
 
 - The first blow of a charge does 40 damage. Only built, not run in the game.

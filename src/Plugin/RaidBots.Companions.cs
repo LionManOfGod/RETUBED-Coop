@@ -93,6 +93,7 @@ namespace RetubedCoop
             }
             bot.LinkStats = bot.Body.linkStats = parts;
             bot.Body.body.links[2].UpdateLinkMaterial();
+            Upright(bot.Body);
             Debug.Log($"[Bots] The Berserker's chest is {bot.Body.body.links[2].surfaceMaterial.Def?.name}. He wears {string.Join(", ", bot.Body.body.wearing.Select(w => w ? w.name : "nothing"))}.");
             bot.Body.brain.feelsFear = false;
         }
@@ -281,6 +282,16 @@ namespace RetubedCoop
                 if (BotVoice.Say(bot, "charge") == null && (rage.Charges == 1 || rage.Charges % 3 == 0)) bot.Body.brain.Speak(SosigVoice.Line.CombatAffirm);
                 Debug.Log($"[Bots] The Berserker charges at {away:F0} m.");
             }
+        }
+
+        // The game leans a body by how hard it speeds up and has no real limit. At his speed he would lie flat in the air.
+        internal const float LeanMost = 16;
+        internal static void Upright(Sosig one)
+        {
+            var strength = AccessTools.Field(typeof(SosigBody), "leaningStrength");
+            float mix = Mathf.Clamp01((float)AccessTools.Field(typeof(SosigBody), "leanAccelVelMix").GetValue(one.body));
+            float usual = (float)strength.GetValue(one.body);
+            strength.SetValue(one.body, Mathf.Min(usual, LeanMost / (28 * (1 - mix) + Charging * mix)));
         }
 
         // Every picture. The game sets the speed anew each time, right before this (Hush).
