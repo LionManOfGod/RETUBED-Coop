@@ -24,8 +24,9 @@ namespace RetubedCoop
             "retubed.tubekit", "retubed.mods.shouldertweaks", "retubed.mods.nointros", "retubed.mods.gimmeabreak", "gratta.wristmenus", "chipr.blueprint-indicators", "lionheartchip.doomtubed"
         };
 
+        // The Bosses mod does nothing beside this one.
         internal static List<Mod> Own() => (Pretended is { } made ? new[] { made } : new Mod[0]).Concat(Chainloader.PluginInfos.Values
-            .Where(m => m.Metadata.GUID != "lionmanofgod.coop" && !Extras.Idle(m.Metadata.GUID))
+            .Where(m => m.Metadata.GUID != "lionmanofgod.coop" && m.Metadata.GUID != "lionmanofgod.bosses" && !Extras.Idle(m.Metadata.GUID))
             .Select(m => new Mod(m.Metadata.GUID, m.Metadata.Version.ToString(), m.Metadata.Name))).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
         // Rooms only find each other when both have Facility Shuffle or neither has. The other parts are the host's own business.
