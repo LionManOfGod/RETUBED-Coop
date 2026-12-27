@@ -10,7 +10,8 @@ The rule: a mod keeps players apart only when their games would really show diff
 | Flick Pull, Grenade Pin Bite | Only who wants them | Code read, no change needed. Not tried in the game |
 | GRatta's Nuketown | Everybody | Shared from 0.40.0. Damage passes its test |
 | GRatta's GameModes | Everybody | Shared from 0.40.0. A Gun Game and a Survival match pass their test |
-| F45-Redux, DoomTubed | Unknown | Not looked at yet |
+| F45-Redux | Everybody, and each needs their own H3VR for it | Shared from 0.40.3. Pots, standees and cans break for everybody, and the guns on the tables come from the host. Two players on the Friendly 45 Range pass their test. Dents and paint on the steel targets are each player's own |
+| DoomTubed | Only who wants it | One player only: monsters and doors are not shared. From 0.40.3 a room says so instead of taking everybody along. Code read, not tried in the game (no Doom WAD here) |
 
 Everybody still needs the same Multiplayer version and the same RETUBED version. From 0.40.0 the message says which of the two differs.
 
@@ -18,13 +19,13 @@ Everybody still needs the same Multiplayer version and the same RETUBED version.
 
 | What | State |
 |---|---|
-| Folding and collapsing stocks, guns that fold up, flip-up sights that are part of a gun | Up to 0.39.0 the others always see them unfolded. Written for 0.40.0: the shape of a gun in the hand is shared, for every gun, new ones included. **Not tested yet** |
-| Folded guns in a holster or lying on the ground, folding sights that are put on a gun | The others still see them unfolded. Not started |
-| Rounds in a magazine in somebody's hand, or in the gun they hold | Reported 2026-12-26: looks empty until it is dropped. Every magazine was drawn without its rounds. Written for 0.40.0. **Not tested yet**. Magazines in a pouch are still drawn empty |
+| Folding and collapsing stocks, guns that fold up, flip-up sights that are part of a gun | Up to 0.39.0 the others always see them unfolded. Shared since 0.40.0 for a gun in the hand. Tested for 0.40.3 with 14 guns: 13 look right, the USAS-12's stock did not move in the test |
+| Folded guns in a holster or lying on the ground, folding sights that are put on a gun | Shared from 0.40.3, also after a hand-over. The game itself hides what hangs on the Pocket Sling, for its owner too |
+| Rounds in a magazine in somebody's hand, or in the gun they hold | Reported 2026-12-26: looks empty until it is dropped. Every magazine was drawn without its rounds. Shared since 0.40.0. From 0.40.3 also for magazines in a pouch. Passes its test for both players |
 | New melee weapons (sword, BrassKnuckles_Beat, BrassKnuckles_Meat, bayonets, cleaver, nightstick) | Reported 2026-12-26: no damage to be seen. A guest's blade left one small spot on an enemy instead of a cut as long as the blade. Written for 0.40.0. Damage and knocks pass their test, the marks have not been looked at. On each other: the damage arrived, but its mark was a dot sized for a bullet. Cuts, stabs and bruises now have their own marks |
 | Loot in raids | Reported 2026-12-26: a thing that one player took still lay there for the other. Loot that loaded after the count was never shared (test raids: 190 things on the host, 205 and 211 on the guests). Fixed in 0.40.0: six test raids had the same count for every player |
 | Laser traps, alarms, fuses, turrets and things that break | Reported 2026-12-26: a laser trap that the host shot stayed on for the guest. In Habs and Offices guests ignored all of these, because one moving part made the two PCs disagree. Fixed for 0.40.0. **Not tested yet** |
-| Holographic sight on a gun (probably the EXPS3) | Reported 2026-12-26: neither player sees the sight. Cause not found yet |
+| Holographic sight on a gun (probably the EXPS3) | Reported 2026-12-26: neither player sees the dot. Cause not found. All ten reflex sights pass their test. Since 0.40.2 the game brings back a dot that is dark, missing or far off, and logs what was wrong ("[Sight]") |
 
 To check before each release:
 - in Habs and in Offices: the guest's log does not say "Host hardware differs", and a laser trap shot by either player is off for both

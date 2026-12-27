@@ -12,9 +12,10 @@ namespace RetubedCoop
     internal static class GunShape
     {
         internal const int Channel = 0; // 1 to 3: maps and modes of other mods.
-        private const int Most = 24, Size = 16; // Part, place (3 x 16 bit), turn (4 x 16 bit).
+        internal const int Most = 24, Size = 16; // Part, place (3 x 16 bit), turn (4 x 16 bit).
         private const long Every = 150;
-        private const float Reach = 1f, Small = .06f;
+        private const float Reach = 1f;
+        internal const float Small = .06f;
         private static long next;
         private static readonly Shape[] own = { new Shape(), new Shape() };
 
@@ -30,7 +31,7 @@ namespace RetubedCoop
             }
         }
 
-        private sealed class Shape
+        internal sealed class Shape
         {
             private FirearmBase gun;
             private ObjectHandle<GameObject> handle;
@@ -39,16 +40,26 @@ namespace RetubedCoop
             internal void Take(FirearmBase now)
             {
                 if (now == gun) return;
+                Drop();
+                gun = now;
+                if (gun && gun.itemDef) Take(gun.transform, gun.itemDef, Small);
+            }
+
+            internal void Drop()
+            {
                 handle?.Release();
                 handle = null;
                 watched.Clear();
-                gun = now;
-                if (!gun || !gun.itemDef) return;
-                handle = gun.itemDef.Prefab.GetHandle();
-                var made = handle.Object ? handle.Object.GetComponentInChildren<FirearmBase>(true) : null;
-                if (!made) return;
-                var plan = new Plan(made.transform);
-                var real = new Dictionary<Transform, Transform> { [made.transform] = gun.transform };
+                gun = null;
+            }
+
+            internal void Take(Transform thing, ItemDef def, float small)
+            {
+                handle = def.Prefab.GetHandle();
+                if (!handle.Object) return;
+                var made = Stowed.Base(handle.Object);
+                var plan = new Plan(made);
+                var real = new Dictionary<Transform, Transform> { [made] = thing };
                 for (int i = 1; i < plan.Parts.Count && i <= ushort.MaxValue; i++)
                 {
                     var part = plan.Parts[i];
@@ -58,7 +69,7 @@ namespace RetubedCoop
                     if (same.name != part.name) continue;
                     real[part] = same;
                     // Not triggers, hammers and levers. They move all the time and nobody sees them from there.
-                    if (part.GetComponentsInChildren<MeshRenderer>(true).Any(r => r.TryGetComponent<MeshFilter>(out var mesh) && mesh.sharedMesh && mesh.sharedMesh.bounds.size.magnitude > Small))
+                    if (part.GetComponentsInChildren<MeshRenderer>(true).Any(r => r.TryGetComponent<MeshFilter>(out var mesh) && mesh.sharedMesh && mesh.sharedMesh.bounds.size.magnitude > small))
                         watched.Add((i, part, same));
                 }
             }
@@ -67,6 +78,12 @@ namespace RetubedCoop
             {
                 if (!gun || !gun.itemDef || !items.TryGetId(gun.itemDef, out uint item)) { to.AddRange(new byte[5]); return; }
                 to.AddRange(BitConverter.GetBytes(item));
+                Parts(to);
+            }
+
+            // How many, then each of them.
+            internal void Parts(List<byte> to)
+            {
                 int count = to.Count;
                 to.Add(0);
                 foreach (var (index, made, real) in watched)
@@ -108,17 +125,22 @@ namespace RetubedCoop
                 int count = data[at + 4];
                 at += 5;
                 if (hand != (side == Side.Left ? 0 : 1) || whose != item) { at += count * Size; continue; }
-                var found = new Dictionary<int, Pose>();
-                for (int i = 0; i < count; i++, at += Size)
-                {
-                    float Value(int n) => BitConverter.ToInt16(data, at + 2 + n * 2) / 32000f;
-                    var turn = new Quaternion(Value(3), Value(4), Value(5), Value(6));
-                    if (Mathf.Abs(Quaternion.Dot(turn, turn) - 1) > .1f) return null;
-                    found[BitConverter.ToUInt16(data, at)] = new Pose(Vector3.ClampMagnitude(new Vector3(Value(0), Value(1), Value(2)) * Reach, 2), turn.normalized);
-                }
-                return found;
+                return Read(data, at, count);
             }
             return null;
+        }
+
+        internal static Dictionary<int, Pose> Read(byte[] data, int at, int count)
+        {
+            var found = new Dictionary<int, Pose>();
+            for (int i = 0; i < count; i++, at += Size)
+            {
+                float Value(int n) => BitConverter.ToInt16(data, at + 2 + n * 2) / 32000f;
+                var turn = new Quaternion(Value(3), Value(4), Value(5), Value(6));
+                if (Mathf.Abs(Quaternion.Dot(turn, turn) - 1) > .1f) return null;
+                found[BitConverter.ToUInt16(data, at)] = new Pose(Vector3.ClampMagnitude(new Vector3(Value(0), Value(1), Value(2)) * Reach, 2), turn.normalized);
+            }
+            return found;
         }
     }
 

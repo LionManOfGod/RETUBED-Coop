@@ -21,7 +21,7 @@ namespace RetubedCoop
         // From the launcher's list. They change only what their own player sees or does, so nobody else needs them.
         private static readonly HashSet<string> personal = new HashSet<string>
         {
-            "retubed.tubekit", "retubed.mods.shouldertweaks", "retubed.mods.nointros", "retubed.mods.gimmeabreak", "gratta.wristmenus", "chipr.blueprint-indicators"
+            "retubed.tubekit", "retubed.mods.shouldertweaks", "retubed.mods.nointros", "retubed.mods.gimmeabreak", "gratta.wristmenus", "chipr.blueprint-indicators", "lionheartchip.doomtubed"
         };
 
         internal static List<Mod> Own() => (Pretended is { } made ? new[] { made } : new Mod[0]).Concat(Chainloader.PluginInfos.Values

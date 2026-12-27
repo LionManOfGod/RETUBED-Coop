@@ -67,10 +67,13 @@ namespace RetubedCoop
         // Why a lever did nothing. The multiplayer screen shows it.
         internal static string Notice;
 
+        // DoomTubed: every game would have its own monsters and doors.
+        private static bool OnlyAlone(string id) => id != null && id.IndexOf("doomtubed", StringComparison.OrdinalIgnoreCase) >= 0;
+
         private static SceneDef[] SandboxMaps()
         {
             var modes = Panels().Select(Mode).Where(m => m).Distinct().ToArray();
-            return ContentLoadManager.GetAssetsOfType<SceneDef>().Where(s => modes.Contains(s.GameMode) && s.ShowInMainMenu)
+            return ContentLoadManager.GetAssetsOfType<SceneDef>().Where(s => modes.Contains(s.GameMode) && s.ShowInMainMenu && !OnlyAlone(s.RefId.ToString()))
                 .OrderBy(s => s.RefId.ToString(), StringComparer.Ordinal).ToArray();
         }
 
@@ -81,6 +84,8 @@ namespace RetubedCoop
             return unchecked((int)hash);
         }
 
+        private const string OnePlayer = "That place is for one player. Disconnect to go there.";
+
         private bool StartDestination(SosigGrinder grinder)
         {
             if (grinder.sceneToLoad.IsEmpty || ReferenceEquals(grinder, panelGrinder) && pull != null) return true;
@@ -90,7 +95,7 @@ namespace RetubedCoop
             {
                 // Nothing here brings the others along.
                 if (network.Tracks.Count == 0) return true;
-                Notice = "That place is for one player. Disconnect to go there.";
+                Notice = OnePlayer;
                 return false;
             }
             Notice = null;

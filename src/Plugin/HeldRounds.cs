@@ -13,7 +13,8 @@ namespace RetubedCoop
     internal sealed class HeldRounds
     {
         internal const int Channel = 4;
-        private const int Most = 10, Size = 19; // What it is, fired or not, place (3 x 16 bit), turn (4 x 16 bit).
+        private const int Most = 10;
+        internal const int Size = 19; // What it is, fired or not, place (3 x 16 bit), turn (4 x 16 bit).
         private const long Every = 150;
         private const float Reach = 1f;
         private static long next;
@@ -53,7 +54,7 @@ namespace RetubedCoop
         }
 
         // Two taped together, or five on a wheel, are one thing.
-        private static Magazine[] Joined(Component one) => one.GetComponentInParent<CompoundMagazine>() is { } all && all ? all.GetComponentsInChildren<Magazine>() :
+        internal static Magazine[] Joined(Component one) => one.GetComponentInParent<CompoundMagazine>() is { } all && all ? all.GetComponentsInChildren<Magazine>() :
             one.TryGetComponent<Magazine>(out var single) ? new[] { single } : new Magazine[0];
 
         private static void Write(List<byte> to, CombatItems items, Transform root, ItemDef item, Magazine[] magazines)
@@ -62,24 +63,47 @@ namespace RetubedCoop
             to.AddRange(BitConverter.GetBytes(whose));
             int count = to.Count;
             to.Add(0);
-            foreach (var magazine in magazines)
-            {
+            foreach (var magazine in magazines) to[count] += (byte)Write(to, items, magazine, root.position, root.rotation, Most - to[count], false);
+        }
+
+        // Put away, a thing is switched off as a whole.
+        internal static int Write(List<byte> to, CombatItems items, Magazine magazine, Vector3 origin, Quaternion facing, int most, bool away)
+        {
+            int count = 0;
             var displays = magazine ? magazine.RoundDisplays : null;
-            if (displays == null) continue;
+            if (displays == null) return 0;
             int rounds = Mathf.Min(magazine.RoundCount(), displays.Length);
-            for (int i = 0; i < rounds && to[count] < Most; i++)
+            for (int i = 0; i < rounds && count < most; i++)
             {
                 var display = displays[i];
-                if (display?.Data == null || !display.Data.def || !display.gameObject || !display.gameObject.activeInHierarchy || !items.TryGetId(display.Data.def, out uint round)) continue;
-                var place = root.InverseTransformPoint(display.transform.position);
-                var turn = Quaternion.Inverse(root.rotation) * display.transform.rotation;
+                if (display?.Data == null || !display.Data.def || !display.gameObject ||
+                    !(away ? display.gameObject.activeSelf : display.gameObject.activeInHierarchy) || !items.TryGetId(display.Data.def, out uint round)) continue;
+                var place = Quaternion.Inverse(facing) * (display.transform.position - origin);
+                var turn = Quaternion.Inverse(facing) * display.transform.rotation;
                 if (Mathf.Abs(place.x) > Reach || Mathf.Abs(place.y) > Reach || Mathf.Abs(place.z) > Reach) continue;
-                to[count]++;
+                count++;
                 to.AddRange(BitConverter.GetBytes(round));
                 to.Add((byte)(display.Data.fired ? 1 : 0));
                 foreach (float value in new[] { place.x, place.y, place.z, turn.x, turn.y, turn.z, turn.w })
                     to.AddRange(BitConverter.GetBytes((short)Mathf.RoundToInt(Mathf.Clamp(value, -1, 1) * 32000)));
             }
+            return count;
+        }
+
+        // For things that are not in a hand.
+        internal void Put(CombatItems items, Transform mount, byte[] said, int at, int count)
+        {
+            on = mount;
+            for (int i = 0; i < count; i++, at += Size) Draw(items, said, at, i);
+            Trim(count);
+        }
+
+        private void Trim(int count)
+        {
+            while (shown.Count > count)
+            {
+                shown[shown.Count - 1]?.Dispose();
+                shown.RemoveAt(shown.Count - 1);
             }
         }
 
@@ -106,11 +130,7 @@ namespace RetubedCoop
                 if (whose != item) return; // Still about what was in the hand before.
                 last = said;
                 for (int i = 0; i < count; i++, at += Size) Draw(items, said, at, i);
-                while (shown.Count > count)
-                {
-                    shown[shown.Count - 1]?.Dispose();
-                    shown.RemoveAt(shown.Count - 1);
-                }
+                Trim(count);
                 return;
             }
         }

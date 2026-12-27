@@ -40,6 +40,7 @@ namespace RetubedCoop
             public readonly List<Object> Made = new List<Object>();
             public ObjectHandle<GameObject> Asset, Pouches;
             public int PouchCount;
+            public readonly Stowed.View Shown = new Stowed.View();
             public readonly List<(Renderer Copy, ItemWearableDef.Slot Slot)> Occlusion =
                 new List<(Renderer, ItemWearableDef.Slot)>();
         }
@@ -131,6 +132,7 @@ namespace RetubedCoop
         {
             var part = parts[i];
             if (part == null) return;
+            part.Shown.Clear();
             foreach (var obj in part.Visuals)
             {
                 if (!obj) continue;
@@ -306,6 +308,12 @@ namespace RetubedCoop
             if (t.parent != parent) { t.SetParent(parent,false); blend = 1; }
             t.localScale = Vector3.one * state.Scale[index];
             Local(t, state.Mounts[index], blend);
+            var made = parts[i].Asset.Object;
+            if (Id == 0 || !made || !made.TryGetComponent<Storable>(out var stored)) return;
+            var origin = stored.PocketOrigin;
+            var place = made.transform;
+            parts[i].Shown.Show(Stowed.Of(Id, (uint)index, Stowed.Pocket, 0, id), items, t, made,
+                new Pose(Quaternion.Inverse(place.rotation) * (origin.WorldPosition(place) - place.position), Quaternion.Inverse(place.rotation) * origin.WorldRotation(place)));
         }
 
         private const int FirstHeld = FirstFitting + Appearance.MaxFittings;
@@ -315,6 +323,7 @@ namespace RetubedCoop
         private static bool IsMagazine(GameObject thing) => thing.GetComponent<Magazine>() || thing.GetComponent<CompoundMagazine>();
 
         internal ulong Owner;
+        internal ulong Id; // Also in the Hub.
         private readonly HeldSolid[] solids = new HeldSolid[2];
         private readonly HeldRounds[] rounds = { new HeldRounds(), new HeldRounds() };
         private void PersonalItem(int side, Appearance state, float blend)
@@ -549,7 +558,9 @@ namespace RetubedCoop
                     EnemyView.AddRigidMeshes(template.transform, child);
                     part.Visuals.Add(child.gameObject);
                 }
-                if (part.Visuals.Count > 0) Local(part.Visuals[0].transform, f.Pose, 1);
+                if (part.Visuals.Count == 0) continue;
+                Local(part.Visuals[0].transform, f.Pose, 1);
+                if (Id != 0) part.Shown.Show(Stowed.Of(Id, (uint)i, Stowed.Fitting, 0, f.Item), items, part.Visuals[0].transform, part.Asset.Object, Pose.identity);
             }
         }
 

@@ -34,20 +34,26 @@ namespace RetubedCoop
             AccessTools.Method(plugin.GetType(), "StartMatch").Invoke(plugin, null);
         }
 
+        // F45-Redux's range instead, without a match.
+        private static readonly bool F45Trial = System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RETICLES") == "f45";
+
         private IEnumerator ModeRun()
         {
             string other = guest ? "host" : "guest";
             yield return Rest(12);
             Tell("here");
             yield return Await(other, "here");
-            if (!guest) Debug.Log("[Trio] range " + campaign.PullRangeTrial("Nuketown"));
+            if (!guest) Debug.Log("[Trio] range " + campaign.PullRangeTrial(F45Trial ? "Friendly45_day" : "Nuketown"));
             yield return Until(() => session?.Sandbox == true && session.Playing && player && player.Head, "the range never came", 200);
             yield return Rest(8);
+            if (F45Trial) yield return Until(() => MapMods.Things > 0, "the range is not put together", 60);
             ulong them = session.Tracks.Keys.Single();
             RaidNeed(MapMods.Things > 20, $"knows {MapMods.Things} things that break");
             Tell("at range", MapMods.Things.ToString());
             yield return Await(other, "at range", 120);
             RaidNeed(Said(other, "at range") == MapMods.Things.ToString(), $"the other one has {Said(other, "at range")} things, not {MapMods.Things}");
+
+            if (F45Trial) { yield return BreakPots(other); yield break; }
 
             // A little damage from each breaks it for both.
             uint[] keys = MapMods.TrialThings.Select(t => t.Key).OrderBy(k => k).ToArray();
@@ -81,6 +87,42 @@ namespace RetubedCoop
             yield return Until(() => InHub && player && session.Tracks.Count == 1, "is not in the Hub again", 200);
             RaidNeed(!SharedMatch.Running && MapMods.Things == 0, "the match or the map is still there");
             RaidPass("is back in the Hub after the matches");
+            yield return Rest(3);
+            Tell("done");
+            yield return Await(other, "done", 60);
+            StartCoroutine(QuitAfterCleanup());
+        }
+
+        private IEnumerator BreakPots(string other)
+        {
+            var all = MapMods.TrialThings.OrderBy(t => t.Key).ToArray();
+            Debug.Log("[Trio] breaks: " + string.Join(", ", all.GroupBy(t => t.Value.GetType().Name).Select(g => g.Count() + " " + g.Key)));
+            foreach (string kind in new[] { "F45Shatter", "F45SodaCan" })
+            {
+                uint[] keys = all.Where(t => t.Value && t.Value.GetType().Name == kind && t.Value.gameObject.activeInHierarchy).Select(t => t.Key).ToArray();
+                RaidNeed(keys.Length >= 4, $"only {keys.Length} of {kind}");
+                Tell(kind, keys.Length.ToString());
+                yield return Await(other, kind, 60);
+                MapMods.TrialHurt(keys[guest ? 0 : keys.Length - 1], 1);
+                uint theirs = keys[guest ? keys.Length - 1 : 0];
+                yield return Until(() => MapMods.TrialBroken(theirs), "what the other one broke is whole here: " + kind, 10);
+                Tell(kind + " seen");
+                yield return Await(other, kind + " seen", 30);
+            }
+            RaidPass("sees what the other one broke on the Friendly 45 Range");
+            // The guns on the tables are the host's, and the guest sees every one of them.
+            yield return Rest(4);
+            var lying = shared.States().Where(s => s.Owner == 0).ToArray();
+            Tell("tables", lying.Length.ToString());
+            yield return Await(other, "tables", 30);
+            RaidNeed(lying.Length >= 15 && Said(other, "tables") == lying.Length.ToString(), $"{lying.Length} things lie here, {Said(other, "tables")} at the other one");
+            RaidPass($"sees the same {lying.Length} things on the tables, {(guest ? shared.TrialDrawn : lying.Length)} of them drawn");
+            Debug.Log($"[Trio] things here: {FindObjectsByType<Interactable>(FindObjectsSortMode.None).Length} items");
+            Tell("left");
+            yield return Await(other, "left", 60);
+            if (guest) session.PullExit(clock.ElapsedMilliseconds, true);
+            yield return Until(() => InHub && player && session.Tracks.Count == 1, "is not in the Hub again", 200);
+            RaidPass("is back in the Hub after the range");
             yield return Rest(3);
             Tell("done");
             yield return Await(other, "done", 60);

@@ -171,6 +171,12 @@ namespace RetubedCoop
             if (c == null) return true;
             if (c.network.CampaignSeed.HasValue || c.PanelGrinding || ___Grinding || !___Grinder ||
                 !___Grinder.isActiveAndEnabled || ___Grinder.Grinding) return false;
+            if (__0 != null && OnlyAlone(__0.campaign.ToString()))
+            {
+                if (!c.client && c.network.Tracks.Count == 0) return true;
+                Notice = OnePlayer;
+                return false;
+            }
             if (c.client && !c.Asks || !c.client && !c.network.PartyReady ||
                 __0 == null || !__0.isMultiLevelRun ||
                 __0.mode.ToString() != "extref://footlong.base/FacilityGameMode/FGM_Campaign") return false;

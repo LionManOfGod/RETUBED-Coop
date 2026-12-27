@@ -8,6 +8,26 @@ namespace RetubedCoop
 {
     internal sealed partial class AvatarSource
     {
+        // As the last picture of this body numbers them. A stowed thing hangs by its pocket point.
+        internal void Stowed(System.Action<uint, byte, Component, uint, Vector3, Quaternion> tell)
+        {
+            for (int i = 0; i < look.VisibleCount; i++)
+            {
+                var item = pocketRoots[i];
+                if (!item || !item.TryGetComponent<Storable>(out var stored)) continue;
+                var origin = stored.PocketOrigin;
+                tell((uint)i, RetubedCoop.Stowed.Pocket, item, look.Items[i], origin.WorldPosition(stored.transform), origin.WorldRotation(stored.transform));
+            }
+            for (int i = 0; i < look.FittingCount; i++)
+            {
+                var part = fittings.Shown[i];
+                if (!part) continue;
+                // The rounds of a gun in the hand are told elsewhere.
+                if (look.Fittings[i].Parent >= Appearance.Capacity && !(part is Attachment)) continue;
+                tell((uint)i, RetubedCoop.Stowed.Fitting, part, look.Fittings[i].Item, part.transform.position, part.transform.rotation);
+            }
+        }
+
         // Another player pulls something out of a pocket or off this body. A stack
         // comes apart, and whoever took it gathers the pieces.
         internal List<Interactable> TakeOff(byte index, uint content)

@@ -30,7 +30,7 @@ namespace RetubedCoop
         {
             Notice = null;
             if (place && SandboxMaps().Contains(place)) network.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Range, (uint)MapKey(place)));
-            else Notice = "That place is for one player. Disconnect to go there.";
+            else Notice = OnePlayer;
         }
 
         internal void AskRaid(PoseSession.RaidSquads squads, bool bots) =>

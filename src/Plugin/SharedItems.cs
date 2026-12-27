@@ -63,6 +63,33 @@ namespace RetubedCoop
 
         private readonly FittingSource fittings = new FittingSource();
 
+        // Host: guns in the level that no player has taken away, and what is on them.
+        internal void Lying(System.Action<uint, int, Transform, uint> tell)
+        {
+            foreach (var entry in bodies)
+            {
+                var body = entry.Value;
+                if (!entry.Key || !body.Gun || body.Suspended || body.Lease.Stored || body.Snapshot.Id == 0) continue;
+                tell(body.Lease.Id, -1, body.Gun.transform, body.Content);
+                for (int i = 0; i < body.Snapshot.PartCount; i++)
+                    if (body.Mounted[i]) tell(body.Lease.Id, i, body.Mounted[i].transform, body.Snapshot.Parts[i].Item);
+            }
+        }
+
+        // Guest: what the host says about them may come long after the gun itself.
+        internal void ShowLying(ulong from)
+        {
+            foreach (var entry in views)
+            {
+                var view = entry.Value;
+                if (view.State.Chamber == ChamberState.None || !view.Root) continue;
+                view.Shown.Show(Stowed.Of(from, entry.Key, Stowed.Ground, 0, view.State.Content), items, view.Root, view.Asset.Object, Pose.identity);
+                for (int i = 0; i < view.Mounted.Count; i++)
+                    if (view.Mounted[i] is { } part && part.Root)
+                        part.Shown.Show(Stowed.Of(from, entry.Key, Stowed.GroundPart, (byte)i, part.Id), items, part.Root, part.Asset.Object, Pose.identity);
+            }
+        }
+
         private sealed class MountedVisual
         {
             public bool Aimable;
@@ -70,8 +97,10 @@ namespace RetubedCoop
             public GrabPoint Fore;
             public ObjectHandle<GameObject> Asset;
             public Transform Root;
+            public readonly Stowed.View Shown = new Stowed.View();
             public void Dispose()
             {
+                Shown.Clear();
                 if (Root) Object.Destroy(Root.gameObject);
                 Asset?.Release();
             }
@@ -119,6 +148,7 @@ namespace RetubedCoop
             public void Dispose()
             {
                 HeldSolid.Drop(ref Solid);
+                Shown.Clear();
                 foreach (var part in Mounted) part.Dispose();
                 if (Box != null) Box.Dispose();
                 if (Root) Object.Destroy(Root.gameObject);
@@ -127,6 +157,7 @@ namespace RetubedCoop
                 Asset.Release();
             }
             public BoxDisplay Box;
+            public readonly Stowed.View Shown = new Stowed.View();
             public bool Following, Manual, Shaded;
             public long EaseUntil;
             public int Stack; // What it gathers with in one hand.
@@ -320,6 +351,7 @@ namespace RetubedCoop
         }
 
         // What the host holds is a shared item, and shown as one.
+        internal int TrialDrawn => views.Values.Count(v => v.State.Owner == 0 && v.Root && v.Root.gameObject.activeInHierarchy && v.Root.GetComponentsInChildren<Renderer>().Any(r => r.enabled));
         internal int TrialPile(ulong owner, Side side) => views.Values.Count(v => v.State.Owner == owner && v.State.Hand == side && v.Root && v.Root.gameObject.activeInHierarchy &&
             v.Root.GetComponentsInChildren<Renderer>().Any(r => r.enabled) && items.TryGetValue(v.State.Content, out var def) && def.name.StartsWith("Round_"));
 

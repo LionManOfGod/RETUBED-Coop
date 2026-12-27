@@ -66,9 +66,9 @@ namespace RetubedCoop
             }
             else if (aloneStep == 2 && now >= aloneAt)
             {
-                if (ReticleTrial && !reticlesDone)
+                if ((ReticleTrial || FoldTrial) && !reticlesDone)
                 {
-                    if (!reticlesBegun) { reticlesBegun = true; StartCoroutine(LookThroughSights()); }
+                    if (!reticlesBegun) { reticlesBegun = true; StartCoroutine(FoldTrial ? FoldGuns() : LookThroughSights()); }
                     return;
                 }
                 bool left = ownTrial == "leaver-host" && campaign.PullTrialHub();

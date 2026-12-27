@@ -35,9 +35,23 @@ namespace RetubedCoop
             squadTicks[name] = (before.All + took, System.Math.Max(before.Most, took), before.Now + took, before.Calls + 1);
         }
 
+        // Who asks for a place where nobody can walk.
+        private static readonly Dictionary<string, int> strays = new Dictionary<string, int>();
+        private static void Stray(SosigLocomotor __instance, Vector3 newDestination)
+        {
+            if (NavMesh.SamplePosition(newDestination, out _, 2, -1)) return;
+            var body = __instance.GetComponentInParent<Sosig>();
+            var caller = new StackTrace().GetFrames().Select(f => f.GetMethod()).FirstOrDefault(m => m?.DeclaringType != null && (m.DeclaringType.Name.StartsWith("SosigBehavior") || m.DeclaringType.Assembly == typeof(PresencePlugin).Assembly && m.Name != nameof(Stray)));
+            string who = (RaidBots.Of(body) != null ? "squads " : "others ") + (caller == null ? "?" : caller.DeclaringType.Name + "." + caller.Name);
+            strays.TryGetValue(who, out int n);
+            strays[who] = n + 1;
+            if (n < 4 || n % 50 == 0) UnityEngine.Debug.Log($"[Stray] {who} {n + 1}: {body?.name} at {__instance.transform.position} to {newDestination}, {Vector3.Distance(__instance.transform.position, newDestination):F1} m, own floor {NavMesh.SamplePosition(__instance.transform.position, out _, 2, -1)}, mended {Mercy.Mended}");
+        }
+
         private static void TimeSquads()
         {
             var patch = new Harmony("lionmanofgod.coop.squadcost");
+            patch.Patch(AccessTools.Method(typeof(SosigLocomotor), "MoveTo"), prefix: new HarmonyMethod(typeof(PresencePlugin), nameof(Stray)) { priority = Priority.Last });
             var from = new HarmonyMethod(typeof(PresencePlugin), nameof(SquadFrom)) { priority = Priority.First };
             var to = new HarmonyMethod(typeof(PresencePlugin), nameof(SquadTo)) { priority = Priority.Last };
             void Time(Type type, params string[] names)
@@ -88,6 +102,7 @@ namespace RetubedCoop
             {
                 var sorted = squadFrames.OrderBy(f => f).ToArray();
                 var bodies = raid.Bots.SelectMany(b => b.Members).ToArray();
+                Debug.Log($"[Stray] Mended {Mercy.Mended}, left {strays.Values.Sum()}");
                 Debug.Log($"[Raid] Squad cost, {squadStates[squadState]}: median {sorted[sorted.Length / 2]:F2} ms, mean {sorted.Average():F2}, slow {sorted[sorted.Length * 95 / 100]:F1}, slowest {string.Join(" ", sorted.Skip(sorted.Length - 6).Select(f => f.ToString("F0")))} ms, {sorted.Length} pictures, " +
                     $"{bodies.Count(b => b.Alive && b.Body.isActiveAndEnabled)} of {bodies.Length} bots awake, {Singleton<AIManager>.I.sosigs.Count(s => s && s.isActiveAndEnabled)} enemies awake, {BotVoice.Said} lines said.");
                 if (squadStates[squadState].EndsWith("loop")) Debug.Log("[Raid] Squad cost by step, ms: " + Costs(loopTicks, sorted.Length, n => n));

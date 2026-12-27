@@ -37,8 +37,12 @@ namespace RetubedCoop
         internal static int Kept, Applied;
         internal static int Things => things.Count;
         internal static IEnumerable<KeyValuePair<uint, Component>> TrialThings => things.Where(t => t.Value);
-        internal static bool TrialBroken(uint key) => things.TryGetValue(key, out var thing) && (!thing || (bool)broken.GetValue(thing));
-        internal static void TrialHurt(uint key, float damage) => hurt.Invoke(things[key], new object[] { damage });
+        internal static bool TrialBroken(uint key) => things.TryGetValue(key, out var thing) && (!thing || (Friendly45.Has(thing) ? Friendly45.Broken(thing) : (bool)broken.GetValue(thing)));
+        internal static void TrialHurt(uint key, float damage)
+        {
+            if (Friendly45.Has(things[key])) Friendly45.Break(things[key], Broke);
+            else hurt.Invoke(things[key], new object[] { damage });
+        }
 
         internal static bool Range => session != null && session.Sandbox && !session.Returning;
         internal static Assembly Mod(string name) => AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => !a.IsDynamic && a.GetName().Name == name);
@@ -68,6 +72,7 @@ namespace RetubedCoop
             mine.Clear();
             latest.Clear();
             theirs.Clear();
+            Friendly45.Leave();
             changed = false;
             Kept = Applied = 0;
             SharedMatch.Leave();
@@ -103,6 +108,8 @@ namespace RetubedCoop
                 }
             }
             catch (Exception error) { Debug.LogWarning("[Mods] What breaks on Nuketown is not shared: " + error.Message); }
+            try { Friendly45.Patch(hooks); }
+            catch (Exception error) { Friendly45.Off(); Debug.LogWarning("[Mods] What breaks on the Friendly 45 Range is not shared: " + error.Message); }
         }
 
         // The host's enemies are shown in every game. Nobody meets a new one right in front of them.
@@ -129,7 +136,12 @@ namespace RetubedCoop
             things.Clear();
             var found = UnityEngine.Object.FindObjectsByType(breakable, FindObjectsInactive.Include, FindObjectsSortMode.None).Cast<Component>()
                 .Select(c => (Thing: c, Path: Path(c.transform))).OrderBy(c => c.Path, StringComparer.Ordinal);
-            foreach (var (thing, _) in found)
+            Number(found.Select(f => f.Thing), "Nuketown");
+        }
+
+        private static void Number(IEnumerable<Component> found, string place)
+        {
+            foreach (var thing in found)
             {
                 uint key = 2166136261;
                 foreach (char c in thing.name) key = unchecked((key ^ c) * 16777619);
@@ -137,7 +149,7 @@ namespace RetubedCoop
                 things.Add(key, thing);
                 keys.Add(thing, key);
             }
-            Debug.Log($"[Mods] {things.Count} things on Nuketown break for everybody.");
+            Debug.Log($"[Mods] {things.Count} things on {place} break for everybody.");
         }
 
         private static string Path(Transform at)
@@ -166,7 +178,12 @@ namespace RetubedCoop
             uint key = keys[__instance];
             mine.TryGetValue(key, out float sum);
             // Broken here is broken everywhere, whatever the others set for its strength.
-            mine[key] = (bool)broken.GetValue(__instance) ? Broke : sum + damage;
+            Say(key, (bool)broken.GetValue(__instance) ? Broke : sum + damage);
+        }
+
+        private static void Say(uint key, float sum)
+        {
+            mine[key] = sum;
             latest.Remove(key);
             latest.Insert(0, key);
             changed = true;
@@ -176,6 +193,7 @@ namespace RetubedCoop
         {
             if (!Range || !session.Playing) return;
             SharedMatch.Update();
+            if (things.Count == 0) Friendly45.Look();
             if (things.Count == 0) return;
             if (changed && Time.unscaledTime >= nextWord)
             {
@@ -208,8 +226,83 @@ namespace RetubedCoop
             sums[key] = sum;
             if (!things.TryGetValue(key, out var thing) || !thing) return;
             applying = true;
-            try { hurt.Invoke(thing, new object[] { sum - before }); Applied++; }
+            try
+            {
+                if (Friendly45.Has(thing)) Friendly45.Break(thing, sum);
+                else hurt.Invoke(thing, new object[] { sum - before });
+                Applied++;
+            }
             finally { applying = false; }
+        }
+
+        // F45-Redux: its pots, standees and cans have a strength that every PC rolls for itself. So only what broke is told.
+        private static class Friendly45
+        {
+            private const float Burst = 2;
+            private static Type shatter, can;
+            private static MethodInfo smash, explode, rupture;
+            private static FieldInfo current, ready, pots, cans, smashed, exploded, ruptured;
+            private static float next;
+
+            internal static void Off() => shatter = null;
+            internal static void Leave() => next = 0;
+            internal static bool Has(Component thing) => shatter != null && thing && (shatter.IsInstanceOfType(thing) || can.IsInstanceOfType(thing));
+            internal static bool Broken(Component thing) => (bool)(shatter.IsInstanceOfType(thing) ? smashed : exploded).GetValue(thing);
+
+            internal static void Patch(Harmony hooks)
+            {
+                var all = Mod("F45Redux")?.GetTypes();
+                if (all == null) return;
+                Type Named(string name) => all.First(t => t.Name == name);
+                var builder = Named("LevelBuilder");
+                T Need<T>(T found, string what) where T : class => found ?? throw new MissingMemberException(what);
+                can = Named("F45SodaCan");
+                var pot = Named("F45Shatter");
+                current = Need(AccessTools.Field(builder, "Current"), "Current");
+                ready = Need(AccessTools.Field(builder, "Built"), "Built");
+                pots = Need(AccessTools.Field(builder, "Shatters"), "Shatters");
+                cans = Need(AccessTools.Field(builder, "SodaCans"), "SodaCans");
+                smash = Need(AccessTools.Method(pot, "Shatter"), "Shatter");
+                smashed = Need(AccessTools.Field(pot, "Shattered"), "Shattered");
+                explode = Need(AccessTools.Method(can, "Explode"), "Explode");
+                rupture = Need(AccessTools.Method(can, "Rupture"), "Rupture");
+                exploded = Need(AccessTools.Field(can, "sploded"), "sploded");
+                ruptured = Need(AccessTools.Field(can, "ruptured"), "ruptured");
+                hooks.Patch(smash, postfix: new HarmonyMethod(typeof(Friendly45), nameof(Gone)));
+                hooks.Patch(explode, prefix: new HarmonyMethod(typeof(Friendly45), nameof(Gone)));
+                hooks.Patch(rupture, prefix: new HarmonyMethod(typeof(Friendly45), nameof(Torn)));
+                hooks.Patch(Need(AccessTools.Method(Named("VaultItems"), "Spawn"), "VaultItems"), prefix: new HarmonyMethod(typeof(Friendly45), nameof(LayOut)));
+                shatter = pot;
+            }
+
+            // The guns on the tables come from the host. A second set would be the guest's alone.
+            private static bool LayOut() => !(Range && guest);
+
+            // The range is put together after its scene has loaded.
+            internal static void Look()
+            {
+                if (shatter == null || Time.unscaledTime < next) return;
+                next = Time.unscaledTime + .5f;
+                var level = current.GetValue(null) as Component;
+                if (!level || !(bool)ready.GetValue(level)) return;
+                Number(((IEnumerable)pots.GetValue(level)).Cast<Component>().Concat(((IEnumerable)cans.GetValue(level)).Cast<Component>()).Where(c => c), "the Friendly 45 Range");
+            }
+
+            private static void Gone(Component __instance) => Tell(__instance, Broke);
+            private static void Torn(Component __instance) => Tell(__instance, Burst);
+            private static void Tell(Component thing, float how)
+            {
+                if (Range && !applying && keys.TryGetValue(thing, out uint key) && !(mine.TryGetValue(key, out float said) && said >= how)) Say(key, how);
+            }
+
+            internal static void Break(Component thing, float how)
+            {
+                var at = thing.transform.position;
+                if (shatter.IsInstanceOfType(thing)) { if (how >= Broke) smash.Invoke(thing, new object[] { at, Vector3.up, .3f }); return; }
+                if ((bool)exploded.GetValue(thing)) return;
+                if (how >= Broke) { exploded.SetValue(thing, true); explode.Invoke(thing, null); }
+                else if (!(bool)ruptured.GetValue(thing)) { ruptured.SetValue(thing, true); rupture.Invoke(thing, new object[] { Vector3.up, at, Vector3.up }); }
+            }
         }
     }
 }

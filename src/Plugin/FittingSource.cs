@@ -12,6 +12,8 @@ namespace RetubedCoop
         private readonly HashSet<Transform> visited = new HashSet<Transform>();
         private readonly ItemState.Part[] parts = new ItemState.Part[ItemState.MaxParts];
         private readonly Attachment[] attachments = new Attachment[ItemState.MaxParts];
+        private readonly Component[] things = new Component[ItemState.MaxParts];
+        internal readonly Component[] Shown = new Component[Appearance.MaxFittings];
         private int count;
         private Vector3 origin;
         private Quaternion inverse;
@@ -27,6 +29,7 @@ namespace RetubedCoop
             var r = inverse * root.transform.rotation;
             var part = new ItemState.Part(id, new TrackedPose(p.x,p.y,p.z,r.x,r.y,r.z,r.w));
             if (!part.Valid) return;
+            things[count] = c;
             attachments[count] = c as Attachment;
             parts[count++] = part;
             if (c is Attachment a)
@@ -54,9 +57,12 @@ namespace RetubedCoop
         {
             Read(items, source, position, rotation, true);
             for (int i=0; i<count && look.FittingCount<Appearance.MaxFittings; i++)
+            {
+                Shown[look.FittingCount] = things[i];
                 look.Fittings[look.FittingCount++] = new Appearance.Fitting {
                     Parent = parent, ParentId = parentId, Item = parts[i].Item, Pose = parts[i].Pose
                 };
+            }
         }
 
         public ItemState.Part[] Snapshot(CombatItems items, Transform source, ItemState.Part[] previous, Attachment[] mounted,

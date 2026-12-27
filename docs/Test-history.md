@@ -2,6 +2,16 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.40.3, protocol 99 (2026-12-27)
+
+On desktop, no headset.
+
+- **Folds.** 14 guns and 6 sights, folded, in a holster and on the ground, compared with the real one, also after a hand-over: 38 right, none wrong, 2 without a result (the USAS-12's stock did not move). Four small rear sights were too small for the comparison.
+- **Pouched magazines.** Their rounds showed for both players.
+- **F45-Redux 4.3.1.** Two players on the Friendly 45 Range: a pot and a can broken by one broke for the other, both ways. The 23 things on the tables were the same for both, and the guest had no second set.
+- **DoomTubed 1.0.1.** Only read. There was no Doom WAD to try it with, so the message in a room is untested.
+- **Squads.** In a raid with seed 6, all 10 unreachable places that squad members were sent to were corrected. The game's own enemies are unchanged. Median time for one picture as played: 2.8 ms.
+
 ## 0.40.2, protocol 99 (2026-12-27)
 
 On desktop, no headset.

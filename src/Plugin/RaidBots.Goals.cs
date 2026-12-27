@@ -457,7 +457,22 @@ namespace RetubedCoop
         internal static void Start(Harmony patch)
         {
             patch.Patch(AccessTools.Method(typeof(SosigBrain), "ThreatPerception"), postfix: new HarmonyMethod(typeof(Mercy), nameof(Spare)));
+            patch.Patch(AccessTools.Method(typeof(SosigLocomotor), nameof(SosigLocomotor.MoveTo)), prefix: new HarmonyMethod(typeof(Mercy), nameof(Footing)));
             Gunfire.Start(patch);
+        }
+
+        internal static int Mended;
+
+        // In a fight the game picks a place without looking whether anybody can stand there, often behind a wall, and
+        // then the fighter does not move at all. Ours go that way as far as the floor reaches.
+        private static void Footing(SosigLocomotor __instance, ref Vector3 newDestination)
+        {
+            if (RaidBots.Of(__instance.sosig) == null || !__instance.nav.enabled || (newDestination - __instance.Destination).sqrMagnitude < .04f ||
+                NavMesh.SamplePosition(newDestination, out _, 2, NavMesh.AllAreas) ||
+                !NavMesh.SamplePosition(__instance.transform.position, out var here, 2, NavMesh.AllAreas)) return;
+            NavMesh.Raycast(here.position, newDestination, out var edge, NavMesh.AllAreas);
+            newDestination = edge.hit ? edge.position : here.position;
+            Mended++;
         }
 
         private static void Spare(SosigBrain __instance, ref Threat ____mainThreat)
