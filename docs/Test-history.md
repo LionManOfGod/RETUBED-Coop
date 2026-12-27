@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.41.0, protocol 103 (2026-12-27)
+
+- The Berserker charges at 10 m/s. Only built, not run in the game.
+
 ## 0.40.9, protocol 103 (2026-12-27)
 
 - A setting has another name. Only built, not run in the game.

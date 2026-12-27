@@ -50,7 +50,7 @@ namespace RetubedCoop
             internal Pose Rest;
         }
 
-        private const float Charging = 7.5f, Tired = 4.5f, Reach = 1.45f, Blow = .2f;
+        private const float Charging = 10, Tired = 4.5f, Reach = 1.45f, Blow = .2f;
         private const float Warns = 1.1f, KeepsAway = 40, TooClose = 15;
 
         // ---- Berserker
@@ -232,6 +232,9 @@ namespace RetubedCoop
             if (!body.FullyInControl || now < rage.StunnedUntil || rage.State == Rage.Wait) { Swing(bot, now); return; }
             var chest = body.links[2].transform.position;
             bool Near(Prey p, float reach) { var way = p.Eye - chest; return Mathf.Abs(way.y) < 1.3f && Vector3.ProjectOnPlane(way, Vector3.up).magnitude < reach; }
+            // He covers two meters between two of his thoughts, so how close he came is measured here.
+            if (rage.State == Rage.Charge && rage.Prey is { } aim && Preys != null)
+                foreach (var prey in Preys()) if (prey.Id == aim.Id) rage.Closest = Mathf.Min(rage.Closest, (prey.Eye - body.HeadLink.transform.position).magnitude);
             if (now >= rage.PunchAt + Blow && Preys != null)
             {
                 foreach (var prey in Preys())
