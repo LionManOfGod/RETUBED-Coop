@@ -52,8 +52,9 @@ namespace RetubedCoop
         {
             var head = __instance.Head;
             if (!head || !__instance.Playspace) return;
-            if (TrialHeight > 0)
+            if (TrialHeight > 0 && !Fallen)
             {
+                if (low == null) Debug.Log($"[Trial] The headset is {TrialHeight:F2} m above the floor.");
                 low ??= head.localPosition;
                 head.position = new Vector3(head.position.x, __instance.Playspace.position.y + TrialHeight, head.position.z);
             }

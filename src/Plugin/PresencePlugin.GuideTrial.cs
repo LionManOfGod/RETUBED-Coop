@@ -114,7 +114,6 @@ namespace RetubedCoop
             Debug.Log($"[Body] eye={eye:F3} {OwnFigure.View.TrialSkins()}");
             focus.position = eye + Vector3.down * .7f;
             StashPanel.Capture(focus.position + turn * new Vector3(1.3f, .3f, 1.5f), focus, $"own-{name}-outside.png");
-            OwnFigure.TrialHeight = 0;
             Destroy(focus.gameObject);
         }
 

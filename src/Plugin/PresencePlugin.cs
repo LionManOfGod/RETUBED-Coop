@@ -248,7 +248,8 @@ namespace RetubedCoop
                 smoke = Environment.GetEnvironmentVariable("RETUBED_COOP_SMOKE") == "1";
                 pair = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_PAIR") == "1";
                 ShuffleRequirement.Verify();
-                if ((raidTrial == "bots" && ownTrial == "guest") || GuideTrial && ownTrial == "host") OwnFigure.TrialHeight = 1.65f;
+                // A rule for every test: the headset is six feet above the floor.
+                if (smoke || ownTrial != null || raidTrial != null) OwnFigure.TrialHeight = 1.83f;
                 BindOptions();
                 Clothes.Open(smoke || ownTrial != null ? Path.Combine(expected, "My clothes") : Path.Combine(Paths.ConfigPath, "RETUBED Co-op", "My clothes"));
                 Friendship.Open(Path.Combine(expected, "RETUBED Co-op", "friends"));
