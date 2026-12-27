@@ -387,6 +387,7 @@ namespace RetubedCoop
             UpdateNames(now);
             UpdateMatch(now);
             UpdateRules(now);
+            UpdateMods(now);
             UpdateLevels(now);
             TickFriends(now);
             TickStations(now);
@@ -448,6 +449,7 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == MovePacket) return ReceiveMove(source, length);
             if (length >= 4 && incoming[3] == RaidPacket) return ReceiveRaid(length);
             if (length >= 4 && incoming[3] == RulesPacket) return ReceiveRules(length, now);
+            if (length >= 4 && incoming[3] == ModsPacket) return ReceiveMods(length);
             if (length >= 4 && incoming[3] == LeverPacket) return ReceiveLever(source, length);
             if (length >= 4 && incoming[3] == CardPacket) return ReceiveCard(source,length,now);
             if (length >= 4 && incoming[3] == CallPacket) return ReceiveCall(source,length,now);

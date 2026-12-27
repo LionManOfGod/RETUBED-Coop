@@ -20,7 +20,7 @@ namespace RetubedCoop
 
         private void StartServerTrial()
         {
-            if (trioStarted || station == null || !station.Visible || !Singleton<Player>.I) return;
+            if (trioStarted || !serverFree) return;
             trioStarted = homeLeft = true;
             Config.SaveOnConfigSet = false;
             serverName.Value = "Test server";
@@ -41,13 +41,25 @@ namespace RetubedCoop
         private IEnumerator ServerHost()
         {
             yield return Rest(3);
+            Debug.Log($"[Trio] server begins in {UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}, Hub={(bool)FindFirstObjectByType<HubManager>()}");
             RaidNeed(NoHeadset && serverPanel?.Shown == true, "the server window is not drawn");
             serverPanel.Press("name");
             serverName.Value = "";
             foreach (char c in "My<serverx\b\r") serverPanel.Letter(c);
             RaidNeed(serverName.Value == "Myserver" && !serverPanel.Typing, "the name is " + serverName.Value);
-            ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(RecompPaths.PersistentDataPath, "server-off.png"));
-            yield return Rest(1);
+            HostMods.Pretended = new PoseSession.ModEntry("test.lab.mod", "1.2.0", "Lab mod");
+            serverMods.Value = false;
+            serverLevel.Value = ServerLevel.Easy;
+            foreach (string page in new[] { "", "rules", "mods" })
+            {
+                if (page != "") serverPanel.Press(page);
+                yield return Rest(1);
+                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(RecompPaths.PersistentDataPath, $"server-off{page}.png"));
+                yield return Rest(1);
+                if (page == "rules") { serverPanel.Press("level"); serverPanel.Press("level"); }
+                if (page != "") serverPanel.Press(page + " back");
+            }
+            RaidNeed(serverPage == 0 && serverLevel.Value == ServerLevel.Hard, "the pages do not work");
             ServerPanel.AnyFocus = true;
             var mouse = UnityEngine.InputSystem.Mouse.current;
             Debug.Log($"[Trio] mouse={mouse != null} focus={Application.isFocused} button at {serverPanel.At("run")} of {Screen.width}x{Screen.height}");
@@ -61,12 +73,19 @@ namespace RetubedCoop
                 yield return Rest(.3f);
             }
             if (serving) RaidPass("was started with the mouse"); else { Debug.Log("[Trio] the click did nothing"); serverPanel.Press("run"); }
+            StopServer();
+            serverAuto.Value = true;
+            serverOffered = false;
+            yield return Until(() => serving, "does not start by itself", 20);
+            RaidPass("starts by itself");
             yield return Until(() => session != null && InHub && player, "opened no room", 60);
             RaidPass("opened a room by itself");
             yield return Rest(3);
             ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(RecompPaths.PersistentDataPath, "server-on.png"));
             yield return Until(() => ServerFull, "the players never came", 200);
             RaidNeed(session.People == 2 && session.Seats == 3 && local.Phase == Life.Standing, "counts itself");
+            // The short trial: only what happens without the server's mods.
+            if (raidTrial == "servermods") goto Mods;
             foreach (int stage in new[] { 0, 1 })
             {
                 yield return Until(() => session?.Playing == true && session.StageNumber == stage && player && local != null, "never came to level " + stage, 200);
@@ -89,6 +108,10 @@ namespace RetubedCoop
             yield return ServerKills("may die in raid");
             yield return Until(() => ServerFull, "the room is not open after the raid", 200);
             RaidPass("came back from the raid");
+            Mods:
+            if (raidTrial == "servermods") { yield return Await("guest", "knows mods", 150); yield return Await("third-guest", "knows mods", 150); }
+            RaidNeed(Singleton<DifficultyManager>.I.GetCurrentDifficulty().playerDamageReceived == DifficultyManager.Damage.Full, "the difficulty is not hard");
+            serverMods.Value = true;
             Tell("home 3");
             yield return Until(() => session?.Playing == true && player, "never came to the last level", 200);
             foreach (string role in new[] { "guest", "third-guest" }) yield return Await(role, "gone", 200);
@@ -134,6 +157,13 @@ namespace RetubedCoop
             yield return Rest(10);
             ServerHidden("the Hub");
             RaidPass("joined a server and sees only the other player");
+            RaidNeed(session.HostMods.Any(m => m.Id == "test.lab.mod" && m.Version == "1.2.0" && m.Name == "Lab mod") && !session.ModsNeeded && message.EndsWith("modded"), $"does not hear of the mods: {session.HostMods.Count}, {message}");
+            RaidNeed(session.Difficulty is byte hard && (hard & 3) == (int)DifficultyManager.Damage.Full, "plays with difficulty " + session.Difficulty);
+            RaidPass("hears of the server's mods and difficulty");
+            // Only this one has the mod that the server asks for later.
+            if (first) HostMods.Pretended = new PoseSession.ModEntry("test.lab.mod", "1.2.0", "Lab mod");
+            Tell("knows mods");
+            if (raidTrial == "servermods") goto Mods;
             if (first)
             {
                 campaign.PullServerTrial(-2000510018);
@@ -200,13 +230,22 @@ namespace RetubedCoop
             RaidNeed(!avatars.ContainsKey(session.HostId), "sees the server in the raid");
             RaidPass("is in a raid as squad " + session.OwnSquad);
             Tell("may die in raid");
-            yield return ServerHome(first, "home 3");
+            Mods:
             homeLeft = true;
-            if (first) campaign.PullServerTrial(-2000510018);
-            yield return Until(() => session?.Playing == true && player, "the last level never came", 200);
-            yield return Rest(6);
-            LeaveFromWrist();
-            yield return Until(() => session == null, "did not leave", 10);
+            yield return Await("host", "home 3", 200);
+            if (first)
+            {
+                yield return Await(other, "gone", 200);
+                yield return Until(() => InHub && player && session.ModsNeeded && session.Tracks.Count == 1, "is not alone with the server", 60);
+                yield return Rest(5);
+                campaign.PullServerTrial(-2000510018);
+                yield return Until(() => session?.Playing == true && player, "the last level never came", 200);
+                yield return Rest(6);
+                HostMods.Pretended = null;
+            }
+            yield return Until(() => session == null, "stays without the mod", 60);
+            RaidNeed(lacking.Count == 1 && message == LackingText && message.Contains("Lab mod 1.2.0"), "says " + message);
+            RaidPass("may not stay without the server's mod");
             Tell("gone");
             yield return Until(() => lostHubAt == 0 && !FLSceneManager.IsLoadingNewScene && FindFirstObjectByType<HubManager>(), "did not get to the Hub", 90);
             RaidPass("left the server's level");

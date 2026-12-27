@@ -46,18 +46,21 @@ namespace RetubedCoop
             microphoneDevice = Config.Bind("Voice", "Microphone device", "", "The microphone to use, by its Windows name. Empty uses the Windows default. The Co-op page of the wrist menu changes this too.");
             playerName = Config.Bind("Player", "Name", "", "What the other players call you. Up to 16 letters, numbers, spaces and - _ . '. Empty shows a player number. The multiplayer screen in the Hub changes this too.");
             playerName.SettingChanged += (sender, change) => session?.SetName(OwnRoomName);
-            knockback = Config.Bind("Knockback", "Knockback", true, "Punches and melee weapons knock you back, from the other player and from enemies.");
+            knockback = Config.Bind("Knockback", "Knockback", false, "Punches and melee weapons knock you back, from the other player and from enemies.");
             comfort = Config.Bind("Knockback", "Comfort vignette", false, "Darkens the edges of your view while you are knocked back or pushed. For motion sickness.");
             printGear = Config.Bind("Looks", "Use outfit on rigs and backpacks", true, "Prints the pictures of a player's outfit on their chest rig and backpack too. Only you see the difference. The Co-op page of the wrist menu changes this too.");
             customClothes = Config.Bind("Looks", "Show custom clothes", true, "Shows the pictures that players put on their own clothes. Off shows everybody in the game's clothes. The Co-op page of the wrist menu changes this too.");
             raidBots = Config.Bind("Raid", "Bots", true, "When you host a raid, squads of bots start where no player does. The multiplayer screen in the Hub changes this too.");
-            GunSound.Far = Config.Bind("Sound", "Distant gunshots", true, "Shots of other players and squads fade and get dull behind walls, like those of guards. All of them carry farther than in the game.");
+            GunSound.Far = Config.Bind("Sound", "Distant gunshots", false, "Shots of other players and squads fade and get dull behind walls, like those of guards. All of them carry farther than in the game.");
             GunSound.Start(new HarmonyLib.Harmony("lionmanofgod.coop.gunsound"));
+            RunSquads.On = Config.Bind("Squads", "In normal levels", false, "Whether squads of bots are in normal levels at all, when you host or play alone. Raids have them either way.");
+            if (raidTrial == "runs") RunSquads.On.Value = true;
+            if (raidTrial == "sounds") GunSound.Far.Value = true;
             RunSquads.Others = Config.Bind("Squads", "Chance of the other squads", 25, new BepInEx.Configuration.ConfigDescription("How often, in percent, each of the other squads is there as well. Never more than three squads in one level. The host's setting counts.", new BepInEx.Configuration.AcceptableValueRange<int>(0, 100)));
             RunSquads.Chance = Config.Bind("Squads", "Chance in normal levels", 50, new BepInEx.Configuration.ConfigDescription("How often, in percent, the facility's squad of bots is in a normal level when you host or play alone. Timmies in Upper and Infected Reach, Magpies in Offices, Wardens in Warehouses, Breakers in Habs and the Stalker in Stilts. 0 turns them off.", new BepInEx.Configuration.AcceptableValueRange<int>(0, 100)));
             BindMatchmaking();
             nameTags = Config.Bind("Looks", "Name tags", true, "Shows the other players' names in green on their foreheads. The Co-op page of the wrist menu changes this too.");
-            ownFigure = Config.Bind("Looks", "See your own body", true, "Shows your own body and clothes when you look down, without the head. The Co-op page of the wrist menu changes this too.");
+            ownFigure = Config.Bind("Looks", "See your own body", false, "Shows your own body and clothes when you look down, without the head. The Co-op page of the wrist menu changes this too.");
             networkChoice = Config.Bind("Network", "Play over", Networks.Automatic, "Automatic tries the internet, then Tailscale, then LAN. The Network button on the multiplayer screen changes this too.");
             foreach (var (use, name, what) in new[]
             {
@@ -82,7 +85,7 @@ namespace RetubedCoop
             OwnFigure.Start();
             // The old name was saved as off in everybody's settings.
             friendlyMelee = Config.Bind("Knockback", "Players hurt each other in melee", true, "The other players' punches, blades and blows with a gun hurt you.");
-            OptionsPage.Open(microphone, ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure));
+            OptionsPage.Open(microphone, ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure), ("Distant gunshots", GunSound.Far), ("Bot squads in normal levels", RunSquads.On));
             PlayerView.Tags = nameTags.Value;
             nameTags.SettingChanged += (sender, change) => PlayerView.Tags = nameTags.Value;
             Clothes.Shown = customClothes.Value;

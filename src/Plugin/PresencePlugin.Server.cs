@@ -18,7 +18,7 @@ namespace RetubedCoop
         private static ConfigEntry<string> serverName;
         private static ConfigEntry<ServerDoor> serverDoor;
         private bool serving, serverOffered, serverStops;
-        private bool ServerTrial => ownTrial != null && raidTrial == "server";
+        private bool ServerTrial => ownTrial != null && (raidTrial == "server" || raidTrial == "servermods");
         private ServerPanel serverPanel;
 
         private long serverNext, serverAlive, serverLost, serverCount, serverEase;
@@ -30,17 +30,36 @@ namespace RetubedCoop
         {
             serverName = Config.Bind("Server", "Name", "Server", "What the room list calls a server that this PC runs. Up to 16 letters, numbers, spaces and - _ . '.");
             serverDoor = Config.Bind("Server", "Who can join", ServerDoor.Public, "Public: anyone, from the room list. Friends: only players on this PC's friends list. Code: whoever has the room's code.");
-            serverAuto = Config.Bind("Server", "Start automatically", false, "Opens the server as soon as the game is in the Hub. Only when the game runs without a headset.");
+            BindHostMods();
+            serverAuto = Config.Bind("Server", "Start automatically", false, "Opens the server as soon as the game has started. Only when the game runs without a headset.");
         }
 
         private static string ServerName { get { string name = PlayerName.Clean(serverName.Value); return name == "" ? "Server" : name; } }
         private string OwnRoomName => serving ? ServerName : playerName.Value;
-        private bool NoHeadset => menu && !smoke && (ownTrial == null || ServerTrial) && !UnityEngine.XR.XRSettings.isDeviceActive;
+        // A headset that was there once only sleeps.
+        private bool headsetSeen;
+        private bool NoHeadset => menu && !smoke && (ownTrial == null || ServerTrial) &&
+            !(headsetSeen |= UnityEngine.XR.XRSettings.isDeviceActive || !string.IsNullOrEmpty(UnityEngine.XR.XRSettings.loadedDeviceName));
+        // The game's opening and the ranges have no room to open. The server goes to the Hub by itself.
+        private bool serverFree;
+        private long serverFreeSince, serverWalk;
+
+        private void WalkToHub(long now)
+        {
+            if (session != null || entering || discovery != null || returningAfterFailure || lostHubAt != 0 || FLSceneManager.IsLoadingNewScene ||
+                station != null && station.Visible) { serverWalk = 0; return; }
+            if (serverWalk == 0) serverWalk = now + 2000;
+            if (now < serverWalk) return;
+            serverWalk = now + 30000;
+            if (UnityEngine.Object.FindFirstObjectByType<HubManager>()) return;
+            Logger.LogInfo("[Server] Going to the Hub.");
+            StartCoroutine(ReturnAfterFailedLoad(false));
+        }
 
         private void StartServer()
         {
             if (serving || session != null) return;
-            serving = true;
+            serving = ownLevel = true;
             serverStops = false;
             serverNext = serverEase = 0;
             serverBefore = (Application.targetFrameRate, QualitySettings.vSyncCount, Application.runInBackground);
@@ -50,7 +69,7 @@ namespace RetubedCoop
         private void StopServer()
         {
             if (!serving) return;
-            serving = false;
+            serving = ownLevel = false;
             serverAsked = null;
             (Application.targetFrameRate, QualitySettings.vSyncCount, Application.runInBackground) = serverBefore;
             foreach (var view in serverViews) if (view.Key) view.Key.cullingMask = view.Value;
@@ -69,7 +88,9 @@ namespace RetubedCoop
         // Every frame. The room opens again by itself, whatever ended it.
         private void TickServer(long now)
         {
-            bool draws = NoHeadset && (serving || session == null && station != null && station.Visible);
+            if (session != null || FLSceneManager.IsLoadingNewScene || !Camera.main) serverFreeSince = now;
+            serverFree = session == null && now - serverFreeSince > 2000;
+            bool draws = NoHeadset && (serving || serverFree || serverPanel?.Shown == true && session == null);
             if (draws) serverPanel ??= MakeServerPanel();
             serverPanel?.Update(draws);
             if (ServerTrial && ownTrial == "host") StartServerTrial();
@@ -78,7 +99,7 @@ namespace RetubedCoop
                 // A room on its way between two levels closes as soon as it can.
                 if (serverStops && session == null && discovery == null && !entering && !FLSceneManager.IsLoadingNewScene) serverStops = false;
                 else if (serverStops && session != null && now >= serverNext) { serverNext = now + 1000; LeaveFromWrist(); }
-                if (serverAuto.Value && !serverOffered && session == null && NoHeadset && station != null && station.Visible) { serverOffered = true; StartServer(); }
+                if (serverAuto.Value && !serverOffered && serverFree && NoHeadset) { serverOffered = true; StartServer(); }
                 return;
             }
             if (now >= serverEase)
@@ -93,6 +114,7 @@ namespace RetubedCoop
                 foreach (var view in Camera.allCameras)
                     if (view.cullingMask != 0) { serverViews[view] = view.cullingMask; view.cullingMask = 0; }
             }
+            WalkToHub(now);
             if (session == null || guest) { serverAsked = null; serverLost = 0; return; }
             if (campaign?.Counting != true) serverCount = 0;
             else if (serverCount == 0) serverCount = now;
@@ -171,16 +193,39 @@ namespace RetubedCoop
             return $"Open. {room}\n{session.People} of {session.Seats} players, {where}" + (names == "" ? "" : "\n" + names);
         }
 
+        // The window has a front and two pages behind it.
+        private int serverPage;
+
         private ServerPanel MakeServerPanel()
         {
             var panel = new ServerPanel(() => serverName.Value, name => serverName.Value = name);
-            panel.Add("text", () => serving ? "Co-op server\n" + ServerText() : "Co-op server\nKeeps a room open on this PC without a player. Up to 3 players can join, and any of them can start a level.", null, 100);
-            panel.Add("name", () => serving ? null : "Name: " + serverName.Value + (serverPanel?.Typing == true ? "_" : "   (click to change)"), () => { });
-            panel.Add("door", () => serving ? null : "Who can join: " + (serverDoor.Value == ServerDoor.Public ? "anyone" : serverDoor.Value == ServerDoor.Friends ? "friends on this PC's list" : "whoever has the code"),
+            void Row(int page, string key, Func<string> text, Action press, float height = 34) => panel.Add(key, () => serverPage == page ? text() : null, press, height);
+            string YesNo(bool on) => on ? "yes" : "no";
+            Row(0, "text", () => serving ? "Co-op server\n" + ServerText() : "Co-op server\nKeeps a room open on this PC without a player. Up to 3 players can join, and any of them can start a level.", null, 100);
+            Row(0, "name", () => serving ? null : "Name: " + serverName.Value + (serverPanel?.Typing == true ? "_" : "   (click to change)"), () => { });
+            Row(0, "door", () => serving ? null : "Who can join: " + (serverDoor.Value == ServerDoor.Public ? "anyone" : serverDoor.Value == ServerDoor.Friends ? "friends on this PC's list" : "whoever has the code"),
                 () => serverDoor.Value = (ServerDoor)(((int)serverDoor.Value + 1) % 3));
-            panel.Add("auto", () => "Start automatically next time: " + (serverAuto.Value ? "yes" : "no"), () => serverAuto.Value = !serverAuto.Value);
-            panel.Add("run", () => serving ? "Stop server" : "Start server", () => { if (serving) StopServer(); else StartServer(); });
+            Row(0, "rules", () => "Host settings...", () => serverPage = 1);
+            Row(0, "mods", () => HostMods.Own() is var on && on.Count == 0 ? "Mods: none..." : $"Mods: {on.Count} on...", () => serverPage = 2);
+            Row(0, "auto", () => "Start automatically next time: " + YesNo(serverAuto.Value), () => serverAuto.Value = !serverAuto.Value);
+            Row(0, "run", () => serving ? "Stop server" : "Start server", () => { if (serving) StopServer(); else StartServer(); });
+
+            Row(1, "rules text", () => "Host settings\nThey also work while the server runs. Players are warned 10 seconds before friendly fire changes.", null, 72);
+            Row(1, "fire", () => "Friendly fire: " + (friendlyFire.Value ? "on" : "off"), () => friendlyFire.Value = !friendlyFire.Value);
+            Row(1, "level", () => "Difficulty: " + serverLevel.Value.ToString().ToLowerInvariant(), () => serverLevel.Value = (ServerLevel)(((int)serverLevel.Value + 1) % 3));
+            Row(1, "bots", () => "Bot squads in normal levels: " + (RunSquads.On.Value ? "on" : "off"), () => RunSquads.On.Value = !RunSquads.On.Value);
+            Row(1, "squads", () => !RunSquads.On.Value ? null : $"The level's bot squad appears: {RunSquads.Chance.Value}%", () => RunSquads.Chance.Value = Next(RunSquads.Chance.Value));
+            Row(1, "others", () => !RunSquads.On.Value ? null : $"Other bot squads appear: {RunSquads.Others.Value}%", () => RunSquads.Others.Value = Next(RunSquads.Others.Value));
+            Row(1, "rules back", () => "Back", () => serverPage = 0);
+
+            Row(2, "mods text", () => "Mods\nOn now: " + (HostMods.Own() is var on && on.Count == 0 ? "none" : HostMods.Names(on, 6)) + "\nTurn other mods on or off in the launcher.", null, 122);
+            Row(2, "same", () => "Players need the same mods: " + YesNo(serverMods.Value), () => serverMods.Value = !serverMods.Value);
+            foreach (var (label, setting) in Extras.Switches)
+                Row(2, label, () => $"{label}: {(setting.Value ? "on" : "off")}{(setting.Value == Extras.Loaded(label) ? "" : "   (after a restart)")}", () => setting.Value = !setting.Value);
+            Row(2, "mods back", () => "Back", () => serverPage = 0);
             return panel;
         }
+        // Whatever was set elsewhere moves on to the next quarter.
+        private static int Next(int percent) => percent >= 100 ? 0 : (percent / 25 + 1) * 25;
     }
 }

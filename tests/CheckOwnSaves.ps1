@@ -42,7 +42,7 @@ param(
     [switch]$Blueprints,
     # rescue: shopkeepers the guest still needs are in the raid. runs: they and the squads are in every level.
     # Two enemies in a raid. One gets out alone, or dies. Both meet in the Hub again.
-    [ValidateSet('','exit','death','bots','rates','cost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','server','timmys')][string]$Raid = '',
+    [ValidateSet('','exit','death','bots','rates','cost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','server','servermods','timmys')][string]$Raid = '',
     [int]$RaidSeed,
     # Which squad comes first in a raid with bots.
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
@@ -121,7 +121,7 @@ $runs = foreach ($role in $roles) {
     New-Item -ItemType Directory -Force $logs | Out-Null
     $info = [Diagnostics.ProcessStartInfo]::new((Join-Path $Root 'app\python\python.exe'))
     $info.UseShellExecute = $false
-    foreach ($value in "$game\launch.py",'--hub','--desktop',$(if ($Raid -notin 'sounds','trio') { '--no-sound' }),'--','--doorstop-enabled','true',
+    foreach ($value in "$game\launch.py",$(if ($Raid -notlike 'server*' -or $role -ne 'host') { '--hub' }),'--desktop',$(if ($Raid -notin 'sounds','trio') { '--no-sound' }),'--','--doorstop-enabled','true',
         '--doorstop-target-assembly',"$loader\core\BepInEx.Preloader.dll",'-recomp-userdata',$data,
         '-screen-fullscreen','0','-screen-width','960','-screen-height','540',$(if ($env:RETUBED_BULLETS) { '-porttest-ballistics' })) { if ($value) { $info.ArgumentList.Add($value) } }
     foreach ($key in @($info.Environment.Keys)) { if ($key -like 'RETUBED_COOP_*') { [void]$info.Environment.Remove($key) } }
@@ -238,7 +238,8 @@ foreach ($run in $runs) {
         }
         elseif ($Raid -eq 'trioraid') { 'entered the raid with','meets both others in the Hub again'; if ($run.Role -eq 'host') { 'nobody their own squad','sees the friend get out' } }
         elseif ($Raid -eq 'againsthost') { 'entered the raid with','meets both others in the Hub again'; if ($run.Role -eq 'host') { 'keeps its own resources while','lets no enemy wake a guest','resource packs to','keeps the raid going for the two guests' } }
-        elseif ($Raid -eq 'server') { if ($run.Role -eq 'host') { 'opened a room by itself','runs level 1 without a player','came back to the Hub after','came back from the range','came back from the raid','left the empty level','opened a new room after','stopped and stays closed' } else { 'sees only the other player','plays the level that the lever','went on from the scoreboard','is back in the Hub after','went to a range and back','is in a raid as squad','left the server''s level' } }
+        elseif ($Raid -eq 'servermods') { if ($run.Role -eq 'host') { 'opened a room by itself','left the empty level','stopped and stays closed' } else { 'hears of the server''s mods','may not stay without','left the server''s level' } }
+        elseif ($Raid -eq 'server') { if ($run.Role -eq 'host') { 'opened a room by itself','starts by itself','runs level 1 without a player','came back to the Hub after','came back from the range','came back from the raid','left the empty level','opened a new room after','stopped and stays closed' } else { 'sees only the other player','hears of the server''s mods','may not stay without','plays the level that the lever','went on from the scoreboard','is back in the Hub after','went to a range and back','is in a raid as squad','left the server''s level' } }
         elseif ($Raid -eq 'homes') { 'respawned at'; if ($run.Role -eq 'host') { 'plays on after the guest left the level','closed the room in the middle of a level' } else { 'left the room in the Hub','joined the room from','left in the middle of a level','joined the running level','after the host left' } }
         elseif ($Raid -eq 'triohub') { if ($run.Role -eq 'host') { 'gave one item to one of two guests','sold one upgrade to two guests' } else { 'took an item out of the other guest''s stash','has its own things back','at level' } }
         elseif ($Raid -eq 'timmys') { if ($run.Role -eq 'host') { 'fire and reload','pick up his gun again','with the rounds that were left' } else { 'sees all four guns' } }
@@ -292,7 +293,7 @@ foreach ($run in $runs) {
         # The game lists an enemy that it does not have.
         if ($stack -match 'Parameter name: profile' -and $stack -match 'Footlong\.SosigSpawner\.SpawnAsync') { $native++; continue }
         # Who leaves a level at once is still in its first room, which waits for them to walk out.
-        if ($Raid -in 'homes','server' -and $stack -match 'Footlong\.FacilitySpawnRoom\.WaitAndGiveEquipment') { $native++; continue }
+        if ($Raid -in 'homes','server','servermods' -and $stack -match 'Footlong\.FacilitySpawnRoom\.WaitAndGiveEquipment') { $native++; continue }
         # The game destroys the old hands before it drops what they hold.
         if (($Real -or $Travel -or $Late) -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
         # The same, when the old level's item goes before the hand lets go of it.

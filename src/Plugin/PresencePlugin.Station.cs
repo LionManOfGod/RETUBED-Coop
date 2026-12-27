@@ -236,6 +236,7 @@ namespace RetubedCoop
                 message = friends ? "Only friends can stay there. You both need to add each other's code." : "The host removed you from the room.";
                 return;
             }
+            if (LacksMods()) return;
             if (session != null && session.HasPage && session.Tracks.Count != 0)
             {
                 deadline = now + 12000;
@@ -256,7 +257,7 @@ namespace RetubedCoop
                     }
                     Debug.Log("[Hub] PASS guest emerged from central respawner.");
                 }
-                message = arrived ? "Connected     /     " + session.People + " of " + session.Seats + " players" : "Spawning...";
+                message = arrived ? "Connected     /     " + session.People + " of " + session.Seats + " players" + (guest && session.HostMods.Count > 0 ? "     /     modded" : "") : "Spawning...";
             }
             else if ((session != null || discovery != null) && now >= deadline)
             {

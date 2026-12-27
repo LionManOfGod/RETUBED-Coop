@@ -15,7 +15,8 @@ namespace RetubedCoop
             internal string Name;
             // Internet rooms only.
             internal string Lobby = null, Place = null;
-            internal bool Open = false, Friend = false;
+            internal bool Open = false, Friend = false, Modded = false;
+            internal string Where => string.IsNullOrEmpty(Place) ? "" : Modded ? Place + ", modded" : Place;
             internal uint Selector;
             internal int Players;
             // A server counts as one of the four, but is no player.

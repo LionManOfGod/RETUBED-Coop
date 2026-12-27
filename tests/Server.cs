@@ -48,6 +48,12 @@ static partial class Program
         Turn(12);
         Check(pulls.Count == 1 && pulls[0].Who == two.LocalId && pulls[0].Pull.Kind == PoseSession.Lever.Campaign && pulls[0].Pull.A == 513 && pulls[0].Pull.B == 77 && pulls[0].Pull.C == 5,
             "a pull arrives once");
+        host.SetMods(new[] { new PoseSession.ModEntry("a.b", "1.0.0", "Name <b>\n"), new PoseSession.ModEntry("", "1", "no id") }, true);
+        Turn(60);
+        Check(two.HostMods.Count == 1 && two.HostMods[0].Id == "a.b" && two.HostMods[0].Version == "1.0.0" && two.HostMods[0].Name == "Name b" && two.ModsNeeded && !two.ModsCut, "the mods of the host arrive");
+        host.SetMods(Enumerable.Range(0, 60).Select(i => new PoseSession.ModEntry("some.long.mod.id." + i, "1.0.0", "A mod with a name " + i)), false);
+        Turn(60);
+        Check(one.HostMods.Count > 10 && one.HostMods.Count < 60 && one.ModsCut && !one.ModsNeeded, "a long list is cut to one packet");
         host.NextRaid = PoseSession.RaidSquads.Alone;
         host.StartCampaign(9, clock);
         Turn(12);

@@ -2,6 +2,18 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.38.0, protocol 99 (2026-12-26)
+
+- **Host settings and mods in the server's window passed on desktop.** `-Raid server`, three games: the pages, the difficulty reaching both guests and the
+  list of mods, then two levels, a wipe and a range. The lab stopped this run on the way into the raid because the PC ran out of memory. The raid had passed with 0.37.0.
+- `-Raid servermods`: a guest without the server's mod was sent off in the Hub, one who lost it in a level went to their own Hub, and both were told its name and version.
+- Knockback, your own body, distant gunfire and bot squads in normal levels start off now. Built after these runs, not run again.
+- ShoulderTweaks 1.0.0 and TubeKit 1.4.0 were loaded in all three games.
+
+- **The server window works from the game's opening screen.** A short `-Raid server` run, three games. One click started the server, it went to
+  the Hub, opened its room, both guests joined and level 1 ran. A second short run started it by itself with that setting on.
+- In the first run the lab's check of a late shot at a running enemy missed (0.46 m). It hit in both runs of 0.37.0, and that code did not change.
+
 ## 0.37.0, protocol 99 (2026-12-26)
 
 - **Server passed on desktop with two players.** `-Raid server`, three games on one PC over LAN. The server was started with a mouse click

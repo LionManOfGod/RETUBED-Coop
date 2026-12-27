@@ -55,7 +55,7 @@ namespace RetubedCoop
                 var room = shown[i] = first + i < count ? Rooms[first + i] : null;
                 Set(rows[i], Buttons["room" + i], room != null);
                 if (room == null) continue;
-                string about = !room.Compatible ? "Other version" : $"{(room.Friend ? "Friend, " : "")}{room.Count}{(string.IsNullOrEmpty(room.Place) ? "" : ", " + room.Place)}{(Joins(room) ? "" : ", full")}";
+                string about = !room.Compatible ? "Other version" : $"{(room.Friend ? "Friend, " : "")}{room.Count}{(room.Where == "" ? "" : ", " + room.Where)}{(Joins(room) ? "" : ", full")}";
                 // Other people choose these names.
                 Show(rows[i], $"<noparse>{room.Name?.Replace("<", "").Replace(">", "")}</noparse>\n<size=75%>{about}</size>");
             }

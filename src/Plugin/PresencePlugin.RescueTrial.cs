@@ -19,6 +19,7 @@ namespace RetubedCoop
         {
             if (rescueStep != 0) return;
             rescueStep = 1;
+            RunSquads.On.Value = true;
             RunSquads.Chance.Value = 100;
             RunSquads.Others.Value = raidTrial == "goals" ? 100 : 0;
             foreach (var flag in Rescues.Flags) FlagManager.SetFlagValue(flag, guest ? 1 : 2, true);

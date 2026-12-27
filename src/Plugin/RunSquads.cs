@@ -18,6 +18,7 @@ namespace RetubedCoop
         // A trial keeps them awake.
         internal static float Far = 90;
         private const float Near = 80, Away = 45;
+        internal static ConfigEntry<bool> On;
         internal static ConfigEntry<int> Chance, Others;
         private const int Most = 3;
         internal static readonly List<RaidBots> Bots = new List<RaidBots>();
@@ -50,10 +51,10 @@ namespace RetubedCoop
             foreach (char letter in level) seed = unchecked(seed * 31 + letter);
             var random = new System.Random(unchecked(seed ^ 0x52554e53));
             var kinds = new List<RaidBots.Kind>();
-            if (random.Next(100) < Chance.Value) kinds.Add(kind);
+            if (random.Next(100) < Chance.Value && On.Value) kinds.Add(kind);
             // The others drop by, each with its own luck.
             foreach (var other in Enumerable.Range(0, RaidBots.Kinds).Select(k => (RaidBots.Kind)k).Where(k => k != kind).OrderBy(_ => random.Next()).ToArray())
-                if (random.Next(100) < Others.Value && kinds.Count < Most) kinds.Add(other);
+                if (random.Next(100) < Others.Value && On.Value && kinds.Count < Most) kinds.Add(other);
             if (kinds.Count == 0) { Debug.Log($"[Bots] No squad in {level} this time."); return; }
             var rooms = facility.levelGen.level.layout.rooms.Where(r => r.instance && !Closed(r.instance)).Select(r => r.instance.transform.position).ToList();
             if (alone)

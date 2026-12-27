@@ -43,7 +43,7 @@ namespace RetubedCoop
                 if (!squadsBound)
                 {
                     if (!facility.levelGen || !facility.levelGen.DoneGenerating) return;
-                    if (RunSquads.Here(out _) == null || !(guest && session != null) && RunSquads.Chance.Value <= 0 && RunSquads.Others.Value <= 0) { squadsOff = true; return; }
+                    if (RunSquads.Here(out _) == null || !(guest && session != null) && (!RunSquads.On.Value || RunSquads.Chance.Value <= 0 && RunSquads.Others.Value <= 0)) { squadsOff = true; return; }
                     squadsBound = true;
                     // The screen is still black. Later this would be a hitch at the first bot.
                     Debug.Log($"[Bots] Knows {BotGear.Arms.Count}, {BotGear.Big.Count} and {BotGear.Plain.Count} guns.");

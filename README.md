@@ -46,7 +46,7 @@ mods load as usual.
 - **Locked-up shopkeepers** — They are in their own levels every time: Starter Meat in the Upper and Infected Reach, Fashion and
   Pocket Meat in the Offices, Canned Meat in the Warehouses, Hoarding Meat on the Stilts. If anybody in the room still needs
   one, it appears for everybody, and the rescue counts in each player's own save.
-- **Bot squads in normal levels** — Half of the time a squad from the raids walks around, also when you play without a room.
+- **Bot squads in normal levels** (off at first) — Turn them on in the options, on the **Co-op** page. Then half of the time a squad from the raids walks around, also when you play without a room.
   Upper and Infected Reach: Timmies. Offices: Magpies. Warehouses: Wardens. Habs: Breakers. Stilts: the Stalker.
   Each of the other squads visits with a chance of 25%. There are never more than three in a level.
   They fight you, the guards, the infected and each other, and leave shopkeepers alone. Change how often in the settings file
@@ -106,7 +106,7 @@ Your game, not the host's, writes your save. As a guest:
 - **To other players** — Position, gear, game events, a random player ID, your money
   total, the pictures in your My clothes folder and, when voice is on, your microphone. Also your friend code, your resources, your upgrade
   levels and what is in your stash, which everybody in the room can look at. There are no accounts or telemetry of ours.
-  Guests also send the names of mods that PvP online does not allow. In PvP online the other players are strangers.
+  Guests also send the names of mods that PvP online does not allow, and hosts the names and versions of all their mods. In PvP online the other players are strangers.
 - **To Epic Online Services** — The mod signs in with a random device ID that Epic keeps for your Windows
   user. Epic sees your IP address. For a room it gets the host's chosen name, whether it is public, the first seven
   digits of the code, the mod build, the number of players and whether the party is in the Hub, a run or a raid.
@@ -134,11 +134,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.37.0 uses network protocol 99.
+Version 0.38.0 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.37.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.38.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -209,24 +209,24 @@ These came with versions 0.8.0 to 0.37.0. They still need checking on two headse
   to the other player's items.
 - **Shared guns** — You can both hold one gun and work its slide, magazine and grips. Both of
   you steer the aim. Grab the spot your friend holds, or pull hard, and they lose their grip.
-- **Distant gunfire** — Shots, turrets and explosions fade and get dull behind walls, and carry much farther than in the game:
+- **Distant gunfire** (off at first) — Turn it on in the options, on the **Co-op** page. Then shots, turrets and explosions fade and get dull behind walls, and carry much farther than in the game:
   rifles, shotguns and explosions to 700 m, pistols and submachine guns to 350 m, turrets to 250 m, pocket pistols and .22s
   to 150 m, silenced guns to 60 m. At the end they are only just there. What nobody can hear is not played or sent.
-  It works alone too. Switch it off in the settings file (`Sound`, `Distant gunshots`).
+  It works alone too.
 - **Voice** — Talk to other players. Voices carry far, down to 1% at 700 m, and are muffled behind walls
   and closed doors. The wrist menu's Co-op tab sets your microphone and each
   player's volume. Heads jerk around while people talk. See [Proximity voice](#proximity-voice).
-- **Your own body** — Look down and you see yourself, in what you wear. The options can turn it off.
+- **Your own body** (off at first) — Turn it on in the options. Then you see yourself when you look down, in what you wear.
 - **Recorded voices** — The guide and every member of the bot squads can have their own voice.
   Record lines in the [voice booth](https://lionmanofgod.github.io/RETUBED-Coop/voices/). The
   [script](docs/Voice-lines.md) lists every moment. Recordings go in
   `BepInEx/config/RETUBED Co-op/Voices`.
-- **Knockback** — Punches and melee weapons knock players back, from each other and from
-  enemies. The options can turn it off or add a comfort vignette.
+- **Knockback** (off at first) — Turn it on in the options. Then punches and melee weapons knock you back, from other players and from
+  enemies. A comfort vignette can go with it.
 - **Melee between players** — Punches, blades and blows with a gun hurt the other player.
   A stab hurts most. Turn off **Melee hurts you** in the options to stop it.
 - **Options** — ConfiguR, the game's options screen, has a **Co-op** page for melee damage,
-  knockback, the comfort vignette, clothes and the microphone. Each player sets their own.
+  knockback, the comfort vignette, clothes, distant gunfire, bot squads and the microphone. Each player sets their own.
 - **Packs** — A guest can grab a dropped pack by any part of it. A guest can also pull a pack or
   hat off an enemy where the game allows that.
 - **Base upgrades** — A guest gets the host's recycler efficiency and shop discount. If the host's
@@ -323,10 +323,10 @@ and match the [Facility Shuffle](#facility-shuffle) setting on both PCs.
 A second PC can keep a room open while nobody plays on it. It needs RETUBED and this mod, no headset, and a PC that can run
 the game. Up to three players can join. Use another PC than the one you play on.
 
-1. In the RETUBED launcher, set **Headset** to **Without a headset** and, under the advanced settings, **Start in** to
-   **The Hub**. Start the game.
+1. In the RETUBED launcher, set **Headset** to **Without a headset** and start the game.
 2. The window at the top left has the room's name, who can join (anyone, friends on that PC's list, or whoever has the code) and
-   **Start automatically next time**. Click **Start server**.
+   **Start automatically next time**. Click **Start server**. The game goes to
+   the Hub and opens the room.
 3. Join from another PC like any other room. The list shows it as a server.
 
 There is nothing to install beside the mod, and the server runs only while the game does. While it runs:
@@ -335,6 +335,13 @@ There is nothing to install beside the mod, and the server runs only while the g
   connection. If anyone can join, strangers can too. It sends what any host sends, except a voice of its own. See [what the mod sends](#what-the-mod-sends).
 - **Levels** — Anyone in the room can pick a level, range or raid and pull the lever. The countdown gives the others time to
   pull it again and call it off. At the scoreboard anyone can continue. After a minute the server does it.
+- **Host settings** — A page of the window has friendly fire, the difficulty and how often bot squads appear. They also work while
+  the server runs.
+- **Mods** — Another page shows which mods are on and has switches for the ones inside this mod. Turn other mods on in the
+  launcher. With **Players need the same mods** on, whoever lacks one of the server's mods, or has another version, is sent back to the Hub and
+  told what to get. Get them with the launcher's **Mod browser**. Mods that
+  only change things for their own player, such as Shoulder Tweaks, do not count. Internet rooms with mods say **modded** in the room list. The server sends the names and
+  versions of its mods to the players in the room.
 - **The server is no player** — Nobody sees it, enemies ignore it, it takes no squad and it counts for no wipe. It draws and plays nothing.
 - **An empty level** — When the last player has left, the server is back in the Hub after about a minute.
 - **The Hub's shops** come from the server PC's own save. Your money, gear and progress stay in your own save.

@@ -320,6 +320,7 @@ namespace RetubedCoop
                     values["title"] = title;
                     values["selector"] = Selector.ToString();
                     values["place"] = sentPlace = place;
+                    values["mods"] = HostMods.Own().Count > 0 ? "1" : "0";
                 }
                 Change(values, result =>
                 {
@@ -456,7 +457,7 @@ namespace RetubedCoop
             return (new RoomBrowser.Room
             {
                 Address = AddressOf(info.Value.LobbyOwnerUserId), Lobby = info.Value.LobbyId, Name = title == "" ? "A player's room" : PlayerName.Clean(Text("place")).StartsWith("Server") ? title : title + "'s room",
-                Place = PlayerName.Clean(Text("place")), Selector = selector, Open = Text("open") == "1", Friend = Text("open") == "2" && Friendship.Hosts(Text("friend")), Players = Math.Max(1, Math.Min(Members, here)), Compatible = Text("build") == build.ToString()
+                Place = PlayerName.Clean(Text("place")), Selector = selector, Open = Text("open") == "1", Modded = Text("mods") == "1", Friend = Text("open") == "2" && Friendship.Hosts(Text("friend")), Players = Math.Max(1, Math.Min(Members, here)), Compatible = Text("build") == build.ToString()
             }, wire);
         }
 

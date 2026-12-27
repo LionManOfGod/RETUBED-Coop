@@ -69,6 +69,16 @@ namespace RetubedCoop
             }
         }
 
+        // Loaded, but switched off on its own page.
+        internal static bool Idle(string id) => id == Sprint && bob != null && !bob.Value;
+        // For the server's window. Both change after a restart.
+        internal static IReadOnlyList<(string Label, ConfigEntry<bool> Setting)> Switches => rows;
+        internal static bool Loaded(string label)
+        {
+            foreach (var mod in all) if (mod.Label == label) return Chainloader.PluginInfos.ContainsKey(mod.Id);
+            return false;
+        }
+
         internal static void Close() => ConfigPage.PortPagesRequested -= Add;
 
         // The switches as a player uses them, on the options screen that is open.
