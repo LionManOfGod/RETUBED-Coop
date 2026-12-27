@@ -195,6 +195,7 @@ namespace RetubedCoop
             whole = Merge(level);
             Raid?.PlaceExits(whole, seed);
             Debug.Log($"[Raid] Planned the map in {clock.ElapsedMilliseconds} ms.");
+            try { LightPoints.Ahead(40); } catch (Exception error) { Debug.LogWarning("[Raid] Light points load later: " + error.Message); }
             return whole;
         }
 

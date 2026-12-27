@@ -108,6 +108,20 @@ namespace RetubedCoop
             Debug.Log($"[Campaign] Doors={entries.Length} controls={entries.Sum(e => e.Buttons.Length)} multi={entries.Count(e => e.Buttons.Length > 1)}");
         }
 
+        private int hooked;
+        // One part for each call. False once all of them are there.
+        internal bool Ready(bool asGuest)
+        {
+            switch (hooked++)
+            {
+                case 0: Hush.Start(patch, asGuest); return true;
+                case 1: if (!asGuest) GrenadeSense.Start(patch); return true;
+                case 2: if (!asGuest) TwinGuns.Start(patch); return true;
+                case 3: if (!asGuest) Mercy.Start(patch); return true;
+                default: hooked = 4; return false;
+            }
+        }
+
         public void Start(PoseSession network, bool isGuest, bool smoke, Dictionary<ulong, RemoteTarget> peers, SharedItems items)
         {
             session = network;
@@ -125,8 +139,7 @@ namespace RetubedCoop
             FindCaptive();
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
-            Hush.Start(patch, guest);
-            if (!guest) { GrenadeSense.Start(patch); TwinGuns.Start(patch); Mercy.Start(patch); }
+            while (Ready(guest)) { }
             if (guest) session.DoorsReceived += Apply;
             else session.DoorPressed += Handle;
         }
@@ -384,7 +397,8 @@ namespace RetubedCoop
         public void Dispose()
         {
             if (secondButton) Object.Destroy(secondButton.gameObject);
-            if (session == null) return;
+            // Nobody came in, but parts of it may be there already.
+            if (session == null) { patch.UnpatchSelf(); return; }
             session.DoorPressed -= Handle;
             session.DoorsReceived -= Apply;
             if (active == this) active = null;

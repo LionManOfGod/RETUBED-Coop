@@ -49,6 +49,22 @@ namespace RetubedCoop
             return false;
         }
 
+        // The map is known: most of the scenes can load while the hallways and rooms are built. One comes with every
+        // picture, so waiting for them afterwards takes as many pictures as there are scenes.
+        private static readonly List<Awaitable> ahead = new List<Awaitable>();
+        private static readonly HashSet<int> known = new HashSet<int>();
+
+        internal static void Ahead(int scenes)
+        {
+            ahead.Clear();
+            known.Clear();
+            if (dummy == null) return;
+            var level = UnityEngine.Object.FindFirstObjectByType<GridLevelGenerator>();
+            if (!level || !(dummy.GetValue(level) is SceneDef scene) || !scene) return;
+            for (int i = 0; i < SceneManager.sceneCount; i++) known.Add(SceneManager.GetSceneAt(i).handle);
+            for (int i = 0; i < scenes; i++) ahead.Add(Load(scene));
+        }
+
         private static async Awaitable Load(SceneDef scene)
         {
             var load = await FLSceneManager.GetSceneLoadOperationAsync(scene, new LoadSceneParameters { loadSceneMode = LoadSceneMode.Additive });
@@ -90,19 +106,23 @@ namespace RetubedCoop
             }
             long sorted = clock.ElapsedMilliseconds;
 
-            int first = SceneManager.sceneCount, each = 0;
+            int first = known.Count > 0 ? known.Count : SceneManager.sceneCount, each = 0, early = ahead.Count;
+            if (known.Count == 0) for (int i = 0; i < first; i++) known.Add(SceneManager.GetSceneAt(i).handle);
             var index = new Dictionary<Vector3, int>();
             for (int done = 0; done < points.Count;)
             {
                 cancel.ThrowIfCancellationRequested();
-                int from = SceneManager.sceneCount;
                 // The first one tells how many probes a scene has.
-                int wave = each == 0 ? 1 : Mathf.Min(AtOnce, (points.Count - done + each - 1) / each);
-                var loads = new List<Awaitable>();
-                for (int i = 0; i < wave; i++) loads.Add(Load(scene));
-                foreach (var load in loads) await load;
-                for (int s = from; s < from + wave; s++)
+                if (ahead.Count == 0)
                 {
+                    int wave = each == 0 ? 1 : Mathf.Min(AtOnce, (points.Count - done + each - 1) / each);
+                    for (int i = 0; i < wave; i++) ahead.Add(Load(scene));
+                }
+                foreach (var load in ahead) await load;
+                ahead.Clear();
+                for (int s = 0; s < SceneManager.sceneCount; s++)
+                {
+                    if (!known.Add(SceneManager.GetSceneAt(s).handle)) continue;
                     var probes = LightProbes.GetInstantiatedLightProbesForScene(SceneManager.GetSceneAt(s));
                     var own = probes.GetPositionsSelf();
                     if (own.Length == 0) throw new InvalidOperationException("A light scene is empty.");
@@ -117,6 +137,7 @@ namespace RetubedCoop
                     probes.SetPositionsSelf(own, true);
                 }
             }
+            known.Clear();
             long loaded = clock.ElapsedMilliseconds;
             LightProbes.Tetrahedralize();
             var all = LightmapSettings.lightProbes;
@@ -126,7 +147,7 @@ namespace RetubedCoop
             for (int i = 0; i < baked.Length; i++)
                 if (index.TryGetValue(where[i], out int point)) { baked[i] = lights[point]; lit++; }
             all.bakedProbes = baked;
-            Debug.Log($"[Raid] Light points: {given.Length} given, {points.Count} used, {lit} lit, {SceneManager.sceneCount - first} scenes. Sorted {sorted} ms, loaded {loaded - sorted} ms, joined {clock.ElapsedMilliseconds - loaded} ms.");
+            Debug.Log($"[Raid] Light points: {given.Length} given, {points.Count} used, {lit} lit, {SceneManager.sceneCount - first} scenes, {early} ahead. Sorted {sorted} ms, loaded {loaded - sorted} ms, joined {clock.ElapsedMilliseconds - loaded} ms.");
             if (lit != points.Count) Debug.LogWarning("[Raid] Some light points have no light.");
         }
     }

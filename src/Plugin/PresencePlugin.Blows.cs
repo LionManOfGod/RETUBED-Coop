@@ -323,6 +323,7 @@ namespace RetubedCoop
 
         private void FixedUpdate()
         {
+            LagLog.Fixed();
             if (session != null) foreach (var pair in this.fallen) pair.Value.FixedUpdate(guest ? BodyFor(pair.Key) : null);
             if (session == null || !player || !player.Head || appliedPhase != Life.Standing || Pause.IsPaused) return;
             foreach (var pair in avatars)

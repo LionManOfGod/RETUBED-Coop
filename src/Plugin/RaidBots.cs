@@ -133,6 +133,12 @@ namespace RetubedCoop
             m.Alive ? $"{m.Number}:{(m.Body.isActiveAndEnabled ? m.Body.brain.CurrentBehavior?.GetType().Name.Replace("SosigBehavior", "") : "asleep")}" +
             $"@{m.Body.transform.position:F0} scares={m.Mind.Scares} back={m.Mind.Covered} reloads={m.Mind.Reloads} rounds={(m.Held && m.Held.Gun ? m.Held.Gun.RoundsLeft : -1)}" : $"{m.Number}:dead"));
 
+        // The same for every squad of a level.
+        private static NavMeshLinkExtension[] links = Array.Empty<NavMeshLinkExtension>();
+        private static int linksOf;
+        // Making one of them takes a few hundredths of a second, so each gets a picture of his own.
+        private int due;
+        internal bool Complete => due <= Members.Count;
         internal readonly Vector3 Start;
         internal RaidBots(Kind kind, int place, Vector3 start, IEnumerable<Vector3> rooms, int seed)
         {
@@ -141,7 +147,13 @@ namespace RetubedCoop
             Team = (AIManager.Team)(11 + place);
             random = new System.Random(unchecked(seed ^ 0x54494d4d + place * 7919));
             this.rooms = rooms.ToList();
-            foreach (var link in Object.FindObjectsByType<NavMeshLinkExtension>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            int level = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+            if (linksOf != level || links.Any(l => !l))
+            {
+                linksOf = level;
+                links = Object.FindObjectsByType<NavMeshLinkExtension>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            }
+            foreach (var link in links)
             {
                 if (link.type != NavMeshLinkExtension.NavMeshLinkType.Door || !linkDoor(link) || !link.Link) continue;
                 doors.Add((linkDoor(link), link.transform.TransformPoint(link.Link.startPoint), link.transform.TransformPoint(link.Link.endPoint)));
@@ -157,21 +169,35 @@ namespace RetubedCoop
                     known.Values.All(b => b.Mates == this || !b.Body || (b.Body.transform.position - own).sqrMagnitude > 25 * 25)) start = own;
             }
             Start = start;
+            LagLog.Step("squad: doors");
             Hire();
-            int count = random.Next(style.Least, style.Most + 1);
+            LagLog.Step("squad: hire");
+            due = random.Next(style.Least, style.Most + 1);
             squad = new AIManager.SosigSquad { autoAssignNewLeader = true };
-            if (BotGear.Arms.Count == 0) throw new InvalidOperationException("No fully automatic gun for bots.");
-            for (int i = 1; i <= count; i++)
+            int guns = BotGear.Arms.Count;
+            LagLog.Step("squad: list of guns");
+            if (guns == 0) throw new InvalidOperationException("No fully automatic gun for bots.");
+            goal = start;
+            Grow();
+        }
+
+        private void Grow()
+        {
+            int i = Members.Count + 1, count = due;
+            try
             {
-                var at = start + Quaternion.Euler(0, i * 360f / count, 0) * Vector3.forward * .9f;
-                if (NavMesh.SamplePosition(at, out var floor, 3, NavMesh.AllAreas)) at = floor.position;
+                var at = Start + Quaternion.Euler(0, i * 360f / count, 0) * Vector3.forward * .9f;
+                // On the same floor. A shelf above it can be nearer, and nobody gets down from there.
+                at = NavMesh.SamplePosition(at, out var floor, 3, NavMesh.AllAreas) && NavMesh.CalculatePath(Start, floor.position, NavMesh.AllAreas, path) &&
+                    path.status == NavMeshPathStatus.PathComplete ? floor.position : Start;
                 bool twin = style.Each[i - 1].Twin;
                 var arms = (twin ? BotGear.Big : BotGear.Arms.Concat(BotGear.Plain)).Where(a => style.Each[i - 1].Guns.Contains(a.Gun.name)).ToArray();
                 if (arms.Length == 0) arms = BotGear.Arms.Take(8).ToArray();
                 Members.Add(Spawn(i, at, arms[random.Next(arms.Length)]));
             }
-            goal = start;
-            Debug.Log($"[Bots] {They}, {count}, start at {start}, {this.rooms.Count} rooms and {doors.Count} doors. Guns {string.Join(", ", Members.Select(m => m.Arm.Gun.name))}.");
+            // No second try. The others do without him.
+            catch { due = Members.Count; throw; }
+            if (Complete) Debug.Log($"[Bots] {They}, {count}, start at {Start}, {this.rooms.Count} rooms and {doors.Count} doors. Guns {string.Join(", ", Members.Select(m => m.Arm.Gun.name))}.");
         }
 
         // A normal enemy with other nerves and other clothes.
@@ -197,6 +223,7 @@ namespace RetubedCoop
         private Bot Spawn(int number, Vector3 at, BotGear.Arm arm)
         {
             var body = Singleton<AIManager>.I.SpawnSosig(profile, at, Quaternion.Euler(0, random.Next(360), 0), Team, true, random.Next());
+            LagLog.Step("squad: body");
             var bot = new Bot { Number = number, KindNumber = (int)Squad, Mates = this, Body = body, Arm = arm };
             known[body] = bot;
             body.name = "Co-op " + bot.Name;
@@ -205,6 +232,7 @@ namespace RetubedCoop
             temper.Give(bot.Stats);
             body.stats = bot.Stats;
             body.AddToSquad(squad, number == 1);
+            LagLog.Step("squad: nerves");
             if (GuideShirt.Worn && style.Shirt != null)
             {
                 var clothes = Object.Instantiate(GuideShirt.Worn);
@@ -212,13 +240,14 @@ namespace RetubedCoop
                 foreach (var skin in clothes.GetComponentsInChildren<SosigSkinner>(true))
                     if (BotGear.IsShirt(skin)) skin.GetComponent<MeshRenderer>().sharedMaterial = BotGear.Shirt((int)Squad, number);
             }
+            LagLog.Step("squad: shirt");
             void Wear(string name)
             {
                 var item = ItemDb.GetAllItems().Concat(ContentLoadManager.GetAssetsOfType<ItemDef>()).FirstOrDefault(i => i.name == name);
                 if (item && Items.SpawnItem(item, at, Quaternion.identity).TryGetComponent<SosigWearable>(out var thing)) body.body.WearWearable(thing);
                 else Debug.LogWarning("[Bots] Cannot wear " + name);
             }
-            foreach (string piece in bot.Temper.Wears) Wear(piece);
+            foreach (string piece in bot.Temper.Wears) { Wear(piece); LagLog.Step("squad: " + piece); }
             // The game plays nothing for a sound without a name.
             if (style.Silent) AccessTools.Field(typeof(SosigBody), "footstepSound").SetValue(body.body, default(FMODUnity.EventReference));
 
@@ -241,7 +270,9 @@ namespace RetubedCoop
             if (Squad == Kind.Timmy) bot.Mind.Friend = danger => Friend(bot, danger);
             body.body.onTakeDamage += hit => Hurt(bot, hit.summary.source.entity);
             body.body.OnDie += () => Fell(bot);
+            LagLog.Step("squad: mind");
             Arm(bot, bot.Main, arm.Capacity, true);
+            LagLog.Step("squad: gun " + arm.Gun.name);
             if (!temper.Twin) return bot;
             Arm(bot, bot.Second = new Grip(), arm.Capacity, false);
             TwinGuns.Give(bot);
@@ -274,12 +305,14 @@ namespace RetubedCoop
             gun.Reload();
             capacity(gun) = arm.Capacity;
 
+            LagLog.Step("squad: enemy gun");
             // Its own shape goes. The player's gun takes its place, with the grip where the grip was.
             var grip = thing.GetComponentInChildren<GrabPoint>(true);
             Vector3 palm = grip ? thing.transform.InverseTransformPoint(grip.transform.position) : Vector3.zero;
             foreach (var part in thing.GetComponentsInChildren<Renderer>(true)) part.enabled = false;
             hold.Figure?.Dispose();
             var figure = hold.Figure = BotGear.Build(arm.Gun, thing.transform, bot.Temper.Twin, hold != bot.Main);
+            LagLog.Step("squad: gun figure");
             var root = figure.Root;
             root.localRotation = Quaternion.Inverse(thing.transform.rotation) * gun.Muzzle.rotation * Quaternion.Inverse(figure.MuzzleTurn);
             root.localPosition = palm - root.localRotation * figure.Grip;
@@ -434,6 +467,7 @@ namespace RetubedCoop
 
         internal void Tick()
         {
+            if (!Complete) { Grow(); return; }
             float now = Time.timeSinceLevelLoad;
             if (now < next) return;
             next = now + .2f;

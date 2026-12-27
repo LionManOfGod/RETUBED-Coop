@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.40.3")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.40.4")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -566,6 +566,7 @@ namespace RetubedCoop
         private void LateUpdate()
         {
             // The frame can end anywhere below. What it has to say goes out now.
+            LagLog.Hitch(session != null && session.Playing);
             LagLog.Begin();
             try { UpdateFrame(); }
             finally
@@ -663,7 +664,9 @@ namespace RetubedCoop
                         StopSession();
                         return;
                     }
+                    LagLog.Step("gear");
                     session.Pump(now);
+                    LagLog.Step("network");
                     if (guest)
                     {
                         bool trial = DisconnectTrial && AvatarSource.BlockedGearTrial;
@@ -743,6 +746,7 @@ namespace RetubedCoop
                             campaign.PrepareHoardingTrial();
                         }
                     }
+                    LagLog.Step("arrival: wrist");
                     if (combat)
                     {
                         tint = new MaterialPropertyBlock();
@@ -804,8 +808,10 @@ namespace RetubedCoop
                                     shared.BeginHandReturn(now);
                                 Logger.LogInfo("[Rejoin] Restored guest position and health.");
                             }
+                            LagLog.Step("arrival: items");
                             campaign.Transit.Arrived();
                             campaign.CommitLoadout();
+                            LagLog.Step("arrival: loadout");
                             if (smoke && !guest && session.StageNumber == 0) levelShopsBefore = storage.Stock.LevelStockCount;
                             drones = new FacilityDrones(session,guest,items,null,smoke);
                             ammo = new InfiniteAmmo(player);
@@ -813,8 +819,11 @@ namespace RetubedCoop
                             campaign.Doors.Start(session, guest, smoke && !PassiveObserver && !lostHostTrial && session.StageNumber == 0 &&
                                 (RejoinTrial == null || ColdRescueTrial && RejoinTrial == "write"), targets, shared);
                             if (guest && ColdRescueTrial && RejoinTrial == "read") campaign.Doors.StartColdReplay(now);
+                            LagLog.Step("arrival: doors");
                             campaign.Loot.Bind(shared, guest);
+                            LagLog.Step("arrival: loot");
                             campaign.World.Start(session,guest,targets,shared,smoke && !PassiveObserver && !lostHostTrial && RejoinTrial == null);
+                            LagLog.Step("arrival: world");
                             if (smoke) campaign.SpawnTrialCrowd();
                             if (smoke && session.StageNumber == 0 &&
                                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HEAL") is "1" or "mouth")
@@ -828,6 +837,7 @@ namespace RetubedCoop
                             handovers = session.Sandbox ? null : new Handovers(session, shared, player, guest, !smoke || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "handover" or "things" or "together" or "grip" or "gear" or "knock",
                                 (id, record, at) => orders?.CreditExtraction(id, record, at, null, false), campaign.Doors, !smoke && realHub || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "things" or "together" or "grip" or "gear" or "knock");
                             if (gunTrial != null) { gunTrial.Handovers = handovers; gunTrial.Doors = campaign.Doors; GunTrial.TrialArrive = id => arriving[id] = clock.ElapsedMilliseconds + 12000; gunTrial.View = () => viewsByPlayer.Values.FirstOrDefault(v => v.Dressed); }
+                            LagLog.Step("arrival: hand-overs");
                             storage?.BeginFacility();
                             if (smoke) FieldVendos.Census(session,items,guest);
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && !PassiveObserver && !lostHostTrial && session.StageNumber == 0, storage);
@@ -844,6 +854,7 @@ namespace RetubedCoop
                             // Normal play has no co-op stash screen. Rewards go to the player's own inventory.
                             if (!OwnSaves.Active) stashPanel = new StashPanel(session, items, shared, smoke && !PassiveObserver && !RepeatShopRejoining && !ReadSecondDelivery && !CashRestart && StoreRestart != "read" && PayoutRestart == null && (RejoinTrial == null || TradePark) && !returned && !CampaignTravel.RestartTrial, guest, storage);
                         }
+                        LagLog.Step("arrival: recyclers");
                         if (campaign != null && !session.Sandbox) stores = new SharedStores(session,squad,wallets,shared,guest,smoke && !PassiveObserver && !returned && !CampaignTravel.RestartTrial,storage?.Stock);
                         if (shopTrial || MenuShopHub)
                         {
@@ -855,12 +866,14 @@ namespace RetubedCoop
                         if (!session.Sandbox) bank = new SharedAtms(session, wallets, shared, player,
                             id => (id == session.LocalId || session.ProfilesReady) && session.CanInteract(id),
                             guest, bankingTrial || CashRestart, stores);
+                        LagLog.Step("arrival: stores");
                         enemies = new EnemyReplication(session, guest, items, targets, clock);
                         fire = new GuestFire(session, items, targets, clock, guest, smoke && reply != null, gun => appearance?.GunToken(gun,recycler) ?? 0) { Shift = guest ? null : enemies.Shift };
                         if (!guest) enemies.Bullet = fire.Claimed;
                         if (!guest && reply != null) reply.ObserveRequests(session,fire);
                         OpenEvents();
                     }
+                    LagLog.Step("arrival: enemies");
                     string mode = Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE");
                     bool talkTrial = smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_GUNS") is "voice" or "walk" || raidTrial is "sounds" or "trio";
                     if (pingTrial != null || talkTrial || (!smoke && mode != "Off"))
@@ -875,6 +888,7 @@ namespace RetubedCoop
                     }
                     // The way out of the room is on this page, so it does not depend on a working microphone.
                     if (voice != null || !smoke) voicePage = new VoicePage(session, voice, microphone, microphoneDevice, printGear, customClothes, nameTags, ownFigure, RoomText, LeaveFromWrist, LeaveText);
+                    LagLog.Step("arrival: voice");
                     if (items == null) items = new CombatItems();
                     appearance = new AvatarSource(player, items);
                     session.RestoreAppearanceCounters(appearance.ResumeCounters);
@@ -935,6 +949,7 @@ namespace RetubedCoop
                     return;
                 }
 
+                LagLog.Step("arrival");
                 bool npcReady = true;
                 if (hubNpc != null && !guest)
                 {
@@ -1112,7 +1127,9 @@ namespace RetubedCoop
                         nextSend = now - nextSend > 33 ? now + 33 : nextSend + 33;
                     }
                 }
+                LagLog.Step("messages");
                 Render();
+                LagLog.Step("players");
                 if (combat) ShowOwnBody();
                 ShowArrivals(now);
                 if (campaign != null && !session.Sandbox) orderCredit?.VisitAreas(player,session,clock.ElapsedMilliseconds);
@@ -1131,7 +1148,9 @@ namespace RetubedCoop
                         campaign.World.Update(now);
                         campaign.Loot?.Sweep(shared, guest, now);
                     }
+                    LagLog.Step("level");
                     enemies.Update(now);
+                    LagLog.Step("enemies");
                     RoomUpgrades.Update(now);
                     hubActors?.Update(now);
                     if (drones?.FireTrialActive == true && campaign.Doors.Verified) drones.PrepareFire(fire,targets,now);
@@ -1144,9 +1163,11 @@ namespace RetubedCoop
                     }
                     if (!guest) shared.TickEffects(now);
                     SyncHealth(now);
+                    LagLog.Step("machines");
                     if (session.Raid)
                     {
                         BindRaid();
+                        LagLog.Step("raid start");
                         campaign.Raid.Players = RaidEyes;
                         campaign.Raid.Tick(now);
                         ShowRaidNote();
@@ -1160,21 +1181,28 @@ namespace RetubedCoop
                     if (!guest && session.Playing && carried.Count > 0) shared.Unpack(carried, now, storage);
                     sandboxItems?.Update(now);
                     MapMods.Update();
+                    LagLog.Step("raid");
                     shared.Update(now, smoke);
+                    LagLog.Step("items");
                     if (third?.BeltArmed == true) shared.CheckDisconnect(now,third.Actor);
                     if (guest && !TradePeerReady) ObserveTradePeer(now);
                     if (!guest && TradePark) tradePark.Update(session,storage,shared,now);
                     bank?.Update(now);
+                    LagLog.Step("cash machines");
                     personal?.Update(session);
                     ownRewards?.Update(session, now);
                     if (handovers != null) handovers.Atms = bank;
                     if (deliveries != null) deliveries.Ask = handovers?.Asks;
                     if (guest) Sharing.With = session.Others == 1 && session.NameOf(session.Tracks.Keys.First(id => !session.IsServer(id))) is string friend ? "With " + friend : "With another player";
                     handovers?.Update(now);
+                    LagLog.Step("hand-overs");
                     if (!session.Playing) hubLoans?.Update(now);
                     storage?.DeliverLocal(now);
+                    LagLog.Step("deliveries");
                     UpdateBlueprints(now);
+                    LagLog.Step("blueprints");
                     UpdateOwnTrial(now);
+                    LagLog.Step("trial");
                     if (session == null) return; // The trial closed its room.
                     stores?.Update(now,stashPanel?.Verified == true);
                     if (MenuShopHub && guest)
@@ -1189,7 +1217,9 @@ namespace RetubedCoop
                         else if (menuShopWaitUntil == 0) menuShopWaitUntil = now + PoseSession.MenuBoardTimeoutMs;
                         else if (now >= menuShopWaitUntil) throw new TimeoutException("Guest shop stock could not be isolated.");
                     }
+                    LagLog.Step("stores");
                     recycler?.Update(now);
+                    LagLog.Step("recyclers");
                 }
                 if (publishAppearance) appearance.Publish(session, now, shared, recycler);
                 if (voice != null && player.Head)

@@ -94,9 +94,11 @@ namespace RetubedCoop
                 Mercy.Start(patch);
             }
             Debug.Log($"[Bots] Bosses in {level}: {string.Join(", ", kinds)}.");
-            foreach (var one in kinds) Spawn(one, level, eyes, rooms, random, seed);
+            foreach (var one in kinds) waiting.Enqueue(() => Spawn(one, level, eyes, rooms, random, seed));
         }
 
+        // One squad after the other, each once the one before is whole.
+        private static readonly Queue<Action> waiting = new Queue<Action>();
         private static readonly List<Vector3> starts = new List<Vector3>();
         internal static void Spawn(RaidBots.Kind kind, string level, List<Vector3> eyes, List<Vector3> rooms, System.Random random, int seed)
         {
@@ -134,6 +136,9 @@ namespace RetubedCoop
         internal static void Tick(List<Vector3> eyes)
         {
             if (patch != null) { Hush.Tick(); GrenadeSense.Tick(); }
+            if (waiting.Count > 0 && Bots.All(b => b.Complete))
+                try { waiting.Dequeue()(); }
+                catch (Exception error) { Debug.LogError("[Bots] A squad is missing in this level: " + error); }
             if (Bots.Count == 0) return;
             if (Time.unscaledTime >= next && eyes.Count > 0)
             {
@@ -169,6 +174,7 @@ namespace RetubedCoop
         {
             foreach (var squad in Bots) squad.Dispose();
             Bots.Clear();
+            waiting.Clear();
             sleeping.Clear();
             starts.Clear();
             if (patch == null) return;

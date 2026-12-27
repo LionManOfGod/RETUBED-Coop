@@ -20,11 +20,13 @@ namespace RetubedCoop
 
         // Loot that is planned and does not lie there yet. The game loads it in the background, and in a map as big as a
         // raid's that goes on after the map is done. What came after the count was everybody's own: two of each thing.
-        private static List<object> Missing()
+        // Some comes only when a player opens the box it is in: nobody waits for that.
+        private static readonly AccessTools.FieldRef<LootPoint, bool> begun = AccessTools.FieldRefAccess<LootPoint, bool>("_hasSpawnedLoot");
+        private static List<object> Missing(bool soon = false)
         {
             var missing = new List<object>();
             foreach (var point in Object.FindObjectsByType<LootPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                foreach (var item in (IEnumerable)layout.GetValue(point))
+                if (!soon || point.autoSpawnLoot || begun(point)) foreach (var item in (IEnumerable)layout.GetValue(point))
                     if (loot.GetValue(item, null) != null && !(Transform)transform.GetValue(item)) missing.Add(item);
             return missing;
         }
@@ -32,17 +34,17 @@ namespace RetubedCoop
         // True when everything lies there, or when nothing more has come for a while.
         internal sealed class Wait
         {
-            private long since, next, begun;
+            private long since, next, start;
             private int left = -1;
             internal bool Done(long now)
             {
                 if (now < next) return false;
-                next = now + 200;
-                int still = Missing().Count;
-                if (begun == 0) begun = now;
+                next = now + 100;
+                int still = Missing(true).Count;
+                if (start == 0) start = now;
                 if (still != left) { left = still; since = now; }
-                if (still > 0 && now - since < 4000 && now - begun < 30000) return false;
-                Debug.Log($"[Loot] Waited {now - begun} ms for the loot, still missing={still}.");
+                if (still > 0 && now - since < 4000 && now - start < 30000) return false;
+                Debug.Log($"[Loot] Waited {now - start} ms for the loot, still missing={still}, in closed boxes {Missing().Count - still}.");
                 return true;
             }
         }

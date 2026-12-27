@@ -131,7 +131,7 @@ namespace RetubedCoop
                     if (near > Mathf.Max(8, goalFar * .3f)) return;
                     RaidPass($"was hunted, {near:F0} m away");
                     Only(RaidBots.Kind.Breaker);
-                    GoalNext(9, now, 90);
+                    GoalNext(9, now, 170);
                     goalFar = 0;
                     break;
                 case 9:

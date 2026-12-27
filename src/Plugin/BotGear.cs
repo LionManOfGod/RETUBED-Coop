@@ -61,6 +61,31 @@ namespace RetubedCoop
             arm.Interval = Interval(arm.Gun);
         }
 
+        // Once per game: everything that would stop the picture for a moment when the first bots come. One part for each
+        // call, while the others are still loading. True once nothing is left.
+        private static IEnumerator<bool> warming;
+        internal static bool Warm(bool guest)
+        {
+            if (warming == null) warming = Parts(guest).GetEnumerator();
+            try { return !warming.MoveNext(); }
+            // Whoever needs it later says what is wrong.
+            catch (Exception error) { Debug.LogWarning("[Bots] Could not prepare everything. " + error.Message); warming = Enumerable.Empty<bool>().GetEnumerator(); return true; }
+        }
+        private static IEnumerable<bool> Parts(bool guest)
+        {
+            // Reading the recordings from the disk.
+            VoiceBank.Refresh(); yield return true;
+            _ = Arms; yield return true;
+            _ = Big; yield return true;
+            _ = Plain; yield return true;
+            if (!guest) { RaidBots.Bombs(); yield return true; }
+            if (!GuideShirt.Worn) yield break;
+            for (int kind = 0; kind < RaidBots.Kinds; kind++)
+                for (int number = 1; number <= (kind == 0 ? RaidBots.StyleOf(kind).Most : 1); number++)
+                    if (RaidBots.StyleOf(kind).Shirt != null) { Shirt(kind, number); yield return true; }
+            Debug.Log("[Bots] Everything for the squads is ready.");
+        }
+
         private static List<Arm> arms;
         // Fully automatic player guns with a frangible round, the simplest first.
         internal static List<Arm> Arms => arms ??= Find();

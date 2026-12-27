@@ -46,7 +46,9 @@ namespace RetubedCoop
             RaidMode.IsPlayer = entity => session != null && PlayerOf(entity) != 0;
             RaidBots.Preys = RaidPreys;
             VoiceBank.Refresh();
+            LagLog.Step("list of voices");
             BotVoice.Start();
+            LagLog.Step("voice start");
             BotVoice.Spoken = SoundRelay.Speak;
             RaidBots.Share = item => { if (item) shared?.Register(item, true); };
             squad.SameSide = null;

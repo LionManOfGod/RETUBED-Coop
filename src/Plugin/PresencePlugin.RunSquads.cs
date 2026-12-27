@@ -46,6 +46,7 @@ namespace RetubedCoop
                     if (RunSquads.Here(out _) == null || !(guest && session != null) && !RunSquads.Any) { squadsOff = true; return; }
                     squadsBound = true;
                     // The screen is still black. Later this would be a hitch at the first bot.
+                    while (!BotGear.Warm(guest)) { }
                     Debug.Log($"[Bots] Knows {BotGear.Arms.Count}, {BotGear.Big.Count} and {BotGear.Plain.Count} guns.");
                     VoiceBank.Refresh();
                     BotVoice.Start();

@@ -2,6 +2,20 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.40.4, protocol 99 (2026-12-27)
+
+Two players on desktop on one PC, no headset, 45 pictures a second. Raid with seed 6; the map fingerprint was the same before and after.
+
+| Host | Before | After |
+|---|---|---|
+| Building the map | 6.2 s | 5.1 s |
+| Waiting for loot | 4.8 s | 0.6 s |
+| Longest freeze while squads arrive | 0.64 s | 0.06 s |
+
+- Closed boxes hold their loot back until they are opened. The wait counted them as missing and always ran out its 4 seconds.
+- One freeze of about 0.4 s is left at the moment the level opens.
+- Squads in a raid, in a normal level and alone: passed. The time for the Breakers to walk to distant shots is now 170 instead of 90 seconds, since a detour can be 130 m. The check that keeps a squad member off a shelf was not seen in action; a run before it had one stuck there.
+
 ## 0.40.3, protocol 99 (2026-12-27)
 
 On desktop, no headset.

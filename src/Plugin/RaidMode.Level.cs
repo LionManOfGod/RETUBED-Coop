@@ -271,9 +271,12 @@ namespace RetubedCoop
             Debug.Log("[Raid] Somebody called the last exit.");
         }
 
+        private long nextWarm;
         internal void Tick(long now)
         {
             if (map == null || !session.Playing) return;
+            // Who came last had no time for it.
+            if (guest && now >= nextWarm) nextWarm = BotGear.Warm(true) ? long.MaxValue : now + 300;
             if (!guest)
             {
                 if (unlockAt == -1) { unlockAt = now + UnlockMs; nextCall = now; }
@@ -294,8 +297,11 @@ namespace RetubedCoop
                         Singleton<SecuritySystem>.I.Alert(alarmDoors[0].transform.position);
                     }
                 }
+                LagLog.Step("raid exits");
                 Rest(now);
+                LagLog.Step("raid sleepers");
                 TickBots(now);
+                LagLog.Step("raid bots");
             }
             Sound();
         }
@@ -303,7 +309,8 @@ namespace RetubedCoop
         // Every squad is in every raid. The first ones begin where no squad of players does, the others deeper in.
         // One after another, so that nobody's picture stops for all of them at once.
         private int botsNext;
-        internal bool BotsReady => botsNext >= RaidBots.Kinds;
+        private bool AllMade => botsNext >= RaidBots.Kinds;
+        internal bool BotsReady => AllMade && Bots.All(b => b.Complete);
         private Vector3? BotStart(int number)
         {
             var starts = InOrder(map);
@@ -345,9 +352,10 @@ namespace RetubedCoop
             }
             if (botsAt != 0 && now >= botsAt)
             {
-                botsAt = BotsReady ? 0 : now + 1500;
+                if (WithBots && !BotGear.Warm(false)) return;
+                botsAt = AllMade ? 0 : now + 1500;
                 if (!WithBots || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RAID") == "rates") { botsAt = 0; return; }
-                if (BotsReady) { botsAt = 0; return; }
+                if (AllMade) { botsAt = 0; return; }
                 int number = botsNext++;
                 try
                 {

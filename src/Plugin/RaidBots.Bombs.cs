@@ -24,7 +24,7 @@ namespace RetubedCoop
         private static object Of(object owner, string name) => AccessTools.Field(owner.GetType(), name).GetValue(owner);
 
         // Whatever tears or blasts, burns long enough and does not go off at the first touch.
-        private static List<ItemDef> Bombs()
+        internal static List<ItemDef> Bombs()
         {
             if (bombs != null) return bombs;
             bombs = new List<ItemDef>();

@@ -33,6 +33,7 @@ namespace RetubedCoop
             if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PRIVATE") == "1") privateRoom = PrivateRoom.LoopbackTrial();
             Application.runInBackground = true;
             Application.targetFrameRate = 45;
+            if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HITCH") == "1") HitchTrial.Start();
         }
 
         private static int[] OwnTotals() => new[] {

@@ -818,15 +818,28 @@ namespace RetubedCoop
             {
                 if (HoldTravel?.Invoke(now) == true || ChoosingLoadout(now)) return true;
                 loading = true;
+                Loading.Start();
                 leave();
                 if (guest) Load(session.CampaignSeed.Value, true, session.CampaignOptions);
             }
-            if (reported) return true;
+            if (reported)
+            {
+                // The time until everybody is there is free.
+                if (session.Raid) BotGear.Warm(guest);
+                Doors?.Ready(guest);
+                return true;
+            }
             var facility = UnityEngine.Object.FindFirstObjectByType<Facility>();
             if (!facility || facility.State != Facility.GameState.Playing ||
-                !facility.levelGen.DoneGenerating) return true;
+                !facility.levelGen.DoneGenerating)
+            {
+                if (facility) Loading.Step("scene");
+                return true;
+            }
+            Loading.Step("map");
             if (!(lootWait ??= new FacilityLoot.Wait()).Done(now)) return true;
             lootWait = null;
+            Loading.Step("loot");
             var run = Facility.Run;
             if (run.seed != session.CampaignSeed.Value || !run.config.isMultiLevelRun)
                 throw new InvalidOperationException("Wrong campaign loaded.");
@@ -901,6 +914,7 @@ namespace RetubedCoop
             else session.ConfirmLayout(fingerprint);
             generated = facility;
             reported = true;
+            Loading.Step("counting");
             if (guest) RemoveGuestEnemies();
             return true;
         }
