@@ -137,6 +137,7 @@ $runs = foreach ($role in $roles) {
         '-screen-fullscreen','0','-screen-width','960','-screen-height','540',$(if ($env:RETUBED_BULLETS) { '-porttest-ballistics' })) { if ($value) { $info.ArgumentList.Add($value) } }
     foreach ($key in @($info.Environment.Keys)) { if ($key -like 'RETUBED_COOP_*') { [void]$info.Environment.Remove($key) } }
     if ($env:RETUBED_COOP_TRIAL_HITCH) { $info.Environment['RETUBED_COOP_TRIAL_HITCH'] = $env:RETUBED_COOP_TRIAL_HITCH }
+    if ($env:RETUBED_COOP_TRIAL_CENSUS) { $info.Environment['RETUBED_COOP_TRIAL_CENSUS'] = $env:RETUBED_COOP_TRIAL_CENSUS }
     $info.Environment['RETUBED_COOP_TRIAL_OWNSAVE'] = $role
     if ($RestLeaves) { $info.Environment['RETUBED_COOP_TRIAL_RESTLEAVE'] = $RestLeaves }
     if ($Squad) { $info.Environment['RETUBED_COOP_TRIAL_BOTS'] = $Squad }

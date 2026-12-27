@@ -264,7 +264,9 @@ namespace RetubedCoop
         private static PresencePlugin walker;
         private static void AfterVelocity(RaycastCharacterController __instance, ref Vector3 currentVelocity)
         {
-            if (walker && walker.player && __instance == walker.player.CharacterController) walker.Bump(ref currentVelocity);
+            // Alone, only the Berserker throws anybody.
+            if (walker && walker.session == null) { if (walker.thrown != Vector3.zero && Singleton<Player>.I && Singleton<Player>.I.CharacterController == __instance) currentVelocity += walker.TakeKnock(); }
+            else if (walker && walker.player && __instance == walker.player.CharacterController) walker.Bump(ref currentVelocity);
         }
 
         private void PatchBump()

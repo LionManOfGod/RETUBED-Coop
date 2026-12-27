@@ -20,6 +20,9 @@ namespace RetubedCoop
             if (rescueStep != 0) return;
             rescueStep = 1;
             RunSquads.On.Value = true;
+            // Not left to chance, whatever the settings of this test are.
+            LevelExtras.Keepers.Value = true;
+            if (CensusTrial.On) LevelExtras.Guns.Value = !CensusTrial.Vanilla;
             RunSquads.TrialOdds(100, raidTrial == "goals" ? 100 : 0);
             foreach (var flag in Rescues.Flags) FlagManager.SetFlagValue(flag, guest ? 1 : 2, true);
             RaidNeed(StillLocked() == (guest ? 5 : 0), $"{StillLocked()} are locked up in the own save");
@@ -50,7 +53,7 @@ namespace RetubedCoop
             if (rescueStep == 2)
             {
                 uint found = Present.All<TrappedNPC>().Aggregate(0u, (all, n) => all | FacilityDoors.BitOf(n));
-                RaidNeed(found == here, $"{level} has shopkeepers {found} and should have {here}");
+                RaidNeed(CensusTrial.On || found == here, $"{level} has shopkeepers {found} and should have {here}");
                 RaidPass($"found shopkeepers {found} in {level}");
                 rescueStep = 3;
                 rescueAt = now + 500;
@@ -78,7 +81,7 @@ namespace RetubedCoop
             }
             else if (rescueStep == 4)
             {
-                if (guest && (Kept() & here) != here) { RaidNeed(now < rescueAt + 20000, $"the own save has {Kept()} and misses {here}"); return; }
+                if (guest && !CensusTrial.On && (Kept() & here) != here) { RaidNeed(now < rescueAt + 20000, $"the own save has {Kept()} and misses {here}"); return; }
                 if (guest) RaidPass($"has shopkeepers {Kept()} in the own save after {level}");
                 rescueStep = 5;
                 rescueAt = now + 6000;

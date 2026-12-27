@@ -49,7 +49,7 @@ namespace RetubedCoop
             if (now < raidAt + 200000) return;
             raidStep = 3;
             if (guest) { FinishAloneTrial(); return; }
-            RaidNeed(raid.Bots.Count == RaidBots.Kinds, "squads are missing");
+            RaidNeed(raid.Bots.Count == raid.SquadsHere, "squads are missing");
             foreach (var squad in raid.Bots)
             {
                 Debug.Log($"[Bots] {squad.Squad} walked {squad.Walked:F0} m, up to {squad.Strayed:F0} m from their start.");
@@ -66,7 +66,7 @@ namespace RetubedCoop
             if (raidStep == 1)
             {
                 if (bots == null || !raid.BotsReady) { RaidNeed(now < raidAt + 20000, "no bots came"); return; }
-                RaidNeed(raid.Bots.Select(b => b.Squad).Distinct().Count() == RaidBots.Kinds && raid.Bots.Count == RaidBots.Kinds, $"{raid.Bots.Count} squads instead of all");
+                RaidNeed(raid.Bots.Select(b => b.Squad).Distinct().Count() == raid.SquadsHere && raid.Bots.Count == raid.SquadsHere, $"{raid.Bots.Count} squads instead of all");
                 Debug.Log("[Bots] Squads: " + string.Join(", ", raid.Bots.Select(b => $"{b.Members.Count} {b.Squad}")));
                 RaidNeed(bots.Members.All(b => b.Figure != null && b.Figure.Meshes > 0 && b.Figure.Hands == (b.Second != null ? 1 : 2) && (b.Second == null || b.Second.Figure?.Meshes > 0 && b.Second.Figure.Hands == 1)), "a bot has no gun or hands");
                 var spot = bots.Members[0].Body.transform.position;
@@ -174,6 +174,128 @@ namespace RetubedCoop
         private float flown;
         private static Vector3 chestSpot(RaidBots bots) => bots.Members[0].Body.body.links[2].transform.position;
 
+        private bool crewDone;
+        private float crewFast, crewHurt;
+        private int crewStage;
+        private Vector3 crewAt;
+        private float crewTime;
+        // The Berserker beats the host and then the guest, and the Sniper shoots at the host from far away.
+        private void CrewTrial(long now, RaidBots bots)
+        {
+            var brute = bots.Members[1];
+            var sniper = bots.Members[2];
+            bool Stand(Vector3 from, float least, float most, bool seen)
+            {
+                for (int i = 0; i < 300; i++)
+                {
+                    var spot = from + Quaternion.Euler(0, i * 37, 0) * Vector3.forward * (least + (most - least) * (i % 17) / 16f);
+                    if (!NavMesh.SamplePosition(spot, out var floor, 1.5f, NavMesh.AllAreas) || (floor.position - from).magnitude < least * .8f ||
+                        !NavMesh.CalculatePath(from, floor.position, NavMesh.AllAreas, stalkerWay) || stalkerWay.status != NavMeshPathStatus.PathComplete ||
+                        seen == Physics.Linecast(floor.position + Vector3.up * 1.6f, from + Vector3.up * 1.6f)) continue;
+                    player.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(from - floor.position, Vector3.up));
+                    return true;
+                }
+                return false;
+            }
+            // Both at the ends of a clear line.
+            bool Range()
+            {
+                var from = sniper.Body.transform.position;
+                for (int i = 0; i < 400; i++)
+                {
+                    var one = from + Quaternion.Euler(0, UnityEngine.Random.value * 360, 0) * Vector3.forward * UnityEngine.Random.value * 70;
+                    if (!NavMesh.SamplePosition(one, out var a, 2, NavMesh.AllAreas)) continue;
+                    var two = a.position + Quaternion.Euler(0, UnityEngine.Random.value * 360, 0) * Vector3.forward * UnityEngine.Random.Range(20, 40);
+                    if (!NavMesh.SamplePosition(two, out var b, 2, NavMesh.AllAreas) || Physics.Linecast(a.position + Vector3.up * 1.5f, b.position + Vector3.up * 1.5f) ||
+                        !NavMesh.CalculatePath(from, a.position, NavMesh.AllAreas, stalkerWay) || stalkerWay.status != NavMeshPathStatus.PathComplete) continue;
+                    sniper.Body.brain.Locomotor.nav.Warp(a.position);
+                    sniper.Body.body.Teleport(from, sniper.Body.transform.position);
+                    player.Teleport(b.position + Vector3.up * .05f, Vector3.ProjectOnPlane(a.position - b.position, Vector3.up));
+                    return true;
+                }
+                return false;
+            }
+            // The guards would shoot everybody here.
+            if (raidStep == 23 && now > raidAt + 1500) foreach (var other in Singleton<AIManager>.I.sosigs.ToArray()) if (other && other.body && !other.body.Dead && RaidBots.Of(other) == null && (other.transform.position - sniper.Body.transform.position).sqrMagnitude < 60 * 60) other.body.Die(new Footlong.Damage.DamageSummary { source = player.GetDamageSource() });
+            if (raidStep == 20)
+            {
+                foreach (var other in Singleton<AIManager>.I.sosigs.ToArray()) if (other && other.body && !other.body.Dead && RaidBots.Of(other) == null && (other.transform.position - brute.Body.transform.position).sqrMagnitude < 40 * 40) other.body.Die(new Footlong.Damage.DamageSummary { source = player.GetDamageSource() });
+                RaidNeed(bots.Members.Count == 3 && brute.Second?.Figure?.Meshes > 0 && brute.Figure.Hands == 1 && sniper.Held && brute.Body.body.wearing.Count(w => w && w.name.Contains("Headwear")) >= 2, "the crew is not complete");
+                if (!Stand(brute.Body.transform.position, 11, 18, true) && !Stand(brute.Body.transform.position, 5, 11, true) && !Stand(brute.Body.transform.position, 8, 20, false)) { RaidNeed(now < raidAt + 20000, "nowhere to meet the Berserker"); return; }
+                if (local.Phase == Life.Standing) local.Heal(local.Maximum);
+                crewHurt = 0;
+                crewAt = brute.Body.transform.position;
+                crewTime = Time.time;
+                Thrown = 0;
+                raidStep = 21;
+                raidAt = now;
+                return;
+            }
+            if (raidStep == 21 || raidStep == 22)
+            {
+                if (Time.time > crewTime + .3f)
+                {
+                    float step = (brute.Body.transform.position - crewAt).magnitude / (Time.time - crewTime);
+                    if (step < 15) crewFast = Mathf.Max(crewFast, step);
+                    crewAt = brute.Body.transform.position;
+                    crewTime = Time.time;
+                }
+                crewHurt = Mathf.Max(crewHurt, local.Maximum - local.Health);
+            }
+            if (raidStep == 21)
+            {
+                if (brute.Fury.Landed < 2 || Thrown == 0) { RaidNeed(now < raidAt + 60000, "the Berserker did not hit the host: " + brute.Fury.State + " " + bots.State); return; }
+                if (local.Phase == Life.Standing) local.Heal(local.Maximum);
+                RaidPass(FormattableString.Invariant($"was beaten by the Berserker: {brute.Fury.Landed} blows, {crewHurt:F0} health, thrown at {TrialGained:F1} m/s, he ran {crewFast:F1} m/s"));
+                RaidNeed(crewFast > 6.5f, "the Berserker is too slow");
+                // Out of his sight, and he goes to the guest.
+                var there = targets.First();
+                if (there.Value.Member.Phase == Life.Standing) there.Value.Member.Heal(there.Value.Member.Maximum);
+                crewStage = brute.Fury.Landed;
+                crewHurt = there.Value.Member.Health;
+                NavMesh.SamplePosition(there.Value.HeadPosition + Vector3.down * 1.5f, out var beside, 6, NavMesh.AllAreas);
+                var was = brute.Body.transform.position;
+                brute.Body.brain.Locomotor.nav.Warp(beside.position);
+                brute.Body.body.Teleport(was, brute.Body.transform.position);
+                raidStep = 22;
+                raidAt = now;
+            }
+            else if (raidStep == 22)
+            {
+                var one = targets.First().Value.Member;
+                if (local.Phase == Life.Standing) local.Heal(local.Maximum);
+                if (one.Health >= crewHurt || brute.Fury.Landed == crewStage) { RaidNeed(now < raidAt + 40000, "the Berserker did not hit the guest: " + brute.Fury.State); return; }
+                if (now < raidAt + 1500) return;
+                RaidPass($"saw the guest beaten: {brute.Fury.Landed - crewStage} blows, health {crewHurt:F0} to {one.Health:F0}");
+                int drops = bots.Drops;
+                brute.Body.body.Die(new Footlong.Damage.DamageSummary { source = player.GetDamageSource() });
+                crewStage = drops;
+                raidStep = 23;
+                raidAt = now;
+            }
+            else if (raidStep == 23 && now > raidAt + 1500)
+            {
+                if (bots.Drops < crewStage + 2) { RaidNeed(false, "the brass knuckles were not dropped"); return; }
+                if (local.Phase == Life.Standing) local.Heal(local.Maximum);
+                if (!Range()) { RaidNeed(now < raidAt + 60000, "nowhere to be seen by the Sniper"); return; }
+                crewStage = sniper.Scope.Shots;
+                raidStep = 24;
+                raidAt = now;
+            }
+            else if (raidStep == 24)
+            {
+                if (local.Maximum - local.Health > 1) Debug.Log($"[Bots] Trial: a shot took {local.Maximum - local.Health:F0} health.");
+                if (local.Phase == Life.Standing) local.Heal(local.Maximum);
+                if (sniper.Scope.Shots < crewStage + 3 || RaidBots.Snipes == 0) { RaidNeed(now < raidAt + 90000, $"the Sniper did not shoot, laser {BotGear.Beams} times: " + bots.State); return; }
+                RaidNeed(BotGear.Beams > 0, "no laser was shown");
+                RaidPass($"was shot at by the Sniper {sniper.Scope.Shots} times, {(sniper.Body.transform.position - player.Head.position).magnitude:F0} m away, laser {BotGear.Beams} times");
+                sniper.Body.body.Die(new Footlong.Damage.DamageSummary { source = player.GetDamageSource() });
+                crewDone = true;
+                raidStep = 10;
+                raidAt = now;
+            }
+        }
+
         // The host turns his back until he is shot at, and then looks at the Stalker.
         private float stalkerNearest = float.MaxValue;
         private NavMeshPath stalkerWay;
@@ -182,7 +304,10 @@ namespace RetubedCoop
         private void StalkerTrial(long now, RaidBots bots)
         {
             stalkerWay ??= new NavMeshPath();
+            if (raidStep >= 20) { CrewTrial(now, bots); return; }
             var one = bots.Members[0];
+            // The other two have their own turn first.
+            if (raidStep == 10 && !crewDone) { raidStep = 20; raidAt = now; return; }
             var way = Vector3.ProjectOnPlane(one.Body.body.HeadLink.transform.position - player.Head.position, Vector3.up);
             stalkerNearest = Mathf.Min(stalkerNearest, way.magnitude);
             void Turn(Vector3 to) => player.Teleport(player.transform.position, to);
@@ -301,6 +426,7 @@ namespace RetubedCoop
             }
             else if (raidStep == 3 && now > raidAt) {
                 raidStep = 4;
+                if (seen.Any(b => b.BotKind == (int)RaidBots.Kind.Stalker)) { RaidNeed(BotGear.Beams > 0 && Thrown > 0, $"no laser or no blow here: {BotGear.Beams}, {Thrown}"); RaidPass($"saw the laser {BotGear.Beams} times and was thrown {Thrown} times"); }
                 RaidNeed(woundMarks > 0, $"no wounds are shown, heard of {EnemyReplication.Gashes}");
                 RaidPass($"sees wounds: {EnemyReplication.Gashes} heard, {WoundPainter.Painted} painted, {WoundPainter.Bleeding} bleeding, {woundMarks:F0} on one body");
                 if (seen.Any(b => b.BotKind == (int)RaidBots.Kind.Stalker) || Hush.Steps > 0)

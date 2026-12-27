@@ -92,6 +92,13 @@ namespace RetubedCoop
         private static List<Arm> big;
         // The same guns with the biggest magazine there is, forty rounds or more. Several that are joined together do not count.
         internal static List<Arm> Big => big ??= Find(40, 250);
+        private static ItemDef Thing(string name) => ItemDb.GetAllItems().FirstOrDefault(i => i && i.name == name);
+        // Brass knuckles, one that says BEAT and one that says MEAT.
+        internal static bool IsFist(ItemDef item) => item && item.name.StartsWith("BrassKnuckles_", StringComparison.Ordinal);
+        private static Arm fist;
+        internal static Arm Fist => fist ??= new Arm { Gun = Thing("BrassKnuckles_Beat") ?? throw new InvalidOperationException("The game has no brass knuckles anymore.") };
+        private static ItemDef otherFist;
+        internal static ItemDef OtherFist => otherFist ? otherFist : otherFist = Thing("BrassKnuckles_Meat");
         private static List<Arm> plain;
         // Plain guns with the cheapest ordinary round there is for them, one shot at a time.
         internal static List<Arm> Plain => plain ??= FindPlain();
@@ -105,6 +112,7 @@ namespace RetubedCoop
                 ("Model37_Stakeout", "Round_12GA_1_75_No4Buck", null, new Vector2(1.1f, 2)),
                 ("HPoint380", "Round_380ACP_FMJ_95gr", "HPoint380_Magazine_8rd", new Vector2(.5f, 1.3f)),
                 ("PPC", "Round_32ACP_FMJ_71gr", "PPC_Magazine", new Vector2(.4f, 1)),
+                ("M24A2", "Round_762x51mm_FMJ_M118LR", "Magazine_M24A2", new Vector2(2, 3)),
             })
             {
                 ItemDef Named(string wanted) => all.FirstOrDefault(i => i && i.name == wanted);
@@ -169,6 +177,10 @@ namespace RetubedCoop
             internal Vector3 Grip, Muzzle;
             internal Quaternion MuzzleTurn = Quaternion.identity;
             internal int Meshes, Hands;
+            // The first hand's wrist, as seen from the thing it holds.
+            internal Pose Wrist = Pose.identity;
+            internal LineRenderer Beam;
+            internal Transform Dot;
             internal FMODUnity.EventReference Shot;
             private readonly List<IDisposable> handles = new List<IDisposable>();
             internal GameObject Open(ItemDef item)
@@ -189,6 +201,7 @@ namespace RetubedCoop
         // Who has two guns holds each with one hand.
         internal static Figure Build(ItemDef item, Transform parent, bool twin = false, bool left = false)
         {
+            if (IsFist(item)) return Knuckles(item, parent, left);
             var arm = twin ? Big.FirstOrDefault(a => a.Gun == item) : Arms.FirstOrDefault(a => a.Gun == item) ?? Plain.FirstOrDefault(a => a.Gun == item);
             if (arm == null) return null;
             var made = new Figure { Root = Child(parent, "Bot gun " + item.name), Shot = arm.Shot };
@@ -217,6 +230,68 @@ namespace RetubedCoop
             return made;
         }
 
+        private static Figure Knuckles(ItemDef item, Transform parent, bool left)
+        {
+            var made = new Figure { Root = Child(parent, "Bot fist " + item.name) };
+            var thing = made.Open(item);
+            made.Meshes = EnemyView.AddRigidMeshes(thing.transform, made.Root, shownOnly: true);
+            var points = thing.GetComponentsInChildren<GrabPoint>(true);
+            var point = points.FirstOrDefault(p => p.mainPose) ?? points.FirstOrDefault();
+            if (!point) return made;
+            made.Grip = thing.transform.InverseTransformPoint(point.transform.position);
+            made.Wrist = new Pose(made.Grip, Quaternion.identity);
+            Hold(made, thing.transform, point, left ? Hand.Left : Hand.Right);
+            return made;
+        }
+
+        // The Sniper's laser. Everybody draws it alone, from the rifle to whatever is in the way.
+        private static Material red;
+        internal static int Beams;
+        internal static void Beam(Figure figure, bool on)
+        {
+            if (!on || !figure.Root) { if (figure.Beam && figure.Beam.enabled) { figure.Beam.enabled = false; if (figure.Dot) figure.Dot.gameObject.SetActive(false); } return; }
+            if (!figure.Beam)
+            {
+                if (!red)
+                {
+                    var shader = Resources.FindObjectsOfTypeAll<Shader>().FirstOrDefault(s => s.name == "Universal Render Pipeline/Unlit" && s.isSupported);
+                    if (!shader) return;
+                    red = new Material(shader) { name = "Co-op laser" };
+                    red.SetColor("_BaseColor", new Color(4, .05f, .03f));
+                }
+                var line = figure.Beam = Child(figure.Root, "Laser").gameObject.AddComponent<LineRenderer>();
+                line.sharedMaterial = red;
+                line.useWorldSpace = true;
+                line.positionCount = 2;
+                line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                line.receiveShadows = false;
+                var dot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                dot.name = "Laser dot";
+                var solid = dot.GetComponent<Collider>();
+                solid.enabled = false;
+                Object.Destroy(solid);
+                dot.GetComponent<Renderer>().sharedMaterial = red;
+                figure.Dot = dot.transform;
+                figure.Dot.SetParent(figure.Root, false);
+            }
+            if (!figure.Beam.enabled || Beams == 0) Beams++;
+            figure.Beam.enabled = true;
+            figure.Dot.gameObject.SetActive(true);
+            var from = figure.Root.TransformPoint(figure.Muzzle);
+            var way = figure.Root.rotation * figure.MuzzleTurn * Vector3.forward;
+            float far = Physics.Raycast(from + way * .3f, way, out var hit, 120, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? hit.distance + .3f : 120;
+            var end = from + way * far;
+            figure.Beam.SetPosition(0, from);
+            figure.Beam.SetPosition(1, end);
+            // Thicker where it is far from the eye, or nobody would see it over there.
+            var eye = Camera.main ? Camera.main.transform.position : from;
+            float Wide(Vector3 at) => Mathf.Clamp((at - eye).magnitude * .0012f, .003f, .05f);
+            figure.Beam.startWidth = Wide(from);
+            figure.Beam.endWidth = Wide(end);
+            figure.Dot.position = end;
+            figure.Dot.localScale = Vector3.one * Wide(end) * 5;
+        }
+
         private static Gloves gloves;
         internal static Gloves PlainGloves()
         {
@@ -236,6 +311,7 @@ namespace RetubedCoop
             Vector3 At(int i) => made.Root.TransformPoint(gun.InverseTransformPoint(point.transform.TransformPoint(pose.bonePositions[i])));
             joints[1].SetPositionAndRotation(At(1), made.Root.rotation * Quaternion.Inverse(gun.rotation) * point.transform.rotation * pose.boneRotations[1]);
             for (int i = 2; i < joints.Length && i < pose.boneRotations.Length; i++) if (joints[i]) joints[i].localRotation = pose.boneRotations[i];
+            if (made.Hands == 0) made.Wrist = new Pose(made.Root.InverseTransformPoint(joints[1].position), Quaternion.Inverse(made.Root.rotation) * joints[1].rotation);
             made.Hands++;
         }
 

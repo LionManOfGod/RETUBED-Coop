@@ -12,7 +12,7 @@ namespace RetubedCoop
 
         internal static void Bind(ConfigFile file)
         {
-            Guns = file.Bind("Levels", "Better guns at the exits", false, "Every exit room has a gun, one tier better than the game's. In a room the host's setting counts.");
+            Guns = file.Bind("Levels", "Better guns at the exits", false, "Every exit room has a gun, at least one tier better than usual, and better things beside it. In a room the host's setting counts.");
             Keepers = file.Bind("Levels", "Shopkeepers always there", false, "A locked-up shopkeeper that somebody still needs is in their own level every time, not by chance. In a room the host's setting counts. Raids have them either way.");
         }
     }

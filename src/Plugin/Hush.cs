@@ -118,7 +118,12 @@ namespace RetubedCoop
             foreach (var door in quiet.Where(q => q.Key.IsNotOpen && q.Key.IsFullyClosed && Time.time > q.Value + Least).Select(q => q.Key).ToArray()) Set(door, false);
         }
 
-        private static void Walks(SosigLocomotor __instance) => sneaking = RaidBots.Of(__instance.sosig)?.Sneaks == true;
+        private static void Walks(SosigLocomotor __instance)
+        {
+            var bot = RaidBots.Of(__instance.sosig);
+            sneaking = bot?.Sneaks == true;
+            RaidBots.Hurry(bot, __instance);
+        }
         private static void Walked() => sneaking = false;
 
         private static void Pressed(DoorControlButton __instance)

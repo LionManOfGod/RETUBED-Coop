@@ -403,6 +403,7 @@ namespace RetubedCoop
                 }
             }
             flash.enabled = Time.unscaledTime < flashEnd;
+            if (Figure != null) BotGear.Beam(Figure, state.Aims && !state.Dead);
             dead = state.Dead;
         }
 

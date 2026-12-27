@@ -34,13 +34,15 @@ namespace RetubedCoop
             On = file.Bind("Bosses", "Bosses in normal levels", false, "Whether the squads from the raids are in normal levels at all, when you host or play alone. Raids have them either way.");
             for (int i = 0; i < Bosses.Length; i++)
                 Chances[i] = file.Bind("Bosses", $"Level {i + 1} {Bosses[i].Name}", 100, new ConfigDescription($"How often, in percent, the {Bosses[i].Name} are in level {i + 1} of a run. In a room the host's setting counts.", range));
-            Others = file.Bind("Bosses", "Additional bosses per level", 20, new ConfigDescription("Each squad that is not in the level yet gets this chance, in percent, to be there as well. All five can be. In a room the host's setting counts.", range));
+            Others = file.Bind("Bosses", "Additional squads", 100, new ConfigDescription("How often other squads come along, in percent of the usual. At 100 each one's chance is 10 percent on level 1 and 30 percent on level 5. The Wardens and the Stalker, who comes without his crew, start on level 3, and the Breakers stay in the Habs. In a room the host's setting counts.", range));
         }
 
+        private static bool TrialAll;
         internal static void TrialOdds(int own, int others)
         {
             foreach (var chance in Chances) chance.Value = own;
             Others.Value = others;
+            TrialAll = others >= 100;
         }
         internal static readonly List<RaidBots> Bots = new List<RaidBots>();
         private static readonly HashSet<GameObject> sleeping = new HashSet<GameObject>();
@@ -68,7 +70,29 @@ namespace RetubedCoop
             var run = Facility.Run;
             if (usual == null || run.bakedCampaign == null || run.bakedCampaign.Length == 0 || run.config.isMultiLevelRun == false) return usual;
             int number = run.bakedCampaign.Take(run.currentStage.biome).Sum(b => b.levels.Length) + run.currentStage.stage;
-            return number >= 0 && number < Bosses.Length ? Bosses[number].Kind : usual;
+            if (number < 0 || number >= Bosses.Length) return usual;
+            // The Breakers live in the Habs. Whoever would be there takes their level.
+            if (usual == RaidBots.Kind.Breaker) return usual;
+            if (Bosses[number].Kind != RaidBots.Kind.Breaker) return Bosses[number].Kind;
+            var levels = run.bakedCampaign.SelectMany(b => b.levels).ToList();
+            int habs = levels.FindIndex(l => l.GetLevel()?.displayName == "Habs");
+            return habs >= 0 && habs < Bosses.Length ? Bosses[habs].Kind : usual;
+        }
+
+        // From 1 to 5. A map on its own counts as its usual level.
+        private static int Number(string level)
+        {
+            var run = Facility.Run;
+            int number = run.bakedCampaign == null || run.bakedCampaign.Length == 0 || run.config.isMultiLevelRun == false ? Array.FindIndex(Bosses, b => b.Kind == Of(level)) :
+                run.bakedCampaign.Take(run.currentStage.biome).Sum(b => b.levels.Length) + run.currentStage.stage;
+            return Mathf.Clamp(number + 1, 1, Bosses.Length);
+        }
+
+        // Percent, for a squad that is not this level's own.
+        internal static int Odds(RaidBots.Kind kind, int number)
+        {
+            if (kind == RaidBots.Kind.Breaker || number < 3 && kind != RaidBots.Kind.Timmy && kind != RaidBots.Kind.Magpie) return 0;
+            return Mathf.Min(100, (5 + 5 * number) * Others.Value / 100);
         }
 
         internal static void Spawn(Facility facility, bool alone, List<Vector3> eyes)
@@ -81,7 +105,7 @@ namespace RetubedCoop
             if (On.Value && random.Next(100) < Chances[Array.FindIndex(Bosses, b => b.Kind == kind)].Value) kinds.Add(kind);
             // Everybody who is not there yet rolls once, each with their own luck. All of them can be.
             foreach (var other in Enumerable.Range(0, RaidBots.Kinds).Select(k => (RaidBots.Kind)k).Where(k => !kinds.Contains(k)).OrderBy(_ => random.Next()).ToArray())
-                if (On.Value && random.Next(100) < Others.Value) kinds.Add(other);
+                if (On.Value && (TrialAll || random.Next(100) < Odds(other, Number(level)))) kinds.Add(other);
             if (kinds.Count == 0) { Debug.Log($"[Bots] No squad in {level} this time."); return; }
             var rooms = facility.levelGen.level.layout.rooms.Where(r => r.instance && !Closed(r.instance)).Select(r => r.instance.transform.position).ToList();
             if (alone)
@@ -94,13 +118,13 @@ namespace RetubedCoop
                 Mercy.Start(patch);
             }
             Debug.Log($"[Bots] Bosses in {level}: {string.Join(", ", kinds)}.");
-            foreach (var one in kinds) waiting.Enqueue(() => Spawn(one, level, eyes, rooms, random, seed));
+            foreach (var one in kinds) waiting.Enqueue(() => Spawn(one, level, eyes, rooms, random, seed, one == kind || TrialAll ? 9 : 1));
         }
 
         // One squad after the other, each once the one before is whole.
         private static readonly Queue<Action> waiting = new Queue<Action>();
         private static readonly List<Vector3> starts = new List<Vector3>();
-        internal static void Spawn(RaidBots.Kind kind, string level, List<Vector3> eyes, List<Vector3> rooms, System.Random random, int seed)
+        internal static void Spawn(RaidBots.Kind kind, string level, List<Vector3> eyes, List<Vector3> rooms, System.Random random, int seed, int members = 9)
         {
             var path = new NavMeshPath();
             Vector3? start = null, spare = null;
@@ -123,7 +147,7 @@ namespace RetubedCoop
             }
             if (start == null && most > 25) start = spare;
             if (start == null) { Debug.LogWarning($"[Bots] Nowhere to start in {level}."); return; }
-            var squad = new RaidBots(kind, Bots.Count, start.Value, rooms, seed);
+            var squad = new RaidBots(kind, Bots.Count, start.Value, rooms, seed, kind == RaidBots.Kind.Stalker ? members : 9);
             Bots.Add(squad);
             starts.Add(squad.Start);
             Debug.Log($"[Bots] {kind} in {level}, {eyes.Min(e => (e - squad.Start).magnitude):F0} m away.");

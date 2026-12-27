@@ -11,7 +11,7 @@ using Math = System.Math;
 
 namespace RetubedCoop
 {
-    // Every exit room has a gun, and its guns are one tier better than what the game rolled there.
+    // Every exit room has a gun, and its guns are one or two tiers better than what was rolled there. The rest comes from the next level's list.
     // Everybody in a room builds the level from the same seed, so everybody gets the same one.
     internal static class ExitLoot
     {
@@ -82,8 +82,21 @@ namespace RetubedCoop
         }
 
         // The game fills what it chose right after this.
-        private static void Wait(bool __state, FacilityLootTableDef.LootTableEntry __result) =>
+        private static void Wait(FacilityLootTableDef __instance, System.Random __1, bool __state, ref FacilityLootTableDef.LootTableEntry __result)
+        {
             waiting = __state && __result != null && (__result.LootClass & LootClass.Firearm) != 0;
+            // Guns and what they shoot have their own way to get better.
+            if (!__state || waiting || __result == null || (__result.LootClass & LootClass.Ammunition) != 0 || Better(__instance) is not { } table) return;
+            if (table.GetLootEntry(__result.LootClass, __1) is { Loot: not null } other) __result = other;
+        }
+
+        private static readonly string[] levels = { "FLT_Level1", "FLT_Level2", "FLT_Level3_v2", "FLT_Level4_v2", "FLT_Level5_v2" };
+        private static FacilityLootTableDef Better(FacilityLootTableDef table)
+        {
+            int at = Array.IndexOf(levels, table.name);
+            return at >= 0 && at + 1 < levels.Length && ExternalReference<FacilityLootTableDef>.TryCreate("extref://footlong.base/FacilityLootTable/" + levels[at + 1], out var next) &&
+                next.TryGetAsset(out var found) ? found : null;
+        }
 
         private static void Rolled(LootPatternDef __instance, LootGenerationContext __0)
         {
@@ -121,14 +134,16 @@ namespace RetubedCoop
             if (tier == 0 || tier >= Best) return false;
             gear ??= new RaidLoot();
             var better = new LootGenerationContext(context.Random.Next()) { MaterialBudgetTotal = 1000000, MaterialBudgetTarget = 1000000 };
-            if (!gear.Generate(better, false, tier + 1)) return false;
+            // One time in three it is two tiers.
+            int up = Math.Min(Best, tier + (better.Random.Next(3) == 0 ? 2 : 1));
+            if (!gear.Generate(better, false, up)) return false;
             var found = better.GeneratedLoot.ToList();
             int cost = loot.Sum(l => l.MaterialCost);
             foreach (var item in found) item.MaterialCost = 0;
             found[0].MaterialCost = cost;
             loot.Clear();
             loot.AddRange(found);
-            if (HitGuess.Told) Debug.Log($"[Exit] {gun.name} of tier {tier} became {found[0].ItemDef.name} of tier {tier + 1}, with {string.Join(", ", found.Skip(1).Select(l => l.ItemDef.name + " " + l.FillRound?.Item.name + " " + l.FillRoundCount))}.");
+            if (HitGuess.Told) Debug.Log($"[Exit] {gun.name} of tier {tier} became {found[0].ItemDef.name} of tier {up}, with {string.Join(", ", found.Skip(1).Select(l => l.ItemDef.name + " " + l.FillRound?.Item.name + " " + l.FillRoundCount))}.");
             return true;
         }
     }

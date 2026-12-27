@@ -50,7 +50,7 @@ mods load as usual.
   one tier better than the game would put there. The host's setting counts.
 - **Bosses** (off at first) — Turn them on in the options, on the **Bosses** page. Then the squads from the raids walk around in normal levels, also when you play without a room.
   Level 1: Timmies. Level 2: Magpies. Level 3: Wardens. Level 4: Breakers. Level 5: the Stalker. Each has a slider, 100% unless changed.
-  **Additional bosses per level** gives every squad that is not there yet a chance too, 20% unless changed. With luck all five are in one level.
+  **Additional squads** sets how often others come along: at 100, the usual, each has a chance of 10% on level 1 up to 30% on level 5. Wardens and the Stalker, then without his crew, start on level 3. The Breakers stay in the Habs.
   They fight you, the guards, the infected and each other, and leave shopkeepers alone.
   The host's setting counts. The daily run stays without them.
 - **Hosting alone** — You can start a level with your room open and nobody in it.
@@ -139,11 +139,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.40.4 uses network protocol 99.
+Version 0.40.5 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.40.4. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.40.5. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -1403,7 +1403,9 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
   - *Wardens*: three. Slow, quiet, short aimed bursts. They guard a place, and hunt whoever they spot.
   - *Breakers*: three. Straight through the door together. They run toward gunfire up to 85 m away.
   - *Magpies*: two. Nervous, and hard to pin down. They steal valuables and leave with them. Kill them and they drop it all.
-  - *Stalker*: alone. Follows whoever is alone or badly hurt, out of sight, strikes from behind, and runs when you look at it, shooting back as it goes.
+  - *Berserker*, with the Stalker: brass knuckles, helmet and face shield. Charges at 7.5 m/s and punches as he runs, 25 damage a blow, and throws you back. Leg shots break the charge.
+  - *Sniper*, with the Stalker: an M24 from far away. A red laser warns about a second before each shot.
+  - *Stalker*: Follows whoever is alone or badly hurt, out of sight, strikes from behind, and runs when you look at it, shooting back as it goes.
     Its steps and the doors it opens make no sound.
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
   Which facilities a raid has is random. The Habs have none.

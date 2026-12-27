@@ -144,6 +144,8 @@ namespace RetubedCoop
 
         private void PatchBlows()
         {
+            RaidBots.Beat = Beaten;
+            bumping.Patch(AccessTools.Method(typeof(DamageCalculator), nameof(DamageCalculator.CalculateBallisticPlayerDamage)), postfix: new HarmonyMethod(typeof(RaidBots), nameof(RaidBots.Sniped)));
             HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(PresencePlugin), name);
             bumping.Patch(AccessTools.Method(typeof(Player), "Update_Vignette"), postfix: Hook(nameof(AfterVignette)));
             bumping.Patch(AccessTools.Method(typeof(PlayerHitbox), nameof(PlayerHitbox.MeleeHit)), postfix: Hook(nameof(AfterMelee)));
@@ -252,6 +254,12 @@ namespace RetubedCoop
                 return;
             }
             if (appliedPhase != Life.Standing || !player || !player.Head) return;
+            if (knock.Kind == KnockKind.Throw)
+            {
+                Throw(player, new Vector3(knock.Ix, knock.Iy, knock.Iz) / LimbMass);
+                Thud(player.Head.position + new Vector3(knock.X, knock.Y, knock.Z), knock.Strength, knock.Sound);
+                return;
+            }
             // The blow after the one that woke them does not put them down again.
             if (knock.Kind == KnockKind.Player && clock.ElapsedMilliseconds - wokeAt < 1500) return;
             if (knock.Kind == KnockKind.Shove)
@@ -276,6 +284,43 @@ namespace RetubedCoop
             markWay = new Vector3(knock.Ix, knock.Iy, knock.Iz);
             try { box.MeleeHit(new DamageSummary { amount = knock.Damage, collider = box.Collider, position = at, source = source }); }
             finally { markStyle = null; }
+        }
+
+        // Off their feet and away, however fast they already go that way.
+        internal static int Thrown;
+        private void Throw(Player one, Vector3 push)
+        {
+            push = Vector3.ClampMagnitude(push, 12);
+            var walks = one.CharacterController;
+            float already = Vector3.Dot(walks.Velocity + thrown, push.normalized);
+            thrown += push.normalized * Mathf.Max(0, push.magnitude - Mathf.Max(0, already));
+            walks.Motor.ForceUnground(.1f);
+            Thrown++;
+            Debug.Log($"[Knock] The Berserker throws this player at {push.magnitude:F1} m/s.");
+        }
+
+        // Host or alone: the Berserker's fist landed on this player. The game's difficulty does not change it.
+        private static void Beaten(ulong id, Sosig by, Vector3 at, Vector3 push)
+        {
+            var one = Singleton<Player>.I;
+            if (!walker || !one || !one.Head) return;
+            var source = by.GetDamageSource();
+            source.weaponName = "Brass Knuckles";
+            var hit = new DamageSummary { amount = RaidBots.FistDamage / Mathf.Max(.01f, RemoteTarget.NativeScale), position = at, direction = push, source = source };
+            if (walker.session == null || id == walker.session.LocalId)
+            {
+                var box = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxTorso").GetValue(one);
+                hit.collider = box.Collider;
+                box.MeleeHit(hit);
+                walker.Throw(one, push);
+                Thud(at, 60, 3);
+                return;
+            }
+            if (!walker.targets.TryGetValue(id, out var target) || !target.TorsoBox) return;
+            hit.collider = target.TorsoBox.Collider;
+            target.TorsoBox.ReceiveMelee(hit);
+            walker.session.PublishKnock(Describe(id, KnockKind.Throw, at - target.HeadPosition, push * LimbMass, 60, 0, 3));
+            Thud(at, 60, 3);
         }
 
         private void Apply(Knock knock, bool enemy)

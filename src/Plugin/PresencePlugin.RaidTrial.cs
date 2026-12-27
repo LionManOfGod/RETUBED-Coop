@@ -23,6 +23,7 @@ namespace RetubedCoop
         private int raidFrames;
         private void UpdateRaidTrial(long now)
         {
+            if (CensusTrial.On && !guest && session.Playing) CensusTrial.Tick(campaign?.Raid);
             if (raidTrial == "runs") { UpdateRunTrial(now); return; }
             if (raidTrial == "solo") return;
             if (raidTrial == "sounds") { UpdateSoundTrial(now); return; }

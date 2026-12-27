@@ -65,7 +65,8 @@ namespace RetubedCoop
             AlarmPart = deep[random.Next(deep.Length)];
             // Its creator forgets the room once the level stands.
             AlarmRoom = RaidMap.EndRoom(AlarmPart);
-            BossPart = map.Parts[random.Next(map.Parts.Length)];
+            // The boss is where the best loot is.
+            BossPart = deep[random.Next(deep.Length)];
             PlaceCaptives(whole, seed);
         }
 
@@ -155,12 +156,41 @@ namespace RetubedCoop
             Debug.Log($"[Raid] The boss walks through {BossPart.Name}.");
         }
 
+        // The first section always has a few simple guns, so nobody is long without one.
+        private const int Basics = 4;
+        private int basics;
+        private void StockBasics(RaidMap.Part part)
+        {
+            var random = new System.Random(unchecked(Facility.Run.seed + 7411 * (part.Index + 1)));
+            var section = map.Parts.Where(p => p.Tier == 0).ToArray();
+            int behind = section.Count(p => p.Index > part.Index), wanted = Mathf.CeilToInt(Basics / (float)section.Length);
+            // The last piece makes up for the others.
+            int goal = behind == 0 ? Basics : Mathf.Min(Basics, basics + wanted);
+            var rooms = part.Plan.rooms.Where(r => r.instance && r != HiddenRoom && r != BossRoom && !IsCaptive(r)).OrderBy(_ => random.Next()).ToArray();
+            // One in each room first.
+            for (int round = 0; round < 3 && basics < goal; round++)
+                foreach (var room in rooms)
+                {
+                    if (basics >= goal) break;
+                    var points = room.instance.GetComponentsInChildren<LootPoint>().Where(p => p.Type == LootPointType.Loot && (p.lootClass == LootClass.Any || (p.lootClass & (LootClass.Firearm | LootClass.Weapon)) != 0)).OrderBy(_ => random.Next()).ToArray();
+                    if (points.Length == 0) continue;
+                    var context = new LootGenerationContext(random.Next()) { MaterialBudgetTotal = 100000, MaterialBudgetTarget = 1200 };
+                    if (!loot.Generate(context, false, 1 + random.Next(2))) continue;
+                    var gun = context.GeneratedLoot[0];
+                    if (!points.Any(p => p.TryAddLootItem(gun))) continue;
+                    foreach (var item in context.GeneratedLoot.Skip(1)) if (points.Any(p => p.TryAddLootItem(item))) { }
+                    basics++;
+                }
+            Debug.Log($"[Raid] {basics} simple guns in the first section so far, after {part.Name}.");
+        }
+
         // One room in each section rolls a tier higher and is guarded.
         private readonly List<RoomPlan> hot = new List<RoomPlan>();
         private static void StockHotRoom(GeneratedLevel __0)
         {
             var raid = Current;
             var part = raid?.map?.Filling;
+            if (part != null && part.Tier == 0) raid.StockBasics(part);
             if (part == null || part.Lane != (Facility.Run.seed >> 4 & 0xff) % raid.map.Parts.Count(p => p.Tier == part.Tier) + raid.map.Parts.Where(p => p.Tier == part.Tier).Min(p => p.Lane) ||
                 raid.hot.Any(r => raid.map.At(r.position)?.Tier == part.Tier)) return;
             var random = new System.Random(unchecked(Facility.Run.seed + 977 * part.Tier));
@@ -234,6 +264,7 @@ namespace RetubedCoop
             return picture;
         }
 
+        internal RaidMap TrialMap => map;
         // Each section calls its own people.
         private int alarmSection = -1;
         private object usualPool;
@@ -310,17 +341,25 @@ namespace RetubedCoop
         // One after another, so that nobody's picture stops for all of them at once.
         private int botsNext;
         private bool AllMade => botsNext >= RaidBots.Kinds;
+        // The Breakers are only where the Habs are.
+        internal int SquadsHere => RaidBots.Kinds - (map.Parts.Any(p => p.Level.displayName == "Habs") ? 0 : 1);
+        private RaidMap.Part[] Home(RaidBots.Kind kind) => kind == RaidBots.Kind.Breaker ? map.Parts.Where(p => p.Level.displayName == "Habs").ToArray() :
+            map.Parts.Where(p => p.Tier == (kind == RaidBots.Kind.Timmy || kind == RaidBots.Kind.Magpie ? 0 : Mathf.Min(1, map.Parts.Max(o => o.Tier)))).ToArray();
+
         internal bool BotsReady => AllMade && Bots.All(b => b.Complete);
-        private Vector3? BotStart(int number)
+        private Vector3? BotStart(int number, RaidBots.Kind kind)
         {
             var starts = InOrder(map);
             var taken = session.Raiders.Select(id => StartOf(System.Math.Max(1, session.SquadOf(id)), Facility.Run.seed, starts.Length)).ToArray();
             var free = Enumerable.Range(0, starts.Length).Where(i => !taken.Contains(i)).ToArray();
-            if (number < free.Length) return starts[free[number]].transform.position;
+            var home = Home(kind);
+            // The easy squads begin where players could have, one squad for each such place.
+            if (home.Any(p => p.Tier == 0) && kind != RaidBots.Kind.Breaker)
+                foreach (int i in free) if (!Bots.Any(b => (b.Start - starts[i].transform.position).sqrMagnitude < 12 * 12)) return starts[i].transform.position;
             var random = new System.Random(unchecked(Facility.Run.seed ^ 0x57414954 + number * 7919));
             var path = new UnityEngine.AI.NavMeshPath();
             Vector3? spare = null;
-            var rooms = BotRooms().OrderBy(_ => random.Next()).ToArray();
+            var rooms = BotRooms(home).OrderBy(_ => random.Next()).ToArray();
             // A small map may have no room that far from everybody. Then a little closer will do.
             foreach (var (apart, room) in new[] { 25f, 12f }.SelectMany(a => rooms.Select(r => (a, r))))
             {
@@ -335,7 +374,7 @@ namespace RetubedCoop
             }
             return spare;
         }
-        private IEnumerable<Vector3> BotRooms() => map.Parts.SelectMany(p => p.Plan.rooms)
+        private IEnumerable<Vector3> BotRooms(RaidMap.Part[] parts = null) => (parts ?? map.Parts).SelectMany(p => p.Plan.rooms)
             .Where(r => r.instance && r != HiddenRoom && r != BossRoom && r != AlarmRoom && !IsCaptive(r)).Select(r => r.instance.transform.position);
 
         internal readonly List<RaidBots> Bots = new List<RaidBots>();
@@ -360,7 +399,13 @@ namespace RetubedCoop
                 try
                 {
                     var kind = RaidBots.Drawn(Facility.Run.seed)[number];
-                    if (BotStart(number) is { } start) Bots.Add(new RaidBots(kind, number, start, BotRooms(), Facility.Run.seed));
+                    // Breakers walk about in the Habs. The others go where they like.
+                    if (kind == RaidBots.Kind.Breaker && Home(kind).Length == 0) Debug.Log("[Bots] No Habs in this raid, so no Breakers.");
+                    else if (BotStart(number, kind) is { } start)
+                    {
+                        Bots.Add(new RaidBots(kind, number, start, BotRooms(kind == RaidBots.Kind.Breaker ? Home(kind) : null), Facility.Run.seed));
+                        Debug.Log($"[Raid] The {kind} squad starts in {map.At(LevelLayoutUtils.WorldPosToGridCoord(start, map.CellSize))?.Name}.");
+                    }
                     else Debug.LogWarning($"[Bots] Nowhere for the {kind} squad to start.");
                 }
                 // A raid works without them.

@@ -18,11 +18,13 @@ namespace RetubedCoop
         internal sealed class Style
         {
             internal string Name, Shirt;
+            // For a squad whose members have names of their own.
+            internal string[] Names;
             internal int Least, Most;
             // Seconds at a closed door, and between two who go in.
             internal float Door, Gap;
             internal bool Quiet, Skittish;
-            // Nobody hears his steps or the doors he opens.
+            // Nobody hears the first one's steps or the doors he opens.
             internal bool Silent;
             // One for each member.
             internal Temper[] Each;
@@ -47,6 +49,10 @@ namespace RetubedCoop
             internal bool Bomber;
             // Big guns, one in each hand.
             internal bool Twin;
+            // Has no gun, only brass knuckles.
+            internal bool Fists;
+            // One slow shot at a time, from far away.
+            internal bool Scoped;
             internal Temper(int alacrity, int brawn, int perception, int reflex, int aim, int grit, int nerve, float shaking, int least, int most, float shortest, float longest, float roam, float fear)
             {
                 Alacrity = alacrity; Brawn = brawn; Perception = perception; Reflex = reflex; Aim = aim; Grit = grit; Nerve = nerve;
@@ -118,18 +124,27 @@ namespace RetubedCoop
                     new Temper(8, 2, 6, 7, 3, 2, 1, 2.8f, 6, 14, .3f, .9f, 4, 7)
                         { Guns = new[] { "Vz61Skorpion", "SterlingMk7" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", "SosigBackpack_FoodBag" } },
                 } },
-            new Style { Name = "Stalker", Shirt = "", Least = 1, Most = 1, Door = .3f, Gap = .3f,
+            new Style { Name = "Stalker", Names = new[] { "Stalker", "Berserker", "Sniper" }, Shirt = "", Least = 3, Most = 3, Door = .3f, Gap = .3f,
                 Quiet = true, Silent = true,
                 Each = new[]
                 {
                     // Quiet, quick and patient. He hears and sees you first, but he cannot take much.
                     new Temper(8, 5, 9, 8, 8, 3, 6, .7f, 3, 6, .3f, .6f, .6f, 0)
                         { Guns = new[] { "Vz61Skorpion", "Vz68Skorpion", "SterlingMk5" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", "SosigBackpack_RifleBagShort" } },
+                    // Loud, fast and hard to stop. The best helmet and face shield there are.
+                    new Temper(10, 10, 6, 9, 1, 10, 10, 0, 1, 1, 1, 1, 0, 0)
+                        { Fists = true, Guns = new[] { "BrassKnuckles_Beat" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigHeadwear_FaceShield" } },
+                    // Patient. Sees everything far away, and is helpless when somebody stands next to him.
+                    new Temper(6, 3, 10, 5, 10, 3, 5, 0, 1, 1, 3, 5, 0, 0)
+                        { Scoped = true, Guns = new[] { "M24A2" }, Wears = new[] { "SosigHeadwear_BaseballCap_Green", "SosigBackpack_RifleBagLong" } },
                 } },
         };
         internal static Style StyleOf(int kind) => styles[kind];
-        internal static bool HasTwo(int kind, int number) => styles[kind].Each[Mathf.Clamp(number, 1, styles[kind].Each.Length) - 1].Twin;
-        internal static string NameOf(int kind, int number) => "Bot " + styles[kind].Name + (styles[kind].Most > 1 ? " " + number : "");
+        internal static bool HasTwo(int kind, int number) => TemperOf(kind, number) is { } one && (one.Twin || one.Fists);
+        internal static Temper TemperOf(int kind, int number) => styles[kind].Each[Mathf.Clamp(number, 1, styles[kind].Each.Length) - 1];
+        // Only the first one sneaks.
+        internal static bool Silent(int kind, int number) => styles[kind].Silent && number == 1;
+        internal static string NameOf(int kind, int number) => "Bot " + (styles[kind].Names is { } own ? own[Mathf.Clamp(number, 1, own.Length) - 1] : styles[kind].Name + (styles[kind].Most > 1 ? " " + number : ""));
 
         // The order in which the squads get their places in a raid, by the raid's number.
         internal static Kind[] Drawn(int seed)

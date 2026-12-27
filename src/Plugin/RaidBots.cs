@@ -20,7 +20,7 @@ namespace RetubedCoop
         private readonly AIManager.Team Team;
         internal readonly Kind Squad;
         private readonly Style style;
-        private string They => style.Most > 1 ? "The " + style.Name.Replace("my", "mie") + "s" : "The " + style.Name;
+        private string They => style.Names == null ? "The " + style.Name.Replace("my", "mie") + "s" : "The " + style.Name + (due > 1 ? " and his crew" : "");
 
         // A hand, its gun and what became of it.
         internal sealed class Grip
@@ -49,7 +49,10 @@ namespace RetubedCoop
             internal float ErrandUntil, WantsUntil;
             internal Find Wants;
             internal readonly List<(ItemDef Def, int Seed)> Loot = new List<(ItemDef, int)>();
-            internal uint GunId;
+            internal uint GunId, SpareId;
+            internal Fury Fury;
+            internal Scope Scope;
+            internal SosigLinkStatsProfile LinkStats;
             internal bool Gone;
             internal readonly float[] Marks = new float[8];
             internal RaidBots Mates;
@@ -61,7 +64,7 @@ namespace RetubedCoop
             internal SosigStatsProfile Stats;
             internal bool Alive => Body && !Body.Dead;
             internal string Name => NameOf(KindNumber, Number);
-            internal bool Sneaks => styles[KindNumber].Silent;
+            internal bool Sneaks => RaidBots.Silent(KindNumber, Number);
             // Number in the squad, then who was hurt lately, one bit for each squad.
             internal uint Look
             {
@@ -69,6 +72,7 @@ namespace RetubedCoop
                 {
                     uint look = (uint)(Number | KindNumber << 4);
                     for (int i = 0; i < Marks.Length; i++) if (Time.timeSinceLevelLoad < Marks[i]) look |= 1u << (8 + i);
+                    if (Scope != null && Scope.Laser) look |= 1u << 16;
                     return look;
                 }
             }
@@ -131,7 +135,7 @@ namespace RetubedCoop
 
         internal string State => $"{step} walked={Walked:F0} strayed={Strayed:F0} breached={Breached} rooms={Rooms} drops={Drops} regrabs={Regrabs} " + string.Join(" ", Members.Select(m =>
             m.Alive ? $"{m.Number}:{(m.Body.isActiveAndEnabled ? m.Body.brain.CurrentBehavior?.GetType().Name.Replace("SosigBehavior", "") : "asleep")}" +
-            $"@{m.Body.transform.position:F0} scares={m.Mind.Scares} back={m.Mind.Covered} reloads={m.Mind.Reloads} rounds={(m.Held && m.Held.Gun ? m.Held.Gun.RoundsLeft : -1)}" : $"{m.Number}:dead"));
+            $"@{m.Body.transform.position:F0} scares={m.Mind.Scares} back={m.Mind.Covered} {(m.Scope == null ? "" : m.Scope.Why + " ")}reloads={m.Mind.Reloads} rounds={(m.Held && m.Held.Gun ? m.Held.Gun.RoundsLeft : -1)}" : $"{m.Number}:dead"));
 
         // The same for every squad of a level.
         private static NavMeshLinkExtension[] links = Array.Empty<NavMeshLinkExtension>();
@@ -140,7 +144,7 @@ namespace RetubedCoop
         private int due;
         internal bool Complete => due <= Members.Count;
         internal readonly Vector3 Start;
-        internal RaidBots(Kind kind, int place, Vector3 start, IEnumerable<Vector3> rooms, int seed)
+        internal RaidBots(Kind kind, int place, Vector3 start, IEnumerable<Vector3> rooms, int seed, int most = 9)
         {
             Squad = kind;
             style = styles[(int)kind];
@@ -172,7 +176,7 @@ namespace RetubedCoop
             LagLog.Step("squad: doors");
             Hire();
             LagLog.Step("squad: hire");
-            due = random.Next(style.Least, style.Most + 1);
+            due = Mathf.Min(most, random.Next(style.Least, style.Most + 1));
             squad = new AIManager.SosigSquad { autoAssignNewLeader = true };
             int guns = BotGear.Arms.Count;
             LagLog.Step("squad: list of guns");
@@ -191,7 +195,8 @@ namespace RetubedCoop
                 at = NavMesh.SamplePosition(at, out var floor, 3, NavMesh.AllAreas) && NavMesh.CalculatePath(Start, floor.position, NavMesh.AllAreas, path) &&
                     path.status == NavMeshPathStatus.PathComplete ? floor.position : Start;
                 bool twin = style.Each[i - 1].Twin;
-                var arms = (twin ? BotGear.Big : BotGear.Arms.Concat(BotGear.Plain)).Where(a => style.Each[i - 1].Guns.Contains(a.Gun.name)).ToArray();
+                bool fists = style.Each[i - 1].Fists;
+                var arms = fists ? new[] { BotGear.Fist } : (twin ? BotGear.Big : BotGear.Arms.Concat(BotGear.Plain)).Where(a => style.Each[i - 1].Guns.Contains(a.Gun.name)).ToArray();
                 if (arms.Length == 0) arms = BotGear.Arms.Take(8).ToArray();
                 Members.Add(Spawn(i, at, arms[random.Next(arms.Length)]));
             }
@@ -249,7 +254,7 @@ namespace RetubedCoop
             }
             foreach (string piece in bot.Temper.Wears) { Wear(piece); LagLog.Step("squad: " + piece); }
             // The game plays nothing for a sound without a name.
-            if (style.Silent) AccessTools.Field(typeof(SosigBody), "footstepSound").SetValue(body.body, default(FMODUnity.EventReference));
+            if (Silent((int)Squad, number)) AccessTools.Field(typeof(SosigBody), "footstepSound").SetValue(body.body, default(FMODUnity.EventReference));
 
             // Only fighting stays. Everything else comes from the squad.
             SosigBehavior fight = null;
@@ -271,6 +276,15 @@ namespace RetubedCoop
             body.body.onTakeDamage += hit => Hurt(bot, hit.summary.source.entity);
             body.body.OnDie += () => Fell(bot);
             LagLog.Step("squad: mind");
+            if (temper.Fists)
+            {
+                bot.Fury = new Fury();
+                Toughen(bot);
+                body.body.onTakeDamage += hit => { if (bot.Alive) Stagger(bot, hit.summary.position); };
+                Fists(bot);
+                return bot;
+            }
+            if (temper.Scoped) bot.Scope = new Scope();
             Arm(bot, bot.Main, arm.Capacity, true);
             LagLog.Step("squad: gun " + arm.Gun.name);
             if (!temper.Twin) return bot;
@@ -361,6 +375,7 @@ namespace RetubedCoop
             Debug.Log($"[Bots] {bot.Name} is dead.");
             var mate = Members.Where(m => m != bot && m.Alive && m.Body.isActiveAndEnabled).OrderBy(m => (m.Body.transform.position - bot.Body.transform.position).sqrMagnitude).FirstOrDefault();
             if (mate != null) Later(.7f, mate, "friend-down");
+            if (Squad == Kind.Stalker) Alone(bot);
             if (!style.Skittish) return;
             var from = Place(bot.Body.brain.memory.lastHit.damage.source.entity) ?? bot.Body.transform.position;
             Fright(from, 5, bot);
@@ -420,6 +435,7 @@ namespace RetubedCoop
             if (!bot.Alive && bot.Loot.Count > 0) Spill(bot);
             if (!bot.Alive && bot.Temper.Grenade && !bot.Parted && bot.Body) { bot.Parted = true; Parting(bot); }
             if (bot.Alive && bot.Temper.Bomber && bot.Body.isActiveAndEnabled) Throw(bot, now);
+            if (bot.Temper.Fists) { if (!bot.Alive) DropFists(bot); return; }
             Hands(bot, bot.Main, now);
             if (bot.Second != null) Hands(bot, bot.Second, now);
         }
@@ -469,6 +485,7 @@ namespace RetubedCoop
         {
             if (!Complete) { Grow(); return; }
             float now = Time.timeSinceLevelLoad;
+            Everybody(now);
             if (now < next) return;
             next = now + .2f;
             foreach (var bot in Members) if (!bot.Gone) { if (bot.Body) Hands(bot, now); else { bot.Figure?.Dispose(); bot.Second?.Figure?.Dispose(); bot.Gone = true; } }
@@ -481,7 +498,12 @@ namespace RetubedCoop
             }
             Count(up, now);
             Talk(up, now);
-            if (Squad == Kind.Stalker) { Stalk(up[0], now); return; }
+            if (Squad == Kind.Stalker)
+            {
+                foreach (var bot in up)
+                    if (bot.Fury != null) Rampage(bot, up, now); else if (bot.Scope != null) Snipe(bot, now); else Stalk(bot, now);
+                return;
+            }
             Aims(up, now);
             up.RemoveAll(m => m.Gone);
             if (up.Count == 0) return;
@@ -824,7 +846,7 @@ namespace RetubedCoop
                 if (bot.Body) bot.Body.gameObject.SetActive(false);
             }
             if (profile) Object.Destroy(profile);
-            foreach (var bot in Members) if (bot.Stats) Object.Destroy(bot.Stats);
+            foreach (var bot in Members) { if (bot.Stats) Object.Destroy(bot.Stats); if (bot.LinkStats) Object.Destroy(bot.LinkStats); }
             if (stats) Object.Destroy(stats);
         }
     }

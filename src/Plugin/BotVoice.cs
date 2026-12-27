@@ -118,6 +118,7 @@ namespace RetubedCoop
         internal static string Character(int kind, int number)
         {
             var style = RaidBots.StyleOf(kind);
+            if (style.Names != null) return style.Names[Mathf.Clamp(number, 1, style.Names.Length) - 1].ToLowerInvariant();
             return style.Name.ToLowerInvariant() + (style.Most > 1 ? "-" + number : "");
         }
 

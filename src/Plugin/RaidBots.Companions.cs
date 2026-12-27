@@ -1,0 +1,470 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Footlong;
+using Footlong.AI;
+using Footlong.Ballistics;
+using Footlong.Content;
+using Footlong.Damage;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.AI;
+using Object = UnityEngine.Object;
+
+namespace RetubedCoop
+{
+    // The Stalker's crew. The Berserker runs people down and beats them with brass knuckles. The Sniper stays far
+    // away and shoots once, slowly. A red laser says where, a second before it.
+    internal sealed partial class RaidBots
+    {
+        internal const int Boss = 1, Brute = 2, Marksman = 3;
+
+        // Host: a fist met this player. Zero is whoever plays alone.
+        internal static Action<ulong, Sosig, Vector3, Vector3> Beat;
+        internal const float FistDamage = 25, FistThrows = 8;
+
+        internal enum Rage { Wait, Charge, Breathe }
+        internal sealed class Fury
+        {
+            internal Rage State;
+            internal bool Angry;
+            // Meters a second while he runs. Zero is the game's own speed.
+            internal float Rush, Usual, Since, Until, Closest = 99, HitAt = -99, PunchAt = -99, StunnedUntil;
+            internal int Punches, Landed, Charges, Broken;
+            internal bool Struck;
+            internal Prey? Prey;
+        }
+
+        internal sealed class Scope
+        {
+            internal bool Laser;
+            internal float AimedAt = -1, OpenAt = -99, NextShot, MoveAt;
+            internal Vector3 Target;
+            internal int Shots, Blocked;
+            // Below the eyes. The chest, or the neck when something covers the chest.
+            internal float Below = .35f;
+            // Why he does not shoot.
+            internal string Why = "", Behind = "";
+            internal ulong Prey;
+            internal Transform Root;
+            internal Pose Rest;
+        }
+
+        private const float Charging = 7.5f, Tired = 4.5f, Reach = 1.45f, Blow = .2f;
+        private const float Warns = 1.1f, KeepsAway = 40, TooClose = 15;
+
+        // ---- Berserker
+
+        // What makes him hard to stop. Head and chest take little, his legs take everything.
+        private static void Toughen(Bot bot)
+        {
+            void Set(string name, object value) => AccessTools.Field(typeof(SosigStatsProfile), name).SetValue(bot.Stats, value);
+            Set("_mustardVolume", 180f);
+            Set("_bleedingMultiplier", .5f);
+            bot.Body.body.SetMustard(180);
+            var parts = Object.Instantiate(bot.Body.linkStats ? bot.Body.linkStats : SosigLinkStatsProfile.Default);
+            void Part(int link, float share)
+            {
+                var field = AccessTools.Field(typeof(SosigLinkStatsProfile), "_link" + link);
+                var one = (SosigLinkStatsProfile.SosigLinkStats)field.GetValue(parts);
+                one.integrityDamageMultiplier *= share;
+                one.staggerDamageMultiplier *= share;
+                one.mustardLossMultiplier *= share;
+                field.SetValue(parts, one);
+            }
+            Part(3, .35f);
+            Part(2, .4f);
+            bot.LinkStats = bot.Body.linkStats = parts;
+            bot.Body.brain.feelsFear = false;
+        }
+
+        // Brass knuckles are no gun, so nothing in the game holds them for him. They follow his chest (Swing).
+        private void Fists(Bot bot)
+        {
+            var chest = bot.Body.body.links[2].transform;
+            Figure(bot.Main, bot.Arm.Gun, false);
+            Figure(bot.Second = new Grip(), BotGear.OtherFist ?? bot.Arm.Gun, true);
+            void Figure(Grip hold, ItemDef item, bool left)
+            {
+                hold.Figure = BotGear.Build(item, chest, true, left);
+                items.TryGetId(item, out uint id);
+                if (left) bot.SpareId = id; else bot.GunId = id;
+            }
+            Swing(bot, 0);
+            Debug.Log($"[Bots] {bot.Name} has {bot.Arm.Gun.name}, meshes={bot.Figure.Meshes} hands={bot.Figure.Hands}+{bot.Second.Figure.Hands}. {bot.Temper}");
+        }
+
+        private void DropFists(Bot bot)
+        {
+            foreach (var (hold, item) in new[] { (bot.Main, bot.Arm.Gun), (bot.Second, BotGear.OtherFist ?? bot.Arm.Gun) })
+            {
+                if (hold?.Figure == null) continue;
+                var at = hold.Figure.Root ? new Pose(hold.Figure.Root.position, hold.Figure.Root.rotation) : new Pose(bot.Body.transform.position + Vector3.up, Quaternion.identity);
+                hold.Figure.Dispose();
+                hold.Figure = null;
+                hold.Dropped = Items.SpawnItem(item, at.position, at.rotation);
+                Drops++;
+                if (hold.Dropped.TryGetComponent<Interactable>(out var thing)) Share?.Invoke(thing);
+            }
+        }
+
+        // Which part was hit: his legs carry the charge.
+        private void Stagger(Bot bot, Vector3 at)
+        {
+            var links = bot.Body.body.links;
+            int hit = Enumerable.Range(0, links.Length).Where(i => links[i]).OrderBy(i => (links[i].transform.position - at).sqrMagnitude).DefaultIfEmpty(2).First();
+            var rage = bot.Fury;
+            if (hit > 1 || rage.State != Rage.Charge) return;
+            rage.Broken++;
+            Rest(bot, Time.timeSinceLevelLoad, 1.2f, "his legs were hit");
+        }
+
+        private void Rest(Bot bot, float now, float stunned, string why)
+        {
+            var rage = bot.Fury;
+            rage.State = Rage.Breathe;
+            rage.StunnedUntil = now + stunned;
+            rage.Until = now + stunned + (rage.Angry ? .8f : 2.5f);
+            Debug.Log($"[Bots] The Berserker catches his breath, {why}. charges={rage.Charges} punches={rage.Punches} landed={rage.Landed}.");
+        }
+
+        private void Rampage(Bot bot, List<Bot> up, float now)
+        {
+            var mind = bot.Mind;
+            var rage = bot.Fury;
+            mind.Hold = true;
+            mind.Crouch = false;
+            mind.Spray = mind.Cover = null;
+            var here = bot.Body.transform.position;
+            var head = bot.Body.body.HeadLink.transform.position;
+            var preys = Preys?.Invoke().ToList();
+            var boss = up.FirstOrDefault(m => m.Number == Boss);
+            if (preys == null || preys.Count == 0)
+            {
+                rage.Prey = null;
+                rage.State = Rage.Wait;
+                rage.Rush = 0;
+                mind.Look = null;
+                mind.Walk = true;
+                if (boss != null && Floor(boss.Body.transform.position, 2) is { } beside) mind.Goal = beside;
+                return;
+            }
+            var prey = preys.OrderBy(p => (p.Eye - head).sqrMagnitude).First();
+            float away = (prey.Eye - head).magnitude;
+            bool open = away < 40 && Sees(prey.Eye, head);
+            rage.Prey = prey;
+            var feet = Floor(prey.Eye + Vector3.down * 1.5f, 2.5f);
+            switch (rage.State)
+            {
+                case Rage.Wait:
+                    rage.Rush = 0;
+                    mind.Look = null;
+                    // Not at the Stalker's heels, or everybody would hear where he is.
+                    float behind = boss == null ? 0 : (boss.Body.transform.position - here).magnitude;
+                    mind.Walk = behind < 25;
+                    if (boss == null) { mind.Walk = false; if (feet is { } hunted) mind.Goal = hunted; }
+                    else if (behind > 14 && Floor(boss.Body.transform.position, 2) is { } near) mind.Goal = near;
+                    else if (behind < 10) mind.Goal = here;
+                    if (open && away < 30 || bot.Body.brain.memory.TimeSinceHit < 1 || boss != null && Hunting == Hunt.Strike && away < 60 || rage.Angry && away < 60) Charge();
+                    break;
+                case Rage.Charge:
+                    rage.Rush = Charging;
+                    mind.Walk = false;
+                    mind.Look = null;
+                    if (feet is { } to)
+                    {
+                        // Right up to them, not into them.
+                        var way = Vector3.ProjectOnPlane(here - to, Vector3.up);
+                        mind.Goal = way.magnitude > .8f ? to + way.normalized * .6f : here;
+                    }
+                    if (rage.Struck) { rage.Struck = false; rage.Closest = 99; rage.Until = Mathf.Max(rage.Until, now + 1.5f); }
+                    rage.Closest = Mathf.Min(rage.Closest, away);
+                    // Somebody stepped aside, and he runs on into whatever is there.
+                    if (rage.Closest < 2.6f && away > 4.5f && now > rage.HitAt + 2)
+                    {
+                        bool wall = Physics.Raycast(head, bot.Body.transform.forward, 1.8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                        Rest(bot, now, wall ? 1.8f : .8f, wall ? "he ran into a wall" : "he missed");
+                    }
+                    else if (now > rage.Until) { if (open || away < 30) Rest(bot, now, 0, "he ran long enough"); else { rage.State = Rage.Wait; } }
+                    break;
+                case Rage.Breathe:
+                    rage.Rush = Tired;
+                    mind.Walk = false;
+                    mind.Goal = now < rage.StunnedUntil ? here : feet ?? mind.Goal;
+                    mind.Look = prey.Eye;
+                    if (now > rage.Until) { if (away < 60) Charge(); else rage.State = Rage.Wait; }
+                    break;
+            }
+
+            void Charge()
+            {
+                rage.State = Rage.Charge;
+                rage.Since = now;
+                rage.Until = now + (rage.Angry ? 6.5f : 4) + Mathf.Max(0, away - 25) / Charging;
+                rage.Closest = 99;
+                rage.Struck = false;
+                rage.Rush = Charging;
+                rage.Charges++;
+                if (rage.Charges == 1 || rage.Charges % 3 == 0) bot.Body.brain.Speak(SosigVoice.Line.CombatAffirm);
+                Debug.Log($"[Bots] The Berserker charges at {away:F0} m.");
+            }
+        }
+
+        // Every picture. The game sets the speed anew each time, right before this (Hush).
+        internal static void Hurry(Bot bot, SosigLocomotor legs)
+        {
+            var rage = bot?.Fury;
+            if (rage == null || rage.Rush <= 0 || !legs.nav) return;
+            // A leg that is gone slows him too.
+            float fit = Singleton<AIManager>.I.StatEffects.movementSpeed.Get(bot.Body);
+            rage.Usual = Mathf.Max(rage.Usual, fit);
+            legs.nav.speed = rage.Rush * Mathf.Clamp01(fit / Mathf.Max(.01f, rage.Usual));
+            legs.nav.acceleration = 28;
+        }
+
+        // Every picture: his fists go on while he runs. One after the other, as fast as they come back.
+        private void Punch(Bot bot, float now)
+        {
+            var rage = bot.Fury;
+            var body = bot.Body.body;
+            if (!body.FullyInControl || now < rage.StunnedUntil || rage.State == Rage.Wait) { Swing(bot, now); return; }
+            var chest = body.links[2].transform.position;
+            bool Near(Prey p, float reach) { var way = p.Eye - chest; return Mathf.Abs(way.y) < 1.3f && Vector3.ProjectOnPlane(way, Vector3.up).magnitude < reach; }
+            if (now >= rage.PunchAt + Blow && Preys != null)
+            {
+                foreach (var prey in Preys())
+                {
+                    if (!Near(prey, Reach) || Vector3.Angle(Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up), Vector3.ProjectOnPlane(bot.Body.transform.forward, Vector3.up)) > 75 || !Sees(prey.Eye, chest)) continue;
+                    rage.PunchAt = now;
+                    rage.Prey = prey;
+                    rage.Punches++;
+                    rage.HitAt = now;
+                    rage.Struck = true;
+                    rage.Landed++;
+                    var way = Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up).normalized;
+                    Beat?.Invoke(prey.Id, bot.Body, prey.Eye + Vector3.down * .4f - way * .15f, way * FistThrows + Vector3.up * 2.2f);
+                    break;
+                }
+            }
+            Swing(bot, now);
+        }
+
+        private static void Swing(Bot bot, float now)
+        {
+            var rage = bot.Fury;
+            var chest = bot.Body.body.links[2].transform;
+            float since = now - rage.PunchAt;
+            int side = rage.Punches % 2;
+            bool runs = rage.State == Rage.Charge;
+            Place(bot.Main.Figure, 1, side == 1);
+            Place(bot.Second?.Figure, -1, side == 0);
+            void Place(BotGear.Figure figure, float mirror, bool swings)
+            {
+                if (figure == null || !figure.Root) return;
+                float step = Mathf.Sin(now * (runs ? 16 : 2) + (mirror > 0 ? 0 : Mathf.PI));
+                // Up in front of his face. While he runs they pump.
+                var at = new Vector3(.2f * mirror, .1f + step * (runs ? .05f : .012f), .34f + step * (runs ? .1f : 0));
+                var fingers = new Vector3(-.15f * mirror, .55f, 1);
+                if (swings && since < Blow + .08f && rage.Prey is { } prey)
+                {
+                    float far = Mathf.Sin(Mathf.Clamp01(since / (Blow + .08f)) * Mathf.PI);
+                    var way = chest.InverseTransformDirection(prey.Eye + Vector3.down * .3f - chest.position).normalized;
+                    at = Vector3.Lerp(at, new Vector3(.06f * mirror, .05f, 0) + way * .82f, far);
+                    fingers = Vector3.Slerp(fingers.normalized, way, far);
+                }
+                var turn = Quaternion.LookRotation(fingers, new Vector3(.55f * mirror, 1, -.2f)) * Quaternion.Inverse(figure.Wrist.rotation);
+                figure.Root.localRotation = turn;
+                figure.Root.localPosition = at - turn * figure.Wrist.position;
+            }
+        }
+
+        // ---- Sniper
+
+        private void Snipe(Bot bot, float now)
+        {
+            var mind = bot.Mind;
+            var scope = bot.Scope;
+            mind.Hold = true;
+            mind.Spray = mind.Cover = null;
+            var here = bot.Body.transform.position;
+            var head = bot.Body.body.HeadLink.transform.position;
+            var preys = Preys?.Invoke().ToList();
+            if (preys == null || preys.Count == 0 || !bot.Held || !bot.Held.Gun) { Lower(bot); return; }
+            // His rifle has to see them too, and it is lower than his eyes.
+            var arms = here + Vector3.up * 1.3f;
+            bool Open(Prey p) => (p.Eye - head).sqrMagnitude < 110 * 110 && Sees(p.Eye, head) && Sees(p.Eye + Vector3.down * .15f, arms);
+            var near = preys.OrderBy(p => (p.Eye - head).sqrMagnitude).First();
+            // Somebody is at his door. He is no good up close and leaves.
+            if ((near.Eye - head).magnitude < TooClose && Sees(near.Eye, head))
+            {
+                scope.Why = "too close";
+                Lower(bot);
+                mind.Walk = mind.Crouch = false;
+                mind.Look = null;
+                if (now >= scope.MoveAt || (here - mind.Goal).sqrMagnitude < 2)
+                {
+                    scope.MoveAt = now + 2.5f;
+                    mind.Goal = Hide(bot, preys, near.Eye, 22, 60, true) ?? mind.Goal;
+                }
+                return;
+            }
+            var seen = preys.Where(Open).OrderBy(p => (p.Id == scope.Prey ? 0 : 20) + (p.Hurt ? 0 : 10) + (p.Eye - head).magnitude * .1f).ToList();
+            if (seen.Count > 0)
+            {
+                var prey = seen[0];
+                if (prey.Id != scope.Prey) scope.AimedAt = -1;
+                scope.Prey = prey.Id;
+                scope.OpenAt = now;
+                scope.Target = prey.Eye + Vector3.down * scope.Below;
+                mind.Look = prey.Eye;
+                scope.Why = "waits between shots";
+                if (scope.Blocked > 2)
+                {
+                    scope.Blocked = 0;
+                    scope.Below = .35f;
+                    Debug.Log($"[Bots] The Sniper gives up a shot at {(prey.Eye - head).magnitude:F0} m, {scope.Behind}.");
+                    scope.NextShot = now + 2;
+                    Lower(bot);
+                    Perch(prey);
+                    return;
+                }
+                if (now >= scope.NextShot && !bot.Body.hands.Reloading && bot.Held.Gun.RoundsLeft > 0)
+                {
+                    mind.Goal = here;
+                    mind.Crouch = false;
+                    if (scope.AimedAt < 0) scope.AimedAt = now;
+                    scope.Why = "aims";
+                    return;
+                }
+                // Between two shots he moves back until he is far enough away.
+                if ((prey.Eye - head).magnitude < KeepsAway && now >= scope.MoveAt) Perch(prey);
+                return;
+            }
+            scope.Why = "sees nobody";
+            if (now > scope.OpenAt + .5f)
+            {
+                if (scope.AimedAt >= 0) Debug.Log("[Bots] The Sniper lost sight of his target.");
+                Lower(bot);
+            }
+            mind.Look = near.Eye;
+            mind.Crouch = false;
+            mind.Walk = (near.Eye - head).magnitude < 30;
+            if (now >= scope.MoveAt || (here - mind.Goal).sqrMagnitude < 2 && now >= scope.MoveAt - 3) Perch(near);
+
+            // Far away, but with a clear view.
+            void Perch(Prey prey)
+            {
+                scope.MoveAt = now + 5;
+                Vector3? best = null;
+                float most = float.MinValue;
+                for (int i = 0; i < 24; i++)
+                {
+                    var middle = i < 5 ? here : prey.Eye;
+                    var turn = Quaternion.Euler(0, random.Next(360), 0) * Vector3.forward * (i < 5 ? 4 + 14 * (float)random.NextDouble() : 20 + 50 * (float)random.NextDouble());
+                    if (!NavMesh.SamplePosition(middle + turn, out var spot, 4, NavMesh.AllAreas)) continue;
+                    float far = (spot.position - prey.Eye).magnitude;
+                    if (far < 18) continue;
+                    // Without a view he stays about as near as he dares, or he would never find one.
+                    float worth = (Sees(prey.Eye + Vector3.down * .2f, spot.position + Vector3.up * 1.35f) ? 60 + Mathf.Min(far, 60) : 30 - Mathf.Abs(far - 28)) - (spot.position - here).magnitude * .3f;
+                    if (worth <= most || !Reachable(here, spot.position)) continue;
+                    most = worth;
+                    best = spot.position;
+                }
+                if (best is { } to) mind.Goal = to;
+            }
+        }
+
+        private static void Lower(Bot bot)
+        {
+            bot.Scope.AimedAt = -1;
+            bot.Scope.Laser = false;
+        }
+
+        // Every picture: the rifle points where the shot goes, and so does the laser on it.
+        private void Aim(Bot bot, float now)
+        {
+            var scope = bot.Scope;
+            var figure = bot.Figure;
+            if (figure == null || !figure.Root || !bot.Held || !bot.Held.Gun) { scope.Laser = false; return; }
+            var gun = bot.Held.Gun;
+            if (scope.Root != figure.Root) { scope.Root = figure.Root; scope.Rest = new Pose(figure.Root.localPosition, figure.Root.localRotation); }
+            figure.Root.localPosition = scope.Rest.position;
+            figure.Root.localRotation = scope.Rest.rotation;
+            scope.Laser = false;
+            if (scope.AimedAt >= 0 && bot.Body.body.FullyInControl && !bot.Body.hands.Reloading)
+            {
+                // Whoever he aims at goes on moving between two of his thoughts.
+                if (Preys != null) foreach (var prey in Preys()) if (prey.Id == scope.Prey) scope.Target = prey.Eye + Vector3.down * scope.Below;
+                bot.Body.brain.Hands.AimAt(scope.Target, .3f);
+                bot.Body.brain.Hands.DominantHand.Posture = SosigHands.Posture.Aimed;
+                var way = scope.Target - figure.Root.TransformPoint(figure.Muzzle);
+                var turn = Quaternion.FromToRotation(figure.Root.rotation * figure.MuzzleTurn * Vector3.forward, way);
+                if (Quaternion.Angle(Quaternion.identity, turn) < 25)
+                {
+                    var grip = figure.Root.TransformPoint(figure.Grip);
+                    figure.Root.SetPositionAndRotation(grip + turn * (figure.Root.position - grip), turn * figure.Root.rotation);
+                    scope.Laser = true;
+                }
+                // The warning starts when it can be seen.
+                else { scope.AimedAt = now; scope.Why = "turns"; }
+            }
+            var muzzle = figure.Root.TransformPoint(figure.Muzzle);
+            gun.Muzzle.SetPositionAndRotation(muzzle, scope.Laser ? Quaternion.LookRotation(scope.Target - muzzle) : figure.Root.rotation * figure.MuzzleTurn);
+            BotGear.Beam(figure, scope.Laser);
+            if (!scope.Laser || now < scope.AimedAt + Warns) return;
+            // Not through a friend, and not into a door that closed.
+            if (Physics.Raycast(muzzle, scope.Target - muzzle, out var hit, (scope.Target - muzzle).magnitude - .5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                (!hit.rigidbody && !hit.collider.GetComponentInParent<Player>() || hit.collider.GetComponentInParent<Sosig>() is { } friend && friend != bot.Body && friend.team == bot.Body.team)) { scope.AimedAt = now - Warns * .7f; scope.Blocked++; scope.Below = .15f; scope.Behind = "behind " + hit.collider.name + " at " + hit.distance.ToString("F1") + " m"; return; }
+            scope.Blocked = 0;
+            scope.Below = .35f;
+            gun.Muzzle.rotation = Quaternion.LookRotation(scope.Target + UnityEngine.Random.insideUnitSphere * .1f - muzzle);
+            gun.TryToFire();
+            scope.Shots++;
+            Debug.Log($"[Bots] The Sniper shot at {(scope.Target - muzzle).magnitude:F0} m.");
+            scope.NextShot = now + 3.5f + 2 * (float)random.NextDouble();
+            Lower(bot);
+            BotGear.Beam(figure, false);
+        }
+
+        // A rifle bullet goes straight through a player, and the game counts that as a scratch. From the Sniper it is
+        // a real wound: 40 health in the chest, never more, and less further down. Armor has already taken its share, and nobody else's shots change.
+        internal const float ShotDamage = 40;
+        internal static int Snipes;
+        // The game takes this share of a hit in the chest, after armor.
+        private static float Chest => Singleton<Player>.I && AccessTools.Field(typeof(Player), "_hitboxTorso").GetValue(Singleton<Player>.I) is PlayerHitbox box && box ? Mathf.Clamp(box.DamageMultiplier, .05f, 1) : 1;
+        internal static void Sniped(HitSummary hit, ref float __result)
+        {
+            if (__result <= 0) return;
+            var by = hit.Source.Source.entity;
+            foreach (var bot in known.Values)
+            {
+                if (bot.Scope == null || !bot.Body || bot.Body.GetDamageSource().entity != by) continue;
+                Snipes++;
+                float before = __result;
+                __result = Mathf.Min(__result * 3.5f, ShotDamage / Mathf.Max(.01f, RemoteTarget.NativeScale * Chest));
+                Debug.Log($"[Bots] The Sniper's shot hits a player, {before * RemoteTarget.NativeScale:F0} became {__result * RemoteTarget.NativeScale:F0} health before the place of the hit counts, chest {Chest:F2}.");
+                return;
+            }
+        }
+
+        // ---- All of them
+
+        private void Everybody(float now)
+        {
+            if (Squad != Kind.Stalker) return;
+            foreach (var bot in Members)
+            {
+                if (!bot.Alive || !bot.Body.isActiveAndEnabled) { if (bot.Scope != null && bot.Scope.Laser) { bot.Scope.Laser = false; if (bot.Figure != null) BotGear.Beam(bot.Figure, false); } continue; }
+                if (bot.Fury != null) Punch(bot, now); else if (bot.Scope != null) Aim(bot, now);
+            }
+        }
+
+        // One of the three is dead. The Stalker disappears for a while, the Berserker loses his temper.
+        private void Alone(Bot fallen)
+        {
+            foreach (var bot in Members.Where(m => m != fallen && m.Alive))
+                if (bot.Fury != null) { bot.Fury.Angry = true; if (bot.Fury.State == Rage.Wait) bot.Fury.Until = 0; }
+                else if (bot.Number == Boss && Hunting != Hunt.Flee) { Hunting = Hunt.Flee; huntAt = Time.timeSinceLevelLoad; moveAt = seenFor = 0; bot.Mind.Spray = bot.Mind.Cover = null; }
+        }
+    }
+}

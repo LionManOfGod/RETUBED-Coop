@@ -86,7 +86,7 @@ namespace RetubedCoop
             }
             if (local.Health < local.Maximum * .8f) local.Heal(local.Maximum);
             foreach (var other in targets.Values) if (other.Active && other.Member.Phase == Life.Standing && other.Health < other.Member.Maximum * .8f) other.Member.Heal(other.Member.Maximum);
-            if (!raid.BotsReady || raid.Bots.Count < RaidBots.Kinds) return;
+            if (!raid.BotsReady || raid.Bots.Count < raid.SquadsHere) return;
             Application.targetFrameRate = -1;
             QualitySettings.vSyncCount = 0;
             if (squadAt == 0) { squadAt = now + 12000; return; }

@@ -2,6 +2,16 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.40.5, protocol 100 (2026-12-27)
+
+Two players on desktop on one PC, no headset.
+
+- Raid, seed 6, Stalker squad: the Berserker ran 7.5 m/s, threw host and guest at 8.3 m/s and took 25 health a blow from each. He dropped both brass knuckles.
+- The Sniper fired three times with a laser each time, 20 to 32 m away. The guest saw the laser. A hit took 10 health from the desktop player, whose body is very low; a standing player should lose about 40 in the chest. Not checked in a headset.
+- The Stalker ambushed and fled in one full pass. In the last run he waited 4 m from a player on a lower floor and did not strike. His code did not change.
+- Five normal levels with Facility Shuffle 1.18.0: a gun in every gun room and every exit room, the game's own number of enemies on levels 1 to 4 and 150 percent on level 5, and the level's own squad in each.
+- Extra squads by chance, and the Stalker alone, were not run.
+
 ## 0.40.4, protocol 99 (2026-12-27)
 
 Two players on desktop on one PC, no headset, 45 pictures a second. Raid with seed 6; the map fingerprint was the same before and after.

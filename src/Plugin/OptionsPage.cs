@@ -68,7 +68,7 @@ namespace RetubedCoop
             power.SetValues("Bosses in normal levels", "Off", "On", () => RunSquads.On.Value ? 1 : 0);
             power.OnChange.AddListener(value => RunSquads.On.Value = value);
             for (int i = 0; i < RunSquads.Bosses.Length; i++) Slide(page, $"Level {i + 1} {RunSquads.Bosses[i].Name} (%)", RunSquads.Chances[i]);
-            Slide(page, "Additional bosses per level (%)", RunSquads.Others);
+            Slide(page, "Additional squads (100 = usual, %)", RunSquads.Others);
         }
 
         private static void Slide(ConfigPage page, string label, ConfigEntry<int> setting)

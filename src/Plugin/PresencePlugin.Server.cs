@@ -225,7 +225,7 @@ namespace RetubedCoop
                 int at = i;
                 Row(3, "boss" + i, () => !RunSquads.On.Value ? null : $"Level {at + 1} {RunSquads.Bosses[at].Name}: {RunSquads.Chances[at].Value}%", () => RunSquads.Chances[at].Value = Next(RunSquads.Chances[at].Value));
             }
-            Row(3, "others", () => !RunSquads.On.Value ? null : $"Additional bosses per level: {RunSquads.Others.Value}%", () => RunSquads.Others.Value = Next(RunSquads.Others.Value));
+            Row(3, "others", () => !RunSquads.On.Value ? null : $"Additional squads (100 = usual): {RunSquads.Others.Value}%", () => RunSquads.Others.Value = Next(RunSquads.Others.Value));
             Row(3, "bosses back", () => "Back", () => serverPage = 1);
 
             Row(2, "mods text", () => "Mods\nOn now: " + (HostMods.Own() is var on && on.Count == 0 ? "none" : HostMods.Names(on, 6)) + "\nTurn other mods on or off in the launcher.", null, 122);
