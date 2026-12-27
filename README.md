@@ -139,11 +139,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.41.1 uses network protocol 99.
+Version 0.41.2 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.41.1. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.41.2. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -1404,7 +1404,7 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
   - *Wardens*: three. Slow, quiet, short aimed bursts. They guard a place, and hunt whoever they spot.
   - *Breakers*: three. Straight through the door together. They run toward gunfire up to 85 m away.
   - *Magpies*: two. Nervous, and hard to pin down. They steal valuables and leave with them. Kill them and they drop it all.
-  - *Berserker*, with the Stalker: brass knuckles, helmet, face shield and a vest that stops pistol rounds. Charges at 10 m/s and punches as he runs, 25 damage a blow, and throws you back. Leg shots break the charge. Step aside at a wall and he runs into it, which dazes him for 2 seconds. Nothing dazes him longer than that.
+  - *Berserker*, with the Stalker: brass knuckles, helmet, face shield and a vest that stops pistol rounds. Charges at 10 m/s and punches as he runs, 25 damage a blow, and throws you back. The first blow of a charge does 40 and throws you farther. Leg shots break the charge. Step aside at a wall and he runs into it, which dazes him for 2 seconds. Nothing dazes him longer than that.
   - *Sniper*, with the Stalker: an M24 from far away. A red laser warns about a second before each shot.
   - *Stalker*: Follows whoever is alone or badly hurt, out of sight, strikes from behind, and runs when you look at it, shooting back as it goes.
     Its steps and the doors it opens make no sound.

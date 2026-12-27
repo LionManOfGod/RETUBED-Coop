@@ -300,27 +300,27 @@ namespace RetubedCoop
         }
 
         // Host or alone: the Berserker's fist landed on this player. The game's difficulty does not change it.
-        private static void Beaten(ulong id, Sosig by, Vector3 at, Vector3 push)
+        private static void Beaten(ulong id, Sosig by, Vector3 at, Vector3 push, float damage)
         {
             var one = Singleton<Player>.I;
             if (!walker || !one || !one.Head) return;
             var source = by.GetDamageSource();
             source.weaponName = "Brass Knuckles";
-            var hit = new DamageSummary { amount = RaidBots.FistDamage / Mathf.Max(.01f, RemoteTarget.NativeScale), position = at, direction = push, source = source };
+            var hit = new DamageSummary { amount = damage / Mathf.Max(.01f, RemoteTarget.NativeScale), position = at, direction = push, source = source };
             if (walker.session == null || id == walker.session.LocalId)
             {
                 var box = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxTorso").GetValue(one);
                 hit.collider = box.Collider;
                 box.MeleeHit(hit);
                 walker.Throw(one, push);
-                Thud(at, 60, 3);
+                Thud(at, damage * 2.4f, 3);
                 return;
             }
             if (!walker.targets.TryGetValue(id, out var target) || !target.TorsoBox) return;
             hit.collider = target.TorsoBox.Collider;
             target.TorsoBox.ReceiveMelee(hit);
-            walker.session.PublishKnock(Describe(id, KnockKind.Throw, at - target.HeadPosition, push * LimbMass, 60, 0, 3));
-            Thud(at, 60, 3);
+            walker.session.PublishKnock(Describe(id, KnockKind.Throw, at - target.HeadPosition, push * LimbMass, damage * 2.4f, 0, 3));
+            Thud(at, damage * 2.4f, 3);
         }
 
         private void Apply(Knock knock, bool enemy)

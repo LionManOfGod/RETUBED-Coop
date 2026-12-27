@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.41.2, protocol 103 (2026-12-27)
+
+- The first blow of a charge does 40 damage. Only built, not run in the game.
+
 ## 0.41.1, protocol 103 (2026-12-27)
 
 - Bosses mod by itself: the Berserker spawned in his vest (chest Sosig_WithKevlarHG2), hit for 25, and an 8 second daze ended after 2.0 seconds. Running into a wall and the vest on a guest's screen were only built.

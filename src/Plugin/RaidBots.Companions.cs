@@ -20,8 +20,10 @@ namespace RetubedCoop
         internal const int Boss = 1, Brute = 2, Marksman = 3;
 
         // Host: a fist met this player. Zero is whoever plays alone.
-        internal static Action<ulong, Sosig, Vector3, Vector3> Beat;
+        internal static Action<ulong, Sosig, Vector3, Vector3, float> Beat;
         internal const float FistDamage = 25, FistThrows = 8;
+        // The first blow of a charge that he really ran. Nobody is thrown faster than 12 (Throw).
+        internal const float RamDamage = 40, RamThrows = 11;
 
         internal enum Rage { Wait, Charge, Breathe }
         internal sealed class Fury
@@ -33,6 +35,8 @@ namespace RetubedCoop
             internal int Punches, Landed, Charges, Broken;
             internal float DazedAt = -1, OutAt = -1;
             internal Vector3 Run;
+            internal float RanAt = -99;
+            internal bool Rammed;
             internal bool Struck;
             internal Prey? Prey;
         }
@@ -179,6 +183,7 @@ namespace RetubedCoop
             var legs = bot.Body.brain.Locomotor.nav;
             var ran = rage.Run;
             rage.Run = rage.State == Rage.Charge && legs && legs.enabled ? Vector3.ProjectOnPlane(legs.velocity, Vector3.up) : Vector3.zero;
+            if (rage.Run.magnitude > 7) rage.RanAt = now;
             if (rage.State != Rage.Charge || ran.magnitude < 6 || rage.Closest > 4 || now < rage.HitAt + 1 || !(rage.Prey is { } prey)) return;
             if (Vector3.Angle(ran, Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up)) < 45) return;
             if (!Physics.Raycast(chest, ran, out var wall, 1.1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || Vector3.Dot(wall.normal, ran.normalized) > -.7f ||
@@ -268,7 +273,8 @@ namespace RetubedCoop
                 rage.Since = now;
                 rage.Until = now + (rage.Angry ? 6.5f : 4) + Mathf.Max(0, away - 25) / Charging;
                 rage.Closest = 99;
-                rage.Struck = false;
+                rage.Struck = rage.Rammed = false;
+                rage.RanAt = -99;
                 rage.Rush = Charging;
                 rage.Charges++;
                 // Without recordings the game's own shout, and not every time.
@@ -315,7 +321,10 @@ namespace RetubedCoop
                     rage.Landed++;
                     BotVoice.Say(bot, "fight");
                     var way = Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up).normalized;
-                    Beat?.Invoke(prey.Id, bot.Body, prey.Eye + Vector3.down * .4f - way * .15f, way * FistThrows + Vector3.up * 2.2f);
+                    bool ram = rage.State == Rage.Charge && !rage.Rammed && now < rage.RanAt + .4f;
+                    rage.Rammed = true;
+                    if (ram) Debug.Log("[Bots] The Berserker hits with the whole charge behind it.");
+                    Beat?.Invoke(prey.Id, bot.Body, prey.Eye + Vector3.down * .4f - way * .15f, way * (ram ? RamThrows : FistThrows) + Vector3.up * (ram ? 3 : 2.2f), ram ? RamDamage : FistDamage);
                     break;
                 }
             }
