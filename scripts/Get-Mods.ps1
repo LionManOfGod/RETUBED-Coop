@@ -6,7 +6,7 @@ New-Item -ItemType Directory -Path $folder -Force | Out-Null
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $mods = @(
     @('ConventionalDispenserAmmo', 'Conventional_Dispenser_Ammo', '1.2.0', 'DispenserAmmo.dll', '2FF0F925BEC30357712782BEDAAC1B0397F767B131AABDB15086E6A7924F43BA'),
-    @('FacilityShuffle', 'Facility_Shuffle', '1.18.1', 'FacilityShuffle.dll', '7EA7B4A5B4532C5B5B16E62670D5DAB623F08C87A2405A31EC992C5A22194E41'),
+    @('FacilityShuffle', 'Facility_Shuffle', '1.18.2', 'FacilityShuffle.dll', 'F742658504A2FAE10ADB0308B4EA478365D10778C93DE9AFB4FEF1CA1F2EA187'),
     @('HitFeedback', 'Hit_Feedback_Regen', '1.3.1', 'HitFeedback.dll', '2B9A0BD2290255044443E057D0D53A4854DF7E5DDDB59BE723DCCBBE3A6AA2AD'),
     @('QuietFacility', 'Quiet_Facility', '1.3.0', 'QuietFacility.dll', '6592799AD09E2007601FF2D84FC0C5786441B4D46895481B42C3BA50FD0A9ED8'),
     @('SprintBob', 'Sprint_Bob', '1.10.2', 'SprintBob.dll', '4517DE75618999C57663C3F70EC0EB9D0C3BE436DC4D6FA84849338665035867')

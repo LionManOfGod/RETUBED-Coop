@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.40.7, protocol 102 (2026-12-27)
+
+- Only built, not run in the game. `[Raid] Loot worth` in the log shows what each raid section got.
+
 ## 0.40.6, protocol 101 (2026-12-27)
 
 - Facility Shuffle 1.18.1 in normal levels: a run was stopped after three of five levels. Loose magazines that fit a gun of the level: 4 of 7, 1 of 2 and 6 of 16. Exits of levels 1 and 2 were one tier better.

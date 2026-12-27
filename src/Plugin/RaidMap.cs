@@ -625,6 +625,16 @@ namespace RetubedCoop
             }
         }
 
+        // Every raid has the same amount of loot, whichever facilities it got: what the game gives levels 1, 2 or 3, and 4.
+        // Sections behind each other at the end share theirs by the size of their rooms.
+        private int Money(Part part)
+        {
+            if (part.Tier == 0) return 15000;
+            if (part.Tier == 1) return 20000 / Parts.Count(p => p.Tier == 1);
+            float Room(Part p) => System.Math.Max(1, p.Plan.rooms.Sum(r => r.profile.lootBudgetWeight));
+            return (int)(22000 * Room(part) / Parts.Where(p => p.Tier > 1).Sum(Room));
+        }
+
         public override async Awaitable PostGenerateLevel(GeneratedLevel level, FacilityLootTableDef loot, LootBudget budget, int seed, bool debugStep, IProgress<float> progress, CancellationToken cancel)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -635,8 +645,7 @@ namespace RetubedCoop
                 bool chosen = part.Index == 0 && Raid == null;
                 var table = chosen ? loot : part.Level.lootTable.GetAsset();
                 var money = chosen ? budget : new LootBudget { RemainingBudget = table.TotalBudget, BaseBudgetValue = table.BaseBudgetValue };
-                // As on the last level of a normal run.
-                if (Raid != null && part.Funnel) money = new LootBudget { RemainingBudget = table.TotalBudget * 5 / 4, BaseBudgetValue = table.BaseBudgetValue * 5 / 4 };
+                if (Raid != null) money.RemainingBudget = Money(part);
                 var restore = Narrow(level, part);
                 try { await part.Creator.PostGenerateLevel(level, table, money, unchecked(seed + part.Index * 7919), debugStep, progress, cancel); }
                 finally { restore(); }
@@ -644,6 +653,7 @@ namespace RetubedCoop
             if (Raid == null) return;
             Raid.Populate(whole, seed);
             EveryStart.Use(Raid.OwnStart(this));
+            Debug.Log($"[Raid] Loot worth {string.Join(", ", Parts.Select(p => $"{p.Name} {Money(p)}"))}.");
             Debug.Log($"[Raid] Filled the map in {clock.ElapsedMilliseconds} ms.");
         }
 
