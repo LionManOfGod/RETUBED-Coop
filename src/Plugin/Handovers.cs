@@ -53,6 +53,8 @@ namespace RetubedCoop
         // Cards that guests took. A guest who is gone for good must not take the only one.
         private readonly List<(ulong Owner, uint Content, byte[] Data, TrackedPose Last)> cards = new List<(ulong, uint, byte[], TrackedPose)>();
         private readonly HashSet<Interactable> refused = new HashSet<Interactable>();
+        // One failed hand-over must not leave a player with a picture of the item for the whole level.
+        private readonly Dictionary<Interactable, (int Times, long Until)> failed = new Dictionary<Interactable, (int, long)>();
         private readonly Dictionary<Interactable, Mine> mine = new Dictionary<Interactable, Mine>();
         private readonly List<(Interactable Item, ulong Owner, Side Hand)> held = new List<(Interactable, ulong, Side)>();
 
@@ -161,7 +163,7 @@ namespace RetubedCoop
 
         private bool Offer(Interactable item, ulong owner, byte hand, long now)
         {
-            if (refused.Contains(item)) return false;
+            if (refused.Contains(item) || failed.TryGetValue(item, out var past) && now < past.Until) return false;
             byte[] data = null;
             // Bought by this guest, or theirs from the start: nothing to give back later.
             bool yours = hub && (shared.BoughtBy(item, owner) || loans.Owes(item, owner));
@@ -187,6 +189,11 @@ namespace RetubedCoop
             if (guest) UpdateGuest(now);
             else UpdateHost(now);
         }
+
+        internal static byte[] TrialWrite(Interactable item) => Write(item, 0, Vector3.zero);
+        internal static Interactable TrialRead(byte[] data) => Read(data, null, out _, out _, out _);
+        internal static int TrialCount(byte[] data) => data == null ? 0 : OwnSaves.Unpack(data.Skip(HeaderSize + data[HeaderSize - 1]).ToArray())?.Objects.Count ?? 0;
+        internal static IEnumerable<GameObject> TrialParts(Interactable item) => Everything(item);
 
         private static byte[] Write(Interactable item, byte hand, Vector3 velocity)
         {
@@ -293,7 +300,9 @@ namespace RetubedCoop
                 away.Remove(id);
                 session.CloseGift(id, state == GiftState.Sending);
                 if (!entry.Item) continue;
-                refused.Add(entry.Item);
+                int times = failed.TryGetValue(entry.Item, out var before) ? before.Times + 1 : 1;
+                failed[entry.Item] = (times, now + 5000);
+                if (times >= 3) refused.Add(entry.Item);
                 if (hub) Restore(entry);
                 else shared.ReturnToWorld(entry.Item, 0, Side.None, now);
                 Debug.LogWarning($"[Hand] {entry.Item.name} stayed in the level. state={state}");
@@ -481,6 +490,7 @@ namespace RetubedCoop
                         item = null;
                     }
                 }
+                if (!item) Debug.LogWarning($"[Hand] Refused an item of {data.Length} bytes for the {(Side)(data[PoseSize] & HandBits)} hand.");
                 session.AnswerGift(id, item);
                 if (item && hub && (data[PoseSize] & Yours) != 0) HubLoans.Forget();
             }

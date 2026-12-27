@@ -66,6 +66,11 @@ namespace RetubedCoop
             }
             else if (aloneStep == 2 && now >= aloneAt)
             {
+                if (ReticleTrial && !reticlesDone)
+                {
+                    if (!reticlesBegun) { reticlesBegun = true; StartCoroutine(LookThroughSights()); }
+                    return;
+                }
                 bool left = ownTrial == "leaver-host" && campaign.PullTrialHub();
                 if (!left) local.Damage(local.Maximum);
                 Debug.Log($"[OwnTrial] {ownTrial} {(left ? "pulled the Hub exit" : "went down")}.");

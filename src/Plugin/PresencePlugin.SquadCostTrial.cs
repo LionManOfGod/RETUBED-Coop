@@ -89,20 +89,10 @@ namespace RetubedCoop
                 var sorted = squadFrames.OrderBy(f => f).ToArray();
                 var bodies = raid.Bots.SelectMany(b => b.Members).ToArray();
                 Debug.Log($"[Raid] Squad cost, {squadStates[squadState]}: median {sorted[sorted.Length / 2]:F2} ms, mean {sorted.Average():F2}, slow {sorted[sorted.Length * 95 / 100]:F1}, slowest {string.Join(" ", sorted.Skip(sorted.Length - 6).Select(f => f.ToString("F0")))} ms, {sorted.Length} pictures, " +
-                    $"{bodies.Count(b => b.Alive && b.Body.isActiveAndEnabled)} of {bodies.Length} bots awake, {Singleton<AIManager>.I.sosigs.Count(s => s && s.isActiveAndEnabled)} enemies awake, {BotVoice.Said} lines said, {BotTagsShown} names shown, {NameTag.Shapes} shapes made.");
+                    $"{bodies.Count(b => b.Alive && b.Body.isActiveAndEnabled)} of {bodies.Length} bots awake, {Singleton<AIManager>.I.sosigs.Count(s => s && s.isActiveAndEnabled)} enemies awake, {BotVoice.Said} lines said.");
                 if (squadStates[squadState].EndsWith("loop")) Debug.Log("[Raid] Squad cost by step, ms: " + Costs(loopTicks, sorted.Length, n => n));
                 if (squadState >= 11)
                     Debug.Log("[Raid] Squad cost by part, ms per picture (longest once, calls): " + string.Join(", ", squadTicks.OrderByDescending(p => p.Value.All).Take(45).Select(p => $"{p.Key} {p.Value.All * 1000.0 / Stopwatch.Frequency / sorted.Length:F3} ({p.Value.Most * 1000.0 / Stopwatch.Frequency:F1}, {p.Value.Calls})")));
-            }
-            if (squadState >= 0 && squadStates[squadState] == "in a fight")
-            {
-                var eye = player.Head.position;
-                int shot = 0;
-                foreach (var bot in raid.Bots.SelectMany(b => b.Members).Where(b => b.Alive && botTags.TryGetValue(b, out var t) && t.Shown).OrderBy(b => (b.Body.body.HeadLink.transform.position - eye).sqrMagnitude).Take(4))
-                {
-                    var at = bot.Body.body.HeadLink.transform;
-                    StashPanel.Capture(at.position + (eye - at.position).normalized * 1.1f, at, $"tag-{++shot}.png");
-                }
             }
             squadFrames.Clear();
             squadState++;

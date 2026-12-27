@@ -153,6 +153,7 @@ $runs = foreach ($role in $roles) {
     if ($Raid -match '^(trio|against|homes|server|modes)') { $info.Environment['RETUBED_COOP_TRIAL_MEET'] = $meet; if ($env:TRIO_NET) { $info.Environment['RETUBED_COOP_TRIAL_NET'] = $env:TRIO_NET } }
     if ($Raid) { $info.Environment['RETUBED_COOP_TRIAL_RAID'] = $Raid; if ($RaidSeed) { $info.Environment['RETUBED_COOP_TRIAL_RAID_SEED'] = "$RaidSeed" } }
     if ($Raid -in 'runs','solo','goals','timmys') { $info.Environment['RETUBED_COOP_TRIAL_SQUADS'] = '1' }
+    foreach ($key in 'RETICLES','LIE') { if ([Environment]::GetEnvironmentVariable("RETUBED_COOP_TRIAL_$key")) { $info.Environment["RETUBED_COOP_TRIAL_$key"] = '1' } }
     if ($Lever) { $info.Environment['RETUBED_COOP_TRIAL_LEVER'] = $Lever }
     if ($Match) { $info.Environment['RETUBED_COOP_TRIAL_MATCH'] = $Match }
     if ($Friends) { $info.Environment['RETUBED_COOP_TRIAL_FRIENDS'] = '1' }

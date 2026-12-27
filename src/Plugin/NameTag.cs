@@ -12,7 +12,7 @@ namespace RetubedCoop
     // It hugs what is worn there, turns to the viewer and is never wider than the head.
     internal sealed class NameTag : IDisposable
     {
-        private const float Middle = 38, Off = .006f;
+        private const float Middle = 38, Center = 50, Narrow = .82f, Off = .006f;
         // In degrees around the head: capital letters, the longest name and the room for the outline.
         private const float Tall = 17, Longest = 112, Edge = 4, Dots = 6;
         private const int Columns = 40, Lanes = 6, Turns = 48, Tilts = 24;
@@ -179,14 +179,13 @@ namespace RetubedCoop
             return Mathf.Lerp(Mathf.Lerp(radius[a, c], radius[b, c], x - (int)x), Mathf.Lerp(radius[a, c + 1], radius[b, c + 1], x - (int)x), y - c);
         }
 
-        internal void Show(Transform head, string text, Vector3 eye, Color32 color, bool patient = false)
+        internal void Show(Transform head, string text, Vector3 eye, Color32 color)
         {
             var sight = eye - head.position;
             float distance = sight.magnitude;
             if (distance < .3f || distance > Readable) { Hide(); return; }
             if (text != name || !picture || color.r != shade.r || color.g != shade.g)
             {
-                if (patient && !pictures.ContainsKey((text, color.r, color.g)) && !Heavy.Room()) { Hide(); return; }
                 name = text;
                 shade = color;
                 if (!pictures.TryGetValue((text, color.r, color.g), out var known) || !known.Picture)
@@ -219,9 +218,9 @@ namespace RetubedCoop
             // Seen from over the head the name comes down toward the viewer, or half of it would be behind the top.
             // Seen from below it goes up, or it would be on the face.
             float over = Mathf.Asin(Mathf.Clamp(Vector3.Dot(sight, head.up), -1, 1)) * Mathf.Rad2Deg;
-            float center = Mathf.Clamp(Mathf.Max(Middle, brim + half) - (over > 0 ? .6f : .9f) * over, 0, 66);
+            float center = Mathf.Clamp(Mathf.Max(Center, brim + half) - (over > 0 ? .6f : .9f) * over, 0, 66);
             // The way around is shorter near the top, so the name takes more of it to stay as wide.
-            float spread = Mathf.Min(wide * Mathf.Cos(Middle * Mathf.Deg2Rad) / Mathf.Cos(center * Mathf.Deg2Rad), 85);
+            float spread = Mathf.Min(wide * Mathf.Cos(Middle * Mathf.Deg2Rad) / Mathf.Cos(center * Mathf.Deg2Rad), 85) * Narrow;
             for (int x = 0; x <= Columns; x++)
             {
                 float turn = Mathf.Lerp(-spread, spread, x / (float)Columns) * Mathf.Deg2Rad;

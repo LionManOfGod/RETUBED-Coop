@@ -68,7 +68,6 @@ namespace RetubedCoop
                     }
                     RunSquads.Tick(eyes);
                 }
-                ShowBotTags();
             }
             // A run works without them.
             catch (Exception error)
@@ -97,8 +96,6 @@ namespace RetubedCoop
             RaidBots.Preys = null;
             BotVoice.Spoken = null;
             BotVoice.Stop();
-            foreach (var tag in botTags.Values) tag.Dispose();
-            botTags.Clear();
             standing.Clear();
         }
     }

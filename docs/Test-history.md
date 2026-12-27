@@ -2,6 +2,15 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.40.2, protocol 99 (2026-12-27)
+
+On desktop, no headset.
+
+- **Sights.** All ten reflex sights showed their dot, the real one and the copy in another player's hand. The EXPS3 kept it on a SCAR-L CQC and an M4A1 through two hand-overs, and arrived whole when taken off the gun and handed over in the same moment. The missing dot from a play session was not reproduced.
+- **Sight check.** It found and mended a dot that was made to fail in four ways: no picture, dark, far off and glass off.
+- **Name tags.** Pictures from five sides, bare head and three helmets: whole name, higher on the head.
+- **Hand-overs.** The two-player gun, magazine, keycard and loot tube trial passed. The new retry after a failed hand-over was not forced in a test.
+
 ## 0.40.1, protocol 99 (2026-12-27)
 
 Two players on desktop on one PC, `-Raid squadcost`, seed 6, the host's pictures not held back. Median time for one picture, before and after:

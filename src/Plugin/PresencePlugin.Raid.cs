@@ -64,8 +64,6 @@ namespace RetubedCoop
             BotVoice.Spoken = null;
             BotVoice.Stop();
             standing.Clear();
-            foreach (var tag in botTags.Values) tag.Dispose();
-            botTags.Clear();
             grudges.Clear();
             raidHurt.Clear();
             if (raidNote) Destroy(raidNote.transform.parent.gameObject);
@@ -90,39 +88,6 @@ namespace RetubedCoop
             if (!session.Raid || session.Teammate(id)) return NameTag.Squad;
             bool marked = guest ? (session.MarkOf(id) & PoseSession.RaidMark.Hostile) != 0 : Hostile(session.LocalId, id);
             return marked ? NameTag.Marked : NameTag.Enemy;
-        }
-
-        private readonly Dictionary<RaidBots.Bot, BotTag> botTags = new Dictionary<RaidBots.Bot, BotTag>();
-        internal int BotTagsShown;
-        private void ShowBotTags()
-        {
-            BotTagsShown = 0;
-            var viewer = Singleton<Player>.I;
-            if (session != null && !session.Playing || !viewer || !viewer.Head) return;
-            var eye = viewer.Head.position;
-            int own = SquadNumber(session?.LocalId ?? 0);
-            if (guest && session != null)
-            {
-                if (enemies == null) return;
-                foreach (var view in enemies.Bots)
-                {
-                    view.ShowTag(eye, (view.BotLook >> (8 + own) & 1) != 0 ? NameTag.Marked : NameTag.Enemy);
-                    if (view.Tagged) BotTagsShown++;
-                }
-                return;
-            }
-            foreach (var bot in AllBots.SelectMany(b => b.Members))
-            {
-                botTags.TryGetValue(bot, out var tag);
-                if (!bot.Alive || !bot.Body.isActiveAndEnabled || (bot.Body.transform.position - eye).sqrMagnitude > NameTag.Readable * NameTag.Readable) { tag?.Hide(); continue; }
-                if (tag == null) botTags[bot] = tag = new BotTag();
-                var body = bot.Body.body;
-                var head = body.links[3].transform;
-                tag.Show(head, body.skeleton, () => body.GetComponentsInChildren<SosigSkinner>(true)[0].Renderer, 1, () => body.wearing.Where(w => w && w.hardAttaches != null)
-                    .SelectMany(w => w.hardAttaches).Where(p => p.attachObject && (int)p.link == 3).SelectMany(p => p.attachObject.GetComponentsInChildren<Renderer>()),
-                    bot.Name, eye, (bot.Look >> (8 + own) & 1) != 0 ? NameTag.Marked : NameTag.Enemy);
-                if (tag.Shown) BotTagsShown++;
-            }
         }
 
         private bool GotOut(ulong id) => session.Raid && (session.MarkOf(id) & PoseSession.RaidMark.Extracted) != 0;

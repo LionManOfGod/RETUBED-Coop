@@ -70,7 +70,7 @@ namespace RetubedCoop
                 if (guest)
                 {
                     if (kind != null && !enemies.Bots.Any(b => b.BotKind == (int)kind)) { RaidNeed(now < rescueAt + 30000, "the guest sees no squad in " + level); return; }
-                    RaidPass($"sees the squad in {level}, tags={BotTagsShown}");
+                    RaidPass($"sees the squad in {level}");
                 }
                 else foreach (uint bit in new[] { 1u, 2u, 4u, 8u, 16u }) if ((here & bit) != 0) RaidNeed(campaign.Doors.TrialFree(bit), "nobody to free: " + bit);
                 rescueStep = 4;
@@ -144,7 +144,7 @@ namespace RetubedCoop
             {
                 RaidNeed(now < rescueAt + 60000, "they never hurt the player: " + RunSquads.Bots[0].State);
                 if (one.CurrentHealth >= soloHealth) return;
-                RaidPass($"was hurt by them, health {soloHealth} to {one.CurrentHealth}, tags={BotTagsShown}: {RunSquads.Bots[0].State}");
+                RaidPass($"was hurt by them, health {soloHealth} to {one.CurrentHealth}: {RunSquads.Bots[0].State}");
                 rescueStep = 5;
                 rescueAt = now + 5000;
             }

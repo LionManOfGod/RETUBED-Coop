@@ -139,11 +139,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.40.1 uses network protocol 99.
+Version 0.40.2 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.40.1. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.40.2. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -193,7 +193,7 @@ These came with versions 0.8.0 to 0.40.1. They still need checking on two headse
   on and a short guide. A screen right of the Hub's mirror explains it, opens the folder and hands out
   your shirt. Changes show within seconds. The pictures also go on your chest rig and
   backpack. Optional `rig.png` and `backpack.png` replace them there.
-- **Name tags** — Teammates have their name in green on their forehead. Turn it off in the
+- **Name tags** — Teammates have their name in green near the top of their head. Turn it off in the
   options or on the wrist menu's **Co-op** tab.
 - **Going prone** — Get low and your body lies down. Roll on your side or back to reach your gear.
 - **Other people's clothes** — Everybody's own clothes show from the start, also those of strangers in
@@ -1407,7 +1407,7 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
     Its steps and the doors it opens make no sound.
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
   Which facilities a raid has is random. The Habs have none.
-- **Name tags** — Orange for enemies, red for whoever hurt your squad in the last two minutes.
+- **Name tags** — Only players have them. Bots have none.
 - **Limits** — Up to four players. If the host quits, the raid ends. Bots do not loot or use exits yet. So far raids have only
   been tested on a desktop with two copies of the game.
 
