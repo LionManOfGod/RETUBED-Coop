@@ -411,9 +411,9 @@ namespace RetubedCoop
         internal bool Tagged => tag != null && tag.Shown;
         internal void ShowTag(Vector3 eye, Color32 color)
         {
-            if (dead || !bones[3].gameObject.activeSelf) { tag?.Hide(); return; }
+            if (dead || !bones[3].gameObject.activeSelf || (bones[3].position - eye).sqrMagnitude > NameTag.Readable * NameTag.Readable) { tag?.Hide(); return; }
             tag ??= new BotTag();
-            tag.Show(bones[3], skeleton, skins[0], outfit[1], () => clothing.Where(c => c && c.transform.parent == bones[3]).SelectMany(c => c.GetComponentsInChildren<Renderer>()), RaidBots.NameOf(BotKind, BotNumber), eye, color);
+            tag.Show(bones[3], skeleton, () => skins[0], outfit[1], () => clothing.Where(c => c && c.transform.parent == bones[3]).SelectMany(c => c.GetComponentsInChildren<Renderer>()), RaidBots.NameOf(BotKind, BotNumber), eye, color);
         }
 
         // Only the isolated desktop pair test creates this off-screen camera.

@@ -59,39 +59,74 @@ namespace RetubedCoop
             catch (Exception) { __result = RESULT.ERR_INTERNAL; return false; }
         }
 
-        // Null when the game cannot play it. The caller then uses Unity.
-        internal static IPlayingSound Play(AudioClip clip, Transform at)
+        // The game's own mixer makes it louder, which leaves the recording as clean as it is.
+        private sealed class Loud : SoundParams
         {
-            Clean();
-            var audio = Singleton<global::Audio>.I;
-            if (broken || !audio || !clip) return null;
-            try
+            internal float Volume = 1;
+            internal string Who;
+            public override void Apply(EventInstance evt) { base.Apply(evt); if (Volume != 1) evt.setVolume(Volume); if (Who != null && evt.getVolume(out float took) == RESULT.OK) Volumes[Who] = took; }
+        }
+
+        // For trials: what the mixer took, by who spoke.
+        internal static readonly Dictionary<string, float> Volumes = new Dictionary<string, float>();
+
+        internal static byte[] Pcm(float[] samples)
+        {
+            var bytes = new byte[samples.Length * 2];
+            for (int i = 0; i < samples.Length; i++)
             {
+                int value = (int)((samples[i] < -1 ? -1 : samples[i] > 1 ? 1 : samples[i]) * 32767);
+                bytes[i * 2] = (byte)value;
+                bytes[i * 2 + 1] = (byte)(value >> 8);
+            }
+            return bytes;
+        }
+
+        // Looks for the game's sound before the first line is spoken. That takes a moment.
+        internal static void Prepare() { try { if (!broken) Known(); } catch (Exception) { } }
+        private static bool Known()
+        {
                 if (line.IsNull)
                 {
                     var known = ContentLoadManager.GetAssetsOfType<SosigVoiceLine>().Where(l => l && !l.eventRef.IsNull).ToArray();
-                    if (known.Length == 0) return null;
+                    if (known.Length == 0) return false;
                     line = (known.FirstOrDefault(l => l.channel == SosigVoiceLine.Channel.Idle) ?? known[0]).eventRef;
                 }
+                return true;
+        }
+
+        // Null when the game cannot play it. The caller then uses Unity.
+        internal static IPlayingSound Play(AudioClip clip, Transform at)
+        {
+            if (broken || !Singleton<global::Audio>.I || !clip) return null;
                 if (!raw.TryGetValue(clip, out var bytes))
                 {
                     foreach (var gone in raw.Keys.Where(c => !c).ToArray()) raw.Remove(gone);
                     var samples = new float[clip.samples * clip.channels];
                     clip.GetData(samples, 0);
-                    bytes = new byte[samples.Length * 2];
-                    Buffer.BlockCopy(samples.Select(s => (short)(Mathf.Clamp(s, -1, 1) * 32767)).ToArray(), 0, bytes, 0, bytes.Length);
-                    raw[clip] = bytes;
+                    raw[clip] = bytes = Pcm(samples);
                 }
+                return Play(bytes, clip.frequency, clip.channels, at, 1);
+        }
+
+        internal static IPlayingSound Play(byte[] bytes, int rate, int channels, Transform at, float volume, string who = null)
+        {
+            Clean();
+            var audio = Singleton<global::Audio>.I;
+            if (broken || !audio) return null;
+            try
+            {
+                if (!Known()) return null;
                 var info = new CREATESOUNDEXINFO
                 {
-                    cbsize = Marshal.SizeOf<CREATESOUNDEXINFO>(), length = (uint)bytes.Length, numchannels = clip.channels,
-                    defaultfrequency = clip.frequency, format = SOUND_FORMAT.PCM16
+                    cbsize = Marshal.SizeOf<CREATESOUNDEXINFO>(), length = (uint)bytes.Length, numchannels = channels,
+                    defaultfrequency = rate, format = SOUND_FORMAT.PCM16
                 };
                 var result = RuntimeManager.CoreSystem.createSound(bytes, MODE.OPENMEMORY | MODE.OPENRAW | MODE.CREATESAMPLE | MODE.LOOP_NORMAL, ref info, out Sound sound);
                 if (result != RESULT.OK) throw new InvalidOperationException(result.ToString());
                 string key = Mark + ++number;
                 waiting[key] = sound.handle;
-                var played = audio.PlaySound(line, new SoundParams { UserData = key, Transform = at, OcclusionGroup = AudioOcclusionGroup.Near, ContinuePlayingWhilePaused = true });
+                var played = audio.PlaySound(line, new Loud { Volume = volume, Who = who, UserData = key, Transform = at, OcclusionGroup = AudioOcclusionGroup.Near, ContinuePlayingWhilePaused = true });
                 playing.Add((key, played));
                 return played;
             }

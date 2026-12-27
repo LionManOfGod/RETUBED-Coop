@@ -45,6 +45,26 @@ namespace RetubedCoop
                     return clip;
                 }
             }
+            // The same for the game's own sound. Unpacking a line takes several milliseconds and is done aside.
+            internal sealed class Recording { internal byte[] Pcm; internal int Rate; internal float Length; }
+            private System.Threading.Tasks.Task<Recording> loading;
+            // Null while it is not there yet, or for good when it is no use.
+            internal Recording Ready()
+            {
+                loading ??= System.Threading.Tasks.Task.Run(() =>
+                {
+                    var (samples, rate) = GuideVoice.Decode(Read());
+                    if (samples.Length > (long)MaxSeconds * rate) throw new InvalidDataException($"longer than {MaxSeconds} seconds");
+                    Loudness.Level(samples, rate);
+                    return new Recording { Pcm = GameSound.Pcm(samples), Rate = rate, Length = samples.Length / (float)rate };
+                });
+                if (!loading.IsCompleted || bad) return null;
+                if (loading.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) return loading.Result;
+                bad = true;
+                Debug.LogWarning($"[Voices] Cannot use {Name}: {loading.Exception?.GetBaseException().Message}");
+                return null;
+            }
+            internal bool Bad => bad;
             internal void Drop() { if (clip) UnityEngine.Object.Destroy(clip); }
         }
 

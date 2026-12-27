@@ -42,7 +42,7 @@ param(
     [switch]$Blueprints,
     # rescue: shopkeepers the guest still needs are in the raid. runs: they and the squads are in every level.
     # Two enemies in a raid. One gets out alone, or dies. Both meet in the Hub again.
-    [ValidateSet('','exit','death','walk','bots','rates','cost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','server','servermods','timmys','modes')][string]$Raid = '',
+    [ValidateSet('','exit','death','walk','bots','rates','cost','squadcost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','server','servermods','timmys','modes')][string]$Raid = '',
     [int]$RaidSeed,
     # Which squad comes first in a raid with bots.
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
@@ -238,7 +238,7 @@ foreach ($run in $runs) {
     if ($Network) { $wanted = 'PASS solo falls back to LAN','PASS solo types a name','PASS solo makes a friend code','PASS solo hosts on Tailscale by default' }
     if ($Raid) {
         $wanted = if ($Raid -eq 'rates') { if ($run.Role -eq 'host') { 'measured the guns' } }
-        elseif ($Raid -eq 'cost') { if ($run.Role -eq 'host') { 'measured the frames' } }
+        elseif ($Raid -in 'cost','squadcost') { if ($run.Role -eq 'host') { 'measured the frames' } }
         elseif ($Raid -eq 'rescue') { 'locked up in the raid','in the own save after the raid' }
         elseif ($Raid -eq 'runs') { 'went through all levels with everybody rescued' }
         elseif ($Raid -eq 'sounds') { 'heard loud guns across the largest map and small ones not','heard the voice through the game',$(if ($run.Role -eq 'host') { 'let enemies near the guest be heard' } else { 'walked far from the host' }) }

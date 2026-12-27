@@ -359,7 +359,7 @@ namespace RetubedCoop
                 catch (Exception error) { Debug.LogError("[Bots] A squad is missing in this raid: " + error); }
             }
             // Something wrong with a bot must not end the raid for everybody.
-            foreach (var squad in Bots)
+            if (TrialPlans) foreach (var squad in Bots)
                 try { squad.Tick(); }
                 catch (Exception error) { if (botErrors++ < 20) Debug.LogError($"[Bots] The {squad.Squad} squad: " + error); }
         }
@@ -416,6 +416,9 @@ namespace RetubedCoop
         internal int Sleeping => sleeping.Count;
         private readonly List<Vector3> eyes = new List<Vector3>();
         private readonly HashSet<GameObject> called = new HashSet<GameObject>(), resting = new HashSet<GameObject>();
+        // For trials: all bots awake, or none.
+        internal static int TrialAwake;
+        internal static bool TrialPlans = true;
         private void Rest(long now)
         {
             eyes.Clear();
@@ -443,7 +446,7 @@ namespace RetubedCoop
                     var bodies = squad.Members.Where(m => m.Body && m.Alive).Select(m => m.Body).ToList();
                     if (bodies.Count == 0) continue;
                     float limit = bodies.Any(b => sleeping.Contains(b.gameObject)) ? Near : Far;
-                    bool up = RaidBots.Turn(Bots, squad) || bodies.Any(b => Closest(b.transform.position) < limit * limit);
+                    bool up = TrialAwake > 0 || TrialAwake == 0 && (RaidBots.Turn(Bots, squad) || bodies.Any(b => Closest(b.transform.position) < limit * limit));
                     foreach (var body in bodies) (up ? called : resting).Add(body.gameObject);
                 }
                 foreach (var actor in Singleton<AIManager>.I.sosigs.ToArray()) if (actor) Judge(actor.gameObject, actor.body && actor.body.links.Length > 1 && actor.body.links[1] ? actor.body.links[1].transform.position : actor.transform.position);

@@ -33,6 +33,16 @@ namespace RetubedCoop
         private string name;
         private Color32 shade;
         private float wide, half, brim;
+        // Nobody reads it from farther away.
+        internal const float Readable = 70;
+        // The shape is made for one view of the head. It goes along with the head and is only made again for another one:
+        // a quarter of a millisecond for each tag, in every picture, was most of what the bots in a raid cost.
+        private bool shaped;
+        private Vector3 shapedSight, shapedUp;
+        private float shapedFar;
+        internal static int Shapes;
+        // With a whole squad close by they take turns.
+        private static int shapesIn, shapesNow;
         internal bool Shown => band && band.activeSelf;
         internal IEnumerable<Renderer> Renderers => new Renderer[] { renderer };
 
@@ -80,6 +90,7 @@ namespace RetubedCoop
         {
             string key = HeadKey(pieces);
             name = null;
+            shaped = false;
             if (heads.TryGetValue(key, out var head))
             {
                 Array.Copy(head.Radius, radius, radius.Length);
@@ -172,7 +183,7 @@ namespace RetubedCoop
         {
             var sight = eye - head.position;
             float distance = sight.magnitude;
-            if (distance < .3f) { Hide(); return; }
+            if (distance < .3f || distance > Readable) { Hide(); return; }
             if (text != name || !picture || color.r != shade.r || color.g != shade.g)
             {
                 if (patient && !pictures.ContainsKey((text, color.r, color.g)) && !Heavy.Room()) { Hide(); return; }
@@ -185,8 +196,23 @@ namespace RetubedCoop
                 }
                 (picture, wide, half) = known;
                 material.mainTexture = picture;
+                shaped = false;
             }
             sight /= distance;
+            band.transform.SetPositionAndRotation(head.position, head.rotation);
+            var turned = Quaternion.Inverse(head.rotation);
+            Vector3 seenFrom = turned * sight, above = turned * Vector3.up;
+            float may = Mathf.Clamp(distance * .25f, 1, 4);
+            if (shapesIn != Time.frameCount) { shapesIn = Time.frameCount; shapesNow = 0; }
+            float off = shaped ? Mathf.Max(Vector3.Angle(seenFrom, shapedSight) / may, Vector3.Angle(above, shapedUp) / may, Mathf.Abs(distance - shapedFar) / (shapedFar * .15f)) : 99;
+            if (off < 1 || off < 2.5f && shapesNow >= 2)
+            {
+                if (!band.activeSelf) band.SetActive(true);
+                return;
+            }
+            (shaped, shapedSight, shapedUp, shapedFar) = (true, seenFrom, above, distance);
+            Shapes++;
+            shapesNow++;
             var up = Vector3.ProjectOnPlane(Mathf.Abs(sight.y) < .98f ? Vector3.up : head.up, sight).normalized;
             var right = Vector3.Cross(up, -sight);
             var back = Quaternion.Inverse(head.rotation);
@@ -204,12 +230,11 @@ namespace RetubedCoop
                 {
                     float tilt = (center + Mathf.Lerp(-half, half, y / (float)Lanes)) * Mathf.Deg2Rad;
                     var way = flat * Mathf.Cos(tilt) + up * Mathf.Sin(tilt);
-                    at[x * (Lanes + 1) + y] = Before(way * (Out(radius, back * way) + Off), sight * distance, back);
+                    at[x * (Lanes + 1) + y] = back * Before(way * (Out(radius, back * way) + Off), sight * distance, back);
                 }
             }
             mesh.vertices = at;
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * .8f);
-            band.transform.position = head.position;
             if (!band.activeSelf) band.SetActive(true);
         }
 

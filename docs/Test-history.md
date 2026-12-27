@@ -2,6 +2,22 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.40.1, protocol 99 (2026-12-27)
+
+Two players on desktop on one PC, `-Raid squadcost`, seed 6, the host's pictures not held back. Median time for one picture, before and after:
+
+| | 0.40.0 | 0.40.1 |
+|---|---|---|
+| No squads | 2.4 ms | 2.4 ms |
+| Squads as they are in play | 3.4 ms | 2.6 ms |
+| All squads awake | 6.0 ms | 3.2 ms |
+| All squads fighting around the host | 7.2 ms | 5.1 ms |
+
+- The guest's multiplayer work with all squads awake went from about 2.3 ms to 0.5 ms for each picture.
+- The game's mixer took volume 2 for every squad's voice and 1 for the Stalker's.
+- Names looked at in pictures. After that they were set to turn along a little sooner, which was only built and not measured again.
+- Not tried: a headset, and how loud the voices sound by ear. The trial ends without the guest leaving, so it reports the guest as timed out.
+
 ## 0.40.0, protocol 99 (2026-12-27)
 
 All on desktop on one PC, two or three players.

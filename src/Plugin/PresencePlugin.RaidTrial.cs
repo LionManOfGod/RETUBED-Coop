@@ -89,6 +89,7 @@ namespace RetubedCoop
             if (raidTrial == "rates") { if (!hub && raidStep == 1) UpdateRateTrial(now); return; }
             if (raidTrial == "sight") { if (!hub && raidStep == 1) UpdateSightTrial(now); return; }
             if (raidTrial == "cost") { if (!hub && raidStep == 1) UpdateCostTrial(now); return; }
+            if (raidTrial == "squadcost") { if (!hub && raidStep == 1) UpdateSquadCost(now, raid); return; }
             if (raidTrial == "walk") { if (!hub) UpdateWalkTrial(now, raid); return; }
             if (raidTrial == "bots") { if (!hub) UpdateBotTrial(now, raid); return; }
             if (guest) RaidGuest(now, raid, hub); else RaidHost(now, raid, hub);

@@ -114,11 +114,11 @@ namespace RetubedCoop
             foreach (var bot in AllBots.SelectMany(b => b.Members))
             {
                 botTags.TryGetValue(bot, out var tag);
-                if (!bot.Alive || !bot.Body.isActiveAndEnabled) { tag?.Hide(); continue; }
+                if (!bot.Alive || !bot.Body.isActiveAndEnabled || (bot.Body.transform.position - eye).sqrMagnitude > NameTag.Readable * NameTag.Readable) { tag?.Hide(); continue; }
                 if (tag == null) botTags[bot] = tag = new BotTag();
                 var body = bot.Body.body;
                 var head = body.links[3].transform;
-                tag.Show(head, body.skeleton, body.GetComponentsInChildren<SosigSkinner>(true)[0].Renderer, 1, () => body.wearing.Where(w => w && w.hardAttaches != null)
+                tag.Show(head, body.skeleton, () => body.GetComponentsInChildren<SosigSkinner>(true)[0].Renderer, 1, () => body.wearing.Where(w => w && w.hardAttaches != null)
                     .SelectMany(w => w.hardAttaches).Where(p => p.attachObject && (int)p.link == 3).SelectMany(p => p.attachObject.GetComponentsInChildren<Renderer>()),
                     bot.Name, eye, (bot.Look >> (8 + own) & 1) != 0 ? NameTag.Marked : NameTag.Enemy);
                 if (tag.Shown) BotTagsShown++;

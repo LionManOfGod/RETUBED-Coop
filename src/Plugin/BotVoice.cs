@@ -87,11 +87,18 @@ namespace RetubedCoop
         internal static int Said;
         internal static readonly HashSet<string> Heard = new HashSet<string>();
         private static Harmony patch;
+        // Twice as loud as they were recorded. The Stalker stays quiet.
+        private const float Louder = 2;
+        private static float Volume(string name) => name.StartsWith("stalker/", StringComparison.Ordinal) ? 1 : Louder;
+        // Lines that are still being unpacked.
+        private sealed class Wait { internal VoiceBank.Take Take; internal int Rank; internal float Since; internal RaidBots.Bot Bot; internal string Line; }
+        private static readonly Dictionary<Transform, Wait> waits = new Dictionary<Transform, Wait>();
 
         internal static void Start()
         {
             if (patch != null) return;
             patch = new Harmony("lionmanofgod.coop.botvoice");
+            GameSound.Prepare();
             patch.Patch(AccessTools.Method(typeof(SosigBrain), nameof(SosigBrain.Speak), new[] { typeof(SosigVoice.Line) }), prefix: new HarmonyMethod(typeof(BotVoice), nameof(Instead)));
         }
 
@@ -99,6 +106,7 @@ namespace RetubedCoop
         {
             patch?.UnpatchSelf();
             patch = null;
+            waits.Clear();
             foreach (var mouth in mouths.Values)
             {
                 if (GameSound.Plays(mouth.Line)) mouth.Line.Stop();
@@ -140,17 +148,24 @@ namespace RetubedCoop
             if (bot.SaysAgain.TryGetValue(line, out float after) && now < after && moment.Rank < 4) return false;
             var head = bot.Body.body.HeadLink.transform;
             if (mouths.TryGetValue(head, out var mouth) && mouth.Source && mouth.Speaks && mouth.Rank >= moment.Rank) return false;
+            if (waits.TryGetValue(head, out var wait) && wait.Rank >= moment.Rank) return false;
             // A squad does not chat all at once.
             if (moment.Rank <= 1 && now < bot.Mates.QuietUntil) return false;
             var take = VoiceBank.Next(character, line);
-            var clip = take.Clip;
-            if (!clip) return false;
-            bot.SaysAgain[line] = now + moment.Rest + clip.length;
-            if (moment.Rank <= 1) bot.Mates.QuietUntil = now + clip.length + .8f;
+            var sound = take.Ready();
+            if (take.Bad) return false;
+            Rest(bot, line, sound?.Length ?? 3);
             if (moment.Rank == 4) bot.Silent = true;
-            Play(head, take, moment.Rank);
+            Play(head, take, moment.Rank, bot, line);
             Spoken?.Invoke(bot.Body, take.Name);
             return true;
+        }
+
+        private static void Rest(RaidBots.Bot bot, string line, float length)
+        {
+            float now = Time.unscaledTime;
+            bot.SaysAgain[line] = now + Moments[line].Rest + length;
+            if (Moments[line].Rank <= 1) bot.Mates.QuietUntil = now + length + .8f;
         }
 
         // Guest: the host's bot plays this one.
@@ -160,10 +175,15 @@ namespace RetubedCoop
             if (head && take != null) Play(head, take, 0);
         }
 
-        private static void Play(Transform head, VoiceBank.Take take, int rank)
+        private static void Play(Transform head, VoiceBank.Take take, int rank, RaidBots.Bot bot = null, string line = null)
         {
-            var clip = take.Clip;
-            if (!clip) return;
+            var sound = take.Ready();
+            if (sound == null)
+            {
+                if (!take.Bad) waits[head] = new Wait { Take = take, Rank = rank, Since = Time.unscaledTime, Bot = bot, Line = line };
+                return;
+            }
+            waits.Remove(head);
             if (!mouths.TryGetValue(head, out var mouth) || !mouth.Source)
             {
                 // Not on the head itself, so that the last words end even when the body goes.
@@ -182,8 +202,8 @@ namespace RetubedCoop
             Muffle(mouth, 1);
             mouth.Source.Stop();
             if (GameSound.Plays(mouth.Line)) mouth.Line.Stop();
-            mouth.Line = GameSound.Play(clip, mouth.Source.transform);
-            if (mouth.Line == null)
+            mouth.Line = GameSound.Play(sound.Pcm, sound.Rate, 1, mouth.Source.transform, Volume(take.Name), take.Name.Split('/')[0]);
+            if (mouth.Line == null && take.Clip is { } clip && clip)
             {
                 mouth.Source.clip = clip;
                 mouth.Source.Play();
@@ -200,6 +220,15 @@ namespace RetubedCoop
 
         internal static void Update()
         {
+            if (waits.Count > 0)
+                foreach (var pair in waits.ToArray())
+                {
+                    var wait = pair.Value;
+                    if (!pair.Key || wait.Take.Bad || Time.unscaledTime > wait.Since + 1.5f) { waits.Remove(pair.Key); continue; }
+                    if (!(wait.Take.Ready() is { } sound)) continue;
+                    if (wait.Bot != null) Rest(wait.Bot, wait.Line, sound.Length);
+                    Play(pair.Key, wait.Take, wait.Rank);
+                }
             if (mouths.Count == 0) return;
             foreach (var pair in mouths.ToArray())
             {
