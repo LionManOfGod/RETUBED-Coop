@@ -13,7 +13,7 @@ using UnityEngine;
 [BepInDependency("local.retubed.facilityshuffle")]
 public sealed class ShuffleSides : BaseUnityPlugin
 {
-    static readonly string[] options = { "Shuffle map order", "Difficulty follows progress", "Tiered loot", "Gun rooms",
+    static readonly string[] options = { "Shuffle map order", "Difficulty follows progress", "Better loot chances", "Gun rooms",
         "Only new blueprints", "Keep taking blueprints", "Blueprint alarm" };
     Facility last;
     BaseUnityPlugin mod;

@@ -139,11 +139,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.40.8 uses network protocol 99.
+Version 0.40.9 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.40.8. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.40.9. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -474,7 +474,7 @@ None needs a restart. Facility Shuffle applies to the next level, and its map or
 ### Facility Shuffle
 
 [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) changes
-the facility order each run and adds tiered loot. It is built in, and also a separate download.
+the facility order each run and adds better loot chances. It is built in, and also a separate download.
 
 The host turns it on or off for the whole room. Guests need nothing. If somebody has another version of the separate mod,
 the built-in one is used instead.
