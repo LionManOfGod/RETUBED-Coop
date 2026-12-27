@@ -64,6 +64,7 @@ namespace RetubedCoop
             var at = restHost;
             if (!at || at.rest == null || at.rest.Go || at.restLeave || at.session == null) return true;
             if (!at.guest) at.session.StartCountdown(at.clock.ElapsedMilliseconds);
+            else if (at.session.Server && at.session.Rest == PoseSession.RestStep.Wait) at.session.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Continue, (uint)at.session.StageNumber));
             return false;
         }
 
@@ -82,6 +83,8 @@ namespace RetubedCoop
         {
             if (rest == null) BeginRest(score, now);
             session.KeepResting(now);
+            if (restLeave) return false;
+            if (session.Server && !guest) ServerRests(score, now);
             if (restLeave) return false;
             if (session.HostGone(now))
             {
@@ -107,7 +110,7 @@ namespace RetubedCoop
                 session.RestoreAppearanceCounters(rest.Look.ResumeCounters);
                 if (Environment.GetEnvironmentVariable("RETUBED_COOP_VOICE") != "Off")
                 {
-                    rest.Voice = new ProximityVoice(session, rest.Markers, () => microphone.Value, () => microphoneDevice.Value, false, guest);
+                    rest.Voice = new ProximityVoice(session, rest.Markers, () => session.Server && !guest ? MicMode.Off : microphone.Value, () => microphoneDevice.Value, false, guest);
                     rest.Voice.SetFocused(appFocused);
                     rest.Voice.SetPaused(appPaused);
                 }
@@ -126,7 +129,7 @@ namespace RetubedCoop
             {
                 // The lines appear one after the other, for the others too.
                 rest.NextBoard = now + 500;
-                session.ShowBoard(ReadBoard(rest));
+                if (guest || !session.Server) session.ShowBoard(ReadBoard(rest));
             }
             if (!rest.Settled && now > rest.Since + 1000 && session.Tracks.Count > 0) Settle(score);
             if (rest.Settled)
@@ -138,7 +141,7 @@ namespace RetubedCoop
             ShowBoards();
             int left = session.CountdownLeft(now);
             rest.Note.text = left > 0 ? $"Next level in {left}" : session.Tracks.Count == 0 ? "" :
-                guest ? "Waiting for the host to continue" : "Continue starts the next level for everyone";
+                guest && !session.Server ? "Waiting for the host to continue" : "Continue starts the next level for everyone";
             if (rest.Voice != null)
             {
                 try { rest.Voice.Update(rest.Player.Head, true, now, rest.Player.RightInteractionHand); }
@@ -301,6 +304,7 @@ namespace RetubedCoop
             float blend = 1 - Mathf.Exp(-Time.unscaledDeltaTime * 20);
             foreach (var entry in session.Tracks)
             {
+                if (session.IsServer(entry.Key)) { if (rest.Markers.ContainsKey(entry.Key)) DropOther(entry.Key); continue; }
                 float step = blend;
                 if (!rest.Markers.TryGetValue(entry.Key, out var markers))
                 {
@@ -428,7 +432,7 @@ namespace RetubedCoop
                 StashPanel.Capture(other.position + other.forward * 2.2f + Vector3.up * .2f, other, "rest-other.png", 0, 2);
                 StashPanel.Capture(rest.From + Vector3.up * 1.2f - (rest.Canvas.transform.position - rest.From).normalized * 4, rest.Canvas.transform, "rest-room.png", 0, 2);
                 float apart = Vector3.ProjectOnPlane(other.position - rest.Player.Head.position, Vector3.up).magnitude;
-                bool good = apart > .7f && rest.Copies.Count == session.Tracks.Count && rest.Views.Count == session.Tracks.Count;
+                bool good = apart > .7f && rest.Copies.Count == session.Others && rest.Views.Count == session.Others;
                 Debug.Log($"[OwnTrial] {(good ? "PASS" : "FAIL")} {ownTrial} sees {rest.Views.Count} players and {rest.Copies.Count} scoreboards at the intermission, {apart:F1} m apart.");
                 float strolled = Vector3.ProjectOnPlane(rest.Player.Head.position - strollFrom, Vector3.up).magnitude;
                 Debug.Log($"[OwnTrial] {(strolled > .4f ? "PASS" : "FAIL")} {ownTrial} walked {strolled:F1} m at the scoreboard, now at {rest.Player.Head.position:F1}.");

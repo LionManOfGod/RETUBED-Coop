@@ -59,6 +59,8 @@ namespace RetubedCoop
             int index = 0;
             foreach (var id in party.Keys.OrderBy(k => k).Prepend(LocalId))
             {
+                // The server's host fights for nobody and takes no place.
+                if (IsServer(id)) { squads[id] = 1; continue; }
                 squads[id] = NextRaid == RaidSquads.Together ? 1 : NextRaid == RaidSquads.Against ? (index == 0 ? 1 : 2) : (NextRaid == RaidSquads.Pairs ? index / 2 : index) % MaxSquads + 1;
                 index++;
             }

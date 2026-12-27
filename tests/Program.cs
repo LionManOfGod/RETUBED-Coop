@@ -1398,6 +1398,7 @@ static partial class Program
         Friends();
         RaidTests();
         HazardTests();
+        ServerTests();
         InterruptedPanel();
         CampaignRetries();
         RecoveryTravel();

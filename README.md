@@ -54,6 +54,7 @@ mods load as usual.
   The host's setting counts. The daily run stays without them.
 - **Hosting alone** — You can start a level with your room open and nobody in it.
   Friends can join in the Hub or partway through a level.
+- **Server** — A PC without a player can keep a room open. See [Run a server](#run-a-server).
 - **Rooms on the wrist menu** — Outside a room, the **Co-op** tab lists open rooms. Press one in the
   Hub to join it. LAN rooms still need their code, on the Hub's screen.
 - **Leaving** — In a room, the same tab has **Leave room**. Press it twice. In the Hub you stay
@@ -133,11 +134,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.36.0 uses network protocol 99.
+Version 0.37.0 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.36.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.37.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -316,6 +317,28 @@ version mismatch, compare game versions, rebuild the same mod revision
 and match the [Facility Shuffle](#facility-shuffle) setting on both PCs.
 
 [Voice settings](#proximity-voice) · [Campaign accounts](#campaign-accounts) · [Two-PC test checklist](#two-pc-headset-check)
+
+## Run a server
+
+A second PC can keep a room open while nobody plays on it. It needs RETUBED and this mod, no headset, and a PC that can run
+the game. Up to three players can join. Use another PC than the one you play on.
+
+1. In the RETUBED launcher, set **Headset** to **Without a headset** and, under the advanced settings, **Start in** to
+   **The Hub**. Start the game.
+2. The window at the top left has the room's name, who can join (anyone, friends on that PC's list, or whoever has the code) and
+   **Start automatically next time**. Click **Start server**.
+3. Join from another PC like any other room. The list shows it as a server.
+
+There is nothing to install beside the mod, and the server runs only while the game does. While it runs:
+
+- **Network use** — The room stays open until you click **Stop server** or close the game, and opens again by itself after a lost
+  connection. If anyone can join, strangers can too. It sends what any host sends, except a voice of its own. See [what the mod sends](#what-the-mod-sends).
+- **Levels** — Anyone in the room can pick a level, range or raid and pull the lever. The countdown gives the others time to
+  pull it again and call it off. At the scoreboard anyone can continue. After a minute the server does it.
+- **The server is no player** — Nobody sees it, enemies ignore it, it takes no squad and it counts for no wipe. It draws and plays nothing.
+- **An empty level** — When the last player has left, the server is back in the Hub after about a minute.
+- **The Hub's shops** come from the server PC's own save. Your money, gear and progress stay in your own save.
+- **Not there yet** — Several rooms on one PC, bans and admin commands. **PvP online** raids do not work from a server.
 
 ## Host difficulty
 

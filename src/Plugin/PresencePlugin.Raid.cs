@@ -145,6 +145,11 @@ namespace RetubedCoop
             foreach (var pair in targets)
                 if (pair.Value.Member.Phase == Life.Out && !session.Released(pair.Key) && session.ReleaseRaider(pair.Key, false, now))
                     Debug.Log($"[Raid] Player {pair.Key} is dead.");
+            if (session.Server && !hostOut)
+            {
+                hostOut = hostExtracted = true;
+                session.MarkOwn(PoseSession.RaidMark.Extracted);
+            }
             Boast(session.LocalId, local.Phase);
             foreach (var pair in targets) Boast(pair.Key, pair.Value.Member.Phase);
             if (!hostOut && local.Phase == Life.Out)
@@ -156,6 +161,7 @@ namespace RetubedCoop
             // A player who lost the connection may come back while others still play.
             // Alone, the body would keep the raid open forever.
             if (!hostOut || session.StillInRaid.Any(id => !session.Parked(id)) || session.ReleasesPending(now)) return false;
+            if (session.StillInRaid.Any() && ServerWaits(now)) return false;
             Debug.Log("[Raid] Everybody has left.");
             return session.EndRaid(now, hostExtracted);
         }
@@ -215,7 +221,7 @@ namespace RetubedCoop
         private void ShowRaidNote()
         {
             string text = "";
-            if (session.Raid && session.Playing)
+            if (session.Raid && session.Playing && (guest || !session.Server))
             {
                 if (hostOut) text = (hostExtracted ? "You got out." : "You are dead.") + "\nThe raid ends when everyone else has left.";
                 else if (session.ExitAlarm.State == 1) text = $"The last exit opens in {(session.ExitAlarm.Remaining + 999) / 1000}";

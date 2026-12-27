@@ -32,8 +32,15 @@ namespace RetubedCoop
             return PanelGrinding;
         }
 
-        private static bool AllowPlace(SandboxPanel __instance, SceneDef ____currentSceneDef) => AllowSandbox() && (active == null || !SandboxMaps().Contains(____currentSceneDef) ||
+        private static bool AllowPlace(SandboxPanel __instance, SceneDef ____currentSceneDef) => !Asked(____currentSceneDef) && AllowSandbox() && (active == null || !SandboxMaps().Contains(____currentSceneDef) ||
             active.CountFirst(() => { if (__instance) __instance.GoToDestination(); }));
+
+        private static bool Asked(SceneDef place)
+        {
+            if (active?.Asks != true) return false;
+            active.AskRange(place);
+            return true;
+        }
 
         private static bool AllowSandbox() => active == null || (!active.client && !active.PanelGrinding &&
             !active.reservedLoadout && !active.network.CampaignSeed.HasValue &&

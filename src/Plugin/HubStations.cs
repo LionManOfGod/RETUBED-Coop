@@ -197,7 +197,7 @@ namespace RetubedCoop
             var here = new Dictionary<int, ulong>();
             if (!alone && catalog != null)
                 foreach (ulong id in session.Tracks.Keys)
-                    if (session.StationOf(id) is >= 0 and var at && at < spots.Length && at != own && session.CardOf(id)?.InHub == true) here[at] = id;
+                    if (session.StationOf(id) is >= 0 and var at && at < spots.Length && at != own && session.CardOf(id)?.InHub == true && !session.IsServer(id)) here[at] = id;
             for (int i = 0; i < spots.Length; i++)
             {
                 var spot = spots[i];

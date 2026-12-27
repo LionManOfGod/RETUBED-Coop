@@ -109,7 +109,7 @@ namespace RetubedCoop
             station.PlayerName = PlayerName.Clean(playerName.Value);
             UpdateFriendPage();
             if (session == null) CampaignTravel.Notice = null;
-            station.RoomNote = session == null ? "" : CampaignTravel.Notice is { } notice ? notice : guest ? "You go along when the host pulls a lever." :
+            station.RoomNote = session == null ? "" : CampaignTravel.Notice is { } notice ? notice : guest && !session.Server ? "You go along when the host pulls a lever." :
                 "Pull the lever at the facility or range screen. Everybody comes along.";
             int action = station.Input(actor, session != null || discovery != null || entering, status, simulate, canRejoin);
             if (leaveAsked && session != null && action < 0) action = HubStation.Disconnect;
@@ -151,7 +151,7 @@ namespace RetubedCoop
                 if (picked == null) return;
                 action = HubStation.Join;
             }
-            action = MatchAction(now, action, ref picked);
+            action = ServerAction(now, MatchAction(now, action, ref picked));
             var bind = privateRoom?.Bind ?? (internet || smoke || ownTrial != null ? IPAddress.Loopback : IPAddress.Any);
             if (OwnSaves.Active && session == null && discovery == null && !entering &&
                 (action == HubStation.Host || action == HubStation.HostPublic || action == HubStation.HostCode || action == HubStation.HostFriends || action == HubStation.HostMatch || action == HubStation.Join || action == HubStation.Rejoin))
@@ -256,7 +256,7 @@ namespace RetubedCoop
                     }
                     Debug.Log("[Hub] PASS guest emerged from central respawner.");
                 }
-                message = arrived ? "Connected     /     " + (1 + session.Tracks.Count) + " of 4 players" : "Spawning...";
+                message = arrived ? "Connected     /     " + session.People + " of " + session.Seats + " players" : "Spawning...";
             }
             else if ((session != null || discovery != null) && now >= deadline)
             {

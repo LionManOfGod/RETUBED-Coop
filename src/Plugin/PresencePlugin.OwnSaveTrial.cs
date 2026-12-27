@@ -73,7 +73,7 @@ namespace RetubedCoop
         {
             if (LateTrial) return LatePress(now);
             if (EpicTrial) return EpicPress(now);
-            if (homeLeft) return -1;
+            if (homeLeft || ServerTrial && ownTrial == "host") return -1;
             if (session != null || discovery != null || now < 2000) return ownStep == 3 && session != null ? HubStation.Disconnect : -1;
             if (NetworkTrial && privateRoom == null)
             {

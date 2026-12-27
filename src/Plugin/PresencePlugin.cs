@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.36.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.37.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -307,7 +307,8 @@ namespace RetubedCoop
             uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
             session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom, internet ? EpicNet.Link(false, host == null) : null);
             session.Bundling = true;
-            session.SetName(playerName.Value);
+            session.SetName(OwnRoomName);
+            if (serving && !guest) { session.BeServer(); session.LeverPulled += OnLever; }
             session.Identity = Friendship.Me;
             Reclaims.Begin(session);
             Reclaims.Said = said => message = said;
@@ -584,6 +585,7 @@ namespace RetubedCoop
             MirrorClothes.Update();
             UpdateRunSquads(clock.ElapsedMilliseconds);
             UpdateRoomPage(clock.ElapsedMilliseconds);
+            TickServer(clock.ElapsedMilliseconds);
             BotVoice.Update();
             try
             {
@@ -847,7 +849,7 @@ namespace RetubedCoop
                     if (pingTrial != null || talkTrial || (!smoke && mode != "Off"))
                     {
                         // Normal play follows the player's own choice in the wrist menu.
-                        Func<MicMode> chosen = () => microphone.Value;
+                        Func<MicMode> chosen = () => session.Server && !guest ? MicMode.Off : microphone.Value;
                         if (smoke || mode != "Menu") chosen = () => !smoke && mode == "PushToTalk" ? MicMode.HoldLeftStick : MicMode.Off;
                         voice = new ProximityVoice(session, avatars, chosen, () => microphoneDevice.Value,
                             pingTrial != null || talkTrial, guest, talkTrial);
@@ -1149,7 +1151,7 @@ namespace RetubedCoop
                     ownRewards?.Update(session, now);
                     if (handovers != null) handovers.Atms = bank;
                     if (deliveries != null) deliveries.Ask = handovers?.Asks;
-                    if (guest) Sharing.With = session.Tracks.Count == 1 && session.NameOf(session.Tracks.Keys.First()) is string friend ? "With " + friend : "With another player";
+                    if (guest) Sharing.With = session.Others == 1 && session.NameOf(session.Tracks.Keys.First(id => !session.IsServer(id))) is string friend ? "With " + friend : "With another player";
                     handovers?.Update(now);
                     if (!session.Playing) hubLoans?.Update(now);
                     storage?.DeliverLocal(now);
@@ -1717,7 +1719,8 @@ namespace RetubedCoop
                 foreach (var entry in targets) SimulateBody(entry.Key,entry.Value.Member,now);
                 squad.Home = AtHome;
                 MendParty();
-                squad.Tick(now, session.WaitingForPartyPoses(now));
+                if (session.Server) KeepServer(now);
+                squad.Tick(now, session.WaitingForPartyPoses(now) || ServerWaits(now));
                 MendWounds(session.LocalId, local, now);
                 foreach (var entry in targets) MendWounds(entry.Key, entry.Value.Member, now);
                 if (revive != null && now - lastReport >= 1500)
@@ -1855,7 +1858,7 @@ namespace RetubedCoop
                 ulong id = avatar.Key;
                 if (!session.Parked(id))
                 {
-                    if (!session.Tracks.ContainsKey(id) || GotOut(id)) removed.Add(id);
+                    if (!session.Tracks.ContainsKey(id) || GotOut(id) || session.IsServer(id)) removed.Add(id);
                     else if (!guest && !targets[id].Member.Connected)
                     {
                         squad.Join(id,player.MaxHealth);
@@ -1908,7 +1911,7 @@ namespace RetubedCoop
             }
             foreach (var entry in session.Tracks)
             {
-                if (GotOut(entry.Key)) continue;
+                if (GotOut(entry.Key) || session.IsServer(entry.Key)) continue;
                 float blend = 1 - Mathf.Exp(-Time.unscaledDeltaTime * 20);
                 if (!avatars.TryGetValue(entry.Key, out var markers))
                 {

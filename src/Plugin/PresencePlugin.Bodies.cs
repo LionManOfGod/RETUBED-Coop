@@ -45,7 +45,7 @@ namespace RetubedCoop
 
         private void SimulateBody(ulong id, Squad.Member member, long now)
         {
-            if (member.Phase == Life.Standing || !member.Pose.Head.IsValid || id == session.LocalId && hostExtracted)
+            if (member.Phase == Life.Standing || !member.Pose.Head.IsValid || id == session.LocalId && (hostExtracted || session.Server))
             {
                 Forget(id);
                 member.Body = null;
@@ -240,7 +240,7 @@ namespace RetubedCoop
             var own = player.Head.position;
             foreach (var entry in session.Tracks)
             {
-                if (session.Parked(entry.Key) || clock.ElapsedMilliseconds - entry.Value.ReceivedAt > 500 || BodyFor(entry.Key) != null) continue;
+                if (session.IsServer(entry.Key) || session.Parked(entry.Key) || clock.ElapsedMilliseconds - entry.Value.ReceivedAt > 500 || BodyFor(entry.Key) != null) continue;
                 var head = entry.Value.Latest.Head;
                 velocity = Separate(velocity, own - new Vector3(head.X, head.Y, head.Z));
             }

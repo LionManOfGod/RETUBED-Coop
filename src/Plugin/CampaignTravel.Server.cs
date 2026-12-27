@@ -1,0 +1,126 @@
+using System;
+using System.Linq;
+using Footlong;
+using Footlong.Content;
+using HarmonyLib;
+using UnityEngine;
+
+namespace RetubedCoop
+{
+    // Levers in a room whose host nobody plays.
+    internal sealed partial class CampaignTravel
+    {
+        private const uint RandomWeather = 256, FixedSeed = 512, WithBots = 256;
+        private bool Unattended => !client && network.Server;
+        // Guest: the levers work here, by way of the server.
+        private bool Asks => client && network.Server && !network.CampaignSeed.HasValue;
+        // The kind of loadout the player who pulled had chosen. Everybody pays their own.
+        private uint askedLoadout;
+
+        private void AskCampaign(FacilityRun.Config config)
+        {
+            int index = Array.IndexOf(Campaigns(), config.GetCampaign());
+            if (index < 0) return;
+            var item = config.GetLoadout();
+            network.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Campaign, (uint)index | (config.randomizeWeather ? RandomWeather : 0) |
+                (config.randomizeSeed ? 0 : FixedSeed), (uint)config.seed, item ? LoadoutId(item) : 0));
+        }
+
+        private void AskRange(SceneDef place)
+        {
+            Notice = null;
+            if (place && SandboxMaps().Contains(place)) network.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Range, (uint)MapKey(place)));
+            else Notice = "That place is for one player. Disconnect to go there.";
+        }
+
+        internal void AskRaid(PoseSession.RaidSquads squads, bool bots) =>
+            network.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Raid, (uint)squads | (bots ? WithBots : 0)));
+
+        // Everybody left, or somebody pulled again: the countdown ends without a level.
+        internal void CallOff()
+        {
+            if (!Counting) return;
+            counted = null;
+            network.CountLevel(time, false);
+            Debug.Log("[Server] Called off.");
+        }
+
+        // Server: true when this pull needs no other try.
+        internal bool LaunchAsked(PoseSession.LeverPull asked)
+        {
+            if (!Unattended || PanelGrinding || Counting || network.CampaignSeed.HasValue || !network.PartyReady) return false;
+            askedLoadout = 0;
+            if (asked.Kind == PoseSession.Lever.Campaign)
+            {
+                var all = Campaigns();
+                int index = (int)(asked.A & 255);
+                if (index >= all.Length) return true;
+                int seed = (asked.A & FixedSeed) != 0 ? (int)asked.B : BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0);
+                Load(seed, false, 0, all[index], (asked.A & RandomWeather) != 0);
+                askedLoadout = asked.C;
+            }
+            else if (asked.Kind == PoseSession.Lever.Raid)
+            {
+                var squads = (PoseSession.RaidSquads)(asked.A & 255);
+                if (squads != PoseSession.RaidSquads.Together && squads != PoseSession.RaidSquads.Pairs && squads != PoseSession.RaidSquads.Alone) return true;
+                RaidMode.WithBots = (asked.A & WithBots) != 0;
+                LaunchRaid(squads);
+            }
+            else if (asked.Kind == PoseSession.Lever.Range)
+            {
+                var place = SandboxMaps().FirstOrDefault(s => MapKey(s) == (int)asked.A);
+                if (!place) return true;
+                var panel = Panels().FirstOrDefault(p => Mode(p) == place.GameMode && Machine(p) && Machine(p).isActiveAndEnabled);
+                if (panel)
+                {
+                    panel.LoadSceneDefPage(place);
+                    panel.GoToDestination();
+                }
+                else LaunchPlace(place);
+            }
+            return true;
+        }
+
+        // The desktop Hub can come with that machine switched off.
+        private void LaunchPlace(SceneDef place)
+        {
+            if (!AllowSandbox() || !CountFirst(() => LaunchPlace(place))) return;
+            sandboxMap = place;
+            network.StartSandbox(MapKey(place), time);
+        }
+
+        // Nobody is there to take a starting kit, and a spare one would lie about for the others.
+        private static bool NoKit(ref FacilitySpawnRoom.StartingEquipment __result)
+        {
+            if (active?.Unattended != true) return true;
+            __result = null;
+            return false;
+        }
+
+        // As a guest does it: the facility screen, a free loadout, the lever.
+        internal void PullServerTrial(int seed)
+        {
+            var panel = UnityEngine.Object.FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
+            panel.GoToCampaignScreen();
+            var screen = (FacilityCampaignScreen)AccessTools.Field(typeof(FacilityPanel), "_currentScreen").GetValue(panel);
+            var mode = CampaignMode();
+            var road = ContentLoadManager.GetAssetsOfType<FacilityCampaign>().Single(x => x.RefId.ToString() == "extref://footlong.base/FCampaign_Main");
+            var free = mode.GetLoadouts().First(x => x.GetAsset() is { paid: false } item && item.IsUnlocked()).GetAsset();
+            AccessTools.Field(typeof(FacilityCampaignScreen), "_loadout").SetValue(screen, free);
+            AccessTools.Field(typeof(FacilityCampaignScreen), "_campaign").SetValue(screen, road);
+            var lever = (GameObject)AccessTools.Field(typeof(FacilityCampaignScreen), "_startContainer").GetValue(screen);
+            if (!screen.ReadyToGrind() || !lever.activeSelf) throw new InvalidOperationException("The guest has no start handle.");
+            panel.GoToFacility(new FacilityRun.Config { mode = mode.RefId, campaign = road.RefId, isMultiLevelRun = true,
+                randomizeSeed = false, seed = seed, loadout = free.RefId }, mode);
+        }
+
+        internal string PullRangeTrial()
+        {
+            var panel = Panels().First(p => Machine(p) && Machine(p).isActiveAndEnabled && SandboxMaps().Any(s => s.GameMode == Mode(p)));
+            var place = SandboxMaps().First(s => s.GameMode == Mode(panel));
+            panel.LoadSceneDefPage(place);
+            panel.GoToDestination();
+            return place.RefId.ToString();
+        }
+    }
+}

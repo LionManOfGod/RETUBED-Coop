@@ -171,9 +171,10 @@ namespace RetubedCoop
             if (c == null) return true;
             if (c.network.CampaignSeed.HasValue || c.PanelGrinding || ___Grinding || !___Grinder ||
                 !___Grinder.isActiveAndEnabled || ___Grinder.Grinding) return false;
-            if (c.client || !c.network.PartyReady ||
+            if (c.client && !c.Asks || !c.client && !c.network.PartyReady ||
                 __0 == null || !__0.isMultiLevelRun ||
                 __0.mode.ToString() != "extref://footlong.base/FacilityGameMode/FGM_Campaign") return false;
+            if (c.client) { c.AskCampaign(__0); return false; }
             return c.CountFirst(() => { if (__instance) __instance.GoToFacility(__0, __1); }, c.network.NextRaid != PoseSession.RaidSquads.Off ? "The raid" : "The campaign") && c.BeginPull(__instance,___Grinder,__0,__1);
         }
 
@@ -226,6 +227,11 @@ namespace RetubedCoop
         {
             var c = active;
             if (c == null) return true;
+            if (c.Asks)
+            {
+                if (!__instance.sceneToLoad.IsEmpty) c.AskRange(__instance.sceneToLoad.GetAsset());
+                return false;
+            }
             if (!c.network.CampaignSeed.HasValue)
                 return !c.client && !c.PanelGrinding && c.network.PartyReady && c.StartDestination(__instance);
             if (c.network.Sandbox)
@@ -897,13 +903,13 @@ namespace RetubedCoop
             if (text != null) foreach (char c in text) Add((int)c);
         }
 
-        private void Load(int seed, bool guest, uint options)
+        private void Load(int seed, bool guest, uint options, FacilityCampaign asked = null, bool? weather = null)
         {
             const string prefix = "extref://footlong.base/";
             var mode = ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
                 .Single(x => x.RefId.ToString() == prefix + "FacilityGameMode/FGM_Campaign");
             var catalog = Campaigns();
-            var campaign = guest ? catalog[CampaignRoute.Index(options,catalog.Length)] : ContentLoadManager.GetAssetsOfType<FacilityCampaign>()
+            var campaign = guest ? catalog[CampaignRoute.Index(options,catalog.Length)] : asked ? asked : ContentLoadManager.GetAssetsOfType<FacilityCampaign>()
                 .Single(x => x.RefId.ToString() == prefix + "FCampaign_Main");
             var scene = ContentLoadManager.GetAssetsOfType<SceneDef>()
                 .Single(x => x.RefId.ToString() == prefix + "SceneDef_Facility");
@@ -911,7 +917,7 @@ namespace RetubedCoop
             {
                 mode = mode.RefId, campaign = campaign.RefId, isMultiLevelRun = true,
                 randomizeSeed = false, seed = seed, disableRepopulation = guest,
-                randomizeWeather = guest ? (options & 1) != 0 : network.NextRaid == PoseSession.RaidSquads.Off
+                randomizeWeather = guest ? (options & 1) != 0 : weather ?? network.NextRaid == PoseSession.RaidSquads.Off
             };
             foreach (var candidate in mode.GetLoadouts())
             {

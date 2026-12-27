@@ -73,6 +73,7 @@ namespace RetubedCoop
         {
             if (matching && !guest || autoHost && session == null) return null;
             if (Regrouping) return "Going back to your group...";
+            if (session != null && guest && session.Server && !soloMatch) return raidKind.Value == RaidKind.Online ? "A server cannot look for other players. Choose PvE or PvP in your room." : session.LevelIn(clock.ElapsedMilliseconds) > 0 ? "Starting..." : null;
             if (session != null && guest) return soloMatch ? null : "The host starts the raid.";
             if (session != null && campaign == null) return "One moment...";
             if (session != null && (session.CampaignSeed.HasValue || campaign.PanelGrinding || campaign.Counting)) return "Starting...";
@@ -112,6 +113,11 @@ namespace RetubedCoop
             // The friends are on their way already.
             if (moveTo != null) return true;
             if (matching || autoHost || guest && soloMatch) { EndMatch("Cancelled."); return true; }
+            if (guest && session?.Server == true)
+            {
+                campaign.AskRaid(raidKind.Value == RaidKind.Room ? raidSquads : PoseSession.RaidSquads.Together, raidKind.Value != RaidKind.Room || raidBots.Value);
+                return true;
+            }
             RaidMode.WithBots = raidKind.Value != RaidKind.Room || raidBots.Value;
             if (raidKind.Value == RaidKind.Room) return campaign.LaunchRaid(raidSquads);
             if (raidKind.Value == RaidKind.PvE)

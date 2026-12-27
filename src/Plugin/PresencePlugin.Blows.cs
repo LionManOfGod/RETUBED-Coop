@@ -41,10 +41,11 @@ namespace RetubedCoop
 
         private void BindOptions()
         {
+            BindServer();
             microphone = Config.Bind("Voice", "Microphone", MicMode.HoldLeftStick, "When the other players hear you. AlwaysOn sends only while you speak. The Co-op page of the wrist menu changes this too.");
             microphoneDevice = Config.Bind("Voice", "Microphone device", "", "The microphone to use, by its Windows name. Empty uses the Windows default. The Co-op page of the wrist menu changes this too.");
             playerName = Config.Bind("Player", "Name", "", "What the other players call you. Up to 16 letters, numbers, spaces and - _ . '. Empty shows a player number. The multiplayer screen in the Hub changes this too.");
-            playerName.SettingChanged += (sender, change) => session?.SetName(playerName.Value);
+            playerName.SettingChanged += (sender, change) => session?.SetName(OwnRoomName);
             knockback = Config.Bind("Knockback", "Knockback", true, "Punches and melee weapons knock you back, from the other player and from enemies.");
             comfort = Config.Bind("Knockback", "Comfort vignette", false, "Darkens the edges of your view while you are knocked back or pushed. For motion sickness.");
             printGear = Config.Bind("Looks", "Use outfit on rigs and backpacks", true, "Prints the pictures of a player's outfit on their chest rig and backpack too. Only you see the difference. The Co-op page of the wrist menu changes this too.");

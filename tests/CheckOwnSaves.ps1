@@ -42,7 +42,7 @@ param(
     [switch]$Blueprints,
     # rescue: shopkeepers the guest still needs are in the raid. runs: they and the squads are in every level.
     # Two enemies in a raid. One gets out alone, or dies. Both meet in the Hub again.
-    [ValidateSet('','exit','death','bots','rates','cost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','timmys')][string]$Raid = '',
+    [ValidateSet('','exit','death','bots','rates','cost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','server','timmys')][string]$Raid = '',
     [int]$RaidSeed,
     # Which squad comes first in a raid with bots.
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
@@ -104,9 +104,9 @@ function Test-Room([double]$Needed, [double]$Committed = 1) {
 }
 $lowest = [double]::MaxValue
 $alone = $Solo -or $GuestLeaves -or $Late
-$roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } elseif ($Late) { 'late-host','late-guest' } elseif ($Match -eq 'group' -or $Raid -match '^(trio|against)') { 'host','guest','third-guest' } else { 'host','guest' }
+$roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } elseif ($Late) { 'late-host','late-guest' } elseif ($Match -eq 'group' -or $Raid -match '^(trio|against|server)') { 'host','guest','third-guest' } else { 'host','guest' }
 $meet = Join-Path $lab "OwnSaves\meet-$($started.ToString('yyyyMMdd-HHmmss'))"
-if ($Raid -match '^(trio|against|homes)') { New-Item -ItemType Directory -Force $meet | Out-Null }
+if ($Raid -match '^(trio|against|homes|server)') { New-Item -ItemType Directory -Force $meet | Out-Null }
 $runs = foreach ($role in $roles) {
     $data = Join-Path $lab "OwnSaves\$role"
     if (!$Again) {
@@ -139,7 +139,7 @@ $runs = foreach ($role in $roles) {
     elseif ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
     if ($Blueprints) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'blueprints' }
     if ($env:RETUBED_COOP_TRIAL_QUIET) { $info.Environment['RETUBED_COOP_TRIAL_QUIET'] = $env:RETUBED_COOP_TRIAL_QUIET }
-    if ($Raid -match '^(trio|against|homes)') { $info.Environment['RETUBED_COOP_TRIAL_MEET'] = $meet; if ($env:TRIO_NET) { $info.Environment['RETUBED_COOP_TRIAL_NET'] = $env:TRIO_NET } }
+    if ($Raid -match '^(trio|against|homes|server)') { $info.Environment['RETUBED_COOP_TRIAL_MEET'] = $meet; if ($env:TRIO_NET) { $info.Environment['RETUBED_COOP_TRIAL_NET'] = $env:TRIO_NET } }
     if ($Raid) { $info.Environment['RETUBED_COOP_TRIAL_RAID'] = $Raid; if ($RaidSeed) { $info.Environment['RETUBED_COOP_TRIAL_RAID_SEED'] = "$RaidSeed" } }
     if ($Raid -in 'runs','solo','goals','timmys') { $info.Environment['RETUBED_COOP_TRIAL_SQUADS'] = '1' }
     if ($Lever) { $info.Environment['RETUBED_COOP_TRIAL_LEVER'] = $Lever }
@@ -238,6 +238,7 @@ foreach ($run in $runs) {
         }
         elseif ($Raid -eq 'trioraid') { 'entered the raid with','meets both others in the Hub again'; if ($run.Role -eq 'host') { 'nobody their own squad','sees the friend get out' } }
         elseif ($Raid -eq 'againsthost') { 'entered the raid with','meets both others in the Hub again'; if ($run.Role -eq 'host') { 'keeps its own resources while','lets no enemy wake a guest','resource packs to','keeps the raid going for the two guests' } }
+        elseif ($Raid -eq 'server') { if ($run.Role -eq 'host') { 'opened a room by itself','runs level 1 without a player','came back to the Hub after','came back from the range','came back from the raid','left the empty level','opened a new room after','stopped and stays closed' } else { 'sees only the other player','plays the level that the lever','went on from the scoreboard','is back in the Hub after','went to a range and back','is in a raid as squad','left the server''s level' } }
         elseif ($Raid -eq 'homes') { 'respawned at'; if ($run.Role -eq 'host') { 'plays on after the guest left the level','closed the room in the middle of a level' } else { 'left the room in the Hub','joined the room from','left in the middle of a level','joined the running level','after the host left' } }
         elseif ($Raid -eq 'triohub') { if ($run.Role -eq 'host') { 'gave one item to one of two guests','sold one upgrade to two guests' } else { 'took an item out of the other guest''s stash','has its own things back','at level' } }
         elseif ($Raid -eq 'timmys') { if ($run.Role -eq 'host') { 'fire and reload','pick up his gun again','with the rounds that were left' } else { 'sees all four guns' } }
@@ -291,7 +292,7 @@ foreach ($run in $runs) {
         # The game lists an enemy that it does not have.
         if ($stack -match 'Parameter name: profile' -and $stack -match 'Footlong\.SosigSpawner\.SpawnAsync') { $native++; continue }
         # Who leaves a level at once is still in its first room, which waits for them to walk out.
-        if ($Raid -eq 'homes' -and $stack -match 'Footlong\.FacilitySpawnRoom\.WaitAndGiveEquipment') { $native++; continue }
+        if ($Raid -in 'homes','server' -and $stack -match 'Footlong\.FacilitySpawnRoom\.WaitAndGiveEquipment') { $native++; continue }
         # The game destroys the old hands before it drops what they hold.
         if (($Real -or $Travel -or $Late) -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
         # The same, when the old level's item goes before the hand lets go of it.

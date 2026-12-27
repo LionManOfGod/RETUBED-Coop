@@ -52,7 +52,7 @@ namespace RetubedCoop
             var data = new byte[RulesSize];
             PosePacket.WriteHeader(data,session,room,RulesPacket,LocalId);
             PosePacket.Write(data,32,++rulesSequence);
-            PosePacket.Write(data,36,friendlyFire ? 1u : 0u);
+            PosePacket.Write(data,36,(friendlyFire ? 1u : 0u) | (Server ? 2u : 0u));
             PosePacket.Write(data,40,(uint)Math.Max(0,levelAt - now));
             PosePacket.Write(data,44,(uint)Math.Max(0,fireAt - now));
             Tell(data,data.Length,0,false);
@@ -63,9 +63,11 @@ namespace RetubedCoop
             if (host == null || !PosePacket.ReadHeader(incoming,length,session,room,RulesPacket,RulesSize,out ulong player) || player == LocalId) return false;
             uint flags = PosePacket.Read(incoming,36);
             uint level = PosePacket.Read(incoming,40), fire = PosePacket.Read(incoming,44);
-            if (flags > 1 || level > CountMs || fire > CountMs) return false;
+            if (flags > 3 || level > CountMs || fire > CountMs) return false;
             if (!Fresh(player,RulesPacket,PosePacket.Read(incoming,32))) return true;
-            HostFriendlyFire = flags == 1;
+            HostFriendlyFire = (flags & 1) != 0;
+            Server = (flags & 2) != 0;
+            if (HostId == 0) HostId = player;
             levelAt = level == 0 ? 0 : now + level;
             fireAt = fire == 0 ? 0 : now + fire;
             return true;

@@ -143,13 +143,13 @@ namespace RetubedCoop
                 mode == MicMode.Off ? "Nobody can hear you" : voice.DeviceMissing ? "Not connected. Using the Windows default." : "Not sending");
             Show(room, session.Tracks.Count < Rows ? roomText() : "");
             int count = 0;
-            foreach (ulong id in session.Tracks.Keys.Where(session.Teammate).OrderBy(k => k))
+            foreach (ulong id in session.Tracks.Keys.Where(id => session.Teammate(id) && !session.IsServer(id)).OrderBy(k => k))
             {
                 if (count == Rows) break;
                 var row = rows[count++];
                 row.Id = id;
                 bool muted = session.IsVoiceMuted(id);
-                string name = session.NameOf(id) ?? (session.Tracks.Count == 1 ? "Other player" : "Player " + (count + 1));
+                string name = session.NameOf(id) ?? (session.Others == 1 ? "Other player" : "Player " + (count + 1));
                 Show(row.Name, voice?.Level(id) > .008f ? "<color=#5CF08A>" + name + " (talking)</color>" : name);
                 Show(row.Volume, muted ? "Muted" : session.VoiceVolume(id) + "%");
                 Show(row.Mute, muted ? "Unmute" : "Mute");

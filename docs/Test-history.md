@@ -2,6 +2,16 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.37.0, protocol 99 (2026-12-26)
+
+- **Server passed on desktop with two players.** `-Raid server`, three games on one PC over LAN. The server was started with a mouse click
+  in its window. Both guests joined and saw only each other. One pulled the lever, the other called it off, then the level ran. A guest
+  pressed Continue, level 2 came, both went down and all were back in the Hub. A range and a raid with one squad each followed. After both
+  left a level the server was back in the Hub with an open room after 73 seconds. It opened a new room after the old one was lost, and stayed closed once stopped.
+- One error on the server, in the game's own clean-up of a held stack of items (`MultiGrabInstance.Dissolve`). Nothing after it failed.
+- Unit tests: the server's flag, lever requests, player counts and squads.
+- Not tested: internet rooms, a start by itself, a third player on a server, a headset, and hours of running.
+
 ## 0.36.0, protocol 99 (2026-12-26)
 
 - **Hub respawn, leaving and the wrist menu's room list passed on desktop.** `-Raid homes`, two games. Both players were down in the

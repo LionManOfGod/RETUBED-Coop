@@ -18,6 +18,8 @@ namespace RetubedCoop
             internal bool Open = false, Friend = false;
             internal uint Selector;
             internal int Players;
+            // A server counts as one of the four, but is no player.
+            internal string Count => Place != null && Place.StartsWith("Server") ? $"{Math.Max(0, Players - 1)} of 3" : $"{Players} of 4";
             internal bool Compatible;
             internal long Seen;
         }

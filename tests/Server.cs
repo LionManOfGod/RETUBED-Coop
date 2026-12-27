@@ -1,0 +1,60 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Threading;
+using RetubedCoop;
+
+static partial class Program
+{
+    // A host that nobody plays: who counts, who may pull a lever, and which squads there are.
+    static void ServerTests()
+    {
+        const uint hub = 79 ^ 0x434F4F50u;
+        var key = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(key, hub, bind) { CampaignEnabled = true };
+        using var one = new PoseSession(key, hub, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        using var two = new PoseSession(key, hub, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        var all = new[] { host, one, two };
+        var pulls = new List<(ulong Who, PoseSession.LeverPull Pull)>();
+        host.LeverPulled += (id, pull) => pulls.Add((id, pull));
+        long clock = 0;
+        uint step = 0;
+        void Turn(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                clock += 40;
+                step++;
+                foreach (var s in all) s.Publish(Frame(step, (uint)clock));
+                Thread.Sleep(2);
+                foreach (var s in all) s.Pump(clock);
+            }
+        }
+        Turn(6);
+        one.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Raid, 2));
+        Turn(6);
+        Check(pulls.Count == 0 && one.People == 3 && host.People == 3 && host.Seats == 4, "a host who plays decides alone");
+        host.BeServer();
+        one.BeServer();
+        Check(!one.Server, "only a host can be a server");
+        Turn(30);
+        Check(one.Server && two.Server && one.IsServer(host.LocalId) && host.IsServer(host.LocalId) && !one.IsServer(two.LocalId), "everybody hears that it is a server");
+        Check(all.All(s => s.People == 2 && s.Seats == 3) && one.Others == 1 && host.Others == 2, "a server is no player");
+        Check(one.HostFriendlyFire == true, "the other rules still arrive");
+        host.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Raid, 2));
+        two.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Campaign, 513, 77, 5));
+        Turn(12);
+        Check(pulls.Count == 1 && pulls[0].Who == two.LocalId && pulls[0].Pull.Kind == PoseSession.Lever.Campaign && pulls[0].Pull.A == 513 && pulls[0].Pull.B == 77 && pulls[0].Pull.C == 5,
+            "a pull arrives once");
+        host.NextRaid = PoseSession.RaidSquads.Alone;
+        host.StartCampaign(9, clock);
+        Turn(12);
+        foreach (var s in all) s.ConfirmLayout(5);
+        Turn(20);
+        Check(all.All(s => s.Playing && s.Raid), "the raid runs");
+        Check(new[] { one.OwnSquad, two.OwnSquad }.OrderBy(s => s).SequenceEqual(new[] { 1, 2 }), "the server takes no squad of its own");
+        Console.WriteLine("PASS a server without a player");
+    }
+}

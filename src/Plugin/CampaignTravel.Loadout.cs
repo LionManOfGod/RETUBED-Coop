@@ -24,6 +24,8 @@ namespace RetubedCoop
             network.PickedLoadout = PickedLoadout;
             patch.Patch(AccessTools.Method(typeof(Facility), nameof(Facility.GetStartingEquipment)),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(OwnRoll)));
+            patch.Patch(AccessTools.Method(typeof(Facility), nameof(Facility.GetStartingEquipment)),
+                prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(NoKit)));
             patch.Patch(AccessTools.Method(typeof(FacilityCampaignScreen), "OnEnable"),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(ClearDisplay)));
             patch.Patch(AccessTools.Method(typeof(FacilityCampaignScreen), nameof(FacilityCampaignScreen.ReadyToGrind)),
@@ -76,6 +78,7 @@ namespace RetubedCoop
 
         private static uint PickedLoadout()
         {
+            if (active?.Unattended == true && active.askedLoadout != 0) return active.askedLoadout;
             var item = Facility.Run?.config?.GetLoadout();
             return item ? LoadoutId(item) : 0;
         }
@@ -142,8 +145,8 @@ namespace RetubedCoop
                 ____moneyText.text = available.ToString("N0");
             }
             __result = false;
-            if (!____inHistory && !c.client && !c.PanelGrinding && !c.reservedLoadout && !c.network.CampaignSeed.HasValue &&
-                c.network.PartyReady && ____loadout)
+            if (!____inHistory && (!c.client || c.Asks) && !c.PanelGrinding && !c.reservedLoadout && !c.network.CampaignSeed.HasValue &&
+                (c.client || c.network.PartyReady) && ____loadout)
             {
                 var mode = ___GameMode.GetAsset();
                 if (mode)
