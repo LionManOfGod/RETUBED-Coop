@@ -19,24 +19,26 @@ Every moment can have up to **20 recordings** for each character. One is enough.
 | Magpie 1 | 52 | 28 |
 | Magpie 2 | 52 | 28 |
 | Stalker | 31 | 21 |
+| Berserker | 37 | 29 |
+| Sniper | 42 | 29 |
 | The guide | 34 | 27 |
 
 ## What can be recorded
 
 | Moment | When it plays | Good number | Who |
 | --- | --- | --- | --- |
-| **Gets hit** (`pain`) | A bullet or a blow hits him. Plays more than anything else, so more takes help. | 6 | Timmy, Warden, Breaker, Magpie, Stalker |
-| **Dies** (`death`) | His last words. Cuts off anything else he says. | 3 | Timmy, Warden, Breaker, Magpie, Stalker |
-| Dazed (`stunned`) | A blow to the head or a flash has knocked him silly. | 2 | Timmy, Warden, Breaker, Magpie, Stalker |
-| Something breaks (`broken`) | A joint, his back or his neck breaks, or a part comes off. | 2 | Timmy, Warden, Breaker, Magpie, Stalker |
-| Stabbed or cut (`cut`) | A blade goes in. | 2 | Timmy, Warden, Breaker, Magpie, Stalker |
-| **Sees an enemy** (`spotted`) | He notices a player or another squad and the fight starts. | 3 | Timmy, Warden, Breaker, Magpie |
-| **While fighting** (`fight`) | Now and then during a fight. One of the squad at a time. | 5 | Timmy, Warden, Breaker, Magpie |
+| **Gets hit** (`pain`) | A bullet or a blow hits him. Plays more than anything else, so more takes help. | 6 | Timmy, Warden, Breaker, Magpie, Stalker, Berserker, Sniper |
+| **Dies** (`death`) | His last words. Cuts off anything else he says. | 3 | Timmy, Warden, Breaker, Magpie, Stalker, Berserker, Sniper |
+| Dazed (`stunned`) | A blow to the head or a flash has knocked him silly. | 2 | Timmy, Warden, Breaker, Magpie, Stalker, Berserker, Sniper |
+| Something breaks (`broken`) | A joint, his back or his neck breaks, or a part comes off. | 2 | Timmy, Warden, Breaker, Magpie, Stalker, Berserker, Sniper |
+| Stabbed or cut (`cut`) | A blade goes in. | 2 | Timmy, Warden, Breaker, Magpie, Stalker, Berserker, Sniper |
+| **Sees an enemy** (`spotted`) | He notices a player or another squad and the fight starts. | 3 | Timmy, Warden, Breaker, Magpie, Berserker, Sniper |
+| **While fighting** (`fight`) | Now and then during a fight. One of the squad at a time. | 5 | Timmy, Warden, Breaker, Magpie, Berserker, Sniper |
 | Under fire (`suppressed`) | Bullets fly past close by. | 3 | Timmy, Warden, Breaker, Magpie |
-| Reloads (`reload`) | He puts in a new magazine. | 3 | Timmy, Warden, Breaker, Magpie |
-| Loses his gun (`lost-gun`) | The gun falls or is knocked out of his hands. | 2 | Timmy, Warden, Breaker, Magpie, Stalker |
-| **A friend falls** (`friend-down`) | Somebody in his own squad has just been killed near him. | 3 | Timmy, Warden, Breaker, Magpie |
-| Brings somebody down (`got-one`) | He has just put a player on the ground. | 2 | Timmy, Warden, Breaker, Magpie, Stalker |
+| Reloads (`reload`) | He puts in a new magazine. | 3 | Timmy, Warden, Breaker, Magpie, Sniper |
+| Loses his gun (`lost-gun`) | The gun falls or is knocked out of his hands. | 2 | Timmy, Warden, Breaker, Magpie, Stalker, Sniper |
+| **A friend falls** (`friend-down`) | Somebody in his own squad has just been killed near him. | 3 | Timmy, Warden, Breaker, Magpie, Berserker, Sniper |
+| Brings somebody down (`got-one`) | He has just put a player on the ground. | 2 | Timmy, Warden, Breaker, Magpie, Stalker, Berserker, Sniper |
 | **Runs away** (`run`) | He gets frightened and runs. | 4 | Timmy, Magpie |
 | Comes to help (`help`) | Another one of the squad is fighting, and he moves in from the side. | 2 | Warden, Breaker |
 | **Walks around** (`wander`) | Nothing is going on. About every half minute, one of them talks. Longer lines are fine here. | 4 | Timmy, Warden, Breaker, Magpie |
@@ -47,6 +49,10 @@ Every moment can have up to **20 recordings** for each character. One is enough.
 | **Follows somebody** (`stalk`) | He is close, and the player does not know. Whisper. This is the only warning they get. | 6 | Stalker |
 | **Strikes** (`strike`) | He comes out and starts to shoot. | 3 | Stalker |
 | **Is seen** (`seen`) | Somebody looks right at him, and he runs. | 3 | Stalker |
+| **Charges** (`charge`) | He runs straight at somebody with his fists up. This is the warning to get out of his way. | 5 | Berserker |
+| **Catches his breath** (`tired`) | He missed, ran into a wall or was hit in the legs. Now is the time to shoot him. | 4 | Berserker |
+| **Aims** (`aim`) | His red laser is on somebody, and he shoots a second later. Quiet and slow. | 5 | Sniper |
+| **Somebody gets close** (`close`) | A player is right beside him. He stops aiming and leaves. | 4 | Sniper |
 | **Says hello** (`hello`) | Somebody waves at him, and the choices open. He waves back. | 3 | The guide |
 | **Starts the lesson** (`show-you`) | They ask how to revive a friend. Right after this he punches himself in the head and falls over. | 2 | The guide |
 | **Asks to be hit** (`beat-me`) | He lies on the ground and says one of these every few seconds until he is up again. | 5 | The guide |
@@ -1424,6 +1430,167 @@ Alone. Follows people, strikes from behind and runs when he is seen. Mostly whis
 1. Not yet...
 2. You weren't supposed to look!
 3. Another time.
+
+
+## Berserker
+
+The Stalker's big friend. Heavy armor, brass knuckles, no gun. Runs at people and punches them across the room.
+
+**Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
+
+1. (a deep grunt)
+2. Harder!
+3. That all you got?
+4. (a growl)
+5. Good! Again!
+6. I felt that. Almost.
+
+**Dies.** His last words. Cuts off anything else he says.
+
+1. Finally... a good one...
+2. Boss... I'm tired...
+3. (a roar that runs out of air)
+
+**Dazed.** A blow to the head or a flash has knocked him silly.
+
+1. (shakes his head and growls)
+2. Who rang the bell?
+
+**Something breaks.** A joint, his back or his neck breaks, or a part comes off.
+
+1. I've got another one!
+2. (a furious scream)
+
+**Stabbed or cut.** A blade goes in.
+
+1. Knives are for sandwiches!
+2. (an angry roar)
+
+**Sees an enemy.** He notices a player or another squad and the fight starts.
+
+1. You! Come here!
+2. There you are, little one!
+3. Mine! That one's mine!
+
+**While fighting.** Now and then during a fight. One of the squad at a time.
+
+1. Left! Right! Left!
+2. Stay still!
+3. Eat brass!
+4. (punching noises: hah! hah! hah!)
+5. Fly, little sausage!
+
+**A friend falls.** Somebody in his own squad has just been killed near him.
+
+1. No! NO! You're dead!
+2. (a long scream of rage)
+3. Now I'm angry!
+
+**Brings somebody down.** He has just put a player on the ground.
+
+1. Sit down!
+2. One punch! Who's next?
+
+**Charges.** He runs straight at somebody with his fists up. This is the warning to get out of his way.
+
+1. (a battle roar)
+2. Here I come!
+3. Don't you run!
+4. Coming through!
+5. Hug time!
+
+**Catches his breath.** He missed, ran into a wall or was hit in the legs. Now is the time to shoot him.
+
+1. (heavy panting)
+2. Wait... wait there...
+3. These boots... are heavy...
+4. My legs! Not the legs!
+
+
+## Sniper
+
+The Stalker's other friend. Stays far away with a rifle and a red laser, and leaves when somebody gets close.
+
+**Gets hit.** A bullet or a blow hits him. Plays more than anything else, so more takes help.
+
+1. (a sharp breath)
+2. I'm hit.
+3. Ah. Rude.
+4. (a groan through the teeth)
+5. Good shot.
+6. They found my range.
+
+**Dies.** His last words. Cuts off anything else he says.
+
+1. Never... saw it... coming...
+2. Nice... shot...
+3. (a slow last breath)
+
+**Dazed.** A blow to the head or a flash has knocked him silly.
+
+1. Everything's out of focus.
+2. Two targets. No... one.
+
+**Something breaks.** A joint, his back or his neck breaks, or a part comes off.
+
+1. My trigger hand!
+2. (a held-back scream)
+
+**Stabbed or cut.** A blade goes in.
+
+1. How did you get this close?
+2. (a shocked gasp)
+
+**Sees an enemy.** He notices a player or another squad and the fight starts.
+
+1. There you are.
+2. Movement. Far side.
+3. I have eyes on somebody.
+
+**While fighting.** Now and then during a fight. One of the squad at a time.
+
+1. Wind is nothing.
+2. Next one won't miss.
+3. Stay where you are, please.
+4. Keep running. It helps.
+5. One shot at a time.
+
+**Reloads.** He puts in a new magazine.
+
+1. Fresh magazine.
+2. Counting again from one.
+3. A moment, please.
+
+**Loses his gun.** The gun falls or is knocked out of his hands.
+
+1. My rifle!
+2. No, no. Not her.
+
+**A friend falls.** Somebody in his own squad has just been killed near him.
+
+1. They got him. My turn.
+2. I saw who did that.
+3. Then I'll finish it alone.
+
+**Brings somebody down.** He has just put a player on the ground.
+
+1. Goodnight.
+2. Right on the red dot.
+
+**Aims.** His red laser is on somebody, and he shoots a second later. Quiet and slow.
+
+1. Hold still.
+2. (a slow breath out)
+3. Say cheese.
+4. Just a little to the left...
+5. Got you.
+
+**Somebody gets close.** A player is right beside him. He stops aiming and leaves.
+
+1. Too close! Too close!
+2. Personal space, please!
+3. I don't do close!
+4. Boss! He's up here!
 
 
 ## The guide

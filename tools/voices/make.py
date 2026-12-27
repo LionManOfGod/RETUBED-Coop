@@ -5,8 +5,10 @@ here = os.path.dirname(os.path.abspath(sys.argv[0])); root = os.path.join(here, 
 read = lambda *p: open(os.path.join(root, *p), encoding='utf-8').read()
 data = json.load(open(os.path.join(here, 'lines.json'), encoding='utf-8'))
 squads, events = data['squads'], data['events']
+# The Stalker and his two friends only say what is written for them.
+loners = ('stalker', 'berserker', 'sniper')
 def who(e):
-    return [s for s in squads if s != 'guide' and (e['who'] == 'bots' or s != 'stalker')] if isinstance(e['who'], str) else e['who']
+    return [s for s in squads if s != 'guide' and (s not in loners or s in e['say'])] if isinstance(e['who'], str) else e['who']
 for e in events:
     e['who'] = who(e)
     assert set(e['who']) == set(e['say']), e['key']

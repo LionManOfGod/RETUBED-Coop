@@ -125,6 +125,7 @@ namespace RetubedCoop
             rage.State = Rage.Breathe;
             rage.StunnedUntil = now + stunned;
             rage.Until = now + stunned + (rage.Angry ? .8f : 2.5f);
+            Later(.5f, bot, "tired");
             Debug.Log($"[Bots] The Berserker catches his breath, {why}. charges={rage.Charges} punches={rage.Punches} landed={rage.Landed}.");
         }
 
@@ -205,7 +206,8 @@ namespace RetubedCoop
                 rage.Struck = false;
                 rage.Rush = Charging;
                 rage.Charges++;
-                if (rage.Charges == 1 || rage.Charges % 3 == 0) bot.Body.brain.Speak(SosigVoice.Line.CombatAffirm);
+                // Without recordings the game's own shout, and not every time.
+                if (BotVoice.Say(bot, "charge") == null && (rage.Charges == 1 || rage.Charges % 3 == 0)) bot.Body.brain.Speak(SosigVoice.Line.CombatAffirm);
                 Debug.Log($"[Bots] The Berserker charges at {away:F0} m.");
             }
         }
@@ -241,6 +243,7 @@ namespace RetubedCoop
                     rage.HitAt = now;
                     rage.Struck = true;
                     rage.Landed++;
+                    BotVoice.Say(bot, "fight");
                     var way = Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up).normalized;
                     Beat?.Invoke(prey.Id, bot.Body, prey.Eye + Vector3.down * .4f - way * .15f, way * FistThrows + Vector3.up * 2.2f);
                     break;
@@ -297,6 +300,7 @@ namespace RetubedCoop
             // Somebody is at his door. He is no good up close and leaves.
             if ((near.Eye - head).magnitude < TooClose && Sees(near.Eye, head))
             {
+                if (scope.Why != "too close") BotVoice.Say(bot, "close");
                 scope.Why = "too close";
                 Lower(bot);
                 mind.Walk = mind.Crouch = false;
@@ -332,7 +336,7 @@ namespace RetubedCoop
                 {
                     mind.Goal = here;
                     mind.Crouch = false;
-                    if (scope.AimedAt < 0) scope.AimedAt = now;
+                    if (scope.AimedAt < 0) { scope.AimedAt = now; BotVoice.Say(bot, "aim"); }
                     scope.Why = "aims";
                     return;
                 }

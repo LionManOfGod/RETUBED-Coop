@@ -46,7 +46,11 @@ namespace RetubedCoop
             ["breach"] = new Moment { Rank = 1, Rest = 5 },
             ["clear"] = new Moment { Rank = 0, Rest = 10 },
             ["wander"] = new Moment { Rank = 0, Rest = 15 },
-            ["stalk"] = new Moment { Rank = 0, Rest = 20 }
+            ["stalk"] = new Moment { Rank = 0, Rest = 20 },
+            ["charge"] = new Moment { Rank = 2, Rest = 5, Else = "fight" },
+            ["tired"] = new Moment { Rank = 1, Rest = 6 },
+            ["aim"] = new Moment { Rank = 1, Rest = 10 },
+            ["close"] = new Moment { Rank = 2, Rest = 8, Else = "run" }
         };
 
         private static string For(SosigVoice.Line line)
