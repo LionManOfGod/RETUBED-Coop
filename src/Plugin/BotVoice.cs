@@ -48,7 +48,9 @@ namespace RetubedCoop
             ["wander"] = new Moment { Rank = 0, Rest = 15 },
             ["stalk"] = new Moment { Rank = 0, Rest = 20 },
             ["charge"] = new Moment { Rank = 2, Rest = 5, Else = "fight" },
-            ["torpedo"] = new Moment { Rank = 3, Rest = 5, Else = "charge" },
+            // One second on the ground, and then all the way until he hits something.
+            ["torpedo-charge"] = new Moment { Rank = 3, Rest = 5 },
+            ["torpedo"] = new Moment { Rank = 3, Rest = 0, Else = "charge" },
             ["tired"] = new Moment { Rank = 1, Rest = 6 },
             ["aim"] = new Moment { Rank = 1, Rest = 10 },
             ["close"] = new Moment { Rank = 2, Rest = 8, Else = "run" }
@@ -83,6 +85,7 @@ namespace RetubedCoop
             internal bool Speaks => GameSound.Plays(Line) || Source.isPlaying;
             internal AudioLowPassFilter Wall;
             internal int Rank;
+            internal bool Flies;
             internal float AskAt, Muffled;
         }
 
@@ -174,9 +177,54 @@ namespace RetubedCoop
             if (Moments[line].Rank <= 1) bot.Mates.QuietUntil = now + length + .8f;
         }
 
+        // Not recordings: the bot stops in the middle of his scream, and maybe hits somebody.
+        private const string Quiet = "!quiet", Impact = "!impact";
+
+        // Host: his scream is over at once, for everybody.
+        internal static void Hush(RaidBots.Bot bot, Vector3? hit = null)
+        {
+            if (!bot.Body) return;
+            var head = bot.Body.body.HeadLink ? bot.Body.body.HeadLink.transform : null;
+            Cut(head);
+            if (hit is { } at) Meat(at);
+            Spoken?.Invoke(bot.Body, hit == null ? Quiet : Impact);
+        }
+
+        private static void Cut(Transform head)
+        {
+            if (!head) return;
+            waits.Remove(head);
+            if (mouths.TryGetValue(head, out var mouth)) End(mouth);
+        }
+
+        private static void End(Mouth mouth)
+        {
+            mouth.Flies = false;
+            if (GameSound.Plays(mouth.Line)) mouth.Line.Stop();
+            if (mouth.Source) mouth.Source.Stop();
+        }
+
+        // A whole body at 22 m/s: the game's heaviest blow, a bone and a body that bursts, all at once.
+        internal static int Impacts;
+        internal static bool Screams => mouths.Values.Any(m => m.Flies && m.Speaks);
+        private static void Meat(Vector3 at)
+        {
+            var body = Resources.FindObjectsOfTypeAll<SosigBody>().FirstOrDefault();
+            if (!body || !Singleton<global::Audio>.I) return;
+            Impacts++;
+            foreach (string name in new[] { "bluntHitSoundLarge", "severSound", "explodeSound" })
+                Singleton<global::Audio>.I.PlaySound((FMODUnity.EventReference)AccessTools.Field(typeof(SosigBody), name).GetValue(body), new SoundParams { WorldPos = at, ExtraParameters = new[] { ("Intensity", 10f) } });
+        }
+
         // Guest: the host's bot plays this one.
         internal static void Hear(Transform head, string name)
         {
+            if (name == Quiet || name == Impact)
+            {
+                Cut(head);
+                if (name == Impact && head) Meat(head.position);
+                return;
+            }
             var take = VoiceBank.Find(name);
             if (head && take != null) Play(head, take, 0);
         }
@@ -202,6 +250,7 @@ namespace RetubedCoop
                 mouth.Source.maxDistance = 60;
             }
             mouth.Rank = rank;
+            mouth.Flies = take.Name.Contains("/torpedo");
             mouth.AskAt = 0;
             mouth.Source.transform.position = head.position;
             mouth.Muffled = ProximityVoice.Muffling(head.position);
@@ -240,6 +289,8 @@ namespace RetubedCoop
             {
                 var mouth = pair.Value;
                 if (!mouth.Source) { mouths.Remove(pair.Key); continue; }
+                // Nobody screams on without a head.
+                if (!pair.Key && mouth.Flies) End(mouth);
                 if (pair.Key) mouth.Source.transform.position = pair.Key.position;
                 else if (!mouth.Speaks) { Object.Destroy(mouth.Source.gameObject); mouths.Remove(pair.Key); continue; }
                 if (!mouth.Source.isPlaying) continue;

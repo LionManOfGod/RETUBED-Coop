@@ -375,6 +375,7 @@ namespace RetubedCoop
         private void Fell(Bot bot)
         {
             Debug.Log($"[Bots] {bot.Name} is dead.");
+            if (bot.Fury?.State == Rage.Torpedo && !bot.Silent) BotVoice.Hush(bot);
             var mate = Members.Where(m => m != bot && m.Alive && m.Body.isActiveAndEnabled).OrderBy(m => (m.Body.transform.position - bot.Body.transform.position).sqrMagnitude).FirstOrDefault();
             if (mate != null) Later(.7f, mate, "friend-down");
             if (Squad == Kind.Stalker) Alone(bot);

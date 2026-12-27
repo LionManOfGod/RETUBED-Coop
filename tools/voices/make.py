@@ -47,7 +47,7 @@ for s in squads:
     md += ['', f'## {squads[s]["name"]}', '', squads[s]['about'], '']
     for i, v in enumerate(squads[s]['voices']):
         if squads[s]['count'] > 1: md += [f'### {names(s, i)}', '', v, '']
-        for e in mine(s): md += [f'- **{e["title"]}.** {e["when"]}' + (f' *{direct(s, e)}*' if direct(s, e) else '')]
+        for e in mine(s): md += [f'- **{e["title"]}.** {e["when"]}' + (f' **Length: {e["length"]}**' if e.get('length') else '') + (f' *{direct(s, e)}*' if direct(s, e) else '')]
         md += ['']
 open(os.path.join(root, 'docs', 'Voice-lines.md'), 'w', encoding='utf-8', newline='\n').write('\n'.join(md).rstrip() + '\n')
 
@@ -63,7 +63,7 @@ for s in squads:
     page += [f'<h2 id="{s}">{squads[s]["name"]}</h2><p>{q(squads[s]["about"])}</p>']
     for i, v in enumerate(squads[s]['voices']):
         if squads[s]['count'] > 1: page += [f'<h3 id="{key(s, i)}">{names(s, i)}</h3><p>{q(v)}</p>']
-        for e in mine(s): page += [f'<h4>{"★ " if e.get("first") else ""}{q(e["title"])}</h4><p class="w">{q(e["when"])}</p>' + (f'<p>{q(direct(s, e))}</p>' if direct(s, e) else '')]
+        for e in mine(s): page += [f'<h4>{"★ " if e.get("first") else ""}{q(e["title"])}</h4><p class="w">{q(e["when"])}</p>' + (f'<p><b>Length: {q(e["length"])}</b></p>' if e.get("length") else "") + (f'<p>{q(direct(s, e))}</p>' if direct(s, e) else '')]
 os.makedirs(os.path.join(root, 'docs', 'voices'), exist_ok=True)
 open(os.path.join(root, 'docs', 'voices', 'script.html'), 'w', encoding='utf-8', newline='\n').write('\n'.join(page) + '\n')
 source = open(os.path.join(here, 'recorder.html'), encoding='utf-8').read()

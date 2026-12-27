@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.43.0, protocol 103 (2026-12-27)
+
+- In the Bosses mod alone, headset at 1.83 m. With stand-in recordings: the charge-up and the flight lines played, a 26 second line stopped at the hit after 8.8 seconds, one impact sound a hit.
+- On Stilts: a 3 m climb and a dive over 21 m, 100 to 20 health, and he was back on the floor and went on fighting.
+- Not run: with a guest (the guest's scream stops by a message from the host), a higher climb, how the impact sounds.
+
 ## 0.42.0, protocol 103 (2026-12-27)
 
 - The Berserker's torpedo, in the Bosses mod alone with the headset at 1.83 m: launched when his friends died, 8 m, 100 to 20 health, thrown at 11.7 m/s. Then about 112 m of way through halls and doors in 9.7 seconds, 22 m/s, flat in the air, 100 to 20 health. Not run: with a guest, the launch after lost health, the scream (no recording yet).

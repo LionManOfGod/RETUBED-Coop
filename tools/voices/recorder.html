@@ -103,7 +103,7 @@ async function clean(blob) {
   return out;
 }
 
-async function record(button, meter, done) {
+async function record(button, meter, done, longest = LONGEST) {
   if (now) { now.stop(); return; }
   quiet();
   if (!navigator.mediaDevices || !window.MediaRecorder) { say('This browser cannot record. Open the page in Chrome or Safari.'); return; }
@@ -120,7 +120,7 @@ async function record(button, meter, done) {
     ear.fftSize = 1024; src.connect(ear);
     tape.ondataavailable = e => e.data.size && parts.push(e.data);
     tape.start();
-    const label = button.textContent, limit = setTimeout(() => me.stop(), LONGEST * 1000);
+    const label = button.textContent, limit = setTimeout(() => me.stop(), longest * 1000), began = Date.now(), tick = setInterval(() => button.textContent = `Stop (${((Date.now() - began) / 1000).toFixed(0)} s)`, 250);
     button.classList.add('on'); button.textContent = 'Stop'; meter.hidden = false;
     let run = true;
     (function draw() { if (!run) return; ear.getFloatTimeDomainData(wave); let m = 0; for (const v of wave) m = Math.max(m, Math.abs(v)); meter.firstChild.style.width = Math.min(100, m * 130) + '%'; requestAnimationFrame(draw); })();
@@ -128,7 +128,7 @@ async function record(button, meter, done) {
     // A phone call or a pulled headset ends the track.
     stream.getTracks()[0].onended = () => me.stop();
     tape.onstop = async () => {
-      run = false; clearTimeout(limit); src.disconnect(); end();
+      run = false; clearTimeout(limit); clearInterval(tick); src.disconnect(); end();
       button.classList.remove('on'); button.textContent = 'One moment'; button.disabled = true;
       try {
         const pcm = await clean(new Blob(parts, { type: tape.mimeType }));
@@ -261,7 +261,7 @@ function booth(c) {
   };
   for (const e of eventsOf(c)) {
     const box = $('section', { className: 'event' }), list = $('div'), theirs = $('div'), how = (e.how || {})[c.squad];
-    box.append($('h3', { textContent: e.title }, ...(e.first ? [$('span', { className: 'tag', textContent: 'First' })] : [])), $('p', { textContent: e.when }), ...(how ? [$('p', { className: 'dim', textContent: how })] : []), theirs, list);
+    box.append($('h3', { textContent: e.title }, ...(e.first ? [$('span', { className: 'tag', textContent: 'First' })] : [])), $('p', { textContent: e.when }), ...(e.length ? [$('p', {}, $('b', { textContent: `Length: ${e.length}` }))] : []), ...(how ? [$('p', { className: 'dim', textContent: how })] : []), theirs, list);
     const tell = () => theirs.replaceChildren(...[others(c, e)].filter(Boolean));
     tell(); redraw.push(tell);
     const add = n => {
@@ -269,7 +269,7 @@ function booth(c) {
       text.setAttribute('aria-label', `${e.title}, take ${n}, words`);
       const rec = $('button', { className: 'rec' }), hear = $('button', { textContent: 'Play' }), away = $('button', { textContent: 'Delete' }), meter = $('div', { className: 'meter', hidden: true }, $('i')), state = $('span', { className: 'done small' });
       const show = () => { const t = memory.get(key); rec.textContent = t ? 'Record again' : 'Record'; hear.hidden = away.hidden = !t; state.textContent = t ? `Saved, ${(t.pcm.length / RATE).toFixed(1)} s` : ''; update(); };
-      rec.onclick = () => record(rec, meter, async pcm => { await keep(key, { pcm, text: text.value }); play(pcm); });
+      rec.onclick = () => record(rec, meter, async pcm => { await keep(key, { pcm, text: text.value }); play(pcm); }, e.longest);
       rec.addEventListener('recorded', show);
       hear.onclick = () => play(memory.get(key).pcm);
       away.onclick = async () => { quiet(); await drop(key); show(); };
