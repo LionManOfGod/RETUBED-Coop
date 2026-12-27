@@ -184,7 +184,7 @@ namespace RetubedCoop
                 bossSquad.SetValue(part.Creator, Activator.CreateInstance(bossSquad.FieldType));
             }
             raid.loot = new RaidLoot();
-            foreach (var part in raid.map.Parts) raid.loot.Add(part.Level.lootTable.GetAsset());
+            for (int section = 0; section < 3; section++) raid.loot.Add(RaidLoot.Table(section));
             raid.WeakenVests();
             Hurry(true);
             Debug.Log($"[Raid] Seed {Facility.Run.seed}: {string.Join(", ", raid.map.Parts.Select(p => p.Name))}. Squad {raid.session.OwnSquad}.");
@@ -250,7 +250,7 @@ namespace RetubedCoop
         {
             var part = Current?.map?.Filling;
             if (part == null) return true;
-            try { return !current.loot.Fill(__instance, __0, part.Depth, part.Worth); }
+            try { return !current.loot.Fill(__instance, __0, part.Depth); }
             // Then this shelf has the game's own loot. The raid goes on.
             catch (Exception error) { Debug.LogWarning("[Raid] " + error.Message); return true; }
         }

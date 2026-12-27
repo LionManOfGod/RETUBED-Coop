@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.40.8, protocol 103 (2026-12-27)
+
+- Only built, not run in the game.
+
 ## 0.40.7, protocol 102 (2026-12-27)
 
 - Only built, not run in the game. `[Raid] Loot worth` in the log shows what each raid section got.

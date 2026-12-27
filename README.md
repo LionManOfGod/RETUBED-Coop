@@ -139,11 +139,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.40.7 uses network protocol 99.
+Version 0.40.8 uses network protocol 99.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.40.7. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.40.8. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -1392,7 +1392,8 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
 - **Cheating** — The host keeps everybody's health, limits how fast guests shoot and puts out guests who cross the map in no
   time. This stops simple cheats. Nothing stops a host who cheats, or somebody who changed this mod or their save.
 - **Rules** — Enemies are on Normal. Damage to players is 35%, with full damage for shots to the
-  head by other players. Health comes back at 1% a second, up to 20%. Loot is limited. Terminals give frangible rounds,
+  head by other players. Health comes back at 1% a second, up to 20%. Loot is a whole run in short, whichever maps come up: the first section is like
+  levels 1 and 2, the second like level 3, the last like levels 4 and 5. Terminals give frangible rounds,
   except for small derringers.
 - **Bots** — All five squads of bots are in every raid. The first ones start where no player does, the others deeper in the map. They all walk around, also far away from everybody. They carry real guns with that gun's own fire rate, bullet speed, magazine and sound, and drop them when they fall.
   Each one has his own stats, guns, gear and words. Learn who is who: Timmy 4 hears everything and panics, Warden 2 is slow to notice but

@@ -10,14 +10,54 @@ using Math = System.Math;
 
 namespace RetubedCoop
 {
-    // What lies around in a raid. Every section has the list of its own facility, and its guns roll a bit better,
-    // by the same rules as a normal level with Facility Shuffle.
+    // What lies around in a raid. Its three sections are a whole run in short: levels 1 and 2, level 3, levels 4 and 5,
+    // whichever facilities they are. The rules are those of a normal level with Facility Shuffle.
     internal sealed class RaidLoot
     {
-        // Chances of gear tiers 1 to 5, by the facility's usual level. The same as in Facility Shuffle's TierLoot.
-        private static readonly int[][] Odds = { new[] { 40, 45, 15, 0, 0 }, new[] { 5, 45, 40, 10, 0 }, new[] { 0, 10, 50, 35, 5 }, new[] { 0, 0, 20, 55, 25 }, new[] { 0, 0, 0, 40, 60 } };
-        // The guns that lie in each facility so far.
-        private readonly List<ItemDef>[] placed = Enumerable.Range(0, 5).Select(_ => new List<ItemDef>()).ToArray();
+        // Chances of gear tiers 1 to 5 in each section: the middle of what its levels have in Facility Shuffle's TierLoot.
+        private static readonly int[][] Odds = { new[] { 22, 45, 28, 5, 0 }, new[] { 0, 10, 50, 35, 5 }, new[] { 0, 0, 10, 48, 42 } };
+
+        // The game's own lists for each section. A joined one has the name of its later level, which ExitLoot goes by.
+        private static readonly string[][] Levels = { new[] { "FLT_Level1", "FLT_Level2" }, new[] { "FLT_Level3_v2" }, new[] { "FLT_Level4_v2", "FLT_Level5_v2" } };
+        private static readonly FacilityLootTableDef[] tables = new FacilityLootTableDef[3];
+        private static readonly AccessTools.FieldRef<FacilityLootTableDef, List<FacilityLootTableDef.LootTableEntry>> entries =
+            AccessTools.FieldRefAccess<FacilityLootTableDef, List<FacilityLootTableDef.LootTableEntry>>("_entries");
+        private static readonly AccessTools.FieldRef<FacilityLootTableDef, int> worth = AccessTools.FieldRefAccess<FacilityLootTableDef, int>("_baseBudgetValue");
+        private static readonly AccessTools.FieldRef<FacilityLootTableDef.LootTableEntry, float> incidence = AccessTools.FieldRefAccess<FacilityLootTableDef.LootTableEntry, float>("_incidence");
+        private static readonly System.Reflection.MethodInfo copy = AccessTools.Method(typeof(object), "MemberwiseClone");
+        internal static FacilityLootTableDef Table(int section)
+        {
+            if (tables[section]) return tables[section];
+            var from = Levels[section].Select(name => ExternalReference<FacilityLootTableDef>.Create(Root + "FacilityLootTable/" + name).GetAsset()).ToArray();
+            if (from.Length == 1) return tables[section] = from[0];
+            try { return tables[section] = Join(from); }
+            // Then the later level's own list has to do.
+            catch (Exception error) { Debug.LogWarning("[Raid] " + error.Message); return tables[section] = from[1]; }
+        }
+
+        private static FacilityLootTableDef Join(FacilityLootTableDef[] from)
+        {
+            var joined = UnityEngine.Object.Instantiate(from[1]);
+            joined.name = from[1].name;
+            joined.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            worth(joined) = (from[0].BaseBudgetValue + from[1].BaseBudgetValue) / 2;
+            // Each level gives half of what is found, for every kind of thing.
+            entries(joined) = from.SelectMany(t => t.Entries.GroupBy(e => e.LootClass).SelectMany(kind =>
+            {
+                float all = kind.Sum(e => e.Incidence), both = from.Sum(o => o.Entries.Where(e => e.LootClass == kind.Key).Sum(e => e.Incidence));
+                bool shared = from.All(o => o.Entries.Any(e => e.LootClass == kind.Key && e.Incidence > 0));
+                return kind.Select(e =>
+                {
+                    var half = (FacilityLootTableDef.LootTableEntry)copy.Invoke(e, null);
+                    if (all > 0) incidence(half) = e.Incidence / all * both / (shared ? 2 : 1);
+                    return half;
+                });
+            })).ToList();
+            return joined;
+        }
+
+        // The guns that lie in each section so far.
+        private readonly List<ItemDef>[] placed = Enumerable.Range(0, 3).Select(_ => new List<ItemDef>()).ToArray();
         private static readonly AccessTools.FieldRef<LootPatternDef, int> numMags = AccessTools.FieldRefAccess<LootPatternDef, int>("_numMags");
         private static readonly AccessTools.FieldRef<LootPatternDef, float> fillMin = AccessTools.FieldRefAccess<LootPatternDef, float>("_magFillMin");
         private static readonly AccessTools.FieldRef<LootPatternDef, float> fillMax = AccessTools.FieldRefAccess<LootPatternDef, float>("_magFillMax");
@@ -69,11 +109,10 @@ namespace RetubedCoop
             }
         }
 
-        // Level is from 0 to 4.
-        internal int Roll(int section, int level, System.Random random, bool hot)
+        internal int Roll(int section, System.Random random, bool hot)
         {
             int left = random.Next(100), tier = 0;
-            var odds = Odds[Mathf.Clamp(level, 0, 4)];
+            var odds = Odds[section];
             while (tier < 4 && (left -= odds[tier]) >= 0) tier++;
             if (hot) tier = Mathf.Min(tier + 1, 4);
             Rolled[Mathf.Clamp(section, 0, 2), tier]++;
@@ -81,19 +120,19 @@ namespace RetubedCoop
         }
 
         // False when the game rolls this one itself.
-        internal bool Fill(LootPatternDef pattern, LootGenerationContext context, int section, int level)
+        internal bool Fill(LootPatternDef pattern, LootGenerationContext context, int section)
         {
             if (!rolls.TryGetValue((pattern, context.OverrideItemsSource), out bool ammo)) return false;
-            var here = placed[Mathf.Clamp(level, 0, 4)];
+            var here = placed[section];
             if (ammo)
             {
-                // Loose magazines and rounds are the game's own. One in three fits a gun of this facility instead.
+                // Loose magazines and rounds are the game's own. One in three fits a gun of this section instead.
                 if (context.Random.Next(3) != 0 || here.Count == 0) return false;
                 var one = here[context.Random.Next(here.Count)];
                 return Supply(context, one.GetProperty<ItemFirearmDef>(), Rank(one), 1, .6, 1, 8);
             }
             // A table cannot always pay for what was rolled. Then the next lower tier has to do.
-            for (int tier = Roll(section, level, context.Random, false); tier > 0; tier--)
+            for (int tier = Roll(section, context.Random, false); tier > 0; tier--)
                 if (Generate(context, tier, Math.Max(1, numMags(pattern)), Math.Min(1, Math.Max(.2f, fillMin(pattern)) + .2f), Math.Min(1, Math.Max(.5f, fillMax(pattern)) + .2f)))
                 {
                     here.Add(context.GeneratedLoot.First(l => l.ItemDef.TryGetProperty<ItemFirearmDef>(out _)).ItemDef);

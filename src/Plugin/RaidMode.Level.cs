@@ -202,7 +202,7 @@ namespace RetubedCoop
                 for (int i = 0; i < 2; i++)
                 {
                     var context = new LootGenerationContext(random.Next());
-                    raid.loot.Generate(context, raid.loot.Roll(part.Depth, part.Worth, context.Random, true));
+                    raid.loot.Generate(context, raid.loot.Roll(part.Depth, context.Random, true));
                     foreach (var item in context.GeneratedLoot) if (points.OrderBy(_ => random.Next()).Any(p => p.TryAddLootItem(item))) placed++;
                 }
                 if (placed == 0) continue;

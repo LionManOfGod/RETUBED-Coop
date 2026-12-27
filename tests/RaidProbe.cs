@@ -735,6 +735,12 @@ if (Environment.GetEnvironmentVariable("RAID_COST") == "1") { at = now + 60; set
 namespace RetubedCoop
 {
     // The probe builds the map without a raid's rules.
+    // The probe looks at maps only.
+    internal static class RaidLoot
+    {
+        internal static FacilityLootTableDef Table(int section) => throw new NotSupportedException();
+    }
+
     internal sealed class RaidMode
     {
         // The same choice as src/Plugin/RaidMode.cs.
