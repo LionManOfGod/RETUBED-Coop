@@ -93,6 +93,7 @@ namespace RetubedCoop
                 return;
             }
             if (now < raidAt) return;
+            if (raidTrial == "doors") { if (!hub && raidStep is 1 or 2) UpdateDoorTrial(now); return; }
             if (raidTrial == "rescue") { if (!hub) RescueInRaid(now, raid); return; }
             if (raidTrial == "rates") { if (!hub && raidStep == 1) UpdateRateTrial(now); return; }
             if (raidTrial == "sight") { if (!hub && raidStep == 1) UpdateSightTrial(now); return; }

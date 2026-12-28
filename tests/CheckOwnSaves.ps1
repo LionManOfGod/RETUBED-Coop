@@ -42,7 +42,7 @@ param(
     [switch]$Blueprints,
     # rescue: shopkeepers the guest still needs are in the raid. runs: they and the squads are in every level.
     # Two enemies in a raid. One gets out alone, or dies. Both meet in the Hub again.
-    [ValidateSet('','exit','death','walk','bots','rates','cost','squadcost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','server','servermods','timmys','modes')][string]$Raid = '',
+    [ValidateSet('','exit','death','walk','bots','rates','cost','squadcost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','server','servermods','timmys','modes','doors')][string]$Raid = '',
     [int]$RaidSeed,
     # Which squad comes first in a raid with bots.
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
@@ -261,6 +261,7 @@ foreach ($run in $runs) {
         elseif ($Raid -eq 'goals') { if ($run.Role -eq 'host') { 'saw every squad do what it is after' } }
         elseif ($Raid -eq 'solo') { if ($run.Role -eq 'host') { 'was hurt by them','played a level without a room' } else { 'left' } }
         elseif ($Raid -eq 'sight') { if ($run.Role -eq 'host') { 'measured what the enemies see' } }
+        elseif ($Raid -eq 'doors') { if ($run.Role -eq 'host') { 'broke' } else { 'broken doors and can walk through','still has them open' } }
         elseif ($Raid -eq 'walk') { if ($run.Role -eq 'host') { 'entered the raid as squad','walk away from its start' } else { 'entered the raid as squad' } }
         elseif ($Raid -eq 'bots') { if ($run.Role -eq 'guest') { 'entered the raid as squad','bots in their shirts','sees them shoot' } elseif ($Squad -eq 'Stalker') { 'entered the raid as squad','with guns in their hands','ambushed from behind','saw the Stalker flee' } else { 'entered the raid as squad','with guns in their hands','breach a door','was shot at','found a real' } }
         elseif ($run.Role -eq 'guest') { 'entered the raid as squad','sees who hurt their squad in red','meets the host in the reopened room' } else { 'entered the raid as squad','gets standard rounds for a small derringer only','heals slowly','and stays','is back in the Hub with the other player' }

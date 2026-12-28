@@ -70,6 +70,7 @@ namespace RetubedCoop
         }
 
         internal int Count => entries.Length;
+        internal Door At(int index) => entries[index].Door;
         public FacilityDoors(Action<int> add)
         {
             IndexLocks(add);
