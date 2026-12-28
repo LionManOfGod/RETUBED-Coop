@@ -96,7 +96,7 @@ namespace RetubedCoop
                 row.Clothes.fontSize = 3.8f;
                 row.Friend = Press(button, canvas, "friend" + i, 5.5f, y - 3.5f, 18, 9, () => Friendship.Toggle(session, row.Id));
                 row.Friend.fontSize = 3.6f;
-                row.Remove = Press(button, canvas, "remove" + i, 5, y + 5, 18, 7, () => EpicNet.Remove(session.RouteOf(row.Id)));
+                row.Remove = Press(button, canvas, "remove" + i, 5, y + 5, 18, 7, () => { if (EpicNet.Hosting) EpicNet.Remove(session.RouteOf(row.Id)); else session.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Remove, (uint)row.Id, (uint)(row.Id >> 32))); });
                 row.Remove.fontSize = 3.8f;
                 row.Remove.text = "Remove";
                 row.Parts = new[] { name.gameObject, Buttons["clothes" + i].gameObject, Buttons["less" + i].gameObject, row.Volume.gameObject,
@@ -157,7 +157,7 @@ namespace RetubedCoop
                 var add = Buttons["friend" + (count - 1)].gameObject;
                 if (add.activeSelf != known) add.SetActive(known);
                 Show(row.Friend, Friendship.Is(session, id) ? "Friend" : "Add friend");
-                bool host = EpicNet.Hosting;
+                bool host = EpicNet.Hosting ? id != session.LeaderId : session.MayPull && !session.Server && EpicNet.LobbyId != null && id != session.HostId;
                 var kick = Buttons["remove" + (count - 1)].gameObject;
                 if (kick.activeSelf != host) kick.SetActive(host);
                 float width = host ? 38 : 58;

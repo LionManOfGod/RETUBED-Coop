@@ -66,7 +66,7 @@ namespace RetubedCoop
             if (!at || at.rest == null || at.rest.Go || at.restLeave || at.session == null) return true;
             if (!at.guest) at.session.StartCountdown(at.clock.ElapsedMilliseconds);
             else if (at.rest.Final && !at.session.HostRests) at.rest.Alone = true;
-            else if (at.session.Server && at.session.Rest == PoseSession.RestStep.Wait) at.session.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Continue, (uint)at.session.StageNumber));
+            else if (at.session.MayPull && at.session.Rest == PoseSession.RestStep.Wait) at.session.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Continue, (uint)at.session.StageNumber));
             return false;
         }
 
@@ -198,9 +198,9 @@ namespace RetubedCoop
             int left = session.CountdownLeft(now);
             if (rest.Final)
                 rest.Note.text = left > 0 ? $"Back to the Hub in {left}" : guest && !session.HostRests ? session.Raid ? "The raid is still going. Wait here, or continue to your Hub" : "Waiting for the others" :
-                    guest && !session.Server ? "Waiting for the host to continue" : session.Tracks.Count == 0 ? "" : "Continue takes everyone back to the Hub";
+                    guest && !session.MayPull ? "Waiting for the host to continue" : session.Tracks.Count == 0 ? "" : "Continue takes everyone back to the Hub";
             else rest.Note.text = left > 0 ? $"Next level in {left}" : session.Tracks.Count == 0 ? "" :
-                guest && !session.Server ? "Waiting for the host to continue" : "Continue starts the next level for everyone";
+                guest && !session.MayPull ? "Waiting for the host to continue" : "Continue starts the next level for everyone";
             if (rest.Voice != null)
             {
                 try { rest.Voice.Update(rest.Player.Head, true, now, rest.Player.RightInteractionHand); }

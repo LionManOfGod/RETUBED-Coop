@@ -78,7 +78,7 @@ namespace RetubedCoop
 
         private static uint PickedLoadout()
         {
-            if (active?.Unattended == true && active.askedLoadout != 0) return active.askedLoadout;
+            if (active != null && (active.Unattended || active.network.LeaderHere) && active.askedLoadout != 0) return active.askedLoadout;
             var item = Facility.Run?.config?.GetLoadout();
             return item ? LoadoutId(item) : 0;
         }

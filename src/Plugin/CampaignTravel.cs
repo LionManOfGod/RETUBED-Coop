@@ -181,6 +181,7 @@ namespace RetubedCoop
                 __0 == null || !__0.isMultiLevelRun ||
                 __0.mode.ToString() != "extref://footlong.base/FacilityGameMode/FGM_Campaign") return false;
             if (c.client) { c.AskCampaign(__0); return false; }
+            if (c.Held) return false;
             return c.CountFirst(() => { if (__instance) __instance.GoToFacility(__0, __1); }, c.network.NextRaid != PoseSession.RaidSquads.Off ? "The raid" : "The campaign") && c.BeginPull(__instance,___Grinder,__0,__1);
         }
 
@@ -239,7 +240,7 @@ namespace RetubedCoop
                 return false;
             }
             if (!c.network.CampaignSeed.HasValue)
-                return !c.client && !c.PanelGrinding && c.network.PartyReady && c.StartDestination(__instance);
+                return !c.client && !c.Held && !c.PanelGrinding && c.network.PartyReady && c.StartDestination(__instance);
             if (c.network.Sandbox)
             {
                 if (c.network.Playing && !__instance.Locked && __instance.sceneToLoad.RefId == CommonSceneDefs.Hub.RefId.ToString())
@@ -930,7 +931,7 @@ namespace RetubedCoop
             if (text != null) foreach (char c in text) Add((int)c);
         }
 
-        private void Load(int seed, bool guest, uint options, FacilityCampaign asked = null, bool? weather = null)
+        private void Load(int seed, bool guest, uint options, FacilityCampaign asked = null, bool? weather = null, FacilityLoadout kit = null)
         {
             const string prefix = "extref://footlong.base/";
             var mode = ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
@@ -955,6 +956,7 @@ namespace RetubedCoop
                     break;
                 }
             }
+            if (!guest && kit) config.loadout = kit.RefId;
             if (guest && ownLoadout) config.loadout = ownLoadout.RefId;
             if (!guest)
             {

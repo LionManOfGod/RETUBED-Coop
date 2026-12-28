@@ -147,6 +147,7 @@ namespace RetubedCoop
         {
             long now = clock.ElapsedMilliseconds;
             Logger.LogInfo($"[Server] {session.NameOf(id) ?? "A player"} pulled {pull.Kind}.");
+            if (!session.Server && LeaderAsks(pull)) return;
             if (pull.Kind == PoseSession.Lever.Continue)
             {
                 if (rest != null && session.StageNumber == pull.A) session.StartCountdown(now);

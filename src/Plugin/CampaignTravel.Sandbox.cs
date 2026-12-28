@@ -42,7 +42,7 @@ namespace RetubedCoop
             return true;
         }
 
-        private static bool AllowSandbox() => active == null || (!active.client && !active.PanelGrinding &&
+        private static bool AllowSandbox() => active == null || (!active.client && !active.Held && !active.PanelGrinding &&
             !active.reservedLoadout && !active.network.CampaignSeed.HasValue &&
             active.network.PartyReady);
 

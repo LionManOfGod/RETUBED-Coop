@@ -1344,6 +1344,7 @@ static partial class Program
         SecureLink.Plain = true;
         if (args.Length == 1 && args[0] == "quick") { ItemPartsTest(); ZeroPackTest(); MatchTest(); FarEnemies(); return; }
         if (args.Length == 1 && args[0] == "raid") { RaidTests(); TwelveTests(); return; }
+        if (args.Length == 1 && args[0] == "best") { BestHostTests(); return; }
         if (args.Length == 1 && args[0] == "join") { NewcomerTests(); return; }
         if (args.Length == 1 && args[0] == "looks") { BunchedLooks(); return; }
         if (args.Length != 0) { CheckoutChild(args); return; }
@@ -1398,6 +1399,7 @@ static partial class Program
         Friends();
         RaidTests();
         TwelveTests();
+        BestHostTests();
         HazardTests();
         ServerTests();
         InterruptedPanel();

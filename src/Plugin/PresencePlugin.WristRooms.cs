@@ -33,7 +33,7 @@ namespace RetubedCoop
 
         private string LeaveText()
         {
-            string room = guest ? "" : "The room closes for everybody. ";
+            string room = guest ? "" : session?.LeaderHere == true ? $"The others go to {session.NameOf(session.LeaderId) ?? "the leader"}'s PC. " : "The room closes for everybody. ";
             return session == null || !session.CampaignSeed.HasValue ? room + "You stay in your Hub." : session.Resting ? room + "Your run is saved." :
                 session.Sandbox ? room + "You go back to the Hub." : room + "You lose this run and what you carry.";
         }
@@ -51,6 +51,7 @@ namespace RetubedCoop
             if (!session.Playing) return;
             // The guests hear it at once. They would wait a minute for a host who went silent.
             session.DisconnectHub();
+            ForgetRoom();
             try { LostHostGuard.Begin(); }
             catch (Exception error) { Logger.LogWarning("Could not guard the outgoing facility. " + error.Message); }
             try { StopSession(); }

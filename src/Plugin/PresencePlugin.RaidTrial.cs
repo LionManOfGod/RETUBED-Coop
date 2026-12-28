@@ -31,6 +31,7 @@ namespace RetubedCoop
             if (raidTrial == "triohub") { UpdateTrioHubTrial(); return; }
             if (raidTrial == "trioraid") { UpdateTrioRaidTrial(now); return; }
             if (raidTrial == "againsthost") { UpdateAgainstRaidTrial(now); return; }
+            if (BestHostTrial) { UpdateBestHostTrial(); return; }
             if (raidTrial == "homes") { UpdateHomeTrial(); return; }
             if (raidTrial == "modes") { UpdateModeTrial(); return; }
             if (ServerTrial) { UpdateServerTrial(); return; }

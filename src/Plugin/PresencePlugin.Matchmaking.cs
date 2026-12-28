@@ -73,7 +73,8 @@ namespace RetubedCoop
         {
             if (matching && !guest || autoHost && session == null) return null;
             if (Regrouping) return "Going back to your group...";
-            if (session != null && guest && session.Server && !soloMatch) return raidKind.Value == RaidKind.Online ? "A server cannot look for other players. Choose PvE or PvP in your room." : session.LevelIn(clock.ElapsedMilliseconds) > 0 ? "Starting..." : null;
+            if (session != null && session.LeaderHere && !session.MayPull && !soloMatch) return (session.NameOf(session.LeaderId) ?? "Another player") + " leads this room and pulls the levers.";
+            if (session != null && guest && session.MayPull && !soloMatch) return raidKind.Value == RaidKind.Online && !session.Server ? internet ? null : "Your room has to be an internet room to find players." : raidKind.Value == RaidKind.Online ? "A server cannot look for other players. Choose PvE or PvP in your room." : session.LevelIn(clock.ElapsedMilliseconds) > 0 ? "Starting..." : null;
             if (session != null && guest) return soloMatch ? null : "The host starts the raid.";
             if (session != null && campaign == null) return "One moment...";
             if (session != null && (session.CampaignSeed.HasValue || campaign.PanelGrinding || campaign.Counting)) return "Starting...";
@@ -113,8 +114,14 @@ namespace RetubedCoop
             // The friends are on their way already.
             if (moveTo != null) return true;
             if (matching || autoHost || guest && soloMatch) { EndMatch("Cancelled."); return true; }
-            if (guest && session?.Server == true)
+            if (guest && session?.MayPull == true)
             {
+                if (raidKind.Value == RaidKind.Online && !session.Server)
+                {
+                    session.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Match, (uint)raidWait.Value));
+                    matchNote = "The room looks for players. Lever: cancel";
+                    return true;
+                }
                 campaign.AskRaid(raidKind.Value == RaidKind.Room ? raidSquads : PoseSession.RaidSquads.Together, raidKind.Value != RaidKind.Room || raidBots.Value);
                 return true;
             }
@@ -126,9 +133,15 @@ namespace RetubedCoop
                 HostForBots(now);
                 return true;
             }
+            LookForPlayers(now, raidWait.Value);
+            return true;
+        }
+
+        private void LookForPlayers(long now, int seconds)
+        {
             matching = true;
             soloMatch = session == null;
-            matchUntil = now + raidWait.Value * 1000L;
+            matchUntil = now + seconds * 1000L;
             nextMatchSearch = signInSince = 0;
             triedRooms.Clear();
             silent.Clear();
@@ -142,8 +155,7 @@ namespace RetubedCoop
                 foreach (ulong id in session.Tracks.Keys) ownSquad.Add(id);
                 EpicNet.OpenToStrangers(true);
             }
-            Debug.Log($"[Match] Looking for players for {raidWait.Value} s. Own squad: {1 + ownSquad.Count}.");
-            return true;
+            Debug.Log($"[Match] Looking for players for {seconds} s. Own squad: {1 + ownSquad.Count}.");
         }
 
         private void HostForBots(long now)

@@ -32,9 +32,11 @@ namespace RetubedCoop
                 // Do not strand the guest in the old level if a native hook is unavailable.
                 Logger.LogWarning("Could not guard the outgoing facility. " + error.Message);
             }
+            // A room that somebody else leads goes on at the leader's, once everybody is back in the Hub.
+            bool home = RoomGoesHome();
             try { StopSession(); }
             catch { LostHostGuard.End(); throw; }
-            message = left ? "The host left. The room is closed." : "Host offline. Check connection.";
+            message = home ? "The host left. The room opens again in the Hub." : left ? "The host left. The room is closed." : "Host offline. Check connection.";
             leftOnPurpose = left ? message : null;
             lostHubAt = now;
             Logger.LogInfo("Host unavailable. Returning to the Hub.");

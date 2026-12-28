@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.45.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.46.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -309,7 +309,9 @@ namespace RetubedCoop
             session = new PoseSession(id, room, new IPEndPoint(local, host == null ? 28761 : 0), host, privateRoom, internet ? EpicNet.Link(false, host == null) : null);
             session.Bundling = true;
             session.SetName(OwnRoomName);
-            if (serving && !guest) { session.BeServer(); session.LeverPulled += OnLever; }
+            if (!guest) session.LeverPulled += OnLever;
+            if (serving && !guest) session.BeServer();
+            if (hop == null) hopped = false;
             TellMods();
             session.Identity = Friendship.Me;
             Reclaims.Begin(session);
@@ -2121,6 +2123,7 @@ namespace RetubedCoop
 
         private void OnApplicationQuit()
         {
+            ReturnSettings();
             if (session == null || session.Sandbox) return;
             try { orders?.SaveFinal(clock.ElapsedMilliseconds, quitting: true); }
             catch (Exception error) { Logger.LogError(error); }

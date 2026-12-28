@@ -10,7 +10,7 @@ namespace RetubedCoop
     {
         internal const int WordMost = 1100;
         private const byte WordPacket = 104;
-        private const int WordHeader = 44, WordChannels = 6;
+        private const int WordHeader = 44, WordChannels = 7;
         private sealed class Word { internal byte[] Data; internal uint Sequence; internal long Next, Until; }
         private readonly Word[] ownWords = new Word[WordChannels];
         private readonly Dictionary<(ulong Player, uint Channel), Word> heardWords = new Dictionary<(ulong, uint), Word>();

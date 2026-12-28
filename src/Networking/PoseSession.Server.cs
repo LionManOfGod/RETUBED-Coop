@@ -7,7 +7,7 @@ namespace RetubedCoop
     // and whoever pulls a lever asks it to start that level for everybody.
     public sealed partial class PoseSession
     {
-        internal enum Lever : uint { Campaign = 1, Raid, Range, Continue }
+        internal enum Lever : uint { Campaign = 1, Raid, Range, Continue, Match, Remove }
         internal readonly struct LeverPull
         {
             internal readonly Lever Kind;
@@ -31,7 +31,7 @@ namespace RetubedCoop
 
         internal void PullLever(LeverPull pull)
         {
-            if (host == null || !Server) return;
+            if (!MayPull) return;
             var data = new byte[LeverSize];
             PosePacket.WriteHeader(data, session, room, LeverPacket, LocalId);
             PosePacket.Write(data, 32, ++leverSequence);
@@ -44,10 +44,10 @@ namespace RetubedCoop
 
         private bool ReceiveLever(IPEndPoint source, int length)
         {
-            if (host != null || !Server || !PosePacket.ReadHeader(incoming, length, session, room, LeverPacket, LeverSize, out ulong player) ||
-                !ShirtSender(source, player) || !tracks.ContainsKey(player)) return false;
+            if (host != null || !PosePacket.ReadHeader(incoming, length, session, room, LeverPacket, LeverSize, out ulong player) ||
+                !ShirtSender(source, player) || !tracks.ContainsKey(player) || !Server && player != LeaderId) return false;
             uint kind = PosePacket.Read(incoming, 36);
-            if (kind < (uint)Lever.Campaign || kind > (uint)Lever.Continue) return false;
+            if (kind < (uint)Lever.Campaign || kind > (uint)Lever.Remove) return false;
             if (!Fresh(player, LeverPacket, PosePacket.Read(incoming, 32))) return true;
             LeverPulled?.Invoke(player, new LeverPull((Lever)kind, PosePacket.Read(incoming, 40), PosePacket.Read(incoming, 44), PosePacket.Read(incoming, 48)));
             return true;

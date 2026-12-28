@@ -109,7 +109,7 @@ namespace RetubedCoop
             station.PlayerName = PlayerName.Clean(playerName.Value);
             UpdateFriendPage();
             if (session == null) CampaignTravel.Notice = null;
-            station.RoomNote = session == null ? "" : CampaignTravel.Notice is { } notice ? notice : guest && !session.Server ? "You go along when the host pulls a lever." :
+            station.RoomNote = session == null ? "" : CampaignTravel.Notice is { } notice ? notice : session.LeaderHere && !session.MayPull ? $"You go along when {session.NameOf(session.LeaderId) ?? "the leader"} pulls a lever." : guest && !session.MayPull ? "You go along when the host pulls a lever." :
                 "Pull the lever at the facility or range screen. Everybody comes along.";
             int action = station.Input(actor, session != null || discovery != null || entering, status, simulate, canRejoin);
             if (leaveAsked && session != null && action < 0) action = HubStation.Disconnect;
@@ -128,8 +128,11 @@ namespace RetubedCoop
             if (HandleFriends(action)) return;
             if (HandleNetwork(action)) return;
             if (action == HubStation.Refresh) { nextSearch = System.Math.Min(nextSearch, lastSearch + 2000); return; }
+            if (action != HubStation.Disconnect && session?.HubClosed == true && RoomGoesHome()) return;
             if (action == HubStation.Disconnect || session?.HubClosed == true)
             {
+                ForgetRoom();
+                groupCode = null;
                 if (smoke && trialGuest)
                 {
                     trialDisconnected = true;
@@ -151,7 +154,7 @@ namespace RetubedCoop
                 if (picked == null) return;
                 action = HubStation.Join;
             }
-            action = ServerAction(now, MatchAction(now, action, ref picked));
+            action = ServerAction(now, MatchAction(now, HopAction(now, action), ref picked));
             var bind = privateRoom?.Bind ?? (internet || smoke || ownTrial != null ? IPAddress.Loopback : IPAddress.Any);
             if (OwnSaves.Active && session == null && discovery == null && !entering &&
                 (action == HubStation.Host || action == HubStation.HostPublic || action == HubStation.HostCode || action == HubStation.HostFriends || action == HubStation.HostMatch || action == HubStation.Join || action == HubStation.Rejoin))
@@ -177,6 +180,7 @@ namespace RetubedCoop
                     var random = BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(), 0);
                     roomCode = privateRoom != null ? (smoke ? 12345u : 10000 + random % 90000) :
                         (smoke || ownTrial != null ? 123456u : 100000 + random % 900000);
+                    if (hop != null) roomCode = hop.Card.Selector;
                     Guid key = Guid.NewGuid();
                     discovery = new HubDiscovery(bind, RoomFingerprint(), roomCode, key, privateRoom);
                     Connect(bind, null, key, true);
@@ -187,7 +191,7 @@ namespace RetubedCoop
                     IPAddress target = null;
                     uint selector;
                     if (picked != null) { target = picked.Address; selector = picked.Selector; }
-                    else if (privateRoom == null) selector = uint.Parse(station.Code);
+                    else if (privateRoom == null) selector = uint.Parse(groupCode ?? station.Code);
                     else if (!privateRoom.Resolve(station.Code, out target, out selector))
                     {
                         message = "Unknown Tailscale peer";
@@ -195,7 +199,7 @@ namespace RetubedCoop
                     }
                     discovery = new HubDiscovery(bind, RoomFingerprint(), selector, Guid.Empty, privateRoom, target);
                     message = picked != null ? "Joining " + picked.Name + "..." :
-                        privateRoom == null ? "Looking for room " + station.Code : "Looking for private room...";
+                        privateRoom == null ? "Looking for room " + (groupCode ?? station.Code) : "Looking for private room...";
                     // In desktop pairs the guest can load first under asset contention.
                     deadline = now + (smoke ? 90000 : 12000);
                 }
@@ -261,6 +265,7 @@ namespace RetubedCoop
             }
             else if ((session != null || discovery != null) && now >= deadline)
             {
+                if (session != null && RoomGoesHome()) return;
                 string mismatch = discovery?.BuildMismatch == true ? discovery.Difference : null;
                 StopSession();
                 message = mismatch ?? (

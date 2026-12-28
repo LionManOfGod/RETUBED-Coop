@@ -11,9 +11,9 @@ namespace RetubedCoop
         private void UpdateSettings(Player actor)
         {
             if (settings == null || !settings.Visible) return;
-            bool joined = session != null && guest;
+            bool joined = session != null && (guest ? !session.MayPull || session.Server : session.LeaderHere);
             settings.FireLocked = joined;
-            settings.Fire = joined ? session.HostFriendlyFire ?? true : friendlyFire.Value;
+            settings.Fire = joined && guest ? session.HostFriendlyFire ?? true : friendlyFire.Value;
             settings.Taken = TakenItems.Own.Entries;
             int action = settings.Input(SettingsTrial());
             if (action == HubSettings.FriendlyFire && !joined) friendlyFire.Value = !friendlyFire.Value;

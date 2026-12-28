@@ -139,12 +139,16 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.45.0 uses network protocol 105.
+Version 0.46.0 uses network protocol 106.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.45.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.46.0. They still need checking on two headset PCs.
 
+- **The best PC runs the room** — In the Hub the mod measures upload, delay and lost packets between the players in the room, and
+  how fast each PC is. The test data goes only between those players, for a few seconds. If another PC is clearly better, a friends
+  room, a code room or a LAN room moves there by itself. Whoever opened the room still leads it: their levers and room settings
+  count. If the move fails, the room opens on the leader's PC again. The setting "Best PC runs the room" turns this off.
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
   - *Friendly fire*: whether teammates can hurt each other. The host decides, and everybody sees a 10-second countdown first.

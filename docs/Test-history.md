@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.46.0, protocol 106 (2026-12-27)
+
+- Two desktop games on one PC over LAN, headset at 1.83 m, the guest's PC reported as three times as fast. The room moved in about 3 seconds and nobody was moved in the Hub. The leader started a level on the other PC with the leader's friendly fire and exit gun settings. That PC's own lever did nothing. It left the level, got its own settings back, and the leader's PC opened the room again.
+- The same, with a new host that cannot open the room: both were back in the leader's room after 40 seconds, and it did not move again.
+- A raid with two games: the host broke six doors of three kinds. The guest saw the same six broken, could walk through, and could not close them.
+- Code tests: three sessions with a slow host line, equal PCs, and a fast PC on a slow line. The right one was chosen each time, only the leader's levers counted, and everybody knew the leader.
+- Not run: a move over the internet, more than two real games, a PC that is really faster, online raids started by a leader who is not the host.
+
 ## 0.45.0, protocol 105 (2026-12-27)
 
 - Two desktop games, headset at 1.83 m, one raid with 12 starts, the guest as squad 12. Both PCs placed the same nine extra start rooms, 53 to 316 m from the next one. The guest entered 110 m from the host, died, and both met at the last scoreboard and in the Hub. The host sent this one guest 50 to 79 kB a second.

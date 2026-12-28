@@ -13,9 +13,27 @@ namespace RetubedCoop
         private const uint RandomWeather = 256, FixedSeed = 512, WithBots = 256;
         private bool Unattended => !client && network.Server;
         // Guest: the levers work here, by way of the server.
-        private bool Asks => client && network.Server && !network.CampaignSeed.HasValue;
+        private bool Asks => client && network.MayPull && !network.CampaignSeed.HasValue;
         // The kind of loadout the player who pulled had chosen. Everybody pays their own.
         private uint askedLoadout;
+        private bool asking;
+        // Host of a room that another player leads: the levers are theirs.
+        private bool Held
+        {
+            get
+            {
+                if (client || asking || goNow || pull != null || !network.LeaderHere) return false;
+                Notice = (network.NameOf(network.LeaderId) ?? "Another player") + " leads this room and pulls the levers.";
+                return true;
+            }
+        }
+        // The host of such a room plays too, and takes what the leader chose if it can.
+        private FacilityLoadout AskedKit(uint id)
+        {
+            if (Unattended || id == 0) return null;
+            var item = ContentLoadManager.GetAssetsOfType<FacilityLoadout>().FirstOrDefault(x => x && LoadoutId(x) == id);
+            return item && (!item.paid || item.IsUnlocked()) && Price(item, CampaignMode()) <= wallets.Balance(network.LocalId) ? item : null;
+        }
 
         private void AskCampaign(FacilityRun.Config config)
         {
@@ -48,15 +66,22 @@ namespace RetubedCoop
         // Server: true when this pull needs no other try.
         internal bool LaunchAsked(PoseSession.LeverPull asked)
         {
-            if (!Unattended || PanelGrinding || Counting || network.CampaignSeed.HasValue || !network.PartyReady) return false;
+            if (!Unattended && !network.LeaderHere || PanelGrinding || Counting || network.CampaignSeed.HasValue || !network.PartyReady) return false;
             askedLoadout = 0;
+            asking = true;
+            try { return Launch(asked); }
+            finally { asking = false; }
+        }
+
+        private bool Launch(PoseSession.LeverPull asked)
+        {
             if (asked.Kind == PoseSession.Lever.Campaign)
             {
                 var all = Campaigns();
                 int index = (int)(asked.A & 255);
                 if (index >= all.Length) return true;
                 int seed = (asked.A & FixedSeed) != 0 ? (int)asked.B : BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0);
-                Load(seed, false, 0, all[index], (asked.A & RandomWeather) != 0);
+                Load(seed, false, 0, all[index], (asked.A & RandomWeather) != 0, AskedKit(asked.C));
                 askedLoadout = asked.C;
             }
             else if (asked.Kind == PoseSession.Lever.Raid)
