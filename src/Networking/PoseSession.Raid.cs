@@ -10,7 +10,7 @@ namespace RetubedCoop
     public sealed partial class PoseSession
     {
         private const int RaidShift = 16, SquadShift = 17;
-        public const int MaxSquads = 3;
+        public const int MaxSquads = 12;
         private const byte RaidPacket = 90;
         private const int RaidHeader = 52, RaidEntry = 12, MaxRaiders = 16;
         [Flags] internal enum RaidMark : uint { None, Hostile = 1, Extracted = 2, Dead = 4 }
@@ -19,25 +19,26 @@ namespace RetubedCoop
         // Host: how the next campaign start becomes a raid. Used up by that start.
         internal RaidSquads NextRaid { get; set; }
         public bool Raid => CampaignSeed.HasValue && !Sandbox && (RoomEligibility >> RaidShift & 1u) != 0;
-        public int OwnSquad => (int)(RoomEligibility >> SquadShift & 3u);
+        public int OwnSquad => (int)(RoomEligibility >> SquadShift & 15u);
         // The map needs a start for each squad, and guests build it before they hear who is in which.
-        private const int ThirdSquad = 4;
-        internal int RaidStarts => (RoomEligibility >> SquadShift & ThirdSquad) != 0 ? MaxSquads : 2;
-        private int StageSquad(int squad) => squad | (squads.Values.Any(s => s > 2) ? ThirdSquad : 0);
+        // A raid has no level extras, so their bits say how many.
+        private static readonly int[] StartCounts = { 2, 3, 4, 5, 6, 8, 10, 12 };
+        internal int RaidStarts => StartsOf(RoomEligibility);
+        internal static int StartsOf(uint stage) => StartCounts[stage >> LevelExtrasShift & 7u];
         private readonly Dictionary<ulong, int> squads = new Dictionary<ulong, int>();
         private readonly Dictionary<ulong, RaidMark> marks = new Dictionary<ulong, RaidMark>();
 
         internal static bool ValidRaidBits(uint stage)
         {
             uint bits = stage >> RaidShift & 31u;
-            // A raid has its own gear and shopkeepers.
-            if (LevelExtrasOf(stage) != 0) return bits == 0 && LevelExtrasOf(stage) <= 3;
-            return bits == 0 || ((bits & 1u) != 0 && bits >> 1 < 8 && (bits >> 1 & 3u) >= 1 && (bits >> 1 & 3u) <= MaxSquads);
+            if (bits == 0) return LevelExtrasOf(stage) <= 3;
+            return (bits & 1u) != 0 && bits >> 1 >= 1 && bits >> 1 <= MaxSquads;
         }
 
         // Facility Shuffle leaves a raid's level alone. The word still says which trapped
         // shopkeepers somebody in the raid needs.
-        internal static uint RaidStage(int squad, uint rooms = 0) => WithLevelOptions(rooms & RoomEligibilityMask, (int)LevelOptionsMask) | 1u << RaidShift | (uint)squad << SquadShift;
+        internal static uint RaidStage(int squad, uint rooms = 0, int starts = 2) => WithLevelOptions(rooms & RoomEligibilityMask, (int)LevelOptionsMask) | 1u << RaidShift | (uint)squad << SquadShift |
+            (uint)Math.Max(0, Array.FindIndex(StartCounts, c => c >= starts)) << LevelExtrasShift;
 
         internal int SquadOf(ulong id) => id == LocalId ? OwnSquad : squads.TryGetValue(id, out int squad) ? squad : 0;
         // Outside a raid everybody is on the same side.
@@ -48,7 +49,9 @@ namespace RetubedCoop
         internal RaidMark MarkOf(ulong id) => marks.TryGetValue(id, out var mark) ? mark : RaidMark.None;
         internal IEnumerable<ulong> Raiders => squads.Keys;
 
-        // There are three places to start, so the fourth player without a squad joins the first.
+        // Every player can be a squad.
+        // A trial with two players can stand for a full room: the guest is the last squad.
+        internal static bool TrialTwelve = false;
         private void FormSquads()
         {
             squads.Clear();
@@ -68,12 +71,13 @@ namespace RetubedCoop
                 // The server's host fights for nobody and takes no place.
                 if (IsServer(id)) { squads[id] = 1; continue; }
                 squads[id] = NextRaid == RaidSquads.Together ? 1 : NextRaid == RaidSquads.Against ? (index == 0 ? 1 : 2) : (NextRaid == RaidSquads.Pairs ? index / 2 : index) % MaxSquads + 1;
+                if (TrialTwelve && index > 0) squads[id] = MaxSquads;
                 index++;
             }
         }
 
         private uint StageFor(ulong id) => squads.Count != 0 && (RoomEligibility >> RaidShift & 1u) != 0 ?
-            RaidStage(StageSquad(squads.TryGetValue(id, out int squad) ? squad : 1), RoomEligibility) : RoomEligibility;
+            RaidStage(squads.TryGetValue(id, out int squad) ? squad : 1, RoomEligibility, squads.Values.Max()) : RoomEligibility;
 
         // What the host tells everybody several times a second.
         internal Func<ulong, ulong, bool> RaidHostile;

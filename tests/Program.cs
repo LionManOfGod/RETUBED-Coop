@@ -225,7 +225,6 @@ static partial class Program
                 if (peer != other) Check(peer.Tracks[other.LocalId].Latest.Sequence >= 8, "relay");
         }
         using var extra = Join();
-        extra.Publish(Frame(13, 429));
         a.Publish(Frame(11, 363));
         using var wrongRoom = new PoseSession(id, 2, bind, host.LocalEndpoint);
         wrongRoom.Publish(Frame(13, 429));
@@ -237,7 +236,7 @@ static partial class Program
         spoof.Send(bytes, bytes.Length, host.LocalEndpoint);
         Thread.Sleep(20);
         host.Pump(500);
-        Check(host.Rejected >= 5 && host.Tracks[a.LocalId].Latest.Sequence == 11, "invalid senders");
+        Check(host.Rejected >= 3 && host.Tracks.Count == 3 && host.Tracks[a.LocalId].Latest.Sequence == 11, "invalid senders");
         Check(!a.PublishHealth(host.LocalId, new HealthSnapshot(1, 0, Life.Out)), "guest cannot publish health");
         Check(!host.PublishHealth(a.LocalId, new HealthSnapshot(1, float.NaN)), "nonfinite health");
         Check(host.PublishHealth(a.LocalId, new HealthSnapshot(5, 70)), "host damage");
@@ -1344,6 +1343,7 @@ static partial class Program
         // Forged packets below target the layers under SecureLink. SecureRooms covers it.
         SecureLink.Plain = true;
         if (args.Length == 1 && args[0] == "quick") { ItemPartsTest(); ZeroPackTest(); MatchTest(); FarEnemies(); return; }
+        if (args.Length == 1 && args[0] == "raid") { RaidTests(); TwelveTests(); return; }
         if (args.Length == 1 && args[0] == "join") { NewcomerTests(); return; }
         if (args.Length == 1 && args[0] == "looks") { BunchedLooks(); return; }
         if (args.Length != 0) { CheckoutChild(args); return; }
@@ -1397,6 +1397,7 @@ static partial class Program
         DatagramRecovery();
         Friends();
         RaidTests();
+        TwelveTests();
         HazardTests();
         ServerTests();
         InterruptedPanel();

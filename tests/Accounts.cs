@@ -205,6 +205,9 @@ static partial class Program
         original.Send(account, account.Length, host.LocalEndpoint);
         second.Publish(Frame(1, 10));
         third.Publish(Frame(1, 10));
+        // The rest of a full room.
+        var rest = new System.Collections.Generic.List<PoseSession>();
+        while (rest.Count < PoseSession.MaxPeers - 3) { var one = new PoseSession(room, 1, bind, host.LocalEndpoint); rest.Add(one); one.Publish(Frame(1, 10)); }
         Pump(20);
         Pose(replacement, 43, 1);
         Pump(30);
@@ -213,6 +216,7 @@ static partial class Program
 
         Pump(RemoteTrack.TimeoutMs + 30);
         Check(host.Tracks.Count == 0 && !host.RewardGuests().Any(), "inactive Hub profile has no live route");
+        foreach (var one in rest) one.Dispose();
         account[48] = 8;
         replacement.Send(account, account.Length, host.LocalEndpoint);
         Pose(replacement, 42, 2);

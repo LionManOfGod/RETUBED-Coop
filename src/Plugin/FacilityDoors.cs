@@ -136,6 +136,7 @@ namespace RetubedCoop
             if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TWO_BUTTONS") == "1")
                 AddTrialControl();
             active = this;
+            DoorSmash.Spared = RaidMode.Alarmed;
             FindCaptive();
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
@@ -254,6 +255,7 @@ namespace RetubedCoop
             if (OfficeRelease) ObserveOfficeSnapshot(snapshot);
             confirmed |= mixedRescue ? DelayMixedRelease(snapshot.Freed) : snapshot.Freed;
             leaving |= snapshot.Leaving & confirmed;
+            bool first = !received;
             received = true;
             for (int i = 0; i < entries.Length; i++)
             {
@@ -263,6 +265,7 @@ namespace RetubedCoop
                 bool locked = (value & 2) != 0;
                 if (door.CanLock && locked != door.IsLocked) door.SetLocked(locked);
                 Hush.Set(door, (value & 4) != 0);
+                if ((value & 8) != 0 && !DoorSmash.Is(door)) DoorSmash.Break(door, DoorSmash.Through(door) * ((value & 16) != 0 ? 1 : -1), !first);
                 door.SetOpen((value & 1) != 0);
             }
         }
@@ -280,7 +283,7 @@ namespace RetubedCoop
                 for (int i = 0; i < entries.Length; i++)
                 {
                     var door = entries[i].Door;
-                    if (door) flags[i] = (byte)((door.IsNotOpen ? 0 : 1) | (door.IsLocked ? 2 : 0) | (Hush.Is(door) ? 4 : 0));
+                    if (door) flags[i] = (byte)((door.IsNotOpen ? 0 : 1) | (door.IsLocked ? 2 : 0) | (Hush.Is(door) ? 4 : 0) | (DoorSmash.Is(door) ? DoorSmash.Along(door) ? 24 : 8 : 0));
                 }
                 session.PublishDoors(flags, CaptureLocks(), CaptiveState());
                 PublishReaders();

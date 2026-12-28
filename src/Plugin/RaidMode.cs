@@ -152,7 +152,7 @@ namespace RetubedCoop
 
         // One piece of each facility, and a start for every squad in the first one. Three of each made a map
         // where nobody met anybody, and it cost frames and loading time.
-        internal static int Pieces(int section, int starts) => section == 0 ? starts : 1;
+        internal static int Pieces(int section, int starts) => section == 0 ? System.Math.Min(3, starts) : 1;
 
         // The screen is black while a raid is built, so loading may take more of each frame.
         private static ThreadPriority? usualLoading;

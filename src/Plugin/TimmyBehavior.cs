@@ -126,7 +126,7 @@ namespace RetubedCoop
                 if (gun) { gun.Reload(); Reloads++; }
                 return false;
             }
-            if (!gun || gun.RoundsLeft > 0 || brain.Hands.Reloading || !(Hold || Scared)) return false;
+            if (!gun || gun.RoundsLeft > 0 || brain.Hands.Reloading || !(Hold || Scared || Pass)) return false;
             float takes = Mathf.Max(1, gun.reloadDuration);
             readyAt = now + takes;
             brain.Hands.DominantHand.ReloadAnim(takes, false);

@@ -224,9 +224,9 @@ namespace RetubedCoop
             if (session != null && !guest)
             {
                 message = discovery?.Locked == true ? "Too many wrong codes. Host again for a new one." :
-                    internet ? $"{(EpicNet.Problem != "" ? EpicNet.Problem : EpicNet.Listed ? "Public room" : EpicNet.FriendsOnly ? "Friends room" : PrivateRoom.Group(EpicNet.Code))}   /   {1 + session.Tracks.Count} of 4" :
-                    privateRoom != null ? $"{PrivateRoom.Group(privateRoom.Code(roomCode))}   /   {1 + session.Tracks.Count} of 4" :
-                    $"Room {roomCode}     /     {1 + session.Tracks.Count} of 4 players";
+                    internet ? $"{(EpicNet.Problem != "" ? EpicNet.Problem : EpicNet.Listed ? "Public room" : EpicNet.FriendsOnly ? "Friends room" : PrivateRoom.Group(EpicNet.Code))}   /   {1 + session.Tracks.Count} of {PoseSession.MaxPeers + 1}" :
+                    privateRoom != null ? $"{PrivateRoom.Group(privateRoom.Code(roomCode))}   /   {1 + session.Tracks.Count} of {PoseSession.MaxPeers + 1}" :
+                    $"Room {roomCode}     /     {1 + session.Tracks.Count} of {PoseSession.MaxPeers + 1} players";
                 return;
             }
             if (guest && EpicNet.Kicked)

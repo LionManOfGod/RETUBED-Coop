@@ -1,6 +1,6 @@
 # Raid mode
 
-Status, 2026-12-24: playable by two to four players. See below for what is missing.
+Status, 2026-12-24: playable by two to twelve players. See below for what is missing.
 
 ## State of the code, 2026-12-24
 
@@ -43,7 +43,7 @@ Coded but not played: the boss card exit, looting a downed player, revives withi
 squad, coming back after a disconnect, shooting between players with real guns,
 more than two players.
 
-Not coded: more than 4 players, host migration. If the host
+Not coded: host migration. If the host
 quits, the raid ends. The other three mods are not merged into co-op. Raids use their
 own copy of the gear tiers, ammunition and healing rules.
 

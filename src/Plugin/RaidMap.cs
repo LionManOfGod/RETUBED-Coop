@@ -797,7 +797,7 @@ namespace RetubedCoop
         private void Adopt()
         {
             var known = new HashSet<RoomPlan>(Parts.SelectMany(p => p.Plan.rooms));
-            foreach (var room in whole.rooms.Where(r => !known.Contains(r))) At(room.position)?.Plan.rooms.Add(room);
+            foreach (var room in whole.rooms.Where(r => !known.Contains(r) && Raid?.MoreStarts.Contains(r) != true)) At(room.position)?.Plan.rooms.Add(room);
         }
 
         // Shows a creator only its own part of the finished level.

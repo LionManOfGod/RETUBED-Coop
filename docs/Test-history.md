@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.45.0, protocol 105 (2026-12-27)
+
+- Two desktop games, headset at 1.83 m, one raid with 12 starts, the guest as squad 12. Both PCs placed the same nine extra start rooms, 53 to 316 m from the next one. The guest entered 110 m from the host, died, and both met at the last scoreboard and in the Hub. The host sent this one guest 50 to 79 kB a second.
+- The squads alone, headset at 1.83 m: all 14 packs with a keycard and loot, and the Stalker and Breakers 1 and 2 cut a player. Vests over shirts seen in pictures. Chest armor: Sniper HG1, Stalker, Wardens and Berserker HG2. Teamwork: Timmies and Wardens called out, split up, went around or searched. Breakers and Magpies did not see the player in that run; Breakers, Magpies and Timmies searched in the run before.
+- The Berserker on Stilts reached a player at 5 of 5 far places and broke doors on a charge and in flight. Two of six side-step rounds failed, with a crate or ceiling right beside the player.
+- Code tests: twelve sessions in one room and one raid as twelve squads, a thirteenth kept out. Movement of twelve players at 25 a second is 289 kB a second for the host.
+- Not run: more than two real games at once, twelve voices, broken doors, blades and packs on a guest's screen.
+
 ## 0.44.0, protocol 104 (2026-12-27)
 
 - Two desktop games, headset at 1.83 m, one raid. Host at 60 and guest at 50 health in the Hub, both full at the start. The guest got a kill and died, waited at the last scoreboard, and the host got out and joined them there. Each saw the other and the other's board, with the guest's kill on it, counted down from 5, and they met in the Hub.

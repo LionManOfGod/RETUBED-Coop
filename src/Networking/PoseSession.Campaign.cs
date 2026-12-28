@@ -40,7 +40,7 @@ namespace RetubedCoop
         // 1 is better guns at the exits, 2 is shopkeepers who are always there.
         private const int LevelExtrasShift = 21;
         public int LevelExtras => LevelExtrasOf(RoomEligibility);
-        internal static int LevelExtrasOf(uint stage) => (int)(stage >> LevelExtrasShift & 7u);
+        internal static int LevelExtrasOf(uint stage) => (stage >> RaidShift & 1u) != 0 ? 0 : (int)(stage >> LevelExtrasShift & 7u);
         internal static uint WithLevelExtras(uint stage,int on) => stage | ((uint)on & 3u) << LevelExtrasShift;
         public bool RescueRoomEligible => (RoomEligibility & 1u) != 0;
         public bool StarterRoomEligible => (RoomEligibility & 2u) != 0;
@@ -180,7 +180,7 @@ namespace RetubedCoop
         {
             // Freeze before the first transmission. A rescue during play affects
             // subsequent stages, never retransmissions or a current-stage rejoin.
-            if (host == null) eligibility = Sandbox ? 0u : NextRaid != RaidSquads.Off ? RaidStage(StageSquad(squads[LocalId]), CaptureRoomEligibility?.Invoke() ?? 0u) : (CaptureRoomEligibility?.Invoke() ?? 0u);
+            if (host == null) eligibility = Sandbox ? 0u : NextRaid != RaidSquads.Off ? RaidStage(squads[LocalId], CaptureRoomEligibility?.Invoke() ?? 0u, System.Linq.Enumerable.Max(squads.Values)) : (CaptureRoomEligibility?.Invoke() ?? 0u);
             if (!ValidStageValue(eligibility))
                 throw new InvalidOperationException("Unknown campaign room eligibility.");
             RoomEligibility = eligibility;

@@ -6,11 +6,62 @@ using RetubedCoop;
 
 static partial class Program
 {
+    // Twelve players, each one a squad.
+    static void TwelveTests()
+    {
+        const uint hub = 79 ^ 0x434F4F50u;
+        var key = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        var all = new System.Collections.Generic.List<PoseSession> { new PoseSession(key, hub, bind) { CampaignEnabled = true } };
+        var host = all[0];
+        for (int i = 0; i < 11; i++) all.Add(new PoseSession(key, hub, bind, host.LocalEndpoint) { CampaignEnabled = true });
+        foreach (var s in all) s.Bundling = true;
+        long clock = 0;
+        uint step = 0;
+        void Turn(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                clock += 40;
+                step++;
+                foreach (var s in all) if (!s.Returning) s.Publish(Frame(step, (uint)clock));
+                foreach (var s in all) s.Flush();
+                Thread.Sleep(2);
+                foreach (var s in all) s.Pump(clock);
+                foreach (var s in all) s.Flush();
+            }
+        }
+        Turn(20);
+        Check(all.All(s => s.Tracks.Count == 11), "twelve players see each other");
+        using (var late = new PoseSession(key, hub, bind, host.LocalEndpoint) { CampaignEnabled = true })
+        {
+            all.Add(late); Turn(6); all.Remove(late);
+            Check(host.Tracks.Count == 11 && !host.Tracks.ContainsKey(late.LocalId), "a thirteenth stays out");
+        }
+        host.NextRaid = PoseSession.RaidSquads.Alone;
+        host.StartCampaign(9, clock);
+        Turn(20);
+        foreach (var s in all) { Check(s.CampaignSeed == 9 && s.Raid && s.RaidStarts == 12, "twelve know the raid and its starts"); s.ConfirmLayout(5); }
+        Turn(30);
+        Check(all.All(s => s.Playing), "a raid of twelve runs");
+        Check(all.Select(s => s.OwnSquad).OrderBy(s => s).SequenceEqual(Enumerable.Range(1, 12)), "twelve squads");
+        Check(all.All(s => all.All(o => s.SquadOf(o.LocalId) == o.OwnSquad)), "everybody knows all twelve squads");
+        long before = host.WireBytes, packets = host.WirePackets;
+        Turn(25);
+        Console.WriteLine($"twelve players, only movement: the host sends {(host.WireBytes - before) / 1024} KB and {host.WirePackets - packets} packets in a second at 25 a second");
+        foreach (var s in all) s.Dispose();
+    }
+
     // Squads, leaving alone, and what enemies are told.
     static void RaidTests()
     {
         for (int squad = 0; squad < 16; squad++)
-            Check(PoseSession.ValidStageValue(PoseSession.RaidStage(squad)) == (squad < 8 && (squad & 3) != 0), "raid words name a squad");
+            Check(PoseSession.ValidStageValue(PoseSession.RaidStage(squad)) == (squad >= 1 && squad <= 12), "raid words name a squad");
+        for (int starts = 1; starts <= 12; starts++)
+        {
+            uint word = PoseSession.RaidStage(12, 0x1fu, starts);
+            Check(PoseSession.ValidStageValue(word) && PoseSession.StartsOf(word) >= starts && PoseSession.StartsOf(word) <= starts + 1 + (starts == 1 ? 1 : 0) && PoseSession.LevelExtrasOf(word) == 0, "raid words say how many squads start");
+        }
         const uint hub = 78 ^ 0x434F4F50u;
         var key = Guid.NewGuid();
         var bind = new IPEndPoint(IPAddress.Loopback, 0);

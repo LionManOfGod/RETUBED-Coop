@@ -23,8 +23,8 @@ namespace RetubedCoop
         public int BotNumber => (int)(Bot & 15);
         public int BotKind => (int)(Bot >> 4 & 15);
         // Points his laser at somebody.
-        public bool Aims => (Bot >> 16 & 1) != 0;
-        public bool HurtSquad(int squad) => squad >= 0 && squad < 8 && (Bot >> (8 + squad) & 1) != 0;
+        public bool Aims => (Bot >> 21 & 1) != 0;
+        public bool HurtSquad(int squad) => squad >= 0 && squad <= 12 && (Bot >> (8 + squad) & 1) != 0;
         public uint Severed;
         public uint Hidden;
         public float Mustard;
@@ -39,7 +39,7 @@ namespace RetubedCoop
 
         private bool IsValid()
         {
-            if (Id == 0 || Body == 0 || Severed > 7 || Hidden > 15 || (Bot & 15) > 4 || BotKind > 4 || Bot >> 17 != 0 || Bot != 0 && (Bot & 15) == 0 ||
+            if (Id == 0 || Body == 0 || Severed > 7 || Hidden > 15 || (Bot & 15) > 4 || BotKind > 4 || Bot >> 22 != 0 || Bot != 0 && (Bot & 15) == 0 ||
                 !(Mustard >= 0 && Mustard <= float.MaxValue) ||
                 !(HeadIntegrity >= 0 && HeadIntegrity <= float.MaxValue) ||
                 !WeaponPose.IsValid || !SparePose.IsValid || !Muzzle.IsValid) return false;

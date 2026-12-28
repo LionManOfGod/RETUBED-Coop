@@ -344,6 +344,12 @@ namespace RetubedCoop
                 if (bot.Figure == null || !bot.Figure.Root) return;
                 state.Weapon = bot.GunId;
                 state.WeaponPose = PresencePlugin.Capture(bot.Figure.Root);
+                if (bot.Second == null && bot.Blade != null && bot.Blade.Root)
+                {
+                    state.Spare = bot.BladeId;
+                    state.SparePose = PresencePlugin.Capture(bot.Blade.Root);
+                    return;
+                }
                 if (bot.Second?.Figure == null || !bot.Second.Figure.Root) return;
                 state.Spare = bot.SpareId != 0 ? bot.SpareId : bot.GunId;
                 state.SparePose = PresencePlugin.Capture(bot.Second.Figure.Root);

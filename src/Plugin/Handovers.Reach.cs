@@ -182,6 +182,7 @@ namespace RetubedCoop
                 if (!worn || !worn.Def || !worn.Def.canPlayerSteal || !worn.itemDef.TryGetAsset(out var def) ||
                     !shared.Catalog.TryGetId(def, out uint id) || id != content) continue;
                 if (!enemy.body.links[1] || (enemy.body.links[1].transform.position - head).sqrMagnitude > 3 * 3) return true;
+                RaidBots.Taken(worn);
                 enemy.body.RemoveWearable(worn);
                 // Its own body needs a physics step before it can be packed up.
                 if (worn.TryGetComponent<Interactable>(out var item)) fallen.Add((item, owner, side, now + 60));

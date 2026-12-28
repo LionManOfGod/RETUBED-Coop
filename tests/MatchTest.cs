@@ -14,7 +14,7 @@ static partial class Program
         Need(Squads(new ulong[0]) == "9:1", "alone");
         Need(Squads(new ulong[] { 5, 3 }, 5, 3) == "3:2 5:3 9:1", "two strangers");
         Need(Squads(new ulong[] { 5, 3, 7 }, 5, 3) == "3:2 5:3 7:1 9:1", "a friend and two strangers");
-        Need(Squads(new ulong[] { 5, 3, 7 }, 5, 3, 7) == "3:2 5:3 7:2 9:1", "one stranger too many");
+        Need(Squads(new ulong[] { 5, 3, 7 }, 5, 3, 7) == "3:2 5:3 7:4 9:1", "three strangers");
         mark = id => id == 5 || id == 3 ? 100 : id;
         Need(Squads(new ulong[] { 5, 3, 7 }, 5, 3, 7) == "3:2 5:2 7:3 9:1", "two who came together and one alone");
         mark = id => 100;

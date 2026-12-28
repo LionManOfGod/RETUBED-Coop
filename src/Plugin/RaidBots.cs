@@ -51,10 +51,22 @@ namespace RetubedCoop
             internal readonly List<(ItemDef Def, int Seed)> Loot = new List<(ItemDef, int)>();
             internal uint GunId, SpareId;
             internal Fury Fury;
+            internal Job Job;
+            internal float FlankUntil;
+            internal BotGear.Figure Blade;
+            internal uint BladeId;
+            internal float SlashAt = -9;
+            internal Prey? Slashed;
+            internal bool Cut;
+            internal SosigWearable Pack;
+            internal Bag Bag;
+            internal int Packed;
+            // Comes into his pack once somebody can take it. The second one is the rounds of a magazine.
+            internal readonly Queue<(ItemDef Item, int Rounds)> Carries = new Queue<(ItemDef, int)>();
             internal Scope Scope;
             internal SosigLinkStatsProfile LinkStats;
             internal bool Gone;
-            internal readonly float[] Marks = new float[8];
+            internal readonly float[] Marks = new float[13];
             internal RaidBots Mates;
             internal readonly Dictionary<string, float> SaysAgain = new Dictionary<string, float>();
             // Has said his last words.
@@ -72,7 +84,7 @@ namespace RetubedCoop
                 {
                     uint look = (uint)(Number | KindNumber << 4);
                     for (int i = 0; i < Marks.Length; i++) if (Time.timeSinceLevelLoad < Marks[i]) look |= 1u << (8 + i);
-                    if (Scope != null && Scope.Laser) look |= 1u << 16;
+                    if (Scope != null && Scope.Laser) look |= 1u << 21;
                     return look;
                 }
             }
@@ -225,6 +237,23 @@ namespace RetubedCoop
             Debug.Log($"[Bots] {They} are like {model.name}, {model.Stats.GetAsset().name}.");
         }
 
+        internal static void Dress(SosigBody body, string name)
+        {
+            var at = body.transform.position;
+            var item = ItemDb.GetAllItems().Concat(ContentLoadManager.GetAssetsOfType<ItemDef>()).FirstOrDefault(i => i.name == name);
+            if (item && BotGear.VestPart(name) && BotGear.WornModel(item) is { } model && model)
+            {
+                var vest = Object.Instantiate(model, at, Quaternion.identity).GetComponent<SosigWearable>();
+                // The game has one place for a shirt and a vest. On a squad's shirt it goes on top.
+                if (body.CanWear(vest)) { body.WearWearable(vest); return; }
+                body.wearing.Add(vest);
+                AccessTools.Method(typeof(SosigWearable), "StartWearing").Invoke(vest, new object[] { body });
+                foreach (var link in body.links) link.UpdateLinkMaterial();
+            }
+            else if (item && Items.SpawnItem(item, at, Quaternion.identity).TryGetComponent<SosigWearable>(out var thing)) body.WearWearable(thing);
+            else Debug.LogWarning("[Bots] Cannot wear " + name);
+        }
+
         private Bot Spawn(int number, Vector3 at, BotGear.Arm arm)
         {
             var body = Singleton<AIManager>.I.SpawnSosig(profile, at, Quaternion.Euler(0, random.Next(360), 0), Team, true, random.Next());
@@ -238,7 +267,7 @@ namespace RetubedCoop
             body.stats = bot.Stats;
             body.AddToSquad(squad, number == 1);
             LagLog.Step("squad: nerves");
-            if (GuideShirt.Worn && style.Shirt != null && !temper.Vest)
+            if (GuideShirt.Worn && style.Shirt != null && !temper.Wears.Contains(BotGear.Trousers))
             {
                 var clothes = Object.Instantiate(GuideShirt.Worn);
                 body.body.WearWearable(clothes.GetComponent<SosigWearable>());
@@ -246,15 +275,9 @@ namespace RetubedCoop
                     if (BotGear.IsShirt(skin)) skin.GetComponent<MeshRenderer>().sharedMaterial = BotGear.Shirt((int)Squad, number);
             }
             LagLog.Step("squad: shirt");
-            void Wear(string name)
-            {
-                var item = ItemDb.GetAllItems().Concat(ContentLoadManager.GetAssetsOfType<ItemDef>()).FirstOrDefault(i => i.name == name);
-                if (item && BotGear.VestPart(name) && BotGear.WornModel(item) is { } model && model)
-                    body.body.WearWearable(Object.Instantiate(model, at, Quaternion.identity).GetComponent<SosigWearable>());
-                else if (item && Items.SpawnItem(item, at, Quaternion.identity).TryGetComponent<SosigWearable>(out var thing)) body.body.WearWearable(thing);
-                else Debug.LogWarning("[Bots] Cannot wear " + name);
-            }
-            foreach (string piece in bot.Temper.Wears) { Wear(piece); LagLog.Step("squad: " + piece); }
+            foreach (string piece in bot.Temper.Wears) { Dress(body.body, piece); LagLog.Step("squad: " + piece); }
+            Equip(bot);
+            LagLog.Step("squad: kit");
             // The game plays nothing for a sound without a name.
             if (Silent((int)Squad, number)) AccessTools.Field(typeof(SosigBody), "footstepSound").SetValue(body.body, default(FMODUnity.EventReference));
 
@@ -286,6 +309,7 @@ namespace RetubedCoop
                 Fists(bot);
                 return bot;
             }
+            if (temper.Vest) Armor(bot);
             if (temper.Scoped) bot.Scope = new Scope();
             Arm(bot, bot.Main, arm.Capacity, true);
             LagLog.Step("squad: gun " + arm.Gun.name);
@@ -436,6 +460,7 @@ namespace RetubedCoop
         private void Hands(Bot bot, float now)
         {
             if (!bot.Alive && bot.Loot.Count > 0) Spill(bot);
+            Kit(bot);
             if (!bot.Alive && bot.Temper.Grenade && !bot.Parted && bot.Body) { bot.Parted = true; Parting(bot); }
             if (bot.Alive && bot.Temper.Bomber && bot.Body.isActiveAndEnabled) Throw(bot, now);
             if (bot.Temper.Fists) { if (!bot.Alive) DropFists(bot); return; }
@@ -489,9 +514,10 @@ namespace RetubedCoop
             if (!Complete) { Grow(); return; }
             float now = Time.timeSinceLevelLoad;
             Everybody(now);
+            Blades(now);
             if (now < next) return;
             next = now + .2f;
-            foreach (var bot in Members) if (!bot.Gone) { if (bot.Body) Hands(bot, now); else { bot.Figure?.Dispose(); bot.Second?.Figure?.Dispose(); bot.Gone = true; } }
+            foreach (var bot in Members) if (!bot.Gone) { if (bot.Body) Hands(bot, now); else { bot.Figure?.Dispose(); bot.Second?.Figure?.Dispose(); bot.Blade?.Dispose(); bot.Blade = null; bot.Gone = true; } }
             var up = Members.Where(m => m.Alive && m.Body.isActiveAndEnabled).ToList();
             if (up.Count == 0)
             {
@@ -510,6 +536,7 @@ namespace RetubedCoop
             Aims(up, now);
             up.RemoveAll(m => m.Gone);
             if (up.Count == 0) return;
+            Report(up, now);
             foreach (var bot in up)
                 if (bot.Body.brain.IsDemoralized && bot.Body.brain.HasMainThreat) bot.Mind.Scare(bot.Body.brain.MainThreat.lastSeenPosition, 4);
             if (Squad == Kind.Timmy) foreach (var bot in up) bot.Mind.Cover = bot.Mind.Scared && bot.Held ? Feared(bot) : (Vector3?)null;
@@ -518,7 +545,12 @@ namespace RetubedCoop
                 fightUntil = now + 3;
                 foreach (var bot in up) { bot.Mind.Spray = bot.Mind.Look = null; bot.Mind.Crouch = false; }
                 step = Step.Roam;
-                if (Help(up, now)) return;
+            }
+            if (now >= passUntil && Together(up, now)) return;
+            foreach (var bot in up)
+            {
+                if (bot.Job == Job.Flank && Squad != Kind.Timmy) bot.Mind.Cover = null;
+                bot.Job = Job.None;
             }
             // The first one who still has a gun leads.
             var leader = up.FirstOrDefault(m => m.Held) ?? up[0];
@@ -578,7 +610,7 @@ namespace RetubedCoop
             foreach (var bot in up)
             {
                 bool fights = bot.Body.brain.HasMainThreat;
-                if (fights && !bot.Fights && now > fightUntil) BotVoice.Say(bot, "spotted");
+                if (fights && !bot.Fights && now > fightUntil && Squad == Kind.Stalker) BotVoice.Say(bot, "spotted");
                 bot.Fights = fights;
             }
             if (now < chatAt) return;
@@ -718,7 +750,7 @@ namespace RetubedCoop
                     if (!style.Skittish)
                     {
                         bot.NextWander = now + .5f;
-                        var behind = here - leader.Body.transform.forward * (1.3f * up.IndexOf(bot)) + leader.Body.transform.right * (up.IndexOf(bot) % 2 == 0 ? .7f : -.7f);
+                        var behind = here - leader.Body.transform.forward * (2.4f * up.IndexOf(bot)) + leader.Body.transform.right * (up.IndexOf(bot) % 2 == 0 ? 1 : -1);
                         if (NavMesh.SamplePosition(behind, out var step, 1, NavMesh.AllAreas) && !NavMesh.Raycast(here, step.position, out _, NavMesh.AllAreas)) bot.Mind.Goal = step.position;
                         // No room behind him. Whoever stands still then is waited for until the end.
                         else bot.Mind.Goal = here;

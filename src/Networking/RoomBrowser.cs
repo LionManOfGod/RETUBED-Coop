@@ -20,7 +20,7 @@ namespace RetubedCoop
             internal uint Selector;
             internal int Players;
             // A server counts as one of the four, but is no player.
-            internal string Count => Place != null && Place.StartsWith("Server") ? $"{Math.Max(0, Players - 1)} of 3" : $"{Players} of 4";
+            internal string Count => Place != null && Place.StartsWith("Server") ? $"{Math.Max(0, Players - 1)} of {PoseSession.MaxPeers}" : $"{Players} of {PoseSession.MaxPeers + 1}";
             internal bool Compatible;
             // Why not, in a few words.
             internal string Other;

@@ -8,7 +8,7 @@ namespace RetubedCoop
     // two parts. If either is lost the whole is, like any other datagram.
     internal sealed class DatagramParts
     {
-        private const int Mark = 3, Slots = 16;
+        private const int Mark = 3, Slots = 64;
 
         private sealed class Half
         {

@@ -68,6 +68,49 @@ namespace RetubedCoop
             // The boss is where the best loot is.
             BossPart = deep[random.Next(deep.Length)];
             PlaceCaptives(whole, seed);
+            PlaceStarts(whole, seed);
+        }
+
+        // With more squads than the first section has starts, the others get the same kind of start room along the halls,
+        // each as far from all the others as the map allows.
+        internal readonly List<RoomPlan> MoreStarts = new List<RoomPlan>();
+        private void PlaceStarts(LevelLayout whole, int seed)
+        {
+            MoreStarts.Clear();
+            var first = map.Parts.Where(p => p.Start != null).Select(p => p.Start).ToList();
+            int more = session.RaidStarts - first.Count;
+            if (more <= 0) return;
+            var random = new System.Random(unchecked(seed ^ 0x53544152));
+            var profile = first.OrderBy(r => { var b = r.Bounds2D; return (b.Max.x - b.Min.x + 1) * (b.Max.y - b.Min.y + 1); }).First().profile;
+            var others = new[] { HiddenRoom, BossRoom, AlarmRoom };
+            Vector2 Middle(RoomPlan room) { var b = room.Bounds2D; return new Vector2(b.Min.x + b.Max.x, b.Min.y + b.Max.y) * .5f; }
+            foreach (int apart in new[] { 12, 10, 8, 6, 5, 4 })
+            {
+                bool placed = true;
+                while (more > 0 && placed)
+                {
+                    placed = false;
+                    var taken = first.Concat(MoreStarts).ToArray();
+                    foreach (var part in map.Parts.OrderBy(p => taken.Count(t => map.At(Vector2Int.RoundToInt(Middle(t))) == p)).ThenBy(p => p.Tier).ToArray())
+                    {
+                        foreach (var layer in whole.layers.Where(l => part.Plan.layers.Any(p => p.verticalPosition == l.verticalPosition)).OrderBy(_ => random.Next()).ToArray())
+                        {
+                            var halls = layer.grid.AllCoords().Where(c => layer.grid.ReadCell(c).value == GridValue.Hallway && map.At(c) == part &&
+                                taken.All(t => (Middle(t) - c).sqrMagnitude >= apart * apart) && others.All(t => t == null || (Middle(t) - c).sqrMagnitude >= 16)).ToList();
+                            if (halls.Count == 0 || !LevelLayoutUtils.TryPlaceSideRoom(halls, whole, layer, profile, true, random.Next(), out var room)) continue;
+                            whole.rooms.Add(room);
+                            MoreStarts.Add(room);
+                            more--;
+                            placed = true;
+                            Debug.Log($"[Raid] Another start in {part.Name} at {room.position}, {taken.Min(t => (Middle(t) - Middle(room)).magnitude) * map.CellSize:F0} m from the next one.");
+                            break;
+                        }
+                        if (placed) break;
+                    }
+                }
+            }
+            // Then some squads begin together.
+            if (more > 0) Debug.LogWarning($"[Raid] No space for {more} more starts.");
         }
 
         // The level is built. Everybody does this the same way, before they compare doors.
@@ -124,11 +167,11 @@ namespace RetubedCoop
         // Each squad begins in another piece of the first section.
         internal static int StartOf(int squad, int seed, int starts) => (squad - 1 + (seed & 0xffff)) % starts;
         private static FacilitySpawnRoom[] InOrder(RaidMap level) =>
-            level.Starts.Where(s => s).OrderBy(s => level.At(LevelLayoutUtils.WorldPosToGridCoord(s.transform.position, level.CellSize))?.Index ?? 99).ToArray();
+            level.Starts.Where(s => s).OrderBy(s => level.At(LevelLayoutUtils.WorldPosToGridCoord(s.transform.position, level.CellSize))?.Index ?? 99).ThenBy(s => s.transform.position.x).ThenBy(s => s.transform.position.z).ToArray();
         internal FacilitySpawnRoom OwnStart(RaidMap level)
         {
             var starts = InOrder(level);
-            if (starts.Length < session.RaidStarts) throw new InvalidOperationException($"Only {starts.Length} starts in this raid.");
+            if (starts.Length < Mathf.Min(3, session.RaidStarts)) throw new InvalidOperationException($"Only {starts.Length} starts in this raid.");
             return starts[StartOf(Mathf.Max(1, session.OwnSquad), Facility.Run.seed, starts.Length)];
         }
 
@@ -355,7 +398,7 @@ namespace RetubedCoop
             var home = Home(kind);
             // The easy squads begin where players could have, one squad for each such place.
             if (home.Any(p => p.Tier == 0) && kind != RaidBots.Kind.Breaker)
-                foreach (int i in free) if (!Bots.Any(b => (b.Start - starts[i].transform.position).sqrMagnitude < 12 * 12)) return starts[i].transform.position;
+                foreach (int i in free) if (home.Contains(map.At(LevelLayoutUtils.WorldPosToGridCoord(starts[i].transform.position, map.CellSize))) && !Bots.Any(b => (b.Start - starts[i].transform.position).sqrMagnitude < 12 * 12)) return starts[i].transform.position;
             var random = new System.Random(unchecked(Facility.Run.seed ^ 0x57414954 + number * 7919));
             var path = new UnityEngine.AI.NavMeshPath();
             Vector3? spare = null;

@@ -88,7 +88,13 @@ static partial class Program
         using var fourth = Client(Guid.NewGuid());
         host.Publish(Frame(2, 20));
         Check(Ask(second) == PoseSession.JoinAnswer.Ticket && Ask(third) == PoseSession.JoinAnswer.Ticket, "four players fit");
-        Check(Ask(fourth) == PoseSession.JoinAnswer.Full && joined == 3, "a fifth does not");
+        for (int i = 3; i < PoseSession.MaxPeers; i++)
+        {
+            using var more = Client(Guid.NewGuid());
+            host.Publish(Frame((uint)i, (uint)i * 10));
+            Check(Ask(more) == PoseSession.JoinAnswer.Ticket, $"player {i + 2} of twelve fits");
+        }
+        Check(Ask(fourth) == PoseSession.JoinAnswer.Full && joined == PoseSession.MaxPeers, "a thirteenth does not");
         host.EndWipedRun(clock);
         Check(Ask(fourth) == PoseSession.JoinAnswer.Ended, "nobody joins a level that just ended");
         System.IO.Directory.Delete(folder, true);

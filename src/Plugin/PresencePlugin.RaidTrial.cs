@@ -64,6 +64,7 @@ namespace RetubedCoop
                     local.Damage(local.Maximum * .4f);
                     foreach (var target in targets.Values) target.Member.Damage(target.Member.Maximum * .5f);
                     Debug.Log($"[Raid] In the Hub: {local.Health} and {string.Join(" ", targets.Values.Select(t => t.Member.Health))} health.");
+                    PoseSession.TrialTwelve = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TWELVE") == "1";
                     int? seed = int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RAID_SEED"), out int wanted) ? wanted : (int?)null;
                     RaidNeed(campaign.LaunchRaid(PoseSession.RaidSquads.Alone, seed), "it did not start");
                     return;
@@ -76,7 +77,7 @@ namespace RetubedCoop
                 RaidNeed(!TagColor(other.Key).Equals(NameTag.Squad), "the other player has the wrong tag");
                 RaidNeed(apart > 25, $"the starts are only {apart:F0} m apart");
                 RaidNeed(Mathf.Abs(Player.PlayerDamageScale - .35f) < .001f, "the difficulty is not Normal");
-                RaidPass($"entered the raid as squad {session.OwnSquad}, {apart:F0} m from the other");
+                RaidPass($"entered the raid as squad {session.OwnSquad}, {apart:F0} m from the other, headset {player.Head.position.y - player.transform.position.y:F2} m up, {session.RaidStarts} starts wanted");
                 raidStep = 1;
                 raidAt = now + 1500;
                 if (guest) return;

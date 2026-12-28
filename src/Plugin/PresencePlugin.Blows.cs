@@ -303,7 +303,8 @@ namespace RetubedCoop
             var one = Singleton<Player>.I;
             if (!walker || !one || !one.Head) return;
             var source = by.GetDamageSource();
-            source.weaponName = "Brass Knuckles";
+            source.weaponName = RaidBots.WeaponOf(by);
+            byte sound = RaidBots.SoundOf(by);
             var hit = new DamageSummary { amount = damage / Mathf.Max(.01f, RemoteTarget.NativeScale), position = at, direction = push, source = source };
             if (walker.session == null || id == walker.session.LocalId)
             {
@@ -311,14 +312,14 @@ namespace RetubedCoop
                 hit.collider = box.Collider;
                 box.MeleeHit(hit);
                 walker.Throw(one, push);
-                Thud(at, damage * 2.4f, 3);
+                Thud(at, damage * 2.4f, sound);
                 return;
             }
             if (!walker.targets.TryGetValue(id, out var target) || !target.TorsoBox) return;
             hit.collider = target.TorsoBox.Collider;
             target.TorsoBox.ReceiveMelee(hit);
-            walker.session.PublishKnock(Describe(id, KnockKind.Throw, at - target.HeadPosition, push * LimbMass, damage * 2.4f, 0, 3));
-            Thud(at, damage * 2.4f, 3);
+            walker.session.PublishKnock(Describe(id, KnockKind.Throw, at - target.HeadPosition, push * LimbMass, damage * 2.4f, 0, sound));
+            Thud(at, damage * 2.4f, sound);
         }
 
         private void Apply(Knock knock, bool enemy)

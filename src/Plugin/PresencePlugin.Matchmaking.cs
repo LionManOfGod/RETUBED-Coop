@@ -103,7 +103,7 @@ namespace RetubedCoop
             if (!matching) return matchNote;
             long left = Math.Max(0, matchUntil - clock.ElapsedMilliseconds + 999) / 1000;
             int here = session == null ? 1 : 1 + session.Tracks.Count;
-            return $"Looking for players: {here} of 4. Bots fill in after {left} s. Lever: cancel";
+            return $"Looking for players: {here} of {PoseSession.MaxPeers + 1}. Bots fill in after {left} s. Lever: cancel";
         }
 
         private bool StartRaid()
@@ -252,7 +252,7 @@ namespace RetubedCoop
                 // Two rooms must not run to each other: the smaller one goes.
                 .Where(r => !hosting || GoesTo(size, r))
                 .OrderByDescending(r => r.Players).ThenBy(r => r.Lobby, StringComparer.Ordinal).FirstOrDefault();
-            if (room != null) { triedRooms.Add(room.Lobby); Debug.Log($"[Match] Found a room with {room.Players} of 4."); }
+            if (room != null) { triedRooms.Add(room.Lobby); Debug.Log($"[Match] Found a room with {room.Players} of {PoseSession.MaxPeers + 1}."); }
             return room;
         }
 

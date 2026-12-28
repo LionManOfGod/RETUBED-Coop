@@ -8,7 +8,7 @@ namespace RetubedCoop
     // SecureLink keeps outsiders out. The host binds each stream to its first endpoint.
     public sealed partial class PoseSession : IDisposable
     {
-        public const int MaxPeers = 3;
+        public const int MaxPeers = 11;
         private IDatagramLink socket;
         private readonly IPEndPoint host;
         private readonly PrivateRoom network;

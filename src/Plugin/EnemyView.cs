@@ -377,13 +377,14 @@ namespace RetubedCoop
             bool snapSpare = state.Spare != spareId && (state.Spare == 0 || Heavy.Room());
             if (snapSpare) ChangeSpare(state.Spare);
             if (spare) PresencePlugin.Move(spare, places[EnemySnapshot.LinkCount + 1], snapSpare ? 1 : blend);
+            if (Second != null && Second.Blade) BotGear.Draw(Figure, Second, bones[2]);
             if (state.Shots != shots)
             {
                 shots = state.Shots;
                 PresencePlugin.Move(flash.transform, state.Muzzle, 1);
                 // Whichever gun it came from.
                 float From(in TrackedPose gun) => (new Vector3(gun.X, gun.Y, gun.Z) - flash.transform.position).sqrMagnitude;
-                bool second = Second != null && spare && From(state.SparePose) < From(state.WeaponPose);
+                bool second = Second != null && !Second.Blade && spare && From(state.SparePose) < From(state.WeaponPose);
                 var weapon = second ? spare : this.weapon;
                 var pose = second ? state.SparePose : state.WeaponPose;
                 if (weapon && pose.IsValid)

@@ -60,7 +60,7 @@ static partial class Program
         {
             uint word = PoseSession.WithLevelExtras(PoseSession.WithLevelOptions(PoseSession.WithLevelSize(0x15,150),63),on);
             Check(PoseSession.LevelExtrasOf(word)==on && PoseSession.LevelOptionsOf(word)==63 && Valid(4,true,word) &&
-                (on==0 || !PoseSession.ValidStageValue(word|1u<<16|1u<<17)),"level extras range");
+                PoseSession.LevelExtrasOf(word|1u<<16|1u<<17)==0,"level extras range");
         }
         Check(!PoseSession.ValidStageValue(1u<<23),"no third level extra");
         Check(!PoseSession.ValidStageValue(1u<<16) && !PoseSession.ValidStageValue(uint.MaxValue),"unknown stage bits");

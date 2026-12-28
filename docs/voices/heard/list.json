@@ -6054,5 +6054,285 @@
   "text": "",
   "by": "",
   "seconds": 3.7
+ },
+ {
+  "who": "berserker",
+  "event": "pain",
+  "file": "berserker/pain-fd661b0ca2.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "berserker",
+  "event": "pain",
+  "file": "berserker/pain-3002caf2d5.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "berserker",
+  "event": "pain",
+  "file": "berserker/pain-e260b11680.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "berserker",
+  "event": "pain",
+  "file": "berserker/pain-0745a78c13.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "berserker",
+  "event": "pain",
+  "file": "berserker/pain-66a945ae85.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "berserker",
+  "event": "death",
+  "file": "berserker/death-798b4c959a.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "berserker",
+  "event": "death",
+  "file": "berserker/death-02682d253f.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "berserker",
+  "event": "spotted",
+  "file": "berserker/spotted-bf86dbb7ce.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "berserker",
+  "event": "spotted",
+  "file": "berserker/spotted-0f9988cdb1.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "berserker",
+  "event": "spotted",
+  "file": "berserker/spotted-fb65f9c583.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.7
+ },
+ {
+  "who": "berserker",
+  "event": "fight",
+  "file": "berserker/fight-110bfc50b1.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "berserker",
+  "event": "fight",
+  "file": "berserker/fight-6b834412b9.wav",
+  "text": "",
+  "by": "",
+  "seconds": 4.1
+ },
+ {
+  "who": "berserker",
+  "event": "fight",
+  "file": "berserker/fight-a568895431.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "berserker",
+  "event": "friend-down",
+  "file": "berserker/friend-down-91c2967368.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "berserker",
+  "event": "friend-down",
+  "file": "berserker/friend-down-c499815d26.wav",
+  "text": "",
+  "by": "",
+  "seconds": 4.5
+ },
+ {
+  "who": "berserker",
+  "event": "friend-down",
+  "file": "berserker/friend-down-db148d1d3e.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "berserker",
+  "event": "charge",
+  "file": "berserker/charge-66ae67b964.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "berserker",
+  "event": "charge",
+  "file": "berserker/charge-04c70456b8.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "berserker",
+  "event": "torpedo-charge",
+  "file": "berserker/torpedo-charge-239445755b.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.2
+ },
+ {
+  "who": "berserker",
+  "event": "torpedo-charge",
+  "file": "berserker/torpedo-charge-3af586cd06.wav",
+  "text": "",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "berserker",
+  "event": "torpedo-charge",
+  "file": "berserker/torpedo-charge-9f585d5fd0.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "berserker",
+  "event": "torpedo",
+  "file": "berserker/torpedo-0d6abc642b.wav",
+  "text": "",
+  "by": "",
+  "seconds": 5.1
+ },
+ {
+  "who": "berserker",
+  "event": "torpedo",
+  "file": "berserker/torpedo-6d55629a00.wav",
+  "text": "",
+  "by": "",
+  "seconds": 6.9
+ },
+ {
+  "who": "berserker",
+  "event": "torpedo",
+  "file": "berserker/torpedo-f0ec7ca9fa.wav",
+  "text": "",
+  "by": "",
+  "seconds": 5.8
+ },
+ {
+  "who": "berserker",
+  "event": "tired",
+  "file": "berserker/tired-8ac63f4515.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.5
+ },
+ {
+  "who": "berserker",
+  "event": "tired",
+  "file": "berserker/tired-40d497b1b0.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "berserker",
+  "event": "tired",
+  "file": "berserker/tired-1041ce2417.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "berserker",
+  "event": "stunned",
+  "file": "berserker/stunned-d11911994d.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "berserker",
+  "event": "stunned",
+  "file": "berserker/stunned-2e55061fe9.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.3
+ },
+ {
+  "who": "berserker",
+  "event": "broken",
+  "file": "berserker/broken-34dc3f1f42.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "berserker",
+  "event": "cut",
+  "file": "berserker/cut-ee2aec9fde.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "berserker",
+  "event": "cut",
+  "file": "berserker/cut-026af27f60.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.1
+ },
+ {
+  "who": "berserker",
+  "event": "got-one",
+  "file": "berserker/got-one-2739c0f888.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.1
+ },
+ {
+  "who": "berserker",
+  "event": "got-one",
+  "file": "berserker/got-one-3b50529a61.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "berserker",
+  "event": "got-one",
+  "file": "berserker/got-one-c639c598ff.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.3
  }
 ]

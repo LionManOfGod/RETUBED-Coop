@@ -400,7 +400,7 @@ namespace RetubedCoop
             if (raidStep == 1)
             {
                 if (seen.Length < 1 || now < raidAt + 6000 || seen.Any(b => b.Figure == null)) return;
-                RaidNeed(seen.All(b => b.OwnShirt && b.Figure.Hands == (RaidBots.HasTwo(b.BotKind, b.BotNumber) ? 1 : 2) && (b.Second != null) == RaidBots.HasTwo(b.BotKind, b.BotNumber)), "a bot looks wrong here");
+                RaidNeed(seen.All(b => b.OwnShirt && b.Figure.Hands == (RaidBots.HasTwo(b.BotKind, b.BotNumber) ? 1 : 2) && (b.Second != null) == (RaidBots.HasTwo(b.BotKind, b.BotNumber) || RaidBots.HasBlade(b.BotKind, b.BotNumber))), "a bot looks wrong here");
                 OwnBodyInTrial("raid");
                 RaidPass($"sees {seen.Length} bots in their shirts with hands on their guns");
                 raidStep = 2;

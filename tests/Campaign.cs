@@ -770,7 +770,7 @@ static partial class Program
         locks[locks.Length-1] = 0x80000032u;
         host.PublishDoors(new byte[] { 0, 0, 0, 0, 0, 0, 0, 7 }, locks);
         host.PublishDoors(new byte[0], new uint[PoseSession.MaxCoinLocks+1]);
-        host.PublishDoors(new byte[] { 8 });
+        host.PublishDoors(new byte[] { 32 });
         Thread.Sleep(20);
         host.Pump(5910);
         guest.Pump(5990);

@@ -54,6 +54,16 @@ namespace RetubedCoop
             internal int Dove;
             internal float LeanStrength, LeanLimit;
             internal int Flights, Hits;
+            internal float ScreamAt;
+            // A flight can bend once: down to a doorway, and from there on through the doors.
+            internal Vector3? Via;
+            // The spot he runs to because he can take off there, and when he looks at it again.
+            internal Vector3? Perch;
+            internal float PerchAt;
+            internal int Looked;
+            // Closed doors on his way, and how many he broke so far.
+            internal readonly List<Door> Gates = new List<Door>();
+            internal int Smashed;
             internal Prey? Prey;
         }
 
@@ -72,7 +82,7 @@ namespace RetubedCoop
             internal Pose Rest;
         }
 
-        private const float Charging = 10, Jogs = 4, Tired = 2.5f, Reach = 1.45f, Blow = .2f, Daze = 2;
+        private const float Charging = 10, Jogs = 4, Seeks = 7, Tired = 2.5f, Reach = 1.45f, Blow = .2f, Daze = 2.5f;
         // He warns this long before he runs. Then he turns by so many degrees a second at most, and hits only what is in his lane.
         private const float Plants = .7f, Turns = 12, Lane = .9f;
         // A flight drifts after somebody by this many meters a second. Everybody walks faster.
@@ -81,41 +91,47 @@ namespace RetubedCoop
 
         // ---- Berserker
 
-        // What makes him hard to stop. Head and chest take little, his legs take everything.
+        // He has more health than others. Apart from that only his armor protects him.
         private static void Toughen(Bot bot)
         {
             void Set(string name, object value) => AccessTools.Field(typeof(SosigStatsProfile), name).SetValue(bot.Stats, value);
             Set("_mustardVolume", 180f);
-            Set("_bleedingMultiplier", .5f);
             bot.Body.body.SetMustard(180);
             var parts = Object.Instantiate(bot.Body.linkStats ? bot.Body.linkStats : SosigLinkStatsProfile.Default);
-            void Part(int link, float share)
-            {
-                var field = AccessTools.Field(typeof(SosigLinkStatsProfile), "_link" + link);
-                var one = (SosigLinkStatsProfile.SosigLinkStats)field.GetValue(parts);
-                one.integrityDamageMultiplier *= share;
-                one.staggerDamageMultiplier *= share;
-                one.mustardLossMultiplier *= share;
-                field.SetValue(parts, one);
-            }
-            Part(3, .35f);
-            Part(2, .4f);
-            // An enemy's vest is only for show. What stops bullets is the soft armor the game puts under a uniform,
-            // and it is the same that this vest gives a player: good against pistols, not against rifles.
-            var uniform = ContentLoadManager.GetAssetsOfType<ItemDef>().FirstOrDefault(i => i && i.name == "SosigClothing_MilitaryUniform");
-            bool vest = uniform && uniform.TryGetProperty<ItemSosigWearableDef>(out _);
-            if (vest)
-            {
-                var chest = AccessTools.Field(typeof(SosigLinkStatsProfile), "_link2");
-                var one = (SosigLinkStatsProfile.SosigLinkStats)chest.GetValue(parts);
-                one.linkMaterial = (ExternalReference<SurfaceMaterialDef>)AccessTools.Field(typeof(ItemSosigWearableDef), "materialOverrideTorso").GetValue(uniform.GetProperty<ItemSosigWearableDef>());
-                chest.SetValue(parts, one);
-            }
+            // Only what he wears protects him.
+            Plate(parts);
             bot.LinkStats = bot.Body.linkStats = parts;
             bot.Body.body.links[2].UpdateLinkMaterial();
             Upright(bot.Body);
             Debug.Log($"[Bots] The Berserker's chest is {bot.Body.body.links[2].surfaceMaterial.Def?.name}. He wears {string.Join(", ", bot.Body.body.wearing.Select(w => w ? w.name : "nothing"))}.");
             bot.Body.brain.feelsFear = false;
+        }
+
+        // An enemy's vest is only for show. What stops bullets is the soft armor the game puts under a uniform,
+        // and it is the same that this vest gives a player: good against pistols, not against rifles.
+        private static void Plate(SosigLinkStatsProfile parts, bool light = false)
+        {
+            var uniform = ContentLoadManager.GetAssetsOfType<ItemDef>().FirstOrDefault(i => i && i.name == "SosigClothing_MilitaryUniform");
+            if (!uniform || !uniform.TryGetProperty<ItemSosigWearableDef>(out _)) return;
+            var chest = AccessTools.Field(typeof(SosigLinkStatsProfile), "_link2");
+            var one = (SosigLinkStatsProfile.SosigLinkStats)chest.GetValue(parts);
+            one.linkMaterial = (ExternalReference<SurfaceMaterialDef>)AccessTools.Field(typeof(ItemSosigWearableDef), "materialOverrideTorso").GetValue(uniform.GetProperty<ItemSosigWearableDef>());
+            if (light)
+            {
+                object material = default(ExternalReference<SurfaceMaterialDef>);
+                AccessTools.Field(typeof(ExternalReference<SurfaceMaterialDef>), "_refId").SetValue(material, "extref://footlong.base/SurfaceMaterial/Sosig_WithKevlarHG1");
+                one.linkMaterial = (ExternalReference<SurfaceMaterialDef>)material;
+            }
+            chest.SetValue(parts, one);
+        }
+
+        private static void Armor(Bot bot)
+        {
+            var parts = Object.Instantiate(bot.Body.linkStats ? bot.Body.linkStats : SosigLinkStatsProfile.Default);
+            Plate(parts, bot.Temper.Light);
+            bot.LinkStats = bot.Body.linkStats = parts;
+            bot.Body.body.links[2].UpdateLinkMaterial();
+            Debug.Log($"[Bots] {bot.Name}'s chest is {bot.Body.body.links[2].surfaceMaterial.Def?.name}. He wears {string.Join(", ", bot.Body.body.wearing.Select(w => w ? w.name : "nothing"))}.");
         }
 
         // Brass knuckles are no gun, so nothing in the game holds them for him. They follow his chest (Swing).
@@ -136,6 +152,7 @@ namespace RetubedCoop
 
         private void DropFists(Bot bot)
         {
+            if (bot.Fury != null) Shut(bot.Fury);
             foreach (var (hold, item) in new[] { (bot.Main, bot.Arm.Gun), (bot.Second, BotGear.OtherFist ?? bot.Arm.Gun) })
             {
                 if (hold?.Figure == null) continue;
@@ -164,6 +181,7 @@ namespace RetubedCoop
             var rage = bot.Fury;
             if (rage.State == Rage.Torpedo) BotVoice.Hush(bot);
             Land(bot);
+            Shut(rage);
             rage.State = Rage.Breathe;
             rage.StunnedUntil = now + stunned;
             rage.Until = now + stunned + (rage.Angry ? 1 : 2);
@@ -180,13 +198,190 @@ namespace RetubedCoop
         internal static float Climb(Vector3 from, Vector3 to)
         {
             float far = (to - from).magnitude;
-            if (far < 7 || far > 60) return 0;
-            for (float high = Mathf.Min(9, far * .5f); high >= 3; high -= 1.5f) if (Airway(from, to, high)) return high;
+            if (far < 7 || far > 120) return 0;
+            for (float high = Mathf.Min(far > 60 ? 13.5f : 9, far * .5f); high >= 3; high -= 1.5f) if (Airway(from, to, high)) return high;
             return 0;
         }
 
         // Nothing at all between here and there, in one straight line.
         internal static bool Straight(Vector3 from, Vector3 to) => (to - from).magnitude is > 6 and < 80 && Airway(from, to, 0);
+
+        // Closed doors that a straight line goes through, the nearest first.
+        private List<(Door Door, Vector3 At, float Far)> Gates(Vector3 from, Vector3 to, float beside = 1)
+        {
+            var line = Vector3.ProjectOnPlane(to - from, Vector3.up);
+            var way = line.normalized;
+            var found = new List<(Door, Vector3, float)>();
+            foreach (var (gate, one, two) in doors)
+            {
+                if (!gate || gate.IsFullyOpen || DoorSmash.Is(gate)) continue;
+                var middle = (one + two) / 2;
+                var through = Vector3.ProjectOnPlane(two - one, Vector3.up).normalized;
+                float slant = Vector3.Dot(way, through);
+                if (Mathf.Abs(slant) < .35f) continue;
+                float far = Vector3.Dot(middle - from, through) / slant;
+                if (far < 0 || far > line.magnitude) continue;
+                var at = from + way * far;
+                at.y = Mathf.Lerp(from.y, to.y, far / line.magnitude);
+                if (Mathf.Abs(middle.y - at.y) < 1.8f && Vector3.ProjectOnPlane(middle - at, Vector3.up).magnitude < beside) found.Add((gate, at, far));
+            }
+            return found.OrderBy(d => d.Item3).ToList();
+        }
+
+        // The doors he has to break on a straight way there. Null when there is no such way. The floor plan
+        // for walking knows what is behind closed doors.
+        internal List<Door> Route(Vector3 from, Vector3 to)
+        {
+            var gates = Gates(from, to);
+            if (gates.Count == 0 || Mathf.Abs(to.y - from.y) > 1.5f || gates.Any(g => !DoorSmash.Breakable(g.Door))) return null;
+            var way = Vector3.ProjectOnPlane(to - from, Vector3.up).normalized;
+            float all = Vector3.ProjectOnPlane(to - from, Vector3.up).magnitude, done = 0;
+            var at = from;
+            foreach (var gate in gates)
+            {
+                if (gate.Far - 1 > done && (!NavMesh.SamplePosition(gate.At - way, out var before, .8f, NavMesh.AllAreas) || NavMesh.Raycast(at, before.position, out _, NavMesh.AllAreas))) return null;
+                done = gate.Far + 1;
+                if (done >= all) return gates.Select(g => g.Door).ToList();
+                if (!NavMesh.SamplePosition(gate.At + way, out var behind, .8f, NavMesh.AllAreas)) return null;
+                at = behind.position;
+            }
+            return NavMesh.Raycast(at, to, out _, NavMesh.AllAreas) ? null : gates.Select(g => g.Door).ToList();
+        }
+
+        // Every picture of a charge or a flight: what is shut in front of him bursts.
+        private void Smash(Bot bot)
+        {
+            var rage = bot.Fury;
+            bool flies = rage.State == Rage.Torpedo && rage.Dives;
+            if (!flies && !(rage.State == Rage.Charge && rage.Runs)) return;
+            var way = flies ? Vector3.ProjectOnPlane(Heading(rage, Time.timeSinceLevelLoad), Vector3.up).normalized : rage.Way;
+            var here = bot.Body.transform.position;
+            // The game would close the way again.
+            foreach (var gate in rage.Gates) DoorSmash.Clear(gate, true);
+            foreach (var gate in Gates(here - way * .3f, here + way * (flies ? 2.3f : 1.6f), 1.3f))
+            {
+                if (!DoorSmash.Breakable(gate.Door)) continue;
+                DoorSmash.Break(gate.Door, way);
+                rage.Smashed++;
+            }
+        }
+
+        private static void Shut(Fury rage)
+        {
+            foreach (var gate in rage.Gates) DoorSmash.Clear(gate, false);
+            rage.Gates.Clear();
+        }
+
+        // How he gets from there to somebody: how high he climbs, and the doorway he dives to when they are behind doors.
+        // Less than zero when there is no way through the air.
+        internal (float High, Vector3? Via) FlightFrom(Vector3 from, Vector3 to)
+        {
+            float far = (to - from).magnitude;
+            if (far is > 6 and < 80 && Route(from, to) != null) return (0, null);
+            float high = Climb(from, to);
+            if (high > 0) return (high, null);
+            if (Gates(from, to).Count == 0 && Straight(from, to)) return (0, null);
+            foreach (var front in Doorways(to))
+            {
+                if (Vector3.Angle(Vector3.ProjectOnPlane(front - from, Vector3.up), Vector3.ProjectOnPlane(to - front, Vector3.up)) > 60) continue;
+                high = Climb(from, front);
+                if (high > 0) return (high, front);
+                if (Gates(from, front).Count == 0 && Straight(from, front)) return (0, front);
+            }
+            return (-1, null);
+        }
+
+        // The places in front of closed doors from where it is straight on to somebody. Asked for often, so it is kept for a moment.
+        private Vector3 doorwaysOf;
+        private float doorwaysAt = -99;
+        private readonly List<Vector3> doorways = new List<Vector3>();
+        private List<Vector3> Doorways(Vector3 to)
+        {
+            if (Time.timeSinceLevelLoad < doorwaysAt + 1 && Time.timeSinceLevelLoad >= doorwaysAt && (to - doorwaysOf).magnitude < .5f) return doorways;
+            doorwaysAt = Time.timeSinceLevelLoad;
+            doorwaysOf = to;
+            doorways.Clear();
+            foreach (var (gate, one, two) in doors)
+            {
+                if (!gate || gate.IsFullyOpen || !DoorSmash.Breakable(gate)) continue;
+                var middle = (one + two) / 2;
+                if ((middle - to).magnitude > 35 || Mathf.Abs(middle.y - to.y) > 2) continue;
+                var through = Vector3.ProjectOnPlane(two - one, Vector3.up).normalized;
+                if (Vector3.Dot(to - middle, through) < 0) through = -through;
+                if (NavMesh.SamplePosition(middle - through * 1.3f, out var front, .8f, NavMesh.AllAreas) && Route(front.position, to) != null) doorways.Add(front.position);
+            }
+            return doorways;
+        }
+
+        // Where he can take off to somebody: a few places every time, around him and around them, and the nearest one counts.
+        private void Seek(Bot bot, Vector3 here, Vector3 to, float now)
+        {
+            var rage = bot.Fury;
+            if (rage.Perch is { } old && now >= rage.PerchAt)
+            {
+                rage.PerchAt = now + 1;
+                if (FlightFrom(old, to).High < 0) rage.Perch = null;
+            }
+            // Every open space on the map, once per level: from there he gets almost everybody.
+            if (skies == null)
+            {
+                skies = new List<Vector3>();
+                var floors = NavMesh.CalculateTriangulation().vertices;
+                for (int i = 0; i < 1500 && floors.Length > 0 && skies.Count < 90; i++)
+                {
+                    var at = floors[random.Next(floors.Length)];
+                    if (skies.Any(s => (s - at).sqrMagnitude < 4 * 4) || Physics.Raycast(at + Vector3.up * 1.5f, Vector3.up, 4.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                        !Physics.Raycast(at + Vector3.up * 1.5f, Vector3.up, 60, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || !NavMesh.SamplePosition(at, out var spot, 1, NavMesh.AllAreas)) continue;
+                    skies.Add(spot.position);
+                }
+                Debug.Log($"[Bots] {skies.Count} places under a high ceiling.");
+            }
+            if (rage.Looked == 0) nearSkies = skies.OrderBy(s => (s - here).sqrMagnitude).ToList();
+            if (rage.Looked >= 400) return;
+            for (int i = 0; i < 6; i++)
+            {
+                rage.Looked++;
+                Vector3 at;
+                if (i < 3)
+                {
+                    if (nearSkies.Count == 0) continue;
+                    at = nearSkies[0];
+                    nearSkies.RemoveAt(0);
+                }
+                else
+                {
+                    float turn = (float)random.NextDouble() * Mathf.PI * 2, far = 7 + (float)random.NextDouble() * 25;
+                    at = (i == 4 ? here : to) + new Vector3(Mathf.Cos(turn) * far, 0, Mathf.Sin(turn) * far);
+                }
+                if (!NavMesh.SamplePosition(at, out var spot, 2, NavMesh.AllAreas) || (spot.position - to).magnitude < 8 ||
+                    rage.Perch is { } best && (best - here).sqrMagnitude <= (spot.position - here).sqrMagnitude || FlightFrom(spot.position, to).High < 0) continue;
+                var walk = new NavMeshPath();
+                if (!NavMesh.CalculatePath(here, spot.position, NavMesh.AllAreas, walk) || walk.status != NavMeshPathStatus.PathComplete) continue;
+                float length = 0;
+                var corners = walk.corners;
+                for (int c = 1; c < corners.Length; c++) length += (corners[c] - corners[c - 1]).magnitude;
+                if (length > 90) continue;
+                if (rage.Perch == null) Debug.Log($"[Bots] The Berserker runs {length:F0} m to a place where he can take off, {(spot.position - to).magnitude:F0} m from somebody.");
+                rage.Perch = spot.position;
+                rage.PerchAt = now + 1;
+                rage.WishUntil = Mathf.Max(rage.WishUntil, now + length / Seeks + 5);
+            }
+        }
+        private List<Vector3> skies, nearSkies = new List<Vector3>();
+
+        // The whole flight, with its bend.
+        private static Vector3 Path(Fury rage, float share)
+        {
+            if (!(rage.Via is { } via)) return Arc(rage.From, rage.To, rage.High, share);
+            float one = (via - rage.From).magnitude * (rage.High > 0 ? 1.2f : 1), two = (rage.To - via).magnitude, bend = one / Mathf.Max(.1f, one + two);
+            return share < bend ? Arc(rage.From, via, rage.High, share / bend) : Vector3.Lerp(via, rage.To, (share - bend) / Mathf.Max(.001f, 1 - bend));
+        }
+
+        private static Vector3 Heading(Fury rage, float now)
+        {
+            float share = Mathf.Clamp01((now - rage.DivesAt) / rage.Lasts);
+            return Path(rage, Mathf.Min(1, share + .03f)) - Path(rage, Mathf.Min(.97f, share));
+        }
 
         private static bool Airway(Vector3 from, Vector3 to, float high)
         {
@@ -198,7 +393,7 @@ namespace RetubedCoop
                 foreach (var hit in Physics.SphereCastAll(a, i == 0 || i == Parts - 1 ? .15f : .4f, b - a, (b - a).magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     if (Solid(hit)) return false;
             }
-            // Rooms that nobody sees are switched off and have no walls. Only where there is a floor and a ceiling is it a room.
+            // Only where there is a floor and a ceiling is it a room.
             for (int i = 2; i <= 12; i += 2)
             {
                 var at = Arc(from, to, high, i / 14f) + Vector3.up * 1.1f;
@@ -207,10 +402,16 @@ namespace RetubedCoop
             return true;
         }
 
-        private static bool Solid(RaycastHit hit) => !hit.rigidbody && !hit.collider.GetComponentInParent<Sosig>() && !hit.collider.GetComponentInParent<Player>();
+        private static bool Solid(RaycastHit hit) => !hit.rigidbody && !hit.collider.name.StartsWith("teleportblocker", StringComparison.OrdinalIgnoreCase) && !hit.collider.GetComponentInParent<Sosig>() && !hit.collider.GetComponentInParent<Player>();
 
         private static bool Wall(Vector3 at, Vector3 way, float far) =>
-            Physics.RaycastAll(at, way, far, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore).Any(Solid);
+            Physics.RaycastAll(at, way, far, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore).Any(h =>
+            {
+                if (!Solid(h)) return false;
+                hitWall = h.collider;
+                return true;
+            });
+        private static Collider hitWall;
 
         // Whoever steps aside lets him fly on, up to ten meters or to the next wall.
         private static Vector3 Beyond(Vector3 from, Vector3 to)
@@ -229,20 +430,25 @@ namespace RetubedCoop
         {
             var rage = bot.Fury;
             if (!rage.Dives) return;
-            var line = rage.To - rage.From;
+            var line = rage.To - (rage.Via ?? rage.From);
             // He can hardly change his course, and not at all once they are beside him.
             if (rage.Prey is { } prey && prey.Id == rage.Mark && Vector3.Dot(prey.Eye - bot.Body.transform.position, line) > 0 && Floor(prey.Eye + Vector3.down * 1.5f, 2.5f) is { } below)
                 rage.To = Vector3.MoveTowards(rage.To, below + rage.Past, Time.deltaTime * Drifts);
             float share = Mathf.Clamp01((now - rage.DivesAt) / rage.Lasts);
-            var at = Arc(rage.From, rage.To, rage.High, share);
-            var way = Arc(rage.From, rage.To, rage.High, Mathf.Min(1, share + .03f)) - Arc(rage.From, rage.To, rage.High, Mathf.Min(.97f, share));
+            var at = Path(rage, share);
+            var way = Heading(rage, now);
             // Upright is zero, flat is 90 and straight down is 180.
             rage.Pitch = Mathf.Clamp(Vector3.Angle(way, Vector3.up), 25, 165);
             bot.Body.transform.position = at;
-            if (share > .1f && share < .9f && Wall(at + Vector3.up * 1.1f, way, .8f)) HitWall(bot, now, "he flew into a wall");
+            // A body that nobody sees stays where it was. It has to be here when somebody does.
+            var core = bot.Body.body.CoreLink ? bot.Body.body.CoreLink.transform.position : at;
+            if ((core - at).magnitude > 4) bot.Body.body.Teleport(core, at + Vector3.up);
+            // What stands around somebody does not save them.
+            bool close = rage.Prey is { } mark && (mark.Eye + Vector3.down * .4f - at - Vector3.up * 1.1f).magnitude < 2.6f && Vector3.Dot(mark.Eye - at, way) > 0;
+            if (share > .1f && share < .9f && !close && Wall(at + Vector3.up * 1.1f, way, .8f)) HitWall(bot, now, "he flew into a wall");
             else if (share >= 1)
             {
-                if (rage.High > 0) HitWall(bot, now, "he dived into the floor");
+                if (rage.High > 0 && rage.Via == null) HitWall(bot, now, "he dived into the floor");
                 else if (Wall(at + Vector3.up * 1.1f, line, 2.2f)) HitWall(bot, now, "he flew into a wall");
                 else Rest(bot, now, 1.5f, "he flew past");
             }
@@ -274,10 +480,10 @@ namespace RetubedCoop
             if (rage.State == Rage.Torpedo || now < rage.FlewAt + 30) return;
             bool will = random.NextDouble() < .5;
             Debug.Log($"[Bots] {why}. The Berserker {(will ? "wants to launch himself" : "stays on his feet")}.");
-            if (will) rage.WishUntil = now + 15;
+            if (will) { rage.WishUntil = now + 20; rage.Perch = null; rage.Looked = 0; }
         }
 
-        // Every picture: whatever dazes him or knocks him out, it is over after two seconds.
+        // Every picture: whatever dazes him or knocks him out, it is over after two and a half seconds.
         private void Dizzy(Bot bot, float now)
         {
             var rage = bot.Fury;
@@ -308,15 +514,24 @@ namespace RetubedCoop
             var legs = bot.Body.brain.Locomotor.nav;
             var ran = rage.Run;
             rage.Run = rage.State == Rage.Charge && legs && legs.enabled ? Vector3.ProjectOnPlane(legs.velocity, Vector3.up) : Vector3.zero;
+            // The game's legs look for a way first and would wait at the doors. He does not.
+            if (rage.State == Rage.Charge && rage.Runs && rage.Gates.Count > 0 && legs && legs.enabled && legs.isOnNavMesh)
+            {
+                var was = bot.Body.transform.position;
+                float pace = Mathf.Min(Charging, 3 + 14 * (now - rage.GoAt));
+                legs.Move(rage.Way * (pace * Time.deltaTime));
+                if (Time.deltaTime > 0) rage.Run = Vector3.ProjectOnPlane(legs.nextPosition - was, Vector3.up) / Time.deltaTime;
+            }
             if (rage.Run.magnitude > 7) rage.RanAt = now;
             if (rage.State != Rage.Charge || !rage.Runs || ran.magnitude < 6) return;
-            if (rage.Prey is { } prey && Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up).magnitude < 1.8f && Vector3.Dot(prey.Eye - chest, rage.Way) > 0) return;
+            if (rage.Prey is { } prey && Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up).magnitude < 2.6f && Vector3.Dot(prey.Eye - chest, rage.Way) > 0) return;
             if (Wall(chest, rage.Way, 1.1f)) HitWall(bot, now, "he ran into a wall");
         }
 
         private void HitWall(Bot bot, float now, string why)
         {
             Rest(bot, now, Daze, why);
+            if (hitWall) Debug.Log($"[Bots] It was {hitWall.transform.root.name}/{hitWall.name} on layer {hitWall.gameObject.layer}, {(bot.Fury.Prey is { } who ? (who.Eye - bot.Body.transform.position).magnitude : -1):F1} m from somebody.");
             // The game's own daze, with its stars. Dizzy ends it.
             bot.Body.body.Concuss(Daze);
         }
@@ -338,6 +553,7 @@ namespace RetubedCoop
                 rage.Prey = null;
                 if (rage.State == Rage.Torpedo) BotVoice.Hush(bot);
                 Land(bot);
+                Shut(rage);
                 rage.State = Rage.Wait;
                 rage.Rush = 0;
                 mind.Look = null;
@@ -350,7 +566,22 @@ namespace RetubedCoop
             bool open = away < 40 && Sees(prey.Eye, head);
             rage.Prey = prey;
             var feet = Floor(prey.Eye + Vector3.down * 1.5f, 2.5f);
-            if (rage.State != Rage.Torpedo && now < rage.WishUntil && now >= rage.StunnedUntil && Ready() && away > 7 && feet is { } target && (Climb(here, target) > 0 || Straight(here, target))) Launch(target);
+            if (now >= rage.WishUntil) rage.Perch = null;
+            if (rage.State != Rage.Torpedo && now < rage.WishUntil && now >= rage.StunnedUntil && Ready(true) && away > 7 && feet is { } target && Flight(target) >= 0) Launch(target);
+            // Not from here. In a big open space he runs to where he can climb, and from there he gets almost everybody.
+            else if (rage.State is Rage.Wait or Rage.Hunt && now < rage.WishUntil && now >= rage.StunnedUntil && away > 7 && feet is { } wanted)
+            {
+                Seek(bot, here, wanted, now);
+                if (rage.Perch is { } spot && (spot - here).magnitude > .6f)
+                {
+                    rage.State = Rage.Hunt;
+                    rage.Rush = Seeks;
+                    mind.Walk = false;
+                    mind.Look = null;
+                    mind.Goal = spot;
+                    return;
+                }
+            }
             switch (rage.State)
             {
                 case Rage.Torpedo:
@@ -359,23 +590,25 @@ namespace RetubedCoop
                     mind.Goal = here;
                     rage.Rush = .1f;
                     if (rage.Dives || now < rage.LaunchAt) break;
-                    if (Ready())
+                    if (Ready(true))
                     {
                         // Where they are now, or where they were a second ago when they hid.
                         float high = 0;
-                        if (feet is { } mark && ((high = Climb(here, mark)) > 0 || Straight(here, mark))) rage.To = mark;
-                        else if ((high = Climb(here, rage.To)) <= 0 && !Straight(here, rage.To)) { Rest(bot, now, 1, "something is in his way"); break; }
+                        Vector3? via = null;
+                        if (feet is { } mark && ((high, via) = FlightFrom(here, mark)).high >= 0) rage.To = mark;
+                        else if (((high, via) = FlightFrom(here, rage.To)).high < 0) { Rest(bot, now, 1, "something is in his way"); break; }
                         rage.Dives = true;
                         if (high > 0) rage.Dove++;
                         rage.From = here;
-                        rage.Past = high > 0 ? Vector3.zero : Beyond(here, rage.To);
-                        float far = (rage.To - here).magnitude;
+                        rage.Via = via;
+                        rage.Past = high > 0 && via == null ? Vector3.zero : Beyond(via ?? here, rage.To);
+                        float far = via is { } bend ? (bend - here).magnitude * (high > 0 ? 1.2f : 1) + (rage.To - bend).magnitude : (rage.To - here).magnitude;
                         rage.To += rage.Past;
                         rage.High = high;
                         rage.DivesAt = now;
-                        rage.Lasts = high > 0 ? Mathf.Max(.9f, far * 1.2f / FlySpeed) : (far + rage.Past.magnitude) / FlySpeed;
+                        rage.Lasts = high > 0 && via == null ? Mathf.Max(.9f, far * 1.2f / FlySpeed) : (far + rage.Past.magnitude) / FlySpeed;
                         bot.Body.brain.Locomotor.nav.updatePosition = false;
-                        Debug.Log($"[Bots] The Berserker {(high > 0 ? $"climbs {high:F1} m and dives" : "flies straight")} at somebody {away:F0} m away, and {rage.Past.magnitude:F0} m beyond.");
+                        Debug.Log($"[Bots] The Berserker {(high > 0 ? $"climbs {high:F1} m and dives" : "flies straight")} at somebody {away:F0} m away, and {rage.Past.magnitude:F0} m beyond{(via == null ? "" : ", through a doorway")}.");
                     }
                     else if (now > rage.LaunchAt + 1) Rest(bot, now, 1, "he could not take off");
                     break;
@@ -400,7 +633,18 @@ namespace RetubedCoop
                         // Right up to them, not into them.
                         var gap = Vector3.ProjectOnPlane(here - near2, Vector3.up);
                         mind.Goal = gap.magnitude > .8f ? near2 + gap.normalized * .6f : here;
-                        if (now >= rage.ReadyAt && open && Ready() && gap.magnitude is > 6 and < 25 && Mathf.Abs(here.y - near2.y) < 1.2f && !NavMesh.Raycast(here, near2, out _, NavMesh.AllAreas)) { Charge(near2); break; }
+                        if (now >= rage.ReadyAt && Ready(!open) && gap.magnitude is > 6 and < 25 && Mathf.Abs(here.y - near2.y) < 1.2f)
+                        {
+                            // Closed doors do not stop him, and he need not see who is behind them.
+                            var shut = Route(here, near2);
+                            if (shut != null || open && Gates(here, near2).Count == 0 && !NavMesh.Raycast(here, near2, out _, NavMesh.AllAreas))
+                            {
+                                Charge(near2);
+                                foreach (var gate in shut ?? new List<Door>()) { DoorSmash.Clear(gate, true); rage.Gates.Add(gate); }
+                                if (shut != null) Debug.Log($"[Bots] {shut.Count} closed doors are in his way.");
+                                break;
+                            }
+                        }
                     }
                     if (!open && away > 45 && boss != null && !rage.Angry && Hunting != Hunt.Strike) rage.State = Rage.Wait;
                     break;
@@ -447,12 +691,18 @@ namespace RetubedCoop
                     break;
             }
 
-            bool Ready() => bot.Body.body.FullyInControl && !bot.Body.brain.Locomotor.IsOnNavMeshLink && !(bot.Body.body.occludable && bot.Body.body.occludable.SuperOccluded);
+            // Nobody sees the room he is in while its doors are shut.
+            bool Ready(bool unseen) => bot.Body.body.FullyInControl && !bot.Body.brain.Locomotor.IsOnNavMeshLink && (unseen || !Unseen());
+            bool Unseen() => bot.Body.body.occludable && bot.Body.body.occludable.SuperOccluded;
+
+            // How high he climbs on the way there, zero for straight on, and less when he cannot fly there.
+            float Flight(Vector3 to) => FlightFrom(here, to).High;
 
             void Launch(Vector3 to)
             {
                 rage.State = Rage.Torpedo;
                 rage.WishUntil = -99;
+                rage.Perch = null;
                 rage.Mark = prey.Id;
                 rage.To = to;
                 rage.LaunchAt = now + 1;
@@ -501,7 +751,7 @@ namespace RetubedCoop
             // A leg that is gone slows him too.
             float fit = Singleton<AIManager>.I.StatEffects.movementSpeed.Get(bot.Body);
             rage.Usual = Mathf.Max(rage.Usual, fit);
-            legs.nav.speed = rage.Rush * Mathf.Clamp01(fit / Mathf.Max(.01f, rage.Usual));
+            legs.nav.speed = (rage.State == Rage.Charge && rage.Runs && rage.Gates.Count > 0 ? .05f : rage.Rush) * Mathf.Clamp01(fit / Mathf.Max(.01f, rage.Usual));
             bool flies = rage.State == Rage.Torpedo;
             legs.nav.acceleration = flies ? 200 : 28;
             // Flat in the air, head first. The game's limit is in turns and not in degrees, so 1.4 are 80 degrees.
@@ -521,11 +771,14 @@ namespace RetubedCoop
             var rage = bot.Fury;
             var body = bot.Body.body;
             Dizzy(bot, now);
+            Smash(bot);
             Soar(bot, now);
-            if (rage.State == Rage.Torpedo && now >= rage.LaunchAt && !rage.Screams)
+            // One scream after the other in a random order, as long as he flies.
+            if (rage.State == Rage.Torpedo && now >= rage.LaunchAt && (!rage.Screams || now >= rage.ScreamAt))
             {
+                rage.ScreamAt = now + .1f;
+                if (!rage.Screams) BotVoice.Hush(bot);
                 rage.Screams = true;
-                BotVoice.Hush(bot);
                 BotVoice.Say(bot, "torpedo");
             }
             float left = Mathf.Ceil(body.Mustard / 180 * 3) / 3;
@@ -535,7 +788,7 @@ namespace RetubedCoop
             var chest = body.links[2].transform.position;
             bool Near(Prey p, float reach) { var way = p.Eye - chest; return Mathf.Abs(way.y) < 1.3f && Vector3.ProjectOnPlane(way, Vector3.up).magnitude < reach; }
             // Whoever is beside his lane is safe.
-            var lane = rage.State == Rage.Charge ? rage.Way : rage.State == Rage.Torpedo ? Vector3.ProjectOnPlane(rage.To - rage.From, Vector3.up).normalized : Vector3.zero;
+            var lane = rage.State == Rage.Charge ? rage.Way : rage.State == Rage.Torpedo ? Vector3.ProjectOnPlane(Heading(rage, now), Vector3.up).normalized : Vector3.zero;
             bool Beside(Prey p) => lane != Vector3.zero && Vector3.ProjectOnPlane(Vector3.ProjectOnPlane(p.Eye - chest, Vector3.up), lane).magnitude > Lane;
             if (now >= rage.PunchAt + Blow && Preys != null)
             {

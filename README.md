@@ -139,11 +139,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.44.0 uses network protocol 104.
+Version 0.45.0 uses network protocol 105.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.44.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.45.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -1413,7 +1413,7 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
   Which facilities a raid has is random. The Habs have none.
 - **Name tags** — Only players have them. Bots have none.
-- **Limits** — Up to four players. If the host quits, the raid ends. Bots do not loot or use exits yet. So far raids have only
+- **Limits** — Up to twelve players. If the host quits, the raid ends. Bots do not loot or use exits yet. So far raids have only
   been tested on a desktop with two copies of the game.
 
 ## Friends

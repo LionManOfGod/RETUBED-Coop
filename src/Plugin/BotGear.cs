@@ -192,7 +192,8 @@ namespace RetubedCoop
         internal sealed class Figure : IDisposable
         {
             internal Transform Root;
-            internal Vector3 Grip, Muzzle;
+            internal Vector3 Grip, Muzzle, Tip = Vector3.forward;
+            internal bool Blade;
             internal Quaternion MuzzleTurn = Quaternion.identity;
             internal int Meshes, Hands;
             // The first hand's wrist, as seen from the thing it holds.
@@ -220,6 +221,15 @@ namespace RetubedCoop
         internal static Figure Build(ItemDef item, Transform parent, bool twin = false, bool left = false)
         {
             if (IsFist(item)) return Knuckles(item, parent, left);
+            if (!item.HasProperty<ItemFirearmDef>())
+            {
+                var blade = Knuckles(item, parent, left);
+                blade.Blade = true;
+                // From the hand to the far end.
+                var way = item.Bounds.center - blade.Grip;
+                blade.Tip = Mathf.Abs(way.z) > .02f ? new Vector3(0, 0, Mathf.Sign(way.z)) : Vector3.forward;
+                return blade;
+            }
             var arm = twin ? Big.FirstOrDefault(a => a.Gun == item) : Arms.FirstOrDefault(a => a.Gun == item) ?? Plain.FirstOrDefault(a => a.Gun == item);
             if (arm == null) return null;
             var made = new Figure { Root = Child(parent, "Bot gun " + item.name), Shot = arm.Shot };
@@ -246,6 +256,21 @@ namespace RetubedCoop
                 SharedItems.SupportPoint(gun.gameObject, main);
             if (other) Hold(made, gun.transform, other, Hand.Left);
             return made;
+        }
+
+        // The left hand lets go of the gun while it holds the blade. At the hip nobody holds it.
+        internal static void Draw(Figure gun, Figure blade, Transform chest)
+        {
+            if (blade == null || !blade.Root || !chest) return;
+            var at = chest.InverseTransformPoint(blade.Root.TransformPoint(blade.Grip));
+            bool drawn = at.y > -.25f || at.z > .2f;
+            Show(blade.Root, drawn);
+            if (gun != null && gun.Root) Show(gun.Root, !drawn);
+            void Show(Transform root, bool on)
+            {
+                var hand = root.Find("Bot Left");
+                if (hand && hand.gameObject.activeSelf != on) hand.gameObject.SetActive(on);
+            }
         }
 
         private static Figure Knuckles(ItemDef item, Transform parent, bool left)

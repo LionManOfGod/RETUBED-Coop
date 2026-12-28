@@ -35,13 +35,13 @@ static partial class Program
         Turn(6);
         one.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Raid, 2));
         Turn(6);
-        Check(pulls.Count == 0 && one.People == 3 && host.People == 3 && host.Seats == 4, "a host who plays decides alone");
+        Check(pulls.Count == 0 && one.People == 3 && host.People == 3 && host.Seats == PoseSession.MaxPeers + 1, "a host who plays decides alone");
         host.BeServer();
         one.BeServer();
         Check(!one.Server, "only a host can be a server");
         Turn(30);
         Check(one.Server && two.Server && one.IsServer(host.LocalId) && host.IsServer(host.LocalId) && !one.IsServer(two.LocalId), "everybody hears that it is a server");
-        Check(all.All(s => s.People == 2 && s.Seats == 3) && one.Others == 1 && host.Others == 2, "a server is no player");
+        Check(all.All(s => s.People == 2 && s.Seats == PoseSession.MaxPeers) && one.Others == 1 && host.Others == 2, "a server is no player");
         Check(one.HostFriendlyFire == true, "the other rules still arrive");
         host.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Raid, 2));
         two.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Campaign, 513, 77, 5));
