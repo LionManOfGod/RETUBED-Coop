@@ -378,7 +378,7 @@ namespace RetubedCoop
             TickHostLink(now);
             if (HostStatus == HostLink.Lost) return;
             if (probe != null) { TickProbe(now); return; }
-            if (Returning) { TickReturn(now); return; }
+            if (Returning) { TickReturn(now); TickRest(now); return; }
             if (host != null) { RenewRoute(now); RetryShots(now); }
             RetryHazard(now);
             PublishProfile(now);
@@ -412,6 +412,7 @@ namespace RetubedCoop
             TickBay(now);
             TickPings(now);
             TickRaid(now);
+            TickTally(now);
         }
 
         private bool Process(IPEndPoint source, int length, long now)
@@ -423,7 +424,7 @@ namespace RetubedCoop
             if (probe != null) return ReceiveAnchor(source, length, now);
             if (length >= 4 && (incoming[3] == 81 || incoming[3] == 82)) return ReceiveJoin(source, length, now);
             if (length == TravelSize && (incoming[3] == 23 || incoming[3] == 24 || incoming[3] == 26)) return ReceiveReturn(source, length, now);
-            if (Returning) return false;
+            if (Returning && (!Resting || !(length == 32 && incoming[3] == 22 || length == RestSize && incoming[3] == 91 || RestTraffic(length)))) return false;
             if (length == 32 && incoming[3] == 22) return Resting ? LeaveRest(source, length) : ReceiveDisconnect(source, length);
             if (length == RestSize && incoming[3] == 91) return ReceiveRest(length, now);
             if ((length == TravelSize || length == TravelSize+20) && incoming[3] == 9) return TravelPacket(source, length, now);
@@ -464,6 +465,7 @@ namespace RetubedCoop
             if (length >= 4 && incoming[3] == MatchPacket) return ReceiveMatch(source, length, now);
             if (length >= 4 && incoming[3] == MovePacket) return ReceiveMove(source, length);
             if (length >= 4 && incoming[3] == RaidPacket) return ReceiveRaid(length);
+            if (length >= 4 && incoming[3] == TallyPacket) return ReceiveTally(length);
             if (length >= 4 && incoming[3] == RulesPacket) return ReceiveRules(length, now);
             if (length >= 4 && incoming[3] == ModsPacket) return ReceiveMods(length);
             if (length >= 4 && incoming[3] == WordPacket) return ReceiveWord(source, length);
@@ -550,7 +552,7 @@ namespace RetubedCoop
             if (hostPose && Playing && id != leader) return false;
             if (id == LocalId || departed.Contains(id)) return false;
             if (!AllowsHubProfileRoute(id, source)) return false;
-            if (Resting && host == null && (!party.TryGetValue(id, out var known) || !known.Equals(source))) return false;
+            if (Resting && host == null && (!(Returning ? finals : party).TryGetValue(id, out var known) || !known.Equals(source))) return false;
             if (Playing && host == null)
             {
                 if (!party.TryGetValue(id,out var admitted)) return false;

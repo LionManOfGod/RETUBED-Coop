@@ -59,11 +59,11 @@ static partial class Program
 
         host.StartCountdown(now);
         Round(3, StandTwo);
-        Check(stays.Rest == PoseSession.RestStep.Count && stays.CountdownLeft(now) == 10, "countdown from ten");
-        Round(100, StandTwo);
+        Check(stays.Rest == PoseSession.RestStep.Count && stays.CountdownLeft(now) == 5, "countdown from five");
+        Round(50, StandTwo);
         Check(host.Rest == PoseSession.RestStep.Go && stays.Rest == PoseSession.RestStep.Go, "everybody goes together");
-        host.FinishResting();
-        stays.FinishResting();
+        host.FinishResting(now);
+        stays.FinishResting(now);
         host.ConfirmLayout(44);
         stays.ConfirmLayout(44);
         Round(8, () => { foreach (var peer in new[] { host, stays }) peer.Publish(Frame(++number, peer.PacketTime(now))); });

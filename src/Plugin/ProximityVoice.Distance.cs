@@ -41,7 +41,7 @@ namespace RetubedCoop
                 {
                     // The game's own volume settings work on this line.
                     Volume = loud;
-                    line.Place(near, loud);
+                    line.Place(near, loud, VoiceStream.Mixed);
                     if (Player.Fill(Stream, line.Position, muffle) && !line.Resting) line.Write(Player.Sound);
                     return;
                 }
@@ -68,7 +68,7 @@ namespace RetubedCoop
         }
 
         // Fainter than this nobody hears a voice, even in silence. In the open it is never reached.
-        internal const float Unheard = .0015f;
+        internal const float Unheard = .0005f;
         // Speaks from here instead.
         internal static Vector3 TrialShift;
         internal bool TrialMixed(ulong id) => speakers.TryGetValue(id, out var speaker) && speaker.Mixed;

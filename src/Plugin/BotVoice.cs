@@ -95,9 +95,9 @@ namespace RetubedCoop
         internal static int Said;
         internal static readonly HashSet<string> Heard = new HashSet<string>();
         private static Harmony patch;
-        // Twice as loud as they were recorded. The Stalker stays quiet.
-        private const float Louder = 2;
-        private static float Volume(string name) => name.StartsWith("stalker/", StringComparison.Ordinal) ? 1 : name.Contains("/torpedo") ? 2 * Louder : Louder;
+        // Three times as loud as they were recorded. The Stalker stays quiet.
+        private const float Louder = 3;
+        private static float Volume(string name) => name.StartsWith("stalker/", StringComparison.Ordinal) ? 1 : name.Contains("/torpedo") ? 1.5f * Louder : Louder;
         // Lines that are still being unpacked.
         private sealed class Wait { internal VoiceBank.Take Take; internal int Rank; internal float Since; internal RaidBots.Bot Bot; internal string Line; }
         private static readonly Dictionary<Transform, Wait> waits = new Dictionary<Transform, Wait>();

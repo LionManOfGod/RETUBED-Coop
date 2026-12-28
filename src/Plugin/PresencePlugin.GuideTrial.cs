@@ -392,7 +392,7 @@ namespace RetubedCoop
                     }
                     if (guide.State.Flight != GuideFlight.None || flightParts.Count < 4) return;
                     Debug.Log($"[Guide] Flight {string.Join(" ", flightParts)} top={guide.TopSpeed:F1} m/s high={flightHigh:F1} low={flightLow:F1}");
-                    if (!Said(GuideLine.DontShoot) || Said(GuideLine.Ow) || !Said(GuideLine.Scream) || flightHigh < .9f || flightLow > -3 || guide.TopSpeed < 5) throw new InvalidOperationException("He did not flee as he should.");
+                    if (Said(GuideLine.DontShoot) || !Said(GuideLine.Ow) || !Said(GuideLine.Scream) || flightHigh < .9f || flightLow > -3 || guide.TopSpeed < 5) throw new InvalidOperationException("He did not flee as he should.");
                     if (Vector3.Distance(body.links[0].transform.position, guideStood) > 3) throw new InvalidOperationException("He is not back.");
                     Debug.Log($"[Guide] Mustard={body.Mustard:F0}");
                     float marks = guide.Marks;

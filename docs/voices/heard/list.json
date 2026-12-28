@@ -5798,5 +5798,261 @@
   "text": "Over there, to the right of the mirror.",
   "by": "",
   "seconds": 2.1
+ },
+ {
+  "who": "sniper",
+  "event": "pain",
+  "file": "sniper/pain-12710c2277.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "sniper",
+  "event": "pain",
+  "file": "sniper/pain-22de1b5003.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.9
+ },
+ {
+  "who": "sniper",
+  "event": "pain",
+  "file": "sniper/pain-54112d509f.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.4
+ },
+ {
+  "who": "sniper",
+  "event": "pain",
+  "file": "sniper/pain-b19da0f5c9.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "sniper",
+  "event": "pain",
+  "file": "sniper/pain-dde5d20df8.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.9
+ },
+ {
+  "who": "sniper",
+  "event": "death",
+  "file": "sniper/death-9cf769327e.wav",
+  "text": "",
+  "by": "",
+  "seconds": 5.9
+ },
+ {
+  "who": "sniper",
+  "event": "death",
+  "file": "sniper/death-a67c8b4e27.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "sniper",
+  "event": "death",
+  "file": "sniper/death-aa8d280a6e.wav",
+  "text": "",
+  "by": "",
+  "seconds": 10.2
+ },
+ {
+  "who": "sniper",
+  "event": "spotted",
+  "file": "sniper/spotted-73b948ec9a.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.0
+ },
+ {
+  "who": "sniper",
+  "event": "spotted",
+  "file": "sniper/spotted-7e990043fa.wav",
+  "text": "",
+  "by": "",
+  "seconds": 0.6
+ },
+ {
+  "who": "sniper",
+  "event": "spotted",
+  "file": "sniper/spotted-2c0d848358.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.5
+ },
+ {
+  "who": "sniper",
+  "event": "spotted",
+  "file": "sniper/spotted-5c5619dc10.wav",
+  "text": "",
+  "by": "",
+  "seconds": 5.7
+ },
+ {
+  "who": "sniper",
+  "event": "fight",
+  "file": "sniper/fight-c81279931d.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "sniper",
+  "event": "fight",
+  "file": "sniper/fight-3132a205a3.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.2
+ },
+ {
+  "who": "sniper",
+  "event": "fight",
+  "file": "sniper/fight-34ab77dc4d.wav",
+  "text": "",
+  "by": "",
+  "seconds": 5.5
+ },
+ {
+  "who": "sniper",
+  "event": "fight",
+  "file": "sniper/fight-8692084c2d.wav",
+  "text": "",
+  "by": "",
+  "seconds": 4.1
+ },
+ {
+  "who": "sniper",
+  "event": "fight",
+  "file": "sniper/fight-5c8f333433.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.6
+ },
+ {
+  "who": "sniper",
+  "event": "friend-down",
+  "file": "sniper/friend-down-663f7dee2f.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.3
+ },
+ {
+  "who": "sniper",
+  "event": "friend-down",
+  "file": "sniper/friend-down-71d78c6a60.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.8
+ },
+ {
+  "who": "sniper",
+  "event": "friend-down",
+  "file": "sniper/friend-down-3eb49d6ce0.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "sniper",
+  "event": "aim",
+  "file": "sniper/aim-a3d0709690.wav",
+  "text": "",
+  "by": "",
+  "seconds": 0.9
+ },
+ {
+  "who": "sniper",
+  "event": "aim",
+  "file": "sniper/aim-7113c056a7.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.8
+ },
+ {
+  "who": "sniper",
+  "event": "aim",
+  "file": "sniper/aim-09dc0b3f34.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.8
+ },
+ {
+  "who": "sniper",
+  "event": "aim",
+  "file": "sniper/aim-9f21d31eaa.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.7
+ },
+ {
+  "who": "sniper",
+  "event": "aim",
+  "file": "sniper/aim-70e2ec71b7.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.4
+ },
+ {
+  "who": "sniper",
+  "event": "aim",
+  "file": "sniper/aim-6b2b5af56c.wav",
+  "text": "",
+  "by": "",
+  "seconds": 1.6
+ },
+ {
+  "who": "sniper",
+  "event": "close",
+  "file": "sniper/close-d2601d977e.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.6
+ },
+ {
+  "who": "sniper",
+  "event": "close",
+  "file": "sniper/close-6232619fba.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.3
+ },
+ {
+  "who": "sniper",
+  "event": "close",
+  "file": "sniper/close-49b414362d.wav",
+  "text": "",
+  "by": "",
+  "seconds": 2.2
+ },
+ {
+  "who": "sniper",
+  "event": "close",
+  "file": "sniper/close-0faa6858f4.wav",
+  "text": "",
+  "by": "",
+  "seconds": 4.0
+ },
+ {
+  "who": "sniper",
+  "event": "close",
+  "file": "sniper/close-7ac293fa6e.wav",
+  "text": "",
+  "by": "",
+  "seconds": 4.5
+ },
+ {
+  "who": "sniper",
+  "event": "close",
+  "file": "sniper/close-3a90b02782.wav",
+  "text": "",
+  "by": "",
+  "seconds": 3.7
  }
 ]

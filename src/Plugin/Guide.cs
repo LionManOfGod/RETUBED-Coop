@@ -514,7 +514,8 @@ namespace RetubedCoop
         {
             if (Follows && Time.unscaledTime - lastHostWord <= 4) return;
             if (line == GuideLine.DontShoot) Shot++; else Cut++;
-            if (!state.Down) { Flee(line); return; }
+            // Those lines are about the lesson. At any other time he is only hurt.
+            if (!state.Down) { Flee(GuideLine.Ow); return; }
             // He complains even in the middle of a plea, but does not cut himself off.
             if (Speaking && state.Line == (byte)line) return;
             Say(line);

@@ -179,7 +179,8 @@ namespace RetubedCoop
         // The server at the scoreboard: a player's Continue starts the countdown, and nobody waits for one forever.
         private void ServerRests(FacilityScoreboard score, long now)
         {
-            if (!session.StillInRaid.Any()) { if (now > rest.Since + 5000) score.ButtonExitToHub(); }
+            if (rest.Final) { if (now > rest.Since + (session.Tracks.Count == 0 ? 10000 : RestMs)) session.StartCountdown(now); }
+            else if (!session.StillInRaid.Any()) { if (now > rest.Since + 5000) score.ButtonExitToHub(); }
             else if (now > rest.Since + RestMs) session.StartCountdown(now);
         }
 

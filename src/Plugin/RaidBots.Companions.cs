@@ -27,31 +27,33 @@ namespace RetubedCoop
         // The first blow of a charge that he really ran. Nobody is thrown faster than 12 (Throw).
         internal const float RamDamage = 40, RamThrows = 11;
 
-        internal enum Rage { Wait, Charge, Breathe, Torpedo }
+        internal enum Rage { Wait, Hunt, Charge, Breathe, Torpedo }
         internal sealed class Fury
         {
             internal Rage State;
             internal bool Angry;
             // Meters a second while he runs. Zero is the game's own speed.
-            internal float Rush, Usual, Since, Until, Closest = 99, HitAt = -99, PunchAt = -99, StunnedUntil;
+            internal float Rush, Usual, Until, HitAt = -99, PunchAt = -99, StunnedUntil;
             internal int Punches, Landed, Charges, Broken;
             internal float DazedAt = -1, OutAt = -1;
             internal Vector3 Run;
             internal float RanAt = -99;
-            internal bool Rammed;
+            // A charge: he plants his feet until GoAt, then it is a straight line. ReadyAt is the earliest next one.
+            internal bool Runs;
+            internal float GoAt, ReadyAt, Length, ThoughtAt;
+            internal Vector3 Way, Start;
             // A friend died or he lost a third of his health. Until when he may still launch himself.
-            internal float WishUntil = -99, LaunchAt, FlewAt = -99, MovedAt;
+            internal float WishUntil = -99, LaunchAt, FlewAt = -99;
             internal float Lost = 1;
             internal ulong Mark;
             internal bool Flat, Screams;
             // Through the open air: from where, how high above the straight line, since when, how long and how far down he looks.
             internal bool Dives;
-            internal Vector3 From, To;
+            internal Vector3 From, To, Past;
             internal float High, DivesAt, Lasts, Pitch = 80;
             internal int Dove;
             internal float LeanStrength, LeanLimit;
             internal int Flights, Hits;
-            internal bool Struck;
             internal Prey? Prey;
         }
 
@@ -70,7 +72,11 @@ namespace RetubedCoop
             internal Pose Rest;
         }
 
-        private const float Charging = 10, Tired = 4.5f, Reach = 1.45f, Blow = .2f, Daze = 2;
+        private const float Charging = 10, Jogs = 4, Tired = 2.5f, Reach = 1.45f, Blow = .2f, Daze = 2;
+        // He warns this long before he runs. Then he turns by so many degrees a second at most, and hits only what is in his lane.
+        private const float Plants = .7f, Turns = 12, Lane = .9f;
+        // A flight drifts after somebody by this many meters a second. Everybody walks faster.
+        private const float Drifts = 1.5f;
         private const float Warns = 1.1f, KeepsAway = 40, TooClose = 15;
 
         // ---- Berserker
@@ -160,7 +166,8 @@ namespace RetubedCoop
             Land(bot);
             rage.State = Rage.Breathe;
             rage.StunnedUntil = now + stunned;
-            rage.Until = now + stunned + (rage.Angry ? .8f : 2.5f);
+            rage.Until = now + stunned + (rage.Angry ? 1 : 2);
+            rage.ReadyAt = now + stunned + (rage.Angry ? 6 : 9);
             Later(stunned + .3f, bot, "tired");
             Debug.Log($"[Bots] The Berserker catches his breath, {why}. charges={rage.Charges} punches={rage.Punches} landed={rage.Landed}.");
         }
@@ -174,48 +181,71 @@ namespace RetubedCoop
         {
             float far = (to - from).magnitude;
             if (far < 7 || far > 60) return 0;
-            for (float high = Mathf.Min(9, far * .5f); high >= 3; high -= 1.5f)
-            {
-                bool open = true;
-                const int Parts = 14;
-                for (int i = 0; i < Parts && open; i++)
-                {
-                    var a = Arc(from, to, high, i / (float)Parts) + Vector3.up * 1.1f;
-                    var b = Arc(from, to, high, (i + 1) / (float)Parts) + Vector3.up * 1.1f;
-                    foreach (var hit in Physics.SphereCastAll(a, i == 0 || i == Parts - 1 ? .15f : .4f, b - a, (b - a).magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                        if (!hit.rigidbody && !hit.collider.GetComponentInParent<Sosig>() && !hit.collider.GetComponentInParent<Player>()) { open = false; break; }
-                }
-                if (open && Inside(high)) return high;
-            }
+            for (float high = Mathf.Min(9, far * .5f); high >= 3; high -= 1.5f) if (Airway(from, to, high)) return high;
             return 0;
+        }
 
-            // Rooms that nobody sees are switched off and have no walls. Only where there is a floor and a ceiling is it a room.
-            bool Inside(float high)
+        // Nothing at all between here and there, in one straight line.
+        internal static bool Straight(Vector3 from, Vector3 to) => (to - from).magnitude is > 6 and < 80 && Airway(from, to, 0);
+
+        private static bool Airway(Vector3 from, Vector3 to, float high)
+        {
+            const int Parts = 14;
+            for (int i = 0; i < Parts; i++)
             {
-                for (int i = 2; i <= 12; i += 2)
-                {
-                    var at = Arc(from, to, high, i / 14f) + Vector3.up * 1.1f;
-                    if (!Physics.Raycast(at, Vector3.up, 60, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || !Physics.Raycast(at, Vector3.down, 90, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
-                }
-                return true;
+                var a = Arc(from, to, high, i / (float)Parts) + Vector3.up * 1.1f;
+                var b = Arc(from, to, high, (i + 1) / (float)Parts) + Vector3.up * 1.1f;
+                foreach (var hit in Physics.SphereCastAll(a, i == 0 || i == Parts - 1 ? .15f : .4f, b - a, (b - a).magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    if (Solid(hit)) return false;
             }
+            // Rooms that nobody sees are switched off and have no walls. Only where there is a floor and a ceiling is it a room.
+            for (int i = 2; i <= 12; i += 2)
+            {
+                var at = Arc(from, to, high, i / 14f) + Vector3.up * 1.1f;
+                if (!Physics.Raycast(at, Vector3.up, 60, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || !Physics.Raycast(at, Vector3.down, 90, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+            }
+            return true;
+        }
+
+        private static bool Solid(RaycastHit hit) => !hit.rigidbody && !hit.collider.GetComponentInParent<Sosig>() && !hit.collider.GetComponentInParent<Player>();
+
+        private static bool Wall(Vector3 at, Vector3 way, float far) =>
+            Physics.RaycastAll(at, way, far, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore).Any(Solid);
+
+        // Whoever steps aside lets him fly on, up to ten meters or to the next wall.
+        private static Vector3 Beyond(Vector3 from, Vector3 to)
+        {
+            var way = Vector3.ProjectOnPlane(to - from, Vector3.up).normalized;
+            float far = 0;
+            if (Mathf.Abs(to.y - from.y) < 2)
+                while (far < 10 && !Wall(to + Vector3.up * 1.1f, way, far + 1.6f) && Floor(to + way * (far + 1), 1.5f) != null) far++;
+            return way * far;
         }
 
         private static Vector3 Arc(Vector3 from, Vector3 to, float high, float share) => Vector3.Lerp(from, to, share) + Vector3.up * (4 * high * share * (1 - share));
 
-        // Every picture of a dive. The game's own legs know only the floor, so he is carried.
-        private static void Soar(Bot bot, float now)
+        // Every picture of a flight. The game's own legs know only the floor, so he is carried.
+        private void Soar(Bot bot, float now)
         {
             var rage = bot.Fury;
             if (!rage.Dives) return;
-            if (rage.Prey is { } prey && Floor(prey.Eye + Vector3.down * 1.5f, 2.5f) is { } below) rage.To = Vector3.MoveTowards(rage.To, below, Time.deltaTime * 12);
+            var line = rage.To - rage.From;
+            // He can hardly change his course, and not at all once they are beside him.
+            if (rage.Prey is { } prey && prey.Id == rage.Mark && Vector3.Dot(prey.Eye - bot.Body.transform.position, line) > 0 && Floor(prey.Eye + Vector3.down * 1.5f, 2.5f) is { } below)
+                rage.To = Vector3.MoveTowards(rage.To, below + rage.Past, Time.deltaTime * Drifts);
             float share = Mathf.Clamp01((now - rage.DivesAt) / rage.Lasts);
             var at = Arc(rage.From, rage.To, rage.High, share);
             var way = Arc(rage.From, rage.To, rage.High, Mathf.Min(1, share + .03f)) - Arc(rage.From, rage.To, rage.High, Mathf.Min(.97f, share));
             // Upright is zero, flat is 90 and straight down is 180.
             rage.Pitch = Mathf.Clamp(Vector3.Angle(way, Vector3.up), 25, 165);
             bot.Body.transform.position = at;
-            if (now > rage.DivesAt + rage.Lasts + .1f) Land(bot);
+            if (share > .1f && share < .9f && Wall(at + Vector3.up * 1.1f, way, .8f)) HitWall(bot, now, "he flew into a wall");
+            else if (share >= 1)
+            {
+                if (rage.High > 0) HitWall(bot, now, "he dived into the floor");
+                else if (Wall(at + Vector3.up * 1.1f, line, 2.2f)) HitWall(bot, now, "he flew into a wall");
+                else Rest(bot, now, 1.5f, "he flew past");
+            }
         }
 
         // Back on the floor, wherever the dive ended.
@@ -241,10 +271,10 @@ namespace RetubedCoop
         private void Wish(Bot bot, float now, string why)
         {
             var rage = bot.Fury;
-            if (rage.State == Rage.Torpedo || now < rage.FlewAt + 15) return;
+            if (rage.State == Rage.Torpedo || now < rage.FlewAt + 30) return;
             bool will = random.NextDouble() < .5;
             Debug.Log($"[Bots] {why}. The Berserker {(will ? "wants to launch himself" : "stays on his feet")}.");
-            if (will) rage.WishUntil = now + 10;
+            if (will) rage.WishUntil = now + 15;
         }
 
         // Every picture: whatever dazes him or knocks him out, it is over after two seconds.
@@ -271,7 +301,7 @@ namespace RetubedCoop
             rage.Rush = 1.5f;
         }
 
-        // Every picture of a charge: whoever he was after stepped aside, and a wall is in his way.
+        // Every picture of a charge: there is a wall in his way.
         private void Crash(Bot bot, float now, Vector3 chest)
         {
             var rage = bot.Fury;
@@ -279,16 +309,14 @@ namespace RetubedCoop
             var ran = rage.Run;
             rage.Run = rage.State == Rage.Charge && legs && legs.enabled ? Vector3.ProjectOnPlane(legs.velocity, Vector3.up) : Vector3.zero;
             if (rage.Run.magnitude > 7) rage.RanAt = now;
-            if (rage.State != Rage.Charge || ran.magnitude < 6 || rage.Closest > 4 || now < rage.HitAt + 1 || !(rage.Prey is { } prey)) return;
-            if (Vector3.Angle(ran, Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up)) < 45) return;
-            if (!Physics.Raycast(chest, ran, out var wall, 1.1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || Vector3.Dot(wall.normal, ran.normalized) > -.7f ||
-                wall.rigidbody || wall.collider.GetComponentInParent<Player>() || wall.collider.GetComponentInParent<Sosig>()) return;
-            HitWall(bot, now);
+            if (rage.State != Rage.Charge || !rage.Runs || ran.magnitude < 6) return;
+            if (rage.Prey is { } prey && Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up).magnitude < 1.8f && Vector3.Dot(prey.Eye - chest, rage.Way) > 0) return;
+            if (Wall(chest, rage.Way, 1.1f)) HitWall(bot, now, "he ran into a wall");
         }
 
-        private void HitWall(Bot bot, float now)
+        private void HitWall(Bot bot, float now, string why)
         {
-            Rest(bot, now, Daze, "he ran into a wall");
+            Rest(bot, now, Daze, why);
             // The game's own daze, with its stars. Dizzy ends it.
             bot.Body.body.Concuss(Daze);
         }
@@ -322,29 +350,34 @@ namespace RetubedCoop
             bool open = away < 40 && Sees(prey.Eye, head);
             rage.Prey = prey;
             var feet = Floor(prey.Eye + Vector3.down * 1.5f, 2.5f);
-            if (rage.State != Rage.Torpedo && now < rage.WishUntil && now >= rage.StunnedUntil && bot.Body.body.FullyInControl && away > 5 && feet is { } target && (Reachable(here, target) || Climb(here, target) > 0)) Launch();
+            if (rage.State != Rage.Torpedo && now < rage.WishUntil && now >= rage.StunnedUntil && Ready() && away > 7 && feet is { } target && (Climb(here, target) > 0 || Straight(here, target))) Launch(target);
             switch (rage.State)
             {
                 case Rage.Torpedo:
                     mind.Walk = false;
-                    mind.Look = now < rage.LaunchAt ? prey.Eye : (Vector3?)null;
-                    // Right at them, wherever they run.
-                    mind.Goal = now < rage.LaunchAt || !(feet is { } mark) ? here : mark;
-                    rage.Rush = now < rage.LaunchAt ? .1f : FlySpeed;
-                    if (now >= rage.LaunchAt && !rage.Dives && !(bot.Body.body.occludable && bot.Body.body.occludable.SuperOccluded) && feet is { } below && !bot.Body.brain.Locomotor.IsOnNavMeshLink && bot.Body.body.FullyInControl && Climb(here, below) is var high && high > 0)
+                    mind.Look = rage.Dives ? null : prey.Eye;
+                    mind.Goal = here;
+                    rage.Rush = .1f;
+                    if (rage.Dives || now < rage.LaunchAt) break;
+                    if (Ready())
                     {
+                        // Where they are now, or where they were a second ago when they hid.
+                        float high = 0;
+                        if (feet is { } mark && ((high = Climb(here, mark)) > 0 || Straight(here, mark))) rage.To = mark;
+                        else if ((high = Climb(here, rage.To)) <= 0 && !Straight(here, rage.To)) { Rest(bot, now, 1, "something is in his way"); break; }
                         rage.Dives = true;
-                        rage.Dove++;
+                        if (high > 0) rage.Dove++;
                         rage.From = here;
-                        rage.To = below;
+                        rage.Past = high > 0 ? Vector3.zero : Beyond(here, rage.To);
+                        float far = (rage.To - here).magnitude;
+                        rage.To += rage.Past;
                         rage.High = high;
                         rage.DivesAt = now;
-                        rage.Lasts = Mathf.Max(.9f, (below - here).magnitude * 1.2f / FlySpeed);
+                        rage.Lasts = high > 0 ? Mathf.Max(.9f, far * 1.2f / FlySpeed) : (far + rage.Past.magnitude) / FlySpeed;
                         bot.Body.brain.Locomotor.nav.updatePosition = false;
-                        Debug.Log($"[Bots] The Berserker climbs {high:F1} m and dives at somebody {away:F0} m away.");
+                        Debug.Log($"[Bots] The Berserker {(high > 0 ? $"climbs {high:F1} m and dives" : "flies straight")} at somebody {away:F0} m away, and {rage.Past.magnitude:F0} m beyond.");
                     }
-                    if (rage.Dives || now < rage.LaunchAt + .5f || bot.Body.brain.Locomotor.Velocity.magnitude > 1) rage.MovedAt = now;
-                    if (now > rage.Until || now > rage.MovedAt + 4) Rest(bot, now, 1, "nobody was in his way");
+                    else if (now > rage.LaunchAt + 1) Rest(bot, now, 1, "he could not take off");
                     break;
                 case Rage.Wait:
                     rage.Rush = 0;
@@ -355,47 +388,76 @@ namespace RetubedCoop
                     if (boss == null) { mind.Walk = false; if (feet is { } hunted) mind.Goal = hunted; }
                     else if (behind > 14 && Floor(boss.Body.transform.position, 2) is { } near) mind.Goal = near;
                     else if (behind < 10) mind.Goal = here;
-                    if (open && away < 30 || bot.Body.brain.memory.TimeSinceHit < 1 || boss != null && Hunting == Hunt.Strike && away < 60 || rage.Angry && away < 60) Charge();
+                    if (open && away < 30 || bot.Body.brain.memory.TimeSinceHit < 1 || boss != null && Hunting == Hunt.Strike && away < 60 || rage.Angry && away < 60) rage.State = Rage.Hunt;
                     break;
-                case Rage.Charge:
-                    rage.Rush = Charging;
+                case Rage.Hunt:
+                    // On foot after them, and only now and then a charge: when nothing is between them in a straight line.
+                    rage.Rush = Jogs;
                     mind.Walk = false;
-                    mind.Look = null;
-                    if (feet is { } to)
+                    mind.Look = open && away < 12 ? prey.Eye : null;
+                    if (feet is { } near2)
                     {
                         // Right up to them, not into them.
-                        var way = Vector3.ProjectOnPlane(here - to, Vector3.up);
-                        mind.Goal = way.magnitude > .8f ? to + way.normalized * .6f : here;
+                        var gap = Vector3.ProjectOnPlane(here - near2, Vector3.up);
+                        mind.Goal = gap.magnitude > .8f ? near2 + gap.normalized * .6f : here;
+                        if (now >= rage.ReadyAt && open && Ready() && gap.magnitude is > 6 and < 25 && Mathf.Abs(here.y - near2.y) < 1.2f && !NavMesh.Raycast(here, near2, out _, NavMesh.AllAreas)) { Charge(near2); break; }
                     }
-                    if (rage.Struck) { rage.Struck = false; rage.Closest = 99; rage.Until = Mathf.Max(rage.Until, now + 1.5f); }
-                    rage.Closest = Mathf.Min(rage.Closest, away);
-                    // Somebody stepped aside, and he runs on into whatever is there.
-                    if (rage.Closest < 2.6f && away > 4.5f && now > rage.HitAt + 2)
+                    if (!open && away > 45 && boss != null && !rage.Angry && Hunting != Hunt.Strike) rage.State = Rage.Wait;
+                    break;
+                case Rage.Charge:
+                    mind.Walk = false;
+                    mind.Goal = here;
+                    var there = feet is { } to ? Vector3.ProjectOnPlane(to - here, Vector3.up) : rage.Way;
+                    if (now < rage.GoAt)
                     {
-                        bool wall = Physics.Raycast(head, bot.Body.transform.forward, 1.8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                        if (wall) HitWall(bot, now); else Rest(bot, now, .8f, "he missed");
+                        rage.Rush = .1f;
+                        mind.Look = prey.Eye;
+                        if (there.magnitude > .5f) rage.Way = there.normalized;
+                        break;
                     }
-                    else if (now > rage.Until) { if (open || away < 30) Rest(bot, now, 0, "he ran long enough"); else { rage.State = Rage.Wait; } }
+                    rage.Rush = Charging;
+                    mind.Look = null;
+                    if (!rage.Runs)
+                    {
+                        rage.Runs = true;
+                        rage.Start = here;
+                        rage.ThoughtAt = now;
+                        rage.Length = there.magnitude + 8;
+                        rage.Until = now + rage.Length / Charging + 1.5f;
+                    }
+                    // Like a bull: a little to the side, and never back.
+                    if (there.magnitude > 2 && Vector3.Angle(rage.Way, there) < 45) rage.Way = Vector3.RotateTowards(rage.Way, there.normalized, Turns * Mathf.Deg2Rad * (now - rage.ThoughtAt), 0);
+                    rage.ThoughtAt = now;
+                    float ran = Vector3.ProjectOnPlane(here - rage.Start, Vector3.up).magnitude;
+                    var end = here + rage.Way * Mathf.Max(1.5f, rage.Length - ran);
+                    bool stops = NavMesh.Raycast(here, end, out var edge, NavMesh.AllAreas);
+                    mind.Goal = stops ? edge.position : Floor(end, 3) ?? end;
+                    if (ran >= rage.Length || now > rage.Until) Rest(bot, now, 1, "he missed");
+                    else if (stops && edge.distance < 1.2f && ran > 1)
+                    {
+                        if (Wall(here + Vector3.up * 1.1f, rage.Way, 2.2f)) HitWall(bot, now, "he ran into a wall"); else Rest(bot, now, 1, "he had to stop");
+                    }
                     break;
                 case Rage.Breathe:
                     rage.Rush = Tired;
                     mind.Walk = false;
                     mind.Goal = now < rage.StunnedUntil ? here : feet ?? mind.Goal;
                     mind.Look = prey.Eye;
-                    if (now > rage.Until) { if (away < 60) Charge(); else rage.State = Rage.Wait; }
+                    if (now > rage.Until) rage.State = away < 60 ? Rage.Hunt : Rage.Wait;
                     break;
             }
 
-            void Launch()
+            bool Ready() => bot.Body.body.FullyInControl && !bot.Body.brain.Locomotor.IsOnNavMeshLink && !(bot.Body.body.occludable && bot.Body.body.occludable.SuperOccluded);
+
+            void Launch(Vector3 to)
             {
                 rage.State = Rage.Torpedo;
                 rage.WishUntil = -99;
                 rage.Mark = prey.Id;
-                rage.LaunchAt = rage.MovedAt = now + 1;
-                rage.Until = now + 26;
+                rage.To = to;
+                rage.LaunchAt = now + 1;
                 rage.FlewAt = now;
                 rage.Flights++;
-                rage.Struck = false;
                 mind.Goal = here;
                 rage.Screams = false;
                 BotVoice.Hush(bot);
@@ -403,15 +465,15 @@ namespace RetubedCoop
                 Debug.Log($"[Bots] The Berserker launches himself at somebody {away:F0} m away.");
             }
 
-            void Charge()
+            void Charge(Vector3 to)
             {
                 rage.State = Rage.Charge;
-                rage.Since = now;
-                rage.Until = now + (rage.Angry ? 6.5f : 4) + Mathf.Max(0, away - 25) / Charging;
-                rage.Closest = 99;
-                rage.Struck = rage.Rammed = false;
+                rage.GoAt = now + Plants;
+                rage.Runs = false;
+                rage.Way = Vector3.ProjectOnPlane(to - here, Vector3.up).normalized;
                 rage.RanAt = -99;
-                rage.Rush = Charging;
+                rage.Rush = .1f;
+                mind.Goal = here;
                 rage.Charges++;
                 // Without recordings the game's own shout, and not every time.
                 if (BotVoice.Say(bot, "charge") == null && (rage.Charges == 1 || rage.Charges % 3 == 0)) bot.Body.brain.Speak(SosigVoice.Line.CombatAffirm);
@@ -469,32 +531,31 @@ namespace RetubedCoop
             float left = Mathf.Ceil(body.Mustard / 180 * 3) / 3;
             if (left < rage.Lost - .1f && left > 0) { rage.Lost = left; Wish(bot, now, $"He has {body.Mustard / 180:P0} of his health left"); }
             Crash(bot, now, body.links[2] ? body.links[2].transform.position : bot.Body.transform.position + Vector3.up);
-            if (!body.FullyInControl || body.Concussed || now < rage.StunnedUntil || rage.State == Rage.Wait || rage.State == Rage.Torpedo && now < rage.LaunchAt) { Swing(bot, now); return; }
+            if (!body.FullyInControl || body.Concussed || now < rage.StunnedUntil || rage.State == Rage.Wait || rage.State == Rage.Torpedo && !rage.Dives || rage.State == Rage.Charge && !rage.Runs) { Swing(bot, now); return; }
             var chest = body.links[2].transform.position;
             bool Near(Prey p, float reach) { var way = p.Eye - chest; return Mathf.Abs(way.y) < 1.3f && Vector3.ProjectOnPlane(way, Vector3.up).magnitude < reach; }
-            // He covers two meters between two of his thoughts, so how close he came is measured here.
-            if (rage.State == Rage.Charge && rage.Prey is { } aim && Preys != null)
-                foreach (var prey in Preys()) if (prey.Id == aim.Id) rage.Closest = Mathf.Min(rage.Closest, (prey.Eye - body.HeadLink.transform.position).magnitude);
+            // Whoever is beside his lane is safe.
+            var lane = rage.State == Rage.Charge ? rage.Way : rage.State == Rage.Torpedo ? Vector3.ProjectOnPlane(rage.To - rage.From, Vector3.up).normalized : Vector3.zero;
+            bool Beside(Prey p) => lane != Vector3.zero && Vector3.ProjectOnPlane(Vector3.ProjectOnPlane(p.Eye - chest, Vector3.up), lane).magnitude > Lane;
             if (now >= rage.PunchAt + Blow && Preys != null)
             {
                 foreach (var prey in Preys())
                 {
-                    if (!Near(prey, Reach) || rage.State != Rage.Torpedo && Vector3.Angle(Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up), Vector3.ProjectOnPlane(bot.Body.transform.forward, Vector3.up)) > 75 || !Sees(prey.Eye, chest)) continue;
+                    if (!Near(prey, Reach) || Beside(prey) || rage.State != Rage.Torpedo && Vector3.Angle(Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up), Vector3.ProjectOnPlane(bot.Body.transform.forward, Vector3.up)) > 75 || !Sees(prey.Eye, chest)) continue;
                     rage.PunchAt = now;
                     rage.Prey = prey;
                     rage.Punches++;
                     rage.HitAt = now;
-                    rage.Struck = true;
                     rage.Landed++;
                     BotVoice.Say(bot, "fight");
                     var way = Vector3.ProjectOnPlane(prey.Eye - chest, Vector3.up).normalized;
                     bool flew = rage.State == Rage.Torpedo;
-                    bool ram = rage.State == Rage.Charge && !rage.Rammed && now < rage.RanAt + .4f;
-                    rage.Rammed = true;
+                    bool ran = rage.State == Rage.Charge, ram = ran && now < rage.RanAt + .4f;
                     if (ram) Debug.Log("[Bots] The Berserker hits with the whole charge behind it.");
                     Beat?.Invoke(prey.Id, bot.Body, prey.Eye + Vector3.down * .4f - way * .15f, way * (flew ? FlyThrows : ram ? RamThrows : FistThrows) + Vector3.up * (flew || ram ? 3 : 2.2f), flew ? FlyDamage : ram ? RamDamage : FistDamage);
                     // Whoever survives it has a moment to hit back.
                     if (flew) { rage.Hits++; rage.State = Rage.Breathe; BotVoice.Hush(bot, prey.Eye + Vector3.down * .4f); Rest(bot, now, 1.5f, "he hit like a torpedo"); }
+                    else if (ran) Rest(bot, now, .8f, "his charge is over");
                     break;
                 }
             }
@@ -507,7 +568,7 @@ namespace RetubedCoop
             var chest = bot.Body.body.links[2].transform;
             float since = now - rage.PunchAt;
             int side = rage.Punches % 2;
-            bool runs = rage.State == Rage.Charge;
+            bool runs = rage.State == Rage.Charge && rage.Runs;
             Place(bot.Main.Figure, 1, side == 1);
             Place(bot.Second?.Figure, -1, side == 0);
             void Place(BotGear.Figure figure, float mirror, bool swings)

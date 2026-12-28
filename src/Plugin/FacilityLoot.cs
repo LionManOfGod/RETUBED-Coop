@@ -141,14 +141,12 @@ namespace RetubedCoop
         public void Bind(SharedItems shared, bool guest)
         {
             if (drops.Count > (RaidMode.Active ? 1984 : 480)) throw new System.InvalidOperationException("Facility loot exceeds capacity.");
-            foreach (var item in drops)
-            {
-                if (!item || item.IsBeingHeld)
-                    throw new System.InvalidOperationException("Generated loot changed during admission.");
-                shared.BindLoot(item);
-            }
-            if (!guest && shared.Count != drops.Count)
-                throw new System.InvalidOperationException("Could not register all generated loot.");
+            // Somebody can pick a thing up, eat it or break it while the others still load.
+            // What is gone is left out, and what is held is shared like the rest.
+            int gone = drops.RemoveAll(d => !d), held = drops.Count(d => d.IsBeingHeld);
+            foreach (var item in drops) shared.BindLoot(item);
+            if (gone > 0 || held > 0 || !guest && shared.Count != drops.Count)
+                Debug.LogWarning($"[Loot] Changed while the others loaded. gone={gone} held={held} shared={shared.Count} of {drops.Count}");
             Debug.Log("[Loot] " + (guest ? "Suppressed guest copies=" : "Registered host bodies=") + drops.Count);
         }
 

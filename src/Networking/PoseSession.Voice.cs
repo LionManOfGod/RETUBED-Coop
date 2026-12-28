@@ -37,7 +37,7 @@ namespace RetubedCoop
                 newest.Value - lastVoiceContact.Value > VoiceFreshMs) gate.Disarm();
             lastVoiceContact = newest;
             bool live = newest.HasValue && now >= newest.Value && now - newest.Value <= VoiceFreshMs;
-            return gate.CanSpeak(focused, eligible && live && !Returning &&
+            return gate.CanSpeak(focused, eligible && live && (!Returning || Resting) &&
                 (!CampaignSeed.HasValue || Playing || Resting) && (AllowVoice == null || AllowVoice(LocalId)), pressed, now);
         }
 

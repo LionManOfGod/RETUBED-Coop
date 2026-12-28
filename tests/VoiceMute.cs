@@ -103,7 +103,7 @@ static partial class Program
         float full = Peak(1, out float open), half = Peak(.5f, out _), none = Peak(0, out float shut);
         Check(full > .1f && Math.Abs(half / full - .5f) < .1f && none == 0, "gain scales playback " + full + " " + half);
         float twice = Peak(VoiceStream.Boost, out _), most = Peak(VoiceStream.Boost * 4, out _);
-        Check(Math.Abs(twice / full - 2) < .2f && most > .8f && most < 1, "voices are boosted and never cut off " + twice + " " + most);
+        Check(Math.Abs(twice / full - 2) < .2f && most > .5f && most < .7f, "voices are boosted and never cut off " + twice + " " + most);
         var gate = new VoiceGate();
         for (int i = 0; i < 100; i++) gate.Hear(.0005f);
         Check(gate.Hear(.004f), "quiet speech opens a quiet microphone");

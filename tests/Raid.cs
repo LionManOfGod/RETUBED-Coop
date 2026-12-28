@@ -43,6 +43,10 @@ static partial class Program
         Check(all.Select(s => s.OwnSquad).OrderBy(s => s).SequenceEqual(new[] { 1, 2, 3 }), "one squad each");
         Check(one.SquadOf(two.LocalId) == two.OwnSquad && !one.Teammate(two.LocalId) && one.Teammate(one.LocalId), "guests know the squads");
         host.RaidHostile = (viewer, other) => viewer == one.LocalId && other == two.LocalId;
+        var score = host.TallyOf(two.LocalId);
+        score.Kills = 3; score.Points = 450; score.Dealt = 812.5f; score.Taken = 40;
+        Turn(20);
+        Check(two.OwnTally.Kills == 3 && two.OwnTally.Points == 450 && two.OwnTally.Dealt == 812.5f && two.OwnTally.Taken == 40 && one.OwnTally.Kills == 0, "guests hear their own score");
         host.SetExitAlarm(1, 41000, 2);
         Turn(12);
         Check((one.MarkOf(two.LocalId) & PoseSession.RaidMark.Hostile) != 0 && two.MarkOf(one.LocalId) == PoseSession.RaidMark.None && one.ExitAlarm.State == 1 && two.ExitAlarm.Remaining == 41000,
@@ -57,6 +61,41 @@ static partial class Program
         Turn(20);
         Check(two.Returning && !two.Extracted && host.Parked(two.LocalId) && !host.StillInRaid.Any(), "the body stays");
         Check(host.EndRaid(clock, true) && host.CanReopenHub(clock) && host.ReturnSession == one.ReturnSession && host.ReturnSession == two.ReturnSession, "all meet in the same Hub");
+
+        // The last scoreboard: both were there before the host.
+        void Stand(int count, params PoseSession[] who)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                clock += 40;
+                step++;
+                foreach (var s in who) { s.KeepResting(clock); if (s == host || s.HostRests) s.Publish(Frame(step, s.PacketTime(clock))); }
+                Thread.Sleep(2);
+                foreach (var s in all) s.Pump(clock);
+            }
+        }
+        Stand(10, one, two);
+        Check(!one.HostRests && one.Tracks.Count == 0 && one.Rest == PoseSession.RestStep.Wait, "wait for the raid to end");
+        Stand(5, all);
+        host.ShowBoard(new byte[] { 1, 2, 3 });
+        two.ShowBoard(new byte[] { 4, 5 });
+        Stand(120, all);
+        Check(one.HostRests && all.All(s => s.Tracks.Count == 2), "everybody meets at the last scoreboard " + string.Join(" ", all.Select(s => s.Tracks.Count)));
+        Check(one.Boards[two.LocalId].Complete && one.Boards[host.LocalId].Complete && PoseSession.Unpack(one.Boards[two.LocalId].Data).Length == 2, "and reads the scores");
+        clock += 40000;
+        Stand(20, all);
+        Check(all.All(s => s.Resting && s.Tracks.Count == 2 && !s.HostGone(clock)), "nobody is sent away");
+        two.DisconnectHub();
+        Stand(90, host, one);
+        Check(!host.Tracks.ContainsKey(two.LocalId) && !one.Tracks.ContainsKey(two.LocalId) && host.Tracks.Count == 1, "one leaves for the menu");
+        host.StartCountdown(clock);
+        Stand(5, host, one);
+        Check(one.CountdownLeft(clock) == 5, "five seconds to the Hub");
+        Stand(130, host, one);
+        Check(host.Rest == PoseSession.RestStep.Go && one.Rest == PoseSession.RestStep.Go, "back to the Hub together");
+        host.FinishResting(clock);
+        one.FinishResting(clock);
+        Check(host.CanReopenHub(clock) && one.CanReopenHub(clock), "the Hub opens at once");
 
         var life = new Squad { SameSide = (a, b) => a % 2 == b % 2 };
         var fallen = life.Join(1, 100);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Footlong;
+using Footlong.Content;
 using HarmonyLib;
 using TMPro;
 using UnityEngine;
@@ -11,7 +12,7 @@ using Object = UnityEngine.Object;
 
 namespace RetubedCoop
 {
-    // The scoreboard between two levels. Everybody walks about and sees each other, with
+    // The scoreboard between two levels, and the one at the end of a run. Everybody walks about and sees each other, with
     // everybody's scoreboard side by side, until the host goes on.
     public sealed partial class PresencePlugin
     {
@@ -31,7 +32,7 @@ namespace RetubedCoop
             internal Vector3 From;
             internal bool Settled;
             internal long NextPose, NextBoard, Since, NextStep;
-            internal bool Go;
+            internal bool Go, Final, Alone, HostLeft;
         }
 
         private sealed class BoardCopy
@@ -64,18 +65,53 @@ namespace RetubedCoop
             var at = restHost;
             if (!at || at.rest == null || at.rest.Go || at.restLeave || at.session == null) return true;
             if (!at.guest) at.session.StartCountdown(at.clock.ElapsedMilliseconds);
+            else if (at.rest.Final && !at.session.HostRests) at.rest.Alone = true;
             else if (at.session.Server && at.session.Rest == PoseSession.RestStep.Wait) at.session.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Continue, (uint)at.session.StageNumber));
             return false;
         }
 
         // Whoever goes home from here keeps the run as the game saves it. The others go on.
-        private static void RestLeave()
+        private static bool RestLeave(System.Reflection.MethodBase __originalMethod)
         {
             var at = restHost;
-            if (!at || at.rest == null || at.rest.Go || at.session == null || at.restLeave) return;
+            if (!at || at.rest == null || at.rest.Go || at.session == null || at.restLeave) return true;
+            if (at.rest.Final)
+            {
+                // By way of the Hub: there the game puts away what they carried out.
+                if (at.finalLeave) return false;
+                at.finalLeave = true;
+                if (__originalMethod.Name == nameof(FacilityScoreboard.ButtonQuitToMenu))
+                    at.finalMenu = ((ExternalReference<SceneDef>)AccessTools.Field(typeof(FacilityScoreboard), "menuScene").GetValue(at.rest.Score)).GetAsset();
+                at.session.DisconnectHub();
+                at.Logger.LogInfo("[Rest] Left from the last scoreboard.");
+                return false;
+            }
             at.session.DisconnectHub();
             at.restLeave = true;
             at.Logger.LogInfo("[Rest] Left from the scoreboard.");
+            return true;
+        }
+
+        // After the last scoreboard: leave the room once the Hub is open again, and then to the menu.
+        private bool finalLeave;
+        private SceneDef finalMenu;
+        private void LeaveAfterRun()
+        {
+            if (!finalLeave) return;
+            finalLeave = false;
+            leaveAsked = true;
+            if (finalMenu) StartCoroutine(ToMenu(finalMenu));
+            finalMenu = null;
+        }
+
+        private System.Collections.IEnumerator ToMenu(SceneDef menu)
+        {
+            float end = Time.realtimeSinceStartup + 15;
+            while (session != null && Time.realtimeSinceStartup < end) { leaveAsked = true; yield return null; }
+            yield return new WaitForSecondsRealtime(1);
+            if (session != null || FLSceneManager.IsLoadingNewScene || !Object.FindFirstObjectByType<HubManager>()) { Logger.LogWarning("[Rest] Stayed in the Hub."); yield break; }
+            Debug.Log("[Rest] To the menu.");
+            FLSceneManager.SceneTransitionAsync(menu, false, false);
         }
 
         // True once it is time for the next level.
@@ -86,7 +122,25 @@ namespace RetubedCoop
             if (restLeave) return false;
             if (session.Server && !guest) ServerRests(score, now);
             if (restLeave) return false;
-            if (session.HostGone(now))
+            if (rest.Final)
+            {
+                if (!rest.HostLeft && !finalLeave && session.HostRests && session.HostGone(now))
+                {
+                    rest.HostLeft = finalLeave = true;
+                    Logger.LogWarning("[Rest] The host left the last scoreboard.");
+                }
+                // A host who never came. In a raid they may play on for a long time.
+                if (guest && !session.Raid && !session.HostRests && now > rest.Since + 20000) rest.Alone = true;
+                if (finalLeave || rest.Alone || session.Rest == PoseSession.RestStep.Go)
+                {
+                    rest.Go = true;
+                    EndRest();
+                    session.FinishResting(now);
+                    Debug.Log("[Rest] Back to the Hub.");
+                    return true;
+                }
+            }
+            else if (session.HostGone(now))
             {
                 restLeave = true;
                 Logger.LogWarning("[Rest] The host left. Continue goes on alone.");
@@ -96,7 +150,7 @@ namespace RetubedCoop
             {
                 rest.Go = true;
                 EndRest();
-                session.FinishResting();
+                session.FinishResting(now);
                 Debug.Log("[Rest] Everybody goes on.");
                 return true;
             }
@@ -117,7 +171,9 @@ namespace RetubedCoop
                 Debug.Log($"[Rest] At the scoreboard. Player {rest.From:F1}, board {rest.Canvas.transform.position:F1}, size {Vector3.Scale(((RectTransform)rest.Canvas.transform).rect.size, rest.Canvas.transform.lossyScale):F2}.");
             }
             session.AllowVoice = null;
-            if (now >= rest.NextPose)
+            // Until the host is here too, nobody would hear it.
+            bool told = !rest.Final || !guest || session.HostRests;
+            if (told && now >= rest.NextPose)
             {
                 rest.NextPose = now - rest.NextPose > 33 ? now + 33 : rest.NextPose + 33;
                 var frame = new PoseFrame(unchecked(++sequence), (uint)now, Capture(rest.Player.Head),
@@ -125,7 +181,7 @@ namespace RetubedCoop
                 session.Publish(rest.Look.Mounts(frame));
                 rest.Look.Publish(session, now, null, null);
             }
-            if (now >= rest.NextBoard)
+            if (told && now >= rest.NextBoard)
             {
                 // The lines appear one after the other, for the others too.
                 rest.NextBoard = now + 500;
@@ -140,7 +196,10 @@ namespace RetubedCoop
             }
             ShowBoards();
             int left = session.CountdownLeft(now);
-            rest.Note.text = left > 0 ? $"Next level in {left}" : session.Tracks.Count == 0 ? "" :
+            if (rest.Final)
+                rest.Note.text = left > 0 ? $"Back to the Hub in {left}" : guest && !session.HostRests ? session.Raid ? "The raid is still going. Wait here, or continue to your Hub" : "Waiting for the others" :
+                    guest && !session.Server ? "Waiting for the host to continue" : session.Tracks.Count == 0 ? "" : "Continue takes everyone back to the Hub";
+            else rest.Note.text = left > 0 ? $"Next level in {left}" : session.Tracks.Count == 0 ? "" :
                 guest && !session.Server ? "Waiting for the host to continue" : "Continue starts the next level for everyone";
             if (rest.Voice != null)
             {
@@ -167,6 +226,9 @@ namespace RetubedCoop
                 var place = part is GameObject thing && thing ? thing.transform : part is Component piece && piece ? piece.transform : null;
                 if (place && place != rest.Canvas.transform) rest.Skipped.Add(place);
             }
+            if (rest.Final = session.Returning)
+                foreach (string name in new[] { "buttonContinue", "buttonSaveAndQuitToMenu", "buttonExitToHub", "buttonQuitToMenu", "buttonRestartRun", "buttonTryAgain", "buttonPlayAgain" })
+                    if (AccessTools.Field(typeof(FacilityScoreboard), name).GetValue(score) is GameObject button && button) button.SetActive(name == "buttonContinue" || name == "buttonSaveAndQuitToMenu");
             rest.Note = Label(rest.Canvas.transform, .2f);
             rest.Note.fontSize = 1.2f;
         }
@@ -423,7 +485,8 @@ namespace RetubedCoop
         private void UpdateRestTrial(long now)
         {
             if (ownTrial == null || now < rest.Since + 14000) return;
-            if (restPictures == 0 && session.Tracks.Count > 0)
+            // At the end of a raid the other one may come much later.
+            if (restPictures == 0 && session.Tracks.Count > 0 && rest.Copies.Count == session.Others && rest.Views.Count == session.Others && rest.Markers.Count > 0)
             {
                 restPictures++;
                 var other = rest.Markers.Values.First()[0];
@@ -433,7 +496,7 @@ namespace RetubedCoop
                 StashPanel.Capture(rest.From + Vector3.up * 1.2f - (rest.Canvas.transform.position - rest.From).normalized * 4, rest.Canvas.transform, "rest-room.png", 0, 2);
                 float apart = Vector3.ProjectOnPlane(other.position - rest.Player.Head.position, Vector3.up).magnitude;
                 bool good = apart > .7f && rest.Copies.Count == session.Others && rest.Views.Count == session.Others;
-                Debug.Log($"[OwnTrial] {(good ? "PASS" : "FAIL")} {ownTrial} sees {rest.Views.Count} players and {rest.Copies.Count} scoreboards at the intermission, {apart:F1} m apart.");
+                Debug.Log($"[OwnTrial] {(good ? "PASS" : "FAIL")} {ownTrial} sees {rest.Views.Count} players and {rest.Copies.Count} scoreboards at the {(rest.Final ? "end" : "intermission")}, {apart:F1} m apart.");
                 float strolled = Vector3.ProjectOnPlane(rest.Player.Head.position - strollFrom, Vector3.up).magnitude;
                 Debug.Log($"[OwnTrial] {(strolled > .4f ? "PASS" : "FAIL")} {ownTrial} walked {strolled:F1} m at the scoreboard, now at {rest.Player.Head.position:F1}.");
             }
@@ -447,7 +510,7 @@ namespace RetubedCoop
             if (session.Rest == PoseSession.RestStep.Count && restPictures == 1)
             {
                 restPictures++;
-                Debug.Log($"[OwnTrial] PASS {ownTrial} counts down from {session.CountdownLeft(now)}: {rest.Note.text}");
+                Debug.Log($"[OwnTrial] PASS {ownTrial} counts down from {session.CountdownLeft(now)}: {rest.Note.text}. Boards: {string.Join(" | ", rest.Copies.Values.Select(c => System.Text.RegularExpressions.Regex.Replace(string.Join(" ", c.Root.GetComponentsInChildren<TMPro.TMP_Text>().Select(t => t.text)), "\\s+", " ")))}");
             }
         }
     }

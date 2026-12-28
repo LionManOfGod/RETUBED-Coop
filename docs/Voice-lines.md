@@ -51,7 +51,7 @@ Every moment can have up to **20 recordings** for each character. One is enough.
 | **Is seen** (`seen`) | Somebody looks right at him, and he runs. | 3 | Stalker |
 | **Charges** (`charge`) | He runs straight at somebody with his fists up. This is the warning to get out of his way. | 5 | Berserker |
 | **Torpedo 1: charging up** (`torpedo-charge`) | A friend of his died or he lost a lot of health. He stops for one second and gathers all his strength, right before he flies at somebody. | 3 | Berserker |
-| **Torpedo 2: the flight** (`torpedo`) | He flies through the air head first, across the whole map, right at somebody. It starts when he takes off and stops the moment he hits. | 2 | Berserker |
+| **Torpedo 2: the flight** (`torpedo`) | He flies through the air head first, in a straight line at somebody. It starts when he takes off and stops the moment he hits. | 2 | Berserker |
 | **Catches his breath** (`tired`) | He missed, ran into a wall or was hit in the legs. Now is the time to shoot him. | 4 | Berserker |
 | **Aims** (`aim`) | His red laser is on somebody, and he shoots a second later. Quiet and slow. | 5 | Sniper |
 | **Somebody gets close** (`close`) | A player is right beside him. He stops aiming and leaves. | 4 | Sniper |
@@ -391,7 +391,7 @@ The Stalker's big friend. Heavy armor, brass knuckles, no gun. Runs at people an
 - **Brings somebody down.** He has just put a player on the ground. *Proud. Next one, please.*
 - **Charges.** He runs straight at somebody with his fists up. This is the warning to get out of his way. *A loud battle cry from down the hall. Scary, but he is having fun.*
 - **Torpedo 1: charging up.** A friend of his died or he lost a lot of health. He stops for one second and gathers all his strength, right before he flies at somebody. **Length: About 1 second. It is cut off when he takes off.** *Something heavy that winds up: a sharp breath in, or a growl that gets louder and is about to burst.*
-- **Torpedo 2: the flight.** He flies through the air head first, across the whole map, right at somebody. It starts when he takes off and stops the moment he hits. **Length: Over 20 seconds, up to 28. Short flights only play the beginning.** *One endless scream at full power from the very first moment. When you run out of air, breathe in fast and go on. He has lost it completely.*
+- **Torpedo 2: the flight.** He flies through the air head first, in a straight line at somebody. It starts when he takes off and stops the moment he hits. **Length: About 4 seconds. Most flights are over sooner, so start at full power. A longer one is fine too.** *One scream at full power from the very first moment. He has lost it completely.*
 - **Catches his breath.** He missed, ran into a wall or was hit in the legs. Now is the time to shoot him. *Heavy breathing. He wants you to wait a moment.*
 
 

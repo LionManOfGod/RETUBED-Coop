@@ -115,7 +115,7 @@ namespace RetubedCoop
             var cue = new SoundCue { Kind = kind };
             if (!Classify(p, at, kind, cue)) return;
             // Nobody is sent what they could not hear.
-            float reach = kind == CueKind.Gunshot && GunSound.Far.Value ? GunSound.Reach(sound.Guid) : 0;
+            float reach = kind == CueKind.Gunshot ? GunSound.Reach(sound.Guid) : 0;
             if (reach == 0) reach = Earshot;
             bool near = false;
             foreach (var track in session.Tracks.Values)

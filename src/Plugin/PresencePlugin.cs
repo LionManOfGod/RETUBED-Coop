@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.43.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.44.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -364,6 +364,7 @@ namespace RetubedCoop
                 };
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage) { Third = third };
                 if (!smoke) campaign.Rest = TickRest;
+                campaign.Ends = ShowTally;
                 if (!guest) session.DescribeLevel = campaign.Place;
                 var profile = CampaignAccount.Profile(data);
                 if (OwnSaves.Active)
@@ -387,6 +388,7 @@ namespace RetubedCoop
                 {
                     orders?.Save(now, true);
                     handovers?.Depart();
+                    if (session.StageNumber == 0 && transit.Recovery == Guid.Empty) squad.FullHealth();
                     if (session.Sandbox) { hubLoans?.Depart(now); return; }
                     if (transit.Recovery == Guid.Empty) shared?.Pack(carried, now, storage);
                     hubLoans?.Depart(now);
@@ -451,7 +453,7 @@ namespace RetubedCoop
             var endpoint = session.HostEndpoint;
             waitingForRaid = guest && session.Raid;
             StopSession();
-            if (LeaveMatch(successfulReturn)) return;
+            if (LeaveMatch(successfulReturn)) { LeaveAfterRun(); return; }
             if (menuShops && !HubShopRuntime.DrainStopped())
             {
                 pendingShopReturn = (address,endpoint,key,hub,hub.gameObject.scene.handle);
@@ -513,6 +515,7 @@ namespace RetubedCoop
             if (waitingForRaid) message = "Your raid is still going. You rejoin when it ends.";
             waitingForRaid = false;
             Logger.LogInfo(successfulReturn ? "Reopened co-op Hub after extraction." : "Reopened co-op Hub after squad wipe.");
+            LeaveAfterRun();
         }
 
         private void CheckReturnedHub(long now)
@@ -1164,6 +1167,7 @@ namespace RetubedCoop
                     }
                     if (!guest) shared.TickEffects(now);
                     SyncHealth(now);
+                    if (session.Playing && !session.Sandbox) UpdateTally();
                     LagLog.Step("machines");
                     if (session.Raid)
                     {

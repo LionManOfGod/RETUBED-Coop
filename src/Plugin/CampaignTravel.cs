@@ -662,6 +662,7 @@ namespace RetubedCoop
                 network.NextRaid = PoseSession.RaidSquads.Off;
                 CarriedLoot.Leave(network.Extracted && !network.Raid);
                 scoreboardAt = 0;
+                Ends?.Invoke();
                 leave();
                 if (network.Extracted)
                 {
@@ -680,7 +681,8 @@ namespace RetubedCoop
                 var score = UnityEngine.Object.FindFirstObjectByType<FacilityScoreboard>();
                 if (!score) return;
                 if (scoreboardAt == 0) scoreboardAt = now + 2000;
-                if (now < scoreboardAt) return;
+                if (now < (Rest != null ? scoreboardAt - 1000 : scoreboardAt)) return;
+                if (Rest != null && !Rest(score, now)) return;
                 exitedScore = true;
                 if (network.Extracted)
                 {
@@ -705,6 +707,8 @@ namespace RetubedCoop
         internal Func<long,bool> HoldTravel;
         // Keeps the party at the scoreboard until this returns true.
         internal Func<FacilityScoreboard,long,bool> Rest;
+        // Right before the game adds up the score of the last level.
+        internal Action Ends;
 
         public bool Wait(PoseSession session, bool guest, long now, Action leave)
         {

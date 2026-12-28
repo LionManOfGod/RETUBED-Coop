@@ -139,11 +139,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.43.0 uses network protocol 99.
+Version 0.44.0 uses network protocol 104.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.43.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.44.0. They still need checking on two headset PCs.
 
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
@@ -163,7 +163,7 @@ These came with versions 0.8.0 to 0.43.0. They still need checking on two headse
   shoots a moving enemy, the shot counts for where the guest saw it, up to half a second back.
 - **Shared upgrades** — Everybody plays with the best level that anyone in the room has of each base upgrade. Each save
   keeps its own levels. In a raid the machines go by the best recycler upgrade in your own squad. When the others leave, items on stash pages you do not own can still be taken out.
-- **Countdown** — When the host starts a level from the Hub, everybody sees 10 seconds count down first.
+- **Countdown** — When the host starts a level from the Hub, everybody sees 10 seconds count down first. Everybody starts with full health.
 - **No pausing** — In a room, the menu opens while the game keeps running, and you keep
   what you hold. Free a hand to point at the menu.
 - **Letting go** — A guest's gun, magazine, attachment or melee weapon falls and spins as
@@ -171,8 +171,10 @@ These came with versions 0.8.0 to 0.43.0. They still need checking on two headse
 - **Fighting** — A guest's punches and melee weapons hit enemies, and leaning on an enemy
   pushes it.
 - **Between levels** — Everybody stays at the scoreboard until the host presses **Continue**, which counts
-  down from 10 for all of you. Walk around, talk and read everybody's scoreboard. Anyone can save and
-  leave there while the others go on. If the host leaves, a guest can continue alone. The final scoreboard still moves on by itself.
+  down from 5 for all of you. Walk around, talk and read everybody's scoreboard. Anyone can save and
+  leave there while the others go on. If the host leaves, a guest can continue alone. The scoreboard at the end of a
+  run or raid works the same way: **Continue** takes everybody to the Hub, **Save and quit** goes to the menu.
+  Everybody has their own kills and damage on it.
 - **Bodies** — Players bump into each other. A downed player sees their own body on the ground.
 - **Carrying and waking** — Grab a downed teammate as you would an enemy, with one hand or both, to drag, lift or throw them. Blunt hits wake
   them: a few swings with a hammer or a gun, or more with your fists. Blades do not help.
@@ -215,7 +217,7 @@ These came with versions 0.8.0 to 0.43.0. They still need checking on two headse
   to the other player's items.
 - **Shared guns** — You can both hold one gun and work its slide, magazine and grips. Both of
   you steer the aim. Grab the spot your friend holds, or pull hard, and they lose their grip.
-- **Distant gunfire** (off at first) — Turn it on in the options, on the **Co-op** page. Then shots, turrets and explosions fade and get dull behind walls, and carry much farther than in the game:
+- **Distant gunfire** — Shots, turrets and explosions fade and get dull behind walls, and carry much farther than in the game:
   rifles, shotguns and explosions to 700 m, pistols and submachine guns to 350 m, turrets to 250 m, pocket pistols and .22s
   to 150 m, silenced guns to 60 m. At the end they are only just there. What nobody can hear is not played or sent.
   It works alone too.
@@ -235,7 +237,7 @@ These came with versions 0.8.0 to 0.43.0. They still need checking on two headse
 - **Melee between players** — Punches, blades and blows with a gun hurt the other player.
   The harder the blow, the more it hurts. A stab hurts most. Turn off **Melee hurts you** in the options to stop it.
 - **Options** — ConfiguR, the game's options screen, has a **Co-op** page for melee damage,
-  knockback, the comfort vignette, clothes, distant gunfire, bot squads and the microphone. Each player sets their own.
+  knockback, the comfort vignette, clothes, bot squads and the microphone. Each player sets their own.
 - **Packs** — A guest can grab a dropped pack by any part of it. A guest can also pull a pack or
   hat off an enemy where the game allows that.
 - **Base upgrades** — A guest gets the host's recycler efficiency and shop discount. If the host's
@@ -1404,7 +1406,7 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
   - *Wardens*: three. Slow, quiet, short aimed bursts. They guard a place, and hunt whoever they spot.
   - *Breakers*: three. Straight through the door together. They run toward gunfire up to 85 m away.
   - *Magpies*: two. Nervous, and hard to pin down. They steal valuables and leave with them. Kill them and they drop it all.
-  - *Berserker*, with the Stalker: brass knuckles, helmet, face shield and a vest that stops pistol rounds. Charges at 10 m/s and punches as he runs, 25 damage a blow, and throws you back. The first blow of a charge does 40 and throws you farther. When one of his friends dies or he loses a third of his health, there is a 50% chance that he screams, waits a second and flies at you head first at 22 m/s, wherever you are. Where the air between you is open, he climbs and dives at you from above. That does 80 damage. Leg shots break the charge. Step aside at a wall and he runs into it, which dazes him for 2 seconds. Nothing dazes him longer than that.
+  - *Berserker*, with the Stalker: brass knuckles, helmet, face shield and a vest that stops pistol rounds. Comes after you on foot and punches, 25 damage a blow, and throws you back. When nothing is between you in a straight line he plants his feet for a moment and charges at 10 m/s, for 40 damage. He can hardly turn, so step aside. The next charge is at least 6 seconds away. When one of his friends dies or he loses a third of his health, there is a 50% chance that he screams, waits a second and flies at you head first at 22 m/s, if there is a straight way through the air. He can hardly change his course, and whoever steps aside lets him fly into the wall. Where the air between you is open, he climbs and dives at you from above. That does 80 damage. Leg shots break the charge. Step aside at a wall and he runs into it, which dazes him for 2 seconds. Nothing dazes him longer than that.
   - *Sniper*, with the Stalker: an M24 from far away. A red laser warns about a second before each shot.
   - *Stalker*: Follows whoever is alone or badly hurt, out of sight, strikes from behind, and runs when you look at it, shooting back as it goes.
     Its steps and the doors it opens make no sound.

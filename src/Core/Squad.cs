@@ -234,6 +234,19 @@ namespace RetubedCoop
             return true;
         }
 
+        // Out of the Hub everybody starts whole. From level to level health stays what it was.
+        internal void FullHealth()
+        {
+            if (Wiped) return;
+            foreach (var m in members.Values)
+            {
+                if (!m.Connected || m.Phase > Life.Down || m.Phase == Life.Standing && m.Health == m.Maximum) continue;
+                if (m.Phase == Life.Down) m.Revive();
+                m.Health = m.Maximum;
+                m.State = new HealthSnapshot(++m.Revision, m.Health);
+            }
+        }
+
         // Every hand that holds on to a downed player.
         internal IEnumerable<(ulong By, Side Side, TrackedPose Hand, bool Strong)> Holders(ulong id, long now)
         {

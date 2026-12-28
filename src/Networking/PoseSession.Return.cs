@@ -20,6 +20,7 @@ namespace RetubedCoop
         private bool EndRun(long now, bool extracted)
         {
             if (host != null || !Playing || Returning) return false;
+            foreach (ulong id in party.Keys) TellTally(id);
             BeginReturn(raidKey != Guid.Empty && Raid ? raidKey : Guid.NewGuid(), now, extracted);
             TickReturn(now);
             return true;
@@ -39,6 +40,10 @@ namespace RetubedCoop
             nextReturn = 0;
             exitUntil = 0;
             pending.Clear();
+            ResetRest();
+            finals.Clear();
+            foreach (var member in party) finals[member.Key] = member.Value;
+            foreach (var member in released) finals[member.Key] = member.Value.To;
         }
 
         public bool CanReopenHub(long now) => Returning &&

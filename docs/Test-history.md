@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.44.0, protocol 104 (2026-12-27)
+
+- Two desktop games, headset at 1.83 m, one raid. Host at 60 and guest at 50 health in the Hub, both full at the start. The guest got a kill and died, waited at the last scoreboard, and the host got out and joined them there. Each saw the other and the other's board, with the guest's kill on it, counted down from 5, and they met in the Hub.
+- The Berserker alone on Stilts: a charge over 12 m hit a player who stood still, one over 17 m missed a player who stepped 1.8 m aside and ended at a wall. The same for flights over 11 m and 16 m. A climb of 5.5 m and a dive.
+- Code tests: the last scoreboard with three players, one of them leaving, scores, the countdown and voice levels.
+- Not run: Save and quit from the last scoreboard in the game, the end of a normal run, a dedicated server at the last scoreboard, how loud the voices are to the ear, the guide's hurt lines, the loot fix with something really picked up.
+
 ## 0.43.0, protocol 103 (2026-12-27)
 
 - In the Bosses mod alone, headset at 1.83 m. With stand-in recordings: the charge-up and the flight lines played, a 26 second line stopped at the hit after 8.8 seconds, one impact sound a hit.

@@ -47,14 +47,17 @@ namespace RetubedCoop
         public float Gain { get => gain; set => gain = value; }
         // Microphones record speech far quieter than the game's own sounds.
         public const float Boost = 2;
-        // Straight up to here. Louder peaks are rounded off below full instead of cut.
-        private const float Knee = .6f;
-        private static float Soft(float sample)
+        // On top of that, in the game's mixer, which has room above full.
+        public const float Mixed = 3;
+        // Louder than this, the voice is turned down for a moment. That stays clean, and nobody hurts an ear.
+        private const float Ceiling = .6f;
+        private static readonly float release = (float)Math.Exp(-1 / (VoicePacket.Rate * .08));
+        private float held = 1;
+        private float Hold(float sample)
         {
-            float size = Math.Abs(sample);
-            if (size <= Knee) return sample;
-            float over = (size - Knee) / (1 - Knee);
-            return Math.Sign(sample) * (Knee + (1 - Knee) * over / (1 + over));
+            float size = Math.Abs(sample), need = size > Ceiling ? Ceiling / size : 1;
+            held = Math.Min(need, 1 - (1 - held) * release);
+            return sample * held;
         }
         // Loudness of the newest decoded frame, before the gain.
         public float Level { get; private set; }
@@ -167,7 +170,7 @@ namespace RetubedCoop
                 queued -= n;
                 Array.Clear(output, n, output.Length - n);
                 if (gain != 1)
-                    for (int i = 0; i < n; i++) output[i] = gain > 1 ? Soft(output[i] * gain) : output[i] * gain;
+                    for (int i = 0; i < n; i++) output[i] = gain > 1 ? Hold(output[i] * gain) : output[i] * gain;
             }
         }
     }

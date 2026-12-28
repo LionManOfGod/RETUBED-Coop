@@ -60,6 +60,10 @@ namespace RetubedCoop
                     if (raidAt == 0) raidAt = now + 14000;
                     if (now < raidAt) return;
                     raidAt = now + 60000;
+                    // Everybody goes in with full health, however hurt they were in the Hub.
+                    local.Damage(local.Maximum * .4f);
+                    foreach (var target in targets.Values) target.Member.Damage(target.Member.Maximum * .5f);
+                    Debug.Log($"[Raid] In the Hub: {local.Health} and {string.Join(" ", targets.Values.Select(t => t.Member.Health))} health.");
                     int? seed = int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RAID_SEED"), out int wanted) ? wanted : (int?)null;
                     RaidNeed(campaign.LaunchRaid(PoseSession.RaidSquads.Alone, seed), "it did not start");
                     return;
@@ -76,10 +80,12 @@ namespace RetubedCoop
                 raidStep = 1;
                 raidAt = now + 1500;
                 if (guest) return;
+                RaidNeed(local.Health == local.Maximum && targets.Values.All(t => t.Member.Health == t.Member.Maximum), $"not everybody is healthy: {local.Health} and {string.Join(" ", targets.Values.Select(t => t.Member.Health))}");
+                RaidPass("starts with full health for everybody");
                 Ammo();
                 Debug.Log($"[Raid] Trial: {Singleton<AIManager>.I.sosigs.Count(s => s && s.isActiveAndEnabled)} enemies awake, {raid.Sleeping} things asleep, {shared.Count} shared items, {campaign.Doors.Count} doors.");
                 RaidMode.UnlockMs = 15000;
-                local.Damage(local.Health - local.Maximum * .3f);
+                local.Damage(local.Health - local.Maximum * .1f); // Healing stops at 20%.
                 raidHealth = local.Health;
                 var victim = targets[other.Key];
                 victim.RecordHit(player.AIEntity, victim.Member.Maximum * .02f);
@@ -126,6 +132,14 @@ namespace RetubedCoop
                 float gained = local.Health - raidHealth;
                 RaidNeed(gained > local.Maximum * .015f && gained < local.Maximum * .09f, $"healed {gained} of {local.Maximum}");
                 RaidPass($"heals slowly: {gained / local.Maximum:P1} in about five seconds");
+                // One enemy falls to the guest, as the game sees it.
+                var source = player.GetDamageSource();
+                source.entity = targets.First().Value.Id;
+                var fallen = Singleton<AIManager>.I.sosigs.First(s => s && s.body && !s.body.Dead && RaidBots.Of(s) == null && s.profile && !s.profile.IsCivilian);
+                fallen.body.Die(new Footlong.Damage.DamageSummary { source = source, amount = 10 });
+                var tally = session.TallyOf(targets.First().Key);
+                RaidNeed(tally.Kills == 1 && tally.Points == fallen.profile.killPoints, $"the guest's kill does not count: {tally.Kills} {tally.Points}");
+                RaidPass($"counts the guest's kill, {tally.Points} points");
                 raidStep = 2;
                 raidAt = now + 2000;
                 if (raidTrial == "death")

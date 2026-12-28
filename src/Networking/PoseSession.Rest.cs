@@ -10,7 +10,7 @@ namespace RetubedCoop
     public sealed partial class PoseSession
     {
         internal enum RestStep : uint { Wait, Count, Go }
-        internal const int RestCountMs = 10000;
+        internal const int RestCountMs = 5000;
         private const int RestSize = 44, BoardHeader = 48, BoardPart = 1000, MaxBoardParts = 12;
         private const long HostRestSilenceMs = 20000;
         internal bool Resting { get; private set; }
@@ -21,6 +21,7 @@ namespace RetubedCoop
         // Called on every frame while this player is at the scoreboard.
         internal void KeepResting(long now)
         {
+            if (Returning) { KeepFinal(now); return; }
             if (!CampaignSeed.HasValue || Playing || TravelFailed || Returning) return;
             if (!Resting) restHeard = now;
             Resting = true;
@@ -32,7 +33,7 @@ namespace RetubedCoop
         internal void StartCountdown(long now)
         {
             if (host != null || Rest != RestStep.Wait) return;
-            Rest = party.Count == 0 ? RestStep.Go : RestStep.Count;
+            Rest = (Returning ? tracks.Count : party.Count) == 0 ? RestStep.Go : RestStep.Count;
             countUntil = now + RestCountMs;
             nextRest = 0;
         }
@@ -40,10 +41,39 @@ namespace RetubedCoop
         internal int CountdownLeft(long now) => Rest == RestStep.Count ? (int)Math.Min(RestCountMs / 1000, Math.Max(1, (countUntil - now + 999) / 1000)) : 0;
         internal bool HostGone(long now) => host != null && Resting && now - restHeard > HostRestSilenceMs;
 
-        internal void FinishResting()
+        internal void FinishResting(long now)
         {
             if (!Resting) return;
             Resting = false;
+            returnDeadline = now + 30000;
+            tracks.Clear();
+            looks.Clear();
+            routes.Clear();
+            inactive.Clear();
+            repeats.Clear();
+            boards.Clear();
+            ownBoard = null;
+            localFrame = default;
+        }
+
+        // The last scoreboard of a run. Whoever left a raid early is here before the host.
+        private readonly Dictionary<ulong, IPEndPoint> finals = new Dictionary<ulong, IPEndPoint>();
+        // A guest: the host is at this scoreboard too, and decides when everybody goes on.
+        internal bool HostRests { get; private set; }
+
+        private void KeepFinal(long now)
+        {
+            if (!Resting)
+            {
+                FinalCleanup();
+                restHeard = now;
+                Resting = true;
+            }
+            returnDeadline = now + 30000;
+        }
+
+        private void FinalCleanup()
+        {
             tracks.Clear();
             looks.Clear();
             routes.Clear();
@@ -56,6 +86,7 @@ namespace RetubedCoop
 
         private void ResetRest()
         {
+            HostRests = false;
             Resting = false;
             Rest = RestStep.Wait;
             countUntil = nextRest = nextBoard = 0;
@@ -73,17 +104,17 @@ namespace RetubedCoop
 
         private void TickRest(long now)
         {
-            if (!CampaignSeed.HasValue || Playing || Returning || TravelFailed) return;
+            if (!CampaignSeed.HasValue || Playing || TravelFailed || Returning && !Resting && Rest != RestStep.Go) return;
             if (Rest == RestStep.Count && now >= countUntil && host == null) { Rest = RestStep.Go; nextRest = 0; }
             // The host says so until everybody has arrived, also from the loading screen.
-            if (host == null && StageNumber > 0 && now >= nextRest)
+            if (host == null && (StageNumber > 0 || Returning) && now >= nextRest)
             {
                 nextRest = now + 200;
-                PosePacket.WriteHeader(restPacket, session, hub, 91, LocalId);
+                PosePacket.WriteHeader(restPacket, session, Returning ? room : hub, 91, LocalId);
                 PosePacket.Write(restPacket, 32, (uint)Rest);
                 PosePacket.Write(restPacket, 36, Rest == RestStep.Count ? (uint)Math.Max(0, countUntil - now) : 0);
                 PosePacket.Write(restPacket, 40, (uint)StageNumber);
-                foreach (var member in party.Values) Send(restPacket, member, RestSize);
+                foreach (var member in Returning ? finals.Values : party.Values) Send(restPacket, member, RestSize);
             }
             if (!Resting || now < nextBoard || tracks.Count == 0) return;
             nextBoard = now + 1000;
@@ -95,12 +126,13 @@ namespace RetubedCoop
 
         private bool ReceiveRest(int length, long now)
         {
-            if (host == null || !CampaignSeed.HasValue || Playing || Returning ||
-                !PosePacket.ReadHeader(incoming, length, session, hub, 91, RestSize, out ulong id) || id != leader ||
+            if (host == null || !CampaignSeed.HasValue || Playing ||
+                !PosePacket.ReadHeader(incoming, length, session, Returning ? room : hub, 91, RestSize, out ulong id) || id != leader ||
                 PosePacket.Read(incoming, 40) != StageNumber) return false;
             uint step = PosePacket.Read(incoming, 32), left = PosePacket.Read(incoming, 36);
             if (step > (uint)RestStep.Go || left > RestCountMs) return false;
             restHeard = now;
+            HostRests = true;
             if (step < (uint)Rest) return true;
             Rest = (RestStep)step;
             if (Rest == RestStep.Count) countUntil = now + left;
@@ -112,8 +144,9 @@ namespace RetubedCoop
         {
             if (!Resting || !PosePacket.ReadHeader(incoming, length, session, room, 22, 32, out var id)) return false;
             if (host != null) { if (id != leader) return false; restHeard = long.MinValue / 2; return true; }
-            if (!party.TryGetValue(id, out var endpoint) || !endpoint.Equals(source)) return false;
+            if (!(Returning ? finals : party).TryGetValue(id, out var endpoint) || !endpoint.Equals(source)) return false;
             party.Remove(id);
+            finals.Remove(id);
             tracks.Remove(id);
             routes.Remove(id);
             looks.Remove(id);

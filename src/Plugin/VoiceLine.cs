@@ -100,7 +100,7 @@ namespace RetubedCoop
 
         internal int Position => channel.getPosition(out uint at, TIMEUNIT.PCM) == RESULT.OK ? (int)at : 0;
 
-        internal void Place(Vector3 at, float loud)
+        internal void Place(Vector3 at, float loud, float louder)
         {
             // Too faint to hear costs nothing.
             bool rest = loud < ProximityVoice.Unheard;
@@ -109,7 +109,7 @@ namespace RetubedCoop
             var place = at.ToFMODVector();
             var still = new VECTOR();
             channel.set3DAttributes(ref place, ref still);
-            channel.setVolume(loud);
+            channel.setVolume(loud * louder);
         }
         internal bool Resting => paused;
 

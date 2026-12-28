@@ -183,7 +183,7 @@ namespace RetubedCoop
                     continue;
                 }
                 var stream = pair.Value.Stream;
-                stream.Gain = session.VoiceGain(pair.Key) * VoiceStream.Boost;
+                stream.Gain = session.VoiceGain(pair.Key) * VoiceStream.Boost * (pair.Value.Mixed ? 1 : VoiceStream.Mixed);
                 stream.Update(now);
                 pair.Value.Hear(head.position, now);
                 if (trial && !audible && !passed)

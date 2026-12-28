@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
-using BepInEx.Configuration;
 using Footlong;
 using FMODUnity;
 using HarmonyLib;
@@ -17,7 +16,6 @@ namespace RetubedCoop
     internal static class GunSound
     {
         internal enum Kind { Rifle, Shotgun, Pistol, Small, Launcher, Turret, Blast, QuietRifle, QuietShotgun, QuietPistol }
-        internal static ConfigEntry<bool> Far;
         // Closer than this, and in plain sight, a gun has its own sound.
         private const float Beside = 12, Own = 2.5f, Plain = 40;
         // For trials.
@@ -47,7 +45,7 @@ namespace RetubedCoop
         {
             Asked = __0;
             AskedHow = __1;
-            if (!Far.Value || __1 == null || __0.IsNull || !Singleton<Player>.I || !Singleton<Player>.I.Head) return true;
+            if (__1 == null || __0.IsNull || !Singleton<Player>.I || !Singleton<Player>.I.Head) return true;
             // A sound must never break what made it.
             try
             {

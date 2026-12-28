@@ -6,7 +6,7 @@ namespace RetubedCoop
     {
         public const int Rate = 16000, Samples = 320, Milliseconds = 20;
         public const int Payload = 60, Offset = 40, Size = Offset + Payload;
-        private const float Full = 4, Afar = 700, Faintest = .01f / VoiceStream.Boost;
+        private const float Full = 4, Afar = 700, Faintest = .01f / (VoiceStream.Boost * VoiceStream.Mixed);
 
         // Voices reach everybody in the room. Loudness makes the far ones faint.
         public static bool Audible(TrackedPose a, TrackedPose b) => a.IsValid && b.IsValid;

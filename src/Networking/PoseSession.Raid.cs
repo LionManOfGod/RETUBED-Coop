@@ -170,6 +170,7 @@ namespace RetubedCoop
         internal bool ReleaseRaider(ulong id, bool extracted, long now)
         {
             if (host != null || !Raid || !Playing || id == LocalId || !party.TryGetValue(id, out var endpoint)) return false;
+            TellTally(id);
             marks[id] = extracted ? RaidMark.Extracted : RaidMark.Dead;
             released[id] = new Release { To = routes.TryGetValue(id, out var route) ? route : endpoint, Extracted = extracted, Until = now + 15000 };
             RecallPlayer(id);
