@@ -13,7 +13,7 @@ The rule: a mod keeps players apart only when their games would really show diff
 | F45-Redux | Everybody, and each needs their own H3VR for it | Shared from 0.40.3. Pots, standees and cans break for everybody, and the guns on the tables come from the host. Two players on the Friendly 45 Range pass their test. Dents and paint on the steel targets are each player's own |
 | DoomTubed | Only who wants it | One player only: monsters and doors are not shared. From 0.40.3 a room says so instead of taking everybody along. Code read, not tried in the game (no Doom WAD here) |
 
-Everybody still needs the same Multiplayer version and the same RETUBED version. From 0.40.0 the message says which of the two differs.
+Everybody needs the same game version. From 0.49.3 two versions of Multiplayer can play together as long as their protocol and the number `Together` in `RoomBrowser.cs` are the same. The message says which of the two differs.
 
 # Guns and gear between players
 

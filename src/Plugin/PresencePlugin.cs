@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.49.2")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.49.3")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -421,9 +421,9 @@ namespace RetubedCoop
         {
             // The halves are apart so that a refusal can say which one differs.
             // The game by the version it shows. Never by the ID of its file: RETUBED compiles the game on each PC, and the ID
-            // depends on the .NET there. This mod's own file is the same one for everybody.
+            // depends on the .NET there. This mod by what it can play with, so that a small update keeps nobody out.
             string game = Application.unityVersion + "/" + Application.version;
-            string identity = "Hub-v6/" + typeof(PresencePlugin).Assembly.ManifestModule.ModuleVersionId;
+            string identity = "Hub-v7/" + PosePacket.Version + "/" + RoomBrowser.Together;
             if (CampaignTravel.ShuffleAssembly is System.Reflection.Assembly shuffle)
                 identity += "/Shuffle/" + shuffle.ManifestModule.ModuleVersionId;
             if (menuShops) identity += "/HostShops";
@@ -431,7 +431,7 @@ namespace RetubedCoop
             if (saidBuild == build) return build;
             saidBuild = build;
             var head = Singleton<Player>.I;
-            Debug.Log($"[Room] Game {Application.version}, Unity {Application.unityVersion}, room version {build:X8}. This PC's game file is {typeof(Player).Assembly.ManifestModule.ModuleVersionId}." +
+            Debug.Log($"[Room] Multiplayer {Info.Metadata.Version}, protocol {PosePacket.Version}.{RoomBrowser.Together}. Game {Application.version}, Unity {Application.unityVersion}, room version {build:X8}. This PC's game file is {typeof(Player).Assembly.ManifestModule.ModuleVersionId}." +
                 (ownTrial != null && head && head.Head && head.Playspace ? $" Headset {head.Head.position.y - head.Playspace.position.y:F2} m up." : ""));
             return build;
         }

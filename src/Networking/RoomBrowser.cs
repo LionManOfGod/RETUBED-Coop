@@ -97,6 +97,11 @@ namespace RetubedCoop
             Rooms.RemoveAll(r => now - r.Seen > 3 * interval + 500);
         }
 
+        // Versions of this mod with the same number here and the same protocol can play together. Raise it when they cannot
+        // although no packet changed: maps, loot or squads that every PC works out by itself, or what is written into a
+        // word channel. The release script asks each time.
+        internal const int Together = 1;
+
         // The mod in the lower half, the game in the upper one.
         internal static uint Build(string mod, string game)
         {

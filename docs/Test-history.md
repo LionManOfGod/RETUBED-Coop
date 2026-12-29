@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.49.3, protocol 108.1 (2026-12-29)
+
+- Rooms compare the protocol and `RoomBrowser.Together`, not the build of this mod.
+- Two desktop games over the room list, headset at 1.83 m, the host on 0.49.3 and the guest on another build that calls itself 0.49.99. The guest joined, left and joined again, and all rewards were right (93 s). The builds differed only in their version number.
+- Not run: a level or raid between two builds, and two builds over Epic.
+
 ## 0.49.2, protocol 108 (2026-12-29)
 
 - Players reported "Other RETUBED version" between equal versions (issues 1 to 4). The mod compared the module ID of `Footlong.dll`. RETUBED compiles that file on each PC. Compiling the same sources again on this PC gave the same code and another ID, because the debug file records the .NET that ran the compiler.

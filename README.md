@@ -133,18 +133,18 @@ without typing the code. This protection has not had an outside security review.
 
 **Updating from RETUBED Co-op 0.3.2 or older.** Remove the old mod in the
 launcher first. The mod has a new name and ID, and it will not load beside the
-old one. Your saves and co-op progress stay where they are. Everyone needs the same version.
+old one. Your saves and co-op progress stay where they are.
 
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
-offers new versions from this GitHub page. Update every PC before you play together, because only
-the same version of this mod and Facility Shuffle can connect.
+offers new versions from this GitHub page. From 0.49.3, small updates still play together with the version before.
+When two versions cannot, the room list says so, and both PCs need the newest one.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.49.2 uses network protocol 108.
+Version 0.49.3 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.49.2. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.49.3. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -753,7 +753,7 @@ Objectives, extraction and later levels can diverge.
 
 ### Picking things up
 
-This works in the Hub and in facilities. Everybody needs the same version.
+This works in the Hub and in facilities. Everybody needs a version that can play together.
 
 Everything you can carry works for a guest as it does solo: loot, guns,
 magazines, accessories, packs, coins, capsules, grenades, bought boxes and
