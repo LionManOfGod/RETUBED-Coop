@@ -315,7 +315,7 @@ foreach ($run in $runs) {
         # The game lists an enemy that it does not have.
         if ($stack -match 'Parameter name: profile' -and $stack -match 'Footlong\.SosigSpawner\.SpawnAsync') { $native++; continue }
         # Who leaves a level at once is still in its first room, which waits for them to walk out.
-        if ($Raid -in 'homes','server','servermods','modes','besthost','besthostfail','takeover' -and $stack -match 'Footlong\.FacilitySpawnRoom\.WaitAndGiveEquipment') { $native++; continue }
+        if ($Raid -in 'homes','server','servermods','modes','besthost','besthostfail','takeover','trioraid' -and $stack -match 'Footlong\.FacilitySpawnRoom\.WaitAndGiveEquipment') { $native++; continue }
         # The game destroys the old hands before it drops what they hold.
         if (($Real -or $Travel -or $Late) -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
         # The same, when the old level's item goes before the hand lets go of it.

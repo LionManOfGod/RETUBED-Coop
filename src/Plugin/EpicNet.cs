@@ -313,7 +313,8 @@ namespace RetubedCoop
                 owner = me;
                 socket = new SocketId { SocketName = wire };
                 Hide(listed);
-                var values = new Dictionary<string, AttributeDataValue> { ["code"] = Lookup.ToString(), ["build"] = build.ToString(), ["wire"] = wire, ["open"] = ownOpen = strangers ? MatchOpen : listed ? "1" : friends != null ? "2" : "0" };
+                var values = new Dictionary<string, AttributeDataValue> { ["code"] = Lookup.ToString(), ["build"] = build.ToString(), ["version"] = RoomBrowser.OwnVersion, ["wire"] = wire, ["open"] = ownOpen = strangers ? MatchOpen : listed ? "1" : friends != null ? "2" : "0" };
+                if (RoomAbout.Clean(RoomBrowser.OwnAbout) is var about && about != "") values["about"] = about;
                 if (friends != null) values["friend"] = friends;
                 if (listed || friends != null)
                 {
@@ -458,7 +459,7 @@ namespace RetubedCoop
             return (new RoomBrowser.Room
             {
                 Address = AddressOf(info.Value.LobbyOwnerUserId), Lobby = info.Value.LobbyId, Name = title == "" ? "A player's room" : PlayerName.Clean(Text("place")).StartsWith("Server") ? title : title + "'s room",
-                Place = PlayerName.Clean(Text("place")), Selector = selector, Open = Text("open") == "1", Modded = Text("mods") == "1", Friend = Text("open") == "2" && Friendship.Hosts(Text("friend")), Players = Math.Max(1, Math.Min(Members, here)), Compatible = theirs == build, Theirs = theirs, Other = theirs == build ? null : RoomBrowser.Differs(build, theirs, false)
+                Place = PlayerName.Clean(Text("place")), Version = RoomBrowser.Clean(Text("version")), About = RoomAbout.Clean(Text("about")), Selector = selector, Open = Text("open") == "1", Modded = Text("mods") == "1", Friend = Text("open") == "2" && Friendship.Hosts(Text("friend")), Players = Math.Max(1, Math.Min(Members, here)), Compatible = theirs == build, Theirs = theirs, Other = theirs == build ? null : RoomBrowser.Differs(build, theirs, false)
             }, wire);
         }
 
@@ -518,6 +519,7 @@ namespace RetubedCoop
             Listed = hidden = hidden || room.Open;
             FriendsOnly = room.Friend;
             Selector = room.Selector;
+            RoomBrowser.OwnAbout = room.About;
             Hide(hidden);
             var join = new JoinLobbyByIdOptions { LobbyId = room.Lobby, LocalUserId = me, PresenceEnabled = false };
             lobbies.JoinLobbyById(ref join, null, (ref JoinLobbyByIdCallbackInfo info) =>

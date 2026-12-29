@@ -23,7 +23,8 @@ namespace RetubedCoop
                 return;
             }
             if (!session.Playing || session.Tracks.Count != 2) return;
-            trioStarted = true;
+            // Nobody presses anything on the Hub's screen from here on: the mod brings them together by itself.
+            trioStarted = homeLeft = true;
             StartCoroutine(Guarded(Nested(TrioRaid())));
         }
 
@@ -89,6 +90,8 @@ namespace RetubedCoop
         {
             yield return Until(() => session != null && !session.CampaignSeed.HasValue, "it is not back in the Hub", 150);
             RaidPass("died and is in the Hub while the others play");
+            yield return Until(() => session != null && hop == null && InHub && gathered && !guest, "did not open the Hub for the others", 60);
+            RaidPass("opened the Hub for the others");
             // Longer than the shops' own patience.
             yield return Rest(35);
             RaidNeed(session != null && session.Tracks.Count == 0, "it no longer waits for the raid");

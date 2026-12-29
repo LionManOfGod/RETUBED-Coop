@@ -70,10 +70,79 @@ namespace RetubedCoop
         private static readonly int[] NameKeys = { HubStation.Name, HubStation.ClearName, HubStation.KeyFor('A'), HubStation.KeyFor('L'), HubStation.KeyFor('Z'),
             HubStation.DeleteKey, HubStation.SpaceKey, HubStation.KeyFor('7'), HubStation.SaveName };
 
+        private const string TrialAbout = "New players welcome, we share guns!";
+        private int aboutKey, listStep;
+        private void Photo(string name) => StashPanel.Capture(station.Panel.position - station.Panel.forward * .78f, station.Panel, name, sharp: 2);
+
+        // The description, letter by letter.
+        private int TrialDescribe()
+        {
+            Config.SaveOnConfigSet = false;
+            if (aboutKey == 0) { aboutKey++; return HubStation.ClearName; }
+            if (aboutKey == 1) { aboutKey++; Photo("describe-empty.png"); }
+            int at = aboutKey - 2;
+            if (at < TrialAbout.Length)
+            {
+                char c = TrialAbout[at];
+                aboutKey++;
+                if (c == '!' && !trialShift) { trialShift = true; aboutKey--; return HubStation.ShiftKey; }
+                return c == ' ' ? HubStation.SpaceKey : HubStation.KeyFor(c == ',' ? '-' : c == '!' ? '_' : char.ToUpperInvariant(c));
+            }
+            Photo("describe.png");
+            return HubStation.SaveName;
+        }
+        private bool trialShift, roomShown;
+
+        // Pictures of a full list and a room's page, then the real room.
+        private int TrialList()
+        {
+            switch (listStep++)
+            {
+                case 0:
+                    TrialRooms = new System.Collections.Generic.List<RoomBrowser.Room>
+                    {
+                        new RoomBrowser.Room { Lobby = "a", Name = "Lion's room", Players = 3, Compatible = true, Place = "In the Hub", Friend = true, Version = RoomBrowser.OwnVersion, About = "Chill raids tonight. Beginners are welcome, we share guns and ammo. Mics on please, and wait for everybody at the lever before you pull it." },
+                        new RoomBrowser.Room { Lobby = "b", Name = "Moose's room", Players = 7, Compatible = true, Place = "In a raid", Version = RoomBrowser.OwnVersion, About = "Raid night! Squads of three." },
+                        new RoomBrowser.Room { Lobby = "c", Name = "Night Shift", Players = 2, Compatible = true, Place = "Server in Hub", Modded = true },
+                        new RoomBrowser.Room { Lobby = "d", Name = "Sam's room", Players = 1, Compatible = false, Other = "Other Multiplayer version", Version = "0.52.0", About = "Campaign from level 1, slow and careful." }
+                    };
+                    return -1;
+                case 2: Photo("list.png"); return HubStation.FirstRoom;
+                case 4:
+                    if (station.Opened?.Lobby != "a") throw new InvalidOperationException("The room's page did not open.");
+                    Photo("details.png");
+                    return HubStation.RoomClose;
+                case 6:
+                    if (station.Opened != null) throw new InvalidOperationException("The X did not go back.");
+                    return HubStation.FirstRoom + 3;
+                case 8:
+                    Photo("details-other.png");
+                    return HubStation.RoomJoin; // Must do nothing.
+                case 10:
+                    if (station.Opened?.Lobby != "d" || discovery != null) throw new InvalidOperationException("Joined a room of another version.");
+                    TrialRooms = null;
+                    return HubStation.RoomClose;
+                case 30: return HubStation.FirstRoom;
+                case 32:
+                    Photo("details-real.png");
+                    string said = station.Opened?.About, expected = TrialHostOlder ? "" : TrialAbout;
+                    if (said != expected) throw new InvalidOperationException($"The room says '{said}', not '{expected}'.");
+                    Debug.Log($"[OwnTrial] PASS {ownTrial} reads the description, {station.Opened.Runs}");
+                    listStep = 40;
+                    return HubStation.RoomJoin;
+                case 40: return HubStation.FirstRoom; // Joining again.
+                case 42: listStep = 40; return HubStation.RoomJoin;
+                default: return -1;
+            }
+        }
+        private static bool TrialHostOlder => Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OLD_HOST") == "1";
+
         private int OwnTrialPress(long now)
         {
+            if (station.Describing) { if (now < ownAt) return -1; ownAt = now + 60; return TrialDescribe(); }
             if (LateTrial) return LatePress(now);
-            if (EpicTrial) return EpicPress(now);
+            if (EpicTrial) return station.Opened != null ? HubStation.RoomJoin : EpicPress(now);
+            if (session != null && ownTrial == "guest" && arrived && privateRoom != null && !roomShown) { roomShown = true; Photo("in-room.png"); }
             if (homeLeft || ServerTrial && ownTrial == "host") return -1;
             if (session != null || discovery != null || now < 2000) return ownStep == 3 && session != null ? HubStation.Disconnect : -1;
             if (NetworkTrial && privateRoom == null)
@@ -137,11 +206,12 @@ namespace RetubedCoop
             if (privateRoom != null)
             {
                 if (!station.RoomPage) return HubStation.Join;
-                if (station.RoomAt(HubStation.FirstRoom)?.Compatible != true) return -1;
+                if (station.Opened == null && station.RoomAt(HubStation.FirstRoom)?.Compatible != true) return -1;
                 if (!ownSeen) { ownSeen = true; return -1; } // Let the row draw first.
-                StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.15f, station.Panel, "rooms.png");
-                Debug.Log($"[OwnTrial] PASS {ownTrial} sees an open room: {station.RoomAt(HubStation.FirstRoom).Players} of 4");
-                return HubStation.FirstRoom;
+                int next = TrialList();
+                if (listStep == 1) StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.15f, station.Panel, "rooms.png");
+                if (listStep == 1) Debug.Log($"[OwnTrial] PASS {ownTrial} sees an open room: {station.RoomAt(HubStation.FirstRoom).Players} of {PoseSession.MaxPeers + 1}");
+                return next;
             }
             if (ShareQuestion(now) is int answer) return answer;
             return TrialJoin[ownKey++ % TrialJoin.Length];

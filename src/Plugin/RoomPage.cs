@@ -12,7 +12,9 @@ namespace RetubedCoop
         private const int Rows = 4;
         private readonly TMP_Text[] rows = new TMP_Text[Rows];
         private readonly RoomBrowser.Room[] shown = new RoomBrowser.Room[Rows];
-        private TMP_Text title, note, back, more, again;
+        private TMP_Text title, note, back, more, again, about, version, join;
+        // The room whose page is open.
+        private RoomBrowser.Room opened;
         private RoomBrowser.Room picked;
         private int first;
         internal IReadOnlyList<RoomBrowser.Room> Rooms;
@@ -32,18 +34,26 @@ namespace RetubedCoop
 
         internal RoomBrowser.Room Take() { var room = picked; picked = null; return room; }
 
-        private static bool Joins(RoomBrowser.Room room) => room != null && room.Compatible && room.Players <= PoseSession.MaxPeers;
+        private static string Plain(string text) => $"<noparse>{text?.Replace("<", "").Replace(">", "")}</noparse>";
 
         protected override void Fill(ReactiveButton button, TextMeshProUGUI text, Transform canvas)
         {
             title = Label(text, canvas, "Rooms", 0, 38.5f, 88, 8, 6, TextAlignmentOptions.Center);
+            version = Label(text, canvas, "v" + RoomBrowser.OwnVersion, 33, 41, 22, 5, 3.2f, TextAlignmentOptions.Right);
             note = Label(text, canvas, "", 0, 30, 88, 9, 4, TextAlignmentOptions.Center);
             for (int i = 0; i < Rows; i++)
             {
                 int row = i;
-                rows[i] = Press(button, canvas, "room" + i, 0, 19 - i * 12.5f, 86, 11.5f, () => { if (Offer == null && !Busy && Joins(shown[row])) picked = shown[row]; });
+                rows[i] = Press(button, canvas, "room" + i, 0, 19 - i * 12.5f, 86, 11.5f, () => { if (Offer == null && opened == null) opened = shown[row]; });
                 rows[i].fontSizeMax = 4.4f;
             }
+            about = Label(text, canvas, "", 0, -1, 82, 48, 5.2f, TextAlignmentOptions.TopLeft);
+            about.textWrappingMode = TextWrappingModes.Normal;
+            about.enableAutoSizing = true;
+            about.fontSizeMin = 3;
+            about.fontSizeMax = 5.2f;
+            Press(button, canvas, "close", 39, 39, 9, 8, () => opened = null).text = "X";
+            join = Press(button, canvas, "join", 0, -33, 86, 9, () => { if (Offer == null && !Busy && opened?.Joinable == true && Listed(opened) != null) picked = opened; });
             back = Press(button, canvas, "back", -29, -33, 27, 8, () => { if (Offer != null) Offer.Refuse?.Invoke(); else first -= Rows; });
             again = Press(button, canvas, "refresh", 0, -33, 27, 8, () => { if (Offer != null) firstMod += Rows; else Refresh?.Invoke(); });
             more = Press(button, canvas, "more", 29, -33, 27, 8, () => { if (Offer != null) Offer.Accept?.Invoke(); else first += Rows; });
@@ -51,9 +61,33 @@ namespace RetubedCoop
 
         private static void Set(TMP_Text label, ReactiveButton button, bool on) { if (button.gameObject.activeSelf != on) button.gameObject.SetActive(on); }
 
+        private RoomBrowser.Room Listed(RoomBrowser.Room room)
+        {
+            if (Rooms != null) foreach (var each in Rooms) if (room.Same(each)) return each;
+            return null;
+        }
+
+        private static string Facts(RoomBrowser.Room room) => !room.Compatible ? (room.Other ?? "Other version") + ", " + room.Runs :
+            $"{(room.Friend ? "Friend, " : "")}{room.Count}{(room.Where == "" ? "" : ", " + room.Where)}{(room.Joinable ? "" : ", full")}, {room.Runs}";
+
         internal override void Draw()
         {
+            opened = Offer != null || opened == null ? null : Listed(opened) ?? opened;
+            bool detail = opened != null;
+            Set(about, Buttons["join"], detail);
+            Set(about, Buttons["close"], detail);
+            Show(about, !detail ? "" : opened.About == "" ? "The host wrote no description." : Plain(opened.About));
+            Show(version, detail ? "" : "v" + RoomBrowser.OwnVersion);
             if (Offer != null) { DrawMods(); return; }
+            if (detail)
+            {
+                bool gone = Listed(opened) == null;
+                Show(title, Plain(opened.Name));
+                Show(note, Busy ? Note : gone ? "This room is gone." : Facts(opened));
+                Show(join, !gone && opened.Joinable ? "Join" : "Cannot join");
+                foreach (string other in new[] { "room0", "room1", "room2", "room3", "back", "refresh", "more" }) Set(about, Buttons[other], false);
+                return;
+            }
             Show(back, "Back");
             Show(again, "Refresh");
             Show(more, "More");
@@ -67,9 +101,8 @@ namespace RetubedCoop
                 var room = shown[i] = first + i < count ? Rooms[first + i] : null;
                 Set(rows[i], Buttons["room" + i], room != null);
                 if (room == null) continue;
-                string about = !room.Compatible ? room.Other ?? "Other version" : $"{(room.Friend ? "Friend, " : "")}{room.Count}{(room.Where == "" ? "" : ", " + room.Where)}{(Joins(room) ? "" : ", full")}";
                 // Other people choose these names.
-                Show(rows[i], $"<noparse>{room.Name?.Replace("<", "").Replace(">", "")}</noparse>\n<size=75%>{about}</size>");
+                Show(rows[i], $"{Plain(room.Name)}\n<size=75%>{Facts(room)}{(room.About == "" ? "" : "\n" + Plain(RoomAbout.Preview(room.About, 50)))}</size>");
             }
             Set(back, Buttons["back"], first > 0);
             Set(more, Buttons["more"], first + Rows < count);

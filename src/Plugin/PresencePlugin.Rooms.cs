@@ -7,6 +7,8 @@ namespace RetubedCoop
     public sealed partial class PresencePlugin
     {
         private RoomBrowser browser;
+        private BepInEx.Configuration.ConfigEntry<string> roomAbout;
+        private string OwnAbout => RoomAbout.Clean(serving ? serverAbout.Value : roomAbout.Value);
         private Task<TailnetClient.Result> roomCheck;
         private bool roomsChecked;
 
@@ -57,7 +59,7 @@ namespace RetubedCoop
             }
             int count = browser.Rooms.Count;
             station.RoomMessage = count == 0 ? "Looking for open rooms..." : "Choose a room";
-            station.ShowRooms(browser.Rooms);
+            station.ShowRooms(TrialRooms ?? browser.Rooms);
         }
 
         // Join through the same checked path as a typed code.

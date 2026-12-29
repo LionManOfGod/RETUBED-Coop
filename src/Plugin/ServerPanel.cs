@@ -25,13 +25,15 @@ namespace RetubedCoop
         private readonly GameObject root;
         private readonly RectTransform board;
         private readonly List<Line> lines = new List<Line>();
-        private readonly Func<string> typed;
-        private readonly Action<string> type;
+        private readonly Func<string, string> typed;
+        private readonly Action<string, string> type;
         private Keyboard keys;
-        internal bool Typing { get; private set; }
+        // The line that takes the keyboard.
+        internal string Typed { get; private set; }
+        internal bool Typing => Typed != null;
         internal bool Shown => root && root.activeInHierarchy && lines.Any(l => l.Label && l.Label.text != "");
 
-        internal ServerPanel(Func<string> typed, Action<string> type)
+        internal ServerPanel(Func<string, string> typed, Action<string, string> type)
         {
             this.typed = typed;
             this.type = type;
@@ -82,14 +84,14 @@ namespace RetubedCoop
         internal void Press(string key)
         {
             var line = lines.First(l => l.Key == key);
-            Typing = key == "name" && !Typing;
+            Typed = (key == "name" || key == "about") && Typed != key ? key : null;
             line.Press?.Invoke();
         }
 
         internal void Update(bool shown)
         {
             if (root.activeSelf != shown) root.SetActive(shown);
-            if (!shown) { Typing = false; Listen(null); return; }
+            if (!shown) { Typed = null; Listen(null); return; }
             var mouse = Mouse.current;
             Vector2 at = mouse != null ? mouse.position.ReadValue() : new Vector2(-1, -1);
             string hit = null;
@@ -113,7 +115,7 @@ namespace RetubedCoop
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && (Application.isFocused || AnyFocus))
             {
                 if (hit != null) Press(hit);
-                else Typing = false;
+                else Typed = null;
             }
             Listen(Typing ? Keyboard.current : null);
         }
@@ -128,10 +130,12 @@ namespace RetubedCoop
 
         internal void Letter(char c)
         {
-            string name = typed();
-            if (c == '\b') { if (name.Length > 0) type(name.Substring(0, name.Length - 1)); }
-            else if (c == '\r' || c == '\n') Typing = false;
-            else if (PlayerName.Allowed(c) && name.Length < PlayerName.Max) type(name + c);
+            if (Typed == null) return;
+            string text = typed(Typed);
+            bool about = Typed == "about";
+            if (c == '\b') { if (text.Length > 0) type(Typed, text.Substring(0, text.Length - 1)); }
+            else if (c == '\r' || c == '\n') Typed = null;
+            else if (about ? RoomAbout.Allowed(c) && text.Length < RoomAbout.Max : PlayerName.Allowed(c) && text.Length < PlayerName.Max) type(Typed, text + c);
         }
 
         public void Dispose()

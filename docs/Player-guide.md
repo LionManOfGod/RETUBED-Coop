@@ -104,7 +104,7 @@ Your game, not the host's, writes your save. As a guest:
   levels and what is in your stash, which everybody in the room can look at. There are no accounts or telemetry of ours.
   Guests also send the names of mods that PvP online does not allow, and hosts the names and versions of all their mods. In PvP online the other players are strangers.
 - **To Epic Online Services** — The mod signs in with a random device ID that Epic keeps for your Windows
-  user. Epic sees your IP address. For a room it gets the host's chosen name, whether it is public, the first seven
+  user. Epic sees your IP address. For a room it gets the host's chosen name and description, the mod's version, whether it is public, the first seven
   digits of the code, the mod build, the number of players and whether the party is in the Hub, a run or a raid.
   Game traffic between players goes straight from PC to PC, or through Epic's relay when that fails. It is encrypted by
   the mod either way. Epic's [privacy policy](https://www.epicgames.com/site/privacypolicy) applies to what Epic gets.
@@ -131,14 +131,15 @@ old one. Your saves and co-op progress stay where they are.
 
 **Automatic updates.** From 0.7.1, turn on **Check for updates automatically** in the launcher and it
 offers new versions from this GitHub page. From 0.49.3, small updates still play together with the version before.
-When two versions cannot, the room list says so, and both PCs need the newest one.
+When two versions cannot, the room list says so, and both PCs need the newest one. Your own version stands in the top right
+corner of the multiplayer screen. Hosts before 0.49.4 do not send theirs.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.49.3 uses network protocol 108.
+Version 0.49.4 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.49.3. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.49.4. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -266,8 +267,9 @@ and connected, and LAN otherwise. **Network** changes it, and your choice is rem
 
 - **Internet (recommended)** — Nothing to install or sign in to, and no router settings. **Host** asks who can join.
   **Public** puts the room in everybody's server browser under your name. **Friends** shows it only to people you added.
-  **Private** gives a 12-digit code.
-  **Join** opens the server browser, with the players and what they are doing. **Code** there joins a private room.
+  **Private** gives a 12-digit code. Then you can write a description of up to 160 characters, or just press **Host**. It is kept for next time.
+  **Join** opens the server browser, with the players, what they are doing, the host's version of this mod and the start of the description. Touch a room to
+  read all of it, then **Join**, or **X** to go back. **Code** there joins a private room.
   In a public room the voices of others start off. Turn them on per player on the wrist menu's
   Co-op tab, where the host can also remove a player.
 
@@ -348,10 +350,10 @@ still inside takes over: after a loading screen everybody inside goes on at the 
 ## Run a server
 
 A second PC can keep a room open while nobody plays on it. It needs RETUBED and this mod, no headset, and a PC that can run
-the game. Up to three players can join. Use another PC than the one you play on.
+the game. Up to eleven players can join. Use another PC than the one you play on.
 
 1. In the RETUBED launcher, set **Headset** to **Without a headset** and start the game.
-2. The window at the top left has the room's name, who can join (anyone, friends on that PC's list, or whoever has the code) and
+2. The window at the top left has the room's name, its description, who can join (anyone, friends on that PC's list, or whoever has the code) and
    **Start automatically next time**. Click **Start server**. The game goes to
    the Hub and opens the room.
 3. Join from another PC like any other room. The list shows it as a server.

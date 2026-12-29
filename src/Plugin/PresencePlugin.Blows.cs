@@ -46,6 +46,7 @@ namespace RetubedCoop
             ProximityVoice.Cleaning = Config.Bind("Voice", "Remove echo and noise", true, "Takes the sound of your headset's speakers and steady noise out of your microphone, so that the other players do not hear themselves or your fan.");
             microphoneDevice = Config.Bind("Voice", "Microphone device", "", "The microphone to use, by its Windows name. Empty uses the Windows default. The Co-op page of the wrist menu changes this too.");
             playerName = Config.Bind("Player", "Name", "", "What the other players call you. Up to 16 letters, numbers, spaces and - _ . '. Empty shows a player number. The multiplayer screen in the Hub changes this too.");
+            roomAbout = Config.Bind("Player", "Room description", "", "What the room list says about the rooms you host. Up to 160 characters. The multiplayer screen in the Hub asks for it when you host.");
             playerName.SettingChanged += (sender, change) => session?.SetName(OwnRoomName);
             knockback = Config.Bind("Knockback", "Knockback", false, "Punches and melee weapons knock you back, from the other player and from enemies.");
             comfort = Config.Bind("Knockback", "Comfort vignette", false, "Darkens the edges of your view while you are knocked back or pushed. For motion sickness.");

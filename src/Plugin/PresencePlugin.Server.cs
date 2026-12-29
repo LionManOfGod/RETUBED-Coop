@@ -28,6 +28,7 @@ namespace RetubedCoop
 
         private void BindServer()
         {
+            serverAbout = Config.Bind("Server", "Description", "", "What the room list says about a server that this PC runs. Up to 160 characters.");
             serverName = Config.Bind("Server", "Name", "Server", "What the room list calls a server that this PC runs. Up to 16 letters, numbers, spaces and - _ . '.");
             serverDoor = Config.Bind("Server", "Who can join", ServerDoor.Public, "Public: anyone, from the room list. Friends: only players on this PC's friends list. Code: whoever has the room's code.");
             BindHostMods();
@@ -35,6 +36,7 @@ namespace RetubedCoop
         }
 
         private static string ServerName { get { string name = PlayerName.Clean(serverName.Value); return name == "" ? "Server" : name; } }
+        private BepInEx.Configuration.ConfigEntry<string> serverAbout;
         private string OwnRoomName => serving ? ServerName : playerName.Value;
         // A headset that was there once only sleeps.
         private bool headsetSeen;
@@ -200,11 +202,12 @@ namespace RetubedCoop
 
         private ServerPanel MakeServerPanel()
         {
-            var panel = new ServerPanel(() => serverName.Value, name => serverName.Value = name);
+            var panel = new ServerPanel(key => key == "about" ? serverAbout.Value : serverName.Value, (key, text) => { if (key == "about") serverAbout.Value = text; else serverName.Value = text; });
             void Row(int page, string key, Func<string> text, Action press, float height = 34) => panel.Add(key, () => serverPage == page ? text() : null, press, height);
             string YesNo(bool on) => on ? "yes" : "no";
-            Row(0, "text", () => serving ? "Co-op server\n" + ServerText() : "Co-op server\nKeeps a room open on this PC without a player. Up to 3 players can join, and any of them can start a level.", null, 100);
-            Row(0, "name", () => serving ? null : "Name: " + serverName.Value + (serverPanel?.Typing == true ? "_" : "   (click to change)"), () => { });
+            Row(0, "text", () => serving ? "Co-op server\n" + ServerText() : $"Co-op server\nKeeps a room open on this PC without a player. Up to {PoseSession.MaxPeers} players can join, and any of them can start a level.", null, 100);
+            Row(0, "name", () => serving ? null : "Name: " + serverName.Value + (serverPanel?.Typed == "name" ? "_" : "   (click to change)"), () => { });
+            Row(0, "about", () => serving ? null : "Description: " + serverAbout.Value + (serverPanel?.Typed == "about" ? "_" : serverAbout.Value == "" ? "none   (click to write one)" : ""), () => { }, 92);
             Row(0, "door", () => serving ? null : "Who can join: " + (serverDoor.Value == ServerDoor.Public ? "anyone" : serverDoor.Value == ServerDoor.Friends ? "friends on this PC's list" : "whoever has the code"),
                 () => serverDoor.Value = (ServerDoor)(((int)serverDoor.Value + 1) % 3));
             Row(0, "rules", () => "Host settings...", () => serverPage = 1);

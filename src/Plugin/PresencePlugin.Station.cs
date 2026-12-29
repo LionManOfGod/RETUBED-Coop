@@ -111,7 +111,11 @@ namespace RetubedCoop
             if (session == null) CampaignTravel.Notice = null;
             station.RoomNote = session == null ? "" : CampaignTravel.Notice is { } notice ? notice : session.LeaderHere && !session.MayPull ? $"You go along when {session.NameOf(session.LeaderId) ?? "the leader"} pulls a lever." : guest && !session.MayPull ? "You go along when the host pulls a lever." :
                 "Pull the lever at the facility or range screen. Everybody comes along.";
+            if (session != null && RoomBrowser.OwnAbout != "") station.RoomNote += "\n\n" + RoomBrowser.OwnAbout;
+            station.Describes = !smoke && (internet || privateRoom != null);
+            station.About = RoomAbout.Clean(roomAbout.Value);
             int action = station.Input(actor, session != null || discovery != null || entering, status, simulate, canRejoin);
+            if (station.About != roomAbout.Value) roomAbout.Value = station.About;
             if (leaveAsked && session != null && action < 0) action = HubStation.Disconnect;
             leaveAsked = false;
             if (action == HubStation.KeepReward || action == HubStation.RefuseReward)
@@ -156,6 +160,8 @@ namespace RetubedCoop
             }
             action = ServerAction(now, MatchAction(now, HopAction(now, action), ref picked));
             var bind = privateRoom?.Bind ?? (internet || smoke || ownTrial != null ? IPAddress.Loopback : IPAddress.Any);
+            // A trial has all players on one PC, where the raid's host still holds the ports. The Hub to meet in gets an address of its own.
+            if (ownTrial != null && !internet && privateRoom == null && hop?.Meet == true && takeover == null) bind = IPAddress.Parse("127.0.0.2");
             if (OwnSaves.Active && session == null && discovery == null && !entering &&
                 (action == HubStation.Host || action == HubStation.HostPublic || action == HubStation.HostCode || action == HubStation.HostFriends || action == HubStation.HostMatch || action == HubStation.Join || action == HubStation.Rejoin))
             {
@@ -181,6 +187,7 @@ namespace RetubedCoop
                     roomCode = privateRoom != null ? (smoke ? 12345u : 10000 + random % 90000) :
                         (smoke || ownTrial != null ? 123456u : 100000 + random % 900000);
                     if (hop != null) roomCode = hop.Card.Selector;
+                    else RoomBrowser.OwnAbout = privateRoom != null ? OwnAbout : "";
                     Guid key = Guid.NewGuid();
                     discovery = new HubDiscovery(bind, RoomFingerprint(), roomCode, key, privateRoom);
                     Connect(bind, null, key, true);
@@ -190,6 +197,7 @@ namespace RetubedCoop
                 {
                     IPAddress target = null;
                     uint selector;
+                    if (hop == null) RoomBrowser.OwnAbout = picked?.About ?? "";
                     if (picked != null) { target = picked.Address; selector = picked.Selector; }
                     else if (privateRoom == null) selector = uint.Parse(groupCode ?? station.Code);
                     else if (!privateRoom.Resolve(station.Code, out target, out selector))

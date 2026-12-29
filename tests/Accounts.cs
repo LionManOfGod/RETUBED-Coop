@@ -88,6 +88,8 @@ static partial class Program
         using (var other = new RoomBrowser(loop, 3))
         {
             room.Players = 2;
+            RoomBrowser.OwnVersion = "0.49.4";
+            RoomBrowser.OwnAbout = "Raids <b>tonight</b>,  bring ammo!";
             list.Poll(0); other.Poll(0);
             Thread.Sleep(20); room.Poll(60, out _); Thread.Sleep(20);
             list.Poll(80); other.Poll(80);
@@ -95,6 +97,12 @@ static partial class Program
                 list.Rooms[0].Players == 2 && list.Rooms[0].Address.Equals(loop.Bind), "listed room");
             Check(other.Rooms.Count == 1 && !other.Rooms[0].Compatible && other.Rooms[0].Selector == 0,
                 "another build sees no room selector");
+            Check(list.Rooms[0].About == "Raids btonight/b, bring ammo!" && other.Rooms[0].About == list.Rooms[0].About && RoomAbout.Clean(new string('a', 500)).Length == RoomAbout.Max &&
+                RoomAbout.Preview("Raids tonight, bring ammo", 18) == "Raids tonight..." && RoomAbout.Preview("Raids", 18) == "Raids", "tells the description");
+            RoomBrowser.OwnAbout = "";
+            Check(list.Rooms[0].Runs == "v0.49.4" && other.Rooms[0].Runs == "v0.49.4" && new RoomBrowser.Room().Runs == "v0.49.3 or older" &&
+                RoomBrowser.Answer(new byte[RoomBrowser.RequestSize], 0, 12345, 1).Length == RoomBrowser.ReplySize && RoomBrowser.Clean("0.49.4") == "0.49.4" &&
+                RoomBrowser.Clean("<b>1.2.3") == "" && RoomBrowser.Clean("1.2") == "", "says the host's version");
             list.Poll(3000);
             Check(list.Rooms.Count == 1, "room stays through a lost reply");
             list.Poll(3700);

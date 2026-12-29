@@ -507,6 +507,8 @@ namespace RetubedCoop
                 return;
             }
             if (!guest && now > rest.Since + 20000 && session.Rest == PoseSession.RestStep.Wait) rest.Score.ButtonContinue();
+            // Three players: who is out of the raid does not wait for the others.
+            if (guest && trioStarted && rest.Final && !rest.Alone && !session.HostRests) rest.Score.ButtonContinue();
             if (session.Rest == PoseSession.RestStep.Count && restPictures == 1)
             {
                 restPictures++;

@@ -2,11 +2,21 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.49.4, protocol 108.1 (2026-12-29)
+
+- Room descriptions, the versions in the room list, and a page for each room. The answer to a room list query grew from 20 bytes to 24 and the text, only for PCs that ask for it.
+- Two desktop games over the room list, headset at 1.83 m: the host types a description, the guest reads it, a room of another version cannot be joined, the X goes back, and the guest joins twice. The wrist menu's list passed the same steps (157 s).
+- A guest on the released 0.49.3 joined a host on 0.49.4. That build showed versions but had no descriptions yet.
+- Not run: descriptions and versions over Epic, and the server window's new line.
+
 ## 0.49.3, protocol 108.1 (2026-12-29)
 
 - Rooms compare the protocol and `RoomBrowser.Together`, not the build of this mod.
 - Two desktop games over the room list, headset at 1.83 m, the host on 0.49.3 and the guest on another build that calls itself 0.49.99. The guest joined, left and joined again, and all rewards were right (93 s). The builds differed only in their version number.
-- Not run: a level or raid between two builds, and two builds over Epic.
+- After the release, headset at 1.83 m: a raid between 0.49.3 and another build (same layout, no loot missing, 167 s), and a normal level that a player on 0.49.3 joined late (191 s). Both passed. The published zip, the installed file and the tested file are the same.
+- A raid with three, one of them on another build: the first one out opens the Hub, the second finds it in 2.8 s and the host in 2.7 s, and all three are together again. Every step passed. The run counted as failed only for the game's own error in `FacilitySpawnRoom.WaitAndGiveEquipment`, which the other raid trials already leave out. Now this one does too.
+- The trial was out of date and needed four changes: it presses Continue at the last scoreboard, leaves the Hub's screen alone, and the Hub to meet in uses 127.0.0.2, because the raid's host holds the ports on the same PC. No change for players.
+- Not run: two builds over Epic, and three separate PCs.
 
 ## 0.49.2, protocol 108 (2026-12-29)
 

@@ -135,7 +135,7 @@ namespace RetubedCoop
         private IEnumerator HomeJoin(string picture)
         {
             yield return Until(() => roomPage?.Page && station != null && station.Visible && Singleton<Player>.I, "there is no room list", 60);
-            TrialRooms = Enumerable.Range(0, 6).Select(i => new RoomBrowser.Room { Name = i == 1 ? "Lion's room" : "Room <b>" + i, Address = IPAddress.Loopback, Selector = 123456, Players = i == 2 ? 4 : 1,
+            TrialRooms = Enumerable.Range(0, 6).Select(i => new RoomBrowser.Room { Name = i == 1 ? "Lion's room" : "Room <b>" + i, Address = IPAddress.Loopback, Selector = 123456, Players = i == 2 ? PoseSession.MaxPeers + 1 : 1, Version = i == 4 ? "" : i == 3 ? "0.52.0" : RoomBrowser.OwnVersion, Lobby = "trial" + i, About = i % 2 == 1 ? "Raids tonight, beginners welcome. Bring a flashlight and share your ammo with the squad." : "", Other = i == 3 ? "Other Multiplayer version" : null,
                 Compatible = i != 3, Place = i == 1 ? "In a run" : "In the Hub", Friend = i == 1 }).ToList();
             yield return Rest(6); // The host lets the old player go.
             yield return HomeMenu(picture);
@@ -145,8 +145,22 @@ namespace RetubedCoop
             RaidNeed(roomPage.Buttons["room1"].gameObject.activeSelf && !roomPage.Buttons["room2"].gameObject.activeSelf && !roomPage.Buttons["more"].gameObject.activeSelf, "the second page is wrong");
             roomPage.Buttons["back"].DebugClick();
             yield return Rest(.5f);
-            foreach (string closed in new[] { "room2", "room3" }) { roomPage.Buttons[closed].DebugClick(); yield return Rest(.5f); RaidNeed(session == null && discovery == null, "joined a closed room"); }
+            foreach (string closed in new[] { "room2", "room3" }) 
+            {
+                roomPage.Buttons[closed].DebugClick();
+                yield return Rest(.5f);
+                RaidNeed(roomPage.Buttons["join"].gameObject.activeSelf && !roomPage.Buttons["room1"].gameObject.activeSelf, "the room's page does not open");
+                roomPage.Buttons["join"].DebugClick();
+                yield return Rest(.5f);
+                RaidNeed(session == null && discovery == null, "joined a closed room");
+                roomPage.Buttons["close"].DebugClick();
+                yield return Rest(.5f);
+                RaidNeed(!roomPage.Buttons["join"].gameObject.activeSelf && roomPage.Buttons["room1"].gameObject.activeSelf, "the X does not go back");
+            }
             roomPage.Buttons["room1"].DebugClick();
+            yield return Rest(.5f);
+            StashPanel.Capture(roomPage.Page.transform.position - roomPage.Page.transform.forward * .33f, roomPage.Page.transform, "details-" + picture, sharp: 2);
+            roomPage.Buttons["join"].DebugClick();
             HomeMenuBack();
             yield return Until(() => session != null || discovery != null, "the list joins nothing", 10);
         }
