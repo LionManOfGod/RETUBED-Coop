@@ -83,7 +83,7 @@ namespace RetubedCoop
             yield return Rest(3);
             ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(RecompPaths.PersistentDataPath, "server-on.png"));
             yield return Until(() => ServerFull, "the players never came", 200);
-            RaidNeed(session.People == 2 && session.Seats == 3 && local.Phase == Life.Standing, "counts itself");
+            RaidNeed(session.People == 2 && session.Seats == PoseSession.MaxPeers && local.Phase == Life.Standing, "counts itself");
             // The short trial: only what happens without the server's mods.
             if (raidTrial == "servermods") goto Mods;
             foreach (int stage in new[] { 0, 1 })
@@ -253,12 +253,12 @@ namespace RetubedCoop
             {
                 lacking = new System.Collections.Generic.List<PoseSession.ModEntry> { new PoseSession.ModEntry("flickpull.retubed", "1.3.0", "Flick Pull") };
                 yield return Until(() => roomPage?.Page && roomPage.Offer != null, "offers no mods", 60);
-                roomPage.Buttons["more"].DebugClick();
+                roomPage.Buttons["yes"].DebugClick();
                 yield return Until(() => fetch != null && fetch.Now != ModFetch.Step.Looking, "never found the list", 60);
                 RaidNeed(fetch.Now == ModFetch.Step.Asking && fetch.Items.Count == 1, "cannot get the mod: " + fetch.Why);
                 string home = System.IO.Path.Combine(BepInEx.Paths.PluginPath, "flickpull.retubed");
                 RaidNeed(!System.IO.Directory.Exists(home), "got the mod without asking");
-                roomPage.Buttons["more"].DebugClick();
+                roomPage.Buttons["yes"].DebugClick();
                 yield return Until(() => fetch.Now != ModFetch.Step.Getting, "never got the mod", 120);
                 RaidNeed(fetch.Now == ModFetch.Step.Done && System.IO.Directory.GetFiles(home, "*.dll", System.IO.SearchOption.AllDirectories).Length > 0, "has no mod: " + fetch.Why);
                 System.IO.Directory.Delete(home, true);

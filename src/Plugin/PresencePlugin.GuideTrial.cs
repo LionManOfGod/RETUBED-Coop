@@ -91,6 +91,73 @@ namespace RetubedCoop
             Application.Quit();
         }
 
+        // For trials: pictures on everything for the head and face, and on trousers.
+        private System.Collections.IEnumerator HeadsInTrial()
+        {
+            string from = Environment.GetEnvironmentVariable("RETUBED_LAB_ART"), folder = Footlong.PortCompat.RecompPaths.PersistentDataPath;
+            for (float end = Time.time + 40; !viewsByPlayer.Values.Any(v => v.Tailored) && Time.time < end;) yield return new WaitForSeconds(.5f);
+            var view = viewsByPlayer.Values.First();
+            for (float end = Time.time + 40; Clothes.For(viewsByPlayer.Keys.First())?.Face == null && Time.time < end;) yield return new WaitForSeconds(.5f);
+            var look = Clothes.For(viewsByPlayer.Keys.First());
+            if ((bool)look.Shirt != System.IO.File.Exists(System.IO.Path.Combine(from, "top-front.png")) || !look.Legs || !look.Helmet || !look.Face) throw new InvalidOperationException("Not every piece arrived.");
+            Debug.Log($"[OwnTrial] PASS host got trousers, helmet and face, {look.Data.Length / 1024} KB");
+            var log = new System.Text.StringBuilder();
+            ItemDef[] All(ItemWearableDef.Slot slot) => ContentLoadManager.GetAssetsOfType<ItemDef>().Where(d => d.HasProperty<ItemWearableDef>() && d.GetProperty<ItemWearableDef>().slot == slot).OrderBy(d => d.name).ToArray();
+            uint Id(string name) => view.TrialItem(ContentLoadManager.GetAssetsOfType<ItemDef>().First(d => d.name == name), out uint id) ? id : 0;
+            void Body(string name, float side)
+            {
+                var chest = view.Chest;
+                var forward = Vector3.ProjectOnPlane(chest.forward, Vector3.up).normalized;
+                var middle = new GameObject("Trial middle").transform;
+                middle.position = chest.position + Vector3.down * .2f;
+                StashPanel.Capture(middle.position + forward * side * 1.05f + Vector3.up * .1f, middle, name, 0, 2, 82);
+                Destroy(middle.gameObject);
+            }
+            GearPrint.TrialWanted = true;
+            foreach (int number in new[] { 0, 1 })
+                foreach (var thing in All(number == 0 ? ItemWearableDef.Slot.Head : ItemWearableDef.Slot.Face))
+                {
+                    if (!view.TrialItem(thing, out uint id)) continue;
+                    view.TrialWear.Clear();
+                    view.TrialWear[number] = id;
+                    GearPrint.TrialSeen = null;
+                    view.TrialAgain(number);
+                    yield return new WaitForSeconds(.35f);
+                    var head = view.TrialHead;
+                    var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
+                    StashPanel.Capture(head.position + forward * .66f + Vector3.Cross(Vector3.up, forward) * .06f, head, $"head-{number}-{thing.name}.png");
+                    if (GearPrint.TrialSeen is { } seen) log.AppendLine("SHAPE\t" + number + "\t" + thing.name + "\t" + GearPrint.TrialLow.x + "\t" + GearPrint.TrialLow.y + "\t" + seen.Span.x + "\t" + seen.Span.y + "\t" + string.Join(",", seen.Out.Select(z => float.IsInfinity(z) ? "x" : z.ToString("F3"))));
+                }
+            uint firstRig = view.TrialItem(All(ItemWearableDef.Slot.Chest).First(d => d.name.Contains("Rig")), out uint rig) ? rig : 0;
+            foreach (string side in new[] { "front", "back" })
+            {
+                view.TrialPack = view.TrialRig = 0;
+                view.TrialWear.Clear();
+                view.TrialWear[0] = Id("SosigHeadwear_LightHelmet");
+                view.TrialWear[1] = Id("SosigHeadwear_MediumEyepro");
+                yield return new WaitForSeconds(1);
+                Body("body-" + side + ".png", side == "front" ? 1 : -1);
+                view.TrialRig = firstRig;
+                view.TrialPack = Id("SosigBackpack_FoodBag");
+                yield return new WaitForSeconds(1);
+                Body("gear-" + side + ".png", side == "front" ? 1 : -1);
+                if (side == "back") break;
+                // There is a wall behind the guest.
+                Tell("turn");
+                yield return new WaitForSeconds(4);
+            }
+            log.AppendLine("RIGS\t" + string.Join(",", All(ItemWearableDef.Slot.Chest).Select(d => d.name)));
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "heads.txt"), log.ToString());
+            Debug.Log("[OwnTrial] PASS saw everything for the head");
+            Application.Quit();
+        }
+
+        private System.Collections.IEnumerator TurnInTrial()
+        {
+            yield return Await("host", "turn", 200);
+            player.Teleport(player.transform.position, -Vector3.ProjectOnPlane(player.Head.forward, Vector3.up).normalized);
+        }
+
         private bool stashTried;
         private System.Collections.IEnumerator StashInTrial(string outfit)
         {
@@ -241,7 +308,8 @@ namespace RetubedCoop
             var chest = body.links[2].transform;
             if (Environment.GetEnvironmentVariable("RETUBED_LAB_PACKS") == "1")
             {
-                if (!packsSeen) { packsSeen = true; if (host) StartCoroutine(PacksInTrial()); else { Paint("back", new Color(.6f, 0, .5f), Color.green); Paint("front", Color.blue, Color.yellow); } }
+                if (!packsSeen) { packsSeen = true; if (host) StartCoroutine(Environment.GetEnvironmentVariable("RETUBED_LAB_ART") == null ? PacksInTrial() : HeadsInTrial()); else if (Environment.GetEnvironmentVariable("RETUBED_LAB_ART") is { } art) { foreach (string file in System.IO.Directory.GetFiles(art, "*.png")) System.IO.File.Copy(file, System.IO.Path.Combine(Clothes.Folder, System.IO.Path.GetFileName(file)), true); StartCoroutine(TurnInTrial()); }
+                    else { Paint("back", new Color(.6f, 0, .5f), Color.green); Paint("front", Color.blue, Color.yellow); } }
                 guideLimit = now + 60000;
                 if (!host && session.Tracks.Count == 0) Application.Quit();
                 return;
@@ -486,7 +554,7 @@ namespace RetubedCoop
                 case 12:
                     if (!host)
                     {
-                        if (guideShown == 0) { Paint("front", Color.blue, Color.yellow); Paint("back", new Color(.6f, 0, .5f), Color.green); guideShown = 1; }
+                        if (guideShown == 0) { Paint("front", Color.blue, Color.yellow); Paint("back", new Color(.6f, 0, .5f), Color.green); foreach (string more in new[] { "bottom-front", "bottom-back", "helmet", "face" }) Paint(more, Color.yellow, Color.cyan); guideShown = 1; }
                         if (Clothes.Own == null) return;
                         guideAt += 14000;
                         StartCoroutine(ClothesInTrial());
@@ -498,6 +566,7 @@ namespace RetubedCoop
                     if (!other.Value.Tailored) return;
                     if (guideShown == 0) { guideShown = 1; guideAt = now + 500; return; }
                     Portrait("custom", other.Value);
+                    if (Clothes.For(other.Key) is not { } got || !got.Shirt || !got.Legs || !got.Helmet || !got.Face) throw new InvalidOperationException("Not every piece of the outfit arrived.");
                     Clothes.Toggle(other.Key);
                     guideShown = 0;
                     Step("sees the guest's own clothes");
@@ -571,6 +640,13 @@ namespace RetubedCoop
                             Debug.Log($"[Clothes] mirrors dressed={MirrorClothes.Dressed} found={(bool)mirror} active={mirror && mirror.isActiveAndEnabled}");
                             if (mirror)
                             {
+                                foreach (string thing in new[] { "SosigHeadwear_LightHelmet", "SosigHeadwear_MediumEyepro" })
+                                {
+                                    var item = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d => d.name == thing);
+                                    var slot = player.GetSlotForWearable(item);
+                                    if (slot.Occupied) Destroy(slot.RemoveFromSlot(null).gameObject);
+                                    slot.Store(Instantiate(item.Prefab.GetHandle().Object, player.Head.position + Vector3.up, Quaternion.identity).GetComponent<Storable>(), easeIn: false, ignoreTransform: true);
+                                }
                                 for (var part = mirror.transform; part; part = part.parent) part.gameObject.SetActive(true);
                                 guideShown = 2;
                                 guideAt = now + 2500;
@@ -581,8 +657,8 @@ namespace RetubedCoop
                         {
                             var bone = mirror.skeleton.Bone2;
                             int layer = 1 << mirror.GetComponentInChildren<Renderer>().gameObject.layer;
-                            StashPanel.Capture(bone.position + bone.forward * 1.2f, bone, "mirror-front.png", layer);
-                            StashPanel.Capture(bone.position - bone.forward * 1.2f, bone, "mirror-back.png", layer);
+                            StashPanel.Capture(bone.position + bone.forward * 1.6f, bone, "mirror-front.png", layer);
+                            StashPanel.Capture(bone.position - bone.forward * 1.6f, bone, "mirror-back.png", layer);
                             Debug.Log($"[Clothes] mirrors dressed={MirrorClothes.Dressed}");
                         }
                         foreach (var slot in new[] { player.wearableSlots.backpack, player.wearableSlots.chest })

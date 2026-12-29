@@ -50,10 +50,9 @@ mods load as usual.
 - **Hosting alone** — You can start a level with your room open and nobody in it.
   Friends can join in the Hub or partway through a level.
 - **Server** — A PC without a player can keep a room open. See [Run a server](#run-a-server).
-- **Hosting on the wrist menu** — In the Hub and outside a room, the **Co-op** tab has **Host a room**. Pick public, friends or
-  private. The room uses the description you wrote on the Hub's multiplayer screen.
-- **Rooms on the wrist menu** — Outside a room, the **Co-op** tab lists open rooms. Press one in the
-  Hub to join it. LAN rooms still need their code, on the Hub's screen.
+- **The same menu on your wrist** — In the Hub and outside a room, the **Co-op** tab of the wrist menu is a second screen of the
+  Hub's multiplayer menu. It always shows the same page with the same buttons, so you can host, write a description, join, type
+  a code, add friends, change your name and choose the network on either one.
 - **Leaving** — In a room, the same tab has **Leave room**. Press it twice. In the Hub you stay
   where you are. In the middle of a level you go to your own Hub and lose the run and what you carry,
   as with the game's own **Return to Hub**. If the host leaves, the room closes for everybody,
@@ -137,11 +136,11 @@ When two versions cannot, the room list says so, and both PCs need the newest on
 corner of the multiplayer screen. Hosts before 0.49.4 do not send theirs.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.50.1 uses network protocol 108.
+Version 0.51.0 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.50.1. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.51.0. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -194,12 +193,14 @@ These came with versions 0.8.0 to 0.50.1. They still need checking on two headse
   mustard on him that heal after a minute. Nothing can kill him. His hands are solid: slap them, push them aside,
   or close your hand on one to hold it and pull him along.
 - **Wounds** — Everybody sees the same holes, dents, cuts and mustard on enemies, also who joins later.
-- **Your own clothes** — Put `front.png` and `back.png` in `BepInEx/config/RETUBED Co-op/My clothes`
-  and your shirt shows them to everybody, and to you in a mirror. The folder has templates to draw
-  on and a short guide. A screen right of the Hub's mirror explains it and opens the folder. Press **Create outfit** there:
-  the shirt comes onto the table, and the outfit goes into your outfit stash. Change the pictures and press it again to add
-  another. The same pictures are only added once. The pictures also go on your chest rig and backpack. Optional
-  `rig.png` and `backpack.png` replace them there.
+- **Your own clothes** — Put pictures in `BepInEx/config/RETUBED Co-op/My clothes` and everybody sees them on you, and you do
+  in a mirror. `top-front.png` and `top-back.png` are your shirt, chest rig and backpack. `bottom-front.png` and
+  `bottom-back.png` are your pants. `helmet.png` goes on every helmet and hat, `face.png` on goggles, face shields and gas masks.
+  Make only the ones you want. The folder has a see-through template for each and a short guide. There are
+  [examples with a sheep](clothes/sheep-examples) too. A screen right of the Hub's mirror explains it and opens the folder.
+  Press **Create outfit** there: the shirt comes onto the table, and the outfit goes into your outfit stash. Change the pictures
+  and press it again to add another. The same pictures are only added once. Optional `rig.png`, `backpack.png`, `gas-mask.png`
+  and `face-shield.png` give those things their own picture.
 - **Outfit stash** — Right of that screen stands a stash with the outfits you created or got from other players. Take one out and
   put it on. It stays in the stash too. You can have twelve out at a time. Take out one more, and the oldest one goes.
 - **Name tags** — Teammates have their name in green near the top of their head. Turn it off in the

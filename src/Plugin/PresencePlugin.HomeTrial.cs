@@ -119,6 +119,27 @@ namespace RetubedCoop
             StashPanel.Capture(tab.Page.transform.position - tab.Page.transform.forward * .33f, tab.Page.transform, picture);
         }
 
+        private bool trialDescribes;
+        private bool Wrist(int index) => roomPage.Buttons.TryGetValue("hub" + index, out var button) && button.gameObject.activeSelf;
+
+        // Presses a button on the wrist, or none, and compares the wrist menu with the Hub's screen.
+        private IEnumerator Both(int index, string picture = null)
+        {
+            if (index >= 0)
+            {
+                RaidNeed(Wrist(index), $"the wrist has no button {index}");
+                roomPage.Click(index);
+            }
+            yield return Rest(.35f);
+            roomPage.Draw();
+            string differs = roomPage.Differs();
+            RaidNeed(differs == null, $"after button {index} the wrist menu differs: {differs}");
+            if (picture == null) yield break;
+            picture = picture.Replace(".png", "");
+            StashPanel.Capture(roomPage.Page.transform.position - roomPage.Page.transform.forward * .33f, roomPage.Page.transform, "both-" + picture + "-wrist.png", sharp: 2);
+            StashPanel.Capture(station.Panel.position - station.Panel.forward * 1.15f, station.Panel, "both-" + picture + "-hub.png", sharp: 2);
+        }
+
         private IEnumerator HomeLeave(string picture)
         {
             yield return HomeMenu(picture);
@@ -140,36 +161,30 @@ namespace RetubedCoop
                 Compatible = i != 3, Place = i == 1 ? "In a run" : "In the Hub", Friend = i == 1 }).ToList();
             yield return Rest(6); // The host lets the old player go.
             yield return HomeMenu(picture);
-            RaidNeed(roomPage.Buttons["room3"].gameObject.activeSelf && roomPage.Buttons["more"].gameObject.activeSelf && !roomPage.Buttons["back"].gameObject.activeSelf, "the list is wrong");
             Config.SaveOnConfigSet = false;
             bool auto = customClothes.Value;
-            roomPage.Buttons["clothes"].DebugClick();
-            yield return Rest(.5f);
+            yield return Both(HubStation.Settings);
+            yield return Both(HubStation.AllowClothes);
             RaidNeed(customClothes.Value != auto && Clothes.Auto != auto, "the clothes switch does nothing");
-            roomPage.Buttons["clothes"].DebugClick();
-            yield return Rest(.5f);
+            yield return Both(HubStation.AllowClothes);
             RaidNeed(customClothes.Value == auto, "the clothes switch does not go back");
-            roomPage.Buttons["more"].DebugClick();
-            yield return Rest(.5f);
-            RaidNeed(roomPage.Buttons["room1"].gameObject.activeSelf && !roomPage.Buttons["room2"].gameObject.activeSelf && !roomPage.Buttons["more"].gameObject.activeSelf, "the second page is wrong");
-            roomPage.Buttons["back"].DebugClick();
-            yield return Rest(.5f);
-            foreach (string closed in new[] { "room2", "room3" }) 
+            yield return Both(HubStation.SettingsBack);
+            yield return Both(HubStation.Join, "list-" + picture);
+            RaidNeed(Wrist(HubStation.FirstRoom + 3) && Wrist(HubStation.Older), "the list is wrong");
+            yield return Both(HubStation.Older);
+            RaidNeed(Wrist(HubStation.FirstRoom + 1) && !Wrist(HubStation.FirstRoom + 2), "the second page is wrong");
+            yield return Both(HubStation.Newer);
+            foreach (int closed in new[] { HubStation.FirstRoom + 2, HubStation.FirstRoom + 3 })
             {
-                roomPage.Buttons[closed].DebugClick();
-                yield return Rest(.5f);
-                RaidNeed(roomPage.Buttons["join"].gameObject.activeSelf && !roomPage.Buttons["room1"].gameObject.activeSelf, "the room's page does not open");
-                roomPage.Buttons["join"].DebugClick();
-                yield return Rest(.5f);
+                yield return Both(closed);
+                RaidNeed(Wrist(HubStation.RoomJoin) && !Wrist(HubStation.FirstRoom + 1), "the room's page does not open");
+                yield return Both(HubStation.RoomJoin);
                 RaidNeed(session == null && discovery == null, "joined a closed room");
-                roomPage.Buttons["close"].DebugClick();
-                yield return Rest(.5f);
-                RaidNeed(!roomPage.Buttons["join"].gameObject.activeSelf && roomPage.Buttons["room1"].gameObject.activeSelf, "the X does not go back");
+                yield return Both(HubStation.RoomClose);
+                RaidNeed(!Wrist(HubStation.RoomJoin) && Wrist(HubStation.FirstRoom + 1), "the X does not go back");
             }
-            roomPage.Buttons["room1"].DebugClick();
-            yield return Rest(.5f);
-            StashPanel.Capture(roomPage.Page.transform.position - roomPage.Page.transform.forward * .33f, roomPage.Page.transform, "details-" + picture, sharp: 2);
-            roomPage.Buttons["join"].DebugClick();
+            yield return Both(HubStation.FirstRoom + 1, "details-" + picture);
+            roomPage.Click(HubStation.RoomJoin);
             HomeMenuBack();
             yield return Until(() => session != null || discovery != null, "the list joins nothing", 10);
         }
@@ -245,20 +260,47 @@ namespace RetubedCoop
             yield return Await("guest", "done", 90);
             yield return Until(() => roomPage?.Page && station != null && station.Visible, "there is no room list", 60);
             yield return Rest(3);
-            TrialKinds = HostKinds(true, true);
             yield return HomeMenu("wrist-front.png");
-            roomPage.Buttons["host"].DebugClick();
+            Config.SaveOnConfigSet = false;
+            yield return Both(-1, "front");
+            // Presses on the Hub's screen have to show on the wrist as well.
+            station.Press(HubStation.Name);
+            yield return Both(-1, "name");
+            station.Press(HubStation.ClearName);
+            yield return Both(-1);
+            foreach (char key in "BOB") yield return Both(HubStation.KeyFor(key));
+            RaidNeed(playerName.Value != "Bob", "a name counts before it is saved");
+            yield return Both(HubStation.SaveName);
+            RaidNeed(playerName.Value == "Bob" && station.Front, "the name is " + playerName.Value);
+            yield return Both(HubStation.Network, "network");
+            yield return Both(HubStation.Network);
+            TrialRooms = null;
             yield return Rest(.5f);
-            RaidNeed(roomPage.Buttons["room2"].gameObject.activeSelf && !roomPage.Buttons["room3"].gameObject.activeSelf && roomPage.Buttons["close"].gameObject.activeSelf, "the ways to host do not show");
-            StashPanel.Capture(roomPage.Page.transform.position - roomPage.Page.transform.forward * .33f, roomPage.Page.transform, "wrist-host-page.png", sharp: 2);
-            roomPage.Buttons["close"].DebugClick();
-            yield return Rest(.5f);
-            RaidNeed(roomPage.Buttons["host"].gameObject.activeSelf && !roomPage.Buttons["close"].gameObject.activeSelf, "the X does not go back");
-            TrialKinds = null;
-            yield return Rest(.5f);
-            roomPage.Buttons["host"].DebugClick();
-            yield return Rest(.5f);
-            roomPage.Buttons["room0"].DebugClick();
+            yield return Both(HubStation.Join);
+            foreach (int key in new[] { 0, 1, 2, 9, 4 }) yield return Both(key);
+            yield return Both(-1, "code");
+            foreach (int key in new[] { 9, 9, 9, 9 }) yield return Both(key);
+            RaidNeed(station.Front, "Back does not leave the code");
+            if (station.HasFriends)
+            {
+                yield return Both(HubStation.Friends, "friends");
+                yield return Both(HubStation.AddFriend);
+                yield return Both(HubStation.CancelName);
+                yield return Both(HubStation.FriendBack);
+            }
+            // The pages that only Epic has.
+            station.SetNetwork("INTERNET");
+            yield return Both(HubStation.Host, "host");
+            yield return Both(HubStation.HostBack);
+            yield return Both(HubStation.Host);
+            station.Describes = trialDescribes = true;
+            yield return Both(HubStation.HostPublic, "describe");
+            yield return Both(HubStation.CancelName);
+            trialDescribes = false;
+            station.SetNetwork("LAN");
+            yield return Both(-1);
+            RaidPass("saw the same on the wrist and on the Hub's screen, page by page");
+            roomPage.Click(HubStation.Host);
             yield return Until(() => session != null && !guest && voicePage != null, "the wrist menu hosts nothing", 15);
             HomeMenuBack();
             yield return HomeMenu("wrist-hosting.png");

@@ -16,7 +16,8 @@ namespace RetubedCoop
         internal sealed class Look
         {
             internal Material Shirt;
-            internal Texture2D Rig, Pack;
+            internal Texture2D Rig, Pack, Helmet, Face, Mask, Shield;
+            internal Material Legs;
             internal string Id;
             internal byte[] Data;
         }
@@ -30,12 +31,12 @@ namespace RetubedCoop
         private static string seen = "", folderSeen;
         private static float nextLook;
         private static byte[] picture;
+        private static string[] folderPaths = new string[10];
 
         internal static string Folder { get; private set; }
         internal static Look Own { get; private set; }
-        // For the clothes station: this player's pictures, which of front and back there are, and what went wrong.
+        // For the clothes station: this player's pictures and what went wrong.
         internal static Texture2D Preview { get; private set; }
-        internal static readonly bool[] Found = new bool[2];
         internal static string Problem { get; private set; }
         internal static int OwnVersion { get; private set; }
         internal static void Open(string folder)
@@ -45,11 +46,17 @@ namespace RetubedCoop
             try
             {
                 Directory.CreateDirectory(folder);
-                foreach (string name in new[] { "front-template.png", "back-template.png", "rig-template.png", "backpack-template.png", "README.txt" })
+                foreach (string name in moreNames.Concat(new[] { "top-front", "top-back" }).Select(name => name + "-template.png").Append("README.txt"))
                 {
                     string path = Path.Combine(folder, name);
                     byte[] data = GuideShirt.Resource(name);
                     if (data != null && (!File.Exists(path) || new FileInfo(path).Length != data.Length)) File.WriteAllBytes(path, data);
+                }
+                // The templates of older versions, as long as nobody drew in them.
+                foreach (var (name, size) in new[] { ("front", 72599), ("back", 67876), ("rig", 71229), ("backpack", 75958) })
+                {
+                    string old = Path.Combine(folder, name + "-template.png");
+                    if (File.Exists(old) && new FileInfo(old).Length == size) File.Delete(old);
                 }
             }
             catch (Exception error) { Debug.LogWarning("[Clothes] Cannot prepare the shirt folder: " + error.Message); }
@@ -73,7 +80,9 @@ namespace RetubedCoop
             SeeWorn();
             if (Time.unscaledTime < nextLook) return;
             nextLook = Time.unscaledTime + 2;
-            var paths = new[] { "front", "back", "rig", "backpack" }.Select(Find).ToArray();
+            // The first two had shorter names before.
+            var paths = new[] { Find("top-front") ?? Find("front"), Find("top-back") ?? Find("back"), Find("rig"), Find("backpack") }.Concat(moreNames.Select(Find)).ToArray();
+            folderPaths = paths;
             string files = string.Join("|", paths.Select(Stamp));
             bool news = files != folderSeen;
             folderSeen = files;
@@ -95,8 +104,10 @@ namespace RetubedCoop
                 if (OwnId != null && List.See(OwnId, null, true, DateTime.UtcNow.Ticks)) Keep();
                 if (Preview) Object.Destroy(Preview);
                 Preview = mine == null ? null : Unpack(mine);
+                if (PreviewMore) Object.Destroy(PreviewMore);
+                PreviewMore = mine == null ? null : UnpackMore(mine, out _);
                 var worn = Wearing == null || made == null ? Preview : Unpack(made);
-                for (int i = 0; i < 2; i++) Found[i] = paths[i] != null;
+                for (int i = 0; i < Found.Length; i++) Found[i] = (i < 2 ? paths[i] : i < 5 ? paths[i + 2] : paths[7] ?? paths[8] ?? paths[9]) != null;
                 Problem = null;
                 GuideShirt.ShowOwn(shirt?.Shirt, worn);
                 if (worn && worn != Preview) Object.Destroy(worn);
@@ -174,6 +185,8 @@ namespace RetubedCoop
             if (look.Shirt) Object.Destroy(look.Shirt);
             if (look.Rig) Object.Destroy(look.Rig);
             if (look.Pack) Object.Destroy(look.Pack);
+            foreach (var art in new[] { look.Helmet, look.Face, look.Mask, look.Shield }) if (art) Object.Destroy(art);
+            if (look.Legs) { Object.Destroy(look.Legs.GetTexture("_BaseMap")); Object.Destroy(look.Legs); }
         }
 
         private static Texture2D Load(string path)
@@ -195,6 +208,7 @@ namespace RetubedCoop
         // The first byte says which things have a picture.
         private static byte[] Join(string[] paths)
         {
+            var more = DrawMore(paths.Skip(4).ToArray(), out byte moreWhich);
             // Without pictures of their own, the rig gets the shirt's front and the pack its back.
             paths = new[] { paths[0], paths[1], paths[2] ?? paths[0], paths[3] ?? paths[1] };
             int wide = Side * 2;
@@ -225,31 +239,42 @@ namespace RetubedCoop
             byte which = (byte)((paths[0] ?? paths[1]) != null ? 1 : 0);
             if (paths[2] != null) which |= 2;
             if (paths[3] != null) which |= 4;
+            if (which == 0) which = OnlyMore;
             var result = new Texture2D(wide, High, TextureFormat.RGB24, false);
             try
             {
                 result.SetPixels32(dots);
                 for (int quality = 88; quality > 5; quality -= 12)
                 {
-                    byte[] data = result.EncodeToJPG(quality);
-                    if (data.Length < PoseSession.MaxShirt) return new[] { which }.Concat(data).ToArray();
+                    byte[] data = result.EncodeToJPG(quality), second = more ? more.EncodeToJPG(quality) : null;
+                    if (data.Length + (second == null ? 0 : second.Length + Trailer) >= PoseSession.MaxShirt) continue;
+                    data = new[] { which }.Concat(data).ToArray();
+                    return second == null ? data : Behind(data, second, moreWhich);
                 }
                 throw new InvalidDataException("the pictures have too much detail to send");
             }
-            finally { Object.Destroy(result); }
+            finally { Object.Destroy(result); if (more) Object.Destroy(more); }
         }
 
         // Pictures come from other computers, so only this exact size gets unpacked.
         internal static bool Fits(byte[] jpg)
         {
-            if (jpg == null || jpg.Length < 20 || jpg[0] == 0 || jpg[0] > 7 || jpg[1] != 0xFF || jpg[2] != 0xD8) return false;
-            for (int at = 3; at + 9 < jpg.Length;)
+            if (jpg == null || jpg.Length < 20 || jpg[0] == 0 || jpg[0] > OnlyMore) return false;
+            int more = MoreAt(jpg, out _);
+            if (jpg[0] == OnlyMore && more < 0 || more >= 0 && !IsPicture(jpg, more, jpg.Length - Trailer, Side * 2, MoreHigh)) return false;
+            return IsPicture(jpg, 1, more < 0 ? jpg.Length : more, Side * 2, High);
+        }
+
+        private static bool IsPicture(byte[] jpg, int from, int end, int wide, int high)
+        {
+            if (end - from < 12 || jpg[from] != 0xFF || jpg[from + 1] != 0xD8) return false;
+            for (int at = from + 2; at + 9 < end;)
             {
                 if (jpg[at] != 0xFF) return false;
                 byte kind = jpg[at + 1];
                 if (kind == 0xFF) { at++; continue; }
                 if (kind >= 0xC0 && kind <= 0xCF && kind != 0xC4 && kind != 0xC8 && kind != 0xCC)
-                    return (jpg[at + 5] << 8 | jpg[at + 6]) == High && (jpg[at + 7] << 8 | jpg[at + 8]) == Side * 2;
+                    return (jpg[at + 5] << 8 | jpg[at + 6]) == high && (jpg[at + 7] << 8 | jpg[at + 8]) == wide;
                 if (kind == 0xDA || kind == 0xD9) return false;
                 int size = jpg[at + 2] << 8 | jpg[at + 3];
                 if (size < 2) return false;
@@ -270,11 +295,16 @@ namespace RetubedCoop
         private static Look Make(byte[] data)
         {
             var art = Unpack(data);
+            Texture2D more = null;
             try
             {
+                more = UnpackMore(data, out byte which);
                 string id = OutfitList.Id(data);
-                Shrink(art, id);
-                return new Look
+                // Without a shirt the list shows the trousers, or else what is for the head.
+                if ((data[0] & 1) != 0 || !more) Shrink(art, id, new Rect(0, Patch / (float)High, 1, Tall / (float)High));
+                else if ((which & Legs) != 0) Shrink(more, id, new Rect(0, 2 * Patch / (float)MoreHigh, 1, LegHigh / (float)MoreHigh));
+                else Shrink(more, id, new Rect(0, 0, 1, 2 * Patch / (float)MoreHigh));
+                var look = new Look
                 {
                     Id = id,
                     Data = data,
@@ -282,16 +312,19 @@ namespace RetubedCoop
                     Rig = (data[0] & 2) != 0 ? Cut(art, 0) : null,
                     Pack = (data[0] & 4) != 0 ? Cut(art, 1) : null
                 };
+                if (more) AddMore(look, more, which);
+                return look;
             }
-            finally { Object.Destroy(art); }
+            finally { Object.Destroy(art); if (more) Object.Destroy(more); }
         }
 
-        private static Texture2D Cut(Texture2D art, int which)
+        private static Texture2D Cut(Texture2D art, int which) => Cut(art, which * 2 * Patch, 0, Patch, Patch);
+        private static Texture2D Cut(Texture2D art, int x, int y, int w, int h)
         {
-            var colors = art.GetPixels(which * 2 * Patch, 0, Patch, Patch);
-            var clear = art.GetPixels((which * 2 + 1) * Patch, 0, Patch, Patch);
+            var colors = art.GetPixels(x, y, w, h);
+            var clear = art.GetPixels(x + w, y, w, h);
             for (int i = 0; i < colors.Length; i++) colors[i].a = clear[i].g < .04f ? 0 : clear[i].g;
-            var patch = new Texture2D(Patch, Patch, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
+            var patch = new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
             patch.SetPixels(colors);
             patch.Apply(true);
             return patch;

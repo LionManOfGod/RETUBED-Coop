@@ -89,6 +89,7 @@ namespace RetubedCoop
 
         public HubStation(SosigExtruder machine, Player player, bool trial, string net)
         {
+            Now = this;
             this.net = net;
             codeLength = net == "LAN" ? 6 : 12;
             Machine = machine;
@@ -204,6 +205,7 @@ namespace RetubedCoop
             hostPage = networkPage = keypad = roomPage = namePage = friendPage = settingsPage = false;
             NetworkMessage = null;
             digits = "";
+            pressed = -1;
             Code = null;
             pointer.Clear();
             Draw(false, "");
@@ -246,6 +248,53 @@ namespace RetubedCoop
                 friendNotes[i].text = armed == i ? name : FriendIdentity.Show(friend.Code);
             }
         }
+
+        // What the wrist menu's Co-op tab needs to be a second screen of this one.
+        internal static HubStation Now { get; private set; }
+        internal const int Words = 5;
+        private int pressed = -1;
+        private readonly bool[] usable = new bool[SettingsBack + 1];
+        internal int Count => buttons.Length;
+        // The same as a press on this screen. A button that is not there any more does nothing.
+        internal void Press(int index) => pressed = index;
+        internal string Status => status.text;
+
+        private Rect Place(RectTransform item)
+        {
+            var middle = root.InverseTransformPoint(item.TransformPoint(item.rect.center));
+            return new Rect((Vector2)middle - item.rect.size / 2, item.rect.size);
+        }
+
+        internal bool Word(int which, out string text, out Rect where, out float size, out TextAlignmentOptions align, out bool soft)
+        {
+            var label = which == 0 ? header : which == 1 ? status : which == 2 ? trust : which == 3 ? version : aboutText;
+            text = label.text;
+            where = Place(label.rectTransform);
+            size = label.enableAutoSizing ? label.fontSizeMax : label.fontSize;
+            align = label.alignment;
+            soft = label.color == HubStyle.Soft;
+            return label.gameObject.activeInHierarchy && text != "";
+        }
+
+        internal bool Button(int index, out string text, out string small, out bool can, out bool stop, out bool go, out Rect where)
+        {
+            var box = buttons[index];
+            text = small = "";
+            can = stop = go = false;
+            where = default;
+            if (!box || !box.gameObject.activeSelf) return false;
+            text = box.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text;
+            if (index >= FirstRoom && index < RoomBack && rows[index - FirstRoom] is { } room)
+                small = rowNotes[index - FirstRoom].text.Replace("\n", ", ") + (room.Compatible && !room.Joinable ? ", full" : "") + (room.About == "" ? "" : "\n" + RoomAbout.Preview(room.About, 50));
+            else if (index >= FirstFriend && index < FriendBack) small = friendNotes[index - FirstFriend].text;
+            can = usable[index] && !(index >= FirstRoom && index < RoomBack && RoomAt(index)?.Joinable == false);
+            stop = Stops(index);
+            go = Goes(index);
+            where = Place(box.rectTransform);
+            return true;
+        }
+        private bool Stops(int i) => i == Disconnect || i == FirstFriend + armed && armed >= 0;
+        private bool Goes(int i) => i == Host || i == HostPublic || i == RoomJoin || i == AllowClothes && AutoClothes || i == AddFriend || i == Internet || i == 11 || i == SaveName || i == ShiftKey && upper;
 
         internal IReadOnlyList<RoomBrowser.Room> AllRooms => all;
         internal RoomBrowser.Room RoomAt(int action) =>
@@ -332,8 +381,8 @@ namespace RetubedCoop
                     i == Rejoin ? showRejoin : i == Disconnect ? online && !keypad :
                     i >= Host ? !keypad && !online : keypad);
                 bool enabled = Enabled(i, online);
-                b.color = !enabled ? HubStyle.Off : i == Disconnect || i == FirstFriend + armed && armed >= 0 ?
-                    HubStyle.Stop : i == Host || i == HostPublic || i == RoomJoin || i == AllowClothes && AutoClothes || i == AddFriend || i == Internet || i == 11 || i == SaveName || i == ShiftKey && upper ? HubStyle.Go : Base;
+                usable[i] = enabled;
+                b.color = !enabled ? HubStyle.Off : Stops(i) ? HubStyle.Stop : Goes(i) ? HubStyle.Go : Base;
                 b.transform.GetChild(0).GetComponent<TextMeshProUGUI>().color = enabled && !(i >= FirstRoom && i < RoomBack && RoomAt(i)?.Joinable == false) ? Color.white : Color.gray;
             }
             if (!namePage) return;
@@ -426,6 +475,8 @@ namespace RetubedCoop
             if (simulate >= 0 && !buttons[simulate].gameObject.activeSelf) return -1;
             if (simulate >= 0 && Enabled(simulate, online) && !ScreenPointer.TrialClick(buttons[simulate])) throw new InvalidOperationException("The ray missed the multiplayer screen.");
             int taken = pointer.Take();
+            if (taken < 0) taken = pressed;
+            pressed = -1;
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
@@ -489,6 +540,6 @@ namespace RetubedCoop
             return -1;
         }
 
-        public void Dispose() { if (root) UnityEngine.Object.Destroy(root.gameObject); }
+        public void Dispose() { if (Now == this) Now = null; if (root) UnityEngine.Object.Destroy(root.gameObject); }
     }
 }

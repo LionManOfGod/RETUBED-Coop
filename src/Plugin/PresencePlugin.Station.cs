@@ -112,7 +112,7 @@ namespace RetubedCoop
             station.RoomNote = session == null ? "" : CampaignTravel.Notice is { } notice ? notice : session.LeaderHere && !session.MayPull ? $"You go along when {session.NameOf(session.LeaderId) ?? "the leader"} pulls a lever." : guest && !session.MayPull ? "You go along when the host pulls a lever." :
                 "Pull the lever at the facility or range screen. Everybody comes along.";
             if (session != null && RoomBrowser.OwnAbout != "") station.RoomNote += "\n\n" + RoomBrowser.OwnAbout;
-            station.Describes = !smoke && (internet || privateRoom != null);
+            station.Describes = !smoke && (internet || privateRoom != null || trialDescribes);
             station.About = RoomAbout.Clean(roomAbout.Value);
             station.AutoClothes = customClothes.Value;
             if (station.SettingsPage) station.Outfits = Clothes.List.Approved;
@@ -120,12 +120,6 @@ namespace RetubedCoop
             if (station.About != roomAbout.Value) roomAbout.Value = station.About;
             if (leaveAsked && session != null && action < 0) action = HubStation.Disconnect;
             leaveAsked = false;
-            int wanted = roomPage?.TakeHost() ?? -1;
-            if (wanted >= 0 && action < 0 && session == null && discovery == null && !entering && !matching && !autoHost)
-            {
-                action = wanted;
-                Logger.LogInfo("[Hub] Hosts from the wrist menu.");
-            }
             if (action == HubStation.KeepReward || action == HubStation.RefuseReward)
             {
                 if (action == HubStation.KeepReward) session?.Guard.Accept();
@@ -161,7 +155,7 @@ namespace RetubedCoop
                 return;
             }
             RoomBrowser.Room picked = null;
-            var listed = station.RoomAt(action) ?? (action < 0 && session == null && discovery == null && !entering && !matching && !autoHost ? roomPage?.Take() : null);
+            var listed = station.RoomAt(action);
             if (listed != null)
             {
                 picked = PickRoom(listed);

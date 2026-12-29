@@ -95,10 +95,12 @@ namespace RetubedCoop
             var outfit = On(ItemWearableDef.Slot.Outfit);
             var chest = On(ItemWearableDef.Slot.Chest);
             var pack = On(ItemWearableDef.Slot.Backpack);
+            var hat = On(ItemWearableDef.Slot.Head);
+            var face = On(ItemWearableDef.Slot.Face);
             if (!states.TryGetValue(mirror, out var state)) states.Add(mirror, state = new State());
             var wornNow = Singleton<Player>.I ? Singleton<Player>.I.wearableSlots.outfit.Worn?.Def?.Item : null;
             var look = Clothes.Own;
-            string now = $"{Clothes.OwnVersion} {PlayerView.PrintGear} {wornNow?.name} " + string.Join(",", outfit.Concat(chest).Concat(pack).Where(t => t).Select(t => t.GetInstanceID()));
+            string now = $"{Clothes.OwnVersion} {PlayerView.PrintGear} {wornNow?.name} " + string.Join(",", outfit.Concat(chest).Concat(pack).Concat(hat).Concat(face).Where(t => t).Select(t => t.GetInstanceID()));
             if (now == state.Seen) return;
             state.Seen = now;
             Clear(state);
@@ -118,18 +120,34 @@ namespace RetubedCoop
                 state.Made.Add(copy);
             }
 
-            if (look?.Shirt)
+            if (look != null && (look.Shirt || look.Legs))
             {
+                bool Is(GameObject thing, out Bounds size)
+                {
+                    bool good = thing && Skinned(thing, out var skin) && skin.Mesh;
+                    size = good ? thing.GetComponent<SosigSkinner>().Mesh.GetMesh(false, false, false).bounds : default;
+                    return good;
+                }
+                bool top = look.Shirt || outfit.Any(t => Is(t, out var b) && b.max.y >= PlayerView.Waist && b.min.y < PlayerView.Knee);
                 foreach (var thing in outfit)
-                    if (thing && Skinned(thing, out var skin) && skin.Mesh && skin.Mesh.GetMesh(false, false, false).bounds.max.y >= PlayerView.Waist) Hide(thing);
-                Add("Own shirt", GuideShirt.ShirtMesh, new[] { look.Shirt });
+                    if (Is(thing, out var size) && (size.max.y >= PlayerView.Waist ? top : look.Legs)) Hide(thing);
+                if (top) Add("Own shirt", GuideShirt.ShirtMesh, new[] { look.Shirt ? look.Shirt : GuideShirt.PlainShirt });
+                if (look.Legs) Add("Own trousers", GuideShirt.LegsMesh, new[] { look.Legs });
                 Dressed++;
             }
+            var slots = Singleton<Player>.I ? Singleton<Player>.I.wearableSlots : null;
+            if (slots != null)
+                for (int i = 0; i < 2; i++)
+                {
+                    var worn1 = (i == 0 ? slots.head : slots.face)?.Worn?.Def?.Item;
+                    var art = Clothes.OnHead(look, i, worn1);
+                    if (art) Print(i == 0 ? hat : face, art, false, Clothes.HeadFit(i));
+                }
             var (onRig, onPack) = Clothes.OnGear(look, wornNow);
             if (onRig) Print(chest, onRig, false);
             if (onPack) Print(pack, onPack, true);
 
-            void Print(List<GameObject> gear, Texture2D picture, bool back)
+            void Print(List<GameObject> gear, Texture2D picture, bool back, GearPrint.Fit fit = GearPrint.Fit.Outline)
             {
                 var renderers = gear.Where(t => t).SelectMany(t => t.GetComponentsInChildren<Renderer>(true)).ToArray();
                 Matrix4x4 Into(Renderer r) => r.GetComponent<SosigSkinner>() ? Matrix4x4.identity : r.transform.parent.worldToLocalMatrix * r.transform.localToWorldMatrix;
@@ -146,7 +164,7 @@ namespace RetubedCoop
                     state.Changed.Add((filter, filter.sharedMesh));
                     filter.sharedMesh = rest;
                     state.Made.Add(PlayerView.Beside(source, printed, material).gameObject);
-                }, state.Made);
+                }, state.Made, fit);
             }
         }
     }

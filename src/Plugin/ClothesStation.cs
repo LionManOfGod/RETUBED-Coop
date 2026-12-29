@@ -18,8 +18,8 @@ namespace RetubedCoop
         private static readonly string[] steps =
         {
             "1.  Press \"Open my folder\". It opens on your desktop.",
-            "2.  Copy front-template.png and back-template.png. Name the copies front.png and back.png.",
-            "3.  Draw on them in any paint program and save. They show up below.",
+            "2.  Copy the templates you want. Name a copy top-front.png, helmet.png and so on, as listed below.",
+            "3.  Draw on the copies in any paint program and save. They show up below.",
             "4.  Press \"Create outfit\". It comes onto the table and into your outfit stash."
         };
         private readonly RectTransform root;
@@ -29,8 +29,8 @@ namespace RetubedCoop
         private readonly RectTransform making, looking;
         private readonly Image open, give;
         private readonly TextMeshProUGUI giveText, status;
-        private readonly RawImage[] pictures = new RawImage[2];
-        private readonly TextMeshProUGUI[] missing = new TextMeshProUGUI[2];
+        private readonly RawImage[] pictures = new RawImage[6];
+        private readonly TextMeshProUGUI[] missing = new TextMeshProUGUI[6];
         private readonly PlayerMirror mirror;
         private readonly OutfitStash stash;
         internal OutfitStash Stash => stash;
@@ -66,18 +66,17 @@ namespace RetubedCoop
                 var step = HubStyle.Label(making, 0, 213 - i * 63, Wide - 50, 60, steps[i], 25, Color.white, false, TextAlignmentOptions.Left);
                 step.textWrappingMode = TextWrappingModes.Normal;
             }
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < pictures.Length; i++)
             {
-                float x = -210 + i * 192;
-                HubStyle.Box(making, i == 0 ? "Front" : "Back", x, -118, 184, 164, HubStyle.Off);
+                float x = -255 + i * 102;
+                HubStyle.Box(making, Clothes.Pieces[i], x, -70, 96, 96, HubStyle.Off);
                 pictures[i] = new GameObject("Picture", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
                 pictures[i].rectTransform.SetParent(making, false);
-                pictures[i].rectTransform.sizeDelta = new Vector2(168, 150);
-                pictures[i].rectTransform.anchoredPosition = new Vector2(x, -118);
+                pictures[i].rectTransform.anchoredPosition = new Vector2(x, -70);
                 pictures[i].raycastTarget = false;
-                missing[i] = HubStyle.Label(making, x, -118, 170, 70, i == 0 ? "No front.png yet" : "No back.png yet", 22, HubStyle.Soft);
+                missing[i] = HubStyle.Label(making, x, -132, 101, 24, Clothes.Pieces[i], 17, HubStyle.Soft);
             }
-            status = HubStyle.Label(making, 196, -118, 216, 160, "", 22, HubStyle.Soft, false, TextAlignmentOptions.Left);
+            status = HubStyle.Label(making, 0, -182, Wide - 50, 60, "", 22, HubStyle.Soft, false, TextAlignmentOptions.Left);
             status.textWrappingMode = TextWrappingModes.Normal;
             open = Button(making, "Open my folder", -212, -258, 200, 76, Folder, out _);
             give = Button(making, "Create outfit", 0, -258, 200, 76, Shirt, out giveText);
@@ -145,18 +144,22 @@ namespace RetubedCoop
             give.color = there || mine == null || !GuideShirt.OwnItem ? HubStyle.Off : pointer.Over(Shirt) ? HubStyle.Hover : HubStyle.Go;
             Show(giveText, there ? "It's on the table" : "Create outfit");
             bool any = mine != null;
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < pictures.Length; i++)
             {
-                bool has = any && Clothes.Preview && Clothes.Found[i];
+                var art = Clothes.Piece(i, out var where, out float shape);
+                bool has = any && art && Clothes.Found[i];
                 pictures[i].enabled = has;
-                missing[i].enabled = !has;
+                var color = has ? Color.white : HubStyle.Soft;
+                if (missing[i].color != color) missing[i].color = color;
                 if (!has) continue;
-                pictures[i].texture = Clothes.Preview;
-                pictures[i].uvRect = Clothes.Half(i);
+                pictures[i].texture = art;
+                pictures[i].uvRect = where;
+                var size = new Vector2(Mathf.Min(88, 88 * shape), Mathf.Min(88, 88 / shape));
+                if (pictures[i].rectTransform.sizeDelta != size) pictures[i].rectTransform.sizeDelta = size;
             }
             Show(status, Time.unscaledTime < openedUntil ? "The folder is open on your desktop. Take the headset off to draw." :
                 Clothes.Problem != null ? "That did not work: " + Clothes.Problem + "." :
-                !any ? "Make front.png or back.png first." :
+                !any ? "Make a picture first, such as top-front.png." :
                 !Clothes.IsSaved(mine) ? "New pictures. Press \"Create outfit\" to keep them." : "Outfit " + OutfitList.Code(mine) + " is in your outfit stash.");
         }
 

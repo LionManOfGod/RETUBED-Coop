@@ -143,7 +143,7 @@ namespace RetubedCoop
             if (station.Describing) { if (now < ownAt) return -1; ownAt = now + 60; return TrialDescribe(); }
             if (LateTrial) return LatePress(now);
             if (EpicTrial && raidTrial != null) return EpicTrioPress(now);
-            if (EpicTrial) return station.Opened != null ? HubStation.RoomJoin : EpicPress(now);
+            if (EpicTrial) return EpicPress(now);
             if (session != null && ownTrial == "guest" && arrived && privateRoom != null && !roomShown) { roomShown = true; Photo("in-room.png"); }
             if (homeLeft || ServerTrial && ownTrial == "host") return -1;
             if (session != null || discovery != null || now < 2000) return ownStep == 3 && session != null ? HubStation.Disconnect : -1;

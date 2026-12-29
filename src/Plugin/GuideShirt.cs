@@ -269,6 +269,19 @@ namespace RetubedCoop
             return own;
         }
 
+        // The plain trousers with a picture on the front and one on the back.
+        internal static Material Trousers(Texture2D joined, Rect front, Rect back)
+        {
+            var box = LegsMesh.bounds;
+            Vector2 At(Vector3 p, float side, Rect into) => new Vector2(
+                into.x + into.width * Mathf.Clamp(.5f + Mathf.Atan2(side * p.x, -side * p.z) / Mathf.PI, .003f, .997f),
+                into.y + into.height * Mathf.Clamp((p.y - box.min.y) / box.size.y, .003f, .997f));
+            var made = new Material(LegsMaterial) { name = "Own trousers" };
+            made.SetTexture("_BaseMap", Print(LegsMesh, 1536, Matrix4x4.identity,
+                (joined, (at, normal) => normal.z <= 0 ? (Vector2?)null : At(at, -1, front)), (joined, (at, normal) => normal.z >= 0 ? (Vector2?)null : At(at, 1, back))));
+            return made;
+        }
+
         private static Texture2D Print(Mesh mesh, int size, Matrix4x4 turn, params (Texture2D Art, Func<Vector3, Vector3, Vector2?> Place)[] prints)
         {
             var (at, normals, uv, triangles) = Read(mesh);

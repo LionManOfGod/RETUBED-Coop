@@ -30,6 +30,8 @@ namespace RetubedCoop
 
         private string RoomText()
         {
+            // In the Hub, the same as on the screen there.
+            if (station != null && station.Visible) return (station.Asking ? "" : message) + (session.Tracks.Count < 3 && station.RoomNote != "" ? "\n" + station.RoomNote : "") + (session.Tracks.Count < 3 && HostText() is { Length: > 0 } who ? "\n" + who : "");
             string runs = HostText();
             if (guest || discovery == null || session == null) return runs;
             if (discovery.Locked) return "Too many wrong codes. Host again to let others in.";

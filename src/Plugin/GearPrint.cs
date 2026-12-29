@@ -31,6 +31,7 @@ namespace RetubedCoop
         // How far each spot stands out toward the viewer, as seen from that side. Nothing there is minus infinity.
         internal const int Fine = 64;
         internal static (float[] Out, Vector2 Span)? TrialSeen;
+        internal static bool TrialWanted;
         private static float[] Relief(List<Piece> pieces, bool back, Func<Vector3, Vector2> seen)
         {
             var relief = Enumerable.Repeat(float.NegativeInfinity, Fine * Fine).ToArray();
@@ -105,8 +106,13 @@ namespace RetubedCoop
         }
 
         // Place gets each changed renderer with what is left of its mesh, the printed part and its material.
+        internal enum Fit { Outline, Face, Dome }
+        // A picture for the face is a square of this size, with the eyes at this height in it.
+        internal const float FaceSize = .36f, EyeLine = .62f;
+        internal const float Eyes = .044f;
+        internal static Vector2 TrialLow;
         internal static void Apply(IEnumerable<Renderer> gear, Func<Renderer, Matrix4x4> into, Texture2D picture, bool back,
-            Action<Renderer, Mesh, Mesh, Material> place, List<Object> made)
+            Action<Renderer, Mesh, Mesh, Material> place, List<Object> made, Fit fit = Fit.Outline)
         {
             var pieces = new List<Piece>();
             Vector2 low = Vector2.one * float.MaxValue, high = Vector2.one * float.MinValue;
@@ -119,6 +125,8 @@ namespace RetubedCoop
                 {
                     Vector3 a = piece.At[piece.Triangles[i]], b = piece.At[piece.Triangles[i + 1]], c = piece.At[piece.Triangles[i + 2]];
                     if (Vector3.Cross(b - a, c - a).normalized.z * (back ? -1 : 1) < Facing) continue;
+                    // The inside of the back of a helmet.
+                    if (fit != Fit.Outline && a.z + b.z + c.z < 0) continue;
                     piece.Facing.Add(i);
                     foreach (var p in new[] { a, b, c }) { low = Vector2.Min(low, p); high = Vector2.Max(high, p); }
                 }
@@ -126,10 +134,42 @@ namespace RetubedCoop
             }
             var span = high - low;
             if (pieces.Count == 0 || span.x < .02f || span.y < .02f) return;
+            if (fit == Fit.Dome)
+            {
+                Vector2 Now(Vector3 p) => new Vector2((high.x - p.x) / span.x, (p.y - low.y) / span.y);
+                // From the top down to the forehead. Straps, ear covers and a brim stay as they are.
+                var relief = Relief(pieces, false, Now);
+                float above = float.NegativeInfinity;
+                int row = Fine - 1;
+                for (; row >= 0; row--)
+                {
+                    float here = float.NegativeInfinity;
+                    for (int x = Fine / 2 - 3; x < Fine / 2 + 3; x++) here = Mathf.Max(here, relief[row * Fine + x]);
+                    if (!float.IsInfinity(above) && (float.IsInfinity(here) || here - above > .04f)) break;
+                    above = here;
+                }
+                float brow = low.y + span.y * (row + 1) / Fine;
+                foreach (var piece in pieces) piece.Facing.RemoveAll(i => (piece.At[piece.Triangles[i]].y + piece.At[piece.Triangles[i + 1]].y + piece.At[piece.Triangles[i + 2]].y) / 3 < brow - .004f);
+                pieces.RemoveAll(piece => piece.Facing.Count == 0);
+                low = Vector2.one * float.MaxValue;
+                high = Vector2.one * float.MinValue;
+                foreach (var piece in pieces)
+                    foreach (int i in piece.Facing)
+                        for (int k = 0; k < 3; k++) { Vector2 p = piece.At[piece.Triangles[i + k]]; low = Vector2.Min(low, p); high = Vector2.Max(high, p); }
+                span = high - low;
+                if (pieces.Count == 0 || span.x < .02f || span.y < .02f) return;
+            }
             Vector2 Seen(Vector3 p) => new Vector2(back ? (p.x - low.x) / span.x : (high.x - p.x) / span.x, (p.y - low.y) / span.y);
 
             float shape = picture.width / (float)picture.height / (span.x / span.y), w = Mathf.Min(1, shape), h = Mathf.Min(1, 1 / shape);
             var spot = new Rect((1 - w) / 2, (1 - h) / 2, w, h);
+            if (fit == Fit.Face)
+            {
+                float left = (high.x - FaceSize / 2) / span.x, bottom = (Eyes - FaceSize * EyeLine - low.y) / span.y;
+                spot = new Rect(left, bottom, FaceSize / span.x, FaceSize / span.y);
+            }
+            TrialLow = low;
+            if (TrialWanted && !back) TrialSeen = (Relief(pieces, back, Seen), span);
             if (back)
             {
                 var relief = Relief(pieces, back, Seen);

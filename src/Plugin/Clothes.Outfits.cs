@@ -185,7 +185,7 @@ namespace RetubedCoop
 
         // A small picture of front and back for the list.
         private const int SmallWide = 256, SmallHigh = SmallWide * Tall / (Side * 2);
-        private static void Shrink(Texture2D art, string id)
+        private static void Shrink(Texture2D art, string id, Rect part)
         {
             if (outfits == null) return;
             string path = Path.Combine(outfits, id + ".jpg");
@@ -195,7 +195,7 @@ namespace RetubedCoop
             var copy = new Texture2D(SmallWide, SmallHigh, TextureFormat.RGB24, false);
             try
             {
-                Graphics.Blit(art, small, new Vector2(1, Tall / (float)High), new Vector2(0, Patch / (float)High));
+                Graphics.Blit(art, small, part.size, part.position);
                 RenderTexture.active = small;
                 copy.ReadPixels(new Rect(0, 0, SmallWide, SmallHigh), 0, 0);
                 File.WriteAllBytes(path, copy.EncodeToJPG(80));

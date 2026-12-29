@@ -2,6 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.51.0, protocol 108.1 (2026-12-29)
+
+- The wrist menu's Co-op tab outside a room draws the Hub's multiplayer screen and presses its buttons. Two desktop games, headset at 1.83 m: every page was compared button by button and text by text after each press, on the front page, room list, room details, name, network, code, friends, hosting, description and settings (177 s).
+- Over Epic with only the wrist menu's buttons: hosted a private room, joined it with the code, left, hosted a public room, joined it from the list, and was removed by the host (88 s).
+- Outfits with pants, helmet and face pictures arrived at the other player and got the same ID on both games on one PC. They showed on the player, in the mirror and in the outfit stash (175 s). All five hats and helmets and all face gear were photographed. Glasses without lenses keep their look.
+- A host with 0.50.1 accepted an outfit with the new pieces from a guest with this version and showed the shirt and the backpack.
+- The room list and settings on the Hub's screen (94 s) and the code tests passed.
+- Pants without a shirt picture, and separate gas-mask.png and face-shield.png pictures, showed as they should.
+- `-Raid servermods`, three games: a guest got the missing mod from the wrist menu (195 s). The full `-Raid server` run was not repeated: its check for the number of seats was from before twelve players and is corrected.
+- Not tried: a real headset and two PCs.
+
 ## 0.50.1, protocol 108.1 (2026-12-29)
 
 - Two desktop games, headset at 1.83 m. The host opened "Host a room" on the wrist menu, saw the three ways to host, went back with the X, and hosted a LAN room from there (167 s). Hosting over Epic from the wrist menu was not run; it sends the same action as the Hub's screen.

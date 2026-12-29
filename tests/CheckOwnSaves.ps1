@@ -108,7 +108,7 @@ $lowest = [double]::MaxValue
 $alone = $Solo -or $GuestLeaves -or $Late
 $roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } elseif ($Late) { 'late-host','late-guest' } elseif ($Match -eq 'group' -or $Raid -match '^(trio|against|server)') { 'host','guest','third-guest' } else { 'host','guest' }
 $meet = Join-Path $lab "OwnSaves\meet-$($started.ToString('yyyyMMdd-HHmmss'))"
-if ($Raid -match '^(trio|against|homes|server|modes|best|takeover)') { New-Item -ItemType Directory -Force $meet | Out-Null }
+if ($env:RETUBED_LAB_ART -or $Raid -match '^(trio|against|homes|server|modes|best|takeover)') { New-Item -ItemType Directory -Force $meet | Out-Null }
 $runs = foreach ($role in $roles) {
     $data = Join-Path $lab "OwnSaves\$role"
     if (!$Again) {
@@ -154,7 +154,7 @@ $runs = foreach ($role in $roles) {
     elseif ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
     if ($Blueprints) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'blueprints' }
     if ($env:RETUBED_COOP_TRIAL_QUIET) { $info.Environment['RETUBED_COOP_TRIAL_QUIET'] = $env:RETUBED_COOP_TRIAL_QUIET }
-    if ($Raid -match '^(trio|against|homes|server|modes|best|takeover)') { $info.Environment['RETUBED_COOP_TRIAL_MEET'] = $meet; if ($env:TRIO_NET) { $info.Environment['RETUBED_COOP_TRIAL_NET'] = $env:TRIO_NET } }
+    if ($env:RETUBED_LAB_ART -or $Raid -match '^(trio|against|homes|server|modes|best|takeover)') { $info.Environment['RETUBED_COOP_TRIAL_MEET'] = $meet; if ($env:TRIO_NET) { $info.Environment['RETUBED_COOP_TRIAL_NET'] = $env:TRIO_NET } }
     if ($Raid) { $info.Environment['RETUBED_COOP_TRIAL_RAID'] = $Raid; if ($RaidSeed) { $info.Environment['RETUBED_COOP_TRIAL_RAID_SEED'] = "$RaidSeed" } }
     if ($Raid -in 'runs','solo','goals','timmys') { $info.Environment['RETUBED_COOP_TRIAL_SQUADS'] = '1' }
     foreach ($key in 'RETICLES','LIE','TWELVE') { if ([Environment]::GetEnvironmentVariable("RETUBED_COOP_TRIAL_$key")) { $info.Environment["RETUBED_COOP_TRIAL_$key"] = [Environment]::GetEnvironmentVariable("RETUBED_COOP_TRIAL_$key") } }
@@ -257,7 +257,7 @@ foreach ($run in $runs) {
         elseif ($Raid -eq 'modes') { 'sees what the other one broke','plays the match that the guest asked for','is back in the Hub after the matches'; if ($run.Role -eq 'host') { 'counts what the guest shot','respawned with a gun','the guest won the match','lost survival once both' } else { 'got the next gun','respawned with a gun','won the match for everybody','follows the host''s rounds','lost survival with the host' } }
         elseif ($Raid -eq 'servermods') { if ($run.Role -eq 'host') { 'opened a room by itself','left the empty level','stopped and stays closed' } else { 'hears of the server''s mods','may not stay without','left the server''s level' } }
         elseif ($Raid -eq 'server') { if ($run.Role -eq 'host') { 'opened a room by itself','starts by itself','runs level 1 without a player','came back to the Hub after','came back from the range','came back from the raid','left the empty level','opened a new room after','stopped and stays closed' } else { 'sees only the other player','hears of the server''s mods','may not stay without','plays the level that the lever','went on from the scoreboard','is back in the Hub after','went to a range and back','is in a raid as squad','left the server''s level' } }
-        elseif ($Raid -eq 'homes') { 'respawned at'; if ($run.Role -eq 'host') { 'plays on after the guest left the level','closed the room in the middle of a level','hosted a room from the wrist menu' } else { 'left the room in the Hub','joined the room from','left in the middle of a level','joined the running level','after the host left' } }
+        elseif ($Raid -eq 'homes') { 'respawned at'; if ($run.Role -eq 'host') { 'plays on after the guest left the level','closed the room in the middle of a level','hosted a room from the wrist menu','saw the same on the wrist' } else { 'left the room in the Hub','joined the room from','left in the middle of a level','joined the running level','after the host left' } }
         elseif ($Raid -eq 'triohub') { if ($run.Role -eq 'host') { 'gave one item to one of two guests','sold one upgrade to two guests' } else { 'took an item out of the other guest''s stash','has its own things back','at level' } }
         elseif ($Raid -eq 'timmys') { if ($run.Role -eq 'host') { 'fire and reload','pick up his gun again','with the rounds that were left' } else { 'sees all four guns' } }
         elseif ($Raid -eq 'goals') { if ($run.Role -eq 'host') { 'saw every squad do what it is after' } }

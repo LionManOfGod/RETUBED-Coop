@@ -17,7 +17,13 @@ namespace RetubedCoop
         private void UpdateRooms(long now)
         {
             station.Browse = !smoke && (internet || (ownTrial != null ? privateRoom != null : TailnetClient.Installed));
-            if (!(station.RoomPage || roomPage?.Open == true && station.Browse) || !NetworkIdle)
+            if (TrialRooms != null)
+            {
+                station.Browse = true;
+                if (NetworkIdle) { station.ShowRooms(TrialRooms); station.RoomMessage = "Choose a room"; }
+                return;
+            }
+            if (!station.RoomPage || !NetworkIdle)
             {
                 CloseRooms();
                 return;
@@ -59,7 +65,7 @@ namespace RetubedCoop
             }
             int count = browser.Rooms.Count;
             station.RoomMessage = count == 0 ? "Looking for open rooms..." : "Choose a room";
-            station.ShowRooms(TrialRooms ?? browser.Rooms);
+            station.ShowRooms(browser.Rooms);
         }
 
         // Join through the same checked path as a typed code.

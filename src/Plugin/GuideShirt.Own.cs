@@ -49,6 +49,15 @@ namespace RetubedCoop
             (joined, (at, normal) => normal.z < .5f ? (Vector2?)null : Clothes.Middle(-at.x, at.y - .04f, 0)),
             (joined, (at, normal) => normal.z > -.5f ? (Vector2?)null : Clothes.Middle(at.x, at.y, .5f)));
 
+        // For an outfit without a shirt, when the player wears an overall.
+        internal static Material PlainShirt => plainShirt ? plainShirt : plainShirt = NewPlain();
+        private static Material plainShirt;
+        private static Material NewPlain()
+        {
+            var made = new Material(ownCloth) { name = "Plain shirt" };
+            made.SetTexture("_BaseMap", blankCloth);
+            return made;
+        }
         internal static Material UsualFold => ownFold;
         // The cloth of a folded shirt with this outfit's pictures, or a blank one.
         internal static Material FoldFor(string id)

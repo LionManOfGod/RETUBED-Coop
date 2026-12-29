@@ -90,7 +90,41 @@ namespace RetubedCoop
             return -1;
         }
 
+        // With RETUBED_LAB_WRIST=1 the whole trial presses the wrist menu's buttons in place of the Hub's.
+        private static readonly bool wristTrial = Environment.GetEnvironmentVariable("RETUBED_LAB_WRIST") == "1";
+        private RoomPage wristPage;
+        private bool wristOpening;
+        private int wristHeld = -1, wristPresses;
+
         private int EpicPress(long now)
+        {
+            int action = wristHeld >= 0 ? wristHeld : station.Opened != null ? HubStation.RoomJoin : EpicStep(now);
+            wristHeld = -1;
+            if (!wristTrial || action < 0 || session != null) return action;
+            if (wristPage != roomPage || roomPage?.Open != true)
+            {
+                wristHeld = action;
+                if (!wristOpening) { wristOpening = true; StartCoroutine(OpenWrist()); }
+                return -1;
+            }
+            roomPage.Draw();
+            if (roomPage.Differs() is { } differs) throw new InvalidOperationException("The wrist menu differs: " + differs);
+            if (!Wrist(action)) { wristHeld = action; return -1; } // The page comes with the next frame.
+            roomPage.Click(action);
+            if (++wristPresses == 1) Debug.Log($"[OwnTrial] PASS {EpicRole} uses the wrist menu on Epic");
+            return -1;
+        }
+
+        private System.Collections.IEnumerator OpenWrist()
+        {
+            for (float end = Time.time + 30; !(roomPage?.Page) && Time.time < end;) yield return null;
+            HomeMenuBack();
+            yield return HomeMenu($"epic-wrist-{wristPresses}.png");
+            wristPage = roomPage;
+            wristOpening = false;
+        }
+
+        private int EpicStep(long now)
         {
             if (!internet && !MatchTrial || (EpicRun || LeverMachine != null) && epicStep != 0) return -1;
             if (MatchTrial) return MatchPress(now);

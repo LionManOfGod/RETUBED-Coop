@@ -1,35 +1,30 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Footlong.SharedUI;
 using TMPro;
 using UnityEngine;
 
 namespace RetubedCoop
 {
-    // The Co-op tab without a room: the open rooms, as on the Hub's screen. Press one to join it.
+    // The Co-op tab without a room: a second screen of the Hub's multiplayer menu. It shows the page that
+    // the menu shows and presses the menu's own buttons, so that the two can never differ.
     internal sealed class RoomPage : WristTab
     {
+        private const float Wide = .19f, High = .178f;
         private const int Rows = 4;
-        private readonly TMP_Text[] rows = new TMP_Text[Rows];
-        private readonly RoomBrowser.Room[] shown = new RoomBrowser.Room[Rows];
-        private TMP_Text title, note, back, more, again, about, version, join, clothes, host;
-        // The ways to host from here, and what the others get to read.
-        internal (int Action, string Text)[] Kinds;
-        internal string Description = "";
-        private bool hosting;
-        private int chosen = -1;
-        // Whether other players' own clothes show without asking.
+        private ReactiveButton source;
+        private Transform canvas;
+        private readonly Dictionary<int, TMP_Text> faces = new Dictionary<int, TMP_Text>();
+        private readonly TMP_Text[] words = new TMP_Text[HubStation.Words];
+        // For the mods that a server asked for, and away from the Hub.
+        private readonly TMP_Text[] lines = new TMP_Text[Rows];
+        private TMP_Text title, note, no, next, yes, clothes;
         internal BepInEx.Configuration.ConfigEntry<bool> AutoClothes;
-        // The room whose page is open.
-        private RoomBrowser.Room opened;
-        private RoomBrowser.Room picked;
-        private int first;
-        internal IReadOnlyList<RoomBrowser.Room> Rooms;
+        internal HubStation Station;
         internal string Note = "";
-        internal bool Busy;
-        internal Action Refresh;
 
-        // Shown in place of the rooms: mods that a server asked for.
+        // Shown in place of the menu: mods that a server asked for.
         internal sealed class Mods
         {
             internal IReadOnlyList<(string Name, string About)> Lines = new (string, string)[0];
@@ -39,109 +34,122 @@ namespace RetubedCoop
         internal Mods Offer;
         private int firstMod;
 
-        internal int TakeHost() { int action = chosen; chosen = -1; return action; }
-        internal RoomBrowser.Room Take() { var room = picked; picked = null; return room; }
-
-        private static string Plain(string text) => $"<noparse>{text?.Replace("<", "").Replace(">", "")}</noparse>";
+        internal static string Plain(string text) => $"<noparse>{text?.Replace("<", "").Replace(">", "")}</noparse>";
+        private static string Key(int index) => "hub" + index;
 
         protected override void Fill(ReactiveButton button, TextMeshProUGUI text, Transform canvas)
         {
-            title = Label(text, canvas, "Rooms", 0, 38.5f, 88, 8, 6, TextAlignmentOptions.Center);
-            version = Label(text, canvas, "v" + RoomBrowser.OwnVersion, 33, 41, 22, 5, 3.2f, TextAlignmentOptions.Right);
+            source = button;
+            this.canvas = canvas;
+            faces.Clear();
+            for (int i = 0; i < words.Length; i++)
+            {
+                var label = words[i] = Label(text, canvas, "", 0, 0, 10, 5, 5, TextAlignmentOptions.Center);
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 2.6f;
+                label.textWrappingMode = TextWrappingModes.Normal;
+            }
+            title = Label(text, canvas, "", 0, 38.5f, 88, 8, 6, TextAlignmentOptions.Center);
             note = Label(text, canvas, "", 0, 30, 88, 9, 4, TextAlignmentOptions.Center);
             for (int i = 0; i < Rows; i++)
             {
-                int row = i;
-                rows[i] = Press(button, canvas, "room" + i, 0, 19 - i * 12.5f, 86, 11.5f, () =>
-                {
-                    if (Offer != null || opened != null) return;
-                    if (!hosting) opened = shown[row];
-                    else if (!Busy && Kinds != null && row < Kinds.Length) { chosen = Kinds[row].Action; hosting = false; }
-                });
-                rows[i].fontSizeMax = 4.4f;
+                lines[i] = Press(button, canvas, "mod" + i, 0, 19 - i * 12.5f, 86, 11.5f, () => { });
+                lines[i].fontSizeMax = 4.4f;
             }
-            about = Label(text, canvas, "", 0, -1, 82, 48, 5.2f, TextAlignmentOptions.TopLeft);
-            about.textWrappingMode = TextWrappingModes.Normal;
-            about.enableAutoSizing = true;
-            about.fontSizeMin = 3;
-            about.fontSizeMax = 5.2f;
-            Press(button, canvas, "close", 39, 39, 9, 8, () => { opened = null; hosting = false; }).text = "X";
-            join = Press(button, canvas, "join", 0, -33, 86, 9, () => { if (Offer == null && !Busy && opened?.Joinable == true && Listed(opened) != null) picked = opened; });
-            clothes = Press(button, canvas, "clothes", 15, -41.8f, 56, 6.5f, () => { if (AutoClothes != null) AutoClothes.Value = !AutoClothes.Value; });
-            clothes.fontSizeMax = 4;
-            host = Press(button, canvas, "host", -29, -41.8f, 28, 6.5f, () => { if (Offer == null && !Busy && Kinds != null) hosting = true; });
-            host.fontSizeMax = 4.6f;
-            host.text = "Host a room";
-            back = Press(button, canvas, "back", -29, -33, 27, 8, () => { if (Offer != null) Offer.Refuse?.Invoke(); else first -= Rows; });
-            again = Press(button, canvas, "refresh", 0, -33, 27, 8, () => { if (Offer != null) firstMod += Rows; else Refresh?.Invoke(); });
-            more = Press(button, canvas, "more", 29, -33, 27, 8, () => { if (Offer != null) Offer.Accept?.Invoke(); else first += Rows; });
+            no = Press(button, canvas, "no", -29, -33, 27, 8, () => Offer?.Refuse?.Invoke());
+            next = Press(button, canvas, "next", 0, -33, 27, 8, () => firstMod += Rows);
+            yes = Press(button, canvas, "yes", 29, -33, 27, 8, () => Offer?.Accept?.Invoke());
+            clothes = Press(button, canvas, "clothes", 0, -33, 86, 8, () => { if (AutoClothes != null) AutoClothes.Value = !AutoClothes.Value; });
         }
 
-        private static void Set(TMP_Text label, ReactiveButton button, bool on) { if (button.gameObject.activeSelf != on) button.gameObject.SetActive(on); }
-
-        private RoomBrowser.Room Listed(RoomBrowser.Room room)
-        {
-            if (Rooms != null) foreach (var each in Rooms) if (room.Same(each)) return each;
-            return null;
-        }
-
-        private static string Facts(RoomBrowser.Room room) => !room.Compatible ? (room.Other ?? "Other version") + ", " + room.Runs :
-            $"{(room.Friend ? "Friend, " : "")}{room.Count}{(room.Where == "" ? "" : ", " + room.Where)}{(room.Joinable ? "" : ", full")}, {room.Runs}";
+        private void Set(string key, bool on) { var thing = Buttons[key].gameObject; if (thing.activeSelf != on) thing.SetActive(on); }
+        private static void Set(TMP_Text label, bool on) { if (label.gameObject.activeSelf != on) label.gameObject.SetActive(on); }
 
         internal override void Draw()
         {
-            opened = Offer != null || opened == null ? null : Listed(opened) ?? opened;
-            bool detail = opened != null;
-            if (detail || Offer != null || Kinds == null) hosting = false;
-            Set(host, Buttons["host"], !detail && !hosting && Offer == null && Kinds != null && !Busy);
-            Set(about, Buttons["join"], detail);
-            Set(about, Buttons["close"], detail || hosting);
-            Set(clothes, Buttons["clothes"], !detail && !hosting && Offer == null && AutoClothes != null);
-            if (AutoClothes != null) Show(clothes, "Auto approve custom outfits: " + (AutoClothes.Value ? "on" : "off"));
-            Show(about, hosting ? "" : !detail ? "" : opened.About == "" ? "The host wrote no description." : Plain(opened.About));
-            Show(version, detail || hosting ? "" : "v" + RoomBrowser.OwnVersion);
+            bool hub = Offer == null && Station != null && Station.Visible;
+            Set(title, !hub);
+            Set(note, !hub);
+            if (!hub)
+            {
+                foreach (var word in words) Set(word, false);
+                foreach (int index in faces.Keys) Set(Key(index), false);
+            }
+            if (Offer == null)
+            {
+                for (int i = 0; i < Rows; i++) Set("mod" + i, false);
+                foreach (string key in new[] { "no", "next", "yes" }) Set(key, false);
+            }
+            Set("clothes", !hub && Offer == null && AutoClothes != null);
+            if (hub) { Mirror(); return; }
             if (Offer != null) { DrawMods(); return; }
-            if (detail)
-            {
-                bool gone = Listed(opened) == null;
-                Show(title, Plain(opened.Name));
-                Show(note, Busy ? Note : gone ? "This room is gone." : Facts(opened));
-                Show(join, !gone && opened.Joinable ? "Join" : "Cannot join");
-                foreach (string other in new[] { "room0", "room1", "room2", "room3", "back", "refresh", "more" }) Set(about, Buttons[other], false);
-                return;
-            }
-            if (hosting)
-            {
-                Show(title, "Host a room");
-                Show(note, Description == "" ? "Your room has no description. You can write one on the Hub's screen." : "Description: " + Plain(RoomAbout.Preview(Description, 70)));
-                for (int i = 0; i < Rows; i++)
-                {
-                    shown[i] = null;
-                    Set(rows[i], Buttons["room" + i], i < Kinds.Length);
-                    if (i < Kinds.Length) Show(rows[i], Kinds[i].Text);
-                }
-                foreach (string other in new[] { "back", "refresh", "more" }) Set(about, Buttons[other], false);
-                return;
-            }
-            Show(back, "Back");
-            Show(again, "Refresh");
-            Show(more, "More");
-            Set(again, Buttons["refresh"], true);
-            int count = Rooms?.Count ?? 0;
-            first = Mathf.Clamp(first, 0, Mathf.Max(0, (count - 1) / Rows * Rows));
-            Show(title, count > Rows ? $"Rooms, page {first / Rows + 1} of {(count + Rows - 1) / Rows}" : "Rooms");
+            Show(title, "Multiplayer");
             Show(note, Note);
-            for (int i = 0; i < Rows; i++)
-            {
-                var room = shown[i] = first + i < count ? Rooms[first + i] : null;
-                Set(rows[i], Buttons["room" + i], room != null);
-                if (room == null) continue;
-                // Other people choose these names.
-                Show(rows[i], $"{Plain(room.Name)}\n<size=75%>{Facts(room)}{(room.About == "" ? "" : "\n" + Plain(RoomAbout.Preview(room.About, 50)))}</size>");
-            }
-            Set(back, Buttons["back"], first > 0);
-            Set(more, Buttons["more"], first + Rows < count);
+            if (AutoClothes != null) Show(clothes, "Auto approve custom outfits: " + (AutoClothes.Value ? "on" : "off"));
         }
+
+        private void Mirror()
+        {
+            for (int i = 0; i < words.Length; i++)
+            {
+                bool on = Station.Word(i, out string said, out var where, out float size, out var align, out bool soft);
+                Set(words[i], on);
+                if (!on) continue;
+                Put(words[i].transform, where);
+                words[i].fontSizeMax = Mathf.Max(3, size * High);
+                words[i].alignment = align;
+                Show(words[i], soft ? "<color=#B9BEC6>" + Plain(said) + "</color>" : Plain(said));
+            }
+            for (int i = 0; i < Station.Count; i++)
+            {
+                bool on = Station.Button(i, out string said, out string small, out bool usable, out bool stop, out bool go, out var where);
+                if (!faces.TryGetValue(i, out var face))
+                {
+                    if (!on) continue;
+                    int index = i;
+                    face = faces[i] = Press(source, canvas, Key(i), 0, 0, 10, 8, () => Station?.Press(index));
+                    face.margin = new Vector4(1.2f, 0, 1.2f, 0);
+                    face.fontSizeMin = 2.2f;
+                    face.fontSizeMax = 4.8f;
+                }
+                Set(Key(i), on);
+                if (!on) continue;
+                Put(Buttons[Key(i)].transform, where);
+                // A room: its name and facts in one line, and what the host wrote below.
+                var notes = small.Split('\n');
+                string shown = small == "" ? Plain(said) : notes.Length == 1 ? $"{Plain(said)}\n<size=80%>{Plain(small)}</size>" : $"{Plain(said)}   <size=75%>{Plain(notes[0])}\n{string.Join(" ", notes.Skip(1).Select(Plain))}</size>";
+                Show(face, !usable ? "<color=#808080>" + shown + "</color>" : stop ? "<color=#FF9A5C>" + shown + "</color>" : go ? "<color=#5CF08A>" + shown + "</color>" : shown);
+            }
+        }
+
+        private static void Put(Transform item, Rect hub)
+        {
+            var rect = (RectTransform)item;
+            var size = new Vector2(hub.width * Wide, hub.height * High);
+            var at = new Vector3(hub.center.x * Wide, hub.center.y * High, -3);
+            if (rect.sizeDelta != size) rect.sizeDelta = size;
+            if (rect.localPosition != at) rect.localPosition = at;
+        }
+
+        // For trials: what this page shows differently from the menu, or null.
+        internal string Differs()
+        {
+            for (int i = 0; i < Station.Count; i++)
+            {
+                bool on = Station.Button(i, out string said, out string small, out _, out _, out _, out _);
+                bool here = faces.TryGetValue(i, out var face) && Buttons[Key(i)].gameObject.activeSelf;
+                if (on != here) return $"button {i} \"{said}\" menu={on} wrist={here}";
+                if (on && !face.text.Contains(Plain(said))) return $"button {i} says {face.text}, not {said}";
+                if (on && small.Split('\n').Any(line => line != "" && !face.text.Contains(Plain(line)))) return $"button {i} says {face.text}, not {small}";
+            }
+            for (int i = 0; i < words.Length; i++)
+            {
+                bool on = Station.Word(i, out string said, out _, out _, out _, out _);
+                if (on != words[i].gameObject.activeSelf || on && !words[i].text.Contains(Plain(said))) return $"text {i} says {words[i].text}, not {said}";
+            }
+            return null;
+        }
+        internal void Click(int index) => Buttons[Key(index)].DebugClick();
 
         private void DrawMods()
         {
@@ -151,17 +159,16 @@ namespace RetubedCoop
             Show(note, Note);
             for (int i = 0; i < Rows; i++)
             {
-                shown[i] = null;
                 bool on = firstMod + i < count;
-                Set(rows[i], Buttons["room" + i], on);
-                if (on) Show(rows[i], $"<noparse>{Offer.Lines[firstMod + i].Name}</noparse>\n<size=75%><noparse>{Offer.Lines[firstMod + i].About}</noparse></size>");
+                Set("mod" + i, on);
+                if (on) Show(lines[i], $"<noparse>{Offer.Lines[firstMod + i].Name}</noparse>\n<size=75%><noparse>{Offer.Lines[firstMod + i].About}</noparse></size>");
             }
-            Show(back, Offer.No);
-            Show(again, "More");
-            Show(more, Offer.Yes);
-            Set(back, Buttons["back"], Offer.No != "");
-            Set(again, Buttons["refresh"], count > Rows);
-            Set(more, Buttons["more"], Offer.Yes != "");
+            Show(no, Offer.No);
+            Show(next, "More");
+            Show(yes, Offer.Yes);
+            Set("no", Offer.No != "");
+            Set("next", count > Rows);
+            Set("yes", Offer.Yes != "");
         }
     }
 }

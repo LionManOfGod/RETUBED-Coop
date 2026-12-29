@@ -36,6 +36,7 @@ namespace RetubedCoop
         private readonly Action leave;
         private float sureUntil;
         private TMP_Text leaving;
+        private TMP_Text question;
         private TMP_Text mic, source, gear, figure, clothes, names, note, room;
         // The button for more players than there are rows.
         private TMP_Text next;
@@ -80,6 +81,17 @@ namespace RetubedCoop
             note = Label(text, canvas, "", 0, 9.5f, 88, 4, 3.6f, TextAlignmentOptions.Center);
             // The last row is free whenever somebody can still join.
             room = Label(text, canvas, "", 0, 2 - (Rows - 1) * 17.5f, 88, 8, 4.5f, TextAlignmentOptions.Center);
+            room.enableAutoSizing = true;
+            room.fontSizeMin = 2.8f;
+            room.fontSizeMax = 4.5f;
+            room.textWrappingMode = TextWrappingModes.Normal;
+            question = Label(text, canvas, "", 0, 29.5f, 86, 11, 4.2f, TextAlignmentOptions.Center);
+            question.enableAutoSizing = true;
+            question.fontSizeMin = 2.8f;
+            question.fontSizeMax = 4.2f;
+            question.textWrappingMode = TextWrappingModes.Normal;
+            Press(button, canvas, "keep", -21.75f, 18, 42.5f, 9, () => HubStation.Now?.Press(HubStation.KeepReward)).text = "Add to my save";
+            Press(button, canvas, "refuse", 21.75f, 18, 42.5f, 9, () => HubStation.Now?.Press(HubStation.RefuseReward)).text = "Leave with host";
             next = Press(button, canvas, "next", 0, -46.5f, 60, 6, () => first += Rows);
             next.fontSizeMax = 4.4f;
             for (int i = 0; i < Rows; i++)
@@ -153,13 +165,19 @@ namespace RetubedCoop
             var mode = microphone.Value;
             Show(mic, mode == MicMode.HoldLeftStick ? "Mic: hold left stick to talk" : mode == MicMode.AlwaysOn ? "Mic: always on" : "Mic: off");
             Show(source, device.Value == "" ? "Windows default microphone" : device.Value);
-            Show(gear, printGear.Value ? "Outfit on rigs, packs: on" : "Outfit on rigs, packs: off");
+            Show(gear, printGear.Value ? "Outfit on gear: on" : "Outfit on gear: off");
             Show(figure, body.Value ? "See own body: on" : "See own body: off");
             Show(clothes, custom.Value ? "Auto approve outfits: on" : "Auto approve outfits: off");
             Show(names, tags.Value ? "Name tags: on" : "Name tags: off");
             Show(note, sure ? leaveText() : voice == null ? "Voice chat is not working. Join again to retry." : voice.Broken ? "Microphone not working. Try another." : voice.Sending ? "<color=#5CF08A>They can hear you</color>" :
                 mode == MicMode.Off ? "Nobody can hear you" : voice.DeviceMissing ? "Not connected. Using the Windows default." : "Not sending");
-            Show(room, session.Tracks.Count < Rows ? roomText() : "");
+            // The Hub's screen asks before a very large reward goes into this save. The answer counts from here too.
+            var hub = HubStation.Now;
+            bool asked = hub != null && hub.Visible && hub.Asking;
+            foreach (string key in new[] { "keep", "refuse" }) if (Buttons[key].gameObject.activeSelf != asked) Buttons[key].gameObject.SetActive(asked);
+            foreach (string key in new[] { "device", "gear", "figure", "clothes", "names" }) if (Buttons[key].gameObject.activeSelf == asked) Buttons[key].gameObject.SetActive(!asked);
+            Show(question, asked ? hub.Status : "");
+            Show(room, roomText());
             int count = 0;
             var people = session.Tracks.Keys.Where(id => session.Teammate(id) && !session.IsServer(id)).OrderBy(k => k).ToArray();
             if (first >= people.Length) first = 0;
@@ -167,6 +185,10 @@ namespace RetubedCoop
             var turn = Buttons["next"].gameObject;
             if (turn.activeSelf != more) turn.SetActive(more);
             if (more) Show(next, $"Players {first + 1} to {System.Math.Min(first + Rows, people.Length)} of {people.Length}. Next");
+            // Below the players, or in one line at the very bottom.
+            int used = System.Math.Min(people.Length, Rows);
+            float top = used == Rows ? -49.5f : 9 - used * 17.5f - (used == 0 ? 2 : 0), low = used == Rows ? -54 : -43;
+            Place(room.transform, room.transform.parent, 0, (top + low) / 2, 88, top - low);
             foreach (ulong id in people.Skip(first))
             {
                 if (count == Rows) break;
