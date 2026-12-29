@@ -9,12 +9,12 @@ using UnityEngine;
 namespace RetubedCoop
 {
     // The stations along the Facility landing: a stash and a vendo for each player, with the name above.
-    // Places without a player stand there dark.
+    // Places without a player stay empty.
     internal sealed class HubStations
     {
         private sealed class Spot
         {
-            internal GameObject Dark, Lit;
+            internal GameObject Lit;
             internal ulong Owner;
             internal FriendStash Stash;
             internal FriendVendo Vendo;
@@ -24,9 +24,7 @@ namespace RetubedCoop
 
         private readonly HubLanding landing;
         private readonly Transform root = new GameObject("RETUBED Multiplayer stations").transform;
-        private readonly Dictionary<Material, Material> dark = new Dictionary<Material, Material>();
         private readonly Spot[] spots = new Spot[HubLanding.Stations];
-        private readonly List<(Mesh Mesh, Material[] Materials, Matrix4x4 At)> vendo, stash;
         private readonly GameObject template;
         private readonly Vendo machine;
         private readonly TextMeshProUGUI ownName, ownStashName;
@@ -47,8 +45,6 @@ namespace RetubedCoop
             this.landing = landing;
             HubStyle.Find();
             machine = landing.Vendo.GetComponent<Vendo>();
-            vendo = Shape(landing.Vendo);
-            stash = Shape(landing.Stash);
             var hidden = new GameObject("Stash template");
             hidden.SetActive(false);
             hidden.transform.SetParent(root, false);
@@ -58,51 +54,6 @@ namespace RetubedCoop
             ownStashSign = Sign(0, true, out ownStashName, out _);
             if (OwnSaves.Active) ownSharing = new SharePanel(root, true);
             Sit(0);
-        }
-
-        // What can be seen of a machine, without anything that works.
-        private static List<(Mesh, Material[], Matrix4x4)> Shape(Transform machine)
-        {
-            var found = new List<(Mesh, Material[], Matrix4x4)>();
-            foreach (var part in machine.GetComponentsInChildren<MeshRenderer>())
-                if (part.enabled && part.bounds.size.magnitude > .12f && part.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh && !part.GetComponentInParent<Canvas>() &&
-                    !part.GetComponent<TMP_Text>() && !part.GetComponentInParent<GridStorage>())
-                    found.Add((filter.sharedMesh, part.sharedMaterials, machine.worldToLocalMatrix * part.transform.localToWorldMatrix));
-            return found;
-        }
-
-        private Material Dark(Material source)
-        {
-            if (!source) return source;
-            if (dark.TryGetValue(source, out var made)) return made;
-            made = new Material(source);
-            foreach (string name in new[] { "_BaseColor", "_Color", "_Tint" })
-                if (made.HasProperty(name)) { var c = made.GetColor(name); made.SetColor(name, new Color(c.r * .3f, c.g * .3f, c.b * .3f, c.a)); }
-            foreach (string name in new[] { "_EmissionColor", "_EmissiveColor", "_Emission" }) if (made.HasProperty(name) && made.shader.GetPropertyType(made.shader.FindPropertyIndex(name)) == UnityEngine.Rendering.ShaderPropertyType.Color) made.SetColor(name, Color.black);
-            made.DisableKeyword("_EMISSION");
-            return dark[source] = made;
-        }
-
-        private GameObject Copy(List<(Mesh Mesh, Material[] Materials, Matrix4x4 At)> shape, int station, bool stashSide, Transform parent)
-        {
-            HubLanding.Place(station, stashSide, out var at, out var turn);
-            var copy = new GameObject(stashSide ? "Stash" : "Vendo").transform;
-            copy.SetParent(parent, false);
-            copy.SetPositionAndRotation(at, turn);
-            foreach (var (mesh, materials, place) in shape)
-            {
-                var part = new GameObject("Part", typeof(MeshFilter), typeof(MeshRenderer));
-                part.transform.SetParent(copy, false);
-                part.transform.localPosition = place.GetColumn(3);
-                part.transform.localRotation = place.rotation;
-                part.transform.localScale = place.lossyScale;
-                part.GetComponent<MeshFilter>().sharedMesh = mesh;
-                part.GetComponent<MeshRenderer>().sharedMaterials = materials.Select(Dark).ToArray();
-            }
-            var solid = copy.gameObject.AddComponent<BoxCollider>();
-            solid.center = new Vector3(0, 1.05f, 0);
-            solid.size = stashSide ? new Vector3(2, 1.9f, .4f) : new Vector3(2, 1.9f, .6f);
-            return copy.gameObject;
         }
 
         private GameObject Sign(int station, bool stashSide, out TextMeshProUGUI name, out TextMeshProUGUI note)
@@ -137,7 +88,7 @@ namespace RetubedCoop
             for (int i = 0; i < spots.Length; i++) Free(i);
         }
 
-        // Dark, or nothing where this player's own machines are.
+        // Nothing stands at a free place.
         private void Free(int station)
         {
             var spot = spots[station];
@@ -150,12 +101,6 @@ namespace RetubedCoop
             spot.Name = spot.Note = spot.StashName = spot.StashNote = null;
             spot.Sharing = null;
             spot.Owner = 0;
-            if (station == own) { if (spot.Dark) UnityEngine.Object.Destroy(spot.Dark); spot.Dark = null; return; }
-            if (spot.Dark) { spot.Dark.SetActive(true); return; }
-            spot.Dark = new GameObject("Free station " + (station + 1));
-            spot.Dark.transform.SetParent(root, false);
-            Copy(vendo, station, false, spot.Dark.transform);
-            Copy(stash, station, true, spot.Dark.transform);
         }
 
         private void Light(int station, ulong owner, PoseSession session, CombatItems catalog, Func<Interactable, bool> borrowed)
@@ -163,7 +108,6 @@ namespace RetubedCoop
             Free(station);
             var spot = spots[station];
             spot.Owner = owner;
-            spot.Dark.SetActive(false);
             spot.Lit = new GameObject("Station " + (station + 1));
             spot.Lit.transform.SetParent(root, false);
             HubLanding.Place(station, false, out var front, out var facing);
@@ -217,7 +161,6 @@ namespace RetubedCoop
         {
             foreach (var spot in spots) { spot.Stash?.Dispose(); spot.Vendo?.Dispose(); }
             if (root) UnityEngine.Object.Destroy(root.gameObject);
-            foreach (var material in dark.Values) if (material) UnityEngine.Object.Destroy(material);
         }
     }
 }

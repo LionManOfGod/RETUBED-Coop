@@ -8,6 +8,8 @@ namespace RetubedCoop
     public sealed class Squad
     {
         public const int BleedMs = 60000;
+        // Whoever is being woken does not die in the middle of it. Every blow leaves at least this long for the next.
+        internal const int HelpMs = 10000;
         // In a raid only the own squad helps. Without one a fall is the end, as soon as the hands are empty.
         internal const int AloneMs = 3000;
         internal Func<ulong, ulong, bool> SameSide;
@@ -25,6 +27,7 @@ namespace RetubedCoop
             public bool Connected { get; internal set; }
             internal long Deadline;
             internal uint Woken;
+            internal bool Struck;
             internal TrackedPose[] Body;
             internal uint Revision;
             // Delayed interactions must not cross a fall or disconnect, even
@@ -46,6 +49,7 @@ namespace RetubedCoop
                 Health = nextStage ? Maximum * .3f : Math.Min(1f, Maximum);
                 Body = null;
                 Deadline = 0;
+                Struck = false;
                 Woken = 0;
             }
 
@@ -219,6 +223,7 @@ namespace RetubedCoop
         {
             if (!(damage > 0) || StandingMember(by) == null || !members.TryGetValue(id, out var m) ||
                 !m.Connected || m.Phase != Life.Down || m.Deadline == 0 || SameSide?.Invoke(id, by) == false) return false;
+            m.Struck = true;
             m.Woken += (uint)(Math.Min(damage, HardestBlow) * 100);
             if (m.Woken < WakeFull) return false;
             m.Revive();
@@ -299,6 +304,8 @@ namespace RetubedCoop
                     if (m.Deadline == 0) m.Deadline = now + BleedMs;
                     if (Home && m.Deadline < now + BleedMs / 2) m.Deadline = now + BleedMs / 2;
                     if (SameSide != null && m.Deadline > now + AloneMs && !Helped(entry.Key)) m.Deadline = now + AloneMs;
+                    if (m.Struck && m.Deadline < now + HelpMs) m.Deadline = now + HelpMs;
+                    m.Struck = false;
                     if (now >= m.Deadline) m.Phase = Life.Out;
                     else
                     {

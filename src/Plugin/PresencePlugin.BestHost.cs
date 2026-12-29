@@ -300,7 +300,7 @@ namespace RetubedCoop
         private static readonly string[] sharedMods = { CampaignTravel.ShuffleId, "local.retubed.hitfeedback", "local.retubed.dispenserammo" };
         private static List<(ConfigFile File, ConfigEntryBase Entry)> RoomSettings()
         {
-            var all = new List<ConfigEntryBase> { friendlyFire, LevelExtras.Guns, LevelExtras.Keepers, RunSquads.On, RunSquads.Others };
+            var all = new List<ConfigEntryBase> { friendlyFire, LevelExtras.Guns, LevelExtras.Keepers, LevelExtras.Doors, RunSquads.On, RunSquads.Others };
             all.AddRange(RunSquads.Chances);
             foreach (string id in sharedMods)
                 if (Chainloader.PluginInfos.TryGetValue(id, out var mod) && mod.Instance)

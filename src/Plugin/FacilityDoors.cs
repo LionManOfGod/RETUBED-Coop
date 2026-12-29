@@ -138,6 +138,7 @@ namespace RetubedCoop
                 AddTrialControl();
             active = this;
             DoorSmash.Spared = RaidMode.Alarmed;
+            DoorDamage.Start(!isGuest && (network.Raid || LevelExtras.Doors.Value));
             FindCaptive();
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
@@ -281,6 +282,8 @@ namespace RetubedCoop
                 nextSend = now + 100;
                 Hush.Tick();
                 GrenadeSense.Tick();
+                foreach (var entry in entries) if (entry.Door) DoorDamage.Watch(entry.Door);
+                DoorDamage.Tick();
                 for (int i = 0; i < entries.Length; i++)
                 {
                     var door = entries[i].Door;
@@ -403,6 +406,7 @@ namespace RetubedCoop
             if (secondButton) Object.Destroy(secondButton.gameObject);
             // Nobody came in, but parts of it may be there already.
             if (session == null) { patch.UnpatchSelf(); return; }
+            DoorDamage.Start(false);
             session.DoorPressed -= Handle;
             session.DoorsReceived -= Apply;
             if (active == this) active = null;

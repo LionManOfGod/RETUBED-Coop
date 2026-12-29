@@ -203,6 +203,8 @@ namespace RetubedCoop
             }
             else if (raidStep == 3)
             {
+                RaidNeed(raid.GatesOpen == raid.Gates, $"{raid.Gates - raid.GatesOpen} of {raid.Gates} item destroyers are shut");
+                RaidPass($"{raid.Gates} item destroyers stand open");
                 Pull(raid.TrialExit(true));
                 raidStep = 4;
             }

@@ -82,12 +82,12 @@ namespace RetubedCoop
             internal Pose Rest;
         }
 
-        private const float Charging = 10, Jogs = 4, Seeks = 7, Tired = 2.5f, Reach = 1.45f, Blow = .2f, Daze = 2.5f;
+        private const float Charging = 10, Jogs = 5, Seeks = 7, Tired = 3, Reach = 1.45f, Blow = .2f, Daze = 2.5f;
         // He warns this long before he runs. Then he turns by so many degrees a second at most, and hits only what is in his lane.
         private const float Plants = .7f, Turns = 12, Lane = .9f;
         // A flight drifts after somebody by this many meters a second. Everybody walks faster.
         private const float Drifts = 1.5f;
-        private const float Warns = 1.1f, KeepsAway = 40, TooClose = 15;
+        private const float Warns = 1.1f, KeepsAway = 40, TooClose = 15, Leash = 30;
 
         // ---- Berserker
 
@@ -470,7 +470,10 @@ namespace RetubedCoop
             // The body follows on its own, unless something held it back.
             var core = bot.Body.body.CoreLink ? bot.Body.body.CoreLink.transform.position : to;
             if ((core - to).magnitude > 4) bot.Body.body.Teleport(core, to + Vector3.up);
+            Unlink(bot.Body.brain.Locomotor);
             if (legs.enabled) legs.Warp(to); else bot.Body.transform.position = to;
+            // The way there is gone after that, and the game looks for a new one only when it thinks he goes elsewhere.
+            heads(bot.Body.brain.Locomotor) = to + Vector3.up * 50;
         }
 
         // Half of the time, and not again right away.
@@ -846,6 +849,86 @@ namespace RetubedCoop
             }
         }
 
+        private static readonly AccessTools.FieldRef<SosigLocomotor, Vector3> heads = AccessTools.FieldRefAccess<SosigLocomotor, Vector3>("destination");
+        private static readonly System.Reflection.MethodInfo onLink = AccessTools.PropertySetter(typeof(SosigLocomotor), "IsOnNavMeshLink");
+        internal static readonly AccessTools.FieldRef<NavMeshLinkExtension, Door> doorOf = AccessTools.FieldRefAccess<NavMeshLinkExtension, Door>("door");
+        // For trials.
+        internal static int Thawed;
+
+        // The game's enemies wait in a doorway until its door is open, for ever if need be, and even when they have long been
+        // thrown somewhere else. This ends the wait. The result is the door.
+        private static Door Unlink(SosigLocomotor legs)
+        {
+            if (!legs.IsOnNavMeshLink) return null;
+            var door = legs.OnNavMeshLinkExt ? doorOf(legs.OnNavMeshLinkExt) : null;
+            if (legs.nav.enabled && legs.nav.isOnNavMesh && legs.nav.isOnOffMeshLink) legs.nav.CompleteOffMeshLink();
+            onLink.Invoke(legs, new object[] { false });
+            return door;
+        }
+
+        // One of the Stalker's crew wants to go somewhere and does not move. After a flight or a fall the legs can lose their way,
+        // and the game does not look for it again while the place stays the same.
+        private void Unfreeze(Bot bot, float now)
+        {
+            var body = bot.Body.body;
+            var legs = bot.Body.brain.Locomotor;
+            var mind = bot.Mind;
+            var here = bot.Body.transform.position;
+            if (now < bot.AroundUntil && (bot.Around - here).sqrMagnitude > 1) { mind.Goal = bot.Around; mind.Walk = false; }
+            var rage = bot.Fury;
+            bool busy = !body.FullyInControl || body.Concussed || !legs.nav || rage != null && (rage.State is Rage.Torpedo or Rage.Charge || now < rage.StunnedUntil);
+            // The body hangs behind something that its legs walked past.
+            float apart = body.CoreLink ? Vector3.ProjectOnPlane(body.CoreLink.transform.position - here, Vector3.up).magnitude : 0;
+            if (busy || apart < 1.6f) bot.ApartSince = -1;
+            else if (bot.ApartSince < 0) bot.ApartSince = now;
+            else if (now > bot.ApartSince + 1.5f)
+            {
+                bot.ApartSince = -1;
+                Thawed++;
+                Debug.Log($"[Bots] {bot.Name} hangs {apart:F1} m behind the own legs and comes along.");
+                body.Teleport(body.CoreLink.transform.position, here + Vector3.up);
+            }
+            if (busy || Vector3.ProjectOnPlane(mind.Goal - here, Vector3.up).magnitude < 1.5f || (here - bot.StillAt).sqrMagnitude > .5f * .5f)
+            {
+                bot.StillAt = here;
+                bot.StillSince = now;
+                bot.Unfroze = 0;
+                return;
+            }
+            // The others may wait for a door that takes its time.
+            if (now < bot.StillSince + (legs.IsOnNavMeshLink && rage == null ? 5 : 2) + bot.Unfroze * 2) return;
+            bot.Unfroze++;
+            Thawed++;
+            var nav = legs.nav;
+            bool on = nav.enabled && nav.isOnNavMesh;
+            Debug.Log($"[Bots] {bot.Name} stands still at {here:F1} and wants to {mind.Goal:F1}, for {now - bot.StillSince:F0} s. legs={nav.enabled}/{on} path={(on ? nav.hasPath + "/" + nav.pathStatus + "/" + nav.isStopped : "none")} speed={nav.speed:F1} link={legs.IsOnNavMeshLink} state={(rage == null ? "" : rage.State.ToString())} body={apart:F1} m away mind={bot.Body.brain.CurrentBehavior?.GetType().Name}.");
+            if (!nav.enabled) return;
+            nav.updatePosition = true;
+            bool linked = legs.IsOnNavMeshLink;
+            var shut = Unlink(legs);
+            if (shut && rage != null && (shut.transform.position - here).magnitude < 3.5f && DoorSmash.Breakable(shut))
+            {
+                // He does not wait for doors.
+                DoorSmash.Break(shut, Vector3.ProjectOnPlane(mind.Goal - here, Vector3.up).normalized);
+                rage.Smashed++;
+            }
+            if ((!on || linked) && Floor(here, 4) is { } floor) nav.Warp(floor);
+            if (!nav.isOnNavMesh) return;
+            if (nav.isStopped) nav.isStopped = false;
+            // Makes the game look for the way again.
+            heads(legs) = here + Vector3.up * 50;
+            if (bot.Unfroze < 2) return;
+            // He cannot get there at all. He looks for another place instead of staring at a wall.
+            for (int i = 0; i < 12; i++)
+            {
+                var turn = Quaternion.Euler(0, random.Next(360), 0) * Vector3.forward * (4 + 8 * (float)random.NextDouble());
+                if (Floor(here + turn, 1.5f) is not { } spot || !Reachable(here, spot)) continue;
+                bot.Around = spot;
+                bot.AroundUntil = now + 3;
+                break;
+            }
+        }
+
         // ---- Sniper
 
         private void Snipe(Bot bot, float now)
@@ -858,6 +941,10 @@ namespace RetubedCoop
             var head = bot.Body.body.HeadLink.transform.position;
             var preys = Preys?.Invoke().ToList();
             if (preys == null || preys.Count == 0 || !bot.Held || !bot.Held.Gun) { Lower(bot); return; }
+            // He covers the Stalker, and the Berserker when the Stalker is dead. He never hunts on his own.
+            var friend = Members.Where(m => m != bot && m.Alive).OrderBy(m => m.Fury == null ? 0 : 1).FirstOrDefault();
+            var with = friend?.Body.transform.position ?? here;
+            bool strayed = (with - here).sqrMagnitude > Leash * Leash;
             // His rifle has to see them too, and it is lower than his eyes.
             var arms = here + Vector3.up * 1.3f;
             bool Open(Prey p) => (p.Eye - head).sqrMagnitude < 110 * 110 && Sees(p.Eye, head) && Sees(p.Eye + Vector3.down * .15f, arms);
@@ -917,10 +1004,10 @@ namespace RetubedCoop
             }
             mind.Look = near.Eye;
             mind.Crouch = false;
-            mind.Walk = (near.Eye - head).magnitude < 30;
+            mind.Walk = (near.Eye - head).magnitude < 30 && !strayed;
             if (now >= scope.MoveAt || (here - mind.Goal).sqrMagnitude < 2 && now >= scope.MoveAt - 3) Perch(near);
 
-            // Far away, but with a clear view.
+            // Far away, but with a clear view, and near his friend.
             void Perch(Prey prey)
             {
                 scope.MoveAt = now + 5;
@@ -928,13 +1015,16 @@ namespace RetubedCoop
                 float most = float.MinValue;
                 for (int i = 0; i < 24; i++)
                 {
-                    var middle = i < 5 ? here : prey.Eye;
-                    var turn = Quaternion.Euler(0, random.Next(360), 0) * Vector3.forward * (i < 5 ? 4 + 14 * (float)random.NextDouble() : 20 + 50 * (float)random.NextDouble());
+                    bool beside = friend != null && i < 15;
+                    var middle = i < 5 ? here : beside ? with : prey.Eye;
+                    var turn = Quaternion.Euler(0, random.Next(360), 0) * Vector3.forward * (i < 5 ? 4 + 14 * (float)random.NextDouble() : beside ? 5 + 22 * (float)random.NextDouble() : 20 + 50 * (float)random.NextDouble());
                     if (!NavMesh.SamplePosition(middle + turn, out var spot, 4, NavMesh.AllAreas)) continue;
                     float far = (spot.position - prey.Eye).magnitude;
                     if (far < 18) continue;
-                    // Without a view he stays about as near as he dares, or he would never find one.
-                    float worth = (Sees(prey.Eye + Vector3.down * .2f, spot.position + Vector3.up * 1.35f) ? 60 + Mathf.Min(far, 60) : 30 - Mathf.Abs(far - 28)) - (spot.position - here).magnitude * .3f;
+                    float apart = (spot.position - with).magnitude;
+                    // Without a view he follows his friend a few steps behind. Alone he stays about as near as he dares, or he would never find one.
+                    float worth = (Sees(prey.Eye + Vector3.down * .2f, spot.position + Vector3.up * 1.35f) ? 60 + Mathf.Min(far, 60) : 30 - Mathf.Abs(friend != null ? apart - 12 : far - 28)) - (spot.position - here).magnitude * (strayed ? 0 : .3f) -
+                        (friend != null ? Mathf.Max(0, apart - Leash) * 4 : 0);
                     if (worth <= most || !Reachable(here, spot.position)) continue;
                     most = worth;
                     best = spot.position;

@@ -741,6 +741,7 @@ namespace RetubedCoop
         internal static FacilityLootTableDef Table(int section) => throw new NotSupportedException();
     }
 
+    internal static class LightPoints { internal static void Ahead(int most) { } }
     internal sealed class RaidMode
     {
         // The same choice as src/Plugin/RaidMode.cs.
@@ -751,6 +752,7 @@ namespace RetubedCoop
             return third == 4 ? new[] { first, second, third, second } : new[] { first, second, third };
         }
         internal static int Pieces(int section, int starts) => section == 0 ? starts : 1;
+        internal readonly List<RoomPlan> MoreStarts = new List<RoomPlan>();
         internal void PlaceExits(LevelLayout whole, int seed) { }
         internal void Populate(LevelLayout whole, int seed) { }
         internal FacilitySpawnRoom OwnStart(RaidMap map) => null;

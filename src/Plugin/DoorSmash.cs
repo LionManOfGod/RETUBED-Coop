@@ -102,7 +102,7 @@ namespace RetubedCoop
             Debug.Log($"[Doors] {door.name} is broken, {panels.Count} panels.");
         }
 
-        private static IEnumerable<Transform> Panels(Door door)
+        internal static IEnumerable<Transform> Panels(Door door)
         {
             if (!(AccessTools.Field(door.GetType(), "panels")?.GetValue(door) is Array panels)) yield break;
             foreach (object panel in panels)

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using FMODUnity;
 using Footlong;
+using HarmonyLib;
 using UnityEngine;
 using UnityEngine.AI;
 using Debug = UnityEngine.Debug;
@@ -171,6 +172,24 @@ namespace RetubedCoop
             Debug.Log($"[SoundTrial] voice on {VoiceLine.Where}: {string.Join("; ", line)}; skips {voice.TrialSkips(other)}");
             RaidNeed(heard[0] > .02f && heard[1] < heard[0] && heard[3] < heard[1] && heard[6] < heard[3] && heard[6] > 0, "the voice does not fade");
             RaidPass("heard the voice through the game's mix down to the end");
+            // What the speakers play, for the echo.
+            SpeakerTap.Start();
+            yield return new WaitForSecondsRealtime(2);
+            var ears = new float[VoicePacket.Samples];
+            int full = 0, blocks = SpeakerTap.Blocks;
+            string tone = "";
+            for (int i = 0; i < 40; i++)
+            {
+                yield return new WaitForSecondsRealtime(.05f);
+                if (SpeakerTap.Sound?.Read(ears, 3000) != true) continue;
+                int turns = 0;
+                for (int k = 1; k < ears.Length; k++) if (ears[k - 1] <= 0 && ears[k] > 0) turns++;
+                tone = $"{turns} turns, loudness {VoiceStream.Loudness(ears):F3}";
+                if (turns >= 9 && turns <= 11 && VoiceStream.Loudness(ears) > .01f) full++;
+            }
+            RaidNeed(full >= 25 && SpeakerTap.Blocks > blocks, $"the speakers' sound is not the voice: {full} of 40, {tone}, {SpeakerTap.Blocks} blocks");
+            SpeakerTap.Stop();
+            RaidPass($"knows what the speakers play: {full} of 40, {tone}, headset {player.Head.position.y - player.transform.position.y:F2} m up");
             yield return new WaitForSecondsRealtime(4);
 
             // A guest far from the host meets enemies.
@@ -192,12 +211,33 @@ namespace RetubedCoop
             }
             else
             {
-                int spoke = NearAnyone.Spoke, sent = SoundRelay.Sent;
+                int spoke = NearAnyone.Spoke, sent = SoundRelay.Sent, moving = NearAnyone.Moving;
+                // One that only the guest is near loses its head, and has to fall over.
+                Sosig shot = null;
+                float shotAt = 0;
+                string fell = null;
+                var hidden = AccessTools.FieldRefAccess<Footlong.PROcclusion.PROccludable, bool>("superOccluded");
                 for (float until = Time.realtimeSinceStartup + 50; Time.realtimeSinceStartup < until && session.Tracks.Count > 0;)
                 {
                     if (local.Phase == Life.Standing && local.Health < local.Maximum * .9f) local.Heal(local.Maximum);
+                    var far = At(session.Tracks.First().Value.Latest.Head);
+                    if (!shot && fell == null) shot = Singleton<AIManager>.I.sosigs.FirstOrDefault(s => s && s.isActiveAndEnabled && s.Alive && s.team != AIManager.Team.Friendly && s.body.FullyInControl && s.body.occludable &&
+                        hidden(s.body.occludable) && !s.body.occludable.RecentlyVisible && s.body.links[1].transform.up.y > .9f && (s.transform.position - far).magnitude < 30 && (s.transform.position - player.Head.position).magnitude > 30);
+                    if (shot && shotAt == 0)
+                    {
+                        shotAt = Time.realtimeSinceStartup;
+                        shot.body.ExplodeLink(shot.body.HeadLink, default);
+                    }
+                    if (shot && fell == null && Time.realtimeSinceStartup > shotAt + 4)
+                    {
+                        var trunk = shot.body.links[1];
+                        fell = $"dead={shot.Dead} upright={trunk.transform.up.y:F2} held={trunk.rigidbody.isKinematic} hidden={hidden(shot.body.occludable)} {(shot.transform.position - player.Head.position).magnitude:F0} m from the host";
+                        RaidNeed(shot.Dead && trunk.transform.up.y < .7f && !trunk.rigidbody.isKinematic, "an enemy without a head goes on standing: " + fell);
+                    }
                     yield return null;
                 }
+                RaidNeed(fell != null, "no enemy near the guest that the host cannot see");
+                RaidPass($"enemies near the guest fall over: {fell}, {NearAnyone.Moving - moving} times kept moving, headset {player.Head.position.y - player.transform.position.y:F2} m up");
                 Debug.Log($"[SoundTrial] host let far enemies speak {NearAnyone.Spoke - spoke} times, sent {SoundRelay.Sent - sent} sounds.");
                 RaidNeed(NearAnyone.Spoke > spoke && SoundRelay.Sent > sent, "enemies near the guest stay silent");
                 RaidPass("let enemies near the guest be heard");

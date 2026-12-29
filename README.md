@@ -139,12 +139,14 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.46.0 uses network protocol 106.
+Version 0.47.0 uses network protocol 107.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.46.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.47.0. They still need checking on two headset PCs.
 
+- **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
+  your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
 - **The best PC runs the room** — In the Hub the mod measures upload, delay and lost packets between the players in the room, and
   how fast each PC is. The test data goes only between those players, for a few seconds. If another PC is clearly better, a friends
   room, a code room or a LAN room moves there by itself. Whoever opened the room still leads it: their levers and room settings

@@ -1,3 +1,7 @@
+using Footlong.PortCompat;
+using Footlong.Ballistics.Content;
+using Footlong.Ballistics;
+using Footlong.Content;
 using System;
 using System.Linq;
 using Footlong;
@@ -12,6 +16,24 @@ namespace RetubedCoop
         private int[] doorPicks;
         private float doorGuestAt;
 
+        private int doorShots;
+        private long nextDoorShot;
+        // Real bullets into the first door until it breaks.
+        private bool ShotDown(Door door, long now)
+        {
+            if (DoorSmash.Is(door)) return true;
+            if (now < nextDoorShot) return false;
+            nextDoorShot = now + 120;
+            RaidNeed(doorShots < 40, $"{door.name} stands after {doorShots} shots, taken {DoorDamage.Taken(door):F0}");
+            var shape = DoorSmash.Panels(door).SelectMany(p => p.GetComponentsInChildren<Collider>()).First(c => !c.isTrigger && c.enabled);
+            var way = DoorSmash.Through(door);
+            if (doorShots % 10 == 5) Debug.Log($"[Doors] {doorShots} shots, {DoorDamage.Hits} hits, taken {DoorDamage.Taken(door):F0}.");
+            var round = items.TrialItem("extref://footlong.base/Round_9x19mm_FMJ_115gr").GetProperty<Footlong.Content.ItemRoundDef>();
+            Footlong.Ballistics.Ballistics.Instance.Spawn(round.ProjectileDef.Baked(), way * 350).WithPosition(shape.bounds.center - way * .6f).WithSource(player.GetDamageSource());
+            doorShots++;
+            return false;
+        }
+
         private void UpdateDoorTrial(long now)
         {
             var doors = campaign.Doors;
@@ -24,7 +46,10 @@ namespace RetubedCoop
                 if (!guest)
                 {
                     RaidNeed(doorPicks.Length >= 2, "there are no doors to break");
-                    for (int n = 0; n < doorPicks.Length; n++)
+                    if (!ShotDown(doors.At(doorPicks[0]), now)) return;
+                    RaidNeed(doorShots >= 8, $"a door broke after {doorShots} shots");
+                    RaidPass($"shot a door down with {doorShots} rounds of 9 mm, headset {player.Head.position.y - player.transform.position.y:F2} m up");
+                    for (int n = 1; n < doorPicks.Length; n++)
                     {
                         var door = doors.At(doorPicks[n]);
                         Debug.Log($"[Doors] The host breaks {doorPicks[n]} {door.name} at {door.transform.position}, blocked before: {Blocked(door)}");

@@ -31,8 +31,12 @@ namespace RetubedCoop
 
         // As the game has it: the vendo on the left, its stash across on the right. The first place is the game's own.
         // The others follow towards the lever; the last two stand next to the stairs.
+        // A machine is 2 m wide and its chips go in at the right, so up to six players have every second place, with room
+        // beside it. Only the seventh comes in between.
+        private static readonly int[] places = { 0, 2, 4, 6, 8, 11, 1, 3, 5, 7, 9, 10 };
         internal static void Place(int station, bool stash, out Vector3 position, out Quaternion rotation)
         {
+            station = places[station];
             float z = station < 10 ? 15.75f + station * 2.1f : 13.55f - (station - 10) * 2.1f;
             position = new Vector3(stash ? 2.73f : -2.6f, Top, z);
             rotation = Quaternion.Euler(0, stash ? 270 : 90, 0);

@@ -244,7 +244,7 @@ foreach ($run in $runs) {
         elseif ($Raid -in 'cost','squadcost') { if ($run.Role -eq 'host') { 'measured the frames' } }
         elseif ($Raid -eq 'rescue') { 'locked up in the raid','in the own save after the raid' }
         elseif ($Raid -eq 'runs') { 'went through all levels with everybody rescued' }
-        elseif ($Raid -eq 'sounds') { 'heard loud guns across the largest map and small ones not','heard the voice through the game',$(if ($run.Role -eq 'host') { 'let enemies near the guest be heard' } else { 'walked far from the host' }) }
+        elseif ($Raid -eq 'sounds') { 'heard loud guns across the largest map and small ones not','heard the voice through the game','knows what the speakers play'; $(if ($run.Role -eq 'host') { 'let enemies near the guest be heard','enemies near the guest fall over' } else { 'walked far from the host' }) }
         elseif ($Raid -eq 'trio') {
             if ($run.Role -eq 'host') { 'counted','knows which guest punched','knows which guest threw the grenade','has the gun once at the end' }
             elseif ($run.Role -eq 'guest') { 'sees the other guest move evenly','muted only the other guest','saw its own hits on an enemy at once','handed the gun to the other guest','was shot with the gun it gave away','was not hurt with friendly fire off','was punched by the other guest','was woken by the other guest','blew the other guest up','leaves with the gun in hand' }
@@ -263,7 +263,7 @@ foreach ($run in $runs) {
         elseif ($Raid -eq 'sight') { if ($run.Role -eq 'host') { 'measured what the enemies see' } }
         elseif ($Raid -eq 'besthostfail') { 'after a move that failed','stays there' }
         elseif ($Raid -eq 'besthost') { if ($run.Role -eq 'host') { 'leads the room on the other PC','started a level on the other PC','has the room on the own PC again' } else { 'runs the leader''s room','goes by the leader''s settings','runs the level that the leader started','has the own settings back' } }
-        elseif ($Raid -eq 'doors') { if ($run.Role -eq 'host') { 'broke' } else { 'broken doors and can walk through','still has them open' } }
+        elseif ($Raid -eq 'doors') { if ($run.Role -eq 'host') { 'shot a door down','broke' } else { 'broken doors and can walk through','still has them open' } }
         elseif ($Raid -eq 'walk') { if ($run.Role -eq 'host') { 'entered the raid as squad','walk away from its start' } else { 'entered the raid as squad' } }
         elseif ($Raid -eq 'bots') { if ($run.Role -eq 'guest') { 'entered the raid as squad','bots in their shirts','sees them shoot' } elseif ($Squad -eq 'Stalker') { 'entered the raid as squad','with guns in their hands','ambushed from behind','saw the Stalker flee' } else { 'entered the raid as squad','with guns in their hands','breach a door','was shot at','found a real' } }
         elseif ($run.Role -eq 'guest') { 'entered the raid as squad','sees who hurt their squad in red','meets the host in the reopened room' } else { 'entered the raid as squad','gets standard rounds for a small derringer only','heals slowly','and stays','is back in the Hub with the other player' }

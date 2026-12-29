@@ -11,6 +11,7 @@ namespace RetubedCoop
         // Only the host subscribes. The native explosion still handles its local Player.
         private void OnExplosion(Vector3 origin, UnityEngine.Object source)
         {
+            if (source) DoorDamage.Blast(origin, source);
             if (!source || targets.Count == 0) return;
             var kind = source switch
             {

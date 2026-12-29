@@ -15,6 +15,8 @@ namespace RetubedCoop
     {
         internal static ConfigEntry<bool> On;
         internal static int Pushed, Felled;
+        // The user, 2026-12-28: a good blow did and moved about twice what the game's own does, and one and a half times is enough.
+        internal const float Share = 1.5f / 2;
         // Meters a second. A weapon is easily swung faster than a fist.
         private const float Least = 1.2f, HandFells = 4, WeaponFells = 6.5f, Fastest = 9;
         // What an ordinary enemy weighs. Bigger ones give way less.
@@ -39,7 +41,8 @@ namespace RetubedCoop
             if (harder.Equals(now)) return;
             harder = now;
             float speed = Mathf.Min(Fastest, Mathf.Abs(Vector3.Dot(__0.normal, __0.relativeVelocity)));
-            __0.strength *= 1 + Mathf.Max(0, speed - 1.5f) * .6f;
+            // Never less than the game's own.
+            __0.strength *= Mathf.Max(1, Share * (1 + Mathf.Max(0, speed - 1.5f) * .6f));
         }
 
         // Only what a player swings, not what falls on them or what another enemy holds.
@@ -76,12 +79,12 @@ namespace RetubedCoop
             if (last.Count > 100) last.Clear();
             var parts = body.links.Where(l => l && !l.IsExploded && !l.IsJointSevered && l.rigidbody && !l.rigidbody.isKinematic).Select(l => l.rigidbody).ToArray();
             float weight = parts.Sum(p => p.mass), give = Mathf.Clamp01(Usual / Mathf.Max(1, weight));
-            float gain = speed * .5f * give;
+            float gain = speed * .5f * give * Share;
             foreach (var part in parts) part.AddForce(way * gain, ForceMode.VelocityChange);
             link.rigidbody.AddForceAtPosition(way * gain, hit.position, ForceMode.VelocityChange);
             Pushed++;
             float fell = before.Fell;
-            if (speed * give >= (hand ? HandFells : WeaponFells) && (fell == 0 || now - fell > Again || now < fell))
+            if (speed * give * Share >= (hand ? HandFells : WeaponFells) && (fell == 0 || now - fell > Again || now < fell))
             {
                 body.GoBallistic(.9f);
                 fell = now;

@@ -148,6 +148,7 @@ namespace RetubedCoop
             if (!bossDoors.Any(d => d.IsLocked) || !alarmDoors.Any(d => d.IsLocked)) throw new InvalidOperationException("A raid exit cannot be locked.");
             if (readers == 0) throw new InvalidOperationException("The boss exit has no card reader.");
             foreach (var room in hot) Mark(room);
+            FindGates();
         }
 
         // An entrance beside another doorway shares that one's door, and the room does not know it.
@@ -349,6 +350,7 @@ namespace RetubedCoop
         internal void Tick(long now)
         {
             if (map == null || !session.Playing) return;
+            HoldGates(now);
             // Who came last had no time for it.
             if (guest && now >= nextWarm) nextWarm = BotGear.Warm(true) ? long.MaxValue : now + 300;
             if (!guest)

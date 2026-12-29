@@ -6,7 +6,7 @@ using UnityEngine;
 namespace RetubedCoop
 {
     // Whoever fights with the game's own head goes on shooting at the place where they last saw somebody, also when a
-    // door has closed in between. The bots of the squads hold their fire until it is open. The game's own enemies stay
+    // door has closed in between. The bots of the squads hold their fire until it is open, unless they can shoot it down. The game's own enemies stay
     // exactly as they are: the user wants it so.
     internal static class DoorFire
     {
@@ -31,7 +31,7 @@ namespace RetubedCoop
             var way = to - from;
             int count = Physics.RaycastNonAlloc(from, way, hits, way.magnitude, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
-                if (hits[i].collider.GetComponentInParent<Door>() is { } door && door && !door.IsOpen) return true;
+                if (hits[i].collider.GetComponentInParent<Door>() is { } door && door && !door.IsOpen && !(DoorDamage.On && DoorSmash.Breakable(door))) return true;
             return false;
         }
     }

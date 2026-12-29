@@ -57,6 +57,7 @@ namespace RetubedCoop
                 prefix: Own(nameof(RollLoot), Priority.First), postfix: Own(nameof(SiftLoot), Priority.Last));
             patch.Patch(AccessTools.Method(typeof(LevelLayoutUtils.GenericLootSpawner), "GetAllLootRooms"), postfix: Own(nameof(StockHotRoom)));
             patch.Patch(AccessTools.Method(typeof(SecuritySystem), nameof(SecuritySystem.Alert)), prefix: Own(nameof(ChooseResponders)));
+            PatchGates();
             // A raid loads without it, only slower.
             try { LightPoints.Open(patch); } catch (Exception error) { Debug.LogWarning("[Raid] Light points load one by one: " + error.Message); }
             foreach (var step in new[] { typeof(RaidLoad.Loot), typeof(RaidLoad.Doorways), typeof(RaidLoad.SmallRooms) })

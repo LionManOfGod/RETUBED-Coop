@@ -43,6 +43,7 @@ namespace RetubedCoop
         {
             BindServer();
             microphone = Config.Bind("Voice", "Microphone", MicMode.HoldLeftStick, "When the other players hear you. AlwaysOn sends only while you speak. The Co-op page of the wrist menu changes this too.");
+            ProximityVoice.Cleaning = Config.Bind("Voice", "Remove echo and noise", true, "Takes the sound of your headset's speakers and steady noise out of your microphone, so that the other players do not hear themselves or your fan.");
             microphoneDevice = Config.Bind("Voice", "Microphone device", "", "The microphone to use, by its Windows name. Empty uses the Windows default. The Co-op page of the wrist menu changes this too.");
             playerName = Config.Bind("Player", "Name", "", "What the other players call you. Up to 16 letters, numbers, spaces and - _ . '. Empty shows a player number. The multiplayer screen in the Hub changes this too.");
             playerName.SettingChanged += (sender, change) => session?.SetName(OwnRoomName);
@@ -87,7 +88,7 @@ namespace RetubedCoop
             OwnFigure.Start();
             // The old name was saved as off in everybody's settings.
             friendlyMelee = Config.Bind("Knockback", "Players hurt each other in melee", true, "The other players' punches, blades and blows with a gun hurt you.");
-            OptionsPage.Open(microphone, ("Best PC runs the room", bestHost), ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Heavy punches on enemies", HeavyHands.On), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure), ("Better guns at the exits", LevelExtras.Guns), ("Shopkeepers always in their levels", LevelExtras.Keepers));
+            OptionsPage.Open(microphone, ("Remove echo and noise", ProximityVoice.Cleaning), ("Best PC runs the room", bestHost), ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Heavy punches on enemies", HeavyHands.On), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Show custom clothes", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure), ("Better guns at the exits", LevelExtras.Guns), ("Shopkeepers always in their levels", LevelExtras.Keepers), ("Doors can be shot down", LevelExtras.Doors));
             PlayerView.Tags = nameTags.Value;
             nameTags.SettingChanged += (sender, change) => PlayerView.Tags = nameTags.Value;
             Clothes.Shown = customClothes.Value;
@@ -524,6 +525,8 @@ namespace RetubedCoop
                     damage = Mathf.Min(damage, 90);
                 }
             }
+            // Waking somebody takes as many blows as before.
+            if (!down) damage *= HeavyHands.Share;
             // Only blunt blows wake somebody.
             if (down && (stab || slash)) damage = 0;
             // A blade that goes in does not shove as hard.
@@ -539,6 +542,7 @@ namespace RetubedCoop
                 push = new Vector3(push.x * FistCarries, push.y, push.z * FistCarries);
                 push = Vector3.ClampMagnitude(push, FistMost * LimbMass);
             }
+            if (!down) push *= HeavyHands.Share;
             var blow = Describe(victim, down ? KnockKind.Wake : KnockKind.Player, at - head, push, Mathf.Max(0, strength), damage, sound);
             if (!session.PublishKnock(blow)) return;
             if (down && !guest) OnKnock(session.LocalId, blow);

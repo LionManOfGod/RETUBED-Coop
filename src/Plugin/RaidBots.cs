@@ -75,6 +75,10 @@ namespace RetubedCoop
             internal Temper Temper => styles[KindNumber].Each[Mathf.Clamp(Number, 1, styles[KindNumber].Each.Length) - 1];
             internal SosigStatsProfile Stats;
             internal bool Alive => Body && !Body.Dead;
+            // Since when he stands although he wants to be elsewhere, and a way around when he cannot get there.
+            internal Vector3 StillAt, Around;
+            internal float StillSince, ApartSince = -1, AroundUntil;
+            internal int Unfroze;
             internal string Name => NameOf(KindNumber, Number);
             internal bool Sneaks => RaidBots.Silent(KindNumber, Number);
             // Number in the squad, then who was hurt lately, one bit for each squad.
@@ -210,7 +214,7 @@ namespace RetubedCoop
                 bool fists = style.Each[i - 1].Fists;
                 var arms = fists ? new[] { BotGear.Fist } : (twin ? BotGear.Big : BotGear.Arms.Concat(BotGear.Plain)).Where(a => style.Each[i - 1].Guns.Contains(a.Gun.name)).ToArray();
                 if (arms.Length == 0) arms = BotGear.Arms.Take(8).ToArray();
-                Members.Add(Spawn(i, at, arms[random.Next(arms.Length)]));
+                Members.Add(Spawn(i, at, BotGear.Loaded(arms[random.Next(arms.Length)], style.Ammo)));
             }
             // No second try. The others do without him.
             catch { due = Members.Count; throw; }
@@ -513,6 +517,7 @@ namespace RetubedCoop
         {
             if (!Complete) { Grow(); return; }
             float now = Time.timeSinceLevelLoad;
+            Side(now);
             Everybody(now);
             Blades(now);
             if (now < next) return;
@@ -531,6 +536,7 @@ namespace RetubedCoop
             {
                 foreach (var bot in up)
                     if (bot.Fury != null) Rampage(bot, up, now); else if (bot.Scope != null) Snipe(bot, now); else Stalk(bot, now);
+                foreach (var bot in up) if (bot.Alive) Unfreeze(bot, now);
                 return;
             }
             Aims(up, now);

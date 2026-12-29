@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Footlong;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using Math = System.Math;
 using Input = Footlong.Input;
 
 namespace RetubedCoop
@@ -81,6 +82,31 @@ namespace RetubedCoop
         private long loudUntil;
         // An open microphone sends nothing until somebody speaks, and a little longer.
         private readonly VoiceGate gate = new VoiceGate();
+        internal static BepInEx.Configuration.ConfigEntry<bool> Cleaning;
+        // It keeps what it learned about this headset for the next room or level.
+        private static VoiceCleaner cleaner = new VoiceCleaner();
+        private readonly float[] played = new float[VoicePacket.Samples];
+        private int lastPosition = -1, sleeps, tries;
+        private long movedAt, retryAt, spokeAt;
+        private string state;
+        // In VR another window may be in front on the PC, for one Discord. Whoever wears the headset still plays.
+        private static bool Here => Application.isFocused || Worn;
+        private static bool Worn
+        {
+            get
+            {
+                if (!UnityEngine.XR.XRSettings.isDeviceActive) return false;
+                var head = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head);
+                return head.isValid && (!head.TryGetFeatureValue(UnityEngine.XR.CommonUsages.userPresence, out bool worn) || worn);
+            }
+        }
+        // For the log, when somebody's voice was gone.
+        private void Say(string now)
+        {
+            if (state == now) return;
+            state = now;
+            Debug.Log("[Voices] Microphone: " + now);
+        }
         private const int SpeechHoldMs = 600;
         // The start of a word is quieter than the rest of it, so what came just before goes along.
         private readonly float[][] before = { new float[VoicePacket.Samples], new float[VoicePacket.Samples], new float[VoicePacket.Samples] };
@@ -132,7 +158,8 @@ namespace RetubedCoop
 
         private void Receive(ulong id, uint sequence, byte[] data, int offset, long now)
         {
-            if (!trial && !focus.CanListen(Application.isFocused))
+            if (!trial) focus.SetFocused(Here);
+            if (!trial && !focus.CanListen(Here))
             {
                 Suspend();
                 return;
@@ -157,10 +184,15 @@ namespace RetubedCoop
             speaker.Stream.Insert(sequence, data, offset, now);
         }
 
+        private long clock, tellAt;
         public void Update(Transform head, bool allowed, long now, InteractionHand right = null)
         {
-            if (!trial && !focus.CanListen(Application.isFocused))
+            clock = now;
+            if (mic && now >= tellAt) { tellAt = now + 60000; Debug.Log("[Voices] " + CleanText); }
+            if (!trial) focus.SetFocused(Here);
+            if (!trial && !focus.CanListen(Here))
             {
+                Say("off, the game is not in front and no headset is worn");
                 Suspend();
                 return;
             }
@@ -224,8 +256,12 @@ namespace RetubedCoop
                 }
                 return;
             }
+            // A headset that lost its connection for a moment comes back.
+            if (broken && tries < 4 && now >= retryAt && mode() != MicMode.Off) { tries++; broken = false; }
             var wanted = broken ? MicMode.Off : mode();
             Sending = Sending && now < loudUntil;
+            if (Cleaning != null && !Cleaning.Value) SpeakerTap.Stop();
+            else if (mic) SpeakerTap.Start();
             if (wantedDevice != device())
             {
                 // Each open stops the game for a moment, so stepping through the list opens only the last.
@@ -234,7 +270,7 @@ namespace RetubedCoop
                 StopMic();
                 openAt = now + DeviceSettleMs;
             }
-            if (wanted == MicMode.Off) { StopMic(); return; }
+            if (wanted == MicMode.Off) { Say(broken ? "not working" : "off"); StopMic(); return; }
             // Opening the device stops the game for up to a second, so it happens once,
             // while the room or level comes up, and not at each press. What it hears
             // between presses is never read or sent.
@@ -247,10 +283,12 @@ namespace RetubedCoop
             var input = Singleton<Input>.I;
             bool eligible = allowed && head && input;
             bool open = wanted == MicMode.AlwaysOn;
-            bool speak = session.CanCaptureVoice(focus, Application.isFocused, eligible, open ? openReady :
+            bool speak = session.CanCaptureVoice(focus, Here, eligible, open ? openReady :
                 eligible && input.GetButton(Input.XRKeyCode.StickButton, Input.XRHand.Left), now);
             // The gate wants a release before each press. An open microphone supplies both.
             openReady = open && (speak || !openReady);
+            if (speak) spokeAt = now;
+            if (open) Say(now - spokeAt < 1000 ? "open" : !eligible ? "waits, this player cannot speak now" : "waits for the other players");
             if (!speak)
             {
                 Rest();
@@ -263,6 +301,7 @@ namespace RetubedCoop
         private void Break(Exception error)
         {
             broken = true;
+            retryAt = clock + 5000 * (1 << Math.Min(tries, 5));
             StopMic();
             Debug.LogWarning("Co-op microphone disabled. " + error.Message);
         }
@@ -278,7 +317,10 @@ namespace RetubedCoop
             mic = Microphone.Start(openDevice, true, 1, VoicePacket.Rate);
             if (!mic || mic.channels != 1 || mic.frequency != VoicePacket.Rate)
                 throw new InvalidOperationException("Expected 16 kHz mono capture.");
-            started = now;
+            started = movedAt = now;
+            lastPosition = -1;
+            if (Cleaning == null || Cleaning.Value) SpeakerTap.Start();
+            Debug.Log($"[Voices] Microphone opened: {openDevice ?? "Windows default"}{(DeviceMissing ? ", the chosen one is missing" : "")}");
             Rest();
         }
 
@@ -289,6 +331,7 @@ namespace RetubedCoop
             loudUntil = 0;
             kept = 0;
             cursor = -1;
+            lastPosition = -1;
         }
 
         private void Capture(long now, bool open)
@@ -296,6 +339,15 @@ namespace RetubedCoop
             int position = Microphone.GetPosition(openDevice);
             if (position < 0 || (now - started > 1500 && !Microphone.IsRecording(openDevice)))
                 throw new InvalidOperationException("Recording stopped.");
+            // Some devices stop without an error, for one a wireless headset that slept.
+            if (position != lastPosition) { if (lastPosition >= 0) { sleeps = 0; if (now - started > 30000) tries = 0; } lastPosition = position; movedAt = now; }
+            else if (now - movedAt > 3000 + 5000 * Math.Min(sleeps, 6))
+            {
+                sleeps++;
+                Say("stood still, opening it again");
+                StopMic();
+                return;
+            }
             if (cursor < 0) { cursor = position % mic.samples; return; }
             int available = (position - cursor + mic.samples) % mic.samples;
             if (available > pcm.Length * 5)
@@ -306,7 +358,13 @@ namespace RetubedCoop
             while (available >= pcm.Length)
             {
                 if (!mic.GetData(pcm, cursor)) throw new InvalidOperationException("Microphone read failed.");
-                if (!open || gate.Hear(VoiceStream.Loudness(pcm))) loudUntil = now + SpeechHoldMs;
+                bool clean = Cleaning == null || Cleaning.Value;
+                if (clean)
+                {
+                    bool known = SpeakerTap.Sound?.Read(played, available) == true;
+                    cleaner.Clean(pcm, known ? played : null);
+                }
+                if (!open || gate.Hear(VoiceStream.Loudness(pcm), clean && OthersTalk(), clean ? cleaner.Echo : 0)) loudUntil = now + SpeechHoldMs;
                 Sending = now < loudUntil;
                 TrialFrames++;
                 if (Sending && !trial)
@@ -321,8 +379,18 @@ namespace RetubedCoop
             }
         }
 
+        private bool OthersTalk()
+        {
+            foreach (var pair in speakers) if (pair.Value.Stream.Level > .004f && pair.Value.Stream.Gain > 0) return true;
+            return false;
+        }
+
+        // How the cleaning goes, for the log.
+        internal static string CleanText => $"echo after {cleaner.DelayMs} ms, alike {cleaner.Likeness:F2}, now {cleaner.Echo:P0}, speakers {SpeakerTap.Blocks} blocks";
+
         public void SetFocused(bool value)
         {
+            value |= Here;
             focus.SetFocused(value);
             if (!value && !trial) Suspend();
         }
@@ -365,6 +433,7 @@ namespace RetubedCoop
             session.VoiceReceived -= Receive;
             Suspend();
             StopMic();
+            SpeakerTap.Stop();
             mute.Dispose();
             if (listener) Object.Destroy(listener);
         }

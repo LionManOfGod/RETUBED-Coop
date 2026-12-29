@@ -152,6 +152,29 @@ namespace RetubedCoop
             return found;
         }
 
+        // The same gun with the best ordinary round up to this tier. The lists have the weakest one, which hardly gets
+        // through a vest.
+        private static readonly Dictionary<(Arm, int), Arm> loaded = new Dictionary<(Arm, int), Arm>();
+        internal static Arm Loaded(Arm arm, int tier)
+        {
+            // The plain guns have theirs already.
+            if (arm.Round == null || ((byte)arm.Round.Properties & RaidLoot.Frangible) == 0) return arm;
+            if (loaded.TryGetValue((arm, tier), out var ready)) return ready;
+            bool Odd(string name) => new[] { "Tracer", "FMJT", "APT", "Subsonic", "Blank", "API" }.Any(o => name.Contains(o));
+            var rounds = new List<(ItemRoundDef Round, int Tier)>();
+            foreach (var one in ItemDb.GetRoundTypeRounds(arm.Round.ParentType))
+                if (one && one.Item && one.ProjectileDef && ((byte)one.Properties & RaidLoot.Frangible) == 0 && !Odd(one.Item.name) && GearRanks.Tier(one.Item.RefId.RefId) is var rank && rank > 0) rounds.Add((one, rank));
+            var best = rounds.OrderBy(r => r.Tier <= tier ? tier - r.Tier : 10 + r.Tier).ThenBy(r => r.Round.Item.name, StringComparer.Ordinal).FirstOrDefault().Round;
+            var made = arm;
+            if (best)
+            {
+                made = new Arm { Gun = arm.Gun, Mag = arm.Mag, Capacity = arm.Capacity, Pulls = arm.Pulls, Round = best };
+                Measure(made);
+            }
+            Debug.Log($"[Bots] {arm.Gun.name} for tier {tier} has {made.Round.Item.name}, {made.Speed:F0} m/s.");
+            return loaded[(arm, tier)] = made;
+        }
+
         private static ItemRoundDef Frangible(RoundTypeDef caliber)
         {
             foreach (var round in ItemDb.GetRoundTypeRounds(caliber))

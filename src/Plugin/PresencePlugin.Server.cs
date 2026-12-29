@@ -218,6 +218,7 @@ namespace RetubedCoop
             Row(1, "bots", () => "Bosses in normal levels: " + (RunSquads.On.Value ? "on..." : "off..."), () => serverPage = 3);
             Row(1, "exits", () => "Better guns at the exits: " + (LevelExtras.Guns.Value ? "on" : "off"), () => LevelExtras.Guns.Value = !LevelExtras.Guns.Value);
             Row(1, "keepers", () => "Shopkeepers always in their levels: " + (LevelExtras.Keepers.Value ? "on" : "off"), () => LevelExtras.Keepers.Value = !LevelExtras.Keepers.Value);
+            Row(1, "doors", () => "Doors can be shot down: " + (LevelExtras.Doors.Value ? "on" : "off"), () => LevelExtras.Doors.Value = !LevelExtras.Doors.Value);
             Row(1, "rules back", () => "Back", () => serverPage = 0);
 
             Row(3, "bosses text", () => "Bosses\nSquads from the raids in normal levels. Each one that is not there yet can come as an additional boss.", null, 72);

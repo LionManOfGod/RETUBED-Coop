@@ -21,6 +21,8 @@ namespace RetubedCoop
             // For a squad whose members have names of their own.
             internal string[] Names;
             internal int Least, Most;
+            // The best tier of rounds in their guns: the level where they usually are.
+            internal int Ammo = 1;
             // Seconds at a closed door, and between two who go in.
             internal float Door, Gap;
             internal bool Quiet, Skittish;
@@ -89,7 +91,7 @@ namespace RetubedCoop
                     new Temper(7, 1, 8, 7, 1, 1, 1, 5, 20, 50, .2f, .5f, 4.5f, 8)
                         { Guns = new[] { "PPC" }, Wears = new[] { "SosigHeadwear_LightEyepro", "SosigBackpack_HSling" } },
                 } },
-            new Style { Name = "Warden", Shirt = "wardens", Least = 3, Most = 3, Door = 2, Gap = 1.2f,
+            new Style { Name = "Warden", Shirt = "wardens", Ammo = 3, Least = 3, Most = 3, Door = 2, Gap = 1.2f,
                 Quiet = true,
                 Each = new[]
                 {
@@ -103,7 +105,7 @@ namespace RetubedCoop
                     new Temper(5, 4, 9, 6, 6, 5, 7, 1, 3, 3, .6f, .9f, .8f, 0)
                         { Vest = true, Guns = new[] { "M4A1", "SterlingMk4" }, Wears = new[] { "SosigHeadwear_LightHelmet", BotGear.Vest, "SosigBackpack_Rack" } },
                 } },
-            new Style { Name = "Breaker", Shirt = "breakers", Least = 3, Most = 3, Door = .4f, Gap = .35f,
+            new Style { Name = "Breaker", Shirt = "breakers", Ammo = 4, Least = 3, Most = 3, Door = .4f, Gap = .35f,
                
                 Each = new[]
                 {
@@ -117,7 +119,7 @@ namespace RetubedCoop
                     new Temper(3, 10, 5, 3, 7, 9, 10, 3.2f, 18, 40, .4f, .9f, .4f, 0)
                         { Twin = true, Guns = new[] { "M4A1", "SCARL_CQC", "AKM" }, Wears = new[] { "SosigHeadwear_OperatorGasmask", "SosigBackpack_WorkPack" } },
                 } },
-            new Style { Name = "Magpie", Shirt = "magpies", Least = 2, Most = 2, Door = .8f, Gap = .6f,
+            new Style { Name = "Magpie", Shirt = "magpies", Ammo = 2, Least = 2, Most = 2, Door = .8f, Gap = .6f,
                 Skittish = true,
                 Each = new[]
                 {
@@ -128,7 +130,7 @@ namespace RetubedCoop
                     new Temper(8, 2, 6, 7, 3, 2, 1, 2.8f, 6, 14, .3f, .9f, 4, 7)
                         { Guns = new[] { "Vz61Skorpion", "SterlingMk7" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", "SosigBackpack_FoodBag" } },
                 } },
-            new Style { Name = "Stalker", Names = new[] { "Stalker", "Berserker", "Sniper" }, Shirt = "", Least = 3, Most = 3, Door = .3f, Gap = .3f,
+            new Style { Name = "Stalker", Names = new[] { "Stalker", "Berserker", "Sniper" }, Shirt = "", Ammo = 4, Least = 3, Most = 3, Door = .3f, Gap = .3f,
                 Quiet = true, Silent = true,
                 Each = new[]
                 {

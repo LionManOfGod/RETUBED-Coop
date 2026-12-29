@@ -2,6 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.47.0, protocol 107 (2026-12-28)
+
+- Two desktop games, headset at 1.83 m. The microphone cleaner knew 40 of 40 pieces of what the speakers played. An enemy 76 m from the host and near the guest fell over when its head was gone.
+- A raid: 17 rounds of 9 mm broke a door. The host broke five more, and the guest saw all six open. At first no bullet counted, because the game tells only `SurfaceMaterial` of a hit on a door.
+- A raid left through the last exit by both, with its item destroyer standing open. What they carried was not counted.
+- A raid of 200 seconds with all five squads: none of them died, and each walked away from its start. In the user's own raid before this, four squads had wiped each other out after 3.5 minutes.
+- The Hub with two players: machines 4.2 m apart, stash, upgrades and spawner used by the other player.
+- The Bosses mod alone: the Sniper was never more than 28 m from the Stalker, and a Berserker frozen on purpose ran on.
+- Code tests: the voice cleaner, and a downed player who is being woken keeps 10 seconds.
+- Not run: a headset, echo in a real room, melee strength, the Berserker's new speeds, more than two machines, a guest's bullets on a door, grenades on a door, Epic between two PCs.
+
 ## 0.46.0, protocol 106 (2026-12-27)
 
 - Two desktop games on one PC over LAN, headset at 1.83 m, the guest's PC reported as three times as fast. The room moved in about 3 seconds and nobody was moved in the Hub. The leader started a level on the other PC with the leader's friendly fire and exit gun settings. That PC's own lever did nothing. It left the level, got its own settings back, and the leader's PC opened the room again.

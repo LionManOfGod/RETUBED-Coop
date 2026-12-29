@@ -630,6 +630,7 @@ static partial class Program
         Check(!new PoseFrame(1,1,h,hand,hand,rightGrip:new Grip(7,1)).GrabBody(2,Side.Right).IsValid,
             "occupied hand cannot grab body");
         foreach (float bad in new[] { 0f, -5f, float.NaN }) Check(!squad.Wake(2,1,bad),"a blow without damage");
+        HelpInTime();
         Check(!squad.Wake(1,2,50) && !squad.Wake(2,2,50) && !squad.Wake(2,9,50),"only somebody standing wakes somebody down");
         Check(!squad.Wake(2,1,900),"one blow is never enough");
         Step(5500);
@@ -1345,6 +1346,7 @@ static partial class Program
         if (args.Length == 1 && args[0] == "quick") { ItemPartsTest(); ZeroPackTest(); MatchTest(); FarEnemies(); return; }
         if (args.Length == 1 && args[0] == "raid") { RaidTests(); TwelveTests(); return; }
         if (args.Length == 1 && args[0] == "best") { BestHostTests(); return; }
+        if (args.Length == 1 && args[0] == "clean") { CleanVoice(); return; }
         if (args.Length == 1 && args[0] == "join") { NewcomerTests(); return; }
         if (args.Length == 1 && args[0] == "looks") { BunchedLooks(); return; }
         if (args.Length != 0) { CheckoutChild(args); return; }
@@ -1400,6 +1402,7 @@ static partial class Program
         RaidTests();
         TwelveTests();
         BestHostTests();
+        CleanVoice();
         HazardTests();
         ServerTests();
         InterruptedPanel();

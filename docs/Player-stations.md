@@ -19,7 +19,7 @@ Requested by the owner on 2026-12-25. In the code since 0.17.0. Desktop test gam
   Each is **No one**, **Friends** or **Anyone**. **Friends** is the default.
 - **Longer landing.** The facility landing in the Hub is stretched out above the train tracks to fit many
   players. The lever, screen and grinder move to its far end.
-- **Unlit until used.** Free stations stand dark and light up when a player joins.
+- **Empty until used.** Nothing stands at a free place since 0.47.0, and up to six players have every second place, so the chip slot is free.
 - **The stash next to the mirror** always shows only the player's own stash.
 
 ## What it needs
