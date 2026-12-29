@@ -13,13 +13,26 @@ Before 0.14.0 it was LionMan Coop. Not part of RETUBED or endorsed by its author
 > save](#what-a-host-can-change) and backs it up before the first room of each launch.
 
 **Network use.** In the Hub the multiplayer screen signs in to Epic Online Services, which finds rooms
-and connects players over the internet. No Epic account is needed. Choose **Network** and Tailscale or LAN to play
-without Epic. See [what the mod sends](#what-the-mod-sends).
+and connects players over the internet. You need no Epic account. To play without Epic, choose **Network** and then LAN or
+Tailscale. See [what the mod sends](#what-the-mod-sends).
 
 **Experimental.** Two-player co-op is the current focus.
 Local desktop tests cover joining, campaign travel and reconnects. Full
 campaign progression, all weapon combinations and internet play on two
 VR PCs still need testing. Keep backups of saves you care about.
+
+## What you need to play online
+
+- **Nothing extra to install, no account and no router settings.** The mod plays over the internet by default.
+- **The same game version for everybody**, and a version of this mod that can play together. The newest one for everybody is safest.
+- **Internet access to Epic.** The game has to reach Epic Online Services over HTTPS (port 443), as on most home networks.
+  If Windows asks whether the game may use the network, allow it.
+
+Two PCs connect to each other directly when they can. When they cannot, the game goes through Epic's relay, which can add
+some delay. Public rooms always use the relay, so players there do not see each other's IP address.
+
+School, work and hotel networks, some VPNs and strict firewalls can get in the way. Try without the VPN or on another network.
+If Epic does not work for you, [Tailscale](#private-internet-rooms-with-tailscale) is the backup.
 
 ## Your own save
 
@@ -301,7 +314,7 @@ right controller tip and squeeze the trigger. Release between selections.
 The station uses the internet by default. If Epic does not answer it uses Tailscale when that is installed
 and connected, and LAN otherwise. **Network** changes it, and your choice is remembered.
 
-- **Internet** — Nothing to install or sign in to, and no router settings. **Host** asks who can join.
+- **Internet (recommended)** — Nothing to install or sign in to, and no router settings. **Host** asks who can join.
   **Public** puts the room in everybody's server browser under your name. **Friends** shows it only to people you added.
   **Private** gives a 12-digit code.
   **Join** opens the server browser, with the players and what they are doing. **Code** there joins a private room.
@@ -309,17 +322,10 @@ and connected, and LAN otherwise. **Network** changes it, and your choice is rem
   Co-op tab, where the host can also remove a player.
 
 - **Same trusted LAN** — Select **Network → Use LAN** on both stations. The room code is six digits.
-- **Tailscale** — On both PCs select **Network → Get Tailscale**
-  or **Open Tailscale**. Sign in to your own accounts in Windows. If you
-  have separate personal networks, use [Tailscale machine sharing](https://tailscale.com/docs/features/sharing)
-  to share each gaming PC with the other player and accept both invitations.
-  Once the PCs can see each other, both stations switch by themselves.
-  Check for **TAILSCALE** and a 12-digit room code when hosting.
-  [Private room setup](#private-internet-rooms-with-tailscale) covers access and refresh.
+- **Tailscale (backup)** — Only for when Epic does not work. Both PCs need the Tailscale app. See
+  [how to set it up](#private-internet-rooms-with-tailscale).
 
-Only play with people you trust. Machine sharing can allow access to
-other services on the shared PC. Keep invites and codes private. Do
-not forward game ports on your router.
+Only play with people you trust. Keep private codes private. Do not forward game ports on your router.
 
 ### 3. Host and join
 
@@ -329,8 +335,8 @@ not forward game ports on your router.
 3. **Together** — Wait for the guest to emerge from the respawner. The
    host can then start the campaign. If the host disconnects, the room closes.
 
-**Troubleshooting.** If no Tailscale peers appear, check both invitations
-and both Windows tray icons, then choose **Use Tailscale** again. For a
+**Troubleshooting.** The screen shows which network it uses. If it says **LAN** or **TAILSCALE** and you want to play over
+the internet, choose **Network → Use the internet**. For a
 version mismatch, compare game versions and the version of this mod. A separate
 [Facility Shuffle](#facility-shuffle) must be the version named there.
 
@@ -578,12 +584,17 @@ game records. To play solo, close the lab and use the normal game launcher.
 
 ## Private internet rooms with Tailscale
 
+**This is the backup.** The internet rooms through Epic need none of it. Use Tailscale only when Epic is down or blocked.
+
 Each player needs the Windows [Tailscale client](https://tailscale.com/download/windows)
 and a matching mod build. Use a private network for trusted friends.
 Review [access rules](https://tailscale.com/docs/reference/examples/grants)
 before inviting anyone. New networks can allow access beyond the game.
 Limit access to the hosting PC on UDP 28761 and 28762. Do not forward
-these ports on your router.
+these ports on your router. With separate personal networks, use
+[Tailscale machine sharing](https://tailscale.com/docs/features/sharing) to share each
+gaming PC with the other player and accept both invitations. Sharing can allow
+access to other services on that PC.
 
 1. On **both PCs**, start `./scripts/Start-Hub.ps1` and choose **Network**
    at the respawner before hosting or joining.
@@ -617,6 +628,9 @@ then **Use Tailscale** again while offline. Choose **Back** to leave
 setup without switching, or **Use LAN** for six-digit LAN rooms.
 If already in a room, disconnect first. Players already connected to
 Tailscale can still start with `./scripts/Start-Hub.ps1 -Tailscale`.
+
+If no PCs appear, check both invitations and both Windows tray icons, then
+choose **Use Tailscale** again.
 
 The code includes the host's private address and a room selector.
 If the station shows "Game or mod versions differ", check that everyone
