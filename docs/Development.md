@@ -1219,3 +1219,7 @@ disconnect.
 Test a guest restart during a live facility with the host still playing. The avatar stays in place until the level changes. Before 30 seconds the guest should recover retained gear. At or after 30 seconds confirmed drops must stay with the world or their new owner. Check the returning player's position, health, stash and wallet against the host's records.
 
 See the [work list](Remaining-work.md) for test assignments and the [test history](Test-history.md) for completed trials.
+
+## Contributing
+
+Keep game-specific integration separate from the transport and pose data. Include tests for invalid packets and version mismatches. Use your own local installation for game references. Please keep game assets, recovered source, third-party binaries, logs and player data out of commits.

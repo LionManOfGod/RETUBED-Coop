@@ -55,10 +55,6 @@ Still stuck? [Open an issue](https://github.com/LionManOfGod/RETUBED-Coop/issues
 
 Not part of RETUBED or endorsed by its author. Before 0.14.0 this mod was called LionMan Coop.
 
-## Contributing
-
-Keep game-specific integration separate from the transport and pose data. Include tests for invalid packets and version mismatches. Use your own local installation for game references. Please keep game assets, recovered source, third-party binaries, logs and player data out of commits.
-
 ## License
 
 The original code in this repository is available under the [MIT License](LICENSE). This project does not distribute the game or the port.
