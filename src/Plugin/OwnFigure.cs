@@ -122,7 +122,7 @@ namespace RetubedCoop
                 }
                 limbs[i] = limb;
             }
-            view.Wear(Clothes.Shown ? Clothes.Own : null, false);
+            view.Wear(Clothes.Own, false);
             view.ShowOwn(look, limbs, player.Head.position, turn);
         }
 

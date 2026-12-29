@@ -15,16 +15,16 @@ namespace RetubedCoop
         private Texture2D rigUsed, packUsed;
         internal const float Waist = 1.05f;
         private Clothes.Look own;
-        // The guide's shirt is this mod's too, so it goes with the players' own pictures when all of them are hidden.
-        private bool plainClothes, allHidden, refit;
+        // The guide's shirt is this mod's too, so it goes with the players' own pictures when those are hidden.
+        private bool plainClothes, picturesHidden, refit;
         internal bool Tailored { get; private set; }
         internal string OutfitName => parts[Outfit] != null && items.TryGetValue(parts[Outfit].Id, out var item) ? item.name : "";
 
-        internal void Wear(Clothes.Look look, bool plain)
+        internal void Wear(Clothes.Look look, bool plain, bool hidden = false)
         {
-            if (look == own && plain == plainClothes && allHidden == !Clothes.Shown) return;
+            if (look == own && plain == plainClothes && picturesHidden == hidden) return;
             own = look;
-            allHidden = !Clothes.Shown;
+            picturesHidden = hidden;
             plainClothes = plain;
             refit = true;
         }
@@ -32,7 +32,7 @@ namespace RetubedCoop
         // Takes off what new pictures change. The next look puts it on again.
         private bool Refit()
         {
-            var (rig, pack) = Clothes.OnGear(own, !plainClothes && items.TryGetValue(shown.Worn[Outfit], out var outfit) && !(allHidden && GuideShirt.IsMade(outfit)) ? outfit : null);
+            var (rig, pack) = Clothes.OnGear(own, !plainClothes && items.TryGetValue(shown.Worn[Outfit], out var outfit) && !(picturesHidden && GuideShirt.IsMade(outfit)) ? outfit : null);
             bool rigNews = rig != rigUsed, packNews = pack != packUsed, news = refit || rigNews || packNews;
             if (rigNews) Remove(2);
             if (packNews) Remove(4);
@@ -86,7 +86,7 @@ namespace RetubedCoop
         {
             if (i == Outfit)
             {
-                bool made = allHidden && items.TryGetValue(id, out var item) && GuideShirt.IsMade(item);
+                bool made = picturesHidden && items.TryGetValue(id, out var item) && GuideShirt.IsMade(item);
                 if ((plainClothes || made) && GuideShirt.Default && items.TryGetId(GuideShirt.Default, out uint usual)) id = usual;
             }
             if (parts[i]?.Id == id) return;

@@ -37,6 +37,10 @@ namespace RetubedCoop
         private float sureUntil;
         private TMP_Text leaving;
         private TMP_Text mic, source, gear, figure, clothes, names, note, room;
+        // The button for more players than there are rows.
+        private TMP_Text next;
+        private int first;
+        internal static bool TrialNext;
         internal static VoicePage Current { get; private set; }
 
         internal VoicePage(PoseSession session, ProximityVoice voice, ConfigEntry<MicMode> microphone, ConfigEntry<string> device, ConfigEntry<bool> printGear, ConfigEntry<bool> custom, ConfigEntry<bool> tags, ConfigEntry<bool> body, Func<string> roomText, Action leave, Func<string> leaveText)
@@ -76,6 +80,8 @@ namespace RetubedCoop
             note = Label(text, canvas, "", 0, 9.5f, 88, 4, 3.6f, TextAlignmentOptions.Center);
             // The last row is free whenever somebody can still join.
             room = Label(text, canvas, "", 0, 2 - (Rows - 1) * 17.5f, 88, 8, 4.5f, TextAlignmentOptions.Center);
+            next = Press(button, canvas, "next", 0, -46.5f, 60, 6, () => first += Rows);
+            next.fontSizeMax = 4.4f;
             for (int i = 0; i < Rows; i++)
             {
                 var row = rows[i] = new Row();
@@ -137,19 +143,25 @@ namespace RetubedCoop
             Show(source, device.Value == "" ? "Windows default microphone" : device.Value);
             Show(gear, printGear.Value ? "Outfit on rigs, packs: on" : "Outfit on rigs, packs: off");
             Show(figure, body.Value ? "See own body: on" : "See own body: off");
-            Show(clothes, custom.Value ? "All custom clothes: shown" : "All custom clothes: hidden");
+            Show(clothes, custom.Value ? "Auto allow clothes: on" : "Auto allow clothes: off");
             Show(names, tags.Value ? "Name tags: on" : "Name tags: off");
             Show(note, sure ? leaveText() : voice == null ? "Voice chat is not working. Join again to retry." : voice.Broken ? "Microphone not working. Try another." : voice.Sending ? "<color=#5CF08A>They can hear you</color>" :
                 mode == MicMode.Off ? "Nobody can hear you" : voice.DeviceMissing ? "Not connected. Using the Windows default." : "Not sending");
             Show(room, session.Tracks.Count < Rows ? roomText() : "");
             int count = 0;
-            foreach (ulong id in session.Tracks.Keys.Where(id => session.Teammate(id) && !session.IsServer(id)).OrderBy(k => k))
+            var people = session.Tracks.Keys.Where(id => session.Teammate(id) && !session.IsServer(id)).OrderBy(k => k).ToArray();
+            if (first >= people.Length) first = 0;
+            bool more = people.Length > Rows || TrialNext;
+            var turn = Buttons["next"].gameObject;
+            if (turn.activeSelf != more) turn.SetActive(more);
+            if (more) Show(next, $"Players {first + 1} to {System.Math.Min(first + Rows, people.Length)} of {people.Length}. Next");
+            foreach (ulong id in people.Skip(first))
             {
                 if (count == Rows) break;
                 var row = rows[count++];
                 row.Id = id;
                 bool muted = session.IsVoiceMuted(id);
-                string name = session.NameOf(id) ?? (session.Others == 1 ? "Other player" : "Player " + (count + 1));
+                string name = session.NameOf(id) ?? (session.Others == 1 ? "Other player" : "Player " + (first + count + 1));
                 Show(row.Name, voice?.Level(id) > .004f ? "<color=#5CF08A>" + name + " (talking)</color>" : name);
                 Show(row.Volume, muted ? "Muted" : session.VoiceVolume(id) + "%");
                 Show(row.Mute, muted ? "Unmute" : "Mute");
@@ -162,7 +174,7 @@ namespace RetubedCoop
                 if (kick.activeSelf != host) kick.SetActive(host);
                 float width = host ? 38 : 58;
                 if (row.Name.rectTransform.sizeDelta.x != width) Place(row.Name.transform, row.Name.transform.parent, host ? -24 : -14, 6 - (count - 1) * 17.5f, width, 7);
-                Show(row.Clothes, !custom.Value ? "All hidden" : Clothes.IsPlain(id) ? "Default outfit" : "Own outfit");
+                Show(row.Clothes, !custom.Value ? Clothes.IsHidden(id) ? "Allow clothes" : "Clothes allowed" : Clothes.IsPlain(id) ? "Default outfit" : "Own outfit");
             }
             for (int i = count; i < Rows; i++) { Buttons["remove" + i].gameObject.SetActive(false); Buttons["friend" + i].gameObject.SetActive(false); }
             for (int i = 0; i < Rows; i++)

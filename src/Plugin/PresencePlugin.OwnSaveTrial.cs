@@ -92,6 +92,7 @@ namespace RetubedCoop
             return HubStation.SaveName;
         }
         private bool trialShift, roomShown;
+        private int settingsStep;
 
         // Pictures of a full list and a room's page, then the real room.
         private int TrialList()
@@ -206,6 +207,24 @@ namespace RetubedCoop
             ownAt = now + 150;
             if (privateRoom != null)
             {
+                if (settingsStep < 9)
+                    switch (settingsStep++)
+                    {
+                        case 0: Config.SaveOnConfigSet = false; Photo("front.png"); return HubStation.Settings;
+                        case 2: Photo("settings-on.png"); return HubStation.AllowClothes;
+                        case 4:
+                            if (customClothes.Value || Clothes.Auto) throw new InvalidOperationException("The clothes switch does nothing.");
+                            Photo("settings-off.png");
+                            return HubStation.AllowClothes;
+                        case 6:
+                            if (!customClothes.Value || !station.SettingsPage) throw new InvalidOperationException("The clothes switch does not go back.");
+                            return HubStation.SettingsBack;
+                        case 8:
+                            if (!station.Front) throw new InvalidOperationException("Back does not go back.");
+                            Debug.Log($"[OwnTrial] PASS {ownTrial} used the settings page");
+                            return -1;
+                        default: return -1;
+                    }
                 if (!station.RoomPage) return HubStation.Join;
                 if (station.Opened == null && station.RoomAt(HubStation.FirstRoom)?.Compatible != true) return -1;
                 if (!ownSeen) { ownSeen = true; return -1; } // Let the row draw first.

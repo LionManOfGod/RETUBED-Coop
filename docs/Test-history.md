@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.49.6, protocol 108.1 (2026-12-29)
+
+- "Show custom clothes" became "Auto allow custom clothes" (the same setting). Off hides other players' pictures until this player allows them one by one. It never hides one's own.
+- Two desktop games, headset at 1.83 m. The Hub's new settings page switches it and back (94 s), and so does the wrist menu without a room (157 s). In the guide's lesson the host saw the guest's shirt, hid it with auto allow off, and saw it again after allowing that one player (167 s).
+- The wrist menu's button for more than three players was only looked at in a picture, with one other player.
+
 ## 0.49.5, protocol 108.1 (2026-12-29)
 
 - The note on the hosting page said that voices start off in public rooms. They start on, since 0.30.0. Only the text changed. Not run in the game.

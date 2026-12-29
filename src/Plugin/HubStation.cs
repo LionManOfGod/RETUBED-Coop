@@ -12,7 +12,7 @@ namespace RetubedCoop
     {
         public readonly SosigExtruder Machine;
         private readonly RectTransform root;
-        private readonly Image[] buttons = new Image[RoomClose + 1];
+        private readonly Image[] buttons = new Image[SettingsBack + 1];
         private readonly TextMeshProUGUI status, header, networkLabel, openLabel, trust, nameLabel;
         private bool keypad;
         private readonly ScreenPointer pointer;
@@ -25,7 +25,10 @@ namespace RetubedCoop
         private const string Keys = "1234567890QWERTYUIOPASDFGHJKL-ZXCVBNM_.'";
         public const int CancelName = 69, ClearName = 70, ShiftKey = 71, SpaceKey = 72, DeleteKey = 73, SaveName = 74;
         public const int Newer = 75, Older = 76, Internet = 77, HostPublic = 78, HostCode = 79, HostBack = 80, Refresh = 81;
-        public const int Friends = 82, FirstFriend = 83, FriendBack = 87, FriendsNewer = 88, FriendsOlder = 89, AddFriend = 90, HostFriends = 91, RoomJoin = 92, RoomClose = 93, FriendCode = 94, HostMatch = 95;
+        public const int Friends = 82, FirstFriend = 83, FriendBack = 87, FriendsNewer = 88, FriendsOlder = 89, AddFriend = 90, HostFriends = 91, RoomJoin = 92, RoomClose = 93, Settings = 94, AllowClothes = 95, SettingsBack = 96, FriendCode = 97, HostMatch = 98;
+        private bool settingsPage;
+        internal bool SettingsPage => settingsPage;
+        internal bool AutoClothes { get; set; }
         internal bool HasFriends { get; set; }
         private bool friendPage, codeTyping;
         internal bool FriendPage => friendPage;
@@ -131,6 +134,9 @@ namespace RetubedCoop
             aboutBox = HubStyle.Box(root, "Description", 0, -4, 440, 212, HubStyle.Off);
             aboutText = HubStyle.Label(aboutBox.transform, 0, 0, 408, 184, "", 27, Color.white, false, TextAlignmentOptions.TopLeft);
             Text(RoomJoin, 0, -164, 440, 84, "Join", 30);
+            Text(Settings, 0, -156, 138, 84, "Settings", 26);
+            Text(AllowClothes, 0, 30, 434, 84, "", 26);
+            Text(SettingsBack, 0, -156, 434, 84, "Back", 26);
             Text(RoomClose, 206, 236, 52, 52, "X", 26);
             foreach (var label in new[] { status, aboutText }) { label.richText = false; label.enableAutoSizing = true; label.fontSizeMin = 13; label.fontSizeMax = label.fontSize; }
             Text(Friends, 0, -156, 138, 84, "Friends", 26);
@@ -193,7 +199,7 @@ namespace RetubedCoop
             NeedsRefresh = false;
             net = to;
             codeLength = net == "LAN" ? 6 : 12;
-            hostPage = networkPage = keypad = roomPage = namePage = friendPage = false;
+            hostPage = networkPage = keypad = roomPage = namePage = friendPage = settingsPage = false;
             NetworkMessage = null;
             digits = "";
             Code = null;
@@ -243,7 +249,7 @@ namespace RetubedCoop
         internal RoomBrowser.Room RoomAt(int action) =>
             action == RoomJoin ? opened : action >= FirstRoom && action < FirstRoom + RoomRows ? rows[action - FirstRoom] : null;
 
-        internal bool Front => !networkPage && !keypad && !roomPage && !namePage && !hostPage && !friendPage;
+        internal bool Front => !settingsPage && !networkPage && !keypad && !roomPage && !namePage && !hostPage && !friendPage;
         internal bool AppInstalled { get; private set; }
         internal bool NetworkBusy { get; set; }
         internal bool NeedsRefresh { get; set; }
@@ -276,22 +282,23 @@ namespace RetubedCoop
             if (online || keypad) networkPage = roomPage = hostPage = friendPage = false;
             if (!friendPage) armed = -1;
             if (!roomPage) opened = null;
+            if (online || Asking) settingsPage = false;
             bool detail = opened != null;
             aboutBox.gameObject.SetActive(detail);
             version.gameObject.SetActive(!detail);
             status.rectTransform.sizeDelta = new Vector2(448, Describing ? 72 : 50);
             if (detail) aboutText.text = opened.About == "" ? "The host wrote no description." : opened.About;
             aboutText.color = detail && opened.About == "" ? HubStyle.Soft : Color.white;
-            bool showRejoin = canRejoin && !online && !keypad && !networkPage && !roomPage && !hostPage && !friendPage;
+            bool showRejoin = !settingsPage && canRejoin && !online && !keypad && !networkPage && !roomPage && !hostPage && !friendPage;
             if (Asking) namePage = false;
-            bool showName = !online && !Asking && !keypad && !networkPage && !roomPage && !namePage && !hostPage && !friendPage;
+            bool showName = !settingsPage && !online && !Asking && !keypad && !networkPage && !roomPage && !namePage && !hostPage && !friendPage;
             if (online) namePage = keypad = false;
             trust.gameObject.SetActive(online ? !Asking : !namePage);
             // Measured from its own place at the bottom. In a room there are no other buttons, so it gets the middle.
             trust.rectTransform.anchoredPosition = new Vector2(0, online ? 234 : 0);
             trust.rectTransform.sizeDelta = new Vector2(430, online ? 200 : 56);
             trust.text = online ? RoomNote : friendPage ? "Friends can join your friends rooms and use what you allow friends to use. Both add each other." : hostPage ? "Everybody can talk in public. You can mute or remove players." : "Only play with people you trust. Very large rewards from a host ask you first.";
-            header.text = detail ? opened.Name : Describing ? "DESCRIPTION" : friendPage && !namePage ? "FRIENDS" : namePage ? codeTyping ? "FRIEND CODE" : "YOUR NAME" : networkPage ? "NETWORK" : hostPage ? "HOST A ROOM" : roomPage ? "OPEN ROOMS   /   " + net : "MULTIPLAYER   /   " + net;
+            header.text = settingsPage ? "SETTINGS" : detail ? opened.Name : Describing ? "DESCRIPTION" : friendPage && !namePage ? "FRIENDS" : namePage ? codeTyping ? "FRIEND CODE" : "YOUR NAME" : networkPage ? "NETWORK" : hostPage ? "HOST A ROOM" : roomPage ? "OPEN ROOMS   /   " + net : "MULTIPLAYER   /   " + net;
             bool both = HasInternet;
             Move(OpenTail, both ? -111 : 0, both ? -53 : 50, both ? 212 : 434);
             Move(RefreshTail, both ? 111 : 0, -53, both ? 212 : 434);
@@ -301,18 +308,20 @@ namespace RetubedCoop
             if (HasFriends) bottom.Add(Friends);
             if (showRejoin) bottom.Add(Rejoin);
             bottom.Add(Network);
+            bottom.Add(Settings);
+            buttons[AllowClothes].transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = "Auto allow custom clothes: " + (AutoClothes ? "on" : "off");
             float step = (434 + 10) / (float)bottom.Count;
             for (int i = 0; i < bottom.Count; i++) Place(bottom[i], (i - (bottom.Count - 1) / 2f) * step, step - 10);
             if (networkPage) Place(Network, 111, 212);
             Place(Disconnect, 0, 434);
             nameLabel.text = PlayerName == "" ? "Set name" : PlayerName;
             var code = digits.PadRight(codeLength, '_');
-            status.text = detail ? gone ? "This room is gone." : (opened.Compatible ? $"{(opened.Friend ? "Friend, " : "")}{opened.Count} players{(opened.Joinable ? "" : ", full")}, {opened.Runs}" : (opened.Other ?? "Other version") + ", " + opened.Runs) + (opened.Where == "" ? "" : "\n" + opened.Where) :
+            status.text = settingsPage ? AutoClothes ? "Other players' custom clothes show as soon as they join." : "Custom clothes stay hidden until you allow a player on your wrist menu's Co-op tab." : detail ? gone ? "This room is gone." : (opened.Compatible ? $"{(opened.Friend ? "Friend, " : "")}{opened.Count} players{(opened.Joinable ? "" : ", full")}, {opened.Runs}" : (opened.Other ?? "Other version") + ", " + opened.Runs) + (opened.Where == "" ? "" : "\n" + opened.Where) :
                 Describing && typed == "" ? "Tell others about your room, or just press Host." : namePage ? typed + "_" : friendPage ? friendStatus : networkPage ? NetworkMessage ?? (HasInternet ? "The internet needs no other app. Tailscale and LAN also work." : "Open the app, sign in, then select Use Tailscale.") : hostPage ? "Who can join?" : roomPage ? RoomMessage ?? "" : keypad ? (codeLength == 12 ? "Code   " + PrivateRoom.Group(code) : "Room code    " + code) : message;
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
-                b.gameObject.SetActive(i >= RoomJoin ? detail : detail ? false : i >= Friends ? i == Friends ? showName && HasFriends : i == HostFriends ? hostPage : friendPage && !namePage && (i >= FriendBack ? i != FriendsNewer && i != FriendsOlder || FriendPages > 1 : FriendAt(i) != null) :
+                b.gameObject.SetActive(i == Settings ? showName : i >= Settings ? settingsPage : settingsPage ? false : i >= RoomJoin ? detail : detail ? false : i >= Friends ? i == Friends ? showName && HasFriends : i == HostFriends ? hostPage : friendPage && !namePage && (i >= FriendBack ? i != FriendsNewer && i != FriendsOlder || FriendPages > 1 : FriendAt(i) != null) :
                     friendPage && !namePage ? false : i >= Newer ? i == Internet ? networkPage && HasInternet : i >= HostPublic && i <= HostBack ? hostPage : roomPage && (i == Refresh ? net == "INTERNET" : Pages > 1) :
                     hostPage ? false : i > Name ? namePage : namePage ? false : i == Name ? showName : i >= KeepReward ? online && Asking : Asking && i != Disconnect ? false : i >= FirstRoom ? roomPage && (i >= RoomBack || RoomAt(i) != null) :
                     roomPage ? false : i == Network ? !online && !keypad :
@@ -321,7 +330,7 @@ namespace RetubedCoop
                     i >= Host ? !keypad && !online : keypad);
                 bool enabled = Enabled(i, online);
                 b.color = !enabled ? HubStyle.Off : i == Disconnect || i == FirstFriend + armed && armed >= 0 ?
-                    HubStyle.Stop : i == Host || i == HostPublic || i == RoomJoin || i == AddFriend || i == Internet || i == 11 || i == SaveName || i == ShiftKey && upper ? HubStyle.Go : Base;
+                    HubStyle.Stop : i == Host || i == HostPublic || i == RoomJoin || i == AllowClothes && AutoClothes || i == AddFriend || i == Internet || i == 11 || i == SaveName || i == ShiftKey && upper ? HubStyle.Go : Base;
                 b.transform.GetChild(0).GetComponent<TextMeshProUGUI>().color = enabled && !(i >= FirstRoom && i < RoomBack && RoomAt(i)?.Joinable == false) ? Color.white : Color.gray;
             }
             if (!namePage) return;
@@ -431,6 +440,8 @@ namespace RetubedCoop
                     return i;
                 }
                 if (i >= FirstRoom && i < RoomBack) { opened = RoomAt(i); gone = false; break; }
+                if (i == Settings || i == SettingsBack) { settingsPage = i == Settings; break; }
+                if (i == AllowClothes) return i;
                 if (i == RoomClose) { opened = null; break; }
                 if (i == RoomJoin) return i;
                 if (Describes && (i == HostFriends || i == HostPublic || i == HostCode || i == Host && net != "INTERNET")) { Describe(i); break; }

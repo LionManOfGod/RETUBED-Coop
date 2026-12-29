@@ -212,7 +212,7 @@ namespace RetubedCoop
             }
             var head = links[3];
             Move(ownMarkers[0], head, 1);
-            ownBody.Wear(Clothes.Shown ? Clothes.Own : null, false);
+            ownBody.Wear(Clothes.Own, false);
             ownBody.Update(appearance.Look, 1, null, links);
             if (repaint) Repaint(session.LocalId, ownBody);
         }

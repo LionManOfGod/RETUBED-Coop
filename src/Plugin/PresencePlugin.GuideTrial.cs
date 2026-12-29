@@ -438,7 +438,17 @@ namespace RetubedCoop
                             guideAt = now + 1000;
                             return;
                         }
-                        if (plain.Value.Tailored || plain.Value.OutfitName != "Outfit_Handy") throw new InvalidOperationException("Custom clothes stay: " + plain.Value.OutfitName);
+                        if (guideShown == 1)
+                        {
+                            if (plain.Value.Tailored || plain.Value.OutfitName != "Outfit_Handy") throw new InvalidOperationException("Custom clothes stay: " + plain.Value.OutfitName);
+                            Clothes.TogglePlain(plain.Key);
+                            guideShown = 2;
+                            guideAt = now + 1000;
+                            return;
+                        }
+                        if (!plain.Value.Tailored) throw new InvalidOperationException("The player who was allowed still has no custom clothes.");
+                        Debug.Log("[OwnTrial] PASS host allowed one player's clothes with auto allow off");
+                        Clothes.TogglePlain(plain.Key);
                     }
                     Step("can turn one player's and everybody's clothes off");
                     break;

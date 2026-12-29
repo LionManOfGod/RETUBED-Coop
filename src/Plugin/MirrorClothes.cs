@@ -97,8 +97,8 @@ namespace RetubedCoop
             var pack = On(ItemWearableDef.Slot.Backpack);
             if (!states.TryGetValue(mirror, out var state)) states.Add(mirror, state = new State());
             var wornNow = Singleton<Player>.I ? Singleton<Player>.I.wearableSlots.outfit.Worn?.Def?.Item : null;
-            var look = Clothes.Shown ? Clothes.Own : null;
-            string now = $"{Clothes.OwnVersion} {Clothes.Shown} {PlayerView.PrintGear} {wornNow?.name} " + string.Join(",", outfit.Concat(chest).Concat(pack).Where(t => t).Select(t => t.GetInstanceID()));
+            var look = Clothes.Own;
+            string now = $"{Clothes.OwnVersion} {PlayerView.PrintGear} {wornNow?.name} " + string.Join(",", outfit.Concat(chest).Concat(pack).Where(t => t).Select(t => t.GetInstanceID()));
             if (now == state.Seen) return;
             state.Seen = now;
             Clear(state);

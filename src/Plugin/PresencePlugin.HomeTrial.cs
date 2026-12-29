@@ -109,6 +109,7 @@ namespace RetubedCoop
             open.transform.SetPositionAndRotation(player ? player.Head.position + Vector3.up * 1.2f : Singleton<Player>.I.Head.position + Vector3.up * 1.2f, Quaternion.identity);
             open.SetActive(true);
             yield return Rest(1);
+            VoicePage.TrialNext = true;
             WristTab tab = session != null ? voicePage : (WristTab)roomPage;
             RaidNeed(tab?.Page, "there is no Co-op tab");
             if (!tab.Open) tab.Handler.GetComponentsInChildren<WristMenuStateButton>(true).First(b => b.name == "Co-op voice tab").GetComponent<ReactiveButton>().DebugClick();
@@ -140,6 +141,14 @@ namespace RetubedCoop
             yield return Rest(6); // The host lets the old player go.
             yield return HomeMenu(picture);
             RaidNeed(roomPage.Buttons["room3"].gameObject.activeSelf && roomPage.Buttons["more"].gameObject.activeSelf && !roomPage.Buttons["back"].gameObject.activeSelf, "the list is wrong");
+            Config.SaveOnConfigSet = false;
+            bool auto = customClothes.Value;
+            roomPage.Buttons["clothes"].DebugClick();
+            yield return Rest(.5f);
+            RaidNeed(customClothes.Value != auto && Clothes.Auto != auto, "the clothes switch does nothing");
+            roomPage.Buttons["clothes"].DebugClick();
+            yield return Rest(.5f);
+            RaidNeed(customClothes.Value == auto, "the clothes switch does not go back");
             roomPage.Buttons["more"].DebugClick();
             yield return Rest(.5f);
             RaidNeed(roomPage.Buttons["room1"].gameObject.activeSelf && !roomPage.Buttons["room2"].gameObject.activeSelf && !roomPage.Buttons["more"].gameObject.activeSelf, "the second page is wrong");

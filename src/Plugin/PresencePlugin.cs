@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.49.5")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.49.6")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -2030,7 +2030,7 @@ namespace RetubedCoop
                         viewsByPlayer.Add(entry.Key, view = new PlayerView(items, markers) { Owner = combat ? entry.Key : 0, Id = entry.Key });
                     if (combat && !guest) targets[entry.Key].Armor.Update(items, look);
                     view.Speech = voice?.Level(entry.Key) ?? 0;
-                    view.Wear(Clothes.For(entry.Key), Clothes.IsPlain(entry.Key));
+                    view.Wear(Clothes.For(entry.Key), Clothes.IsPlain(entry.Key), Clothes.IsHidden(entry.Key));
                     view.Update(look, blend, combat ? guns[entry.Key] : null, BodyFor(entry.Key),
                         view.Emerging ? shared?.HeldBy(entry.Key) : null);
                     if (view.Wounds == 0 && view.Dressed) Repaint(entry.Key, view);

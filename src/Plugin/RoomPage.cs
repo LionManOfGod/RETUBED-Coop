@@ -12,7 +12,9 @@ namespace RetubedCoop
         private const int Rows = 4;
         private readonly TMP_Text[] rows = new TMP_Text[Rows];
         private readonly RoomBrowser.Room[] shown = new RoomBrowser.Room[Rows];
-        private TMP_Text title, note, back, more, again, about, version, join;
+        private TMP_Text title, note, back, more, again, about, version, join, clothes;
+        // Whether other players' own clothes show without asking.
+        internal BepInEx.Configuration.ConfigEntry<bool> AutoClothes;
         // The room whose page is open.
         private RoomBrowser.Room opened;
         private RoomBrowser.Room picked;
@@ -54,6 +56,8 @@ namespace RetubedCoop
             about.fontSizeMax = 5.2f;
             Press(button, canvas, "close", 39, 39, 9, 8, () => opened = null).text = "X";
             join = Press(button, canvas, "join", 0, -33, 86, 9, () => { if (Offer == null && !Busy && opened?.Joinable == true && Listed(opened) != null) picked = opened; });
+            clothes = Press(button, canvas, "clothes", 0, -41.8f, 86, 6.5f, () => { if (AutoClothes != null) AutoClothes.Value = !AutoClothes.Value; });
+            clothes.fontSizeMax = 4.6f;
             back = Press(button, canvas, "back", -29, -33, 27, 8, () => { if (Offer != null) Offer.Refuse?.Invoke(); else first -= Rows; });
             again = Press(button, canvas, "refresh", 0, -33, 27, 8, () => { if (Offer != null) firstMod += Rows; else Refresh?.Invoke(); });
             more = Press(button, canvas, "more", 29, -33, 27, 8, () => { if (Offer != null) Offer.Accept?.Invoke(); else first += Rows; });
@@ -76,6 +80,8 @@ namespace RetubedCoop
             bool detail = opened != null;
             Set(about, Buttons["join"], detail);
             Set(about, Buttons["close"], detail);
+            Set(clothes, Buttons["clothes"], !detail && Offer == null && AutoClothes != null);
+            if (AutoClothes != null) Show(clothes, "Auto allow other players' custom clothes: " + (AutoClothes.Value ? "on" : "off"));
             Show(about, !detail ? "" : opened.About == "" ? "The host wrote no description." : Plain(opened.About));
             Show(version, detail ? "" : "v" + RoomBrowser.OwnVersion);
             if (Offer != null) { DrawMods(); return; }

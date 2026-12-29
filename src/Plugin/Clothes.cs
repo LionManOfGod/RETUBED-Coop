@@ -24,7 +24,8 @@ namespace RetubedCoop
         private const float Low = .858f, Top = 1.322f;
         private static readonly string[] kinds = { ".png", ".jpg", ".jpeg" };
         private static readonly Dictionary<ulong, Look> others = new Dictionary<ulong, Look>();
-        private static readonly HashSet<ulong> plain = new HashSet<ulong>();
+        // Players whom this player treats otherwise than the setting says.
+        private static readonly HashSet<ulong> picked = new HashSet<ulong>();
         private static PoseSession session;
         private static string seen = "";
         private static float nextLook;
@@ -37,13 +38,16 @@ namespace RetubedCoop
         internal static readonly bool[] Found = new bool[2];
         internal static string Problem { get; private set; }
         internal static int OwnVersion { get; private set; }
-        internal static bool Shown = true;
-
-        // Everybody's own clothes show until this player hides them, one by one or all at once.
-        internal static bool IsPlain(ulong id) => plain.Contains(id);
-        internal static void TogglePlain(ulong id) { if (!plain.Add(id)) plain.Remove(id); }
+        // On: everybody's own clothes show until this player hides them, one by one. Off: they are hidden until this player allows them.
+        private static bool auto = true;
+        internal static bool Auto { get => auto; set { if (auto != value) picked.Clear(); auto = value; } }
+        // The default outfit instead of whatever they wear.
+        internal static bool IsPlain(ulong id) => auto && picked.Contains(id);
+        // Their game clothes, without the pictures.
+        internal static bool IsHidden(ulong id) => !auto && !picked.Contains(id);
+        internal static void TogglePlain(ulong id) { if (!picked.Add(id)) picked.Remove(id); }
         internal static bool Has(ulong id) => others.ContainsKey(id);
-        internal static Look For(ulong id) => Shown && !IsPlain(id) && others.TryGetValue(id, out var shirt) ? shirt : null;
+        internal static Look For(ulong id) => !IsPlain(id) && !IsHidden(id) && others.TryGetValue(id, out var shirt) ? shirt : null;
 
         internal static void Open(string folder)
         {

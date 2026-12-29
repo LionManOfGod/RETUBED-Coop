@@ -135,11 +135,11 @@ When two versions cannot, the room list says so, and both PCs need the newest on
 corner of the multiplayer screen. Hosts before 0.49.4 do not send theirs.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.49.5 uses network protocol 108.
+Version 0.49.6 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.49.5. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.49.6. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -201,9 +201,10 @@ These came with versions 0.8.0 to 0.49.5. They still need checking on two headse
   options or on the wrist menu's **Co-op** tab.
 - **Going prone** — Get low and your body lies down. Roll on your side or back to reach your gear.
 - **Other people's clothes** — Everybody's own clothes show from the start, also those of strangers in
-  public rooms. On the wrist menu's **Co-op** tab, put one player in the default
-  outfit, hide all custom clothes, or stop outfits from showing on rigs and backpacks. It
-  only changes what you see.
+  public rooms. **Auto allow custom clothes** changes that: when it is off, you allow each player yourself. It is on the
+  wrist menu's **Co-op** tab, under **Settings** on the multiplayer screen in the Hub, and in the options. On the **Co-op** tab
+  you can also put one player in the default outfit, or stop outfits from showing on rigs and backpacks. It only
+  changes what you see, never your own clothes.
 - **Blueprints** — A blueprint that anybody uploads goes into everybody's save. **Share my blueprints**
   beside the upload button gives the others all the blueprints you have.
 - **Wounds** — Hits leave damage marks on a teammate's body. A guest also sees them on the

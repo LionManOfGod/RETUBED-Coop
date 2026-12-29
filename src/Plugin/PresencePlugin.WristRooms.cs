@@ -19,7 +19,7 @@ namespace RetubedCoop
                 roomPage = null;
                 return;
             }
-            roomPage ??= new RoomPage();
+            roomPage ??= new RoomPage { AutoClothes = customClothes };
             bool hub = station != null && station.Visible;
             roomPage.Rooms = hub ? station.AllRooms : null;
             if (TrialRooms != null && hub) roomPage.Rooms = TrialRooms;

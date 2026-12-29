@@ -380,7 +380,7 @@ namespace RetubedCoop
                 if (!session.Looks.TryGetValue(entry.Key, out var look) || !look.Seen[0]) continue;
                 if (!rest.Views.TryGetValue(entry.Key, out var view)) rest.Views.Add(entry.Key, view = new PlayerView(rest.Items, markers));
                 view.Speech = rest.Voice?.Level(entry.Key) ?? 0;
-                view.Wear(Clothes.For(entry.Key), Clothes.IsPlain(entry.Key));
+                view.Wear(Clothes.For(entry.Key), Clothes.IsPlain(entry.Key), Clothes.IsHidden(entry.Key));
                 view.Update(look, step, null);
                 view.ShowTag(session.NameOf(entry.Key) ?? "Player", rest.Player.Head.position, NameTag.Squad);
             }
