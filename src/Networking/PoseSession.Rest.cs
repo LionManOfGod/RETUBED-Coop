@@ -34,8 +34,17 @@ namespace RetubedCoop
         {
             if (host != null || Rest != RestStep.Wait) return;
             Rest = (Returning ? tracks.Count : party.Count) == 0 ? RestStep.Go : RestStep.Count;
+            if (Rest == RestStep.Go) SeeWhoWent();
             countUntil = now + RestCountMs;
             nextRest = 0;
+        }
+
+        // Somebody from this raid is not at the last scoreboard: they are in a Hub already, and everybody else goes there.
+        internal bool WentAhead { get; private set; }
+        private void SeeWhoWent()
+        {
+            WentAhead = false;
+            if (Raid && Returning) foreach (var id in finals.Keys) WentAhead |= !tracks.ContainsKey(id);
         }
 
         internal int CountdownLeft(long now) => Rest == RestStep.Count ? (int)Math.Min(RestCountMs / 1000, Math.Max(1, (countUntil - now + 999) / 1000)) : 0;
@@ -86,7 +95,7 @@ namespace RetubedCoop
 
         private void ResetRest()
         {
-            HostRests = false;
+            HostRests = WentAhead = false;
             Resting = false;
             Rest = RestStep.Wait;
             countUntil = nextRest = nextBoard = 0;
@@ -105,13 +114,13 @@ namespace RetubedCoop
         private void TickRest(long now)
         {
             if (!CampaignSeed.HasValue || Playing || TravelFailed || Returning && !Resting && Rest != RestStep.Go) return;
-            if (Rest == RestStep.Count && now >= countUntil && host == null) { Rest = RestStep.Go; nextRest = 0; }
+            if (Rest == RestStep.Count && now >= countUntil && host == null) { Rest = RestStep.Go; nextRest = 0; SeeWhoWent(); }
             // The host says so until everybody has arrived, also from the loading screen.
             if (host == null && (StageNumber > 0 || Returning) && now >= nextRest)
             {
                 nextRest = now + 200;
                 PosePacket.WriteHeader(restPacket, session, Returning ? room : hub, 91, LocalId);
-                PosePacket.Write(restPacket, 32, (uint)Rest);
+                PosePacket.Write(restPacket, 32, (uint)Rest | (WentAhead ? 256u : 0));
                 PosePacket.Write(restPacket, 36, Rest == RestStep.Count ? (uint)Math.Max(0, countUntil - now) : 0);
                 PosePacket.Write(restPacket, 40, (uint)StageNumber);
                 foreach (var member in Returning ? finals.Values : party.Values) Send(restPacket, member, RestSize);
@@ -130,9 +139,12 @@ namespace RetubedCoop
                 !PosePacket.ReadHeader(incoming, length, session, Returning ? room : hub, 91, RestSize, out ulong id) || id != leader ||
                 PosePacket.Read(incoming, 40) != StageNumber) return false;
             uint step = PosePacket.Read(incoming, 32), left = PosePacket.Read(incoming, 36);
+            bool ahead = (step & 256) != 0;
+            step &= ~256u;
             if (step > (uint)RestStep.Go || left > RestCountMs) return false;
             restHeard = now;
             HostRests = true;
+            WentAhead = ahead;
             if (step < (uint)Rest) return true;
             Rest = (RestStep)step;
             if (Rest == RestStep.Count) countUntil = now + left;

@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.47.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.48.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -390,7 +390,7 @@ namespace RetubedCoop
                 {
                     orders?.Save(now, true);
                     handovers?.Depart();
-                    if (session.StageNumber == 0 && transit.Recovery == Guid.Empty) squad.FullHealth();
+                    if (session.StageNumber == 0 && transit.Recovery == Guid.Empty) { squad.FullHealth(); KeepHealth(); }
                     if (session.Sandbox) { hubLoans?.Depart(now); return; }
                     if (transit.Recovery == Guid.Empty) shared?.Pack(carried, now, storage);
                     hubLoans?.Depart(now);
@@ -454,7 +454,9 @@ namespace RetubedCoop
             var address = session.LocalEndpoint.Address;
             var endpoint = session.HostEndpoint;
             waitingForRaid = guest && session.Raid;
+            bool meets = Meets;
             StopSession();
+            if (meets) { StartMeeting(); return; }
             if (LeaveMatch(successfulReturn)) { LeaveAfterRun(); return; }
             if (menuShops && !HubShopRuntime.DrainStopped())
             {
@@ -1178,6 +1180,7 @@ namespace RetubedCoop
                         campaign.Raid.Players = RaidEyes;
                         campaign.Raid.Tick(now);
                         ShowRaidNote();
+                        if (TickMeeting(now)) return;
                         if (TickRaid(now)) return;
                     }
                     if (!guest && session.Playing && squad.Wiped)

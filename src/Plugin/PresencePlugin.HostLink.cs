@@ -33,6 +33,8 @@ namespace RetubedCoop
                 Logger.LogWarning("Could not guard the outgoing facility. " + error.Message);
             }
             // A room that somebody else leads goes on at the leader's, once everybody is back in the Hub.
+            // In a raid one of the players goes on as the host.
+            if (TakeOver(now, left ? "The host left." : "The host is gone.")) return true;
             bool home = RoomGoesHome();
             try { StopSession(); }
             catch { LostHostGuard.End(); throw; }

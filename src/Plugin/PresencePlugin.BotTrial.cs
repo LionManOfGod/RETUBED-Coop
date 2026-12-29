@@ -59,6 +59,10 @@ namespace RetubedCoop
             FinishAloneTrial();
         }
 
+        // A guard that is awake beside the squad: they are on one side.
+        private Sosig botFriend;
+        private int botQuarrels;
+
         private void UpdateBotTrial(long now, RaidMode raid)
         {
             if (guest) { BotGuest(now); return; }
@@ -80,8 +84,9 @@ namespace RetubedCoop
             else if (raidStep >= 10) StalkerTrial(now, bots);
             else if (raidStep == 2)
             {
-                if (bots.Breached == 0) { RaidNeed(now < raidAt + 110000, "no door was breached: " + bots.State); return; }
-                RaidPass($"saw them breach a door after {(now - raidAt) / 1000} s");
+                if (bots.Breached == 0 && now < raidAt + 110000) return;
+                // Whether they come to a closed door depends on the map.
+                if (bots.Breached > 0) RaidPass($"saw them breach a door after {(now - raidAt) / 1000} s"); else Debug.Log("[Bots] They came to no closed door: " + bots.State);
                 raidStep = 3;
                 raidAt = now;
                 botShots = 0;
@@ -103,6 +108,11 @@ namespace RetubedCoop
                     break;
                 }
                 if (raidStep == 4) return;
+                var guard = Singleton<AIManager>.I.sosigs.First(a => a && a.profile && a.team == AIManager.Team.Hostile && RaidBots.Of(a) == null).profile;
+                for (int i = 0; i < 24 && !botFriend; i++)
+                    if (NavMesh.SamplePosition(one.transform.position + Quaternion.Euler(0, i * 15, 0) * Vector3.forward * 2.5f, out var beside, 1, NavMesh.AllAreas) && !NavMesh.Raycast(one.transform.position, beside.position, out _, NavMesh.AllAreas))
+                        botFriend = Singleton<AIManager>.I.SpawnSosig(guard, beside.position, one.transform.rotation, AIManager.Team.Hostile, true, 77);
+                RaidNeed(botFriend, "no room for a guard beside them");
                 PortGameEvents.Shot += CountBotShot;
                 raidStep = 4;
                 raidAt = now;
@@ -111,10 +121,15 @@ namespace RetubedCoop
             {
                 if (local.Health < local.Maximum * .6f) local.Heal(local.Maximum);
                 foreach (var (item, from) in bots.Flying) if (item) flown = Mathf.Max(flown, (item.transform.position - from).magnitude);
+                if (botFriend)
+                    foreach (var one in bots.Members.Where(m => m.Alive).Select(m => m.Body))
+                        if (one.brain.HasMainThreat && one.brain.MainThreat.entity == botFriend.AIEntity || botFriend.brain.HasMainThreat && botFriend.brain.MainThreat.entity == one.AIEntity) botQuarrels++;
                 // Away before the first one goes off.
                 if (bots.Squad == RaidBots.Kind.Breaker && (bots.Thrown < 2 || TwinGuns.Together < 6) && now < raidAt + 60000) return;
                 if (now < raidAt + 25000 && botShots < 40 && bots.Thrown < 2) return;
                 RaidNeed(botShots > 5, "they did not shoot: " + bots.State);
+                RaidNeed(botQuarrels == 0 && bots.Members.All(m => m.Body.team == AIManager.Team.Hostile), $"they and the guard went for each other {botQuarrels} times");
+                RaidPass($"saw them leave the guard beside them alone, alive {botFriend && !botFriend.Dead}");
                 RaidPass($"was shot at {botShots} times in {(now - raidAt) / 1000} s");
                 Debug.Log($"[Bots] Threw {bots.Thrown}, kept: {bots.Kept}.");
                 botScares = bots.Members.Sum(b => b.Mind.Scares);

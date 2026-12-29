@@ -252,6 +252,14 @@ namespace RetubedCoop
             }
         }
 
+        // The level goes on at another PC. Nobody gets well by that.
+        internal void Keep(ulong id, float health)
+        {
+            if (!members.TryGetValue(id, out var m) || m.Phase != Life.Standing) return;
+            m.Health = Math.Max(1, Math.Min(m.Maximum, health));
+            m.State = new HealthSnapshot(++m.Revision, m.Health);
+        }
+
         // Every hand that holds on to a downed player.
         internal IEnumerable<(ulong By, Side Side, TrackedPose Hand, bool Strong)> Holders(ulong id, long now)
         {

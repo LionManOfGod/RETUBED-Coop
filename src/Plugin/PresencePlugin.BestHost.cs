@@ -21,7 +21,7 @@ namespace RetubedCoop
         private const int SettingsWord = 6;
         // The new host has this long to open the room, and the leader this long to be in it. Then the leader opens it again.
         private const int OpenMs = 15000, LeaderMs = 27000, BackMs = 30000, MoveMs = 150000, MoveTellMs = 6000;
-        private sealed class Hop { internal PoseSession.RoomCard Card; internal bool Host, Back; internal string To = ""; internal long Since = -1, Next; }
+        private sealed class Hop { internal PoseSession.RoomCard Card; internal bool Host, Back, Meet; internal long OpenAfter; internal string To = ""; internal long Since = -1, Next; }
         private Hop hop;
         // Null: this player's own room, or no room. leads: the room is this player's, wherever it runs.
         private PoseSession.RoomCard? card;
@@ -57,7 +57,9 @@ namespace RetubedCoop
         private void ForgetRoom()
         {
             card = null;
-            leads = hopped = noHop = false;
+            leads = hopped = noHop = gathered = false;
+            takeover = null;
+            plan = null;
             hop = null;
             moveBy = leaderGone = 0;
             SetChanging(false);
@@ -103,7 +105,7 @@ namespace RetubedCoop
             // The leader left. After a while the room is simply this player's.
             if (session.CampaignSeed.HasValue || hop != null) { leaderGone = 0; return; }
             if (leaderGone == 0) leaderGone = now;
-            if (now - leaderGone < 150000) return;
+            if (now - leaderGone < (gathered ? RaidWaitMs : 150000)) return;
             Debug.Log("[Best host] The leader is gone. The room is this player's now.");
             ForgetRoom();
             session.Led = null;
@@ -185,6 +187,7 @@ namespace RetubedCoop
         // What the Hub's screen does next, as with a press on it.
         private int HopAction(long now, int action)
         {
+            if (takeover != null && hop == null && session != null) return TickTakeover(now, action);
             if (hop == null)
             {
                 if (session == null)
@@ -216,6 +219,7 @@ namespace RetubedCoop
                 bool leaves = action == HubStation.Disconnect;
                 if (leaves || session == null) { groupCode = null; ForgetRoom(); return action; }
             }
+            if (hop.Meet) return MeetAction(now, since);
             if (session != null)
             {
                 if (guest)

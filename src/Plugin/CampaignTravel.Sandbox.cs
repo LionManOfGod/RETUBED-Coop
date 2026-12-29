@@ -20,13 +20,15 @@ namespace RetubedCoop
                 patch.Patch(method, prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(SandboxExit)));
         }
 
-        internal bool LaunchRaid(PoseSession.RaidSquads squads, int? seed = null)
+        internal bool LaunchRaid(PoseSession.RaidSquads squads, int? seed = null, bool atOnce = false)
         {
             if (client || PanelGrinding || network.CampaignSeed.HasValue || !network.PartyReady) return false;
-            if (!CountFirst(() => LaunchRaid(squads, seed), "The raid")) return true;
+            if (!atOnce && !CountFirst(() => LaunchRaid(squads, seed), "The raid")) return true;
             network.NextRaid = squads;
+            goNow |= atOnce;
             try { Load(seed ?? BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0), false, 0); }
             catch { network.NextRaid = PoseSession.RaidSquads.Off; throw; }
+            finally { if (atOnce) goNow = false; }
             // The grinder takes over from here. Without it nothing was launched.
             if (!PanelGrinding) network.NextRaid = PoseSession.RaidSquads.Off;
             return PanelGrinding;

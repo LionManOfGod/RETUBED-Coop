@@ -57,7 +57,8 @@ namespace RetubedCoop
         private void LeaveRaid()
         {
             if (!raidBound) return;
-            raidBound = hostOut = hostExtracted = false;
+            raidBound = hostOut = hostExtracted = handing = false;
+            hostOutAt = 0;
             session.RaiderLeft -= OnRaiderLeft;
             session.RaidHostile = null;
             RaidMode.IsPlayer = null;
@@ -125,6 +126,7 @@ namespace RetubedCoop
                 session.MarkOwn(PoseSession.RaidMark.Dead);
                 Debug.Log("[Raid] The host is dead and waits for the others.");
             }
+            if (HandOver(now)) return false;
             // A player who lost the connection may come back while others still play.
             // Alone, the body would keep the raid open forever.
             if (!hostOut || session.StillInRaid.Any(id => !session.Parked(id)) || session.ReleasesPending(now)) return false;
@@ -190,7 +192,8 @@ namespace RetubedCoop
             string text = "";
             if (session.Raid && session.Playing && (guest || !session.Server))
             {
-                if (hostOut) text = (hostExtracted ? "You got out." : "You are dead.") + "\nThe raid ends when everyone else has left.";
+                if (hostOut) text = (hostExtracted ? "You got out." : "You are dead.") + (plan == null ? "\nThe raid ends when everyone else has left." :
+                    $"\nBack to the Hub in {Mathf.Max(0, (int)((hostOutAt + WaitAtExitMs - clock.ElapsedMilliseconds + 999) / 1000))}. Whoever is still inside plays on.");
                 else if (session.ExitAlarm.State == 1) text = $"The last exit opens in {(session.ExitAlarm.Remaining + 999) / 1000}";
             }
             ShowNote(ref raidNote, text, .32f, "Co-op raid note");

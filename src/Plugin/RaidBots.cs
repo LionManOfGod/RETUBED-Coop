@@ -164,7 +164,8 @@ namespace RetubedCoop
         {
             Squad = kind;
             style = styles[(int)kind];
-            Team = (AIManager.Team)(11 + place);
+            // The user: bosses and guards are friends. Only the players and the infected are their enemies.
+            Team = AIManager.Team.Hostile;
             random = new System.Random(unchecked(seed ^ 0x54494d4d + place * 7919));
             this.rooms = rooms.ToList();
             int level = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
@@ -517,7 +518,6 @@ namespace RetubedCoop
         {
             if (!Complete) { Grow(); return; }
             float now = Time.timeSinceLevelLoad;
-            Side(now);
             Everybody(now);
             Blades(now);
             if (now < next) return;

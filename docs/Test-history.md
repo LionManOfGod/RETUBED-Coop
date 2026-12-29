@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.48.0, protocol 108 (2026-12-28)
+
+- Two desktop games on one PC over LAN, headset at 1.83 m. The host left a raid, waited 15 seconds and went. The guest had the raid running again after 50 seconds, on the same spot (0.0 m off), with the same map, squad, number of starts, 60 health and the pistol in the holster, and 36 new enemies. The guest left later and met the host in the host's Hub.
+- At first the guest was put back to the start: the machine there holds a new player for some seconds. The move now waits for it.
+- A raid with Timmies: a guard who was awake stood 2.5 m beside them for 19 seconds. Neither went for the other and both lived, while the squad fired 40 shots at the player. The run then stopped at a later step that counts new fear, because they had been scared just before.
+- Code tests: the quick set.
+- Not run: a host who crashes or loses the connection, squads meeting each other as friends, three or more players in a takeover, Epic between two PCs, a takeover with a gun in the hand (a desktop game cannot give one back after loading).
+
 ## 0.47.0, protocol 107 (2026-12-28)
 
 - Two desktop games, headset at 1.83 m. The microphone cleaner knew 40 of 40 pieces of what the speakers played. An enemy 76 m from the host and near the guest fell over when its head was gone.

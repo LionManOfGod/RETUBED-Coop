@@ -14,7 +14,7 @@ namespace RetubedCoop
         private const byte RaidPacket = 90;
         private const int RaidHeader = 52, RaidEntry = 12, MaxRaiders = 16;
         [Flags] internal enum RaidMark : uint { None, Hostile = 1, Extracted = 2, Dead = 4 }
-        internal enum RaidSquads { Off, Together, Pairs, Alone, Matched, Against }
+        internal enum RaidSquads { Off, Together, Pairs, Alone, Matched, Against, Kept }
 
         // Host: how the next campaign start becomes a raid. Used up by that start.
         internal RaidSquads NextRaid { get; set; }
@@ -49,6 +49,12 @@ namespace RetubedCoop
         internal RaidMark MarkOf(ulong id) => marks.TryGetValue(id, out var mark) ? mark : RaidMark.None;
         internal IEnumerable<ulong> Raiders => squads.Keys;
 
+        // Host: a raid that began on another PC. The squads, the number of starts and the trapped shopkeepers stay the same,
+        // because the map depends on them.
+        internal Dictionary<ulong, int> KeptSquads = null;
+        internal int KeptStarts = 0;
+        internal uint? KeptRooms = null;
+
         // Every player can be a squad.
         // A trial with two players can stand for a full room: the guest is the last squad.
         internal static bool TrialTwelve = false;
@@ -65,6 +71,12 @@ namespace RetubedCoop
                 foreach (var pair in MatchedSquads(LocalId, party.Keys, Newcoming, id => PartyOf(id).Mark)) squads[pair.Key] = pair.Value;
                 return;
             }
+            if (NextRaid == RaidSquads.Kept)
+            {
+                foreach (var id in party.Keys.Prepend(LocalId)) squads[id] = KeptSquads != null && KeptSquads.TryGetValue(id, out int kept) ? kept : 1;
+                return;
+            }
+            KeptStarts = 0;
             int index = 0;
             foreach (var id in party.Keys.OrderBy(k => k).Prepend(LocalId))
             {
@@ -77,7 +89,7 @@ namespace RetubedCoop
         }
 
         private uint StageFor(ulong id) => squads.Count != 0 && (RoomEligibility >> RaidShift & 1u) != 0 ?
-            RaidStage(squads.TryGetValue(id, out int squad) ? squad : 1, RoomEligibility, squads.Values.Max()) : RoomEligibility;
+            RaidStage(squads.TryGetValue(id, out int squad) ? squad : 1, RoomEligibility, Math.Max(KeptStarts, squads.Values.Max())) : RoomEligibility;
 
         // What the host tells everybody several times a second.
         internal Func<ulong, ulong, bool> RaidHostile;
@@ -171,12 +183,12 @@ namespace RetubedCoop
         // Those who still play or whose body still stands somewhere.
         internal IEnumerable<ulong> StillInRaid => party.Keys;
 
-        internal bool ReleaseRaider(ulong id, bool extracted, long now)
+        internal bool ReleaseRaider(ulong id, bool extracted, long now, bool tell = true)
         {
             if (host != null || !Raid || !Playing || id == LocalId || !party.TryGetValue(id, out var endpoint)) return false;
             TellTally(id);
             marks[id] = extracted ? RaidMark.Extracted : RaidMark.Dead;
-            released[id] = new Release { To = routes.TryGetValue(id, out var route) ? route : endpoint, Extracted = extracted, Until = now + 15000 };
+            released[id] = new Release { To = routes.TryGetValue(id, out var route) ? route : endpoint, Extracted = extracted, Until = tell ? now + 15000 : 0 };
             RecallPlayer(id);
             recalls.Remove(id);
             pendingPersonal.Remove(id);

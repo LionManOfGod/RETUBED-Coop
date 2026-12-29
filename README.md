@@ -51,7 +51,7 @@ mods load as usual.
 - **Bosses** (off at first) — Turn them on in the options, on the **Bosses** page. Then the squads from the raids walk around in normal levels, also when you play without a room.
   Level 1: Timmies. Level 2: Magpies. Level 3: Wardens. Level 4: Breakers. Level 5: the Stalker. Each has a slider, 100% unless changed.
   **Additional squads** sets how often others come along: at 100, the usual, each has a chance of 10% on level 1 up to 30% on level 5. Wardens and the Stalker, then without his crew, start on level 3. The Breakers stay in the Habs.
-  They fight you, the guards, the infected and each other, and leave shopkeepers alone.
+  They are friends with each other and with the guards. They fight you and the infected, and leave shopkeepers alone.
   The host's setting counts. The daily run stays without them.
 - **Hosting alone** — You can start a level with your room open and nobody in it.
   Friends can join in the Hub or partway through a level.
@@ -60,7 +60,8 @@ mods load as usual.
   Hub to join it. LAN rooms still need their code, on the Hub's screen.
 - **Leaving** — In a room, the same tab has **Leave room**. Press it twice. In the Hub you stay
   where you are. In the middle of a level you go to your own Hub and lose the run and what you carry,
-  as with the game's own **Return to Hub**. If the host leaves, the room closes for everybody.
+  as with the game's own **Return to Hub**. If the host leaves, the room closes for everybody,
+  except in a raid: there another player takes over.
 - **Down in the Hub** — Hold either trigger for 3 seconds to come out of a spawner with full health.
   Nobody bleeds out in the Hub. Spawners behind locked doors or lasers are not used.
 - **Joining partway** — Join from your Hub as usual, by room list or code. You arrive at the
@@ -139,11 +140,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.47.0 uses network protocol 107.
+Version 0.48.0 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.47.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.48.0. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -1387,6 +1388,9 @@ while downed. These gestures still need a headset check.
 Pick **Raid** on the facility's own screen, next to Campaign, Free Play and Daily Run, choose a mode and pull the lever.
 One map joins parts of three facilities, with better loot deeper in. Players in other squads are enemies. Get out through any of three exits: a hidden one, one
 opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each player leaves on their own.
+Whoever is out goes back to a Hub that all of you share, and the host leads it. When the host gets out or loses the connection, a player who is
+still inside takes over: after a loading screen everybody inside goes on at the same spot with their gear. Enemies and loot are new then.
+(This is for your own room, not for raids against strangers.)
 
 - **PvE** — Your room is one squad against bots. Without a room, the lever opens one.
 - **PvP online** — The lever looks for other players over the internet for 30 to 180 seconds. Bots take the places that
@@ -1419,7 +1423,7 @@ opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each 
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
   Which facilities a raid has is random. The Habs have none.
 - **Name tags** — Only players have them. Bots have none.
-- **Limits** — Up to twelve players. If the host quits, the raid ends. Bots do not loot or use exits yet. So far raids have only
+- **Limits** — Up to twelve players. Bots do not loot or use exits yet. So far raids have only
   been tested on a desktop with two copies of the game.
 
 ## Friends
