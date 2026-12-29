@@ -4,7 +4,7 @@ The revised desktop fixture checks temporary deactivation and reactivation. A se
 
 ## Run the trial
 
-Follow the [lab setup](../README.md#run-the-lab). Close the game, rebuild the matching peers and run one pair at a time from the project root. In a fresh PowerShell window, use the following command for the first facility.
+Follow the [lab setup](Development.md#run-the-lab). Close the game, rebuild the matching peers and run one pair at a time from the project root. In a fresh PowerShell window, use the following command for the first facility.
 
 ~~~powershell
 $env:RETUBED_COOP_TRIAL_DRONE = '1'

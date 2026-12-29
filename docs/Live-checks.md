@@ -22,7 +22,7 @@ from shared notes. Record one line per case and variant.
 
 ## LAN headsets
 
-Start with the [station setup](../README.md#campaign-and-rejoin-on-a-trusted-lan). Use disposable co-op profiles. Reuse accounts across L1–L5. Do station and sale checks in the Hub, L5 on separate launch branches and L4 inside the facility. Repeat L6–L8 from equivalent starting gear.
+Start with the [station setup](Development.md#campaign-and-rejoin-on-a-trusted-lan). Use disposable co-op profiles. Reuse accounts across L1–L5. Do station and sale checks in the Hub, L5 on separate launch branches and L4 inside the facility. Repeat L6–L8 from equivalent starting gear.
 
 | Case | Actions | Required result and evidence |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ Start with the [station setup](../README.md#campaign-and-rejoin-on-a-trusted-lan
 
 ## Private internet and campaign
 
-Use the [private room instructions](../README.md#private-internet-rooms-with-tailscale).
+Use the [private room instructions](Player-guide.md#private-internet-rooms-with-tailscale).
 Use separate networks and add `-Voice PushToTalk` on both PCs. Record route type before and after each segment.
 Confirm the route at both ends for admission, play and reconnect. If the route changes, split the measurements and repeat the missing segment.
 

@@ -4,7 +4,7 @@
 
 ## Repeat the desktop runs
 
-Follow the [lab setup](../README.md#run-the-lab) and rebuild both peers from matching sources. Close the game between runs. Use a fresh PowerShell window in the project root for each run so trial flags do not carry over. Run one pair at a time.
+Follow the [lab setup](Development.md#run-the-lab) and rebuild both peers from matching sources. Close the game between runs. Use a fresh PowerShell window in the project root for each run so trial flags do not carry over. Run one pair at a time.
 
 Start each run with these settings.
 
@@ -62,7 +62,7 @@ Use normal grips to restore the original private assembly where possible. Remove
 
 ## Controller checks still required
 
-Use fresh shells without trial flags. On two PCs launch `./scripts/Start-Hub.ps1` and use the [multiplayer station](../README.md#multiplayer-station) on a trusted LAN. Use isolated co-op profiles and keep the level active.
+Use fresh shells without trial flags. On two PCs launch `./scripts/Start-Hub.ps1` and use the [multiplayer station](Development.md#multiplayer-station) on a trusted LAN. Use isolated co-op profiles and keep the level active.
 
 1. Give the guest two pistols of the same model. Distinguish them by magazine counts and one detachable accessory. Record each hand, holster, chamber and magazine before drawing. Swap hands, holster, draw quickly, reload and detach the accessory. Compare both players' views after each move.
 2. Fire each loaded pistol at a controlled target, then try an empty chamber. Compare host impacts, damage and any active Shoot objective. Require one credit per qualifying shot and none for dry fire. Repeat after downing and revival.
