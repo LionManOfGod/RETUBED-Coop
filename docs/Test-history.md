@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.49.1, protocol 108 (2026-12-28)
+
+- The Berserker has 200 health instead of 180. One number, built and not run in the game.
+
 ## 0.49.0, protocol 108 (2026-12-28)
 
 - Run in the Bosses mod, which shares this code. One desktop game, headset at 1.83 m.

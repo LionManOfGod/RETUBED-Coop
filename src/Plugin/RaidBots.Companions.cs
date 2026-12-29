@@ -95,11 +95,13 @@ namespace RetubedCoop
         // ---- Berserker
 
         // He has more health than others. Apart from that only his armor protects him.
+        // A guard has 100.
+        private const float Health = 200;
         private static void Toughen(Bot bot)
         {
             void Set(string name, object value) => AccessTools.Field(typeof(SosigStatsProfile), name).SetValue(bot.Stats, value);
-            Set("_mustardVolume", 180f);
-            bot.Body.body.SetMustard(180);
+            Set("_mustardVolume", Health);
+            bot.Body.body.SetMustard(Health);
             var parts = Object.Instantiate(bot.Body.linkStats ? bot.Body.linkStats : SosigLinkStatsProfile.Default);
             // Only what he wears protects him.
             Plate(parts);
@@ -821,8 +823,8 @@ namespace RetubedCoop
                 rage.Screams = true;
                 BotVoice.Say(bot, "torpedo");
             }
-            float left = Mathf.Ceil(body.Mustard / 180 * 3) / 3;
-            if (left < rage.Lost - .1f && left > 0) { rage.Lost = left; Wish(bot, now, $"He has {body.Mustard / 180:P0} of his health left"); }
+            float left = Mathf.Ceil(body.Mustard / Health * 3) / 3;
+            if (left < rage.Lost - .1f && left > 0) { rage.Lost = left; Wish(bot, now, $"He has {body.Mustard / Health:P0} of his health left"); }
             Crash(bot, now, body.links[2] ? body.links[2].transform.position : bot.Body.transform.position + Vector3.up);
             Bowl(bot, now, body.links[2] ? body.links[2].transform.position : bot.Body.transform.position + Vector3.up);
             if (!body.FullyInControl || body.Concussed || now < rage.StunnedUntil || rage.State == Rage.Wait || rage.State == Rage.Torpedo && !rage.Dives || rage.State == Rage.Charge && !rage.Runs) { Swing(bot, now); return; }
