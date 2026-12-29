@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using Footlong;
+using Footlong.AI;
+using Footlong.Content;
 using Footlong.PortCompat;
 using UnityEngine;
 using UnityEngine.AI;
@@ -59,6 +61,44 @@ namespace RetubedCoop
             FinishAloneTrial();
         }
 
+        // Breakers: a civilian 9 m away, with a guard who stands still right in between. The guard does not save anybody.
+        private Sosig botCivilian, botShield;
+        private bool civiliansDone;
+        private bool CivilianTrial(long now, RaidBots bots)
+        {
+            if (civiliansDone) return true;
+            var manager = Singleton<AIManager>.I;
+            var one = bots.Members.FirstOrDefault(b => b.Alive && b.Body.isActiveAndEnabled)?.Body;
+            if (!botCivilian && one && now > raidAt + 4000)
+            {
+                var guard = manager.sosigs.First(a => a && a.profile && a.team == AIManager.Team.Hostile && RaidBots.Of(a) == null && !a.profile.IsCivilian).profile;
+                var kind = ContentLoadManager.GetAssetsOfType<SosigProfile>().First(p => p && p.IsCivilian);
+                Debug.Log($"[Bots] Civilians in this map: {manager.sosigs.Count(s => s && s.profile && s.profile.IsCivilian)}, on the side of {string.Join(" ", manager.sosigs.Where(s => s && s.profile && s.profile.IsCivilian).Select(s => s.team).Distinct())}. Kind {kind.name}.");
+                for (int i = 0; i < 48 && !botCivilian; i++)
+                {
+                    var way = Quaternion.Euler(0, i * 15, 0) * one.transform.forward;
+                    float far = i < 24 ? 9 : 6;
+                    if (!NavMesh.SamplePosition(one.transform.position + way * far, out var there, .5f, NavMesh.AllAreas) || NavMesh.Raycast(one.transform.position, there.position, out _, NavMesh.AllAreas) ||
+                        !NavMesh.SamplePosition(one.transform.position + way * (far - 2), out var between, .3f, NavMesh.AllAreas)) continue;
+                    botCivilian = manager.SpawnSosig(kind, there.position, Quaternion.LookRotation(way), AIManager.Team.Hostile, true, 78);
+                    botCivilian.brain.neutralSecurity = true;
+                    botShield = manager.SpawnSosig(guard, between.position, Quaternion.LookRotation(way), AIManager.Team.Hostile, true, 79);
+                    botShield.brain.enabled = false;
+                }
+                RaidNeed(botCivilian || now < raidAt + 60000, "no room for a civilian near the Breakers");
+                if (botCivilian) raidAt = now;
+                return false;
+            }
+            if (!botCivilian && raidAt + 60000 > now) return false;
+            RaidNeed(botCivilian == null ? false : botCivilian.body.Dead || now < raidAt + 60000, "the civilian lives: " + bots.State);
+            if (!botCivilian.body.Dead) return false;
+            RaidPass($"saw the Breakers kill a civilian behind a guard after {(now - raidAt) / 1000} s, {RaidBots.ShotsPast} shots with a guard in the way, guard alive {!botShield.body.Dead}");
+            RaidNeed(RaidBots.ShotsPast > 0, "no Breaker fired with a guard in the way");
+            civiliansDone = true;
+            raidAt = now;
+            return true;
+        }
+
         // A guard that is awake beside the squad: they are on one side.
         private Sosig botFriend;
         private int botQuarrels;
@@ -84,6 +124,7 @@ namespace RetubedCoop
             else if (raidStep >= 10) StalkerTrial(now, bots);
             else if (raidStep == 2)
             {
+                if (bots.Squad == RaidBots.Kind.Breaker && !CivilianTrial(now, bots)) return;
                 if (bots.Breached == 0 && now < raidAt + 110000) return;
                 // Whether they come to a closed door depends on the map.
                 if (bots.Breached > 0) RaidPass($"saw them breach a door after {(now - raidAt) / 1000} s"); else Debug.Log("[Bots] They came to no closed door: " + bots.State);
@@ -108,7 +149,7 @@ namespace RetubedCoop
                     break;
                 }
                 if (raidStep == 4) return;
-                var guard = Singleton<AIManager>.I.sosigs.First(a => a && a.profile && a.team == AIManager.Team.Hostile && RaidBots.Of(a) == null).profile;
+                var guard = Singleton<AIManager>.I.sosigs.First(a => a && a.profile && a.team == AIManager.Team.Hostile && RaidBots.Of(a) == null && !a.profile.IsCivilian).profile;
                 for (int i = 0; i < 24 && !botFriend; i++)
                     if (NavMesh.SamplePosition(one.transform.position + Quaternion.Euler(0, i * 15, 0) * Vector3.forward * 2.5f, out var beside, 1, NavMesh.AllAreas) && !NavMesh.Raycast(one.transform.position, beside.position, out _, NavMesh.AllAreas))
                         botFriend = Singleton<AIManager>.I.SpawnSosig(guard, beside.position, one.transform.rotation, AIManager.Team.Hostile, true, 77);

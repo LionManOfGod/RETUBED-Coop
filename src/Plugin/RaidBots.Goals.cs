@@ -38,7 +38,7 @@ namespace RetubedCoop
         {
             Kind.Magpie => leaving ? wayOut : leader.Wants != null ? Floor(leader.Wants.At, 2) : null,
             Kind.Warden => quarry != null ? Floor(track, 4) : now < roundsUntil && Rooms < roundsTo ? null : post,
-            Kind.Breaker => now < noiseAt + 45 ? noise : (Vector3?)null,
+            Kind.Breaker => now < noiseAt + 45 ? noise : cull,
             _ => null
         };
 
@@ -48,7 +48,7 @@ namespace RetubedCoop
             {
                 case Kind.Magpie: Steal(up, now); break;
                 case Kind.Warden: Watch(up, now); break;
-                case Kind.Breaker: Listen(up, now); break;
+                case Kind.Breaker: Listen(up, now); Cull(up, now); break;
                 case Kind.Timmy: Stray(up, now); break;
             }
         }

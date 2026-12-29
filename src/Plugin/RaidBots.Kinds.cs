@@ -148,6 +148,7 @@ namespace RetubedCoop
         internal static Style StyleOf(int kind) => styles[kind];
         internal static bool HasTwo(int kind, int number) => TemperOf(kind, number) is { } one && (one.Twin || one.Fists);
         internal static Temper TemperOf(int kind, int number) => styles[kind].Each[Mathf.Clamp(number, 1, styles[kind].Each.Length) - 1];
+        internal static bool Heavy(int kind, int number) => TemperOf(kind, number) is { Fists: true };
         // Only the first one sneaks.
         internal static bool Silent(int kind, int number) => styles[kind].Silent && number == 1;
         internal static string NameOf(int kind, int number) => "Bot " + (styles[kind].Names is { } own ? own[Mathf.Clamp(number, 1, own.Length) - 1] : styles[kind].Name + (styles[kind].Most > 1 ? " " + number : ""));

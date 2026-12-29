@@ -47,6 +47,9 @@ namespace RetubedCoop
             internal float Lost = 1;
             internal ulong Mark;
             internal bool Flat, Screams;
+            internal ObstacleAvoidanceType? Avoids;
+            // Who was in his way on this run already.
+            internal readonly HashSet<Sosig> Hit = new HashSet<Sosig>();
             // Through the open air: from where, how high above the straight line, since when, how long and how far down he looks.
             internal bool Dives;
             internal Vector3 From, To, Past;
@@ -511,6 +514,36 @@ namespace RetubedCoop
         }
 
         // Every picture of a charge: there is a wall in his way.
+        // Whoever is in his way goes flying, guards and other squads too. Only his own two friends do not.
+        internal static int Bowled;
+        private void Bowl(Bot bot, float now, Vector3 chest)
+        {
+            var rage = bot.Fury;
+            bool flies = rage.State == Rage.Torpedo && rage.Dives, runs = rage.State == Rage.Charge && rage.Runs;
+            if (!flies && !runs) { if (rage.Hit.Count > 0) rage.Hit.Clear(); return; }
+            var way = Vector3.ProjectOnPlane(flies ? Heading(rage, now) : rage.Way, Vector3.up).normalized;
+            var all = Singleton<AIManager>.I;
+            if (!all) return;
+            foreach (var other in all.sosigs.ToArray())
+            {
+                if (!other || other == bot.Body || !other.isActiveAndEnabled || !other.body || other.body.Dead || other.team == AIManager.Team.Friendly || rage.Hit.Contains(other) || Of(other)?.Mates == this) continue;
+                var links = other.body.links;
+                if (links.Length < 2 || !links[1]) continue;
+                var gap = links[1].transform.position - chest;
+                var flat = Vector3.ProjectOnPlane(gap, Vector3.up);
+                if (Mathf.Abs(gap.y) > 1.3f || flat.magnitude > Reach || Vector3.Dot(flat, way) < -.2f || Vector3.ProjectOnPlane(flat, way).magnitude > Lane) continue;
+                rage.Hit.Add(other);
+                Bowled++;
+                var push = way * ((flies ? FlyThrows : RamThrows) * .7f) + Vector3.up * 2.5f;
+                var at = links[1].transform.position;
+                foreach (var part in links) if (part && part.rigidbody && !part.rigidbody.isKinematic) part.rigidbody.AddForce(push, ForceMode.VelocityChange);
+                other.body.GoBallistic(1.2f);
+                if (Singleton<global::Audio>.I) Singleton<global::Audio>.I.PlaySound((FMODUnity.EventReference)AccessTools.Field(typeof(SosigBody), "bluntHitSoundLarge").GetValue(other.body), new SoundParams { WorldPos = at, ExtraParameters = new[] { ("Intensity", 10f) } });
+                Debug.Log($"[Bots] The Berserker {(flies ? "flies" : "runs")} into {other.name}.");
+                other.body.DepleteMustard(flies ? FlyDamage : RamDamage, new Footlong.Damage.DamageSummary { amount = flies ? FlyDamage : RamDamage, position = at, direction = push, normal = -way, source = bot.Body.GetDamageSource() });
+            }
+        }
+
         private void Crash(Bot bot, float now, Vector3 chest)
         {
             var rage = bot.Fury;
@@ -728,6 +761,7 @@ namespace RetubedCoop
                 rage.Rush = .1f;
                 mind.Goal = here;
                 rage.Charges++;
+                BotVoice.Hush(bot);
                 // Without recordings the game's own shout, and not every time.
                 if (BotVoice.Say(bot, "charge") == null && (rage.Charges == 1 || rage.Charges % 3 == 0)) bot.Body.brain.Speak(SosigVoice.Line.CombatAffirm);
                 Debug.Log($"[Bots] The Berserker charges at {away:F0} m.");
@@ -757,6 +791,9 @@ namespace RetubedCoop
             legs.nav.speed = (rage.State == Rage.Charge && rage.Runs && rage.Gates.Count > 0 ? .05f : rage.Rush) * Mathf.Clamp01(fit / Mathf.Max(.01f, rage.Usual));
             bool flies = rage.State == Rage.Torpedo;
             legs.nav.acceleration = flies ? 200 : 28;
+            // He runs straight through others and not around them.
+            rage.Avoids ??= legs.nav.obstacleAvoidanceType;
+            legs.nav.obstacleAvoidanceType = flies || rage.State == Rage.Charge && rage.Runs ? ObstacleAvoidanceType.NoObstacleAvoidance : rage.Avoids.Value;
             // Flat in the air, head first. The game's limit is in turns and not in degrees, so 1.4 are 80 degrees.
             if (flies && rage.Flat) leansMost(bot.Body.body) = rage.Pitch / 57.3f;
             if (flies != rage.Flat)
@@ -787,6 +824,7 @@ namespace RetubedCoop
             float left = Mathf.Ceil(body.Mustard / 180 * 3) / 3;
             if (left < rage.Lost - .1f && left > 0) { rage.Lost = left; Wish(bot, now, $"He has {body.Mustard / 180:P0} of his health left"); }
             Crash(bot, now, body.links[2] ? body.links[2].transform.position : bot.Body.transform.position + Vector3.up);
+            Bowl(bot, now, body.links[2] ? body.links[2].transform.position : bot.Body.transform.position + Vector3.up);
             if (!body.FullyInControl || body.Concussed || now < rage.StunnedUntil || rage.State == Rage.Wait || rage.State == Rage.Torpedo && !rage.Dives || rage.State == Rage.Charge && !rage.Runs) { Swing(bot, now); return; }
             var chest = body.links[2].transform.position;
             bool Near(Prey p, float reach) { var way = p.Eye - chest; return Mathf.Abs(way.y) < 1.3f && Vector3.ProjectOnPlane(way, Vector3.up).magnitude < reach; }

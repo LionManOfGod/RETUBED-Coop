@@ -39,6 +39,8 @@ namespace RetubedCoop
             return true;
         }
 
+        internal static void Heavy(Vector3 at) => HeavySteps.Play(footstep, at);
+
         internal static float Effort(float speed) => Mathf.Clamp(Mathf.Pow(speed, .33f) - .05f, 0, 2);
 
         internal static void Play(Vector3 at, float effort)

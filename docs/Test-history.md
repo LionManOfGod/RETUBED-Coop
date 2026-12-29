@@ -2,6 +2,15 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.49.0, protocol 108 (2026-12-28)
+
+- Run in the Bosses mod, which shares this code. One desktop game, headset at 1.83 m.
+- Breakers with a guard between them and a civilian: 12 shots with the guard in the way, the civilian dead after 7 seconds, the guard alive. A guard put right in front of the gun: a Breaker shoots, a Warden holds his fire. Before the last fix a Breaker held his fire too.
+- The Berserker charged through a guard: thrown 4.2 m, health 100 to 60. In two runs he flew into one: thrown 8.4 and 9.9 m, health 100 to 20. In two others he dived from about 4 m and passed over the guard.
+- Every kind of line the Berserker has played right after a yell. The mixer took 6.0 for his voice and 9.0 for his launch.
+- 58 heavy steps at volume 4. One run before that had none, for a reason that was not found; the next two had 58 each.
+- Not run: the steps on a guest's side, how it all sounds in a headset.
+
 ## 0.48.0, protocol 108 (2026-12-28)
 
 - Two desktop games on one PC over LAN, headset at 1.83 m. The host left a raid, waited 15 seconds and went. The guest had the raid running again after 50 seconds, on the same spot (0.0 m off), with the same map, squad, number of starts, 60 health and the pistol in the holster, and 36 new enemies. The guest left later and met the host in the host's Hub.

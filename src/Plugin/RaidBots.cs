@@ -309,6 +309,8 @@ namespace RetubedCoop
             if (temper.Fists)
             {
                 bot.Fury = new Fury();
+                BotVoice.Prepare(bot);
+                HeavySteps.Give(body.body);
                 Toughen(bot);
                 body.body.onTakeDamage += hit => { if (bot.Alive) Stagger(bot, hit.summary.position); };
                 Fists(bot);

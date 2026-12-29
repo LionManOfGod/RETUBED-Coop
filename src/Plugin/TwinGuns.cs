@@ -21,6 +21,8 @@ namespace RetubedCoop
         internal static void Start(Harmony patch)
         {
             Together = Reloads = Single = 0;
+            RaidBots.StartBreakers(patch);
+            HeavySteps.Start(patch);
             patch.Patch(AccessTools.Method(AccessTools.TypeByName("Footlong.AI.SosigBehaviorCombat"), "UpdateGunInHand"), prefix: new HarmonyMethod(typeof(TwinGuns), nameof(MayShoot)));
         }
 

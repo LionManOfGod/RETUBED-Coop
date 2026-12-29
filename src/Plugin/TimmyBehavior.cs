@@ -109,7 +109,7 @@ namespace RetubedCoop
                 if (hit.collider.transform.IsChildOf(gun)) continue;
                 var who = hit.collider.GetComponentInParent<Sosig>();
                 if (who == brain.sosig) continue;
-                if (who && who.team == brain.sosig.team) return false;
+                if (RaidBots.Spares(brain.sosig, who)) return false;
                 if (!who && !hit.rigidbody) first = Mathf.Min(first, hit.distance);
             }
             return first > Mathf.Min(8, far * .6f) && !DoorFire.Closed(muzzle, target);

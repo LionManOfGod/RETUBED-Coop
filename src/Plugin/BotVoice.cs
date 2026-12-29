@@ -51,7 +51,7 @@ namespace RetubedCoop
             // One second on the ground, and then all the way until he hits something.
             ["torpedo-charge"] = new Moment { Rank = 3, Rest = 5 },
             ["torpedo"] = new Moment { Rank = 3, Rest = 0, Else = "charge" },
-            ["tired"] = new Moment { Rank = 1, Rest = 6 },
+            ["tired"] = new Moment { Rank = 2, Rest = 6 },
             ["aim"] = new Moment { Rank = 1, Rest = 10 },
             ["close"] = new Moment { Rank = 2, Rest = 8, Else = "run" }
         };
@@ -95,9 +95,18 @@ namespace RetubedCoop
         internal static int Said;
         internal static readonly HashSet<string> Heard = new HashSet<string>();
         private static Harmony patch;
-        // Three times as loud as they were recorded. The Stalker stays quiet.
+        // Three times as loud as they were recorded. The Stalker stays quiet. The Berserker is twice as loud as the others,
+        // and his flight is half as loud again.
         private const float Louder = 3;
-        private static float Volume(string name) => name.StartsWith("stalker/", StringComparison.Ordinal) ? 1 : name.Contains("/torpedo") ? 1.5f * Louder : Louder;
+        private static float Volume(string name) => name.StartsWith("stalker/", StringComparison.Ordinal) ? 1 :
+            name.StartsWith("berserker/", StringComparison.Ordinal) ? Louder * (name.Contains("/torpedo") ? 3 : 2) : Louder;
+        internal static float VolumeOf(string name) => Volume(name);
+
+        // Unpacks everything this one can say, so that a line that has to come at once does.
+        internal static void Prepare(RaidBots.Bot bot)
+        {
+            foreach (string line in Moments.Keys) foreach (var take in VoiceBank.Takes(Character(bot.KindNumber, bot.Number), line)) take.Ready();
+        }
         // Lines that are still being unpacked.
         private sealed class Wait { internal VoiceBank.Take Take; internal int Rank; internal float Since; internal RaidBots.Bot Bot; internal string Line; }
         private static readonly Dictionary<Transform, Wait> waits = new Dictionary<Transform, Wait>();
@@ -201,6 +210,9 @@ namespace RetubedCoop
         {
             mouth.Flies = false;
             if (GameSound.Plays(mouth.Line)) mouth.Line.Stop();
+            // The game still counts it as playing for a moment, and that kept the next line away.
+            mouth.Line = null;
+            mouth.Rank = -1;
             if (mouth.Source) mouth.Source.Stop();
         }
 
