@@ -15,7 +15,7 @@ namespace RetubedCoop
         private Texture2D rigUsed, packUsed;
         internal const float Waist = 1.05f;
         private Clothes.Look own;
-        // The guide's shirt is this mod's too, so it goes with the players' own pictures when those are hidden.
+        // Somebody's hidden pictures take their own shirt off them. The guide's shirt always shows.
         private bool picturesHidden, refit;
         internal bool Tailored { get; private set; }
         internal string OutfitName => parts[Outfit] != null && items.TryGetValue(parts[Outfit].Id, out var item) ? item.name : "";
@@ -31,7 +31,7 @@ namespace RetubedCoop
         // Takes off what new pictures change. The next look puts it on again.
         private bool Refit()
         {
-            var (rig, pack) = Clothes.OnGear(own, items.TryGetValue(shown.Worn[Outfit], out var outfit) && !(picturesHidden && GuideShirt.IsMade(outfit)) ? outfit : null);
+            var (rig, pack) = Clothes.OnGear(own, items.TryGetValue(shown.Worn[Outfit], out var outfit) && !(picturesHidden && outfit == GuideShirt.OwnItem) ? outfit : null);
             bool rigNews = rig != rigUsed, packNews = pack != packUsed, news = refit || rigNews || packNews;
             if (rigNews) Remove(2);
             if (packNews) Remove(4);
@@ -81,11 +81,14 @@ namespace RetubedCoop
             }, part.Made);
         }
 
+        internal uint? TrialPack;
+        internal bool TrialItem(ItemDef item, out uint id) => items.TryGetId(item, out id);
         private void Dress(int i, uint id)
         {
+            if (i == 4 && TrialPack.HasValue) id = TrialPack.Value;
             if (i == Outfit)
             {
-                bool made = picturesHidden && items.TryGetValue(id, out var item) && GuideShirt.IsMade(item);
+                bool made = picturesHidden && items.TryGetValue(id, out var item) && item == GuideShirt.OwnItem;
                 if (made && GuideShirt.Default && items.TryGetId(GuideShirt.Default, out uint usual)) id = usual;
             }
             if (parts[i]?.Id == id) return;

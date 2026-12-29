@@ -120,6 +120,12 @@ namespace RetubedCoop
             if (station.About != roomAbout.Value) roomAbout.Value = station.About;
             if (leaveAsked && session != null && action < 0) action = HubStation.Disconnect;
             leaveAsked = false;
+            int wanted = roomPage?.TakeHost() ?? -1;
+            if (wanted >= 0 && action < 0 && session == null && discovery == null && !entering && !matching && !autoHost)
+            {
+                action = wanted;
+                Logger.LogInfo("[Hub] Hosts from the wrist menu.");
+            }
             if (action == HubStation.KeepReward || action == HubStation.RefuseReward)
             {
                 if (action == HubStation.KeepReward) session?.Guard.Accept();

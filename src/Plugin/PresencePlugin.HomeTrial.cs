@@ -243,6 +243,27 @@ namespace RetubedCoop
             yield return Until(() => lostHubAt == 0 && !FLSceneManager.IsLoadingNewScene && FindFirstObjectByType<HubManager>(), "did not get to the Hub", 90);
             RaidPass("closed the room in the middle of a level and is in the own Hub");
             yield return Await("guest", "done", 90);
+            yield return Until(() => roomPage?.Page && station != null && station.Visible, "there is no room list", 60);
+            yield return Rest(3);
+            TrialKinds = HostKinds(true, true);
+            yield return HomeMenu("wrist-front.png");
+            roomPage.Buttons["host"].DebugClick();
+            yield return Rest(.5f);
+            RaidNeed(roomPage.Buttons["room2"].gameObject.activeSelf && !roomPage.Buttons["room3"].gameObject.activeSelf && roomPage.Buttons["close"].gameObject.activeSelf, "the ways to host do not show");
+            StashPanel.Capture(roomPage.Page.transform.position - roomPage.Page.transform.forward * .33f, roomPage.Page.transform, "wrist-host-page.png", sharp: 2);
+            roomPage.Buttons["close"].DebugClick();
+            yield return Rest(.5f);
+            RaidNeed(roomPage.Buttons["host"].gameObject.activeSelf && !roomPage.Buttons["close"].gameObject.activeSelf, "the X does not go back");
+            TrialKinds = null;
+            yield return Rest(.5f);
+            roomPage.Buttons["host"].DebugClick();
+            yield return Rest(.5f);
+            roomPage.Buttons["room0"].DebugClick();
+            yield return Until(() => session != null && !guest && voicePage != null, "the wrist menu hosts nothing", 15);
+            HomeMenuBack();
+            yield return HomeMenu("wrist-hosting.png");
+            HomeMenuBack();
+            RaidPass("hosted a room from the wrist menu");
             StartCoroutine(QuitAfterCleanup());
         }
     }

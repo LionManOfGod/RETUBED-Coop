@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.50.1, protocol 108.1 (2026-12-29)
+
+- Two desktop games, headset at 1.83 m. The host opened "Host a room" on the wrist menu, saw the three ways to host, went back with the X, and hosted a LAN room from there (167 s). Hosting over Epic from the wrist menu was not run; it sends the same action as the Hub's screen.
+- The guide's shirt showed on the guest with auto approve off and the guest's pictures not approved (185 s).
+- All ten backpacks were photographed. The picture moves only when a step of more than 2.5 cm runs across it: food bag, work pack and Russo. On the Russo it still crosses a small fold. The Tesr is uneven and keeps its picture where it was. After these runs the search for the place became stricter and parts behind it lost their picture; only the backpack pictures were taken again.
+- Not tried: a real headset.
+
 ## 0.50.0, protocol 108.1 (2026-12-29)
 
 - Outfits have an ID: the SHA-256 of the pictures as they are sent. They are drawn with whole numbers on the processor, so the same files should give the same ID on every PC. Only tried on one PC.

@@ -12,7 +12,12 @@ namespace RetubedCoop
         private const int Rows = 4;
         private readonly TMP_Text[] rows = new TMP_Text[Rows];
         private readonly RoomBrowser.Room[] shown = new RoomBrowser.Room[Rows];
-        private TMP_Text title, note, back, more, again, about, version, join, clothes;
+        private TMP_Text title, note, back, more, again, about, version, join, clothes, host;
+        // The ways to host from here, and what the others get to read.
+        internal (int Action, string Text)[] Kinds;
+        internal string Description = "";
+        private bool hosting;
+        private int chosen = -1;
         // Whether other players' own clothes show without asking.
         internal BepInEx.Configuration.ConfigEntry<bool> AutoClothes;
         // The room whose page is open.
@@ -34,6 +39,7 @@ namespace RetubedCoop
         internal Mods Offer;
         private int firstMod;
 
+        internal int TakeHost() { int action = chosen; chosen = -1; return action; }
         internal RoomBrowser.Room Take() { var room = picked; picked = null; return room; }
 
         private static string Plain(string text) => $"<noparse>{text?.Replace("<", "").Replace(">", "")}</noparse>";
@@ -46,7 +52,12 @@ namespace RetubedCoop
             for (int i = 0; i < Rows; i++)
             {
                 int row = i;
-                rows[i] = Press(button, canvas, "room" + i, 0, 19 - i * 12.5f, 86, 11.5f, () => { if (Offer == null && opened == null) opened = shown[row]; });
+                rows[i] = Press(button, canvas, "room" + i, 0, 19 - i * 12.5f, 86, 11.5f, () =>
+                {
+                    if (Offer != null || opened != null) return;
+                    if (!hosting) opened = shown[row];
+                    else if (!Busy && Kinds != null && row < Kinds.Length) { chosen = Kinds[row].Action; hosting = false; }
+                });
                 rows[i].fontSizeMax = 4.4f;
             }
             about = Label(text, canvas, "", 0, -1, 82, 48, 5.2f, TextAlignmentOptions.TopLeft);
@@ -54,10 +65,13 @@ namespace RetubedCoop
             about.enableAutoSizing = true;
             about.fontSizeMin = 3;
             about.fontSizeMax = 5.2f;
-            Press(button, canvas, "close", 39, 39, 9, 8, () => opened = null).text = "X";
+            Press(button, canvas, "close", 39, 39, 9, 8, () => { opened = null; hosting = false; }).text = "X";
             join = Press(button, canvas, "join", 0, -33, 86, 9, () => { if (Offer == null && !Busy && opened?.Joinable == true && Listed(opened) != null) picked = opened; });
-            clothes = Press(button, canvas, "clothes", 0, -41.8f, 86, 6.5f, () => { if (AutoClothes != null) AutoClothes.Value = !AutoClothes.Value; });
-            clothes.fontSizeMax = 4.6f;
+            clothes = Press(button, canvas, "clothes", 15, -41.8f, 56, 6.5f, () => { if (AutoClothes != null) AutoClothes.Value = !AutoClothes.Value; });
+            clothes.fontSizeMax = 4;
+            host = Press(button, canvas, "host", -29, -41.8f, 28, 6.5f, () => { if (Offer == null && !Busy && Kinds != null) hosting = true; });
+            host.fontSizeMax = 4.6f;
+            host.text = "Host a room";
             back = Press(button, canvas, "back", -29, -33, 27, 8, () => { if (Offer != null) Offer.Refuse?.Invoke(); else first -= Rows; });
             again = Press(button, canvas, "refresh", 0, -33, 27, 8, () => { if (Offer != null) firstMod += Rows; else Refresh?.Invoke(); });
             more = Press(button, canvas, "more", 29, -33, 27, 8, () => { if (Offer != null) Offer.Accept?.Invoke(); else first += Rows; });
@@ -78,12 +92,14 @@ namespace RetubedCoop
         {
             opened = Offer != null || opened == null ? null : Listed(opened) ?? opened;
             bool detail = opened != null;
+            if (detail || Offer != null || Kinds == null) hosting = false;
+            Set(host, Buttons["host"], !detail && !hosting && Offer == null && Kinds != null && !Busy);
             Set(about, Buttons["join"], detail);
-            Set(about, Buttons["close"], detail);
-            Set(clothes, Buttons["clothes"], !detail && Offer == null && AutoClothes != null);
+            Set(about, Buttons["close"], detail || hosting);
+            Set(clothes, Buttons["clothes"], !detail && !hosting && Offer == null && AutoClothes != null);
             if (AutoClothes != null) Show(clothes, "Auto approve custom outfits: " + (AutoClothes.Value ? "on" : "off"));
-            Show(about, !detail ? "" : opened.About == "" ? "The host wrote no description." : Plain(opened.About));
-            Show(version, detail ? "" : "v" + RoomBrowser.OwnVersion);
+            Show(about, hosting ? "" : !detail ? "" : opened.About == "" ? "The host wrote no description." : Plain(opened.About));
+            Show(version, detail || hosting ? "" : "v" + RoomBrowser.OwnVersion);
             if (Offer != null) { DrawMods(); return; }
             if (detail)
             {
@@ -92,6 +108,19 @@ namespace RetubedCoop
                 Show(note, Busy ? Note : gone ? "This room is gone." : Facts(opened));
                 Show(join, !gone && opened.Joinable ? "Join" : "Cannot join");
                 foreach (string other in new[] { "room0", "room1", "room2", "room3", "back", "refresh", "more" }) Set(about, Buttons[other], false);
+                return;
+            }
+            if (hosting)
+            {
+                Show(title, "Host a room");
+                Show(note, Description == "" ? "Your room has no description. You can write one on the Hub's screen." : "Description: " + Plain(RoomAbout.Preview(Description, 70)));
+                for (int i = 0; i < Rows; i++)
+                {
+                    shown[i] = null;
+                    Set(rows[i], Buttons["room" + i], i < Kinds.Length);
+                    if (i < Kinds.Length) Show(rows[i], Kinds[i].Text);
+                }
+                foreach (string other in new[] { "back", "refresh", "more" }) Set(about, Buttons[other], false);
                 return;
             }
             Show(back, "Back");

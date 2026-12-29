@@ -27,8 +27,20 @@ namespace RetubedCoop
             roomPage.Note = !hub ? "Go to the Hub to see and join rooms." : roomPage.Busy ? message : !station.Browse ? "LAN rooms need their code. Use the screen in the Hub." :
                 station.RoomMessage ?? "Looking for open rooms...";
             OfferMods();
+            roomPage.Kinds = !hub || roomPage.Busy ? null : TrialKinds ?? HostKinds(internet, Friendship.Me != null && Friendship.List != null);
+            roomPage.Description = internet || privateRoom != null ? RoomAbout.Clean(roomAbout.Value) : "";
             roomPage.Refresh = () => nextSearch = System.Math.Min(nextSearch, lastSearch + 2000);
             roomPage.Update(now);
+        }
+
+        internal static (int, string)[] TrialKinds;
+        internal static (int, string)[] HostKinds(bool internet, bool friends)
+        {
+            if (!internet) return new[] { (HubStation.Host, "Host\n<size=75%>Whoever has the code can join</size>") };
+            var kinds = new System.Collections.Generic.List<(int, string)> { (HubStation.HostPublic, "Public\n<size=75%>Anyone can join</size>") };
+            if (friends) kinds.Add((HubStation.HostFriends, "Friends\n<size=75%>Only people you added</size>"));
+            kinds.Add((HubStation.HostCode, "Private\n<size=75%>Whoever has the code can join</size>"));
+            return kinds.ToArray();
         }
 
         private string LeaveText()

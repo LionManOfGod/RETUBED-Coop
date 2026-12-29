@@ -28,6 +28,82 @@ namespace RetubedCoop
 
         internal static int Printed;
 
+        // How far each spot stands out toward the viewer, as seen from that side. Nothing there is minus infinity.
+        internal const int Fine = 64;
+        internal static (float[] Out, Vector2 Span)? TrialSeen;
+        private static float[] Relief(List<Piece> pieces, bool back, Func<Vector3, Vector2> seen)
+        {
+            var relief = Enumerable.Repeat(float.NegativeInfinity, Fine * Fine).ToArray();
+            foreach (var piece in pieces)
+                foreach (int i in piece.Facing)
+                {
+                    Vector3 a = piece.At[piece.Triangles[i]], b = piece.At[piece.Triangles[i + 1]], c = piece.At[piece.Triangles[i + 2]];
+                    Vector2 p = seen(a) * Fine, q = seen(b) * Fine, r = seen(c) * Fine;
+                    float area = (q.x - p.x) * (r.y - p.y) - (r.x - p.x) * (q.y - p.y);
+                    if (Mathf.Abs(area) < 1e-6f) continue;
+                    int left = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(p.x, q.x, r.x))), right = Mathf.Min(Fine - 1, Mathf.CeilToInt(Mathf.Max(p.x, q.x, r.x)));
+                    int low = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(p.y, q.y, r.y))), high = Mathf.Min(Fine - 1, Mathf.CeilToInt(Mathf.Max(p.y, q.y, r.y)));
+                    for (int y = low; y <= high; y++)
+                        for (int x = left; x <= right; x++)
+                        {
+                            float u = x + .5f, v = y + .5f;
+                            float second = ((u - p.x) * (r.y - p.y) - (r.x - p.x) * (v - p.y)) / area, third = ((q.x - p.x) * (v - p.y) - (u - p.x) * (q.y - p.y)) / area;
+                            if (second < 0 || third < 0 || second + third > 1) continue;
+                            float z = (a.z + (b.z - a.z) * second + (c.z - a.z) * third) * (back ? -1 : 1);
+                            if (z > relief[y * Fine + x]) relief[y * Fine + x] = z;
+                        }
+                }
+            return relief;
+        }
+
+        // A pack such as the food bag has a part that stands out from the rest. A picture across that step
+        // looks broken, so it goes to the largest place without one.
+        private const float Step = .025f;
+        private static Rect Level(float[] relief, Rect usual)
+        {
+            bool Jumps(float a, float b) => Mathf.Abs(a - b) > Step;
+            int left = Mathf.RoundToInt(usual.x * Fine), low = Mathf.RoundToInt(usual.y * Fine), wide = Mathf.RoundToInt(usual.width * Fine), high = Mathf.RoundToInt(usual.height * Fine);
+            bool broken = false;
+            for (int y = low; y < low + high - 1 && !broken; y++)
+            {
+                int steps = 0;
+                for (int x = left; x < left + wide; x++)
+                {
+                    float a = relief[y * Fine + x], b = relief[(y + 1) * Fine + x];
+                    if (!float.IsInfinity(a) && !float.IsInfinity(b) && Jumps(a, b)) steps++;
+                }
+                broken = steps > wide / 2;
+            }
+            if (!broken) return usual;
+            // How many bad spots there are below and left of each spot.
+            var bad = new int[Fine + 1, Fine + 1];
+            for (int y = 0; y < Fine; y++)
+                for (int x = 0; x < Fine; x++)
+                {
+                    float here = relief[y * Fine + x];
+                    bool wrong = float.IsInfinity(here) || x + 1 < Fine && Jumps(here, relief[y * Fine + x + 1]) || y + 1 < Fine && Jumps(here, relief[(y + 1) * Fine + x]);
+                    bad[y + 1, x + 1] = (wrong ? 1 : 0) + bad[y, x + 1] + bad[y + 1, x] - bad[y, x];
+                }
+            // A picture less than two thirds as large would be too small.
+            for (int w = wide; w >= wide * 2 / 3; w--)
+            {
+                int h = Mathf.Max(1, Mathf.RoundToInt(w * usual.height / usual.width));
+                Rect? best = null;
+                float near = float.MaxValue;
+                for (int y = 0; y + h <= Fine; y++)
+                    for (int x = 0; x + w <= Fine; x++)
+                    {
+                        if ((bad[y + h, x + w] - bad[y, x + w] - bad[y + h, x] + bad[y, x]) * 400 > w * h) continue;
+                        float off = Mathf.Abs(x + w / 2f - Fine / 2f) * 2 + Mathf.Abs(y + h / 2f - Fine / 2f);
+                        if (off >= near) continue;
+                        near = off;
+                        best = new Rect(x / (float)Fine, y / (float)Fine, w / (float)Fine, h / (float)Fine);
+                    }
+                if (best.HasValue) return best.Value;
+            }
+            return usual;
+        }
+
         // Place gets each changed renderer with what is left of its mesh, the printed part and its material.
         internal static void Apply(IEnumerable<Renderer> gear, Func<Renderer, Matrix4x4> into, Texture2D picture, bool back,
             Action<Renderer, Mesh, Mesh, Material> place, List<Object> made)
@@ -51,6 +127,27 @@ namespace RetubedCoop
             var span = high - low;
             if (pieces.Count == 0 || span.x < .02f || span.y < .02f) return;
             Vector2 Seen(Vector3 p) => new Vector2(back ? (p.x - low.x) / span.x : (high.x - p.x) / span.x, (p.y - low.y) / span.y);
+
+            float shape = picture.width / (float)picture.height / (span.x / span.y), w = Mathf.Min(1, shape), h = Mathf.Min(1, 1 / shape);
+            var spot = new Rect((1 - w) / 2, (1 - h) / 2, w, h);
+            if (back)
+            {
+                var relief = Relief(pieces, back, Seen);
+                TrialSeen = (relief, span);
+                var usual = spot;
+                spot = Level(relief, spot);
+                if (spot != usual)
+                {
+                    // What lies behind the part with the picture would show pieces of it through the gaps.
+                    float least = float.MaxValue;
+                    for (int y = Mathf.RoundToInt(spot.yMin * Fine); y < Mathf.RoundToInt(spot.yMax * Fine); y++)
+                        for (int x = Mathf.RoundToInt(spot.xMin * Fine); x < Mathf.RoundToInt(spot.xMax * Fine); x++)
+                            if (!float.IsInfinity(relief[y * Fine + x])) least = Mathf.Min(least, relief[y * Fine + x]);
+                    foreach (var piece in pieces)
+                        piece.Facing.RemoveAll(i => Enumerable.Range(i, 3).All(k => -piece.At[piece.Triangles[k]].z < least - Step));
+                    pieces.RemoveAll(piece => piece.Facing.Count == 0);
+                }
+            }
 
             // What is nearest to the viewer is drawn last.
             float Depth(Piece piece, int i) => (piece.At[piece.Triangles[i]].z + piece.At[piece.Triangles[i + 1]].z + piece.At[piece.Triangles[i + 2]].z) * (back ? -1 : 1);
@@ -97,8 +194,7 @@ namespace RetubedCoop
                     }
                     if (colors)
                     {
-                        float shape = picture.width / (float)picture.height / (span.x / span.y), w = Mathf.Min(1, shape), h = Mathf.Min(1, 1 / shape);
-                        GuideShirt.Draw(ink, picture, new Rect((1 - w) / 2, (1 - h) / 2, w, h));
+                        GuideShirt.Draw(ink, picture, spot);
                     }
                     look.GenerateMips();
                 }

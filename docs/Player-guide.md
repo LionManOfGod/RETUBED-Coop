@@ -50,6 +50,8 @@ mods load as usual.
 - **Hosting alone** — You can start a level with your room open and nobody in it.
   Friends can join in the Hub or partway through a level.
 - **Server** — A PC without a player can keep a room open. See [Run a server](#run-a-server).
+- **Hosting on the wrist menu** — In the Hub and outside a room, the **Co-op** tab has **Host a room**. Pick public, friends or
+  private. The room uses the description you wrote on the Hub's multiplayer screen.
 - **Rooms on the wrist menu** — Outside a room, the **Co-op** tab lists open rooms. Press one in the
   Hub to join it. LAN rooms still need their code, on the Hub's screen.
 - **Leaving** — In a room, the same tab has **Leave room**. Press it twice. In the Hub you stay
@@ -135,11 +137,11 @@ When two versions cannot, the room list says so, and both PCs need the newest on
 corner of the multiplayer screen. Hosts before 0.49.4 do not send theirs.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.50.0 uses network protocol 108.
+Version 0.50.1 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.50.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.50.1. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -206,7 +208,7 @@ These came with versions 0.8.0 to 0.50.0. They still need checking on two headse
 - **Other people's outfits** — Every outfit with its own pictures has an ID, such as `K7QF-2M9D`, made from the
   pictures. The same pictures give everybody the same ID, so you approve or hide an outfit once, whoever wears it.
   **Auto approve custom outfits** is on from the start and approves each new outfit when you see it. Turn it off, and new
-  outfits stay hidden until you approve them. Outfits you approved earlier keep showing. The switch is on the
+  outfits stay hidden until you approve them. Outfits you approved earlier keep showing, and the guide's shirt always shows. The switch is on the
   wrist menu's **Co-op** tab, under **Settings** on the multiplayer screen in the Hub, beside the mirror and in the options.
 - **The outfit list** — **Outfits** on the screen right of the Hub's mirror shows the outfits in your room and those you
   saved, approved or hid. You can approve, hide or delete each one. **Get** saves a copy of another player's outfit and

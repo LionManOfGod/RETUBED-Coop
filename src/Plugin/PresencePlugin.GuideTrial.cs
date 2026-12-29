@@ -64,6 +64,33 @@ namespace RetubedCoop
             StashPanel.Capture(chest.position - forward * 1.2f, chest, name + "-back.png");
         }
 
+        // For trials: every backpack with a picture on it.
+        private bool packsSeen;
+        private System.Collections.IEnumerator PacksInTrial()
+        {
+            Paint("back", new Color(.6f, 0, .5f), Color.green);
+            Paint("front", Color.blue, Color.yellow);
+            for (float end = Time.time + 40; !viewsByPlayer.Values.Any(v => v.Tailored) && Time.time < end;) yield return new WaitForSeconds(.5f);
+            var view = viewsByPlayer.Values.First();
+            var log = new System.Text.StringBuilder();
+            foreach (var pack in ContentLoadManager.GetAssetsOfType<ItemDef>().Where(d => d.HasProperty<ItemWearableDef>() && d.GetProperty<ItemWearableDef>().slot == ItemWearableDef.Slot.Backpack).OrderBy(d => d.name))
+            {
+                if (!view.TrialItem(pack, out uint id)) { Debug.Log("[Packs] no id for " + pack.name); continue; }
+                GearPrint.TrialSeen = null;
+                view.TrialPack = id;
+                yield return new WaitForSeconds(.5f);
+                var chest = view.Chest;
+                var away = -Vector3.ProjectOnPlane(chest.forward, Vector3.up).normalized;
+                StashPanel.Capture(chest.position + away * .95f - Vector3.Cross(Vector3.up, away) * .45f, chest, "pack-" + pack.name + "-1.png");
+                StashPanel.Capture(chest.position + away * .95f + Vector3.Cross(Vector3.up, away) * .45f, chest, "pack-" + pack.name + "-2.png");
+                if (GearPrint.TrialSeen is { } seen) log.AppendLine(pack.name + "\t" + seen.Span.x + "\t" + seen.Span.y + "\t" + string.Join(",", seen.Out.Select(z => float.IsInfinity(z) ? "x" : z.ToString("F3"))));
+                else log.AppendLine(pack.name + "\tnothing printed");
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Footlong.PortCompat.RecompPaths.PersistentDataPath, "packs.txt"), log.ToString());
+            Debug.Log("[OwnTrial] PASS saw every backpack");
+            Application.Quit();
+        }
+
         private bool stashTried;
         private System.Collections.IEnumerator StashInTrial(string outfit)
         {
@@ -212,6 +239,13 @@ namespace RetubedCoop
             bool host = ownTrial == "host";
             var body = Guide.Actor.body;
             var chest = body.links[2].transform;
+            if (Environment.GetEnvironmentVariable("RETUBED_LAB_PACKS") == "1")
+            {
+                if (!packsSeen) { packsSeen = true; if (host) StartCoroutine(PacksInTrial()); else { Paint("back", new Color(.6f, 0, .5f), Color.green); Paint("front", Color.blue, Color.yellow); } }
+                guideLimit = now + 60000;
+                if (!host && session.Tracks.Count == 0) Application.Quit();
+                return;
+            }
             void Step(string what)
             {
                 Debug.Log($"[OwnTrial] PASS {ownTrial} {what}");
@@ -474,7 +508,8 @@ namespace RetubedCoop
                         var plain = viewsByPlayer.First();
                         if (guideShown == 0)
                         {
-                            if (plain.Value.Tailored || plain.Value.OutfitName != "Outfit_Handy") throw new InvalidOperationException("The guest is not in the default outfit: " + plain.Value.OutfitName);
+                            if (plain.Value.Tailored || plain.Value.OutfitName != "Outfit_Guide") throw new InvalidOperationException("The guest's pictures are hidden, but the guide's shirt does not show: " + plain.Value.OutfitName);
+                            Debug.Log("[OwnTrial] PASS host sees the guide's shirt on the guest without approving it");
                             Portrait("default", plain.Value);
                             Config.SaveOnConfigSet = false;
                             customClothes.Value = false;
