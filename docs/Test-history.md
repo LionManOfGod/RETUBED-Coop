@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.49.2, protocol 108 (2026-12-29)
+
+- Players reported "Other RETUBED version" between equal versions (issues 1 to 4). The mod compared the module ID of `Footlong.dll`. RETUBED compiles that file on each PC. Compiling the same sources again on this PC gave the same code and another ID, because the debug file records the .NET that ran the compiler.
+- Two desktop games over the room list, headset at 1.83 m, the guest with a second copy of the game whose `Footlong.dll` has another module ID. Before the fix the guest never got a room it could join. With it the guest joined, left and joined again, and all rewards were right (86 s).
+- Not run: two PCs that each built RETUBED themselves, RETUBED 0.3.3 or 0.3.4, and joining over Epic. All of them use the same number.
+
 ## 0.49.1, protocol 108 (2026-12-28)
 
 - The Berserker has 200 health instead of 180. One number, built and not run in the game.

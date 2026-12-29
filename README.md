@@ -140,11 +140,11 @@ offers new versions from this GitHub page. Update every PC before you play toget
 the same version of this mod and Facility Shuffle can connect.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.49.1 uses network protocol 108.
+Version 0.49.2 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.49.1. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.49.2. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.

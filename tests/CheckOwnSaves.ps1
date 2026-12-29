@@ -132,7 +132,9 @@ $runs = foreach ($role in $roles) {
     New-Item -ItemType Directory -Force $logs | Out-Null
     $info = [Diagnostics.ProcessStartInfo]::new((Join-Path $Root 'app\python\python.exe'))
     $info.UseShellExecute = $false
-    foreach ($value in "$game\launch.py",$(if ($Raid -notlike 'server*' -or $role -ne 'host') { '--hub' }),'--desktop',$(if ($Raid -notin 'sounds','trio') { '--no-sound' }),'--','--doorstop-enabled','true',
+    # Another copy of the game for the guest, as on another PC.
+    $theirs = $role -like '*guest' -and $env:RETUBED_LAB_GUEST_GAME ? $env:RETUBED_LAB_GUEST_GAME : $game
+    foreach ($value in "$theirs\launch.py",$(if ($Raid -notlike 'server*' -or $role -ne 'host') { '--hub' }),'--desktop',$(if ($Raid -notin 'sounds','trio') { '--no-sound' }),'--','--doorstop-enabled','true',
         '--doorstop-target-assembly',"$($role -eq $odd -and $guestLoader ? $guestLoader : $loader)\core\BepInEx.Preloader.dll",'-recomp-userdata',$data,
         '-screen-fullscreen','0','-screen-width','960','-screen-height','540',$(if ($env:RETUBED_BULLETS) { '-porttest-ballistics' })) { if ($value) { $info.ArgumentList.Add($value) } }
     foreach ($key in @($info.Environment.Keys)) { if ($key -like 'RETUBED_COOP_*') { [void]$info.Environment.Remove($key) } }
