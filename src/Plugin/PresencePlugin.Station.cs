@@ -115,6 +115,7 @@ namespace RetubedCoop
             station.Describes = !smoke && (internet || privateRoom != null);
             station.About = RoomAbout.Clean(roomAbout.Value);
             station.AutoClothes = customClothes.Value;
+            if (station.SettingsPage) station.Outfits = Clothes.List.Approved;
             int action = station.Input(actor, session != null || discovery != null || entering, status, simulate, canRejoin);
             if (station.About != roomAbout.Value) roomAbout.Value = station.About;
             if (leaveAsked && session != null && action < 0) action = HubStation.Disconnect;
@@ -130,6 +131,7 @@ namespace RetubedCoop
                 playerName.Value = station.PlayerName;
                 return;
             }
+            if (action == HubStation.ForgetClothes) { Clothes.ForgetApproved(); return; }
             if (action == HubStation.AllowClothes) { customClothes.Value = !customClothes.Value; return; }
             if (HandleFriends(action)) return;
             if (HandleNetwork(action)) return;

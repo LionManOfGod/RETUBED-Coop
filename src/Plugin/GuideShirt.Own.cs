@@ -38,11 +38,36 @@ namespace RetubedCoop
             ownFold = new Material(Folded.sharedMaterial) { name = "Own shirt, folded" };
             ownFold.SetTexture("_BaseMap", blankFold);
             pile.sharedMaterial = ownFold;
+            folded.AddComponent<OutfitShirt>();
             Enlist(item, OwnReference, worn, OwnWornKey, folded, OwnFoldedKey);
             OwnItem = item;
         }
 
         private static Mesh FoldMesh => Folded.GetComponent<MeshFilter>().sharedMesh;
+
+        private static Texture2D Fold(Texture2D joined, int size) => Print(FoldMesh, size, foldTurn,
+            (joined, (at, normal) => normal.z < .5f ? (Vector2?)null : Clothes.Middle(-at.x, at.y - .04f, 0)),
+            (joined, (at, normal) => normal.z > -.5f ? (Vector2?)null : Clothes.Middle(at.x, at.y, .5f)));
+
+        internal static Material UsualFold => ownFold;
+        // The cloth of a folded shirt with this outfit's pictures, or a blank one.
+        internal static Material FoldFor(string id)
+        {
+            var made = new Material(ownFold) { name = "Folded outfit" };
+            made.SetTexture("_BaseMap", blankFold);
+            if (id == null) return made;
+            var joined = Clothes.Pictures(id);
+            try { made.SetTexture("_BaseMap", Fold(joined, 768)); }
+            finally { Object.Destroy(joined); }
+            return made;
+        }
+        internal static void Drop(Material made)
+        {
+            if (!made) return;
+            var print = made.GetTexture("_BaseMap");
+            if (print && print != blankFold) Object.Destroy(print);
+            Object.Destroy(made);
+        }
 
         // Puts this player's pictures on the shirt, or takes them off.
         internal static void ShowOwn(Material shirt, Texture2D joined)
@@ -51,9 +76,7 @@ namespace RetubedCoop
             ownCloth.SetTexture("_BaseMap", shirt ? shirt.GetTexture("_BaseMap") : blankCloth);
             if (printedFold) Object.Destroy(printedFold);
             // The middle of the shirt lies on top.
-            printedFold = !shirt || !joined ? null : Print(FoldMesh, 1024, foldTurn,
-                (joined, (at, normal) => normal.z < .5f ? (Vector2?)null : Clothes.Middle(-at.x, at.y - .04f, 0)),
-                (joined, (at, normal) => normal.z > -.5f ? (Vector2?)null : Clothes.Middle(at.x, at.y, .5f)));
+            printedFold = !shirt || !joined ? null : Fold(joined, 1024);
             ownFold.SetTexture("_BaseMap", printedFold ? printedFold : blankFold);
         }
     }

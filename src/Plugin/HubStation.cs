@@ -25,10 +25,11 @@ namespace RetubedCoop
         private const string Keys = "1234567890QWERTYUIOPASDFGHJKL-ZXCVBNM_.'";
         public const int CancelName = 69, ClearName = 70, ShiftKey = 71, SpaceKey = 72, DeleteKey = 73, SaveName = 74;
         public const int Newer = 75, Older = 76, Internet = 77, HostPublic = 78, HostCode = 79, HostBack = 80, Refresh = 81;
-        public const int Friends = 82, FirstFriend = 83, FriendBack = 87, FriendsNewer = 88, FriendsOlder = 89, AddFriend = 90, HostFriends = 91, RoomJoin = 92, RoomClose = 93, Settings = 94, AllowClothes = 95, SettingsBack = 96, FriendCode = 97, HostMatch = 98;
+        public const int Friends = 82, FirstFriend = 83, FriendBack = 87, FriendsNewer = 88, FriendsOlder = 89, AddFriend = 90, HostFriends = 91, RoomJoin = 92, RoomClose = 93, Settings = 94, AllowClothes = 95, ForgetClothes = 96, SettingsBack = 97, FriendCode = 98, HostMatch = 99;
         private bool settingsPage;
         internal bool SettingsPage => settingsPage;
         internal bool AutoClothes { get; set; }
+        internal int Outfits { get; set; }
         internal bool HasFriends { get; set; }
         private bool friendPage, codeTyping;
         internal bool FriendPage => friendPage;
@@ -136,6 +137,7 @@ namespace RetubedCoop
             Text(RoomJoin, 0, -164, 440, 84, "Join", 30);
             Text(Settings, 0, -156, 138, 84, "Settings", 26);
             Text(AllowClothes, 0, 30, 434, 84, "", 26);
+            Text(ForgetClothes, 0, -63, 434, 84, "", 26);
             Text(SettingsBack, 0, -156, 434, 84, "Back", 26);
             Text(RoomClose, 206, 236, 52, 52, "X", 26);
             foreach (var label in new[] { status, aboutText }) { label.richText = false; label.enableAutoSizing = true; label.fontSizeMin = 13; label.fontSizeMax = label.fontSize; }
@@ -309,14 +311,15 @@ namespace RetubedCoop
             if (showRejoin) bottom.Add(Rejoin);
             bottom.Add(Network);
             bottom.Add(Settings);
-            buttons[AllowClothes].transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = "Auto allow custom clothes: " + (AutoClothes ? "on" : "off");
+            buttons[AllowClothes].transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = "Auto approve custom outfits: " + (AutoClothes ? "on" : "off");
+            buttons[ForgetClothes].transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = $"Forget approved outfits ({Outfits})";
             float step = (434 + 10) / (float)bottom.Count;
             for (int i = 0; i < bottom.Count; i++) Place(bottom[i], (i - (bottom.Count - 1) / 2f) * step, step - 10);
             if (networkPage) Place(Network, 111, 212);
             Place(Disconnect, 0, 434);
             nameLabel.text = PlayerName == "" ? "Set name" : PlayerName;
             var code = digits.PadRight(codeLength, '_');
-            status.text = settingsPage ? AutoClothes ? "Other players' custom clothes show as soon as they join." : "Custom clothes stay hidden until you allow a player on your wrist menu's Co-op tab." : detail ? gone ? "This room is gone." : (opened.Compatible ? $"{(opened.Friend ? "Friend, " : "")}{opened.Count} players{(opened.Joinable ? "" : ", full")}, {opened.Runs}" : (opened.Other ?? "Other version") + ", " + opened.Runs) + (opened.Where == "" ? "" : "\n" + opened.Where) :
+            status.text = settingsPage ? AutoClothes ? "New outfits are approved as soon as you see them." : "New outfits stay hidden until you approve them on your wrist menu or beside the mirror." : detail ? gone ? "This room is gone." : (opened.Compatible ? $"{(opened.Friend ? "Friend, " : "")}{opened.Count} players{(opened.Joinable ? "" : ", full")}, {opened.Runs}" : (opened.Other ?? "Other version") + ", " + opened.Runs) + (opened.Where == "" ? "" : "\n" + opened.Where) :
                 Describing && typed == "" ? "Tell others about your room, or just press Host." : namePage ? typed + "_" : friendPage ? friendStatus : networkPage ? NetworkMessage ?? (HasInternet ? "The internet needs no other app. Tailscale and LAN also work." : "Open the app, sign in, then select Use Tailscale.") : hostPage ? "Who can join?" : roomPage ? RoomMessage ?? "" : keypad ? (codeLength == 12 ? "Code   " + PrivateRoom.Group(code) : "Room code    " + code) : message;
             for (int i = 0; i < buttons.Length; i++)
             {
@@ -441,7 +444,7 @@ namespace RetubedCoop
                 }
                 if (i >= FirstRoom && i < RoomBack) { opened = RoomAt(i); gone = false; break; }
                 if (i == Settings || i == SettingsBack) { settingsPage = i == Settings; break; }
-                if (i == AllowClothes) return i;
+                if (i == AllowClothes || i == ForgetClothes) return i;
                 if (i == RoomClose) { opened = null; break; }
                 if (i == RoomJoin) return i;
                 if (Describes && (i == HostFriends || i == HostPublic || i == HostCode || i == Host && net != "INTERNET")) { Describe(i); break; }

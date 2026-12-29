@@ -93,6 +93,19 @@ static partial class Program
             list.Poll(0); other.Poll(0);
             Thread.Sleep(20); room.Poll(60, out _); Thread.Sleep(20);
             list.Poll(80); other.Poll(80);
+            var outfits = new OutfitList();
+            string red = OutfitList.Id(new byte[] { 1, 2, 3 }), blue = OutfitList.Id(new byte[] { 1, 2, 4 });
+            Check(red == OutfitList.Id(new byte[] { 1, 2, 3 }) && red != blue && OutfitList.IsId(red) && OutfitList.Code(red).Length == 9 && OutfitList.Code(red) != OutfitList.Code(blue), "the same pictures have the same outfit ID");
+            Check(!outfits.See(red, "Lion", false, 1) && !outfits.Approves(red) && outfits.See(red, "Li\ton", true, 2) && outfits.Approves(red), "approves new outfits by itself only when asked to");
+            outfits.Set(blue, false, null, 3);
+            Check(!outfits.See(blue, "Lion", true, 4) && !outfits.Approves(blue), "a hidden outfit stays hidden");
+            var again = new OutfitList();
+            again.Read(outfits.Write() + "junk\n");
+            Check(again.Entries.Count == 2 && again.Approves(red) && !again.Approves(blue) && again.Entries[red].From == "Li on", "remembers the outfits");
+            for (int i = 0; i < OutfitList.Most + 5; i++) again.See(OutfitList.Id(new[] { (byte)i, (byte)(i >> 8) }), "", true, 10 + i);
+            Check(again.Entries.Count == OutfitList.Most && again.Entries.ContainsKey(blue) && !again.Approves(red), "forgets the oldest approvals first");
+            again.ForgetApproved();
+            Check(again.Entries.Count == 1, "forgets what was approved");
             Check(list.Rooms.Count == 1 && list.Rooms[0].Compatible && list.Rooms[0].Selector == 12345 &&
                 list.Rooms[0].Players == 2 && list.Rooms[0].Address.Equals(loop.Bind), "listed room");
             Check(other.Rooms.Count == 1 && !other.Rooms[0].Compatible && other.Rooms[0].Selector == 0,

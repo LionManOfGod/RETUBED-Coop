@@ -64,6 +64,51 @@ namespace RetubedCoop
             StashPanel.Capture(chest.position - forward * 1.2f, chest, name + "-back.png");
         }
 
+        private bool stashTried;
+        private System.Collections.IEnumerator StashInTrial(string outfit)
+        {
+            void Need(bool good, string what) { if (!good) throw new InvalidOperationException("Outfit stash: " + what); }
+            var stash = clothesStation.Stash;
+            Need(stash != null, "there is none");
+            Clothes.TrialMany(outfit, 30);
+            stash.TrialOpen = true;
+            System.Collections.IEnumerator Filled() { for (float end = Time.time + 12; !stash.Ready && Time.time < end;) yield return null; Need(stash.Ready, "it does not fill"); yield return new WaitForSeconds(.7f); }
+            yield return Filled();
+            var front = clothesStation.Panel.forward;
+            var middle = stash.Grid.transform;
+            StashPanel.Capture(middle.position - front * 1.3f + Vector3.up * .1f, middle, "outfit-stash.png");
+            StashPanel.Capture(middle.position - front * 3.8f - clothesStation.Panel.right * 1.2f + Vector3.up * .2f, middle, "outfit-stash-far.png");
+            var before = stash.Shown;
+            Need(stash.Pages > 1 && before.Contains(outfit), $"pages={stash.Pages}");
+            stash.Turn(1);
+            yield return Filled();
+            Need(!stash.Shown.Intersect(before).Any(), "the second page shows the same outfits");
+            stash.Turn(-1);
+            yield return Filled();
+            Storable last = null, oldest = null;
+            for (int i = 0; i < OutfitStash.MostOut + 2; i++)
+            {
+                last = stash.Grid.GetStored().First(s => s.GetComponent<OutfitShirt>().Id == outfit);
+                stash.Grid.Remove(last);
+                stash.Grid.onPlayerStoreOrRemove();
+                last.transform.SetParent(null, true);
+                last.transform.position = middle.position - front * (.75f + i % 4 * .3f) + clothesStation.Panel.right * (i / 4 * .35f - .5f);
+                if (i == 0) oldest = last;
+                yield return Filled();
+                Need(OutfitStash.Out <= OutfitStash.MostOut, OutfitStash.Out + " are out");
+            }
+            Need(OutfitStash.Out == OutfitStash.MostOut && !oldest && last && stash.Shown.Contains(outfit), $"out={OutfitStash.Out} oldest={(bool)oldest}");
+            StashPanel.Capture(middle.position - front * 3.2f + Vector3.up * .5f, middle, "outfit-stash-out.png");
+            var slot = player.GetSlotForWearable(GuideShirt.OwnItem);
+            if (slot.Occupied) Destroy(slot.RemoveFromSlot(null).gameObject);
+            yield return null;
+            slot.Store(last, easeIn: false, ignoreTransform: true);
+            yield return new WaitForSeconds(3);
+            Need(Clothes.Wearing == outfit && OutfitStash.Out == OutfitStash.MostOut - 1, $"wearing={Clothes.Wearing} out={OutfitStash.Out}");
+            Debug.Log($"[OwnTrial] PASS host took outfits out of the stash, twelve at the most, and put one on. pages={stash.Pages}");
+            stashTried = true;
+        }
+
         // The template's color where it is see-through would be black, so this fills all of it.
         private static void Paint(string name, Color low, Color high)
         {
@@ -419,7 +464,7 @@ namespace RetubedCoop
                     if (!other.Value.Tailored) return;
                     if (guideShown == 0) { guideShown = 1; guideAt = now + 500; return; }
                     Portrait("custom", other.Value);
-                    Clothes.TogglePlain(other.Key);
+                    Clothes.Toggle(other.Key);
                     guideShown = 0;
                     Step("sees the guest's own clothes");
                     break;
@@ -431,30 +476,58 @@ namespace RetubedCoop
                         {
                             if (plain.Value.Tailored || plain.Value.OutfitName != "Outfit_Handy") throw new InvalidOperationException("The guest is not in the default outfit: " + plain.Value.OutfitName);
                             Portrait("default", plain.Value);
-                            Clothes.TogglePlain(plain.Key);
                             Config.SaveOnConfigSet = false;
                             customClothes.Value = false;
+                            Clothes.Toggle(plain.Key);
                             guideShown = 1;
                             guideAt = now + 1000;
                             return;
                         }
-                        if (guideShown == 1)
+                        string outfit = Clothes.IdOf(plain.Key);
+                        switch (guideShown)
                         {
-                            if (plain.Value.Tailored || plain.Value.OutfitName != "Outfit_Handy") throw new InvalidOperationException("Custom clothes stay: " + plain.Value.OutfitName);
-                            Clothes.TogglePlain(plain.Key);
-                            guideShown = 2;
-                            guideAt = now + 1000;
-                            return;
+                            case 1:
+                                if (!plain.Value.Tailored) throw new InvalidOperationException("An approved outfit does not stay with auto approve off.");
+                                Clothes.ForgetApproved();
+                                break;
+                            case 2:
+                                if (plain.Value.Tailored || !Clothes.IsHidden(plain.Key)) throw new InvalidOperationException("A new outfit shows with auto approve off.");
+                                Debug.Log("[OwnTrial] PASS host keeps approved outfits and hides new ones with auto approve off");
+                                clothesStation.TrialPress(ClothesStation.ShowOutfits);
+                                break;
+                            case 3:
+                                StashPanel.Capture(clothesStation.Panel.position - clothesStation.Panel.forward * 1.5f, clothesStation.Panel, "outfits-new.png");
+                                clothesStation.TrialPress(ClothesStation.FirstRow);
+                                break;
+                            case 4:
+                                if (!plain.Value.Tailored) throw new InvalidOperationException("Approve does nothing.");
+                                clothesStation.TrialPress(ClothesStation.FirstRow + 1);
+                                break;
+                            case 5:
+                                if (!Clothes.IsSaved(outfit)) throw new InvalidOperationException("Get does nothing.");
+                                StashPanel.Capture(clothesStation.Panel.position - clothesStation.Panel.forward * 1.5f, clothesStation.Panel, "outfits-got.png");
+                                StartCoroutine(StashInTrial(outfit));
+                                break;
+                            case 6:
+                                if (!stashTried) { guideAt = now + 500; return; }
+                                break;
+                            case 7:
+                                if (Clothes.OwnId != outfit || Clothes.Own == null) throw new InvalidOperationException("The host does not wear the guest's outfit.");
+                                StashPanel.Capture(clothesStation.Panel.position - clothesStation.Panel.forward * 1.5f, clothesStation.Panel, "outfits-worn.png");
+                                Debug.Log($"[OwnTrial] PASS host got and wears the guest's outfit {OutfitList.Code(outfit)}");
+                                break;
                         }
-                        if (!plain.Value.Tailored) throw new InvalidOperationException("The player who was allowed still has no custom clothes.");
-                        Debug.Log("[OwnTrial] PASS host allowed one player's clothes with auto allow off");
-                        Clothes.TogglePlain(plain.Key);
+                        if (++guideShown < 8) { guideAt = now + 1000; return; }
+                        var cloth = Clothes.TrialCloth();
+                        Debug.Log($"[Clothes] cloth={cloth} here={Clothes.ClothColor}");
+                        if (System.Math.Abs(cloth.r - Clothes.ClothColor.r) > 1 || System.Math.Abs(cloth.b - Clothes.ClothColor.b) > 1) throw new InvalidOperationException("The cloth has another color: " + cloth);
                     }
-                    Step("can turn one player's and everybody's clothes off");
+                    Step("can approve and hide outfits");
                     break;
                 case 14:
                     // The guest leaves first.
-                    if (host ? session.Tracks.Count != 0 : !clothesTried) return;
+                    if (host ? session.Tracks.Count != 0 : !clothesTried || Clothes.OwnId == null || !viewsByPlayer.Values.First().Tailored || Clothes.IdOf(viewsByPlayer.Keys.First()) != Clothes.OwnId) return;
+                    if (!host && guideShown == 0) Debug.Log("[OwnTrial] PASS guest sees the host in the same outfit with the same ID");
                     if (!host && guideShown < 3)
                     {
                         if (guideShown == 1)

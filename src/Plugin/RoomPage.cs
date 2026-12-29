@@ -81,7 +81,7 @@ namespace RetubedCoop
             Set(about, Buttons["join"], detail);
             Set(about, Buttons["close"], detail);
             Set(clothes, Buttons["clothes"], !detail && Offer == null && AutoClothes != null);
-            if (AutoClothes != null) Show(clothes, "Auto allow other players' custom clothes: " + (AutoClothes.Value ? "on" : "off"));
+            if (AutoClothes != null) Show(clothes, "Auto approve custom outfits: " + (AutoClothes.Value ? "on" : "off"));
             Show(about, !detail ? "" : opened.About == "" ? "The host wrote no description." : Plain(opened.About));
             Show(version, detail ? "" : "v" + RoomBrowser.OwnVersion);
             if (Offer != null) { DrawMods(); return; }

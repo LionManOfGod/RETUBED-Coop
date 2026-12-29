@@ -20,7 +20,7 @@ namespace RetubedCoop
 
         private sealed class Row
         {
-            internal TMP_Text Name, Volume, Mute, Clothes, Remove, Friend;
+            internal TMP_Text Name, Volume, Mute, Clothes, Get, Remove, Friend;
             internal GameObject[] Parts;
             internal ulong Id;
         }
@@ -86,7 +86,7 @@ namespace RetubedCoop
             {
                 var row = rows[i] = new Row();
                 float y = 1 - i * 17.5f;
-                var name = Label(text, canvas, "", -14, y + 5, 58, 7, 5, TextAlignmentOptions.Left);
+                var name = Label(text, canvas, "", -24, y + 5, 38, 7, 5, TextAlignmentOptions.Left);
                 row.Name = name;
                 name.enableAutoSizing = true;
                 name.fontSizeMin = 3;
@@ -97,17 +97,29 @@ namespace RetubedCoop
                 row.Volume = Label(text, canvas, "", -24, y - 3.5f, 17, 9, 5, TextAlignmentOptions.Center);
                 var more = Press(button, canvas, "more" + i, -10, y - 3.5f, 10, 9, () => session.StepVoiceVolume(row.Id, 1));
                 more.text = "+";
-                row.Mute = Press(button, canvas, "mute" + i, 30, y - 3.5f, 28, 9, () => session.ToggleVoiceMute(row.Id));
-                row.Clothes = Press(button, canvas, "clothes" + i, 30, y + 5, 28, 7, () => Clothes.TogglePlain(row.Id));
-                row.Clothes.fontSize = 3.8f;
+                row.Mute = Press(button, canvas, "mute" + i, 22.5f, y - 3.5f, 13, 9, () => session.ToggleVoiceMute(row.Id));
+                row.Mute.fontSize = 3.6f;
+                row.Clothes = Press(button, canvas, "clothes" + i, 33, y + 5, 22, 7, () => Clothes.Toggle(row.Id));
+                row.Clothes.fontSize = 3.4f;
+                row.Get = Press(button, canvas, "get" + i, 8.5f, y + 5, 24, 7, () => TakeOutfit(row.Id));
+                row.Get.fontSize = 3.6f;
                 row.Friend = Press(button, canvas, "friend" + i, 5.5f, y - 3.5f, 18, 9, () => Friendship.Toggle(session, row.Id));
                 row.Friend.fontSize = 3.6f;
-                row.Remove = Press(button, canvas, "remove" + i, 5, y + 5, 18, 7, () => { if (EpicNet.Hosting) EpicNet.Remove(session.RouteOf(row.Id)); else session.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Remove, (uint)row.Id, (uint)(row.Id >> 32))); });
-                row.Remove.fontSize = 3.8f;
+                row.Remove = Press(button, canvas, "remove" + i, 37, y - 3.5f, 14, 9, () => { if (EpicNet.Hosting) EpicNet.Remove(session.RouteOf(row.Id)); else session.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Remove, (uint)row.Id, (uint)(row.Id >> 32))); });
+                row.Remove.fontSize = 3.6f;
                 row.Remove.text = "Remove";
-                row.Parts = new[] { name.gameObject, Buttons["clothes" + i].gameObject, Buttons["less" + i].gameObject, row.Volume.gameObject,
+                row.Parts = new[] { name.gameObject, Buttons["less" + i].gameObject, row.Volume.gameObject,
                     Buttons["more" + i].gameObject, Buttons["mute" + i].gameObject };
             }
+        }
+
+        // The first press keeps their outfit, the second puts it on.
+        private static void TakeOutfit(ulong id)
+        {
+            string outfit = Clothes.IdOf(id);
+            if (outfit == null || outfit == Clothes.OwnId) return;
+            if (Clothes.IsSaved(outfit)) Clothes.Wear(outfit);
+            else Clothes.Get(id);
         }
 
         // Two presses, so that nobody leaves by accident.
@@ -143,7 +155,7 @@ namespace RetubedCoop
             Show(source, device.Value == "" ? "Windows default microphone" : device.Value);
             Show(gear, printGear.Value ? "Outfit on rigs, packs: on" : "Outfit on rigs, packs: off");
             Show(figure, body.Value ? "See own body: on" : "See own body: off");
-            Show(clothes, custom.Value ? "Auto allow clothes: on" : "Auto allow clothes: off");
+            Show(clothes, custom.Value ? "Auto approve outfits: on" : "Auto approve outfits: off");
             Show(names, tags.Value ? "Name tags: on" : "Name tags: off");
             Show(note, sure ? leaveText() : voice == null ? "Voice chat is not working. Join again to retry." : voice.Broken ? "Microphone not working. Try another." : voice.Sending ? "<color=#5CF08A>They can hear you</color>" :
                 mode == MicMode.Off ? "Nobody can hear you" : voice.DeviceMissing ? "Not connected. Using the Windows default." : "Not sending");
@@ -172,11 +184,17 @@ namespace RetubedCoop
                 bool host = EpicNet.Hosting ? id != session.LeaderId : session.MayPull && !session.Server && EpicNet.LobbyId != null && id != session.HostId;
                 var kick = Buttons["remove" + (count - 1)].gameObject;
                 if (kick.activeSelf != host) kick.SetActive(host);
-                float width = host ? 38 : 58;
-                if (row.Name.rectTransform.sizeDelta.x != width) Place(row.Name.transform, row.Name.transform.parent, host ? -24 : -14, 6 - (count - 1) * 17.5f, width, 7);
-                Show(row.Clothes, !custom.Value ? Clothes.IsHidden(id) ? "Allow clothes" : "Clothes allowed" : Clothes.IsPlain(id) ? "Default outfit" : "Own outfit");
+                string outfit = Clothes.IdOf(id);
+                foreach (string key in new[] { "clothes", "get" })
+                {
+                    var part = Buttons[key + (count - 1)].gameObject;
+                    if (part.activeSelf != (outfit != null)) part.SetActive(outfit != null);
+                }
+                if (outfit == null) continue;
+                Show(row.Clothes, Clothes.IsHidden(id) ? "Outfit: hidden" : "Outfit: shown");
+                Show(row.Get, Clothes.OwnId == outfit ? "You wear it" : Clothes.IsSaved(outfit) ? "Wear outfit" : "Get outfit");
             }
-            for (int i = count; i < Rows; i++) { Buttons["remove" + i].gameObject.SetActive(false); Buttons["friend" + i].gameObject.SetActive(false); }
+            for (int i = count; i < Rows; i++) foreach (string key in new[] { "remove", "friend", "clothes", "get" }) Buttons[key + i].gameObject.SetActive(false);
             for (int i = 0; i < Rows; i++)
                 foreach (var part in rows[i].Parts)
                     if (part.activeSelf != i < count) part.SetActive(i < count);

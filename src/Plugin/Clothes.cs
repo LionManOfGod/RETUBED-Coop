@@ -11,12 +11,14 @@ namespace RetubedCoop
     // Clothes that players make themselves: pictures in a folder for the front and back of a
     // shirt, for a chest rig and for a backpack. They travel to the other players as one picture:
     // the shirt's halves on top, then rig and pack, each as colors and as what is see-through.
-    internal static class Clothes
+    internal static partial class Clothes
     {
         internal sealed class Look
         {
             internal Material Shirt;
             internal Texture2D Rig, Pack;
+            internal string Id;
+            internal byte[] Data;
         }
 
         internal const int Side = 768, Tall = 684, Patch = 384, High = Tall + Patch;
@@ -24,10 +26,8 @@ namespace RetubedCoop
         private const float Low = .858f, Top = 1.322f;
         private static readonly string[] kinds = { ".png", ".jpg", ".jpeg" };
         private static readonly Dictionary<ulong, Look> others = new Dictionary<ulong, Look>();
-        // Players whom this player treats otherwise than the setting says.
-        private static readonly HashSet<ulong> picked = new HashSet<ulong>();
         private static PoseSession session;
-        private static string seen = "";
+        private static string seen = "", folderSeen;
         private static float nextLook;
         private static byte[] picture;
 
@@ -38,20 +38,10 @@ namespace RetubedCoop
         internal static readonly bool[] Found = new bool[2];
         internal static string Problem { get; private set; }
         internal static int OwnVersion { get; private set; }
-        // On: everybody's own clothes show until this player hides them, one by one. Off: they are hidden until this player allows them.
-        private static bool auto = true;
-        internal static bool Auto { get => auto; set { if (auto != value) picked.Clear(); auto = value; } }
-        // The default outfit instead of whatever they wear.
-        internal static bool IsPlain(ulong id) => auto && picked.Contains(id);
-        // Their game clothes, without the pictures.
-        internal static bool IsHidden(ulong id) => !auto && !picked.Contains(id);
-        internal static void TogglePlain(ulong id) { if (!picked.Add(id)) picked.Remove(id); }
-        internal static bool Has(ulong id) => others.ContainsKey(id);
-        internal static Look For(ulong id) => !IsPlain(id) && !IsHidden(id) && others.TryGetValue(id, out var shirt) ? shirt : null;
-
         internal static void Open(string folder)
         {
             Folder = folder;
+            OpenOutfits(Path.Combine(Path.GetDirectoryName(folder), "Outfits"));
             try
             {
                 Directory.CreateDirectory(folder);
@@ -72,7 +62,6 @@ namespace RetubedCoop
                 if (session != null) session.ShirtChanged -= Changed;
                 foreach (var shirt in others.Values) Discard(shirt);
                 others.Clear();
-                // Whom this player hid stays hidden: a level or the way back to the Hub can be a new session.
                 session = current;
                 if (session != null)
                 {
@@ -80,29 +69,44 @@ namespace RetubedCoop
                     session.SetShirt(picture);
                 }
             }
-            if (Folder == null || !GuideShirt.Item || Time.unscaledTime < nextLook) return;
+            if (Folder == null || !GuideShirt.Item) return;
+            SeeWorn();
+            if (Time.unscaledTime < nextLook) return;
             nextLook = Time.unscaledTime + 2;
             var paths = new[] { "front", "back", "rig", "backpack" }.Select(Find).ToArray();
-            string now = string.Join("|", paths.Select(Stamp));
+            string files = string.Join("|", paths.Select(Stamp));
+            bool news = files != folderSeen;
+            folderSeen = files;
+            string now = files + "|" + Wearing;
             if (now == seen) return;
             try
             {
-                byte[] made = paths.All(p => p == null) ? null : Join(paths);
+                if (news)
+                {
+                    mine = paths.All(p => p == null) ? null : Join(paths);
+                    MineId = mine == null ? null : OutfitList.Id(mine);
+                }
+                byte[] made = Wearing != null ? Stored(Wearing) : mine;
                 var shirt = made == null ? null : Make(made);
                 Discard(Own);
                 Own = shirt;
+                OwnId = shirt?.Id;
+                // Somebody else with the same pictures needs no approval.
+                if (OwnId != null && List.See(OwnId, null, true, DateTime.UtcNow.Ticks)) Keep();
                 if (Preview) Object.Destroy(Preview);
-                Preview = made == null ? null : Unpack(made);
+                Preview = mine == null ? null : Unpack(mine);
+                var worn = Wearing == null || made == null ? Preview : Unpack(made);
                 for (int i = 0; i < 2; i++) Found[i] = paths[i] != null;
                 Problem = null;
-                GuideShirt.ShowOwn(shirt?.Shirt, Preview);
+                GuideShirt.ShowOwn(shirt?.Shirt, worn);
+                if (worn && worn != Preview) Object.Destroy(worn);
                 OwnVersion++;
                 picture = made;
                 session?.SetShirt(made);
-                Debug.Log(made == null ? "[Clothes] No clothes of your own." : $"[Clothes] Your own clothes are on, {made.Length / 1024} KB.");
+                Debug.Log(made == null ? "[Clothes] No clothes of your own." : $"[Clothes] Your own clothes are on, {made.Length / 1024} KB, outfit {OutfitList.Code(OwnId)}.");
             }
             // A picture that is still being saved gets another try when it changes.
-            catch (Exception error) { Problem = error.Message; Debug.LogWarning("[Clothes] Cannot use your shirt pictures: " + error.Message); }
+            catch (Exception error) { Problem = error.Message; if (Wearing != null) Wear(null); Debug.LogWarning("[Clothes] Cannot use your shirt pictures: " + error.Message); }
             seen = now;
         }
 
@@ -123,8 +127,8 @@ namespace RetubedCoop
             if (data == null) return;
             try
             {
-                others[id] = Make(data);
-                Debug.Log($"[Clothes] Got another player's clothes, {data.Length / 1024} KB.");
+                See(id, others[id] = Make(data));
+                Debug.Log($"[Clothes] Got another player's clothes, {data.Length / 1024} KB, outfit {OutfitList.Code(others[id].Id)}, {(IsHidden(id) ? "hidden" : "approved")}.");
             }
             catch (Exception error) { Debug.LogWarning("[Clothes] Cannot use another player's clothes: " + error.Message); }
         }
@@ -193,49 +197,38 @@ namespace RetubedCoop
         {
             // Without pictures of their own, the rig gets the shirt's front and the pack its back.
             paths = new[] { paths[0], paths[1], paths[2] ?? paths[0], paths[3] ?? paths[1] };
-            var target = RenderTexture.GetTemporary(Side * 2, High, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            var small = RenderTexture.GetTemporary(Patch, Patch, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            var before = RenderTexture.active;
-            var ink = GuideShirt.Ink();
-            var copy = GuideShirt.Copier();
-            var result = new Texture2D(Side * 2, High, TextureFormat.RGB24, false);
-            var part = new Texture2D(Patch, Patch, TextureFormat.RGBA32, false);
-            GL.PushMatrix();
+            int wide = Side * 2;
+            var dots = new Color32[wide * High];
+            for (int i = 0; i < dots.Length; i++) dots[i] = i < wide * Patch ? new Color32(0, 0, 0, 255) : ClothColor;
+            for (int i = 0; i < 4; i++)
+            {
+                if (paths[i] == null) continue;
+                var art = Load(paths[i]);
+                try
+                {
+                    if (i < 2) Stamp(dots, wide, i * Side, Patch, Side, Tall, art, null);
+                    else
+                    {
+                        var colors = new Color32[Patch * Patch];
+                        var clear = new Color32[Patch * Patch];
+                        for (int p = 0; p < colors.Length; p++) colors[p] = clear[p] = new Color32(0, 0, 0, 255);
+                        Stamp(colors, Patch, 0, 0, Patch, Patch, art, clear);
+                        for (int y = 0; y < Patch; y++)
+                        {
+                            Array.Copy(colors, y * Patch, dots, y * wide + (i - 2) * 2 * Patch, Patch);
+                            Array.Copy(clear, y * Patch, dots, y * wide + ((i - 2) * 2 + 1) * Patch, Patch);
+                        }
+                    }
+                }
+                finally { Object.Destroy(art); }
+            }
+            byte which = (byte)((paths[0] ?? paths[1]) != null ? 1 : 0);
+            if (paths[2] != null) which |= 2;
+            if (paths[3] != null) which |= 4;
+            var result = new Texture2D(wide, High, TextureFormat.RGB24, false);
             try
             {
-                GL.LoadOrtho();
-                Graphics.SetRenderTarget(target);
-                // Black cloth shows where a picture is see-through.
-                GL.Clear(false, true, GuideShirt.Cloth);
-                for (int i = 0; i < 2; i++)
-                {
-                    if (paths[i] == null) continue;
-                    var art = Load(paths[i]);
-                    GuideShirt.Draw(ink, art, Fit(art, new Rect(i * .5f, Patch / (float)High, .5f, Tall / (float)High), Side / (float)Tall));
-                    Object.Destroy(art);
-                }
-                result.ReadPixels(new Rect(0, 0, Side * 2, High), 0, 0);
-                for (int i = 2; i < 4; i++)
-                {
-                    var colors = new Color32[Patch * Patch];
-                    var clear = new Color32[Patch * Patch];
-                    if (paths[i] != null)
-                    {
-                        var art = Load(paths[i]);
-                        Graphics.SetRenderTarget(small);
-                        GL.Clear(false, true, Color.clear);
-                        GuideShirt.Draw(copy, art, Fit(art, new Rect(0, 0, 1, 1), 1));
-                        part.ReadPixels(new Rect(0, 0, Patch, Patch), 0, 0);
-                        colors = part.GetPixels32();
-                        for (int p = 0; p < colors.Length; p++) clear[p] = new Color32(colors[p].a, colors[p].a, colors[p].a, 255);
-                        Object.Destroy(art);
-                    }
-                    result.SetPixels32((i - 2) * 2 * Patch, 0, Patch, Patch, colors);
-                    result.SetPixels32(((i - 2) * 2 + 1) * Patch, 0, Patch, Patch, clear);
-                }
-                byte which = (byte)((paths[0] ?? paths[1]) != null ? 1 : 0);
-                if (paths[2] != null) which |= 2;
-                if (paths[3] != null) which |= 4;
+                result.SetPixels32(dots);
                 for (int quality = 88; quality > 5; quality -= 12)
                 {
                     byte[] data = result.EncodeToJPG(quality);
@@ -243,17 +236,7 @@ namespace RetubedCoop
                 }
                 throw new InvalidDataException("the pictures have too much detail to send");
             }
-            finally
-            {
-                GL.PopMatrix();
-                RenderTexture.active = before;
-                RenderTexture.ReleaseTemporary(target);
-                RenderTexture.ReleaseTemporary(small);
-                Object.Destroy(result);
-                Object.Destroy(part);
-                Object.Destroy(ink);
-                Object.Destroy(copy);
-            }
+            finally { Object.Destroy(result); }
         }
 
         // Pictures come from other computers, so only this exact size gets unpacked.
@@ -289,8 +272,12 @@ namespace RetubedCoop
             var art = Unpack(data);
             try
             {
+                string id = OutfitList.Id(data);
+                Shrink(art, id);
                 return new Look
                 {
+                    Id = id,
+                    Data = data,
                     Shirt = (data[0] & 1) != 0 ? GuideShirt.Tailor(art) : null,
                     Rig = (data[0] & 2) != 0 ? Cut(art, 0) : null,
                     Pack = (data[0] & 4) != 0 ? Cut(art, 1) : null

@@ -65,6 +65,7 @@ namespace RetubedCoop
             item && lent.TryGetValue(item, out var loan) && session.Lent(loan.Id, out uint id) == LoanState.Placed ? id : 0;
         // A host that says somebody kept everything, though nobody did.
         internal static bool TrialLies;
+        internal bool Away(Interactable item) => item && lent.ContainsKey(item);
         internal bool TrialAway(Interactable item) => item && lent.ContainsKey(item);
         internal void TrialSteal()
         {
@@ -164,7 +165,7 @@ namespace RetubedCoop
         private bool Offerable(Interactable item) =>
             !declined.Contains(item) && item.gameObject.activeInHierarchy && item.throwable && item.throwable.Storable &&
             !item.throwable.Storable.IsInStorage && item.TryGetComponent<SerializableObjectRoot>(out _) &&
-            !item.GetComponent<DoNotAutoStore>() && !SharedItems.Holds(item) && !SharedItems.LiveGrenade(item) &&
+            (!item.GetComponent<DoNotAutoStore>() || OutfitStash.IsOut(item)) && !SharedItems.Holds(item) && !SharedItems.LiveGrenade(item) &&
             !(item.TryGetComponent<StoreBox>(out var box) && box.Purchasable && !box.Purchased);
 
         // Something lying on a Hub machine is being sold or scanned there.

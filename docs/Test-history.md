@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.50.0, protocol 108.1 (2026-12-29)
+
+- Outfits have an ID: the SHA-256 of the pictures as they are sent. They are drawn with whole numbers on the processor, so the same files should give the same ID on every PC. Only tried on one PC.
+- Two desktop games, headset at 1.83 m. The guest created an outfit from two pictures: the shirt came onto the table and the outfit into the stash, and creating it again added nothing. The host kept an approved outfit with auto approve off, saw a new one hidden, approved it, got it, took it out of the stash 14 times (12 stayed out), put it on, and the guest saw it with the same ID. The script reported a missing line because that line had been renamed; every check in the game passed.
+- The Hub's settings page (94 s) and the wrist menu (157 s) passed.
+- Not tried: how a shirt that lies on the floor looks to other players, a real headset, and two PCs with different graphics cards.
+
 ## 0.49.6, protocol 108.1 (2026-12-29)
 
 - "Show custom clothes" became "Auto allow custom clothes" (the same setting). Off hides other players' pictures until this player allows them one by one. It never hides one's own.

@@ -135,11 +135,11 @@ When two versions cannot, the room list says so, and both PCs need the newest on
 corner of the multiplayer screen. Hosts before 0.49.4 do not send theirs.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.49.6 uses network protocol 108.
+Version 0.50.0 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.49.6. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.50.0. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -194,17 +194,23 @@ These came with versions 0.8.0 to 0.49.6. They still need checking on two headse
 - **Wounds** — Everybody sees the same holes, dents, cuts and mustard on enemies, also who joins later.
 - **Your own clothes** — Put `front.png` and `back.png` in `BepInEx/config/RETUBED Co-op/My clothes`
   and your shirt shows them to everybody, and to you in a mirror. The folder has templates to draw
-  on and a short guide. A screen right of the Hub's mirror explains it, opens the folder and hands out
-  your shirt. Changes show within seconds. The pictures also go on your chest rig and
-  backpack. Optional `rig.png` and `backpack.png` replace them there.
+  on and a short guide. A screen right of the Hub's mirror explains it and opens the folder. Press **Create outfit** there:
+  the shirt comes onto the table, and the outfit goes into your outfit stash. Change the pictures and press it again to add
+  another. The same pictures are only added once. The pictures also go on your chest rig and backpack. Optional
+  `rig.png` and `backpack.png` replace them there.
+- **Outfit stash** — Right of that screen stands a stash with the outfits you created or got from other players. Take one out and
+  put it on. It stays in the stash too. You can have twelve out at a time. Take out one more, and the oldest one goes.
 - **Name tags** — Teammates have their name in green near the top of their head. Turn it off in the
   options or on the wrist menu's **Co-op** tab.
 - **Going prone** — Get low and your body lies down. Roll on your side or back to reach your gear.
-- **Other people's clothes** — Everybody's own clothes show from the start, also those of strangers in
-  public rooms. **Auto allow custom clothes** changes that: when it is off, you allow each player yourself. It is on the
-  wrist menu's **Co-op** tab, under **Settings** on the multiplayer screen in the Hub, and in the options. On the **Co-op** tab
-  you can also put one player in the default outfit, or stop outfits from showing on rigs and backpacks. It only
-  changes what you see, never your own clothes.
+- **Other people's outfits** — Every outfit with its own pictures has an ID, such as `K7QF-2M9D`, made from the
+  pictures. The same pictures give everybody the same ID, so you approve or hide an outfit once, whoever wears it.
+  **Auto approve custom outfits** is on from the start and approves each new outfit when you see it. Turn it off, and new
+  outfits stay hidden until you approve them. Outfits you approved earlier keep showing. The switch is on the
+  wrist menu's **Co-op** tab, under **Settings** on the multiplayer screen in the Hub, beside the mirror and in the options.
+- **The outfit list** — **Outfits** on the screen right of the Hub's mirror shows the outfits in your room and those you
+  saved, approved or hid. You can approve, hide or delete each one. **Get** saves a copy of another player's outfit and
+  **Wear** puts it on. **Take off** brings your own pictures back. The wrist menu's **Co-op** tab has the same for each player.
 - **Blueprints** — A blueprint that anybody uploads goes into everybody's save. **Share my blueprints**
   beside the upload button gives the others all the blueprints you have.
 - **Wounds** — Hits leave damage marks on a teammate's body. A guest also sees them on the

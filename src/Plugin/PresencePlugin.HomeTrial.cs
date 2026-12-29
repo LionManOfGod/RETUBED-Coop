@@ -177,6 +177,7 @@ namespace RetubedCoop
         private IEnumerator HomeGuest()
         {
             yield return HomeFall("host");
+            yield return Until(() => session != null && session.Tracks.Keys.Any(Clothes.Has), "the host's outfit does not come", 20);
             yield return HomeLeave("wrist-hub.png");
             RaidPass("left the room in the Hub from the wrist menu");
             Tell("left");
@@ -212,6 +213,7 @@ namespace RetubedCoop
 
         private IEnumerator HomeHost()
         {
+            Paint("front", Color.blue, Color.yellow);
             yield return HomeFall(HomeOther);
             yield return Await("guest", "left");
             yield return Until(() => session.Tracks.Count == 0, "the guest is still there");

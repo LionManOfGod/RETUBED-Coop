@@ -53,7 +53,7 @@ namespace RetubedCoop
             HeavyHands.On = Config.Bind("Knockback", "Heavy punches on enemies", false, "Your hands and blunt weapons push enemies back and hurt them more the harder you hit. A hard blow knocks them down. In a room the host's setting counts.");
             HeavyHands.Start(new HarmonyLib.Harmony("lionmanofgod.coop.heavyhands"));
             printGear = Config.Bind("Looks", "Use outfit on rigs and backpacks", true, "Prints the pictures of a player's outfit on their chest rig and backpack too. Only you see the difference. The Co-op page of the wrist menu changes this too.");
-            customClothes = Config.Bind("Looks", "Show custom clothes", true, "Auto allow: shows the pictures that other players put on their own clothes as soon as they join. Off hides them until you allow a player. The Co-op page of the wrist menu and the multiplayer screen in the Hub change this too.");
+            customClothes = Config.Bind("Looks", "Show custom clothes", true, "Auto approve: outfits with pictures that other players made are approved as soon as you see them. Off keeps new ones hidden until you approve them. The Co-op page of the wrist menu and the multiplayer screen in the Hub change this too.");
             raidBots = Config.Bind("Raid", "Bots", true, "When you host a raid, squads of bots start where no player does. The multiplayer screen in the Hub changes this too.");
             GunSound.Start(new HarmonyLib.Harmony("lionmanofgod.coop.gunsound"));
             RunSquads.Bind(Config);
@@ -89,7 +89,7 @@ namespace RetubedCoop
             OwnFigure.Start();
             // The old name was saved as off in everybody's settings.
             friendlyMelee = Config.Bind("Knockback", "Players hurt each other in melee", true, "The other players' punches, blades and blows with a gun hurt you.");
-            OptionsPage.Open(microphone, ("Remove echo and noise", ProximityVoice.Cleaning), ("Best PC runs the room", bestHost), ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Heavy punches on enemies", HeavyHands.On), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Auto allow custom clothes", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure), ("Better guns at the exits", LevelExtras.Guns), ("Shopkeepers always in their levels", LevelExtras.Keepers), ("Doors can be shot down", LevelExtras.Doors));
+            OptionsPage.Open(microphone, ("Remove echo and noise", ProximityVoice.Cleaning), ("Best PC runs the room", bestHost), ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Heavy punches on enemies", HeavyHands.On), ("Comfort vignette", comfort), ("Use outfit on rigs and backpacks", printGear), ("Auto approve custom outfits", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure), ("Better guns at the exits", LevelExtras.Guns), ("Shopkeepers always in their levels", LevelExtras.Keepers), ("Doors can be shot down", LevelExtras.Doors));
             PlayerView.Tags = nameTags.Value;
             nameTags.SettingChanged += (sender, change) => PlayerView.Tags = nameTags.Value;
             Clothes.Auto = customClothes.Value;
