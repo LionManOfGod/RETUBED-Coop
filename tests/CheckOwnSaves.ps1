@@ -286,6 +286,7 @@ foreach ($run in $runs) {
         $wanted = if ($run.Role -eq 'host') { 'turned away somebody','keeps the friend, Trial Guest' } else { 'had to leave: Only friends','may stay' }
         $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
     }
+    elseif ($Epic -and $Raid) { $wanted = @($wanted) + $(if ($run.Role -eq 'host') { 'PASS host opened a public room on Epic' } else { "PASS $($run.Role) reads the description over Epic","PASS $($run.Role) joined over Epic" }) }
     elseif ($Epic -and !$Travel -and !$Late) {
         $wanted = if ($run.Role -eq 'guest') { 'guest joined with the code','guest left','guest sees the room with 1 of 4, In the Hub','guest joined from the list','guest was removed: The host removed you' }
             else { 'host opened a private room on Epic','host met the guest who had the code','host opened a public room','host removed the stranger','host stays alone in the room' }

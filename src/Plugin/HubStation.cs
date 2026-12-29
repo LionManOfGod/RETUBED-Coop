@@ -290,7 +290,7 @@ namespace RetubedCoop
             // Measured from its own place at the bottom. In a room there are no other buttons, so it gets the middle.
             trust.rectTransform.anchoredPosition = new Vector2(0, online ? 234 : 0);
             trust.rectTransform.sizeDelta = new Vector2(430, online ? 200 : 56);
-            trust.text = online ? RoomNote : friendPage ? "Friends can join your friends rooms and use what you allow friends to use. Both add each other." : hostPage ? "In public, voices and pictures start off. You can remove players." : "Only play with people you trust. Very large rewards from a host ask you first.";
+            trust.text = online ? RoomNote : friendPage ? "Friends can join your friends rooms and use what you allow friends to use. Both add each other." : hostPage ? "Everybody can talk in public. You can mute or remove players." : "Only play with people you trust. Very large rewards from a host ask you first.";
             header.text = detail ? opened.Name : Describing ? "DESCRIPTION" : friendPage && !namePage ? "FRIENDS" : namePage ? codeTyping ? "FRIEND CODE" : "YOUR NAME" : networkPage ? "NETWORK" : hostPage ? "HOST A ROOM" : roomPage ? "OPEN ROOMS   /   " + net : "MULTIPLAYER   /   " + net;
             bool both = HasInternet;
             Move(OpenTail, both ? -111 : 0, both ? -53 : 50, both ? 212 : 434);

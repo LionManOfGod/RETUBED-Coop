@@ -2,12 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.49.5, protocol 108.1 (2026-12-29)
+
+- The note on the hosting page said that voices start off in public rooms. They start on, since 0.30.0. Only the text changed. Not run in the game.
+
 ## 0.49.4, protocol 108.1 (2026-12-29)
 
 - Room descriptions, the versions in the room list, and a page for each room. The answer to a room list query grew from 20 bytes to 24 and the text, only for PCs that ask for it.
 - Two desktop games over the room list, headset at 1.83 m: the host types a description, the guest reads it, a room of another version cannot be joined, the X goes back, and the guest joins twice. The wrist menu's list passed the same steps (157 s).
 - A guest on the released 0.49.3 joined a host on 0.49.4. That build showed versions but had no descriptions yet.
-- Not run: descriptions and versions over Epic, and the server window's new line.
+- After the release, `-Epic -Raid trioraid` passed in 257 s, headset at 1.83 m: three games on one PC over Epic's relay. Both guests found the public room in the list, read its description and version and joined. In the raid one died and opened the Hub after 25 s, one got out early, the host left last, and all three met again in about 9 s. Rooms of a trial are hidden from players. No change for players.
+- Not run: three separate PCs, and the server window's new line.
 
 ## 0.49.3, protocol 108.1 (2026-12-29)
 

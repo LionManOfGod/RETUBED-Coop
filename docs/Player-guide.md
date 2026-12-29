@@ -135,11 +135,11 @@ When two versions cannot, the room list says so, and both PCs need the newest on
 corner of the multiplayer screen. Hosts before 0.49.4 do not send theirs.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.49.4 uses network protocol 108.
+Version 0.49.5 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.49.4. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.49.5. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -270,7 +270,7 @@ and connected, and LAN otherwise. **Network** changes it, and your choice is rem
   **Private** gives a 12-digit code. Then you can write a description of up to 160 characters, or just press **Host**. It is kept for next time.
   **Join** opens the server browser, with the players, what they are doing, the host's version of this mod and the start of the description. Touch a room to
   read all of it, then **Join**, or **X** to go back. **Code** there joins a private room.
-  In a public room the voices of others start off. Turn them on per player on the wrist menu's
+  In a public room everybody can talk from the start. Mute a player or change their volume on the wrist menu's
   Co-op tab, where the host can also remove a player.
 
   The game has to reach Epic Online Services over HTTPS (port 443). Two PCs connect to each other directly when they can. When
@@ -316,7 +316,7 @@ still inside takes over: after a loading screen everybody inside goes on at the 
 - **PvE** — Your room is one squad against bots. Without a room, the lever opens one.
 - **PvP online** — The lever looks for other players over the internet for 30 to 180 seconds. Bots take the places that
   nobody fills. If you host an internet room, everybody in it stays one squad. Pull the lever again to cancel. Strangers
-  start muted, and leave when the raid ends.
+  can talk to you from the start, and leave when the raid ends.
   When two rooms of friends find each other, the smaller one moves to the other for that raid as one squad, then goes back
   to a room of its own.
 - **PvP in your room** — The players in your room fight each other, in pairs or each alone, with or without bots.

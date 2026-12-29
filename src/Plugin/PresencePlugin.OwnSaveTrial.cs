@@ -141,6 +141,7 @@ namespace RetubedCoop
         {
             if (station.Describing) { if (now < ownAt) return -1; ownAt = now + 60; return TrialDescribe(); }
             if (LateTrial) return LatePress(now);
+            if (EpicTrial && raidTrial != null) return EpicTrioPress(now);
             if (EpicTrial) return station.Opened != null ? HubStation.RoomJoin : EpicPress(now);
             if (session != null && ownTrial == "guest" && arrived && privateRoom != null && !roomShown) { roomShown = true; Photo("in-room.png"); }
             if (homeLeft || ServerTrial && ownTrial == "host") return -1;
@@ -220,7 +221,7 @@ namespace RetubedCoop
         private void UpdateOwnTrial(long now)
         {
             if (MatchTrial) { UpdateMatchTrial(now); return; }
-            if (EpicTrial && !EpicRun) { UpdateLevers(now); return; }
+            if (EpicTrial && !EpicRun && raidTrial == null) { UpdateLevers(now); return; }
             if (raidTrial != null && ownTrial != null) { if (session != null) UpdateRaidTrial(now); return; }
             if (LateTrial) { if (session != null) UpdateLateTrial(now); return; }
             if (AloneTrial && session != null) { UpdateAloneTrial(now); return; }

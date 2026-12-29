@@ -313,7 +313,7 @@ namespace RetubedCoop
                 owner = me;
                 socket = new SocketId { SocketName = wire };
                 Hide(listed);
-                var values = new Dictionary<string, AttributeDataValue> { ["code"] = Lookup.ToString(), ["build"] = build.ToString(), ["version"] = RoomBrowser.OwnVersion, ["wire"] = wire, ["open"] = ownOpen = strangers ? MatchOpen : listed ? "1" : friends != null ? "2" : "0" };
+                var values = new Dictionary<string, AttributeDataValue> { ["code"] = Lookup.ToString(), ["build"] = build.ToString(), ["version"] = RoomBrowser.OwnVersion, ["wire"] = wire, ["open"] = ownOpen = strangers ? MatchOpen : listed ? ListOpen : friends != null ? "2" : "0" };
                 if (RoomAbout.Clean(RoomBrowser.OwnAbout) is var about && about != "") values["about"] = about;
                 if (friends != null) values["friend"] = friends;
                 if (listed || friends != null)
@@ -353,10 +353,12 @@ namespace RetubedCoop
         // Rooms that wait for a raid are found by their own word, so the room list never shows them.
         private static readonly string MatchOpen = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EPIC") == null ? "3" : "3trial";
         private static string ownOpen = "0";
+        // Players do not see the rooms of a trial.
+        private static readonly string ListOpen = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_EPIC") == null ? "1" : "1trial";
         private static bool looking;
         internal static string LobbyId => lobby;
         // The button that makes a room like this one.
-        internal static int OwnKind => ownOpen == "1" ? HubStation.HostPublic : ownOpen == "2" ? HubStation.HostFriends : HubStation.HostCode;
+        internal static int OwnKind => ownOpen == ListOpen ? HubStation.HostPublic : ownOpen == "2" ? HubStation.HostFriends : HubStation.HostCode;
         private static string OwnTitle => name;
 
         internal static void FindMatches(uint build)
@@ -459,7 +461,7 @@ namespace RetubedCoop
             return (new RoomBrowser.Room
             {
                 Address = AddressOf(info.Value.LobbyOwnerUserId), Lobby = info.Value.LobbyId, Name = title == "" ? "A player's room" : PlayerName.Clean(Text("place")).StartsWith("Server") ? title : title + "'s room",
-                Place = PlayerName.Clean(Text("place")), Version = RoomBrowser.Clean(Text("version")), About = RoomAbout.Clean(Text("about")), Selector = selector, Open = Text("open") == "1", Modded = Text("mods") == "1", Friend = Text("open") == "2" && Friendship.Hosts(Text("friend")), Players = Math.Max(1, Math.Min(Members, here)), Compatible = theirs == build, Theirs = theirs, Other = theirs == build ? null : RoomBrowser.Differs(build, theirs, false)
+                Place = PlayerName.Clean(Text("place")), Version = RoomBrowser.Clean(Text("version")), About = RoomAbout.Clean(Text("about")), Selector = selector, Open = Text("open") == ListOpen, Modded = Text("mods") == "1", Friend = Text("open") == "2" && Friendship.Hosts(Text("friend")), Players = Math.Max(1, Math.Min(Members, here)), Compatible = theirs == build, Theirs = theirs, Other = theirs == build ? null : RoomBrowser.Differs(build, theirs, false)
             }, wire);
         }
 
@@ -467,7 +469,7 @@ namespace RetubedCoop
         {
             if (Searching || SignIn != Step.Ready) return;
             Searching = true;
-            Query("open", "1", build, 100, (found, first) => Query("open", "2", build, 200, (private_, second) =>
+            Query("open", ListOpen, build, 100, (found, first) => Query("open", "2", build, 200, (private_, second) =>
             {
                 Searching = false;
                 var result = first != Result.Success ? first : second;

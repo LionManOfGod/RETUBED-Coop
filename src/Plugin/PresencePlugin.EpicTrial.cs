@@ -56,6 +56,40 @@ namespace RetubedCoop
 
         private void EpicPhoto(string name) => ShareCapture(station.Panel, name, 1.15f);
 
+        // Three games meet in a public room on Epic, found in the list. The raid trial goes on from there.
+        private int EpicTrioPress(long now)
+        {
+            if (trioStarted || !internet || session?.CampaignSeed.HasValue == true) return -1;
+            bool hosts = EpicRole.EndsWith("host");
+            if (epicAt == 0) { epicAt = now; Config.SaveOnConfigSet = false; playerName.Value = hosts ? "Trial Host" : EpicRole.StartsWith("third") ? "Trial Third" : "Trial Guest"; }
+            if (session != null)
+            {
+                if (epicStep == 0 && (hosts || arrived && session.HasPage)) { EpicPhoto("epic-room.png"); EpicPass($"{ownTrial} {(hosts ? "opened a public room on Epic" : $"joined over Epic, {session.People} players")}", now); }
+                return -1;
+            }
+            if (epicStep != 0 && !hosts) throw new InvalidOperationException("Lost the room before the raid: " + message);
+            if (now - epicAt > 180000) throw new TimeoutException($"Epic trio {ownTrial}: {message} / {EpicNet.Problem}");
+            if (entering || discovery != null || now < ownAt) return -1;
+            ownAt = now + 700;
+            if (hosts)
+            {
+                if (!station.HostPage) return HubStation.Host;
+                EpicPhoto("epic-host.png");
+                return HubStation.HostPublic;
+            }
+            if (!station.RoomPage) return HubStation.Join;
+            if (station.Opened is { } room)
+            {
+                EpicPhoto("epic-details.png");
+                if (room.About != TrialAbout || room.Version != RoomBrowser.OwnVersion) throw new InvalidOperationException($"The room says '{room.About}' and '{room.Version}'.");
+                Debug.Log($"[OwnTrial] PASS {ownTrial} reads the description over Epic, {room.Count}, {room.Runs}, {room.Where}");
+                return HubStation.RoomJoin;
+            }
+            for (int i = 0; i < HubStation.RoomRows; i++)
+                if (station.RoomAt(HubStation.FirstRoom + i) is { Compatible: true, Name: "Trial Host's room" }) { EpicPhoto("epic-list.png"); return HubStation.FirstRoom + i; }
+            return -1;
+        }
+
         private int EpicPress(long now)
         {
             if (!internet && !MatchTrial || (EpicRun || LeverMachine != null) && epicStep != 0) return -1;
