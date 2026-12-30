@@ -197,7 +197,7 @@ These came with versions 0.8.0 to 0.52.0. They still need checking on two headse
   in a mirror. `top-front.png` and `top-back.png` are your shirt, chest rig and backpack. `bottom-front.png` and
   `bottom-back.png` are your pants. `helmet.png` goes on every helmet and hat, `face.png` on goggles, face shields and gas masks.
   Make only the ones you want. The folder has a see-through template for each and a short guide. There are
-  [examples with a sheep](clothes/sheep-examples) too. A screen right of the Hub's mirror explains it and opens the folder.
+  [a full sheep outfit as an example](clothes/sheep-examples) too. A screen right of the Hub's mirror explains it and opens the folder.
   Press **Create outfit** there: the shirt comes onto the table, and the outfit goes into your outfit stash. Change the pictures
   and press it again to add another. The same pictures are only added once. Optional `rig.png`, `backpack.png`, `gas-mask.png`
   and `face-shield.png` give those things their own picture.
