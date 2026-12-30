@@ -34,6 +34,7 @@ namespace RetubedCoop
         private readonly PlayerMirror mirror;
         private readonly OutfitStash stash;
         internal OutfitStash Stash => stash;
+        internal OutfitSlots Slots { get; }
         private GameObject made;
         private float openedUntil;
 
@@ -97,6 +98,9 @@ namespace RetubedCoop
             if (model)
                 try { stash = new OutfitStash(model, wall + right * (Wide * Scale / 2 + .2f), front, right); }
                 catch (Exception error) { Debug.LogWarning("[Clothes] No outfit stash: " + error); }
+            if (GuideShirt.OwnItem)
+                try { Slots = new OutfitSlots(mirror, front, right); }
+                catch (Exception error) { Debug.LogWarning("[Clothes] No outfit slots: " + error); }
             Debug.Log($"[Clothes] The station hangs at {root.position:F2}.");
         }
 
@@ -124,6 +128,7 @@ namespace RetubedCoop
         {
             int pressed = pointer.Take();
             stash?.Update();
+            Slots?.Update();
             if (UpdateOutfits(pressed)) return;
             if (pressed == Folder && Clothes.Folder != null)
             {
@@ -171,6 +176,7 @@ namespace RetubedCoop
             At = null;
             ClearSmall();
             stash?.Dispose();
+            Slots?.Dispose();
             if (root) Object.Destroy(root.gameObject);
             if (shelf) Object.Destroy(shelf);
             if (wood) Object.Destroy(wood);

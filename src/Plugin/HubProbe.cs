@@ -71,6 +71,8 @@ namespace RetubedCoop
             Look(6.5f, 0, 39.5f, 3, 0, 36.9f);
             Look(.8f, 4.7f, 35.5f, 3.1f, 3.6f, 36.9f);
             Look(10, -2, 38, 0, 1, 38);
+            Look(.75f, 1.3f, -6.9f, .75f, 1.15f, -7.96f, 60);
+            Look(1.2f, 1.6f, -4.6f, .9f, 1.1f, -8, 85);
             Object.Destroy(at.gameObject);
         }
     }

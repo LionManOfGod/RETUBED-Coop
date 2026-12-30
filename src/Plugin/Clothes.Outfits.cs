@@ -51,7 +51,7 @@ namespace RetubedCoop
         internal static void ForgetApproved()
         {
             List.ForgetApproved();
-            if (OwnId != null) List.See(OwnId, null, true, DateTime.UtcNow.Ticks);
+            if (OwnId != null && !Mixed) List.See(OwnId, null, true, DateTime.UtcNow.Ticks);
             foreach (var other in others) See(other.Key, other.Value);
             Keep();
         }
@@ -139,6 +139,7 @@ namespace RetubedCoop
         internal static void Forget(string id)
         {
             if (Wearing == id) Wear(null);
+            ClearMix(id);
             saved.Remove(id);
             List.Entries.Remove(id);
             foreach (string kind in new[] { ".outfit", ".jpg" })
@@ -170,6 +171,7 @@ namespace RetubedCoop
                     if (OutfitList.IsId(id) && !saved.Contains(id) && !List.Entries.ContainsKey(id)) File.Delete(file);
                 }
                 if (File.Exists(worn) && File.ReadAllText(worn).Trim() is { } wearing && saved.Contains(wearing)) Wearing = wearing;
+                ReadMix(folder);
             }
             catch (Exception error) { Debug.LogWarning("[Clothes] Cannot open the outfits: " + error.Message); }
         }

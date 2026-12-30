@@ -165,6 +165,8 @@ namespace RetubedCoop
             var stash = clothesStation.Stash;
             Need(stash != null, "there is none");
             Clothes.TrialMany(outfit, 30);
+            yield return SlotsInTrial(outfit, clothesStation.Panel.forward);
+            stash = clothesStation.Stash;
             stash.TrialOpen = true;
             System.Collections.IEnumerator Filled() { for (float end = Time.time + 12; !stash.Ready && Time.time < end;) yield return null; Need(stash.Ready, "it does not fill"); yield return new WaitForSeconds(.7f); }
             yield return Filled();
@@ -201,6 +203,113 @@ namespace RetubedCoop
             Need(Clothes.Wearing == outfit && OutfitStash.Out == OutfitStash.MostOut - 1, $"wearing={Clothes.Wearing} out={OutfitStash.Out}");
             Debug.Log($"[OwnTrial] PASS host took outfits out of the stash, twelve at the most, and put one on. pages={stash.Pages}");
             stashTried = true;
+        }
+
+        private static bool trialGrips;
+        private static void TrialGrips(ref bool __result) => __result |= trialGrips;
+
+        // The slots left of the mirror: pieces of two outfits together.
+        private System.Collections.IEnumerator SlotsInTrial(string outfit, Vector3 front)
+        {
+            void Need(bool good, string what) { if (!good) throw new InvalidOperationException("Outfit slots: " + what); }
+            Need(clothesStation.Slots != null, "there are none");
+            var middle = clothesStation.Slots.Middle;
+            void Photo(string name, float away = 1.2f, float side = 0)
+            {
+                var at = new GameObject("Look").transform;
+                at.position = middle;
+                StashPanel.Capture(middle - front * away + clothesStation.Panel.right * side, at, name);
+                Destroy(at.gameObject);
+            }
+            Storable Shirt(string id) => OutfitStash.PutOut(id, middle - front * .5f, Quaternion.identity).GetComponent<Storable>();
+            Photo("slots-empty.png");
+            // The trial's copies have a shirt and nothing else.
+            string plain = Clothes.Saved.First(id => id != outfit && !Clothes.HasPiece(id, 4));
+            Clothes.Wear(plain);
+            var only = Shirt(plain);
+            var full = Shirt(outfit);
+            yield return new WaitForSeconds(3);
+            Need(Clothes.OwnId == plain && Clothes.Own.Legs == null, "the plain outfit has pants");
+            WearableMenuSlot Slot(int i) => clothesStation.Slots.Slot(i);
+            Storable In(int i) => clothesStation.Slots.Trial(i);
+            Need(!Slot(4).IsCompatible(only) && Slot(2).IsCompatible(only) && Slot(3).IsCompatible(only) && Slot(0).IsCompatible(full), "a slot takes the wrong thing");
+            // The way a player does it, with a hand.
+            AvatarSource.PrepareDesktopHands(player);
+            var hand = player.RightInteractionHand;
+            var cursor = (Transform)HarmonyLib.AccessTools.Field(typeof(InteractionHand), "volumetricCursorPos").GetValue(hand);
+            var rest = cursor.localPosition;
+            var grip = new HarmonyLib.Harmony("lionmanofgod.coop.trialgrip");
+            grip.Patch(HarmonyLib.AccessTools.PropertyGetter(typeof(InteractionHand), nameof(InteractionHand.GripInput)), postfix: new HarmonyLib.HarmonyMethod(typeof(PresencePlugin), nameof(TrialGrips)));
+            System.Collections.IEnumerator Hand(Vector3 at, float seconds) { for (float end = Time.time + seconds; Time.time < end;) { cursor.position = at; yield return null; } }
+            void Grab(Storable what)
+            {
+                trialGrips = true;
+                var item = what.GetComponent<Interactable>();
+                item.disableHandlingAudio.Set(20);
+                hand.ForceGrab(item);
+            }
+            // Without a headset the hand has no body to put back.
+            void Drop() { try { hand.ForceDrop(); } catch (NullReferenceException) { } }
+            var pants = Slot(4);
+            Grab(full);
+            yield return Hand(pants.transform.position, 1);
+            Need(!In(4), "it went in before the hand let go");
+            Photo("slots-hand.png");
+            trialGrips = false;
+            Drop();
+            yield return Hand(pants.transform.position, .5f);
+            Need(In(4) == full, "a hand cannot put it in");
+            trialGrips = true;
+            pants.vuiElement.Click(hand);
+            yield return Hand(pants.transform.position, .5f);
+            yield return Hand(middle - front, 1);
+            Need(!In(4) && !full.IsInStorage && full.gameObject.activeInHierarchy, "a hand cannot take it out");
+            Debug.Log($"[OwnTrial] PASS a hand put an outfit in a slot at the mirror and took it out. holding={hand.IsHoldingSomething}");
+            yield return Hand(pants.transform.position, 1);
+            trialGrips = false;
+            Drop();
+            yield return Hand(pants.transform.position, .5f);
+            Need(In(4) == full, "a hand cannot put it in again");
+            cursor.localPosition = rest;
+            grip.UnpatchSelf();
+            Slot(0).Insert(Shirt(outfit));
+            Slot(3).Insert(Shirt(outfit));
+            // The helmet and the face are the player's own slots.
+            foreach (var (thing, slot) in new[] { ("SosigHeadwear_LightHelmet", clothesStation.Slots.Head), ("SosigHeadwear_MediumEyepro", clothesStation.Slots.Face) })
+            {
+                var item = ContentLoadManager.GetAssetsOfType<ItemDef>().First(d => d.name == thing);
+                var worn = player.GetSlotForWearable(item);
+                if (worn.Occupied) Destroy(worn.RemoveFromSlot(null).gameObject);
+                var gear = Instantiate(item.Prefab.GetHandle().Object, middle - front * .5f, Quaternion.identity).GetComponent<Storable>();
+                Need(slot.IsCompatible(gear) && !slot.IsCompatible(full), thing + " does not fit");
+                slot.Insert(gear);
+                Need(worn.Occupied && worn.Worn.storable == gear, thing + " is not worn");
+            }
+            yield return new WaitForSeconds(5);
+            string mixed = Clothes.OwnId;
+            Need(Clothes.MixOf(4) == outfit && mixed != plain && mixed != outfit && Clothes.Own.Shirt && Clothes.Own.Legs && Clothes.Own.Helmet && !Clothes.Own.Face && !Clothes.Own.Mask, $"mixed={mixed}");
+            Debug.Log("[Clothes] Mixed outfit " + OutfitList.Code(mixed));
+            Photo("slots.png");
+            Photo("slots-far.png", 2.6f, .2f);
+            int outBefore = OutfitStash.Out;
+            pants.Insert(Shirt(outfit));
+            yield return null;
+            yield return null;
+            Need(full && !full.IsInStorage && full.gameObject.activeInHierarchy && OutfitStash.IsOut(full.GetComponent<Interactable>()), "the old one did not come out");
+            clothesStation.Dispose();
+            clothesStation = null;
+            yield return new WaitForSeconds(4);
+            Need(clothesStation?.Slots != null && Clothes.OwnId == mixed && In(0) && !In(1) && !In(2) && In(3) && In(4) && !In(5), "the slots are not filled again");
+            Photo("slots-again.png");
+            // Only the helmet, the back of the shirt with the pack, and the front of the pants.
+            Clothes.Wear(null);
+            yield return new WaitForSeconds(4);
+            Need(Clothes.TrialFilled() == "01101001", "the pieces are mixed up: " + Clothes.TrialFilled());
+            foreach (int i in new[] { 0, 3, 4 }) Need(Slot(i).Remove(), "nothing comes out of slot " + i);
+            Clothes.Wear(null);
+            yield return new WaitForSeconds(4);
+            Need(Clothes.OwnId == null && Enumerable.Range(0, 6).All(i => Clothes.MixOf(i) == null), "the slots are not empty again");
+            Debug.Log($"[OwnTrial] PASS host mixed two outfits with the slots at the mirror. out={OutfitStash.Out}/{outBefore}");
         }
 
         // The template's color where it is see-through would be black, so this fills all of it.
@@ -291,7 +400,7 @@ namespace RetubedCoop
         private void UpdateGuideTrial(long now)
         {
             Guide.LessonSeconds = 60;
-            if (guideAt == 0) { guideAt = now + 4000; guideLimit = now + 90000; }
+            if (guideAt == 0) { guideAt = now + 4000; guideLimit = now + 150000; }
             if (now > guideLimit) throw new TimeoutException($"Guide trial stalled {ownTrial} step={guideStep} guide={guide != null} words='{guide?.Words}' line={guide?.State.Line} down={guide?.State.Down} progress={guide?.State.Progress} following={HubActors.Following}");
             if (guide != null)
             {
@@ -310,7 +419,7 @@ namespace RetubedCoop
             {
                 if (!packsSeen) { packsSeen = true; if (host) StartCoroutine(Environment.GetEnvironmentVariable("RETUBED_LAB_ART") == null ? PacksInTrial() : HeadsInTrial()); else if (Environment.GetEnvironmentVariable("RETUBED_LAB_ART") is { } art) { foreach (string file in System.IO.Directory.GetFiles(art, "*.png")) System.IO.File.Copy(file, System.IO.Path.Combine(Clothes.Folder, System.IO.Path.GetFileName(file)), true); StartCoroutine(TurnInTrial()); }
                     else { Paint("back", new Color(.6f, 0, .5f), Color.green); Paint("front", Color.blue, Color.yellow); } }
-                guideLimit = now + 60000;
+                guideLimit = now + 120000;
                 if (!host && session.Tracks.Count == 0) Application.Quit();
                 return;
             }
@@ -319,7 +428,7 @@ namespace RetubedCoop
                 Debug.Log($"[OwnTrial] PASS {ownTrial} {what}");
                 guideStep++;
                 guideAt = now + 1500;
-                guideLimit = now + 60000;
+                guideLimit = now + 120000;
             }
             bool Heard(string text) => guideHeard.Contains(text);
             bool Said(GuideLine line) => guideHeard.Contains($"<{line}>");

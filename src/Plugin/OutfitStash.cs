@@ -194,7 +194,7 @@ namespace RetubedCoop
             filled = -1;
         }
 
-        private static GameObject Make(string id, Vector3 at, Quaternion turn)
+        internal static GameObject Make(string id, Vector3 at, Quaternion turn)
         {
             var made = Items.SpawnItem(GuideShirt.OwnItem, at, turn);
             made.GetComponent<SerializableObjectRoot>().InstanceSeed = OutfitList.Seed(id, random.Next());
@@ -203,6 +203,14 @@ namespace RetubedCoop
             DoNotAutoStore.AddTo(made);
             made.GetComponent<DoNotAutoStore>().DeleteOnGrab = false;
             return made;
+        }
+
+        internal static void Note(Interactable item)
+        {
+            if (!item || taken.Contains(item)) return;
+            if (!item.TryGetComponent<DoNotAutoStore>(out _)) DoNotAutoStore.AddTo(item.gameObject);
+            item.GetComponent<DoNotAutoStore>().DeleteOnGrab = false;
+            taken.Add(item);
         }
 
         // One that lies somewhere else. It counts among the twelve.

@@ -20,15 +20,16 @@ namespace RetubedCoop
             System.Diagnostics.Process.GetCurrentProcess().Kill();
         }
 
+        private bool hubProbed;
         private void UpdateAloneTrial(long now)
         {
+            if (HubProbe.On && !hubProbed && session != null && session.HasPage) { hubProbed = true; HubProbe.Write(); }
             if (NetworkTrial)
             {
                 if (networkPassed || discovery == null || !session.HasPage) return;
                 if (privateRoom == null || System.Net.IPAddress.IsLoopback(privateRoom.Bind) || message.Replace(" ","").Length < 12 || !char.IsDigit(message[0])) return;
                 networkPassed = true;
                 Debug.Log("[OwnTrial] PASS solo hosts on Tailscale by default.");
-                if (HubProbe.On) HubProbe.Write();
                 FinishAloneTrial();
                 return;
             }

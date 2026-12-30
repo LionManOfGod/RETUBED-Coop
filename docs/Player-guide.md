@@ -136,11 +136,11 @@ When two versions cannot, the room list says so, and both PCs need the newest on
 corner of the multiplayer screen. Hosts before 0.49.4 do not send theirs.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.51.0 uses network protocol 108.
+Version 0.52.0 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.51.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.52.0. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -206,6 +206,11 @@ These came with versions 0.8.0 to 0.51.0. They still need checking on two headse
 - **Name tags** — Teammates have their name in green near the top of their head. Turn it off in the
   options or on the wrist menu's **Co-op** tab.
 - **Going prone** — Get low and your body lies down. Roll on your side or back to reach your gear.
+- **Mix outfits at the mirror** — The boxes on the Hub's mirror, with your gloves and outfit, also have your helmet and
+  face gear, the same slots as in the wrist menu. Beside them are boxes for pictures: helmet, face, and the front and back
+  of the shirt and of the pants. Take an outfit out of your stash and put it in one of those boxes to wear only that part
+  of it. Pull it out to go back. An empty box shows faintly what your worn outfit has there. The rig's picture goes with
+  the shirt's front, and the backpack's with its back.
 - **Other people's outfits** — Every outfit with its own pictures has an ID, such as `K7QF-2M9D`, made from the
   pictures. The same pictures give everybody the same ID, so you approve or hide an outfit once, whoever wears it.
   **Auto approve custom outfits** is on from the start and approves each new outfit when you see it. Turn it off, and new

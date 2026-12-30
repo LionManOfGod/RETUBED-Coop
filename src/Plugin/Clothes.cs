@@ -86,7 +86,7 @@ namespace RetubedCoop
             string files = string.Join("|", paths.Select(Stamp));
             bool news = files != folderSeen;
             folderSeen = files;
-            string now = files + "|" + Wearing;
+            string now = files + "|" + Wearing + "|" + string.Join("|", mix);
             if (now == seen) return;
             try
             {
@@ -96,17 +96,18 @@ namespace RetubedCoop
                     MineId = mine == null ? null : OutfitList.Id(mine);
                 }
                 byte[] made = Wearing != null ? Stored(Wearing) : mine;
+                if (Mixed) made = Compose(made);
                 var shirt = made == null ? null : Make(made);
                 Discard(Own);
                 Own = shirt;
                 OwnId = shirt?.Id;
                 // Somebody else with the same pictures needs no approval.
-                if (OwnId != null && List.See(OwnId, null, true, DateTime.UtcNow.Ticks)) Keep();
+                if (OwnId != null && !Mixed && List.See(OwnId, null, true, DateTime.UtcNow.Ticks)) Keep();
                 if (Preview) Object.Destroy(Preview);
                 Preview = mine == null ? null : Unpack(mine);
                 if (PreviewMore) Object.Destroy(PreviewMore);
                 PreviewMore = mine == null ? null : UnpackMore(mine, out _);
-                var worn = Wearing == null || made == null ? Preview : Unpack(made);
+                var worn = Wearing == null && !Mixed || made == null ? Preview : Unpack(made);
                 for (int i = 0; i < Found.Length; i++) Found[i] = (i < 2 ? paths[i] : i < 5 ? paths[i + 2] : paths[7] ?? paths[8] ?? paths[9]) != null;
                 Problem = null;
                 GuideShirt.ShowOwn(shirt?.Shirt, worn);
@@ -117,7 +118,7 @@ namespace RetubedCoop
                 Debug.Log(made == null ? "[Clothes] No clothes of your own." : $"[Clothes] Your own clothes are on, {made.Length / 1024} KB, outfit {OutfitList.Code(OwnId)}.");
             }
             // A picture that is still being saved gets another try when it changes.
-            catch (Exception error) { Problem = error.Message; if (Wearing != null) Wear(null); Debug.LogWarning("[Clothes] Cannot use your shirt pictures: " + error.Message); }
+            catch (Exception error) { Problem = error.Message; if (Mixed) ClearMix(null); else if (Wearing != null) Wear(null); Debug.LogWarning("[Clothes] Cannot use your shirt pictures: " + error.Message); }
             seen = now;
         }
 

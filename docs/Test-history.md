@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.52.0, protocol 108.1 (2026-12-29)
+
+- The mirror's clothes panel has a helmet and a face slot, which are the player's own, and six slots for pieces of outfits. Two desktop games, headset at 1.83 m (223 s): a hand put an outfit into a slot and took it out, a slot refused an outfit without that piece, helmet and goggles went on, pieces of two outfits were mixed, the picture data had each piece where it belongs, a second outfit pushed the first one out, the slots were full again after the panel was rebuilt, and the guest got each mix with the same ID.
+- The hand was the game's own, moved by the test, with its grip simulated.
+- The code tests passed.
+- Not tried: a real headset, two PCs, and how a mixed outfit that needs smaller pictures looks.
+
 ## 0.51.0, protocol 108.1 (2026-12-29)
 
 - The wrist menu's Co-op tab outside a room draws the Hub's multiplayer screen and presses its buttons. Two desktop games, headset at 1.83 m: every page was compared button by button and text by text after each press, on the front page, room list, room details, name, network, code, friends, hosting, description and settings (177 s).
